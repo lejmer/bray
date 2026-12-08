@@ -1,8 +1,6 @@
 use bray_codegen::{CodegenFailure, CodegenInstance, CodegenRequest};
 use bray_runtime_interface::{ProtectedFrameOperation, RuntimeAbiRole};
-use inkwell::{
-    AddressSpace, builder::Builder, module::Module, types::StructType, values::PointerValue,
-};
+use inkwell::{AddressSpace, builder::Builder, module::Module, types::StructType, values::PointerValue};
 
 use crate::mapping::LlvmTypeMappings;
 
@@ -18,25 +16,15 @@ pub(super) fn claim<'context>(
     let context = types.context();
     let lease_type = crate::mapping::cleanup::lease_type(context, request.target());
 
-    let lease =
-        crate::translation::allocate_temporary(context, builder, lease_type, "frame.lease")?;
+    let lease = crate::translation::allocate_temporary(context, builder, lease_type, "frame.lease")?;
 
-    let descriptor =
-        crate::mapping::cleanup::storage_descriptor(module, request.mappings(), instance.key());
+    let descriptor = crate::mapping::cleanup::storage_descriptor(module, request.mappings(), instance.key());
 
-    let claim = crate::native::declare_runtime_function(
-        module,
-        context,
-        request.target(),
-        RuntimeAbiRole::OutgoingActivation,
-    )?;
+    let claim =
+        crate::native::declare_runtime_function(module, context, request.target(), RuntimeAbiRole::OutgoingActivation)?;
 
     let record = builder
-        .build_call(
-            claim,
-            &[descriptor.as_pointer_value().into(), lease.into()],
-            "",
-        )
+        .build_call(claim, &[descriptor.as_pointer_value().into(), lease.into()], "")
         .map_err(CodegenFailure::backend_library)?
         .try_as_basic_value()
         .basic()
@@ -54,20 +42,14 @@ pub(super) fn claim<'context>(
         .into_int_value();
 
     let storage = builder
-        .build_int_to_ptr(
-            address,
-            context.ptr_type(AddressSpace::default()),
-            "frame.storage",
-        )
+        .build_int_to_ptr(address, context.ptr_type(AddressSpace::default()), "frame.storage")
         .map_err(CodegenFailure::backend_library)?;
 
     // A first-class zero store of the whole context makes instruction selection expand
     // every padded field. Over-aligned members make that expansion crash the backend.
     let target_data = types.target_data();
 
-    let size = context
-        .i64_type()
-        .const_int(target_data.get_abi_size(&context_type), false);
+    let size = context.i64_type().const_int(target_data.get_abi_size(&context_type), false);
 
     builder
         .build_memset(
@@ -106,10 +88,7 @@ pub(super) fn claim<'context>(
         .expect("activation header owns its outgoing records")
         .into_struct_type();
 
-    for (field, value) in [record, record, record.get_type().const_int(1, false)]
-        .into_iter()
-        .enumerate()
-    {
+    for (field, value) in [record, record, record.get_type().const_int(1, false)].into_iter().enumerate() {
         let destination = builder
             .build_struct_gep(
                 records_type,
@@ -154,12 +133,9 @@ pub(super) fn publish<'context>(
         .build_insert_value(token, activation, 1, "frame.publication.descriptor")
         .map_err(CodegenFailure::backend_library)?;
 
-    let slot =
-        crate::translation::allocate_temporary(context, builder, token_type, "frame.publication")?;
+    let slot = crate::translation::allocate_temporary(context, builder, token_type, "frame.publication")?;
 
-    builder
-        .build_store(slot, token)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_store(slot, token).map_err(CodegenFailure::backend_library)?;
 
     let publish = crate::native::declare_runtime_function(
         module,
@@ -175,13 +151,7 @@ pub(super) fn publish<'context>(
         .basic()
         .expect("activation publication returns its status");
 
-    crate::translation::require_runtime_success(
-        module,
-        context,
-        builder,
-        status,
-        "frame.publication",
-    )
+    crate::translation::require_runtime_success(module, context, builder, status, "frame.publication")
 }
 
 pub(super) fn translate_destruction<'context>(
@@ -191,12 +161,8 @@ pub(super) fn translate_destruction<'context>(
     context_type: StructType<'context>,
     types: &LlvmTypeMappings<'context, '_>,
 ) -> Result<(), CodegenFailure> {
-    let function = crate::native::frame_operation_function(
-        module,
-        request,
-        instance,
-        ProtectedFrameOperation::Destruction,
-    );
+    let function =
+        crate::native::frame_operation_function(module, request, instance, ProtectedFrameOperation::Destruction);
 
     let context = types.context();
     let builder = context.create_builder();
@@ -225,12 +191,9 @@ pub(super) fn translate_destruction<'context>(
 
     // Retirement writes its empty lease after making the slot reusable. Keep the
     // destination outside that slot so a concurrent admission cannot race the write.
-    let lease =
-        crate::translation::allocate_temporary(context, &builder, lease_type, "frame.release")?;
+    let lease = crate::translation::allocate_temporary(context, &builder, lease_type, "frame.release")?;
 
-    builder
-        .build_store(lease, value)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_store(lease, value).map_err(CodegenFailure::backend_library)?;
 
     let release = crate::native::declare_runtime_function(
         module,
@@ -246,17 +209,9 @@ pub(super) fn translate_destruction<'context>(
         .basic()
         .expect("storage release returns its status");
 
-    crate::translation::require_runtime_success(
-        module,
-        context,
-        &builder,
-        status,
-        "frame.release",
-    )?;
+    crate::translation::require_runtime_success(module, context, &builder, status, "frame.release")?;
 
-    builder
-        .build_return(None)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_return(None).map_err(CodegenFailure::backend_library)?;
 
     Ok(())
 }
@@ -267,11 +222,6 @@ pub(crate) fn header_pointer<'context>(
     storage: PointerValue<'context>,
 ) -> Result<PointerValue<'context>, CodegenFailure> {
     builder
-        .build_struct_gep(
-            context_type,
-            storage,
-            context_type.count_fields() - 1,
-            "frame.activation",
-        )
+        .build_struct_gep(context_type, storage, context_type.count_fields() - 1, "frame.activation")
         .map_err(CodegenFailure::backend_library)
 }

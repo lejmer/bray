@@ -4,7 +4,7 @@ pub enum DiagnosticNativeArtifactCause {
     /// index size limit exceeded in the native package artifact.
     IndexSizeLimitExceeded,
     /// index malformed in the native package artifact.
-    IndexMalformed,
+    IndexMalformed(crate::DiagnosticDocumentParseKind),
     /// index unsupported schema in the native package artifact.
     IndexUnsupportedSchema,
     /// index invalid target in the native package artifact.
@@ -58,7 +58,7 @@ impl DiagnosticNativeArtifactCause {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::IndexSizeLimitExceeded => "index_size_limit_exceeded",
-            Self::IndexMalformed => "index_malformed",
+            Self::IndexMalformed(_) => "index_malformed",
             Self::IndexUnsupportedSchema => "index_unsupported_schema",
             Self::IndexInvalidTarget => "index_invalid_target",
             Self::IndexInvalidDigest => "index_invalid_digest",

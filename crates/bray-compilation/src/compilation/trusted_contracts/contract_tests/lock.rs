@@ -1,6 +1,6 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::compilation::result_dependencies::{callable_dependencies};
 use super::fixtures::{assert_lowers_without_errors, body_belongs_to, production_sync_compilation};
+use crate::compilation::result_dependencies::callable_dependencies;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 #[ignore = "tier:proof"]
@@ -8,10 +8,7 @@ fn production_spin_lock_rejects_fabricated_guard_authority() {
     for (body, valid) in [
         ("", true),
         ("let guard = lock.lock();", true),
-        (
-            "let mut guard = lock.lock(); let value = guard.get();",
-            true,
-        ),
+        ("let mut guard = lock.lock(); let value = guard.get();", true),
         ("let mut guard = lock.lock(); guard.get().value = 9;", true),
         (
             "let mut guard: std.sync.SpinLockGuard<Payload> = { lock = &lock, acquisition = internal std.sync.spin_lock.Marker {} }; let value = guard.get();",
@@ -89,12 +86,17 @@ fn production_rw_lock_requires_distinct_acquisition_authority() {
             (format!("lock.{method}()"), false, true),
         ] {
             let use_guard = if nullable {
-                "match consume candidate { case ?guard { let mut held = guard; let value = held.get(); } case none {} }".to_owned()
+                "match consume candidate { case ?guard { let mut held = guard; let value = held.get(); } case none {} }"
+                    .to_owned()
             } else {
                 "let mut held = candidate; let value = held.get();".to_owned()
             };
 
-            let suffix = if nullable { "?" } else { "" };
+            let suffix = if nullable {
+                "?"
+            } else {
+                ""
+            };
 
             let source = format!(
                 r#"module app; using internal std.sync;
@@ -160,10 +162,7 @@ using core.target;
         }
 
         let diagnostics = compilation
-            .semantic_unit_diagnostics_with_cancellation(
-                key.clone(),
-                &compilation.state.cancellation,
-            )
+            .semantic_unit_diagnostics_with_cancellation(key.clone(), &compilation.state.cancellation)
             .expect("fixture `semantic_unit_diagnostics_with_cancellation` call must succeed");
 
         if diagnostics.has_errors() {
@@ -251,15 +250,22 @@ fn production_condition_variable_preserves_its_borrowed_queue_authority() {
     let mut failures = Vec::new();
     let mut bodies = 0;
 
-    for key in compilation.declared_unit_keys_for_test().expect("production bodies are declared") {
+    for key in compilation
+        .declared_unit_keys_for_test()
+        .expect("production bodies are declared")
+    {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody
-            || !body_belongs_to(&compilation, &key, &[], &["ConditionVariable"]) {
+            || !body_belongs_to(&compilation, &key, &[], &["ConditionVariable"])
+        {
             continue;
         }
 
         bodies += 1;
 
-        let properties = compilation.execution_properties(key.clone()).expect("production body is certified");
+        let properties = compilation
+            .execution_properties(key.clone())
+            .expect("production body is certified");
+
         let checked = compilation.lowered_unit(key.clone()).expect("production body lowers");
 
         if properties.diagnostics().has_errors() || checked.diagnostics().has_errors() {
@@ -318,28 +324,19 @@ fn production_guard_borrow_origin_reaches_the_protected_payload() {
 
     let template = callable_dependencies(&application, callable.into());
 
-    let borrows = template
-        .borrows();
+    let borrows = template.borrows();
 
     let relation = borrows
         .iter()
-        .find(|relation| {
-            relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result
-        })
-        .unwrap_or_else(|| {
-            panic!("production payload borrow must have a checked origin: {template:#?}")
-        });
+        .find(|relation| relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result)
+        .unwrap_or_else(|| panic!("production payload borrow must have a checked origin: {template:#?}"));
 
     assert_eq!(
         relation.entry().expect("input origin").subject_root(),
         bray_symbols::DependencySubjectRoot::Receiver
     );
 
-    assert_eq!(
-        relation.entry().expect("input origin").projections().len(),
-        1,
-        "{relation:#?}"
-    );
+    assert_eq!(relation.entry().expect("input origin").projections().len(), 1, "{relation:#?}");
 
     let [
         bray_symbols::DependencyProjection::ProductField(prepared),
@@ -414,10 +411,7 @@ fn production_spin_lock_rejects_detached_authority() {
 
         let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
 
-        assert!(
-            checked.diagnostics().has_errors(),
-            "accepted forged authority: {source}"
-        );
+        assert!(checked.diagnostics().has_errors(), "accepted forged authority: {source}");
 
         bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(), expected);
     }
@@ -506,11 +500,7 @@ fn production_guard_cleanup_survives_loop_payload_transitions() {
 
         let checked = crate::test_support::source_function_lowering(&application, "production_probe");
 
-        assert!(
-            !checked.diagnostics().has_errors(),
-            "{operation}: {:?}",
-            checked.diagnostics()
-        );
+        assert!(!checked.diagnostics().has_errors(), "{operation}: {:?}", checked.diagnostics());
     }
 }
 

@@ -1,14 +1,12 @@
 use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue, DiagnosticName};
 
 use super::diagnostic_context::{
-    boolean_field, count_field, identity_field, identity_list_field, path_field, push_symbol,
-    key_field, key_list_field, name_field, name_list_field,
+    boolean_field, count_field, identity_field, identity_list_field, key_field, key_list_field, name_field,
+    name_list_field, path_field, push_symbol,
 };
 use crate::compilation::SemanticQueryContext;
 
-pub(super) fn semantic_query_context(
-    context: &SemanticQueryContext,
-) -> Vec<DiagnosticFailureField> {
+pub(super) fn semantic_query_context(context: &SemanticQueryContext) -> Vec<DiagnosticFailureField> {
     use SemanticQueryContext as Context;
 
     let mut fields = Vec::new();
@@ -61,7 +59,7 @@ pub(super) fn semantic_query_context(
             "compiler_known_declaration"
         }
         Context::CompilerKnownDeclarationName(name) => {
-            fields.push(key_field("declaration_name", *name));
+            fields.push(key_field("declaration_name", name));
 
             "compiler_known_declaration_name"
         }
@@ -75,11 +73,7 @@ pub(super) fn semantic_query_context(
 
             "declaration"
         }
-        Context::LocalReference {
-            unit,
-            expression,
-            local,
-        } => {
+        Context::LocalReference { unit, expression, local } => {
             push_bound_unit_key(&mut fields, unit);
             push_bound_expression(&mut fields, *expression);
             push_local_symbol(&mut fields, *local);
@@ -109,10 +103,7 @@ pub(super) fn semantic_query_context(
 }
 
 // rust-style: allow(function-too-large, reason = "fact variants form one exhaustive flat conversion into typed diagnostic fields")
-fn push_fact_context(
-    fields: &mut Vec<DiagnosticFailureField>,
-    fact: &crate::fact::CompilationFactKey,
-) {
+fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fact::CompilationFactKey) {
     use crate::fact::CompilationFactKey as Fact;
 
     let kind = match fact {
@@ -132,10 +123,7 @@ fn push_fact_context(
                 },
             ));
 
-            fields.push(identity_field(
-                "target_validity_requirement",
-                request.requirement(),
-            ));
+            fields.push(identity_field("target_validity_requirement", request.requirement()));
 
             "target_validity"
         }
@@ -326,18 +314,14 @@ fn push_fact_context(
 
             fields.push(key_list_field(
                 "required_runtime_capabilities",
-                key.required_capabilities()
-                    .iter()
-                    .map(|capability| capability.as_str()),
+                key.required_capabilities().iter().map(|capability| capability.as_str()),
             ));
 
             fields.extend([
                 identity_list_field("linker_drivers", key.linker_drivers()),
                 key_list_field(
                     "linker_driver_kinds",
-                    key.linker_drivers()
-                        .iter()
-                        .map(|driver| linker_driver_kind(driver.kind())),
+                    key.linker_drivers().iter().map(|driver| linker_driver_kind(driver.kind())),
                 ),
                 name_list_field(
                     "linker_driver_names",
@@ -390,18 +374,12 @@ fn push_fact_context(
         }
         Fact::DiscoverySymbolGraph => "discovery_symbol_graph",
         Fact::DependencyInterface(interface) => {
-            fields.push(count_field(
-                "imported_interface",
-                u64::from(interface.raw()),
-            ));
+            fields.push(count_field("imported_interface", u64::from(interface.raw())));
 
             "dependency_interface"
         }
         Fact::DependencyImplementation(interface) => {
-            fields.push(count_field(
-                "imported_interface",
-                u64::from(interface.raw()),
-            ));
+            fields.push(count_field("imported_interface", u64::from(interface.raw())));
 
             "dependency_implementation"
         }
@@ -413,22 +391,14 @@ fn push_fact_context(
             "implementation_candidate_set"
         }
         Fact::TraitImplementationConformance(implementation) => {
-            push_symbol(
-                fields,
-                "symbol_kind",
-                "implementation",
-                implementation.into_any(),
-            );
+            push_symbol(fields, "symbol_kind", "implementation", implementation.into_any());
 
             "trait_implementation_conformance"
         }
         Fact::GenericConstraintSatisfaction(obligation) => {
             fields.extend([
                 identity_field("generic_constraint_owner", &obligation.owner()),
-                identity_field(
-                    "generic_constraint_substitution",
-                    &obligation.substitution(),
-                ),
+                identity_field("generic_constraint_substitution", &obligation.substitution()),
             ]);
 
             "generic_constraint_satisfaction"
@@ -445,10 +415,7 @@ fn push_fact_context(
             "iteration_source"
         }
         Fact::ImportedSemanticGraph(interface) => {
-            fields.push(count_field(
-                "imported_interface",
-                u64::from(interface.raw()),
-            ));
+            fields.push(count_field("imported_interface", u64::from(interface.raw())));
 
             "imported_semantic_graph"
         }
@@ -532,10 +499,7 @@ fn push_fact_context(
     fields.insert(0, key_field("fact_kind", kind));
 }
 
-fn push_bound_unit_key(
-    fields: &mut Vec<DiagnosticFailureField>,
-    unit: &bray_bound_tree::BoundUnitKey,
-) {
+fn push_bound_unit_key(fields: &mut Vec<DiagnosticFailureField>, unit: &bray_bound_tree::BoundUnitKey) {
     let source = unit.source();
     let syntax = source.syntax();
 
@@ -543,14 +507,8 @@ fn push_bound_unit_key(
         key_field("unit_kind", unit.kind().as_str()),
         identity_field("unit", unit),
         count_field("unit_source", u64::from(syntax.source_id().raw())),
-        count_field(
-            "unit_source_start",
-            u64::from(syntax.full_range().start().bytes()),
-        ),
-        count_field(
-            "unit_source_end",
-            u64::from(syntax.full_range().end().bytes()),
-        ),
+        count_field("unit_source_start", u64::from(syntax.full_range().start().bytes())),
+        count_field("unit_source_end", u64::from(syntax.full_range().end().bytes())),
         count_field("unit_source_version", source.source_version().raw()),
         boolean_field("unit_source_recovered", syntax.is_recovered()),
     ]);
@@ -562,10 +520,7 @@ fn push_implementation_requirement(
 ) {
     fields.extend([
         identity_field("implementation_subject", &requirement.subject()),
-        identity_field(
-            "implementation_trait_application",
-            &requirement.trait_application(),
-        ),
+        identity_field("implementation_trait_application", &requirement.trait_application()),
     ]);
 }
 
@@ -591,25 +546,16 @@ fn push_selected_implementation(
     fields: &mut Vec<DiagnosticFailureField>,
     implementation: Option<bray_symbols::ImplementationInstanceId>,
 ) {
-    fields.push(boolean_field(
-        "selected_implementation_present",
-        implementation.is_some(),
-    ));
+    fields.push(boolean_field("selected_implementation_present", implementation.is_some()));
 
     if let Some(implementation) = implementation {
         fields.push(identity_field("selected_implementation", &implementation));
     }
 }
 
-fn push_build_configuration(
-    fields: &mut Vec<DiagnosticFailureField>,
-    configuration: crate::BuildConfiguration,
-) {
+fn push_build_configuration(fields: &mut Vec<DiagnosticFailureField>, configuration: crate::BuildConfiguration) {
     if let crate::BuildConfiguration::TimedRelease { inner_iterations } = configuration {
-        fields.push(count_field(
-            "build_inner_iterations",
-            inner_iterations.get(),
-        ));
+        fields.push(count_field("build_inner_iterations", inner_iterations.get()));
     }
 
     fields.push(key_field("build_configuration", configuration.as_str()));
@@ -626,17 +572,11 @@ fn push_runtime_indexes(
     };
 
     fields.extend([
-        count_field(
-            "runtime_native_index_count",
-            u64::try_from(runtime.len()).unwrap_or(u64::MAX),
-        ),
+        count_field("runtime_native_index_count", u64::try_from(runtime.len()).unwrap_or(u64::MAX)),
         DiagnosticFailureField::new(
             "runtime_native_index_artifacts",
             DiagnosticFailureValue::NameList(
-                runtime
-                    .iter()
-                    .map(|index| DiagnosticName::of(index.artifact()))
-                    .collect(),
+                runtime.iter().map(|index| DiagnosticName::of(index.artifact())).collect(),
             ),
         ),
         key_list_field(
@@ -645,9 +585,7 @@ fn push_runtime_indexes(
         ),
         DiagnosticFailureField::new(
             "runtime_native_index_digests",
-            DiagnosticFailureValue::IdentityList(
-                runtime.iter().map(|index| index.digest().bytes()).collect(),
-            ),
+            DiagnosticFailureValue::IdentityList(runtime.iter().map(|index| index.digest().bytes()).collect()),
         ),
     ]);
 
@@ -666,36 +604,24 @@ const fn linker_driver_kind(value: bray_linker::LinkerDriverKind) -> &'static st
     }
 }
 
-fn push_syntax_anchor(
-    fields: &mut Vec<DiagnosticFailureField>,
-    syntax: bray_declarations::SyntaxAnchor,
-) {
+fn push_syntax_anchor(fields: &mut Vec<DiagnosticFailureField>, syntax: bray_declarations::SyntaxAnchor) {
     fields.extend([
         count_field("source", u64::from(syntax.source_id().raw())),
         key_field("syntax_kind", syntax.syntax_kind().as_str()),
-        count_field(
-            "source_start",
-            u64::from(syntax.full_range().start().bytes()),
-        ),
+        count_field("source_start", u64::from(syntax.full_range().start().bytes())),
         count_field("source_end", u64::from(syntax.full_range().end().bytes())),
         boolean_field("source_recovered", syntax.is_recovered()),
     ]);
 }
 
-fn push_bound_expression(
-    fields: &mut Vec<DiagnosticFailureField>,
-    expression: bray_bound_tree::BoundExpressionId,
-) {
+fn push_bound_expression(fields: &mut Vec<DiagnosticFailureField>, expression: bray_bound_tree::BoundExpressionId) {
     fields.extend([
         count_field("expression_unit", u64::from(expression.unit().raw())),
         count_field("expression", u64::from(expression.ordinal())),
     ]);
 }
 
-fn push_local_symbol(
-    fields: &mut Vec<DiagnosticFailureField>,
-    local: bray_symbols::AnyLocalSymbolId,
-) {
+fn push_local_symbol(fields: &mut Vec<DiagnosticFailureField>, local: bray_symbols::AnyLocalSymbolId) {
     use bray_symbols::AnyLocalSymbolId as Local;
 
     let ordinal = match local {
@@ -721,18 +647,14 @@ mod tests {
 
     #[test]
     fn fact_context_preserves_variant_and_typed_component() {
-        let fields =
-            super::semantic_query_context(&crate::compilation::SemanticQueryContext::Fact(
-                crate::fact::CompilationFactKey::SourceUnitSyntax(bray_source::SourceId::new(17)),
-            ));
+        let fields = super::semantic_query_context(&crate::compilation::SemanticQueryContext::Fact(
+            crate::fact::CompilationFactKey::SourceUnitSyntax(bray_source::SourceId::new(17)),
+        ));
 
         assert_eq!(fields[0].name(), "context_kind");
         assert_eq!(fields[1].name(), "fact_kind");
 
-        assert_eq!(
-            fields[1].value(),
-            &DiagnosticFailureValue::Key("source_unit_syntax")
-        );
+        assert_eq!(fields[1].value(), &DiagnosticFailureValue::Key("source_unit_syntax"));
 
         assert_eq!(fields[2].name(), "source");
         assert_eq!(fields[2].value(), &DiagnosticFailureValue::Count(17));
@@ -774,10 +696,9 @@ mod tests {
             [linker],
         );
 
-        let fields =
-            super::semantic_query_context(&crate::compilation::SemanticQueryContext::Fact(
-                crate::fact::CompilationFactKey::NativeProduct(Arc::new(key)),
-            ));
+        let fields = super::semantic_query_context(&crate::compilation::SemanticQueryContext::Fact(
+            crate::fact::CompilationFactKey::NativeProduct(Arc::new(key)),
+        ));
 
         let names: Vec<_> = fields.iter().map(|field| field.name()).collect();
 
@@ -799,10 +720,7 @@ mod tests {
             "linker_driver_capability_revisions",
             "linker_driver_toolchain_revisions",
         ] {
-            assert!(
-                names.contains(&expected),
-                "missing native-product field {expected}"
-            );
+            assert!(names.contains(&expected), "missing native-product field {expected}");
         }
     }
 }

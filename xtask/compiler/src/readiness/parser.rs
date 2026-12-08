@@ -34,12 +34,7 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
     validate(&grammar, &coverage, workspace.parser_functions(), &tests)
 }
 
-fn validate(
-    grammar: &str,
-    coverage: &str,
-    functions: &[String],
-    tests: &[&str],
-) -> Result<(), String> {
+fn validate(grammar: &str, coverage: &str, functions: &[String], tests: &[&str]) -> Result<(), String> {
     let nonterminals = grammar
         .lines()
         .filter_map(|line| line.split_once('=').map(|(name, _)| name.trim()))
@@ -66,19 +61,9 @@ fn validate(
             return Err(format!("unknown parser coverage row: {}", row.name));
         }
 
-        require_anchors(
-            row.name,
-            "production",
-            row.parser,
-            functions.iter().map(String::as_str),
-        )?;
+        require_anchors(row.name, "production", row.parser, functions.iter().map(String::as_str))?;
 
-        require_anchors(
-            row.name,
-            "executable test",
-            row.tests,
-            tests.iter().copied(),
-        )?;
+        require_anchors(row.name, "executable test", row.tests, tests.iter().copied())?;
     }
 
     if actual != nonterminals {
@@ -100,11 +85,7 @@ fn coverage_rows(coverage: &str) -> Result<Vec<CoverageRow<'_>>, String> {
             continue;
         }
 
-        let cells = trimmed
-            .trim_matches('|')
-            .split('|')
-            .map(str::trim)
-            .collect::<Vec<_>>();
+        let cells = trimmed.trim_matches('|').split('|').map(str::trim).collect::<Vec<_>>();
 
         if !cells.first().is_some_and(|cell| cell.starts_with('`')) {
             continue;
@@ -120,11 +101,7 @@ fn coverage_rows(coverage: &str) -> Result<Vec<CoverageRow<'_>>, String> {
             .filter(|name| is_nonterminal_name(name))
             .ok_or_else(|| format!("invalid parser coverage name: {name}"))?;
 
-        rows.push(CoverageRow {
-            name,
-            parser,
-            tests,
-        });
+        rows.push(CoverageRow { name, parser, tests });
     }
 
     Ok(rows)
@@ -132,9 +109,9 @@ fn coverage_rows(coverage: &str) -> Result<Vec<CoverageRow<'_>>, String> {
 
 fn is_nonterminal_name(name: &str) -> bool {
     name.starts_with(|character: char| character.is_ascii_lowercase())
-        && name.chars().all(|character| {
-            character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
-        })
+        && name
+            .chars()
+            .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-')
 }
 
 fn require_anchors<'source>(
@@ -146,28 +123,21 @@ fn require_anchors<'source>(
     let fragments = cell.split('`').collect::<Vec<_>>();
 
     if fragments.len() < 3 || fragments.len() % 2 == 0 {
-        return Err(format!(
-            "parser coverage {row} needs backticked {category} anchors: {cell}"
-        ));
+        return Err(format!("parser coverage {row} needs backticked {category} anchors: {cell}"));
     }
 
     for anchor in fragments.iter().skip(1).step_by(2) {
         let matches = candidates
             .clone()
             .filter(|candidate| {
-                *candidate == *anchor
-                    || candidate
-                        .strip_suffix(*anchor)
-                        .is_some_and(|prefix| prefix.ends_with("::"))
+                *candidate == *anchor || candidate.strip_suffix(*anchor).is_some_and(|prefix| prefix.ends_with("::"))
             })
             .collect::<Vec<_>>();
 
         match matches.as_slice() {
             [_] => {}
             [] => {
-                return Err(format!(
-                    "parser coverage {row} has no {category} anchor: {anchor}"
-                ));
+                return Err(format!("parser coverage {row} has no {category} anchor: {anchor}"));
             }
             _ => {
                 return Err(format!(
@@ -225,8 +195,7 @@ mod tests {
             }
         "#;
 
-        let coverage =
-            "| `source` | `Parser::parse_source` dispatch | `parser::state::tests::source_case` |";
+        let coverage = "| `source` | `Parser::parse_source` dispatch | `parser::state::tests::source_case` |";
 
         for (changed, valid) in [
             (source.to_owned(), true),
@@ -249,10 +218,7 @@ mod tests {
     fn missing_duplicate_unknown_and_reordered_grammar_rows_fail() {
         for coverage in [
             COVERAGE.lines().skip(1).collect::<Vec<_>>().join("\n"),
-            format!(
-                "{COVERAGE}{}",
-                COVERAGE.lines().next().expect("first coverage row")
-            ),
+            format!("{COVERAGE}{}", COVERAGE.lines().next().expect("first coverage row")),
             COVERAGE.replace("`identifier` |", "`unknown-terminal` |"),
             COVERAGE.lines().rev().collect::<Vec<_>>().join("\n"),
         ] {
@@ -264,16 +230,8 @@ mod tests {
     fn stale_production_and_executable_test_anchors_identify_the_row() {
         for (old, new, category) in [
             ("Parser::source", "Parser::deleted", "production"),
-            (
-                "parser::tests::source",
-                "other::tests::source",
-                "executable test",
-            ),
-            (
-                "module_case",
-                "helper_without_test_attribute",
-                "executable test",
-            ),
+            ("parser::tests::source", "other::tests::source", "executable test"),
+            ("module_case", "helper_without_test_attribute", "executable test"),
         ] {
             let error = check(&COVERAGE.replace(old, new)).expect_err("stale anchor");
 
@@ -297,15 +255,11 @@ mod tests {
             "identifier".to_owned(),
         ];
 
-        let error = validate(GRAMMAR, COVERAGE, &functions, &tests)
-            .expect_err("ambiguous lexical source test");
+        let error = validate(GRAMMAR, COVERAGE, &functions, &tests).expect_err("ambiguous lexical source test");
 
         assert!(error.contains("identifier"), "{error}");
 
-        assert!(
-            error.contains("ambiguous executable test anchor source"),
-            "{error}"
-        );
+        assert!(error.contains("ambiguous executable test anchor source"), "{error}");
 
         validate(
             GRAMMAR,
@@ -327,15 +281,11 @@ mod tests {
 
         let tests = ["parser::tests::source", "module_case"];
 
-        let error = validate(GRAMMAR, COVERAGE, &functions, &tests)
-            .expect_err("ambiguous production owner");
+        let error = validate(GRAMMAR, COVERAGE, &functions, &tests).expect_err("ambiguous production owner");
 
         assert!(error.contains("source-unit"), "{error}");
 
-        assert!(
-            error.contains("ambiguous production anchor Parser::source"),
-            "{error}"
-        );
+        assert!(error.contains("ambiguous production anchor Parser::source"), "{error}");
 
         validate(
             GRAMMAR,

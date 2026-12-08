@@ -1,7 +1,10 @@
+use super::selection::{selected_storage_values, storage_selector_parent, storage_value_subtree};
+use crate::{
+    StorageCapturedTransition, StorageContents, StorageDependencyCompleteness, StorageProjection,
+    StorageTarget as Target, StorageValueBinding,
+};
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
-use crate::{StorageCapturedTransition, StorageContents, StorageDependencyCompleteness, StorageProjection, StorageTarget as Target, StorageValueBinding};
-use super::selection::{selected_storage_values, storage_selector_parent, storage_value_subtree};
 
 /// Inline physical information carried by one evaluated value.
 /// Its root is a projection coordinate, never a unique runtime allocation or permission.
@@ -23,7 +26,9 @@ impl Hash for StorageCapturedValue {
 
 impl PartialEq for StorageCapturedValue {
     fn eq(&self, other: &Self) -> bool {
-        self.root == other.root && self.state_hash == other.state_hash && self.state == other.state
+        self.root == other.root
+            && self.state_hash == other.state_hash
+            && self.state == other.state
             && self.enclosing_view == other.enclosing_view
     }
 }
@@ -33,7 +38,12 @@ impl StorageCapturedValue {
     pub fn new(root: Target, state: StorageCapturedTransition) -> Self {
         let state_hash = Self::state_hash(&state);
 
-        Self { root, state: std::sync::Arc::new(state), state_hash, enclosing_view: None }
+        Self {
+            root,
+            state: std::sync::Arc::new(state),
+            state_hash,
+            enclosing_view: None,
+        }
     }
 
     /// Selects inline data without reading through a pointer or owning allocation.
@@ -54,18 +64,28 @@ impl StorageCapturedValue {
 
     /// Attaches prepared observation roles at the producing value's checked boundary.
     /// Existing roles came with the actual value and take precedence over an opaque view.
-    pub fn with_observations(mut self, observations: impl IntoIterator<Item = (impl AsRef<[StorageProjection]>, crate::StorageObservationKind)>) -> Self {
+    pub fn with_observations(
+        mut self,
+        observations: impl IntoIterator<Item = (impl AsRef<[StorageProjection]>, crate::StorageObservationKind)>,
+    ) -> Self {
         let mut prepared = BTreeMap::<_, std::collections::BTreeSet<_>>::new();
 
         for (path, kind) in observations {
             let target = self.root.project(path.as_ref());
 
-            if self.state.values.get(&target).is_none_or(|value| !value.is_no_payload() && value.observations.is_empty()) {
+            if self
+                .state
+                .values
+                .get(&target)
+                .is_none_or(|value| !value.is_no_payload() && value.observations.is_empty())
+            {
                 prepared.entry(target).or_default().insert(kind);
             }
         }
 
-        if prepared.is_empty() { return self; }
+        if prepared.is_empty() {
+            return self;
+        }
 
         let state = std::sync::Arc::make_mut(&mut self.state);
 
@@ -80,9 +100,12 @@ impl StorageCapturedValue {
 
     /// Visits actual checked observation roles relative to this captured value.
     pub fn observations(&self) -> impl Iterator<Item = (&[StorageProjection], crate::StorageObservationKind)> + '_ {
-        storage_value_subtree(&self.state.values, &self.root)
-            .flat_map(move |(target, value)| value.observations.iter().map(move |kind|
-                (&target.projections()[self.root.projections().len()..], *kind)))
+        storage_value_subtree(&self.state.values, &self.root).flat_map(move |(target, value)| {
+            value
+                .observations
+                .iter()
+                .map(move |kind| (&target.projections()[self.root.projections().len()..], *kind))
+        })
     }
 
     /// Installs this captured value's existing information in the produced storage coordinates.
@@ -97,9 +120,11 @@ impl StorageCapturedValue {
 
         StorageCapturedTransition {
             values: storage_value_subtree(&self.state.values, &self.root)
-                .map(|(target, value)| (destination_of(target), value.clone())).collect(),
+                .map(|(target, value)| (destination_of(target), value.clone()))
+                .collect(),
             payloads: storage_value_subtree(&self.state.payloads, &self.root)
-                .map(|(target, value)| (destination_of(target), value.clone())).collect(),
+                .map(|(target, value)| (destination_of(target), value.clone()))
+                .collect(),
             ..Default::default()
         }
     }
@@ -111,8 +136,13 @@ impl StorageCapturedValue {
 
     /// Binds the cleanup to the admitted contents of this value.
     pub fn capture_cleanup(&self, ty: bray_symbols::TypeId) -> Option<crate::StorageEffect> {
-        crate::StorageEffect::capture_cleanup(ty, &self.root, self.binding(), false,
-            storage_value_subtree(&self.state.values, &self.root).map(|(_, value)| value))
+        crate::StorageEffect::capture_cleanup(
+            ty,
+            &self.root,
+            self.binding(),
+            false,
+            storage_value_subtree(&self.state.values, &self.root).map(|(_, value)| value),
+        )
     }
 
     /// The storage coordinate of the captured inline value.
@@ -124,7 +154,11 @@ impl StorageCapturedValue {
     pub fn with_dependency_support(mut self, support: std::sync::Arc<crate::ReportDependencies>) -> Self {
         let state = std::sync::Arc::make_mut(&mut self.state);
 
-        state.values.entry(self.root.clone()).or_default().include_dependency_support(&support);
+        state
+            .values
+            .entry(self.root.clone())
+            .or_default()
+            .include_dependency_support(&support);
 
         self.state_hash = Self::state_hash(state);
 
@@ -133,13 +167,16 @@ impl StorageCapturedValue {
 
     /// Visits support carried by the selected value and its inline components.
     pub fn dependency_support(&self) -> impl Iterator<Item = &std::sync::Arc<crate::ReportDependencies>> + '_ {
-        storage_value_subtree(&self.state.values, &self.root)
-            .filter_map(|(_, value)| value.dependency_support())
+        storage_value_subtree(&self.state.values, &self.root).filter_map(|(_, value)| value.dependency_support())
     }
 
     /// Returns the captured address only when it establishes one current actual target.
     pub fn known_address(&self) -> Option<&Target> {
-        self.binding()?.address.as_ref()?.single_location().filter(|target| target.is_exact())
+        self.binding()?
+            .address
+            .as_ref()?
+            .single_location()
+            .filter(|target| target.is_exact())
     }
 
     /// Records the enclosing inline view established for this actual descriptor.
@@ -173,20 +210,14 @@ impl StorageCapturedValue {
     pub fn carried_reference_regions(
         &self,
     ) -> impl Iterator<Item = (Target, bray_symbols::DependencyReferenceKind)> + '_ {
-        self.carried_reference_bindings()
-            .map(|(target, kind, _)| (target, kind))
+        self.carried_reference_bindings().map(|(target, kind, _)| (target, kind))
     }
 
     /// Possible regions, descriptor kinds and loan capabilities carried by inline fields.
     pub fn carried_reference_bindings(
         &self,
-    ) -> impl Iterator<
-        Item = (
-            Target,
-            bray_symbols::DependencyReferenceKind,
-            Option<crate::BorrowCapabilityId>,
-        ),
-    > + '_ {
+    ) -> impl Iterator<Item = (Target, bray_symbols::DependencyReferenceKind, Option<crate::BorrowCapabilityId>)> + '_
+    {
         storage_value_subtree(&self.state.values, &self.root).flat_map(|(_, value)| {
             let kind = value.reference_kind();
             let capability = value.borrow_capability();
@@ -202,13 +233,7 @@ impl StorageCapturedValue {
                         .and_then(crate::StorageAddressValue::regions)
                         .into_iter()
                         .flatten()
-                        .map(|target| {
-                            (
-                                target,
-                                bray_symbols::DependencyReferenceKind::Address,
-                                None,
-                            )
-                        }),
+                        .map(|target| (target, bray_symbols::DependencyReferenceKind::Address, None)),
                 )
         })
     }
@@ -241,8 +266,13 @@ impl StorageCapturedValue {
     fn bounded_transition(&self) -> StorageCapturedTransition {
         let mut state = self.materialize(&self.root);
 
-        for value in state.values.values_mut() { *value = std::mem::take(value).into_dependency_bounds(); }
-        for contents in state.payloads.values_mut() { *contents = std::mem::take(contents).into_bounds(); }
+        for value in state.values.values_mut() {
+            *value = std::mem::take(value).into_dependency_bounds();
+        }
+
+        for contents in state.payloads.values_mut() {
+            *contents = std::mem::take(contents).into_bounds();
+        }
 
         state
     }
@@ -258,7 +288,9 @@ impl StorageCapturedValue {
 
     /// Joins physical possibilities while intersecting definite initialized shape.
     pub fn merged(&self, incoming: &Self) -> Self {
-        if self == incoming { return self.clone(); }
+        if self == incoming {
+            return self.clone();
+        }
 
         let mut state = self.materialize(&self.root);
 
@@ -275,15 +307,18 @@ impl StorageCapturedValue {
 
     /// Replaces inline physical information at the same component publication as its data.
     pub fn with_component(&self, path: &[StorageProjection], replacement: Option<&Self>) -> Self {
-        if !StorageProjection::remains_in_allocation(path) { return self.clone(); }
+        if !StorageProjection::remains_in_allocation(path) {
+            return self.clone();
+        }
 
         let destination = self.root.project(path);
 
         // A projection of this snapshot already has the installed physical state.
-        if replacement.is_some_and(|value| value.root == destination
-            && std::sync::Arc::ptr_eq(&value.state, &self.state)
-            && (!path.is_empty() || self.enclosing_view == value.enclosing_view))
-        {
+        if replacement.is_some_and(|value| {
+            value.root == destination
+                && std::sync::Arc::ptr_eq(&value.state, &self.state)
+                && (!path.is_empty() || self.enclosing_view == value.enclosing_view)
+        }) {
             return self.clone();
         }
 
@@ -301,7 +336,9 @@ impl StorageCapturedValue {
             state.values.insert(destination, StorageValueBinding::default());
         }
 
-        if let Some(root) = state.values.get_mut(&self.root) { root.completeness.lose_completeness(); }
+        if let Some(root) = state.values.get_mut(&self.root) {
+            root.completeness.lose_completeness();
+        }
 
         let mut updated = Self::new(self.root.clone(), state);
 
@@ -315,7 +352,7 @@ impl StorageCapturedValue {
     }
 
     /// Applies one transition's retirements to the selected capture in order.
-    pub fn retired(&self, retirements: &[(Target, crate::StorageValueRetirement)]) -> Option<Self> {
+    pub fn retired(&self, retirements: &[crate::StorageTargetRetirement]) -> Option<Self> {
         let mut updated: Option<StorageCapturedTransition> = None;
 
         for (current, retirement) in retirements {
@@ -328,7 +365,9 @@ impl StorageCapturedValue {
 
             if affected {
                 // All retirements of this affected capture share one mutable copy.
-                updated.get_or_insert_with(|| self.state.as_ref().clone()).retire_dependencies(current, *retirement);
+                updated
+                    .get_or_insert_with(|| self.state.as_ref().clone())
+                    .retire_dependencies(current, *retirement);
             }
         }
 
@@ -346,7 +385,13 @@ impl StorageCapturedValue {
 
 impl StorageCapturedTransition {
     /// Captures the same inline value, initialization for every consumer.
-    pub fn capture(bindings: &BTreeMap<Target, StorageValueBinding>, contents: &BTreeMap<Target, StorageContents>, evaluated: &BTreeMap<Target, StorageContents>, source: &Target, destination: &Target) -> Self {
+    pub fn capture(
+        bindings: &BTreeMap<Target, StorageValueBinding>,
+        contents: &BTreeMap<Target, StorageContents>,
+        evaluated: &BTreeMap<Target, StorageContents>,
+        source: &Target,
+        destination: &Target,
+    ) -> Self {
         let inexact = storage_selector_parent(source).is_some();
         let complete = bindings.get(source).is_some_and(|value| value.whole_complete());
         let mut values = BTreeMap::<Target, StorageValueBinding>::new();
@@ -366,13 +411,20 @@ impl StorageCapturedTransition {
                 }
             }
 
-            values.entry(slot).and_modify(|current| { current.merge(&value); }).or_insert(value);
+            values
+                .entry(slot)
+                .and_modify(|current| {
+                    current.merge(&value);
+                })
+                .or_insert(value);
         }
 
         if inexact && !complete {
             let value = values.entry(destination.clone()).or_default();
 
-            if !value.is_no_payload() { value.completeness = StorageDependencyCompleteness::Partial; }
+            if !value.is_no_payload() {
+                value.completeness = StorageDependencyCompleteness::Partial;
+            }
         }
 
         let mut transfer = StorageCapturedTransition {
@@ -381,7 +433,7 @@ impl StorageCapturedTransition {
             ..Default::default()
         };
 
-        for (target, contents) in selected_storage_values(&contents, source) {
+        for (target, contents) in selected_storage_values(contents, source) {
             let suffix = &target.projections()[source.projections().len()..];
 
             if suffix.contains(&StorageProjection::UninitPayload) {
@@ -393,7 +445,13 @@ impl StorageCapturedTransition {
                     contents.clear_initialization();
                 }
 
-                transfer.payloads.entry(slot.clone()).and_modify(|previous| { previous.merge(&contents, &slot); }).or_insert(contents);
+                transfer
+                    .payloads
+                    .entry(slot.clone())
+                    .and_modify(|previous| {
+                        previous.merge(&contents, &slot);
+                    })
+                    .or_insert(contents);
             }
         }
 

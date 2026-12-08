@@ -2,9 +2,7 @@ use std::io::{Read, Write};
 use std::process::{Command, ExitCode, Output, Stdio};
 
 /// Rejects any argument left after a task has read the arguments it accepts.
-pub fn reject_trailing_argument(
-    mut arguments: impl Iterator<Item = String>,
-) -> Result<(), String> {
+pub fn reject_trailing_argument(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
     match arguments.next() {
         Some(argument) => Err(format!("unexpected argument: {argument}")),
         None => Ok(()),
@@ -24,12 +22,28 @@ pub fn require_success(mut command: Command, operation: &str) -> Result<Output, 
     Err(failure(operation, &output))
 }
 
+/// Runs a C, C++ or Rust compiler like [`require_success`] and also prints its standard error when it succeeds, so
+/// compiler warnings reach the log.
+pub fn require_compiler_success(command: Command, operation: &str) -> Result<Output, String> {
+    let output = require_success(command, operation)?;
+
+    print_compiler_warnings(operation, &output);
+
+    Ok(output)
+}
+
+/// Prints the standard error of a successful compiler run, so compiler warnings reach the log.
+pub fn print_compiler_warnings(operation: &str, output: &Output) {
+    let warnings = String::from_utf8_lossy(&output.stderr);
+
+    if !warnings.trim().is_empty() {
+        eprintln!("{operation}:\n{}", warnings.trim_end());
+    }
+}
+
 /// Runs a command, streaming its standard error while also capturing it for failure reports.
 pub fn output_with_streamed_stderr(command: &mut Command) -> std::io::Result<Output> {
-    let mut child = command
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+    let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
 
     let child_stderr = child
         .stderr
@@ -41,7 +55,7 @@ pub fn output_with_streamed_stderr(command: &mut Command) -> std::io::Result<Out
 
     let stderr = stderr_reader
         .join()
-        .map_err(|_| std::io::Error::other("child stderr reader panicked"))??;
+        .unwrap_or_else(|payload| std::panic::resume_unwind(payload))?;
 
     output.map(|mut output| {
         output.stderr = stderr;
@@ -54,10 +68,7 @@ fn stream_and_capture(source: impl Read) -> std::io::Result<Vec<u8>> {
     copy_and_capture(source, std::io::stderr().lock())
 }
 
-fn copy_and_capture(
-    mut source: impl Read,
-    mut destination: impl Write,
-) -> std::io::Result<Vec<u8>> {
+fn copy_and_capture(mut source: impl Read, mut destination: impl Write) -> std::io::Result<Vec<u8>> {
     let mut captured = Vec::new();
     let mut buffer = [0_u8; 8 * 1024];
 
@@ -149,7 +160,14 @@ fn run_compiler_task(task: &str, arguments: impl Iterator<Item = String>) -> Exi
         .arg("run")
         .arg("--manifest-path")
         .arg(root.join("Cargo.toml"))
-        .args(["--profile", &crate::workspace::task_profile(), "--bin", "xtask-compiler", "--", task])
+        .args([
+            "--profile",
+            &crate::workspace::task_profile(),
+            "--bin",
+            "xtask-compiler",
+            "--",
+            task,
+        ])
         .args(arguments)
         .status();
 

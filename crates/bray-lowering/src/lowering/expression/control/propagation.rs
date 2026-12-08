@@ -1,11 +1,11 @@
 use bray_bound_tree::{
-    BoundExpressionId, BoundStructuredExpression, PatternOperation, PatternProjection,
-    SelectedPropagation, SelectedPropagationBoundary, SemanticSelection,
+    BoundExpressionId, BoundStructuredExpression, PatternOperation, PatternProjection, SelectedPropagation,
+    SelectedPropagationBoundary, SemanticSelection,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirOperationKind,
-    MirPatternPredicate, MirSourceAnchor, MirTerminatorKind,
+    MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPatternPredicate,
+    MirSourceAnchor, MirTerminatorKind,
 };
 use bray_symbols::{TypeData, TypeId};
 
@@ -34,10 +34,7 @@ impl Lowerer<'_> {
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
         let [operand] = expression.operands() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         self.lower_expression(*operand, current)
@@ -50,10 +47,7 @@ impl Lowerer<'_> {
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
         let [operand_id] = expression.operands() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let operand_type = self.expression_type(*operand_id);
@@ -61,24 +55,15 @@ impl Lowerer<'_> {
         let data = self.input.semantic_values().type_data(operand_type);
 
         let TypeData::Nullable(value_type) = data else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let value_type = *value_type;
 
         let (boundary, result_type) = match self.selected_propagation(id) {
-            SelectedPropagation::Nullable {
-                boundary,
-                result_type,
-            } => (*boundary, *result_type),
+            SelectedPropagation::Nullable { boundary, result_type } => (*boundary, *result_type),
             SelectedPropagation::Result { .. } | SelectedPropagation::CurrentRun { .. } => {
-                panic!(
-                    "lowering contract violation: MissingSemanticSelection {value:?}",
-                    value = id
-                );
+                panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id);
             }
         };
 
@@ -122,8 +107,7 @@ impl Lowerer<'_> {
             value_type,
         )?;
 
-        let propagated =
-            Self::immediate_operand(target.result_type, MirImmediateValue::NullableAbsent);
+        let propagated = Self::immediate_operand(target.result_type, MirImmediateValue::NullableAbsent);
 
         self.finish_propagation(id, absent, &source, target, propagated)?;
 
@@ -137,10 +121,7 @@ impl Lowerer<'_> {
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
         let [operand_id] = expression.operands() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let operand_type = self.expression_type(*operand_id);
@@ -149,17 +130,10 @@ impl Lowerer<'_> {
             Some(RepresentationRole::Result) => {
                 self.lower_result_propagation(id, expression, *operand_id, operand_type, current)
             }
-            Some(RepresentationRole::RunResult) => self.lower_run_result_propagation(
-                id,
-                expression,
-                *operand_id,
-                operand_type,
-                current,
-            ),
-            _ => panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            ),
+            Some(RepresentationRole::RunResult) => {
+                self.lower_run_result_propagation(id, expression, *operand_id, operand_type, current)
+            }
+            _ => panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id),
         }
     }
 
@@ -172,20 +146,12 @@ impl Lowerer<'_> {
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
         let (boundary, result_type, error_conversion) = match self.selected_propagation(id) {
-            SelectedPropagation::Result {
-                boundary,
-                result_type,
-                error_conversion,
-                ..
-            } => {
+            SelectedPropagation::Result { boundary, result_type, error_conversion, .. } => {
                 // MIR owns the selected conversion independently of the checked selection table.
                 (*boundary, *result_type, error_conversion.clone())
             }
             SelectedPropagation::Nullable { .. } | SelectedPropagation::CurrentRun { .. } => {
-                panic!(
-                    "lowering contract violation: MissingSemanticSelection {value:?}",
-                    value = id
-                );
+                panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id);
             }
         };
 
@@ -206,19 +172,12 @@ impl Lowerer<'_> {
 
         let source = self.source(expression.origin());
 
-        let (success, value, error, error_value) =
-            self.branch_result_value(current, &source, operand, operand_type)?;
+        let (success, value, error, error_value) = self.branch_result_value(current, &source, operand, operand_type)?;
 
-        let (error, error_value) = self.convert_operand(
-            id,
-            error,
-            Self::retained_source(&source),
-            error_value,
-            &error_conversion,
-        )?;
+        let (error, error_value) =
+            self.convert_operand(id, error, Self::retained_source(&source), error_value, &error_conversion)?;
 
-        let propagated =
-            self.construct_result(error, &source, target.result_type, false, error_value)?;
+        let propagated = self.construct_result(error, &source, target.result_type, false, error_value)?;
 
         self.finish_propagation(id, error, &source, target, propagated)?;
 
@@ -232,21 +191,14 @@ impl Lowerer<'_> {
         value: MirOperand,
         result_type: TypeId,
     ) -> Result<(MirBlockId, MirOperand, MirBlockId, MirOperand), LoweringError> {
-        let (types, representation) = self.input.available_compiler_known_symbols().result_payloads(
-            self.input.semantic_values(),
-            result_type,
-        )
-        .expect("checked Result branch retains its payload representation");
+        let (types, representation) = self
+            .input
+            .available_compiler_known_symbols()
+            .result_payloads(self.input.semantic_values(), result_type)
+            .expect("checked Result branch retains its payload representation");
 
         let (branch, [(success, success_value), (error, error_value)]) =
-            crate::operand::branch_result(
-                &mut self.builder,
-                current,
-                source,
-                value,
-                types,
-                representation,
-            )?;
+            crate::operand::branch_result(&mut self.builder, current, source, value, types, representation)?;
 
         self.set_terminator(current, Self::retained_source(source), branch)?;
 
@@ -265,24 +217,18 @@ impl Lowerer<'_> {
             success: (completed_variant, completed_field),
             panicked: (panicked_variant, panicked_field),
             cancelled: cancelled_variant,
-        } = self.selected_propagation(id) else {
-            panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = id
-            );
+        } = self.selected_propagation(id)
+        else {
+            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id);
         };
 
         let arguments = self.named_type_arguments(operand_type);
 
         let [value_type] = arguments.as_slice() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
-        let report_type =
-            self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
+        let report_type = self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
 
         let operand = self.lower_expression(operand_id, current)?;
 
@@ -312,9 +258,7 @@ impl Lowerer<'_> {
             Self::retained_source(&source),
             MirTerminatorKind::PatternBranch {
                 subject: Self::retained_operand(&operand),
-                predicate: MirPatternPredicate::ActiveUnionVariant(
-                    completed_variant,
-                ),
+                predicate: MirPatternPredicate::ActiveUnionVariant(completed_variant),
                 matched: MirEdge::new(completed, [Self::retained_operand(&operand)]),
                 unmatched: MirEdge::new(incomplete, [operand]),
             },
@@ -325,9 +269,7 @@ impl Lowerer<'_> {
             Self::retained_source(&source),
             MirTerminatorKind::PatternBranch {
                 subject: Self::retained_operand(&incomplete_operand),
-                predicate: MirPatternPredicate::ActiveUnionVariant(
-                    cancelled_variant,
-                ),
+                predicate: MirPatternPredicate::ActiveUnionVariant(cancelled_variant),
                 matched: MirEdge::new(cancelled, [Self::retained_operand(&incomplete_operand)]),
                 unmatched: MirEdge::new(panicked, [incomplete_operand]),
             },
@@ -338,10 +280,7 @@ impl Lowerer<'_> {
             completed,
             &source,
             completed_operand,
-            PatternProjection::ActiveUnionPayloadField {
-                variant: completed_variant,
-                field: completed_field,
-            },
+            PatternProjection::ActiveUnionPayloadField { variant: completed_variant, field: completed_field },
             *value_type,
         )?;
 
@@ -350,28 +289,17 @@ impl Lowerer<'_> {
             panicked,
             &source,
             panicked_operand,
-            PatternProjection::ActiveUnionPayloadField {
-                variant: panicked_variant,
-                field: panicked_field,
-            },
+            PatternProjection::ActiveUnionPayloadField { variant: panicked_variant, field: panicked_field },
             report_type,
         )?;
 
         self.finish_panic_to_active_catch(id, panicked, &source, report, report_type)?;
         self.finish_cancellation(cancelled, &source, id.into(), None)?;
 
-        Ok(LoweredExpression::continuing(
-            completed,
-            Some(value),
-            source,
-        ))
+        Ok(LoweredExpression::continuing(completed, Some(value), source))
     }
 
-    fn propagation_target(
-        &self,
-        boundary: SelectedPropagationBoundary,
-        result_type: TypeId,
-    ) -> PropagationTarget {
+    fn propagation_target(&self, boundary: SelectedPropagationBoundary, result_type: TypeId) -> PropagationTarget {
         match boundary {
             SelectedPropagationBoundary::YieldRegion(syntax) => {
                 for target in self.yield_targets.iter().rev() {
@@ -422,15 +350,11 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
         operand_type: TypeId,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
-        let block = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let block = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let parameter = self.builder.push_block_parameter(
-            block,
-            Self::retained_source(source),
-            operand_type,
-        )?;
+        let parameter = self
+            .builder
+            .push_block_parameter(block, Self::retained_source(source), operand_type)?;
 
         Ok((block, MirOperand::Value(parameter)))
     }
@@ -452,12 +376,9 @@ impl Lowerer<'_> {
                 Some((value, target.result_type)),
                 expression.into(),
             ),
-            PropagationDestination::Return => self.finish_normal_completion(
-                current,
-                source,
-                Some((value, target.result_type)),
-                expression.into(),
-            ),
+            PropagationDestination::Return => {
+                self.finish_normal_completion(current, source, Some((value, target.result_type)), expression.into())
+            }
         }
     }
 
@@ -485,12 +406,10 @@ impl Lowerer<'_> {
             Some(result_type),
         )?;
 
-        Ok(commit.result().map(MirOperand::Value).unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: MissingOperationResult {value:?}",
-                value = id
-            )
-        }))
+        Ok(commit
+            .result()
+            .map(MirOperand::Value)
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingOperationResult {value:?}", value = id)))
     }
 
     fn selected_propagation(&self, expression: BoundExpressionId) -> &SelectedPropagation {

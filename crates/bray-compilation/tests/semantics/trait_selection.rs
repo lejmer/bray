@@ -23,11 +23,7 @@ fn trait_default_bodies_dispatch_calls_through_the_implementing_witness() {
         .semantic_selections(key)
         .unwrap_or_else(|error| panic!("trait default selection must publish: {error:?}"));
 
-    assert!(
-        selections.diagnostics().is_empty(),
-        "{:?}",
-        selections.diagnostics()
-    );
+    assert!(selections.diagnostics().is_empty(), "{:?}", selections.diagnostics());
 
     let calls = selections
         .value()
@@ -80,11 +76,7 @@ fn omitted_trait_members_select_the_trait_owned_default_body() {
         .semantic_selections(key.clone())
         .unwrap_or_else(|error| panic!("trait default call selection must publish: {error:?}"));
 
-    assert!(
-        selections.diagnostics().is_empty(),
-        "{:?}",
-        selections.diagnostics()
-    );
+    assert!(selections.diagnostics().is_empty(), "{:?}", selections.diagnostics());
 
     let selected = selections
         .value()
@@ -111,11 +103,7 @@ fn omitted_trait_members_select_the_trait_owned_default_body() {
         .lowered_unit(key)
         .unwrap_or_else(|error| panic!("trait default call must lower: {error:?}"));
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:?}", lowered.diagnostics());
 }
 
 #[test]
@@ -193,21 +181,13 @@ fn participating_trait_methods_bind_direct_generic_arguments() {
         .semantic_selections(key.clone())
         .unwrap_or_else(|error| panic!("generic trait calls must select: {error:?}"));
 
-    assert!(
-        selections.diagnostics().is_empty(),
-        "{:?}",
-        selections.diagnostics()
-    );
+    assert!(selections.diagnostics().is_empty(), "{:?}", selections.diagnostics());
 
     let lowered = compilation
         .lowered_unit(key)
         .unwrap_or_else(|error| panic!("generic trait calls must lower: {error:?}"));
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:?}", lowered.diagnostics());
 }
 
 #[test]

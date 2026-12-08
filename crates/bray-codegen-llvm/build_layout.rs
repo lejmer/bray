@@ -82,18 +82,12 @@ mod tests {
         std::fs::write(&source, b"first library").expect("source library");
         copy_dynamic_library(&source, &destination_directory).expect("initial staging");
 
-        assert_eq!(
-            std::fs::read(&destination).expect("staged library"),
-            b"first library"
-        );
+        assert_eq!(std::fs::read(&destination).expect("staged library"), b"first library");
 
         std::fs::write(&source, b"other library").expect("replacement library");
         copy_dynamic_library(&source, &destination_directory).expect("replacement staging");
 
-        assert_eq!(
-            std::fs::read(&destination).expect("replaced library"),
-            b"other library"
-        );
+        assert_eq!(std::fs::read(&destination).expect("replaced library"), b"other library");
     }
 
     #[cfg(windows)]
@@ -115,10 +109,7 @@ mod tests {
             .open(&destination)
             .expect("lock staged library against writes");
 
-        assert!(
-            std::fs::copy(&source, &destination).is_err(),
-            "the destination must be locked"
-        );
+        assert!(std::fs::copy(&source, &destination).is_err(), "the destination must be locked");
 
         copy_dynamic_library(&source, &destination_directory).expect("reuse locked library");
 
@@ -165,12 +156,7 @@ mod tests {
 
         for (configured, build_profile, expected) in cases {
             assert_eq!(
-                artifact_profile_directory(
-                    workspace,
-                    configured,
-                    &build_profile,
-                    target.as_ref(),
-                ),
+                artifact_profile_directory(workspace, configured, &build_profile, target.as_ref(),),
                 expected
             );
         }
@@ -182,10 +168,7 @@ mod tests {
             "target/cargo/ci/build/bray-codegen-llvm/1906740c944dd3f4/out",
             "target/cargo/ci/build/bray-codegen-llvm-1906740c944dd3f4/out",
         ] {
-            assert_eq!(
-                build_profile_directory(Path::new(output)),
-                Some(Path::new("target/cargo/ci"))
-            );
+            assert_eq!(build_profile_directory(Path::new(output)), Some(Path::new("target/cargo/ci")));
         }
 
         assert_eq!(build_profile_directory(Path::new("target/out")), None);

@@ -99,25 +99,16 @@ impl CodegenProductHostMapping {
 
         statics.sort_unstable_by_key(CodegenProductHostStatic::order);
 
-        let identities = statics
-            .iter()
-            .map(CodegenProductHostStatic::identity)
-            .collect::<BTreeSet<_>>();
+        let identities = statics.iter().map(CodegenProductHostStatic::identity).collect::<BTreeSet<_>>();
 
-        let orders = statics
-            .iter()
-            .map(CodegenProductHostStatic::order)
-            .collect::<BTreeSet<_>>();
+        let orders = statics.iter().map(CodegenProductHostStatic::order).collect::<BTreeSet<_>>();
 
         let symbols = statics
             .iter()
             .map(CodegenProductHostStatic::host_symbol)
             .collect::<BTreeSet<_>>();
 
-        if identities.len() != statics.len()
-            || orders.len() != statics.len()
-            || symbols.len() != statics.len()
-        {
+        if identities.len() != statics.len() || orders.len() != statics.len() || symbols.len() != statics.len() {
             return None;
         }
 
@@ -233,9 +224,7 @@ mod tests {
         let first = NativeStaticIdentity::new([1; 32]);
         let second = NativeStaticIdentity::new([2; 32]);
 
-        let symbol = |name| {
-            BinarySymbolName::try_new(name).unwrap_or_else(|| panic!("test symbol must be valid"))
-        };
+        let symbol = |name| BinarySymbolName::try_new(name).unwrap_or_else(|| panic!("test symbol must be valid"));
 
         for (first_order, second_order, valid) in [(0, 1, true), (1, 0, false)] {
             let mapping = CodegenProductHostMapping::try_new(

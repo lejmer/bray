@@ -1,8 +1,8 @@
 use super::expression::first_expression;
 use crate::node::define_source_syntax_node;
 use crate::{
-    ExpressionSyntax, GenericParameterListSyntax, LinkDirectiveSyntax, SymbolDirectiveSyntax,
-    SyntaxKind, SyntaxToken, ThreadLocalDirectiveSyntax, TypeExpressionSyntax, WithClauseSyntax,
+    ExpressionSyntax, GenericParameterListSyntax, LinkDirectiveSyntax, SymbolDirectiveSyntax, SyntaxKind, SyntaxToken,
+    ThreadLocalDirectiveSyntax, TypeExpressionSyntax, WithClauseSyntax,
 };
 
 define_source_syntax_node! {
@@ -68,20 +68,17 @@ define_source_syntax_node! {
 impl StaticDeclarationModifiersSyntax {
     /// Returns the optional visibility modifier token.
     pub fn visibility_token(&self) -> Option<SyntaxToken> {
-        self.tokens()
-            .find(|token| token.kind().is_visibility_modifier())
+        self.tokens().find(|token| token.kind().is_visibility_modifier())
     }
 
     /// Returns the first optional `extern` modifier token.
     pub fn extern_token(&self) -> Option<SyntaxToken> {
-        self.tokens()
-            .find(|token| token.kind() == SyntaxKind::ExternKeyword)
+        self.tokens().find(|token| token.kind() == SyntaxKind::ExternKeyword)
     }
 
     /// Returns the first optional `trusted` modifier token.
     pub fn trusted_token(&self) -> Option<SyntaxToken> {
-        self.tokens()
-            .find(|token| token.kind() == SyntaxKind::TrustedKeyword)
+        self.tokens().find(|token| token.kind() == SyntaxKind::TrustedKeyword)
     }
 }
 

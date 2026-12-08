@@ -16,8 +16,7 @@ impl Compilation {
         use bray_bound_tree::SelectedOperation;
 
         if let SelectedOperation::Construction(construction) = operation
-            && let Some(contract) =
-                self.trusted_storage_formation(owner, construction, cancellation)?
+            && let Some(contract) = self.trusted_storage_formation(owner, construction, cancellation)?
         {
             return Ok(Some(contract));
         }
@@ -28,9 +27,7 @@ impl Compilation {
 
         let context = self.binding_context(cancellation)?;
 
-        let Some(signature) =
-            self.resolve_callable_instance_signature(&context, target, diagnostics)?
-        else {
+        let Some(signature) = self.resolve_callable_instance_signature(&context, target, diagnostics)? else {
             return Ok(None);
         };
 
@@ -38,23 +35,17 @@ impl Compilation {
 
         let operands = match operation {
             SelectedOperation::Construction(construction) => {
-                let staged = construction.inputs().iter().any(|input| {
-                    matches!(
-                        input,
-                        bray_bound_tree::SelectedConstructionInput::Default { .. }
-                    )
-                });
+                let staged = construction
+                    .inputs()
+                    .iter()
+                    .any(|input| matches!(input, bray_bound_tree::SelectedConstructionInput::Default { .. }));
 
                 construction
                     .inputs()
                     .iter()
                     .map(|input| {
-                        let (bray_bound_tree::SelectedConstructionInput::Explicit {
-                            ordinal, ..
-                        }
-                        | bray_bound_tree::SelectedConstructionInput::Default {
-                            ordinal, ..
-                        }) = input;
+                        let (bray_bound_tree::SelectedConstructionInput::Explicit { ordinal, .. }
+                        | bray_bound_tree::SelectedConstructionInput::Default { ordinal, .. }) = input;
 
                         let site = if staged {
                             bray_bound_tree::BoundExecutionSite::CallInput {
@@ -62,21 +53,14 @@ impl Compilation {
                                 ordinal: bray_symbols::SymbolOrdinal::new(*ordinal),
                             }
                         } else {
-                            let bray_bound_tree::SelectedConstructionInput::Explicit {
-                                expression,
-                                ..
-                            } = input
-                            else {
+                            let bray_bound_tree::SelectedConstructionInput::Explicit { expression, .. } = input else {
                                 unreachable!("unstaged constructor has explicit inputs");
                             };
 
                             (*expression).into()
                         };
 
-                        (
-                            usize::try_from(*ordinal).expect("input ordinal fits host"),
-                            site,
-                        )
+                        (usize::try_from(*ordinal).expect("input ordinal fits host"), site)
                     })
                     .collect::<Vec<_>>()
             }
@@ -89,9 +73,7 @@ impl Compilation {
 
         let arguments = operands
             .into_iter()
-            .filter_map(|(ordinal, expression)| {
-                inputs.get(ordinal).map(|input| (*input, expression))
-            })
+            .filter_map(|(ordinal, expression)| inputs.get(ordinal).map(|input| (*input, expression)))
             .collect();
 
         self.trusted_invocation_contract(target, &signature, arguments, cancellation, diagnostics)
@@ -146,21 +128,12 @@ impl Compilation {
                         Site::Iterate(iteration.expression()),
                     ),
                 ] {
-                    let Some(signature) =
-                        self.resolve_callable_instance_signature(&context, target, diagnostics)?
+                    let Some(signature) = self.resolve_callable_instance_signature(&context, target, diagnostics)?
                     else {
                         continue;
                     };
 
-                    self.add_implicit_invocation(
-                        site,
-                        target,
-                        &signature,
-                        source,
-                        inputs,
-                        cancellation,
-                        diagnostics,
-                    )?;
+                    self.add_implicit_invocation(site, target, &signature, source, inputs, cancellation, diagnostics)?;
                 }
             }
             _ => unreachable!("implicit contracts require a selected protocol"),
@@ -184,18 +157,11 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
     ) -> Result<(), FactQueryError> {
         let formal = if let Some(receiver) = signature.receiver() {
-            assert!(
-                signature.parameters().is_empty(),
-                "implicit receiver invocation has one input"
-            );
+            assert!(signature.parameters().is_empty(), "implicit receiver invocation has one input");
 
             receiver.parameter().into()
         } else {
-            assert_eq!(
-                signature.parameters().len(),
-                1,
-                "implicit invocation has one input"
-            );
+            assert_eq!(signature.parameters().len(), 1, "implicit invocation has one input");
 
             signature.parameters()[0].parameter().into()
         };
@@ -203,10 +169,7 @@ impl Compilation {
         if let Some(contract) = self.trusted_invocation_contract(
             target,
             signature,
-            std::collections::BTreeMap::from([(
-                bray_bound_tree::BoundReferenceTarget::Surface(formal),
-                source,
-            )]),
+            std::collections::BTreeMap::from([(bray_bound_tree::BoundReferenceTarget::Surface(formal), source)]),
             cancellation,
             diagnostics,
         )? {
@@ -236,10 +199,7 @@ impl Compilation {
 
         let behavior = callable.phase_behaviors().invocation();
 
-        let completion = callable
-            .phase_behaviors()
-            .deferred_execution()
-            .unwrap_or(behavior);
+        let completion = callable.phase_behaviors().deferred_execution().unwrap_or(behavior);
 
         let inputs = self.execution_callable_inputs(target.definition().symbol(), cancellation)?;
 
@@ -264,8 +224,7 @@ impl Compilation {
             diagnostics,
         )?;
 
-        contract.preserves_inputs =
-            self.call_preserves_required_inputs(target, behavior, cancellation, diagnostics)?;
+        contract.preserves_inputs = self.call_preserves_required_inputs(target, behavior, cancellation, diagnostics)?;
 
         contract.arguments = arguments;
 
@@ -300,10 +259,7 @@ impl Compilation {
             .collect::<std::collections::BTreeSet<_>>();
 
         Ok(contract.domains.iter().any(|domain| {
-            domain
-                .properties
-                .contains(&bray_checker::ExecutionProperty::Pure)
-                && domain.requires_only(&requirements)
+            domain.properties.contains(&bray_checker::ExecutionProperty::Pure) && domain.requires_only(&requirements)
         }))
     }
 
@@ -320,8 +276,12 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
     ) -> Result<TrustedCallContract, FactQueryError> {
         let mut contract = TrustedCallContract::try_from_phases(
-            self.semantic_value_store()?, self.available_compiler_known_symbols(),
-            behavior, completion, result.is_some(), |predicate| decode(predicate, diagnostics),
+            self.semantic_value_store()?,
+            self.available_compiler_known_symbols(),
+            behavior,
+            completion,
+            result.is_some(),
+            |predicate| decode(predicate, diagnostics),
         )?;
 
         self.classify_trusted_completion(&mut contract, cancellation, diagnostics)?;

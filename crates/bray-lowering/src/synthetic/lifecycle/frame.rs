@@ -4,9 +4,9 @@ use std::sync::Arc;
 use bray_base::StableDigestHasher;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirFrameDescriptor, MirFrameRetention,
-    MirFrameState, MirFrameStateId, MirGeneratedLifecycleRole, MirOperand, MirOperationKind,
-    MirPlace, MirSourceAnchor, MirStorageId, MirTerminatorKind, MirUnitBuilder,
+    MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirFrameDescriptor, MirFrameRetention, MirFrameState,
+    MirFrameStateId, MirGeneratedLifecycleRole, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStorageId,
+    MirTerminatorKind, MirUnitBuilder,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -42,22 +42,18 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let pointer = builder.storage_type(owner);
 
-        let TypeData::Borrow { target, .. } = *self.context.semantic_values().type_data(pointer)
-        else {
+        let TypeData::Borrow { target, .. } = *self.context.semantic_values().type_data(pointer) else {
             panic!("cleanup frame retains a mutable owner borrow");
         };
 
-        let place = MirPlace::new(owner, [], pointer)
-            .project(bray_ir::MirProjectionKind::Dereference, target);
+        let place = MirPlace::new(owner, [], pointer).project(bray_ir::MirProjectionKind::Dereference, target);
 
         let (work, finished) = if matches!(role, MirGeneratedLifecycleRole::Destroy(_))
             && matches!(
                 self.context.semantic_values().type_data(target),
                 TypeData::OwnedIndirection { .. }
             ) {
-            let boolean = self
-                .context
-                .representation_type(RepresentationRole::ScalarBool)?;
+            let boolean = self.context.representation_type(RepresentationRole::ScalarBool)?;
 
             let guard = builder
                 .push_storage(source.clone(), bray_ir::MirStorageKind::Temporary, boolean)
@@ -146,16 +142,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         builder.set_terminator(
             broadcast_end,
             source.clone(),
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
+            MirTerminatorKind::Return { value: None, report: None },
         );
 
-        let collection = self
-            .collection
-            .take()
-            .expect("cleanup frame borrows its collection");
+        let collection = self.collection.take().expect("cleanup frame borrows its collection");
 
         let mut parameters = vec![owner];
 
@@ -200,9 +190,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let collection = outcome.collection();
 
-        let retention = collection
-            .retention()
-            .expect("suspending cleanup retains its source contract");
+        let retention = collection.retention().expect("suspending cleanup retains its source contract");
 
         let broadcast = builder
             .push_block(source.clone(), MirBlockKind::CleanupBroadcast)
@@ -231,9 +219,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         );
 
         // Extend the entry while sharing the checked captures and requirements.
-        Ok(outcome.clone().with_retention(Some(Arc::new(
-            retention.as_ref().clone().with_broadcast(broadcast),
-        ))))
+        Ok(outcome
+            .clone()
+            .with_retention(Some(Arc::new(retention.as_ref().clone().with_broadcast(broadcast)))))
     }
 
     pub(super) fn finish_lifecycle_frame(
@@ -259,10 +247,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 source,
                 MirOperationKind::Async(bray_ir::MirAsyncOperation::PublishTerminalState {
                     state: bray_ir::MirTaskTerminalState::Completed {
-                        value: MirOperand::Immediate {
-                            ty: unit,
-                            value: bray_ir::MirImmediateValue::Unit,
-                        },
+                        value: MirOperand::Immediate { ty: unit, value: bray_ir::MirImmediateValue::Unit },
                         report: None,
                     },
                     runtime: bray_ir::MirRuntimeReference::new(
@@ -313,11 +298,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             role,
             MirGeneratedLifecycleRole::Destroy(_) | MirGeneratedLifecycleRole::ReleaseBuffer
         ) {
-            arguments.push(
-                self.abandoned
-                    .clone()
-                    .expect("destruction keeps its disposition"),
-            );
+            arguments.push(self.abandoned.clone().expect("destruction keeps its disposition"));
         }
 
         for place in outcome.collection().places() {
@@ -329,19 +310,13 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let future = self
             .context
             .compiler_known_symbols()
-            .unary_representation_type(
-                self.context.semantic_values(),
-                RepresentationRole::Future,
-                unit,
-            )
+            .unary_representation_type(self.context.semantic_values(), RepresentationRole::Future, unit)
             .map_err(SyntheticLoweringError::SemanticValue)?
             .expect("compiler-known Future represents cleanup frame completion");
 
         let call = MirCall::protocol(
             MirCallTarget::Lifecycle { role, ty },
-            bray_bound_tree::BoundCallResult::LazyFuture(
-                bray_bound_tree::BoundFutureConstruction::new(unit, future),
-            ),
+            bray_bound_tree::BoundCallResult::LazyFuture(bray_bound_tree::BoundFutureConstruction::new(unit, future)),
             arguments,
             [],
         )
@@ -361,8 +336,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .result()
             .expect("cleanup frame factory publishes its inactive frame");
 
-        let (block, _) =
-            self.await_lifecycle_call(builder, block, source, value, unit, &outcome)?;
+        let (block, _) = self.await_lifecycle_call(builder, block, source, value, unit, &outcome)?;
 
         outcome
             .check(builder, block, source, false)
@@ -379,28 +353,20 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let pointer: TypeId = self
             .context
             .semantic_values()
-            .intern_type(TypeData::Borrow {
-                kind: BorrowKind::Mutable,
-                target: place.ty(),
-            })
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: place.ty() })
             .map_err(SyntheticLoweringError::SemanticValue)?;
 
         let value = builder
             .push_operation(
                 block,
                 source.clone(),
-                MirOperationKind::Borrow {
-                    kind: BorrowKind::Mutable,
-                    place,
-                },
+                MirOperationKind::Borrow { kind: BorrowKind::Mutable, place },
                 Some(pointer),
             )
             .map_err(|cause| self.capacity_error(cause))?;
 
         Ok(MirOperand::Value(
-            value
-                .result()
-                .expect("cleanup frame captures its owner borrow"),
+            value.result().expect("cleanup frame captures its owner borrow"),
         ))
     }
 }

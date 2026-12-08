@@ -16,10 +16,7 @@ impl SourceSpan {
 
     /// Creates an empty span at `offset`.
     pub const fn empty(source_id: SourceId, offset: TextSize) -> Self {
-        Self {
-            source_id,
-            range: TextRange::empty(offset),
-        }
+        Self { source_id, range: TextRange::empty(offset) }
     }
 
     /// Returns the source snapshot identity.

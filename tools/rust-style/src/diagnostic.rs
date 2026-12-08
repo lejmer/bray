@@ -23,6 +23,7 @@ pub(super) enum Rule {
     CommentSeparation,
     ContextErasingFailureConversion,
     DestructuringLetSeparation,
+    DiscardedFailureCause,
     FunctionTooLarge,
     InvalidExemption,
     InvalidFailureCategory,
@@ -44,6 +45,7 @@ impl Rule {
     pub(super) fn from_identifier(identifier: &str) -> Option<Self> {
         match identifier {
             "context-erasing-failure-conversion" => Some(Self::ContextErasingFailureConversion),
+            "discarded-failure-cause" => Some(Self::DiscardedFailureCause),
             "function-too-large" => Some(Self::FunctionTooLarge),
             "legacy-mod-rs" => Some(Self::LegacyModRs),
             "module-too-large" => Some(Self::ModuleTooLarge),
@@ -61,6 +63,7 @@ impl Rule {
             Self::CommentSeparation => "comment-separation",
             Self::ContextErasingFailureConversion => "context-erasing-failure-conversion",
             Self::DestructuringLetSeparation => "destructuring-let-separation",
+            Self::DiscardedFailureCause => "discarded-failure-cause",
             Self::FunctionTooLarge => "function-too-large",
             Self::InvalidExemption => "invalid-exemption",
             Self::InvalidFailureCategory => "invalid-failure-category",
@@ -81,9 +84,7 @@ impl Rule {
 
     pub(super) fn severity(self) -> Severity {
         match self {
-            Self::ModuleTooLarge | Self::RepeatedModulePrefix | Self::UnusedExemption => {
-                Severity::Warning
-            }
+            Self::ModuleTooLarge | Self::RepeatedModulePrefix | Self::UnusedExemption => Severity::Warning,
             _ => Severity::Error,
         }
     }
@@ -98,29 +99,20 @@ impl Rule {
             Self::DestructuringLetSeparation => {
                 "a destructuring let statement must be separated from adjacent statements"
             }
+            Self::DiscardedFailureCause => "a failure is discarded together with its cause",
             Self::FunctionTooLarge => "function exceeds the production source-line limit",
             Self::InvalidExemption => "style exemption is invalid",
             Self::InvalidFailureCategory => "broad failure category marker is invalid",
             Self::LegacyModRs => "legacy mod.rs module layout is not allowed",
-            Self::LetElseSeparation => {
-                "a let-else guard must be separated from adjacent statements"
-            }
-            Self::LetGroupSeparation => {
-                "a let statement group must be separated from adjacent non-let statements"
-            }
+            Self::LetElseSeparation => "a let-else guard must be separated from adjacent statements",
+            Self::LetGroupSeparation => "a let statement group must be separated from adjacent non-let statements",
             Self::ModuleTooLarge => "module exceeds the production source-line warning threshold",
-            Self::MultilineStatementSeparation => {
-                "a multiline statement must be separated from adjacent statements"
-            }
+            Self::MultilineStatementSeparation => "a multiline statement must be separated from adjacent statements",
             Self::MultipleBlankLines => "use at most one consecutive blank line",
             Self::NonThinLibRoot => "lib.rs must be a thin crate root",
-            Self::NonThinModuleRoot => {
-                "a module paired with a same-named directory must be a thin root"
-            }
+            Self::NonThinModuleRoot => "a module paired with a same-named directory must be a thin root",
             Self::RepeatedModulePrefix => "submodule filename repeats its parent module name",
-            Self::ReturnedExpressionSeparation => {
-                "a returned expression must be separated from preceding statements"
-            }
+            Self::ReturnedExpressionSeparation => "a returned expression must be separated from preceding statements",
             Self::UnusedExemption => "style exemption does not suppress a diagnostic",
             Self::WildcardImport => "wildcard imports and re-exports are not allowed",
         }
@@ -128,14 +120,11 @@ impl Rule {
 
     pub(super) fn exemption_scope(self) -> Option<ExemptionScope> {
         match self {
-            Self::ContextErasingFailureConversion => Some(ExemptionScope::Expression),
-            Self::FunctionTooLarge
-            | Self::NonThinLibRoot
-            | Self::NonThinModuleRoot
-            | Self::WildcardImport => Some(ExemptionScope::Item),
-            Self::LegacyModRs | Self::ModuleTooLarge | Self::RepeatedModulePrefix => {
-                Some(ExemptionScope::File)
+            Self::ContextErasingFailureConversion | Self::DiscardedFailureCause => Some(ExemptionScope::Expression),
+            Self::FunctionTooLarge | Self::NonThinLibRoot | Self::NonThinModuleRoot | Self::WildcardImport => {
+                Some(ExemptionScope::Item)
             }
+            Self::LegacyModRs | Self::ModuleTooLarge | Self::RepeatedModulePrefix => Some(ExemptionScope::File),
             _ => None,
         }
     }

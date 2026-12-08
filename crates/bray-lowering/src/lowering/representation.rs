@@ -1,7 +1,7 @@
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    GenericArgument, NamedTypeSymbolId, StructSymbolId, TypeData, TypeId,
-    UnionPayloadFieldSymbolId, UnionVariantSymbolId,
+    GenericArgument, NamedTypeSymbolId, StructSymbolId, TypeData, TypeId, UnionPayloadFieldSymbolId,
+    UnionVariantSymbolId,
 };
 
 use super::LoweringError;
@@ -34,14 +34,12 @@ impl Lowerer<'_> {
 
         match data {
             TypeData::Named { definition, .. } => match definition {
-                NamedTypeSymbolId::Struct(symbol) => self
-                    .input
-                    .available_compiler_known_symbols()
-                    .symbol_representation(*symbol),
-                NamedTypeSymbolId::Union(symbol) => self
-                    .input
-                    .available_compiler_known_symbols()
-                    .symbol_representation(*symbol),
+                NamedTypeSymbolId::Struct(symbol) => {
+                    self.input.available_compiler_known_symbols().symbol_representation(*symbol)
+                }
+                NamedTypeSymbolId::Union(symbol) => {
+                    self.input.available_compiler_known_symbols().symbol_representation(*symbol)
+                }
             },
             _ => None,
         }
@@ -54,10 +52,7 @@ impl Lowerer<'_> {
             panic!("lowering contract violation: type {ty:?} must be a named type");
         };
 
-        let substitution = self
-            .input
-            .semantic_values()
-            .generic_substitution_data(*substitution);
+        let substitution = self.input.semantic_values().generic_substitution_data(*substitution);
 
         substitution
             .bindings()
@@ -69,20 +64,12 @@ impl Lowerer<'_> {
             .collect()
     }
 
-    pub(super) fn representation_type(
-        &self,
-        role: RepresentationRole,
-    ) -> Result<TypeId, LoweringError> {
+    pub(super) fn representation_type(&self, role: RepresentationRole) -> Result<TypeId, LoweringError> {
         let symbol = self
             .input
             .available_compiler_known_symbols()
             .representation_symbol::<StructSymbolId>(role)
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingRepresentation {value:?}",
-                    value = role
-                )
-            });
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingRepresentation {value:?}", value = role));
 
         self.input
             .semantic_values()

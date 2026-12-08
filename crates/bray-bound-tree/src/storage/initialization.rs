@@ -19,8 +19,18 @@ struct PlaceStates {
 }
 
 impl PlaceStates {
-    const HELD: Self = Self { uncreated: false, held: true, no_payload: false, moved: None };
-    const UNCREATED: Self = Self { uncreated: true, held: false, no_payload: false, moved: None };
+    const HELD: Self = Self {
+        uncreated: false,
+        held: true,
+        no_payload: false,
+        moved: None,
+    };
+    const UNCREATED: Self = Self {
+        uncreated: true,
+        held: false,
+        no_payload: false,
+        moved: None,
+    };
 
     const fn is_live(&self) -> bool {
         self.held || self.no_payload || self.moved.is_some()
@@ -68,7 +78,10 @@ impl StorageInitialization {
 
     /// Returns the states of the whole storage instance, unless it only holds a value.
     fn whole(places: &RootStates) -> Option<&PlaceStates> {
-        places.first_key_value().filter(|(path, _)| path.projections.is_empty()).map(|(_, states)| states)
+        places
+            .first_key_value()
+            .filter(|(path, _)| path.projections.is_empty())
+            .map(|(_, states)| states)
     }
 
     fn places(&self, root: Option<StorageIdentityId>) -> impl Iterator<Item = (&StoragePath, &PlaceStates)> + Clone {
@@ -85,7 +98,9 @@ impl StorageInitialization {
 
     /// Whether some path created this storage.
     pub fn is_live(&self, root: StorageIdentityId) -> bool {
-        self.0.get(&root).is_some_and(|places| Self::whole(places).is_none_or(PlaceStates::is_live))
+        self.0
+            .get(&root)
+            .is_some_and(|places| Self::whole(places).is_none_or(PlaceStates::is_live))
     }
 
     /// Whether this storage was created with a complete value on every path.
@@ -95,38 +110,53 @@ impl StorageInitialization {
 
     /// Whether every path that created this storage has transferred its whole value.
     pub fn is_fully_moved(&self, root: StorageIdentityId) -> bool {
-        self.0.get(&root).and_then(Self::whole)
+        self.0
+            .get(&root)
+            .and_then(Self::whole)
             .is_some_and(|states| states.moved.is_some() && !states.held && !states.no_payload)
     }
 
     /// Returns storage that some path created.
     pub fn live(&self) -> impl Iterator<Item = StorageIdentityId> + '_ {
-        self.0.iter().filter(|(_, places)| Self::whole(places).is_none_or(PlaceStates::is_live)).map(|(root, _)| *root)
+        self.0
+            .iter()
+            .filter(|(_, places)| Self::whole(places).is_none_or(PlaceStates::is_live))
+            .map(|(root, _)| *root)
     }
 
     /// Returns places that some path has moved, with the transfers responsible.
-    pub fn moves(&self, root: Option<StorageIdentityId>) -> impl Iterator<Item = (&StoragePath, &StorageMoves)> + Clone {
-        self.places(root).filter_map(|(path, states)| Some((path, states.moved.as_ref()?)))
+    pub fn moves(
+        &self,
+        root: Option<StorageIdentityId>,
+    ) -> impl Iterator<Item = (&StoragePath, &StorageMoves)> + Clone {
+        self.places(root)
+            .filter_map(|(path, states)| Some((path, states.moved.as_ref()?)))
     }
 
     /// Returns places that hold no value on any path.
     pub fn absent(&self, root: Option<StorageIdentityId>) -> impl Iterator<Item = &StoragePath> + Clone {
-        self.places(root).filter_map(|(path, states)| states.is_absent().then_some(path))
+        self.places(root)
+            .filter_map(|(path, states)| states.is_absent().then_some(path))
     }
 
     /// Returns absent places that are an inactive payload on some path.
     pub fn no_payload(&self, root: Option<StorageIdentityId>) -> impl Iterator<Item = &StoragePath> + Clone {
-        self.places(root).filter_map(|(path, states)| (states.is_absent() && states.no_payload).then_some(path))
+        self.places(root)
+            .filter_map(|(path, states)| (states.is_absent() && states.no_payload).then_some(path))
     }
 
     /// Returns places that every path has moved.
     pub fn moved(&self, root: Option<StorageIdentityId>) -> impl Iterator<Item = &StoragePath> + Clone {
-        self.places(root).filter_map(|(path, states)| (states.is_absent() && !states.no_payload).then_some(path))
+        self.places(root)
+            .filter_map(|(path, states)| (states.is_absent() && !states.no_payload).then_some(path))
     }
 
     /// Whether this exact place holds no value on any path.
     pub fn is_absent(&self, path: &StoragePath) -> bool {
-        self.0.get(&path.root).and_then(|places| places.get(path)).is_some_and(PlaceStates::is_absent)
+        self.0
+            .get(&path.root)
+            .and_then(|places| places.get(path))
+            .is_some_and(PlaceStates::is_absent)
     }
 
     fn update(&mut self, path: StoragePath, change: impl FnOnce(&mut PlaceStates)) {
@@ -135,7 +165,9 @@ impl StorageInitialization {
 
         change(&mut states);
 
-        if states != PlaceStates::HELD { places.insert(path, states); }
+        if states != PlaceStates::HELD {
+            places.insert(path, states);
+        }
     }
 
     /// Records that this storage was created with a complete value.
@@ -162,7 +194,9 @@ impl StorageInitialization {
     pub fn retain_live(&mut self) {
         let ended = self.0.keys().copied().filter(|root| !self.is_live(*root)).collect::<Vec<_>>();
 
-        for root in ended { self.remove(root); }
+        for root in ended {
+            self.remove(root);
+        }
     }
 
     /// Records a write. An uncertain write cannot prove initialization, but the place can now hold a value.
@@ -173,12 +207,16 @@ impl StorageInitialization {
             return self.create(path.root);
         }
 
-        if self.0.get(&path.root).is_none_or(BTreeMap::is_empty) { return; }
+        if self.0.get(&path.root).is_none_or(BTreeMap::is_empty) {
+            return;
+        }
 
         let places = self.0.get_mut(&path.root).expect("the written storage has recorded states");
 
         places.retain(|place, states| {
-            if exact && path.contains(place) { return false; }
+            if exact && path.contains(place) {
+                return false;
+            }
 
             if StorageProjection::relationship(&path.projections, &place.projections) != StorageRelationship::Disjoint {
                 states.may_hold();
@@ -190,7 +228,9 @@ impl StorageInitialization {
 
     /// Records a transfer out of this place. Storage that no path created has no value to transfer.
     pub fn record_move(&mut self, path: StoragePath, origin: BoundExpressionId, ty: TypeId, definite: bool) {
-        if !self.is_live(path.root) { return; }
+        if !self.is_live(path.root) {
+            return;
+        }
 
         let exact = definite && path.is_exact();
 
@@ -205,27 +245,42 @@ impl StorageInitialization {
 
     /// Records that a checked transfer took the whole value.
     pub fn move_whole(&mut self, root: StorageIdentityId) {
-        if !self.is_live(root) { return; }
+        if !self.is_live(root) {
+            return;
+        }
 
         self.update(StoragePath::root(root), |states| {
-            *states = PlaceStates { moved: Some(StorageMoves::new()), ..Default::default() };
+            *states = PlaceStates {
+                moved: Some(StorageMoves::new()),
+                ..Default::default()
+            };
         });
     }
 
     /// Records that this payload is inactive. An earlier move still explains the missing value.
     pub fn mark_no_payload(&mut self, path: StoragePath) {
-        if !self.is_live(path.root) { return; }
+        if !self.is_live(path.root) {
+            return;
+        }
 
         self.update(path, |states| {
             if !states.is_absent() {
-                *states = PlaceStates { no_payload: true, moved: states.moved.take(), ..Default::default() };
+                *states = PlaceStates {
+                    no_payload: true,
+                    moved: states.moved.take(),
+                    ..Default::default()
+                };
             }
         });
     }
 
     /// Drops observed payload absence that a mutation can have changed.
     pub fn invalidate_payloads(&mut self, invalidates: impl Fn(&StoragePath) -> bool) {
-        let invalidated = self.no_payload(None).filter(|path| invalidates(path)).cloned().collect::<Vec<_>>();
+        let invalidated = self
+            .no_payload(None)
+            .filter(|path| invalidates(path))
+            .cloned()
+            .collect::<Vec<_>>();
 
         for path in invalidated {
             self.update(path, PlaceStates::may_hold);
@@ -243,9 +298,8 @@ impl StorageInitialization {
                 Difference::Both(root, left, right) => (root, [Some(left), Some(right)]),
             };
 
-            let [left, right] = places.map(|places| {
-                places.map_or_else(|| Cow::Owned(Self::uncreated(*root)), Cow::Borrowed)
-            });
+            let [left, right] =
+                places.map(|places| places.map_or_else(|| Cow::Owned(Self::uncreated(*root)), Cow::Borrowed));
 
             // The joined places replace the previous ones only if they differ.
             let mut joined = left.as_ref().clone();
@@ -260,7 +314,9 @@ impl StorageInitialization {
                 *states != PlaceStates::HELD
             });
 
-            if joined != *left { changed.push((*root, joined)); }
+            if joined != *left {
+                changed.push((*root, joined));
+            }
         }
 
         let grows = !changed.is_empty();

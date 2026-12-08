@@ -1,14 +1,12 @@
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget, BoundUnit,
-    BoundUnitView,
+    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget, BoundUnit, BoundUnitView,
 };
 use bray_bound_tree::{CallableCandidateTemplate, CallableCandidateTemplateState, CandidateAbsence};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    AnySymbolId, CallableContractTemplateQuery, CallableOverloadTemplateQuery,
-    CallableParameterDefaultTemplateQuery, CallableSignatureQuery, GenericDeclarationTemplateQuery,
-    MemberLookupResult, NamedTypeSymbolId, PredicateSignatureTemplateQuery,
-    TypeAssociatedLifecycleSlot,
+    AnySymbolId, CallableContractTemplateQuery, CallableOverloadTemplateQuery, CallableParameterDefaultTemplateQuery,
+    CallableSignatureQuery, GenericDeclarationTemplateQuery, MemberLookupResult, NamedTypeSymbolId,
+    PredicateSignatureTemplateQuery, TypeAssociatedLifecycleSlot,
 };
 use bray_syntax::{GenericArgumentListSyntax, GenericArgumentSyntax};
 
@@ -16,8 +14,8 @@ use crate::lookup::{ResolvedName, check_member_access};
 use crate::{BindingQueryContext, BindingQueryResult, SymbolQueryProvider};
 
 use super::callable::{
-    CallGenericContext, DeclarationCandidateOutcome, InheritedGenericContext,
-    bind_declaration_candidate, bind_resolved_name_candidate, combine_recovery,
+    CallGenericContext, DeclarationCandidateOutcome, InheritedGenericContext, bind_declaration_candidate,
+    bind_resolved_name_candidate, combine_recovery,
 };
 
 pub(super) fn bind_type_member_candidates<C>(
@@ -48,10 +46,7 @@ where
 
     let inherited_arguments = receiver_generic_arguments(context, unit, member.receiver())?;
 
-    let inherited = InheritedGenericContext {
-        owner: subject,
-        arguments: &inherited_arguments,
-    };
+    let inherited = InheritedGenericContext { owner: subject, arguments: &inherited_arguments };
 
     let Some(BoundMemberSelector::Name(name)) = member.selector() else {
         return Ok(CandidateAbsence::UnresolvedReference);
@@ -66,14 +61,7 @@ where
 
     let lookup = match lookup {
         MemberLookupResult::Found(symbol)
-            if !check_member_access(
-                context,
-                unit.view(),
-                callee.into(),
-                subject.into_any(),
-                symbol,
-                diagnostics,
-            )? =>
+            if !check_member_access(context, unit.view(), callee.into(), subject.into_any(), symbol, diagnostics)? =>
         {
             MemberLookupResult::Inaccessible(Box::new([symbol]))
         }
@@ -110,9 +98,7 @@ where
             diagnostics,
             candidates,
         )?,
-        MemberLookupResult::NotFound | MemberLookupResult::UndeclaredDependency => {
-            DeclarationCandidateOutcome::Ignored
-        }
+        MemberLookupResult::NotFound | MemberLookupResult::UndeclaredDependency => DeclarationCandidateOutcome::Ignored,
     };
 
     Ok(outcome.absence())
@@ -141,10 +127,7 @@ where
     Ok(arguments.generic_arguments().collect())
 }
 
-pub(super) fn type_member_subject(
-    unit: &BoundUnit,
-    expression: BoundExpressionId,
-) -> Option<NamedTypeSymbolId> {
+pub(super) fn type_member_subject(unit: &BoundUnit, expression: BoundExpressionId) -> Option<NamedTypeSymbolId> {
     let Some(BoundExpression::MemberAccess(member)) = unit.view().expression(expression) else {
         return None;
     };
@@ -187,31 +170,19 @@ where
             continue;
         }
 
-        let state = if check_member_access(
-            context,
-            site.0,
-            site.1.into(),
-            subject.into_any(),
-            member.id(),
-            diagnostics,
-        )? {
-            state
-        } else {
-            CallableCandidateTemplateState::Inaccessible
-        };
+        let state =
+            if check_member_access(context, site.0, site.1.into(), subject.into_any(), member.id(), diagnostics)? {
+                state
+            } else {
+                CallableCandidateTemplateState::Inaccessible
+            };
 
         let candidate = bind_declaration_candidate(
             context,
             member.id(),
             state,
-            CallGenericContext {
-                arguments: &[],
-                scope: generic.scope,
-            },
-            Some(InheritedGenericContext {
-                owner: subject,
-                arguments: generic.arguments,
-            }),
+            CallGenericContext { arguments: &[], scope: generic.scope },
+            Some(InheritedGenericContext { owner: subject, arguments: generic.arguments }),
             diagnostics,
             candidates,
         )?;
@@ -222,9 +193,7 @@ where
     Ok(match outcome {
         DeclarationCandidateOutcome::Added => CandidateAbsence::UnresolvedReference,
         DeclarationCandidateOutcome::Ignored => CandidateAbsence::EmptyOverload,
-        DeclarationCandidateOutcome::UnavailableSemantics => {
-            CandidateAbsence::UnavailableDeclarationSemantics
-        }
+        DeclarationCandidateOutcome::UnavailableSemantics => CandidateAbsence::UnavailableDeclarationSemantics,
     })
 }
 

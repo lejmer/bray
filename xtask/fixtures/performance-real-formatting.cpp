@@ -87,6 +87,11 @@ struct RealValidatingWriter
             ++length;
         }
     }
+
+    void put(char byte)
+    {
+        write(&byte, &byte + 1);
+    }
 };
 
 bool workload()
@@ -103,7 +108,7 @@ bool workload()
             return false;
 
         sink.write(bytes, real.ptr);
-        sink.write("-", "-" + 1);
+        sink.put('-');
 
         const auto imaginary = std::to_chars(bytes, bytes + sizeof(bytes), 2.5,
             std::chars_format::fixed, 2);
@@ -112,7 +117,7 @@ bool workload()
             return false;
 
         sink.write(bytes, imaginary.ptr);
-        sink.write("i", "i" + 1);
+        sink.put('i');
     }
 
     return sink.valid && sink.length == 10240;

@@ -4,8 +4,7 @@ use bray_base::shared_slice;
 use bray_symbols::TypeId;
 
 use crate::{
-    BoundBlockId, BoundExpressionId, BoundIterationSource, BoundNodeOrigin, BoundPatternId,
-    IterationSourceMode,
+    BoundBlockId, BoundExpressionId, BoundIterationSource, BoundNodeOrigin, BoundPatternId, IterationSourceMode,
 };
 
 /// One exact match-arm relationship.
@@ -18,16 +17,8 @@ pub struct BoundMatchArm {
 
 impl BoundMatchArm {
     /// Creates one bound match arm.
-    pub const fn new(
-        pattern: BoundPatternId,
-        guard: Option<BoundExpressionId>,
-        body: BoundBlockId,
-    ) -> Self {
-        Self {
-            pattern,
-            guard,
-            body,
-        }
+    pub const fn new(pattern: BoundPatternId, guard: Option<BoundExpressionId>, body: BoundBlockId) -> Self {
+        Self { pattern, guard, body }
     }
 
     /// Returns the arm pattern.
@@ -70,8 +61,7 @@ impl BoundMatchExpression {
     ) -> Self {
         let arms = shared_slice(arms);
 
-        let operands =
-            shared_slice(std::iter::once(subject).chain(arms.iter().filter_map(|arm| arm.guard())));
+        let operands = shared_slice(std::iter::once(subject).chain(arms.iter().filter_map(|arm| arm.guard())));
 
         let blocks = shared_slice(arms.iter().map(|arm| arm.body()));
         let patterns = shared_slice(arms.iter().map(|arm| arm.pattern()));

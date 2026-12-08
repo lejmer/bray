@@ -2,16 +2,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_compiler_known::{
-    AvailabilityRule, CompilerKnownCatalog, CompilerKnownDeclarationId,
-    CompilerKnownDeclarationKey, CompilerKnownDeclarationOwner, CompilerKnownOperationRole,
-    CompilerKnownValueId, ImplementationHook, RepresentationRole,
+    AvailabilityRule, CompilerKnownCatalog, CompilerKnownDeclarationId, CompilerKnownDeclarationKey,
+    CompilerKnownDeclarationOwner, CompilerKnownOperationRole, CompilerKnownValueId, ImplementationHook,
+    RepresentationRole,
 };
 
 use super::role::RepresentationTarget;
 use super::{
-    CompilerKnownIterationProtocol, CompilerKnownOperationContract,
-    CompilerKnownOrderingRepresentation, CompilerKnownResultRepresentation,
-    CompilerKnownRunResultRepresentation, CompilerKnownSymbolProvider,
+    CompilerKnownIterationProtocol, CompilerKnownOperationContract, CompilerKnownOrderingRepresentation,
+    CompilerKnownResultRepresentation, CompilerKnownRunResultRepresentation, CompilerKnownSymbolProvider,
 };
 use crate::availability::resolve_owned_availability;
 use crate::provider::SymbolProvider;
@@ -39,12 +38,7 @@ impl AvailableCompilerKnownSymbols {
         let direct_availability = catalog
             .compiler_known_declarations()
             .iter()
-            .map(|descriptor| {
-                (
-                    descriptor.id(),
-                    rule_is_available(descriptor.availability_rule()),
-                )
-            })
+            .map(|descriptor| (descriptor.id(), rule_is_available(descriptor.availability_rule())))
             .collect::<BTreeMap<_, _>>();
 
         let mut resolved_availability = BTreeMap::new();
@@ -63,12 +57,7 @@ impl AvailableCompilerKnownSymbols {
         let declarations = catalog
             .compiler_known_declarations()
             .iter()
-            .filter(|descriptor| {
-                resolved_availability
-                    .get(&descriptor.id())
-                    .copied()
-                    .unwrap_or(false)
-            })
+            .filter(|descriptor| resolved_availability.get(&descriptor.id()).copied().unwrap_or(false))
             .map(|descriptor| {
                 match provider.untyped_declaration_symbol(descriptor.key()) {
                     Some(symbol) => symbol,
@@ -88,12 +77,7 @@ impl AvailableCompilerKnownSymbols {
             .map(|value| value.id())
             .collect();
 
-        Self {
-            provider,
-            declarations,
-            declaration_ids,
-            value_ids,
-        }
+        Self { provider, declarations, declaration_ids, value_ids }
     }
 
     /// Returns the complete immutable provider underlying this filtered view.
@@ -116,10 +100,7 @@ impl AvailableCompilerKnownSymbols {
     }
 
     /// Returns an available declaration by stable key and exact symbol category.
-    pub fn declaration_symbol<I: ExactSymbolId>(
-        &self,
-        key: &CompilerKnownDeclarationKey,
-    ) -> Option<I> {
+    pub fn declaration_symbol<I: ExactSymbolId>(&self, key: &CompilerKnownDeclarationKey) -> Option<I> {
         let symbol = self.provider.untyped_declaration_symbol(key)?;
 
         if !self.contains(symbol) {
@@ -190,10 +171,7 @@ impl AvailableCompilerKnownSymbols {
         let substitution = values.intern_generic_substitution(substitution)?;
 
         values
-            .intern_type(crate::TypeData::Named {
-                definition,
-                substitution,
-            })
+            .intern_type(crate::TypeData::Named { definition, substitution })
             .map(Some)
     }
 
@@ -212,11 +190,7 @@ impl AvailableCompilerKnownSymbols {
 
         let data = values.type_data(ty);
 
-        let crate::TypeData::Named {
-            definition: candidate,
-            substitution,
-        } = data
-        else {
+        let crate::TypeData::Named { definition: candidate, substitution } = data else {
             return None;
         };
 
@@ -250,8 +224,7 @@ impl AvailableCompilerKnownSymbols {
         &'view self,
         hook: ImplementationHook,
     ) -> impl Iterator<Item = I> + 'view {
-        self.implementation_symbol_ids(hook)
-            .filter_map(I::try_from_any)
+        self.implementation_symbol_ids(hook).filter_map(I::try_from_any)
     }
 
     /// Returns the compiler-known representation of an already checked semantic type.
@@ -291,10 +264,7 @@ impl AvailableCompilerKnownSymbols {
     }
 
     /// Returns the implementation hook carried by an available compiler-known symbol.
-    pub fn symbol_implementation(
-        &self,
-        symbol: impl Into<AnySymbolId>,
-    ) -> Option<ImplementationHook> {
+    pub fn symbol_implementation(&self, symbol: impl Into<AnySymbolId>) -> Option<ImplementationHook> {
         let symbol = symbol.into();
 
         if !self.contains(symbol) {
@@ -305,16 +275,10 @@ impl AvailableCompilerKnownSymbols {
     }
 
     /// Resolves one expression operation contract when every declaration is target-available.
-    pub fn operation_contract(
-        &self,
-        role: CompilerKnownOperationRole,
-    ) -> Option<CompilerKnownOperationContract> {
+    pub fn operation_contract(&self, role: CompilerKnownOperationRole) -> Option<CompilerKnownOperationContract> {
         let contract = self.provider.role_registry().operation_contract(role)?;
 
-        contract
-            .symbols()
-            .all(|symbol| self.contains(symbol))
-            .then_some(contract)
+        contract.symbols().all(|symbol| self.contains(symbol)).then_some(contract)
     }
 
     /// Resolves the iteration protocol when every component is target-available.
@@ -356,7 +320,11 @@ impl AvailableCompilerKnownSymbols {
     ) -> Option<([TypeId; 2], CompilerKnownResultRepresentation)> {
         let data = values.type_data(ty);
 
-        let TypeData::Named { definition: NamedTypeSymbolId::Union(definition), substitution } = data else {
+        let TypeData::Named {
+            definition: NamedTypeSymbolId::Union(definition),
+            substitution,
+        } = data
+        else {
             return None;
         };
 
@@ -370,11 +338,13 @@ impl AvailableCompilerKnownSymbols {
             panic!("checked Result {ty:?} retains exactly two payload bindings");
         };
 
-        let (GenericArgument::Type(success), GenericArgument::Type(error)) = (success.argument(), error.argument()) else {
+        let (GenericArgument::Type(success), GenericArgument::Type(error)) = (success.argument(), error.argument())
+        else {
             panic!("checked Result {ty:?} retains type-valued payload bindings");
         };
 
-        let representation = self.result_representation()
+        let representation = self
+            .result_representation()
             .expect("checked Result retains its compiler-known representation");
 
         Some(([success, error], representation))
@@ -391,14 +361,9 @@ impl AvailableCompilerKnownSymbols {
         ))
     }
 
-    pub(super) fn representation_target(
-        &self,
-        role: RepresentationRole,
-    ) -> Option<RepresentationTarget> {
+    pub(super) fn representation_target(&self, role: RepresentationRole) -> Option<RepresentationTarget> {
         match self.provider.role_registry().representation_target(role)? {
-            RepresentationTarget::Symbol(symbol) if self.contains(symbol) => {
-                Some(RepresentationTarget::Symbol(symbol))
-            }
+            RepresentationTarget::Symbol(symbol) if self.contains(symbol) => Some(RepresentationTarget::Symbol(symbol)),
             RepresentationTarget::Value(value) if self.contains_value(value) => {
                 Some(RepresentationTarget::Value(value))
             }
@@ -406,10 +371,7 @@ impl AvailableCompilerKnownSymbols {
         }
     }
 
-    pub(super) fn implementation_symbol_ids(
-        &self,
-        hook: ImplementationHook,
-    ) -> impl Iterator<Item = AnySymbolId> + '_ {
+    pub(super) fn implementation_symbol_ids(&self, hook: ImplementationHook) -> impl Iterator<Item = AnySymbolId> + '_ {
         self.provider
             .role_registry()
             .implementation_symbol_ids(hook)
@@ -464,8 +426,7 @@ mod tests {
     use std::sync::Arc;
 
     use bray_compiler_known::{
-        AvailabilityRule, COMPILER_KNOWN_CATALOG, CompilerKnownOperationRole, ImplementationHook,
-        RepresentationRole,
+        AvailabilityRule, COMPILER_KNOWN_CATALOG, CompilerKnownOperationRole, ImplementationHook, RepresentationRole,
     };
 
     use super::resolve_availability;
@@ -477,9 +438,8 @@ mod tests {
         let provider = Arc::new(build_provider());
         let complete_count = provider.declaration_symbols().len();
 
-        let view = Arc::clone(&provider).available_symbols(|rule| {
-            matches!(rule, AvailabilityRule::Always | AvailabilityRule::Real16)
-        });
+        let view = Arc::clone(&provider)
+            .available_symbols(|rule| matches!(rule, AvailabilityRule::Always | AvailabilityRule::Real16));
 
         assert!(view.declarations().len() < complete_count);
         assert_eq!(provider.declaration_symbols().len(), complete_count);
@@ -514,11 +474,9 @@ mod tests {
     fn repeated_views_are_deterministic_and_keep_complete_provider_identity() {
         let provider = Arc::new(build_provider());
 
-        let first =
-            Arc::clone(&provider).available_symbols(|rule| rule == AvailabilityRule::Always);
+        let first = Arc::clone(&provider).available_symbols(|rule| rule == AvailabilityRule::Always);
 
-        let second =
-            Arc::clone(&provider).available_symbols(|rule| rule == AvailabilityRule::Always);
+        let second = Arc::clone(&provider).available_symbols(|rule| rule == AvailabilityRule::Always);
 
         assert_eq!(first, second);
         assert!(std::ptr::eq(first.provider(), second.provider()));
@@ -529,8 +487,7 @@ mod tests {
         let provider = Arc::new(build_provider());
         let view = Arc::clone(&provider).available_symbols(|rule| rule == AvailabilityRule::Always);
 
-        let bool_symbol =
-            view.representation_symbol::<StructSymbolId>(RepresentationRole::ScalarBool);
+        let bool_symbol = view.representation_symbol::<StructSymbolId>(RepresentationRole::ScalarBool);
 
         let true_value = view.representation_value(RepresentationRole::BooleanTrue);
 
@@ -568,15 +525,9 @@ mod tests {
             Some(RepresentationRole::BooleanTrue)
         );
 
-        assert_eq!(
-            unavailable_real.and_then(|symbol| view.symbol_representation(symbol)),
-            None
-        );
+        assert_eq!(unavailable_real.and_then(|symbol| view.symbol_representation(symbol)), None);
 
-        assert_eq!(
-            unavailable_copy.and_then(|symbol| view.symbol_implementation(symbol)),
-            None
-        );
+        assert_eq!(unavailable_copy.and_then(|symbol| view.symbol_implementation(symbol)), None);
     }
 
     #[test]
@@ -584,8 +535,8 @@ mod tests {
         let provider = Arc::new(build_provider());
         let view = Arc::clone(&provider).available_symbols(|rule| rule == AvailabilityRule::Always);
 
-        let values = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("semantic values must initialize: {error:?}"));
+        let values =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic values must initialize: {error:?}"));
 
         let completion = values
             .intern_type(TypeData::tuple([]))
@@ -593,16 +544,12 @@ mod tests {
 
         let future = view
             .unary_representation_type(&values, RepresentationRole::Future, completion)
-            .unwrap_or_else(|error| {
-                panic!("Future construction must read semantic values: {error:?}")
-            })
+            .unwrap_or_else(|error| panic!("Future construction must read semantic values: {error:?}"))
             .unwrap_or_else(|| panic!("Future must be available"));
 
         let run_result = view
             .unary_representation_type(&values, RepresentationRole::RunResult, completion)
-            .unwrap_or_else(|error| {
-                panic!("RunResult construction must read semantic values: {error:?}")
-            })
+            .unwrap_or_else(|error| panic!("RunResult construction must read semantic values: {error:?}"))
             .unwrap_or_else(|| panic!("RunResult must be available"));
 
         assert_eq!(
@@ -638,8 +585,7 @@ mod tests {
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let _ =
-                    view.unary_representation_type(&second, RepresentationRole::Future, foreign);
+                let _ = view.unary_representation_type(&second, RepresentationRole::Future, foreign);
             }))
             .is_err()
         );
@@ -662,11 +608,7 @@ mod tests {
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let _ = view.unary_representation_argument(
-                    &second,
-                    RepresentationRole::Future,
-                    foreign,
-                );
+                let _ = view.unary_representation_argument(&second, RepresentationRole::Future, foreign);
             }))
             .is_err()
         );

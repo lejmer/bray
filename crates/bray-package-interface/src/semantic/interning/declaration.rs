@@ -1,8 +1,6 @@
 use bray_symbols::{GenericConstraintTemplate, GenericDeclarationTemplate};
 
-use super::{
-    ImportedGenericDeclaration, InterfaceSemanticInternError, InterfaceSymbolResolver, InternState,
-};
+use super::{ImportedGenericDeclaration, InterfaceSemanticInternError, InterfaceSymbolResolver, InternState};
 use crate::InterfaceSemantics;
 use crate::semantic::model::ImportedConstraint;
 

@@ -1,15 +1,12 @@
 use bray_syntax::{
-    BlockModuleDeclarationSyntax, BlockModuleDeclarationSyntaxBuilder,
-    CallableContractDeclarationSyntax, CallableOverloadDeclarationSyntax,
-    ConstantDeclarationSyntax, ExportDeclarationSyntax, FunctionDeclarationSyntax,
-    ImplementationOverloadDeclarationSyntax, InherentImplementationDeclarationSyntax,
-    ModuleBodySyntax, ModuleBodySyntaxBuilder, ModuleDirectivesSyntax,
-    ModuleDirectivesSyntaxBuilder, ModuleModifiersSyntax,
+    BlockModuleDeclarationSyntax, BlockModuleDeclarationSyntaxBuilder, CallableContractDeclarationSyntax,
+    CallableOverloadDeclarationSyntax, ConstantDeclarationSyntax, ExportDeclarationSyntax, FunctionDeclarationSyntax,
+    ImplementationOverloadDeclarationSyntax, InherentImplementationDeclarationSyntax, ModuleBodySyntax,
+    ModuleBodySyntaxBuilder, ModuleDirectivesSyntax, ModuleDirectivesSyntaxBuilder, ModuleModifiersSyntax,
     NamedTraitImplementationDeclarationSyntax, PathSyntax, PredicateDeclarationSyntax,
-    SourceUnitModuleDeclarationSyntax, SourceUnitModuleDeclarationSyntaxBuilder,
-    SourceUnitSyntaxBuilder, StaticDeclarationSyntax, StructDeclarationSyntax, SyntaxKind,
-    SyntaxToken, TraitDeclarationSyntax, UnionDeclarationSyntax,
-    UnnamedTraitImplementationDeclarationSyntax, UsingDeclarationSyntax,
+    SourceUnitModuleDeclarationSyntax, SourceUnitModuleDeclarationSyntaxBuilder, SourceUnitSyntaxBuilder,
+    StaticDeclarationSyntax, StructDeclarationSyntax, SyntaxKind, SyntaxToken, TraitDeclarationSyntax,
+    UnionDeclarationSyntax, UnnamedTraitImplementationDeclarationSyntax, UsingDeclarationSyntax,
 };
 
 use crate::cursor::RecoverySet;
@@ -104,9 +101,7 @@ pub(super) const MODULE_ITEM_START_KINDS: [SyntaxKind; 19] = [
 ];
 
 impl Parser {
-    pub(super) fn parse_source_unit_module_declaration(
-        &mut self,
-    ) -> SourceUnitModuleDeclarationSyntax {
+    pub(super) fn parse_source_unit_module_declaration(&mut self) -> SourceUnitModuleDeclarationSyntax {
         let start = self.peek().full_range().start();
         let mut builder = SourceUnitModuleDeclarationSyntax::builder(self.syntax_source(), start);
 
@@ -121,10 +116,7 @@ impl Parser {
         builder.build()
     }
 
-    pub(super) fn parse_block_module_declarations(
-        &mut self,
-        builder: &mut SourceUnitSyntaxBuilder,
-    ) {
+    pub(super) fn parse_block_module_declarations(&mut self, builder: &mut SourceUnitSyntaxBuilder) {
         loop {
             if self.at(SyntaxKind::EndOfFileToken) {
                 return;
@@ -160,10 +152,7 @@ impl Parser {
         self.parse_module_declaration_header_after_directives(builder);
     }
 
-    fn parse_module_declaration_header_after_directives(
-        &mut self,
-        builder: &mut impl ModuleDeclarationSyntaxSink,
-    ) {
+    fn parse_module_declaration_header_after_directives(&mut self, builder: &mut impl ModuleDeclarationSyntaxSink) {
         builder.push_module_modifiers(self.parse_module_modifiers());
         builder.push_module_keyword(self.expect(SyntaxKind::ModuleKeyword));
         builder.push_module_path(self.parse_module_path());
@@ -175,25 +164,19 @@ impl Parser {
 
         while self.at(SyntaxKind::AtToken) {
             if self.at_directive_kind(SyntaxKind::TargetDirective) {
-                builder.push_target_directive(
-                    self.parse_target_directive(&DIRECTIVE_ARGUMENT_RECOVERY_KINDS),
-                );
+                builder.push_target_directive(self.parse_target_directive(&DIRECTIVE_ARGUMENT_RECOVERY_KINDS));
 
                 continue;
             }
 
             if self.at_directive_kind(SyntaxKind::TestDirective) {
-                builder.push_test_directive(
-                    self.parse_test_directive(&DIRECTIVE_ARGUMENT_RECOVERY_KINDS),
-                );
+                builder.push_test_directive(self.parse_test_directive(&DIRECTIVE_ARGUMENT_RECOVERY_KINDS));
 
                 continue;
             }
 
             if self.at_directive_kind(SyntaxKind::LinkDirective) {
-                builder.push_link_directive(
-                    self.parse_link_directive(&DIRECTIVE_ARGUMENT_RECOVERY_KINDS),
-                );
+                builder.push_link_directive(self.parse_link_directive(&DIRECTIVE_ARGUMENT_RECOVERY_KINDS));
 
                 continue;
             }
@@ -242,21 +225,13 @@ impl Parser {
         builder.build()
     }
 
-    pub(super) fn parse_module_items(
-        &mut self,
-        builder: &mut impl ModuleItemSyntaxSink,
-        terminators: &[SyntaxKind],
-    ) {
+    pub(super) fn parse_module_items(&mut self, builder: &mut impl ModuleItemSyntaxSink, terminators: &[SyntaxKind]) {
         while !self.at_any(terminators) && !self.at(SyntaxKind::EndOfFileToken) {
             self.parse_module_item(builder, terminators);
         }
     }
 
-    pub(super) fn parse_module_item(
-        &mut self,
-        builder: &mut impl ModuleItemSyntaxSink,
-        terminators: &[SyntaxKind],
-    ) {
+    pub(super) fn parse_module_item(&mut self, builder: &mut impl ModuleItemSyntaxSink, terminators: &[SyntaxKind]) {
         let start = self.peek().start();
 
         if self.at(SyntaxKind::UsingKeyword) {
@@ -275,40 +250,28 @@ impl Parser {
         }
 
         // Recover syntax that is not valid in a module item position.
-        if self.recover_until_module_item_boundary(builder, terminators)
-            || self.peek().start() != start
-        {
+        if self.recover_until_module_item_boundary(builder, terminators) || self.peek().start() != start {
             return;
         }
 
         self.recover_current_token(builder);
     }
 
-    pub(in crate::parser) fn parse_module_declaration(
-        &mut self,
-    ) -> Option<DeclarationFragmentSyntax> {
+    pub(in crate::parser) fn parse_module_declaration(&mut self) -> Option<DeclarationFragmentSyntax> {
         if self.should_parse_function_declaration() {
-            return Some(DeclarationFragmentSyntax::Function(
-                self.parse_function_declaration(),
-            ));
+            return Some(DeclarationFragmentSyntax::Function(self.parse_function_declaration()));
         }
 
         if self.should_parse_constant_declaration() {
-            return Some(DeclarationFragmentSyntax::Constant(
-                self.parse_constant_declaration(),
-            ));
+            return Some(DeclarationFragmentSyntax::Constant(self.parse_constant_declaration()));
         }
 
         if self.should_parse_static_declaration() {
-            return Some(DeclarationFragmentSyntax::Static(
-                self.parse_static_declaration(),
-            ));
+            return Some(DeclarationFragmentSyntax::Static(self.parse_static_declaration()));
         }
 
         if self.should_parse_predicate_declaration() {
-            return Some(DeclarationFragmentSyntax::Predicate(
-                self.parse_predicate_declaration(),
-            ));
+            return Some(DeclarationFragmentSyntax::Predicate(self.parse_predicate_declaration()));
         }
 
         if self.should_parse_callable_contract_declaration() {
@@ -318,21 +281,15 @@ impl Parser {
         }
 
         if self.should_parse_struct_declaration() {
-            return Some(DeclarationFragmentSyntax::Struct(
-                self.parse_struct_declaration(),
-            ));
+            return Some(DeclarationFragmentSyntax::Struct(self.parse_struct_declaration()));
         }
 
         if self.should_parse_union_declaration() {
-            return Some(DeclarationFragmentSyntax::Union(
-                self.parse_union_declaration(),
-            ));
+            return Some(DeclarationFragmentSyntax::Union(self.parse_union_declaration()));
         }
 
         if self.should_parse_trait_declaration() {
-            return Some(DeclarationFragmentSyntax::Trait(
-                self.parse_trait_declaration(),
-            ));
+            return Some(DeclarationFragmentSyntax::Trait(self.parse_trait_declaration()));
         }
 
         if self.should_parse_named_trait_implementation_declaration() {
@@ -405,18 +362,14 @@ impl Parser {
         builder: &mut impl RecoverySyntaxSink,
         terminators: &[SyntaxKind],
     ) -> bool {
-        let recovery_set =
-            RecoverySet::new(&PARSED_MODULE_ITEM_BOUNDARY_KINDS).with_additional(terminators);
+        let recovery_set = RecoverySet::new(&PARSED_MODULE_ITEM_BOUNDARY_KINDS).with_additional(terminators);
 
         self.recover_until_balanced_close_brace_or_recovery_set(builder, recovery_set)
     }
 
-    pub(super) fn recover_until_module_item_declaration_end(
-        &mut self,
-        builder: &mut impl RecoverySyntaxSink,
-    ) -> bool {
-        let recovery_set = RecoverySet::new(&MODULE_ITEM_DECLARATION_TERMINATOR_KINDS)
-            .with_additional(&MODULE_ITEM_START_KINDS);
+    pub(super) fn recover_until_module_item_declaration_end(&mut self, builder: &mut impl RecoverySyntaxSink) -> bool {
+        let recovery_set =
+            RecoverySet::new(&MODULE_ITEM_DECLARATION_TERMINATOR_KINDS).with_additional(&MODULE_ITEM_START_KINDS);
 
         self.recover_until_set(builder, recovery_set)
     }
@@ -447,11 +400,9 @@ impl Parser {
     fn consume_module_directives_for_scan(&mut self) {
         self.consume_directives_for_scan(&MODULE_ITEM_START_KINDS, |directive_name| {
             match SyntaxKind::directive_from_name(directive_name) {
-                Some(
-                    SyntaxKind::TargetDirective
-                    | SyntaxKind::TestDirective
-                    | SyntaxKind::LinkDirective,
-                ) => DirectiveScanKind::ArgumentList,
+                Some(SyntaxKind::TargetDirective | SyntaxKind::TestDirective | SyntaxKind::LinkDirective) => {
+                    DirectiveScanKind::ArgumentList
+                }
                 _ => DirectiveScanKind::Unknown,
             }
         });
@@ -556,20 +507,11 @@ pub(super) trait ModuleItemSyntaxSink: RecoverySyntaxSink {
 
     fn push_predicate_declaration(&mut self, declaration: PredicateDeclarationSyntax);
 
-    fn push_callable_contract_declaration(
-        &mut self,
-        declaration: CallableContractDeclarationSyntax,
-    );
+    fn push_callable_contract_declaration(&mut self, declaration: CallableContractDeclarationSyntax);
 
-    fn push_callable_overload_declaration(
-        &mut self,
-        declaration: CallableOverloadDeclarationSyntax,
-    );
+    fn push_callable_overload_declaration(&mut self, declaration: CallableOverloadDeclarationSyntax);
 
-    fn push_implementation_overload_declaration(
-        &mut self,
-        declaration: ImplementationOverloadDeclarationSyntax,
-    );
+    fn push_implementation_overload_declaration(&mut self, declaration: ImplementationOverloadDeclarationSyntax);
 
     fn push_struct_declaration(&mut self, declaration: StructDeclarationSyntax);
 
@@ -577,20 +519,14 @@ pub(super) trait ModuleItemSyntaxSink: RecoverySyntaxSink {
 
     fn push_trait_declaration(&mut self, declaration: TraitDeclarationSyntax);
 
-    fn push_inherent_implementation_declaration(
-        &mut self,
-        declaration: InherentImplementationDeclarationSyntax,
-    );
+    fn push_inherent_implementation_declaration(&mut self, declaration: InherentImplementationDeclarationSyntax);
 
     fn push_unnamed_trait_implementation_declaration(
         &mut self,
         declaration: UnnamedTraitImplementationDeclarationSyntax,
     );
 
-    fn push_named_trait_implementation_declaration(
-        &mut self,
-        declaration: NamedTraitImplementationDeclarationSyntax,
-    );
+    fn push_named_trait_implementation_declaration(&mut self, declaration: NamedTraitImplementationDeclarationSyntax);
 }
 
 impl ModuleDeclarationSyntaxSink for SourceUnitModuleDeclarationSyntaxBuilder {
@@ -654,24 +590,15 @@ impl ModuleItemSyntaxSink for SourceUnitSyntaxBuilder {
         SourceUnitSyntaxBuilder::push_predicate_declaration(self, declaration);
     }
 
-    fn push_callable_contract_declaration(
-        &mut self,
-        declaration: CallableContractDeclarationSyntax,
-    ) {
+    fn push_callable_contract_declaration(&mut self, declaration: CallableContractDeclarationSyntax) {
         SourceUnitSyntaxBuilder::push_callable_contract_declaration(self, declaration);
     }
 
-    fn push_callable_overload_declaration(
-        &mut self,
-        declaration: CallableOverloadDeclarationSyntax,
-    ) {
+    fn push_callable_overload_declaration(&mut self, declaration: CallableOverloadDeclarationSyntax) {
         SourceUnitSyntaxBuilder::push_callable_overload_declaration(self, declaration);
     }
 
-    fn push_implementation_overload_declaration(
-        &mut self,
-        declaration: ImplementationOverloadDeclarationSyntax,
-    ) {
+    fn push_implementation_overload_declaration(&mut self, declaration: ImplementationOverloadDeclarationSyntax) {
         SourceUnitSyntaxBuilder::push_implementation_overload_declaration(self, declaration);
     }
 
@@ -687,10 +614,7 @@ impl ModuleItemSyntaxSink for SourceUnitSyntaxBuilder {
         SourceUnitSyntaxBuilder::push_trait_declaration(self, declaration);
     }
 
-    fn push_inherent_implementation_declaration(
-        &mut self,
-        declaration: InherentImplementationDeclarationSyntax,
-    ) {
+    fn push_inherent_implementation_declaration(&mut self, declaration: InherentImplementationDeclarationSyntax) {
         SourceUnitSyntaxBuilder::push_inherent_implementation_declaration(self, declaration);
     }
 
@@ -701,10 +625,7 @@ impl ModuleItemSyntaxSink for SourceUnitSyntaxBuilder {
         SourceUnitSyntaxBuilder::push_unnamed_trait_implementation_declaration(self, declaration);
     }
 
-    fn push_named_trait_implementation_declaration(
-        &mut self,
-        declaration: NamedTraitImplementationDeclarationSyntax,
-    ) {
+    fn push_named_trait_implementation_declaration(&mut self, declaration: NamedTraitImplementationDeclarationSyntax) {
         SourceUnitSyntaxBuilder::push_named_trait_implementation_declaration(self, declaration);
     }
 }
@@ -734,24 +655,15 @@ impl ModuleItemSyntaxSink for ModuleBodySyntaxBuilder {
         ModuleBodySyntaxBuilder::push_predicate_declaration(self, declaration);
     }
 
-    fn push_callable_contract_declaration(
-        &mut self,
-        declaration: CallableContractDeclarationSyntax,
-    ) {
+    fn push_callable_contract_declaration(&mut self, declaration: CallableContractDeclarationSyntax) {
         ModuleBodySyntaxBuilder::push_callable_contract_declaration(self, declaration);
     }
 
-    fn push_callable_overload_declaration(
-        &mut self,
-        declaration: CallableOverloadDeclarationSyntax,
-    ) {
+    fn push_callable_overload_declaration(&mut self, declaration: CallableOverloadDeclarationSyntax) {
         ModuleBodySyntaxBuilder::push_callable_overload_declaration(self, declaration);
     }
 
-    fn push_implementation_overload_declaration(
-        &mut self,
-        declaration: ImplementationOverloadDeclarationSyntax,
-    ) {
+    fn push_implementation_overload_declaration(&mut self, declaration: ImplementationOverloadDeclarationSyntax) {
         ModuleBodySyntaxBuilder::push_implementation_overload_declaration(self, declaration);
     }
 
@@ -767,10 +679,7 @@ impl ModuleItemSyntaxSink for ModuleBodySyntaxBuilder {
         ModuleBodySyntaxBuilder::push_trait_declaration(self, declaration);
     }
 
-    fn push_inherent_implementation_declaration(
-        &mut self,
-        declaration: InherentImplementationDeclarationSyntax,
-    ) {
+    fn push_inherent_implementation_declaration(&mut self, declaration: InherentImplementationDeclarationSyntax) {
         ModuleBodySyntaxBuilder::push_inherent_implementation_declaration(self, declaration);
     }
 
@@ -781,10 +690,7 @@ impl ModuleItemSyntaxSink for ModuleBodySyntaxBuilder {
         ModuleBodySyntaxBuilder::push_unnamed_trait_implementation_declaration(self, declaration);
     }
 
-    fn push_named_trait_implementation_declaration(
-        &mut self,
-        declaration: NamedTraitImplementationDeclarationSyntax,
-    ) {
+    fn push_named_trait_implementation_declaration(&mut self, declaration: NamedTraitImplementationDeclarationSyntax) {
         ModuleBodySyntaxBuilder::push_named_trait_implementation_declaration(self, declaration);
     }
 }
@@ -797,9 +703,7 @@ mod tests {
     use bray_testing::test_source_store as source_store;
 
     use crate::parser::parse_compilation_unit;
-    use crate::test_support::{
-        assert_missing_semicolon_diagnostic, marker_offset, parse_diagnostic_kinds,
-    };
+    use crate::test_support::{assert_missing_semicolon_diagnostic, marker_offset, parse_diagnostic_kinds};
 
     #[test]
     fn parser_parses_source_unit_module_declarations() {
@@ -948,10 +852,7 @@ mod tests {
         assert_eq!(source_unit.full_text(), source);
         assert_eq!(source_declaration.module_path().full_text(), "net");
 
-        assert_eq!(
-            production_function.identifier_token().text(source),
-            Some("parse_packet")
-        );
+        assert_eq!(production_function.identifier_token().text(source), Some("parse_packet"));
 
         assert_eq!(test_module.module_path().full_text(), "net.tests ");
         assert_eq!(test_module.module_directives().test_directives().count(), 1);
@@ -961,12 +862,7 @@ mod tests {
 
     #[test]
     fn parser_recovers_unbraced_items_after_block_module_suffixes() {
-        let source = concat!(
-            "module main;\n",
-            "func before() {}\n",
-            "module extra {}\n",
-            "func after() {}",
-        );
+        let source = concat!("module main;\n", "func before() {}\n", "module extra {}\n", "func after() {}",);
 
         let sources = source_store([source]);
         let result = parse_compilation_unit(&sources);
@@ -1042,28 +938,16 @@ mod tests {
             panic!("expected one link directive: {links:?}");
         };
 
-        assert_eq!(
-            source_unit.full_text(),
-            "@target(host) @link(\"m\") module main;"
-        );
+        assert_eq!(source_unit.full_text(), "@target(host) @link(\"m\") module main;");
 
         assert_eq!(directives.full_text(), "@target(host) @link(\"m\") ");
         assert_eq!(target.full_text(), "@target(host) ");
 
-        assert_eq!(
-            target
-                .directive_argument_list()
-                .directive_arguments()
-                .count(),
-            1
-        );
+        assert_eq!(target.directive_argument_list().directive_arguments().count(), 1);
 
         assert_eq!(link.full_text(), "@link(\"m\") ");
 
-        assert_eq!(
-            link.directive_argument_list().directive_arguments().count(),
-            1
-        );
+        assert_eq!(link.directive_argument_list().directive_arguments().count(), 1);
 
         assert!(result.diagnostics().is_empty());
     }
@@ -1093,16 +977,12 @@ mod tests {
 
         assert_eq!(directives.test_directives().count(), 1);
 
-        assert_eq!(
-            parse_diagnostic_kinds(&result),
-            [DiagnosticKind::SyntaxUnexpectedToken]
-        );
+        assert_eq!(parse_diagnostic_kinds(&result), [DiagnosticKind::SyntaxUnexpectedToken]);
     }
 
     #[test]
     fn parser_parses_block_module_declarations_and_function_body_items() {
-        let sources =
-            source_store(["@test internal module main { func run() {} } module extra {}"]);
+        let sources = source_store(["@test internal module main { func run() {} } module extra {}"]);
 
         let result = parse_compilation_unit(&sources);
 
@@ -1122,10 +1002,7 @@ mod tests {
         assert_eq!(first.module_directives().test_directives().count(), 1);
 
         assert_eq!(
-            first
-                .module_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            first.module_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::InternalKeyword)
         );
 
@@ -1156,17 +1033,12 @@ mod tests {
             panic!("expected one export declaration: {export_declarations:?}");
         };
 
-        assert_eq!(
-            source_unit.full_text(),
-            "module main; using internal core.io; export api;"
-        );
+        assert_eq!(source_unit.full_text(), "module main; using internal core.io; export api;");
 
         assert_eq!(using_declaration.full_text(), "using internal core.io; ");
 
         assert_eq!(
-            using_declaration
-                .internal_keyword()
-                .map(|token| token.kind()),
+            using_declaration.internal_keyword().map(|token| token.kind()),
             Some(SyntaxKind::InternalKeyword)
         );
 
@@ -1247,10 +1119,7 @@ func main() {}"#;
             panic!("expected one export declaration: {export_declarations:?}");
         };
 
-        assert_eq!(
-            source_unit.full_text(),
-            "module main { using core; export api; }"
-        );
+        assert_eq!(source_unit.full_text(), "module main { using core; export api; }");
 
         assert_eq!(body.full_text(), "{ using core; export api; }");
         assert_eq!(using_declaration.full_text(), "using core; ");
@@ -1288,9 +1157,6 @@ func main() {}"#;
 
         assert_eq!(skipped.full_text(), "123 ");
 
-        assert_eq!(
-            parse_diagnostic_kinds(&result),
-            [DiagnosticKind::SyntaxUnexpectedToken]
-        );
+        assert_eq!(parse_diagnostic_kinds(&result), [DiagnosticKind::SyntaxUnexpectedToken]);
     }
 }

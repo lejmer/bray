@@ -14,10 +14,7 @@ pub(crate) fn read_optional_u32(
         1 => Ok(Some(read_u32(reader, context, field)?)),
         actual => Err(InterfaceValidationError::Malformed {
             context,
-            cause: InterfaceMalformedCause::InvalidDiscriminant {
-                field,
-                actual: u64::from(actual),
-            },
+            cause: InterfaceMalformedCause::InvalidDiscriminant { field, actual: u64::from(actual) },
         }),
     }
 }
@@ -43,24 +40,18 @@ pub(crate) const fn map_wire_error(
     error: WireDecodeError,
 ) -> InterfaceValidationError {
     match error {
-        WireDecodeError::Truncated {
-            offset,
-            expected_length,
-            actual_length,
-        } => InterfaceValidationError::Truncated {
+        WireDecodeError::Truncated { offset, expected_length, actual_length } => InterfaceValidationError::Truncated {
             context,
             field,
             offset: offset as u64,
             expected_length: expected_length as u64,
             actual_length: actual_length as u64,
         },
-        WireDecodeError::TrailingBytes { offset, count } => {
-            InterfaceValidationError::TrailingBytes {
-                context,
-                offset: offset as u64,
-                count: count as u64,
-            }
-        }
+        WireDecodeError::TrailingBytes { offset, count } => InterfaceValidationError::TrailingBytes {
+            context,
+            offset: offset as u64,
+            count: count as u64,
+        },
     }
 }
 
@@ -73,11 +64,7 @@ pub(crate) struct DecodeBudget {
 
 impl DecodeBudget {
     pub(crate) const fn new(limits: InterfaceValidationLimits) -> Self {
-        Self {
-            limits,
-            allocated: 0,
-            external_references: 0,
-        }
+        Self { limits, allocated: 0, external_references: 0 }
     }
 
     pub(crate) const fn limits(&self) -> InterfaceValidationLimits {
@@ -92,15 +79,11 @@ impl DecodeBudget {
 
         let allocated = self.allocated.saturating_add(other.allocated);
 
-        let external_references = self
-            .external_references
-            .saturating_add(other.external_references);
+        let external_references = self.external_references.saturating_add(other.external_references);
 
-        self.limits
-            .check(InterfaceLimit::DecodedAllocation, allocated)?;
+        self.limits.check(InterfaceLimit::DecodedAllocation, allocated)?;
 
-        self.limits
-            .check(InterfaceLimit::ExternalReferenceCount, external_references)?;
+        self.limits.check(InterfaceLimit::ExternalReferenceCount, external_references)?;
 
         self.allocated = allocated;
         self.external_references = external_references;
@@ -161,25 +144,19 @@ impl DecodeBudget {
 
         let allocated = self.allocated.saturating_add(bytes);
 
-        self.limits
-            .check(InterfaceLimit::DecodedAllocation, allocated)?;
+        self.limits.check(InterfaceLimit::DecodedAllocation, allocated)?;
 
         self.allocated = allocated;
 
         Ok(())
     }
 
-    pub(crate) fn charge_external_reference(
-        &mut self,
-        component_count: usize,
-    ) -> Result<(), InterfaceValidationError> {
+    pub(crate) fn charge_external_reference(&mut self, component_count: usize) -> Result<(), InterfaceValidationError> {
         let count = u64::try_from(component_count).unwrap_or(u64::MAX);
 
         self.external_references = self.external_references.saturating_add(count);
 
-        self.limits.check(
-            InterfaceLimit::ExternalReferenceCount,
-            self.external_references,
-        )
+        self.limits
+            .check(InterfaceLimit::ExternalReferenceCount, self.external_references)
     }
 }

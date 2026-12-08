@@ -350,8 +350,12 @@ register_callback(
 - Do not add blank lines between near-identical statements that form one conceptual group.
 - Do not compress unrelated statements together just to minimize vertical space.
 
-`cargo xtask style` applies automatic fixes and then runs every structural check. Use `cargo xtask style check` to run
-the same diagnostics without changing files.
+`cargo xtask style` formats Rust source with rustfmt, applies the blank-line fixes below and then runs every structural
+check. Use `cargo xtask style check` to run the same checks without changing files. Warnings fail neither command. CI
+adds `--deny-warnings` to the check so that warnings fail it too. Rustfmt follows the checked-in `rustfmt.toml` and
+covers the root and `fuzz` workspaces. It reaches only files that a crate target declares through `mod`, so standalone
+fixtures, sources loaded with `include!` or `include_str!`, and generated files marked `#[rustfmt::skip]` keep their own
+layout. Do not run `cargo fmt` by hand.
 
 ### Mechanically enforced blank-line rules
 
@@ -390,10 +394,38 @@ The following structural rules apply to Rust source:
   `foo/parser.rs`. The directory already supplies the parent context.
 - Wildcard imports and reexports are errors regardless of visibility.
 - A production conversion into a configured broad failure must retain the bound leaf cause and known context in a typed
-  payload. This covers inline closures, match arms, conversion helpers, `From` implementations, `map_err`, `ok_or`,
-  `ok_or_else`, and direct construction. Configure a broad category by placing `// rust-style: broad-failure`
-  immediately before its enum variant. The marker follows the failure type, so the check does not rely on a fixed crate,
-  type, or variant name.
+  payload. A broad failure without a payload is reported wherever it is constructed. One with a payload is reported
+  when it replaces a failure at a place that the `discarded-failure-cause` rule finds, such as a `map_err` closure, an
+  `Err` arm, a let-else, or a `From` implementation, and does not use the bound error. Configure a broad category by
+  placing `// rust-style: broad-failure` immediately before its enum variant. The marker follows the failure type, so
+  the check does not rely on a fixed crate, type, or variant name.
+- Production code must not discard a failure whose cause it could keep. The `discarded-failure-cause` rule finds the
+  places where a result's failure is dropped: a `map_err`, `unwrap_or_else`, or `map_or_else` closure that ignores its
+  error parameter, an `Err(_)` arm or a wildcard arm that stands for `Err`, `.ok()`, `let Ok(..) = .. else`,
+  `if let Ok(..) = ..` with or without `else`, `if let Err(_) = ..`, `while let Ok(..) = ..`, `.is_err()` and
+  `.is_ok()`, value fallbacks such as `unwrap_or`, `.flatten()` and `.filter_map(Result::ok)` over results, and a
+  `From` implementation that ignores its argument. The handler passes when it uses the bound error, when its pattern
+  names the case it handles, such as `Err(TryLockError::WouldBlock)` or `|Cancelled|`, when one of its top-level
+  statements is `panic!`, `unreachable!`, `assert!`, `todo!`, `unimplemented!`, `resume_unwind`, or `abort`, or when an
+  arm guard limits it to a thread that unwinds. A lock, condition-variable, or join failure may also map to a declared
+  poisoning contract, recognized by a name that contains `poison`. Carry the cause in the produced failure, or panic
+  with context when the failure means a compiler bug.
+- The rule reports every result by default. It leaves alone a result whose failure carries nothing beyond the fact that
+  it failed: integer conversions such as `u32::try_from` and `try_into`, `checked_*` arithmetic, `binary_search`,
+  atomic `compare_exchange` and `fetch_update`, `strip_prefix`, `try_reserve`, `try_borrow`, `Arc::try_unwrap`,
+  `Layout` construction, `available_parallelism`, and channel `send` and `recv`. A closure that names such a failure
+  type, as in `|_: TryFromIntError|` or `|_: ()|`, also passes. Use that form when a generic conversion hides the
+  source. An adapter such as `.ok()`, `.is_ok()`, `.is_err()`, a value fallback, `if let Ok` without `else`,
+  `while let Ok`, `.flatten()`, or `.filter_map(Result::ok)` over a result that the rule cannot classify is reported
+  only when its replacement reports a failure with `Err`. Converting to `Option` or `bool` for a caller that only asks
+  whether the operation succeeded keeps the result's meaning.
+- The `discarded-failure-cause` rule does not check sources under a `fixtures/` directory. Fixtures are inputs to tests
+  and benchmarks, and their failures never reach a user.
+- The `discarded-failure-cause` rule decides from syntax alone, so it has gaps. It classifies a result by the name of
+  the call that produced it, so a result held in a variable or returned by an unfamiliar method counts as
+  unclassified. It does not see a helper function that ignores its argument, or a bound error that is used only to be
+  dropped. It also leaves `let _ = fallible();` alone, because that form is mostly best-effort cleanup such as removing a
+  temporary file.
 
 Where a rule is genuinely unreasonable for a specific source location, use a narrow source exemption with a nonempty
 reason:
@@ -407,8 +439,9 @@ File-level exemptions must appear before the first item and apply only to `modul
 `function-too-large`, `non-thin-lib-root`, `non-thin-module-root`, or `wildcard-import`. Unknown rules, malformed
 directives, empty reasons, and invalid placement are errors. A `context-erasing-failure-conversion` exemption must
 appear immediately before the affected expression and may be used only when no exact leaf cause or context can be
-represented. Broad-failure markers with extra syntax or invalid placement are errors. An exemption that does not
-suppress a diagnostic produces a warning.
+represented. A `discarded-failure-cause` exemption appears immediately before the affected expression, `let` statement, or match
+arm and needs a reason specific to that site. Broad-failure markers with extra syntax or invalid placement are errors. An exemption
+that does not suppress a diagnostic produces a warning.
 
 Do not use an exemption merely to avoid a reasonable cleanup. A wildcard exemption is appropriate only when naming the
 symbols explicitly is unreasonable to maintain, such as a machine-generated file or an API whose names are defined by

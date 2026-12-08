@@ -1,7 +1,11 @@
 const GENERATED_SOURCE_BIT: u32 = 1 << 31;
 
 pub(crate) const fn stored(raw: u32) -> Option<u32> {
-    if is_stored(raw) { Some(raw) } else { None }
+    if is_stored(raw) {
+        Some(raw)
+    } else {
+        None
+    }
 }
 
 pub(crate) const fn generated(ordinal: u32) -> Option<u32> {

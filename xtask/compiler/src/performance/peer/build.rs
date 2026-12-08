@@ -38,12 +38,8 @@ pub(in crate::performance) fn build(
 
     for source in sources {
         peers.push(match source.language {
-            PeerLanguage::Rust => {
-                build_rust(root, output, target, source, controlled_inner_iterations)?
-            }
-            PeerLanguage::Cpp => {
-                build_cpp(root, output, target, source, controlled_inner_iterations)?
-            }
+            PeerLanguage::Rust => build_rust(root, output, target, source, controlled_inner_iterations)?,
+            PeerLanguage::Cpp => build_cpp(root, output, target, source, controlled_inner_iterations)?,
         });
     }
 
@@ -79,12 +75,7 @@ struct RustProduction {
 }
 
 impl RustProduction {
-    fn prepare(
-        root: &Path,
-        output: &Path,
-        target: NativeTarget,
-        source: &PeerSource,
-    ) -> Result<Self, String> {
+    fn prepare(root: &Path, output: &Path, target: NativeTarget, source: &PeerSource) -> Result<Self, String> {
         let directory = output.join("rust");
 
         std::fs::create_dir_all(&directory)
@@ -99,15 +90,8 @@ impl RustProduction {
         let linker_map = directory.join("peer.map");
         let linker = rust_linker(root, target);
 
-        let configuration = rust_configuration(
-            &source_path,
-            &executable,
-            &linker_map,
-            target,
-            source.selector,
-            &linker,
-            None,
-        )?;
+        let configuration =
+            rust_configuration(&source_path, &executable, &linker_map, target, source.selector, &linker, None)?;
 
         Ok(Self {
             directory,
@@ -136,14 +120,9 @@ fn build_rust(
         configuration: production,
     } = RustProduction::prepare(root, output, target, &source)?;
 
-    let process = super::super::compiler_timing::process(
-        "rustc",
-        &production,
-        "building Rust performance peer",
-    )?;
+    let process = super::super::compiler_timing::process("rustc", &production, "building Rust performance peer")?;
 
-    let profiled_executable =
-        directory.join(crate::native_toolchain::executable_name("peer-profiled"));
+    let profiled_executable = directory.join(crate::native_toolchain::executable_name("peer-profiled"));
 
     let profiled_linker_map = directory.join("peer-profiled.map");
 
@@ -164,15 +143,10 @@ fn build_rust(
         "time-passes-format=json".to_owned(),
     ]);
 
-    profiled
-        .environment
-        .insert("RUSTC_BOOTSTRAP".to_owned(), "1".to_owned());
+    profiled.environment.insert("RUSTC_BOOTSTRAP".to_owned(), "1".to_owned());
 
-    let compiler = super::super::compiler_timing::rust(
-        "rustc",
-        &profiled,
-        "profiling Rust performance peer compilation",
-    )?;
+    let compiler =
+        super::super::compiler_timing::rust("rustc", &profiled, "profiling Rust performance peer compilation")?;
 
     let compilation = super::super::compiler_timing::report(process, compiler);
 
@@ -229,10 +203,7 @@ fn rust_configuration(
     if let Some(inner_iterations) = controlled_inner_iterations {
         arguments.extend(["--cfg".to_owned(), "peer_timing".to_owned()]);
 
-        environment.insert(
-            RUST_INNER_ITERATIONS_ENVIRONMENT.to_owned(),
-            inner_iterations.get().to_string(),
-        );
+        environment.insert(RUST_INNER_ITERATIONS_ENVIRONMENT.to_owned(), inner_iterations.get().to_string());
     }
 
     append_rust_linker_map(&mut arguments, target.object_format(), linker_map)?;
@@ -245,10 +216,7 @@ fn rust_configuration(
         batching: peer_batching(controlled_inner_iterations),
     })
 }
-pub(in crate::performance) fn rust_release_arguments(
-    source: &Path,
-    target: NativeTarget,
-) -> Vec<String> {
+pub(in crate::performance) fn rust_release_arguments(source: &Path, target: NativeTarget) -> Vec<String> {
     vec![
         crate::path::slash_separated(source),
         "--edition".to_owned(),
@@ -282,13 +250,9 @@ pub(in crate::performance) fn rust_executable_arguments(
         format!("linker={}", crate::path::slash_separated(linker)),
     ]);
 
+    // rustc links with -nodefaultlibs, so the unwinder is named directly. A -static-libgcc link argument would be unused.
     if target.object_format() == ObjectFormat::Elf {
-        arguments.extend([
-            "-l".to_owned(),
-            "static:-bundle=gcc_eh".to_owned(),
-            "-C".to_owned(),
-            "link-arg=-static-libgcc".to_owned(),
-        ]);
+        arguments.extend(["-l".to_owned(), "static:-bundle=gcc_eh".to_owned()]);
     }
 
     if target.object_format() == ObjectFormat::Coff {
@@ -298,10 +262,7 @@ pub(in crate::performance) fn rust_executable_arguments(
         ]);
     }
 
-    if matches!(
-        target.object_format(),
-        ObjectFormat::Elf | ObjectFormat::MachO
-    ) {
+    if matches!(target.object_format(), ObjectFormat::Elf | ObjectFormat::MachO) {
         arguments.extend(["-C".to_owned(), "link-arg=-fuse-ld=lld".to_owned()]);
     }
 
@@ -335,32 +296,18 @@ fn build_cpp(
     std::fs::write(&source_path, source.contents)
         .map_err(|error| format!("could not write {}: {error}", source_path.display()))?;
 
-    let clang =
-        bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)
-            .unwrap_or_else(|_| bray_llvm_toolchain::tool_path(root, "clang"));
+    let clang = crate::native_toolchain::llvm_tool(root, bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)?;
 
     let executable = directory.join(crate::native_toolchain::executable_name("peer"));
     let linker_map = directory.join("peer.map");
 
-    let production = cpp_configuration(
-        &source_path,
-        &executable,
-        &linker_map,
-        target,
-        source.selector,
-        None,
-    )?;
+    let production = cpp_configuration(&source_path, &executable, &linker_map, target, source.selector, None)?;
 
     let compiler = crate::path::slash_separated(&clang);
 
-    let process = super::super::compiler_timing::process(
-        &compiler,
-        &production,
-        "building C++ performance peer",
-    )?;
+    let process = super::super::compiler_timing::process(&compiler, &production, "building C++ performance peer")?;
 
-    let profiled_executable =
-        directory.join(crate::native_toolchain::executable_name("peer-profiled"));
+    let profiled_executable = directory.join(crate::native_toolchain::executable_name("peer-profiled"));
 
     let profiled_linker_map = directory.join("peer-profiled.map");
     let compiler_trace = directory.join("clang.json");
@@ -376,14 +323,8 @@ fn build_cpp(
     )?;
 
     profiled.arguments.extend([
-        format!(
-            "-ftime-trace={}",
-            crate::path::slash_separated(&compiler_trace)
-        ),
-        format!(
-            "-Wl,--time-trace={}",
-            crate::path::slash_separated(&linker_trace)
-        ),
+        format!("-ftime-trace={}", crate::path::slash_separated(&compiler_trace)),
+        format!("-Wl,--time-trace={}", crate::path::slash_separated(&linker_trace)),
     ]);
 
     let compiler_work = super::super::compiler_timing::cpp(
@@ -453,10 +394,7 @@ fn cpp_configuration(
     if let Some(inner_iterations) = controlled_inner_iterations {
         arguments.push("-DBRAY_PEER_TIMING".to_owned());
 
-        arguments.push(format!(
-            "-DBRAY_INNER_ITERATIONS={}ULL",
-            inner_iterations.get()
-        ));
+        arguments.push(format!("-DBRAY_INNER_ITERATIONS={}ULL", inner_iterations.get()));
     }
 
     append_cpp_linker_map(&mut arguments, target.object_format(), linker_map)?;
@@ -513,9 +451,7 @@ fn strip_cpp_artifact(root: &Path, executable: &Path) -> Result<(), String> {
     xtask::command::require_success(command, "stripping C++ performance peer").map(|_| ())
 }
 
-pub(in crate::performance) fn runtime_linkage(
-    target: NativeTarget,
-) -> Result<RuntimeLinkage, String> {
+pub(in crate::performance) fn runtime_linkage(target: NativeTarget) -> Result<RuntimeLinkage, String> {
     match target.object_format() {
         ObjectFormat::Coff => Ok(RuntimeLinkage::DynamicApplicationRuntime),
         ObjectFormat::Elf => Ok(RuntimeLinkage::StaticApplicationRuntime),
@@ -604,17 +540,15 @@ pub(in crate::performance) fn build_configuration_matches(
     production_executable: &Path,
     configuration: &PeerBuildConfiguration,
     inner_iterations: NonZeroU64,
-) -> bool {
-    let Ok(sources) = sources(workload) else {
-        return false;
-    };
+) -> Result<bool, String> {
+    let sources = sources(workload)?;
 
     let Some(source) = sources.iter().find(|source| source.language == language) else {
-        return false;
+        return Ok(false);
     };
 
     let Some(directory) = production_executable.parent() else {
-        return false;
+        return Ok(false);
     };
 
     let timed_executable = directory.join(crate::native_toolchain::executable_name("peer-timed"));
@@ -625,7 +559,7 @@ pub(in crate::performance) fn build_configuration_matches(
         PeerLanguage::Rust => {
             let linker = Path::new(&configuration.linker);
 
-            let Ok(production) = rust_configuration(
+            let production = rust_configuration(
                 &directory.join("peer.rs"),
                 production_executable,
                 &production_map,
@@ -633,11 +567,9 @@ pub(in crate::performance) fn build_configuration_matches(
                 source.selector,
                 linker,
                 None,
-            ) else {
-                return false;
-            };
+            )?;
 
-            let Ok(timed) = rust_configuration(
+            let timed = rust_configuration(
                 &directory.join("peer.rs"),
                 &timed_executable,
                 &timed_map,
@@ -645,47 +577,41 @@ pub(in crate::performance) fn build_configuration_matches(
                 source.selector,
                 linker,
                 Some(inner_iterations),
-            ) else {
-                return false;
-            };
+            )?;
 
             (production, timed, "rustc strips symbols during linking")
         }
         PeerLanguage::Cpp => {
-            let Ok(production) = cpp_configuration(
+            let production = cpp_configuration(
                 &directory.join("peer.cpp"),
                 production_executable,
                 &production_map,
                 target,
                 source.selector,
                 None,
-            ) else {
-                return false;
-            };
+            )?;
 
-            let Ok(timed) = cpp_configuration(
+            let timed = cpp_configuration(
                 &directory.join("peer.cpp"),
                 &timed_executable,
                 &timed_map,
                 target,
                 source.selector,
                 Some(inner_iterations),
-            ) else {
-                return false;
-            };
+            )?;
 
             (production, timed, "llvm-strip --strip-all")
         }
     };
 
-    configuration.target == target.as_str()
+    Ok(configuration.target == target.as_str()
         && configuration.production == expected.0
         && configuration.timed == expected.1
         && configuration.post_link_actions == [expected.2]
         && match language {
             PeerLanguage::Rust => configuration.compiler == "rustc",
             PeerLanguage::Cpp => configuration.linker == "lld selected through the clang++ driver",
-        }
+        })
 }
 
 pub(in crate::performance) fn run_compiler(
@@ -695,18 +621,14 @@ pub(in crate::performance) fn run_compiler(
 ) -> Result<(), String> {
     let mut command = Command::new(program);
 
-    command
-        .args(&configuration.arguments)
-        .envs(&configuration.environment);
+    command.args(&configuration.arguments).envs(&configuration.environment);
 
-    xtask::command::require_success(command, description).map(|_| ())
+    xtask::command::require_compiler_success(command, description).map(|_| ())
 }
 
 fn peer_batching(inner_iterations: Option<NonZeroU64>) -> PeerBatching {
-    inner_iterations.map_or(PeerBatching::SingleExecution, |inner_iterations| {
-        PeerBatching::Repeated {
-            inner_iterations: inner_iterations.get(),
-        }
+    inner_iterations.map_or(PeerBatching::SingleExecution, |inner_iterations| PeerBatching::Repeated {
+        inner_iterations: inner_iterations.get(),
     })
 }
 
@@ -834,13 +756,8 @@ pub(in crate::performance) fn append_cpp_linker_map(
     Ok(())
 }
 
-pub(in crate::performance) fn command_identity(
-    command: &mut Command,
-    tool: &str,
-) -> Result<String, String> {
-    let output = command
-        .output()
-        .map_err(|error| format!("could not run {tool}: {error}"))?;
+pub(in crate::performance) fn command_identity(command: &mut Command, tool: &str) -> Result<String, String> {
+    let output = command.output().map_err(|error| format!("could not run {tool}: {error}"))?;
 
     if !output.status.success() {
         return Err(format!("{tool} did not report its identity"));
@@ -848,12 +765,7 @@ pub(in crate::performance) fn command_identity(
 
     let identity = String::from_utf8_lossy(&output.stdout);
 
-    Ok(identity
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .trim()
-        .to_owned())
+    Ok(identity.lines().next().unwrap_or_default().trim().to_owned())
 }
 
 pub(in crate::performance) fn elapsed_nanoseconds(started: Instant) -> u64 {
@@ -889,14 +801,17 @@ mod tests {
                 inner_iterations,
             );
 
-            assert!(build_configuration_matches(
-                language,
-                "small_output",
-                target,
-                std::path::Path::new(&report_path),
-                &configuration,
-                inner_iterations,
-            ));
+            assert!(
+                build_configuration_matches(
+                    language,
+                    "small_output",
+                    target,
+                    std::path::Path::new(&report_path),
+                    &configuration,
+                    inner_iterations,
+                )
+                .expect("the fixture workload's peer configuration resolves")
+            );
         }
     }
 
@@ -916,10 +831,7 @@ mod tests {
             )
             .expect("Unix peer configuration must build");
 
-            assert_eq!(
-                linker.file_stem().and_then(std::ffi::OsStr::to_str),
-                Some("clang")
-            );
+            assert_eq!(linker.file_stem().and_then(std::ffi::OsStr::to_str), Some("clang"));
 
             assert!(
                 configuration
@@ -946,13 +858,8 @@ mod tests {
         );
 
         assert!(arguments.contains(&"static:-bundle=gcc_eh".to_owned()));
-        assert!(arguments.contains(&"link-arg=-static-libgcc".to_owned()));
 
-        assert!(
-            !arguments
-                .iter()
-                .any(|argument| argument.contains("+crt-static"))
-        );
+        assert!(!arguments.iter().any(|argument| argument.contains("+crt-static")));
     }
 
     #[test]
@@ -1002,18 +909,9 @@ mod tests {
                 .any(|argument| argument == crate::windows_crt::CLANG_DYNAMIC_RUNTIME)
         );
 
-        assert!(
-            !rust
-                .arguments
-                .iter()
-                .any(|argument| argument.contains("+crt-static"))
-        );
+        assert!(!rust.arguments.iter().any(|argument| argument.contains("+crt-static")));
 
-        assert!(
-            !cpp.arguments
-                .iter()
-                .any(|argument| argument.contains("runtime-lib=static"))
-        );
+        assert!(!cpp.arguments.iter().any(|argument| argument.contains("runtime-lib=static")));
     }
 
     #[test]
@@ -1040,19 +938,9 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("C++ fixture configuration must build: {error}"));
 
-        assert!(
-            contended
-                .arguments
-                .iter()
-                .any(|argument| argument == "-pthread")
-        );
+        assert!(contended.arguments.iter().any(|argument| argument == "-pthread"));
 
-        assert!(
-            !sequential
-                .arguments
-                .iter()
-                .any(|argument| argument == "-pthread")
-        );
+        assert!(!sequential.arguments.iter().any(|argument| argument == "-pthread"));
     }
 
     #[test]
@@ -1081,18 +969,9 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("C++ fixture configuration must build: {error}"));
 
-        assert!(
-            !rust
-                .arguments
-                .iter()
-                .any(|argument| argument == "peer_timing")
-        );
+        assert!(!rust.arguments.iter().any(|argument| argument == "peer_timing"));
 
-        assert!(
-            !cpp.arguments
-                .iter()
-                .any(|argument| argument.contains("BRAY_INNER_ITERATIONS"))
-        );
+        assert!(!cpp.arguments.iter().any(|argument| argument.contains("BRAY_INNER_ITERATIONS")));
 
         assert!(rust.environment.is_empty());
         assert!(cpp.environment.is_empty());
@@ -1129,15 +1008,10 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("C++ fixture configuration must build: {error}"));
 
-        assert!(
-            rust.arguments
-                .iter()
-                .any(|argument| argument == "peer_timing")
-        );
+        assert!(rust.arguments.iter().any(|argument| argument == "peer_timing"));
 
         assert_eq!(
-            rust.environment
-                .get(super::RUST_INNER_ITERATIONS_ENVIRONMENT),
+            rust.environment.get(super::RUST_INNER_ITERATIONS_ENVIRONMENT),
             Some(&"50000000".to_owned())
         );
 
@@ -1147,12 +1021,7 @@ mod tests {
                 .any(|argument| argument == "-DBRAY_INNER_ITERATIONS=50000000ULL")
         );
 
-        assert_eq!(
-            rust.batching,
-            PeerBatching::Repeated {
-                inner_iterations: 50_000_000
-            }
-        );
+        assert_eq!(rust.batching, PeerBatching::Repeated { inner_iterations: 50_000_000 });
 
         assert_eq!(rust.batching, cpp.batching);
     }

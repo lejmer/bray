@@ -7,9 +7,8 @@ use bray_runtime_interface::{BinarySymbolName, RuntimeArtifactId};
 use bray_symbols::ProductIdentity;
 
 use crate::{
-    DebugLinkPolicy, LinkInput, LinkInputId, LinkPolicy, LinkTarget, LinkedArtifactKind,
-    LinkedArtifactRequirement, LinkedProductKind, LinkerDriverIdentity, PlannedLinkedArtifact,
-    StagingDestinationId,
+    DebugLinkPolicy, LinkInput, LinkInputId, LinkPolicy, LinkTarget, LinkedArtifactKind, LinkedArtifactRequirement,
+    LinkedProductKind, LinkerDriverIdentity, PlannedLinkedArtifact, StagingDestinationId,
 };
 
 /// Search-path category retained for target-specific driver translation.
@@ -30,10 +29,7 @@ pub struct LinkSearchPath {
 
 impl LinkSearchPath {
     /// Creates a search path when its filesystem path is non-empty.
-    pub fn try_new(
-        kind: LinkSearchPathKind,
-        path: impl Into<PathBuf>,
-    ) -> Result<Self, LinkSearchPathBuildError> {
+    pub fn try_new(kind: LinkSearchPathKind, path: impl Into<PathBuf>) -> Result<Self, LinkSearchPathBuildError> {
         let path = path.into();
 
         if path.as_os_str().is_empty() {
@@ -174,10 +170,7 @@ impl LinkPlan {
     fn try_from_builder(mut builder: LinkPlanBuilder) -> Result<Self, LinkPlanBuildError> {
         validate_inputs(builder.product_kind, &builder.inputs)?;
 
-        crate::execution::validate_execution_inputs(
-            builder.runtime_artifact.as_ref(),
-            &builder.inputs,
-        )?;
+        crate::execution::validate_execution_inputs(builder.runtime_artifact.as_ref(), &builder.inputs)?;
 
         validate_search_paths(&builder.search_paths)?;
 
@@ -185,9 +178,7 @@ impl LinkPlan {
 
         validate_startup_inputs(builder.product_kind, builder.startup_mode, &builder.inputs)?;
 
-        builder
-            .outputs
-            .sort_unstable_by_key(|output| output.destination().id());
+        builder.outputs.sort_unstable_by_key(|output| output.destination().id());
 
         validate_outputs(builder.product_kind, builder.policy, &builder.outputs)?;
 
@@ -349,10 +340,9 @@ fn validate_startup_mode(
     startup_mode: crate::LinkStartupMode,
 ) -> Result<(), LinkPlanBuildError> {
     match (product_kind, startup_mode) {
-        (
-            LinkedProductKind::Executable | LinkedProductKind::SharedLibrary,
-            crate::LinkStartupMode::NotApplicable,
-        ) => Err(LinkPlanBuildError::MissingStartupMode),
+        (LinkedProductKind::Executable | LinkedProductKind::SharedLibrary, crate::LinkStartupMode::NotApplicable) => {
+            Err(LinkPlanBuildError::MissingStartupMode)
+        }
         (
             LinkedProductKind::StaticLibrary,
             crate::LinkStartupMode::ExplicitInputs | crate::LinkStartupMode::PlatformCompilerDriver,
@@ -382,10 +372,7 @@ fn validate_startup_inputs(
             LinkedProductKind::Executable | LinkedProductKind::SharedLibrary,
             crate::LinkStartupMode::ExplicitInputs,
             _,
-        ) if !inputs
-            .iter()
-            .any(|input| input.kind() == crate::LinkInputKind::StartupObject) =>
-        {
+        ) if !inputs.iter().any(|input| input.kind() == crate::LinkInputKind::StartupObject) => {
             Err(LinkPlanBuildError::MissingStartupInput)
         }
         (
@@ -395,17 +382,12 @@ fn validate_startup_inputs(
         )
         | (_, crate::LinkStartupMode::NotApplicable, None)
         | (_, crate::LinkStartupMode::PlatformCompilerDriver, None) => Ok(()),
-        (_, crate::LinkStartupMode::ExplicitInputs, None) => {
-            Err(LinkPlanBuildError::MissingStartupInput)
-        }
+        (_, crate::LinkStartupMode::ExplicitInputs, None) => Err(LinkPlanBuildError::MissingStartupInput),
         (_, _, Some(input)) => Err(LinkPlanBuildError::UnexpectedStartupInput(input.id())),
     }
 }
 
-fn validate_inputs(
-    product_kind: LinkedProductKind,
-    inputs: &[LinkInput],
-) -> Result<(), LinkPlanBuildError> {
+fn validate_inputs(product_kind: LinkedProductKind, inputs: &[LinkInput]) -> Result<(), LinkPlanBuildError> {
     if inputs.is_empty() && product_kind != LinkedProductKind::StaticLibrary {
         return Err(LinkPlanBuildError::MissingInputs);
     }
@@ -449,10 +431,7 @@ fn validate_outputs(
         let destination = output.destination().id();
 
         if !product_kind.accepts_artifact_kind(output.kind()) {
-            return Err(LinkPlanBuildError::IncompatibleOutputKind {
-                product: product_kind,
-                artifact: output.kind(),
-            });
+            return Err(LinkPlanBuildError::IncompatibleOutputKind { product: product_kind, artifact: output.kind() });
         }
 
         if !destinations.insert(destination) {
@@ -460,10 +439,7 @@ fn validate_outputs(
         }
 
         if let Some(first) = paths.insert(output.destination().path_key(), destination) {
-            return Err(LinkPlanBuildError::OutputPathCollision {
-                first,
-                second: destination,
-            });
+            return Err(LinkPlanBuildError::OutputPathCollision { first, second: destination });
         }
 
         if output.kind() == primary_kind && primary.replace(output).is_some() {
@@ -483,11 +459,8 @@ fn validate_outputs(
 
     match (policy.debug(), has_debug_companion) {
         (DebugLinkPolicy::Companion, false) => Err(LinkPlanBuildError::MissingDebugCompanion),
-        (DebugLinkPolicy::None | DebugLinkPolicy::Embedded, true) => {
-            Err(LinkPlanBuildError::UnexpectedDebugCompanion)
-        }
-        (DebugLinkPolicy::Companion, true)
-        | (DebugLinkPolicy::None | DebugLinkPolicy::Embedded, false) => Ok(()),
+        (DebugLinkPolicy::None | DebugLinkPolicy::Embedded, true) => Err(LinkPlanBuildError::UnexpectedDebugCompanion),
+        (DebugLinkPolicy::Companion, true) | (DebugLinkPolicy::None | DebugLinkPolicy::Embedded, false) => Ok(()),
     }
 }
 
@@ -496,14 +469,12 @@ mod tests {
     use bray_runtime_interface::RuntimeArtifactId;
 
     use crate::test_support::{
-        link_input, link_plan_builder, link_plan_builder_for, planned_output,
-        planned_output_with_key,
+        link_input, link_plan_builder, link_plan_builder_for, planned_output, planned_output_with_key,
     };
     use crate::{
-        BinarySymbolName, DebugLinkPolicy, LinkInput, LinkInputId, LinkInputKind, LinkInputMode,
-        LinkInputProvenance, LinkInputSource, LinkPlanBuildError, LinkPolicy, LinkStartupMode,
-        LinkedArtifactKind, LinkedArtifactRequirement, LinkedProductKind, LinkerDriverIdentity,
-        LinkerDriverKind, StagingDestinationId,
+        BinarySymbolName, DebugLinkPolicy, LinkInput, LinkInputId, LinkInputKind, LinkInputMode, LinkInputProvenance,
+        LinkInputSource, LinkPlanBuildError, LinkPolicy, LinkStartupMode, LinkedArtifactKind,
+        LinkedArtifactRequirement, LinkedProductKind, LinkerDriverIdentity, LinkerDriverKind, StagingDestinationId,
     };
 
     #[test]
@@ -529,18 +500,12 @@ mod tests {
         };
 
         assert_eq!(
-            plan.inputs()
-                .iter()
-                .map(|input| input.id())
-                .collect::<Vec<_>>(),
+            plan.inputs().iter().map(|input| input.id()).collect::<Vec<_>>(),
             [LinkInputId::new(2), LinkInputId::new(1)]
         );
 
         assert_eq!(
-            plan.exported_symbols()
-                .iter()
-                .map(BinarySymbolName::as_str)
-                .collect::<Vec<_>>(),
+            plan.exported_symbols().iter().map(BinarySymbolName::as_str).collect::<Vec<_>>(),
             ["alpha", "zeta"]
         );
     }
@@ -607,66 +572,38 @@ mod tests {
             "application.meta.stage",
         ));
 
-        assert_eq!(
-            missing_primary.finish(),
-            Err(LinkPlanBuildError::MissingPrimaryOutput)
-        );
+        assert_eq!(missing_primary.finish(), Err(LinkPlanBuildError::MissingPrimaryOutput));
     }
 
     #[test]
     fn startup_ownership_must_match_the_product_category() {
-        let driver = LinkerDriverIdentity::try_new(
-            LinkerDriverKind::EmbeddedLld,
-            "test-linker",
-            "1",
-            "test-toolchain",
-        )
-        .unwrap_or_else(|| panic!("test linker identity must be valid"));
+        let driver = LinkerDriverIdentity::try_new(LinkerDriverKind::EmbeddedLld, "test-linker", "1", "test-toolchain")
+            .unwrap_or_else(|| panic!("test linker identity must be valid"));
 
-        let mut missing = link_plan_builder_for(
-            LinkedProductKind::Executable,
-            driver.clone(),
-            LinkStartupMode::NotApplicable,
-        );
+        let mut missing =
+            link_plan_builder_for(LinkedProductKind::Executable, driver.clone(), LinkStartupMode::NotApplicable);
 
         missing.push_input(link_input(0, "main.o"));
 
-        assert_eq!(
-            missing.finish(),
-            Err(LinkPlanBuildError::MissingStartupMode)
-        );
+        assert_eq!(missing.finish(), Err(LinkPlanBuildError::MissingStartupMode));
 
-        let mut unexpected = link_plan_builder_for(
-            LinkedProductKind::StaticLibrary,
-            driver,
-            LinkStartupMode::ExplicitInputs,
-        );
+        let mut unexpected =
+            link_plan_builder_for(LinkedProductKind::StaticLibrary, driver, LinkStartupMode::ExplicitInputs);
 
         unexpected.push_input(link_input(0, "member.o"));
 
-        assert_eq!(
-            unexpected.finish(),
-            Err(LinkPlanBuildError::UnexpectedStartupMode)
-        );
+        assert_eq!(unexpected.finish(), Err(LinkPlanBuildError::UnexpectedStartupMode));
 
         let mut missing_input = link_plan_builder_for(
             LinkedProductKind::Executable,
-            LinkerDriverIdentity::try_new(
-                LinkerDriverKind::EmbeddedLld,
-                "test-linker",
-                "1",
-                "test-toolchain",
-            )
-            .unwrap_or_else(|| panic!("test linker identity must be valid")),
+            LinkerDriverIdentity::try_new(LinkerDriverKind::EmbeddedLld, "test-linker", "1", "test-toolchain")
+                .unwrap_or_else(|| panic!("test linker identity must be valid")),
             LinkStartupMode::ExplicitInputs,
         );
 
         missing_input.push_input(link_input(0, "main.o"));
 
-        assert_eq!(
-            missing_input.finish(),
-            Err(LinkPlanBuildError::MissingStartupInput)
-        );
+        assert_eq!(missing_input.finish(), Err(LinkPlanBuildError::MissingStartupInput));
 
         let mut compiler_owned = link_plan_builder();
 
@@ -685,9 +622,7 @@ mod tests {
 
         assert_eq!(
             compiler_owned.finish(),
-            Err(LinkPlanBuildError::UnexpectedStartupInput(
-                LinkInputId::new(1)
-            ))
+            Err(LinkPlanBuildError::UnexpectedStartupInput(LinkInputId::new(1)))
         );
     }
 
@@ -739,10 +674,7 @@ mod tests {
 
         missing_companion.set_policy(companion_debug_policy());
 
-        assert_eq!(
-            missing_companion.finish(),
-            Err(LinkPlanBuildError::MissingDebugCompanion)
-        );
+        assert_eq!(missing_companion.finish(), Err(LinkPlanBuildError::MissingDebugCompanion));
 
         let mut unexpected_companion = link_plan_builder();
 
@@ -762,10 +694,7 @@ mod tests {
             "application.debug.stage",
         ));
 
-        assert_eq!(
-            unexpected_companion.finish(),
-            Err(LinkPlanBuildError::UnexpectedDebugCompanion)
-        );
+        assert_eq!(unexpected_companion.finish(), Err(LinkPlanBuildError::UnexpectedDebugCompanion));
     }
 
     #[test]
@@ -787,10 +716,7 @@ mod tests {
 
         missing_runtime.set_runtime_artifact(runtime.clone());
 
-        assert_eq!(
-            missing_runtime.finish(),
-            Err(LinkPlanBuildError::MissingRuntimeComponent)
-        );
+        assert_eq!(missing_runtime.finish(), Err(LinkPlanBuildError::MissingRuntimeComponent));
 
         let mut complete = link_plan_builder();
 
@@ -837,10 +763,7 @@ mod tests {
 
         builder.set_runtime_artifact(selected);
 
-        assert_eq!(
-            builder.finish(),
-            Err(LinkPlanBuildError::RuntimeArtifactMismatch)
-        );
+        assert_eq!(builder.finish(), Err(LinkPlanBuildError::RuntimeArtifactMismatch));
     }
 
     #[test]
@@ -864,9 +787,9 @@ mod tests {
 
         builder.set_runtime_artifact(runtime);
 
-        let plan = builder.finish().unwrap_or_else(|error| {
-            panic!("partitioned runtime components must validate: {error:?}")
-        });
+        let plan = builder
+            .finish()
+            .unwrap_or_else(|error| panic!("partitioned runtime components must validate: {error:?}"));
 
         assert_eq!(plan.inputs().len(), 3);
     }

@@ -1,12 +1,10 @@
 use super::context::{Substitution, SubstitutionMap};
 
 use super::super::{
-    ConstantTermData, ConstantTermId, ConstantValueId, GenericArgument, GenericSubstitutionId,
-    SemanticValueStore, SemanticValueStoreError, TypeData, TypeId,
+    ConstantTermData, ConstantTermId, ConstantValueId, GenericArgument, GenericSubstitutionId, SemanticValueStore,
+    SemanticValueStoreError, TypeData, TypeId,
 };
-use crate::{
-    GenericOwnerId, GenericParameterSymbolId, IdMap, SelfTypeContext, StaticReferenceSelection,
-};
+use crate::{GenericOwnerId, GenericParameterSymbolId, IdMap, SelfTypeContext, StaticReferenceSelection};
 
 impl SemanticValueStore {
     /// Applies one generic substitution throughout a canonical semantic type.
@@ -17,7 +15,7 @@ impl SemanticValueStore {
     ) -> Result<TypeId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_type_data(ty, &Substitution::Generic(&substitution))
+        self.substitute_type_data(ty, &Substitution::Generic(substitution))
     }
 
     /// Applies one generic substitution throughout a canonical constant term.
@@ -28,7 +26,7 @@ impl SemanticValueStore {
     ) -> Result<ConstantTermId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_constant_term_data(term, &Substitution::Generic(&substitution))
+        self.substitute_constant_term_data(term, &Substitution::Generic(substitution))
     }
 
     /// Applies one generic substitution throughout a materializable constant value.
@@ -50,7 +48,7 @@ impl SemanticValueStore {
     ) -> Result<GenericSubstitutionId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_generic_substitution_data(nested, &Substitution::Generic(&substitution))
+        self.substitute_generic_substitution_data(nested, &Substitution::Generic(substitution))
     }
 
     /// Applies one generic substitution to an exact callable instance.
@@ -61,7 +59,7 @@ impl SemanticValueStore {
     ) -> Result<super::super::CallableInstanceId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_callable_instance_data(callable, &Substitution::Generic(&substitution))
+        self.substitute_callable_instance_data(callable, &Substitution::Generic(substitution))
     }
 
     /// Applies one generic substitution to an exact implementation witness.
@@ -72,10 +70,7 @@ impl SemanticValueStore {
     ) -> Result<super::super::ImplementationInstanceId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_implementation_instance_data(
-            implementation,
-            &Substitution::Generic(&substitution),
-        )
+        self.substitute_implementation_instance_data(implementation, &Substitution::Generic(substitution))
     }
 
     /// Applies one generic substitution throughout a trait application.
@@ -86,7 +81,7 @@ impl SemanticValueStore {
     ) -> Result<super::super::TraitApplicationId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_trait_application_data(application, &Substitution::Generic(&substitution))
+        self.substitute_trait_application_data(application, &Substitution::Generic(substitution))
     }
 
     pub(super) fn substitute_trait_application_data(
@@ -214,30 +209,27 @@ mod tests {
     use std::sync::Arc;
 
     use crate::{
-        AnySymbolId, CallableAbi, CallableConstness, CallableTrust, DependencyRequirementKind,
-        FunctionSymbolId, GenericConstParameterSymbolId, GenericOwnerId, GenericParameterSymbolId,
-        GenericTypeParameterSymbolId, SymbolId, SymbolOrdinal,
+        AnySymbolId, CallableAbi, CallableConstness, CallableTrust, DependencyRequirementKind, FunctionSymbolId,
+        GenericConstParameterSymbolId, GenericOwnerId, GenericParameterSymbolId, GenericTypeParameterSymbolId,
+        SymbolId, SymbolOrdinal,
     };
     use crate::{
-        CallableDependencyContracts, CallableTypeData, ConstantTermData, ConstantValueData,
-        ConstantValueKind, DependencyContractTemplateData, DependencyGuard, DependencyProjection,
-        DependencyRequirement, DependencySubject, DependencySubjectRoot, GenericArgument,
-        GenericSubstitutionData, SemanticValueStore, TypeData,
+        CallableDependencyContracts, CallableTypeData, ConstantTermData, ConstantValueData, ConstantValueKind,
+        DependencyContractTemplateData, DependencyGuard, DependencyProjection, DependencyRequirement,
+        DependencySubject, DependencySubjectRoot, GenericArgument, GenericSubstitutionData, SemanticValueStore,
+        TypeData,
     };
 
     #[test]
     fn dependency_parameter_occurrences_include_types_nested_in_constants() {
-        let store =
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+        let store = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
         let ty_parameter = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(2));
         let unused = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(3));
         let count = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(4));
 
-        let owner = GenericOwnerId::try_new(AnySymbolId::from(FunctionSymbolId::from_symbol_id(
-            SymbolId::new(1),
-        )))
-        .expect("fixture generic owner id must be valid");
+        let owner = GenericOwnerId::try_new(AnySymbolId::from(FunctionSymbolId::from_symbol_id(SymbolId::new(1))))
+            .expect("fixture generic owner id must be valid");
 
         let ty = store
             .intern_type(TypeData::TypeParameter(ty_parameter))
@@ -256,23 +248,19 @@ mod tests {
             .expect("fixture constant term must be interned");
 
         let template = store
-            .intern_dependency_contract_template(DependencyContractTemplateData::new([
-                DependencyRequirement::guarded(
-                    DependencyGuard::NullablePresent(DependencySubject::root(
-                        DependencySubjectRoot::Receiver,
-                    )),
-                    [DependencyRequirement::direct(
-                        DependencySubject::new(
-                            DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
-                            [
-                                DependencyProjection::Element(value),
-                                DependencyProjection::Element(count_term),
-                            ],
-                        ),
-                        DependencyRequirementKind::ValueDependencies,
-                    )],
-                ),
-            ]))
+            .intern_dependency_contract_template(DependencyContractTemplateData::new([DependencyRequirement::guarded(
+                DependencyGuard::NullablePresent(DependencySubject::root(DependencySubjectRoot::Receiver)),
+                [DependencyRequirement::direct(
+                    DependencySubject::new(
+                        DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
+                        [
+                            DependencyProjection::Element(value),
+                            DependencyProjection::Element(count_term),
+                        ],
+                    ),
+                    DependencyRequirementKind::ValueDependencies,
+                )],
+            )]))
             .expect("fixture dependency contract must be interned");
 
         for (parameter, expected) in [
@@ -291,8 +279,8 @@ mod tests {
 
     #[test]
     fn substitutions_apply_to_types_retained_by_constant_values() {
-        let store = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
+        let store =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
 
         let parameter = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(2));
 
@@ -305,20 +293,15 @@ mod tests {
             .unwrap_or_else(|error| panic!("target type interning failed: {error:?}"));
 
         let value = store
-            .intern_constant_value(ConstantValueData::new(
-                source_type,
-                ConstantValueKind::Error,
-            ))
+            .intern_constant_value(ConstantValueData::new(source_type, ConstantValueKind::Error))
             .unwrap_or_else(|error| panic!("constant value interning failed: {error:?}"));
 
         let term = store
             .intern_constant_term(ConstantTermData::Value(value))
             .unwrap_or_else(|error| panic!("constant term interning failed: {error:?}"));
 
-        let owner = GenericOwnerId::try_new(AnySymbolId::from(FunctionSymbolId::from_symbol_id(
-            SymbolId::new(1),
-        )))
-        .unwrap_or_else(|| panic!("function must support generic substitutions"));
+        let owner = GenericOwnerId::try_new(AnySymbolId::from(FunctionSymbolId::from_symbol_id(SymbolId::new(1))))
+            .unwrap_or_else(|| panic!("function must support generic substitutions"));
 
         let substitution = GenericSubstitutionData::try_new(
             owner,
@@ -356,13 +339,11 @@ mod tests {
     ) {
         let source_type_parameter = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(2));
 
-        let source_const_parameter =
-            GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(3));
+        let source_const_parameter = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(3));
 
         let target_type_parameter = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(4));
 
-        let target_const_parameter =
-            GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(5));
+        let target_const_parameter = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(5));
 
         let source_type = store
             .intern_type(TypeData::TypeParameter(source_type_parameter))
@@ -382,8 +363,8 @@ mod tests {
 
         let function = AnySymbolId::from(FunctionSymbolId::from_symbol_id(SymbolId::new(1)));
 
-        let owner = GenericOwnerId::try_new(function)
-            .unwrap_or_else(|| panic!("function must support generic substitutions"));
+        let owner =
+            GenericOwnerId::try_new(function).unwrap_or_else(|| panic!("function must support generic substitutions"));
 
         let substitution = GenericSubstitutionData::try_new(
             owner,
@@ -403,17 +384,14 @@ mod tests {
 
     #[test]
     fn substitutions_apply_type_and_constant_arguments_through_arrays() {
-        let store = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
+        let store =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
 
         let (substitution, (source_type, source_const), (target_type, target_const)) =
             open_type_and_constant_substitution(&store);
 
         let subject = store
-            .intern_type(TypeData::Array {
-                element: source_type,
-                length: source_const,
-            })
+            .intern_type(TypeData::Array { element: source_type, length: source_const })
             .unwrap_or_else(|error| panic!("subject type interning failed: {error:?}"));
 
         let substitution = store
@@ -426,28 +404,19 @@ mod tests {
 
         let substituted = store.type_data(substituted);
 
-        assert_eq!(
-            substituted,
-            &TypeData::Array {
-                element: target_type,
-                length: target_const,
-            }
-        );
+        assert_eq!(substituted, &TypeData::Array { element: target_type, length: target_const });
     }
 
     #[test]
     fn substitutions_apply_to_open_scalar_conversions() {
-        let store = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
+        let store =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
 
         let (substitution, (source_type, source_const), (target_type, target_const)) =
             open_type_and_constant_substitution(&store);
 
         let conversion = store
-            .intern_constant_term(ConstantTermData::Conversion {
-                operand: source_const,
-                target: source_type,
-            })
+            .intern_constant_term(ConstantTermData::Conversion { operand: source_const, target: source_type })
             .unwrap_or_else(|error| panic!("conversion interning failed: {error:?}"));
 
         let substituted = store
@@ -458,17 +427,14 @@ mod tests {
 
         assert_eq!(
             substituted,
-            &ConstantTermData::Conversion {
-                operand: target_const,
-                target: target_type,
-            }
+            &ConstantTermData::Conversion { operand: target_const, target: target_type }
         );
     }
 
     #[test]
     fn substitutions_apply_constant_arguments_through_callable_dependency_contracts() {
-        let store = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
+        let store =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
 
         let source_parameter = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(2));
         let target_parameter = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(3));
@@ -493,9 +459,7 @@ mod tests {
 
         let projected_reference = |index| {
             crate::DependencyBorrowRelation::new(
-                Some(DependencySubject::root(DependencySubjectRoot::Parameter(
-                    SymbolOrdinal::new(0),
-                ))),
+                Some(DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)))),
                 DependencySubject::root(DependencySubjectRoot::Result),
                 crate::DependencyReferenceKind::Borrow,
             )
@@ -504,11 +468,20 @@ mod tests {
         };
 
         let stored_value = |index| {
-            let source = DependencySubject::new(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)), [DependencyProjection::Element(index)]);
+            let source = DependencySubject::new(
+                DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
+                [DependencyProjection::Element(index)],
+            );
 
             crate::DependencyStoredValue::new(
-                crate::DependencyStoredValuePath::new(DependencySubject::new(DependencySubjectRoot::Result, [DependencyProjection::Element(index)]), 1),
-                [crate::DependencyStoredValuePath::new(source.clone(), 0), crate::DependencyStoredValuePath::new(source, 1)],
+                crate::DependencyStoredValuePath::new(
+                    DependencySubject::new(DependencySubjectRoot::Result, [DependencyProjection::Element(index)]),
+                    1,
+                ),
+                [
+                    crate::DependencyStoredValuePath::new(source.clone(), 0),
+                    crate::DependencyStoredValuePath::new(source, 1),
+                ],
                 true,
             )
         };
@@ -525,15 +498,13 @@ mod tests {
             .unwrap_or_else(|error| panic!("invocation contract interning failed: {error:?}"));
 
         let deferred = store
-            .intern_dependency_contract_template(DependencyContractTemplateData::new([
-                DependencyRequirement::guarded(
-                    DependencyGuard::NullablePresent(source_subject),
-                    [DependencyRequirement::direct(
-                        DependencySubject::root(DependencySubjectRoot::Result),
-                        DependencyRequirementKind::StorageInitialized,
-                    )],
-                ),
-            ]))
+            .intern_dependency_contract_template(DependencyContractTemplateData::new([DependencyRequirement::guarded(
+                DependencyGuard::NullablePresent(source_subject),
+                [DependencyRequirement::direct(
+                    DependencySubject::root(DependencySubjectRoot::Result),
+                    DependencyRequirementKind::StorageInitialized,
+                )],
+            )]))
             .unwrap_or_else(|error| panic!("deferred contract interning failed: {error:?}"));
 
         let result = store
@@ -553,8 +524,8 @@ mod tests {
 
         let function = AnySymbolId::from(FunctionSymbolId::from_symbol_id(SymbolId::new(1)));
 
-        let owner = GenericOwnerId::try_new(function)
-            .unwrap_or_else(|| panic!("function must support generic substitutions"));
+        let owner =
+            GenericOwnerId::try_new(function).unwrap_or_else(|| panic!("function must support generic substitutions"));
 
         let substitution = GenericSubstitutionData::try_new(
             owner,

@@ -2,12 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_codegen::{
-    CodegenInstanceKey, CodegenMappings, CodegenOptions, CodegenPartitionPolicy, CodegenTarget,
-    CodegenUnit, DebugInformationMode, partition_codegen_units,
+    CodegenInstanceKey, CodegenMappings, CodegenOptions, CodegenPartitionPolicy, CodegenTarget, CodegenUnit,
+    DebugInformationMode, partition_codegen_units,
 };
-use bray_runtime_interface::{
-    ExecutableHostContract, RuntimeArtifact, RuntimeArtifactPlan, RuntimeCapability,
-};
+use bray_runtime_interface::{ExecutableHostContract, RuntimeArtifact, RuntimeArtifactPlan, RuntimeCapability};
 use bray_symbols::{ProductIdentity, ProductKind};
 
 use super::super::super::Compilation;
@@ -30,29 +28,23 @@ type ExecutableHostClosure = (
 );
 
 pub(super) struct NativeCodegenPreparation {
-    pub(super) native_links: Vec<(
-        bray_symbols::NativeLinkRequirement,
-        bray_linker::LinkInputProvenance,
-    )>,
+    pub(super) native_links: Vec<(bray_symbols::NativeLinkRequirement, bray_linker::LinkInputProvenance)>,
     pub(super) host: Option<ExecutableHostContract>,
     pub(super) runtime: Option<RuntimeArtifactPlan>,
     pub(super) units: Arc<[CodegenUnit]>,
     pub(super) mappings: Vec<CodegenMappings>,
     pub(super) host_statics: Vec<ProductStaticHostEntry>,
     pub(super) native_statics: Vec<bray_native_artifact::NativeStatic>,
-    pub(super) native_lanes:
-        BTreeMap<CodegenInstanceKey, &'static [bray_runtime_interface::ExecutionLaneRequirement]>,
-    pub(super) runtime_dependencies: BTreeMap<
-        bray_runtime_abi::NativeStaticIdentity,
-        Vec<bray_runtime_abi::NativeStaticIdentity>,
-    >,
+    pub(super) native_lanes: BTreeMap<CodegenInstanceKey, &'static [bray_runtime_interface::ExecutionLaneRequirement]>,
+    pub(super) runtime_dependencies:
+        BTreeMap<bray_runtime_abi::NativeStaticIdentity, Vec<bray_runtime_abi::NativeStaticIdentity>>,
     pub(super) execution: Option<bray_symbols::CallableExecution>,
 }
 
 impl Compilation {
     #[expect(
         clippy::too_many_arguments,
-        reason = "host closure combines existing semantic and native phase contracts"
+        reason = "host closure extends the shared source reachability for one product's entry roots, runtime and capabilities under its target, codegen options and bitcode route"
     )]
     pub(super) fn close_executable_host(
         &self,
@@ -73,9 +65,8 @@ impl Compilation {
         let mut native_statics = Vec::new();
 
         loop {
-            let host = self.profile_native_product_operation(
-                crate::profile::ProfileOperation::NativeHostPreparation,
-                || {
+            let host =
+                self.profile_native_product_operation(crate::profile::ProfileOperation::NativeHostPreparation, || {
                     self.executable_host(
                         product,
                         kind,
@@ -88,32 +79,22 @@ impl Compilation {
                         target,
                         cancellation,
                     )
-                },
-            )?;
+                })?;
 
             let library_requirements;
 
             let requirements = match host.as_ref() {
                 Some(host) => Some(host.requirements()),
                 None if final_image => {
-                    let mut roles = native_host_runtime_roles(
-                        source_reachability.as_ref(),
-                        &host_statics,
-                        &native_statics,
-                    );
+                    let mut roles =
+                        native_host_runtime_roles(source_reachability.as_ref(), &host_statics, &native_statics);
 
                     super::host::retain_report_host_control(&mut roles);
 
                     if kind == ProductKind::Library
-                        && (roles
-                            .contains(&bray_runtime_interface::RuntimeAbiRole::ProductHostControl)
-                            || roles.contains(
-                                &bray_runtime_interface::RuntimeAbiRole::ForeignCallbackExecution,
-                            )
-                            || roles
-                                .iter()
-                                .copied()
-                                .any(super::host::publishes_native_report))
+                        && (roles.contains(&bray_runtime_interface::RuntimeAbiRole::ProductHostControl)
+                            || roles.contains(&bray_runtime_interface::RuntimeAbiRole::ForeignCallbackExecution)
+                            || roles.iter().copied().any(super::host::publishes_native_report))
                     {
                         roles.extend([
                             bray_runtime_interface::RuntimeAbiRole::ProductProviderFormation,
@@ -121,11 +102,7 @@ impl Compilation {
                         ]);
                     }
 
-                    if roles
-                        .iter()
-                        .copied()
-                        .any(super::host::publishes_native_report)
-                    {
+                    if roles.iter().copied().any(super::host::publishes_native_report) {
                         roles.extend([
                             bray_runtime_interface::RuntimeAbiRole::ProviderReferenceAcquire,
                             bray_runtime_interface::RuntimeAbiRole::ProviderReferenceRelease,
@@ -138,14 +115,13 @@ impl Compilation {
                         .chain(cleanup_capabilities(&host_statics, &native_statics))
                         .collect::<BTreeSet<_>>();
 
-                    library_requirements =
-                        self.product_runtime_requirements(
-                            runtime,
-                            target,
-                            &roles,
-                            capabilities,
-                            source_reachability.as_ref(),
-                        )?;
+                    library_requirements = self.product_runtime_requirements(
+                        runtime,
+                        target,
+                        &roles,
+                        capabilities,
+                        source_reachability.as_ref(),
+                    )?;
 
                     Some(&library_requirements)
                 }
@@ -154,9 +130,7 @@ impl Compilation {
 
             let execution = requirements
                 .filter(|requirements| {
-                    requirements.requires_role(
-                        bray_runtime_interface::RuntimeAbiRole::ProductExecutionProvider,
-                    )
+                    requirements.requires_role(bray_runtime_interface::RuntimeAbiRole::ProductExecutionProvider)
                 })
                 .map(|_| {
                     product_execution(&host_statics, &native_statics)
@@ -169,10 +143,7 @@ impl Compilation {
                 Some(
                     runtime
                         .expect("runtime requirements must select a runtime")
-                        .plan(
-                            super::implementation::runtime_artifact_purpose(kind),
-                            requirements,
-                        )
+                        .plan(super::implementation::runtime_artifact_purpose(kind), requirements)
                         .map_err(NativeProductPlanningError::InvalidRuntimeSelection)?,
                 )
             } else {
@@ -201,12 +172,10 @@ impl Compilation {
                 cancellation,
             )?;
 
-            let callable_effects =
-                self.native_callable_effects(reachability, &selected, runtime, cancellation)?;
+            let callable_effects = self.native_callable_effects(reachability, &selected, runtime, cancellation)?;
 
-            let entries = self.profile_native_product_operation(
-                crate::profile::ProfileOperation::NativeHostPreparation,
-                || {
+            let entries =
+                self.profile_native_product_operation(crate::profile::ProfileOperation::NativeHostPreparation, || {
                     self.product_static_host_entries(
                         kind,
                         reachability,
@@ -216,21 +185,13 @@ impl Compilation {
                         cancellation,
                     )
                     .map_err(NativeProductPlanningError::from)
-                },
-            )?;
+                })?;
 
-            let runtime_dependencies = super::host::native_runtime_static_dependencies(
-                &selected,
-                runtime_plan.as_ref(),
-                target,
-            );
+            let runtime_dependencies =
+                super::host::native_runtime_static_dependencies(&selected, runtime_plan.as_ref(), target);
 
-            let selected_statics = super::host::native_static_host_entries(
-                kind,
-                selected.statics(),
-                &entries,
-                &runtime_dependencies,
-            );
+            let selected_statics =
+                super::host::native_static_host_entries(kind, selected.statics(), &entries, &runtime_dependencies);
 
             let stable = selected_statics == native_statics
                 && entries == host_statics
@@ -264,7 +225,7 @@ impl Compilation {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "native product preparation keeps each selected contract explicit"
+        reason = "preparation selects one product's roots, runtime and capabilities and forwards the same target, codegen options and bitcode route to host closure"
     )]
     pub(super) fn prepare_native_codegen(
         &self,
@@ -299,69 +260,42 @@ impl Compilation {
             None
         } else {
             // Reachability owns its Arc-backed roots while preparation retains them for host MIR.
-            let reachability = self.profile_native_product_operation(
-                crate::profile::ProfileOperation::NativeReachability,
-                || {
-                    self.codegen_reachability(
-                        source_roots.clone(),
-                        None,
-                        target,
-                        options,
-                        allow_bitcode,
-                        cancellation,
-                    )
-                },
-            )?;
+            let reachability = self
+                .profile_native_product_operation(crate::profile::ProfileOperation::NativeReachability, || {
+                    self.codegen_reachability(source_roots.clone(), None, target, options, allow_bitcode, cancellation)
+                })?;
 
             Some(reachability)
         };
 
-        let (
-            host,
-            runtime_plan,
-            host_statics,
-            native_statics,
-            callable_effects,
-            runtime_dependencies,
-            execution,
-        ) = self.close_executable_host(
-            product,
-            kind,
-            final_image,
-            entry_roots,
-            &mut source_reachability,
-            runtime,
-            required_capabilities,
-            target,
-            options,
-            allow_bitcode,
-            cancellation,
-        )?;
+        let (host, runtime_plan, host_statics, native_statics, callable_effects, runtime_dependencies, execution) =
+            self.close_executable_host(
+                product,
+                kind,
+                final_image,
+                entry_roots,
+                &mut source_reachability,
+                runtime,
+                required_capabilities,
+                target,
+                options,
+                allow_bitcode,
+                cancellation,
+            )?;
 
-        let platform_overrides =
-            super::link::runtime_platform_services(runtime_plan.as_ref()).collect();
+        let platform_overrides = super::link::runtime_platform_services(runtime_plan.as_ref()).collect();
 
         let reachability = match host.as_ref() {
             Some(host) => {
                 let host_mir = self.profile_native_product_operation(
                     crate::profile::ProfileOperation::NativeHostPreparation,
-                    || {
-                        self.lower_native_host(
-                            host,
-                            &source_roots,
-                            entry_roots,
-                            &host_statics,
-                            target,
-                        )
-                    },
+                    || self.lower_native_host(host, &source_roots, entry_roots, &host_statics, target),
                 )?;
 
-                let host =
-                    ConcreteCodegenInstance::generated(CodegenInstanceKey::non_generic(&host_mir));
+                let host = ConcreteCodegenInstance::generated(CodegenInstanceKey::non_generic(&host_mir));
 
-                self.profile_native_product_operation(
-                    crate::profile::ProfileOperation::NativeReachability,
-                    || match source_reachability {
+                self.profile_native_product_operation(crate::profile::ProfileOperation::NativeReachability, || {
+                    match source_reachability {
                         Some(source) => self.extend_codegen_reachability(
                             source,
                             [ConcreteCodegenRoot::new(
@@ -385,11 +319,10 @@ impl Compilation {
                             allow_bitcode,
                             cancellation,
                         ),
-                    },
-                )?
+                    }
+                })?
             }
-            None => source_reachability
-                .expect("checked product must retain its selected executable root"),
+            None => source_reachability.expect("checked product must retain its selected executable root"),
         };
 
         let reachability = match host.as_ref() {
@@ -415,14 +348,13 @@ impl Compilation {
 
         let roots: BTreeSet<_> = reachability.graph().roots().iter().cloned().collect();
 
-        let units = self.profile_native_product_operation(
-            crate::profile::ProfileOperation::NativePartitioning,
-            || self.partition_native_codegen(product, kind, &reachability, &roots, cancellation),
-        )?;
+        let units = self
+            .profile_native_product_operation(crate::profile::ProfileOperation::NativePartitioning, || {
+                self.partition_native_codegen(product, kind, &reachability, &roots, cancellation)
+            })?;
 
-        let mappings = self.profile_native_product_operation(
-            crate::profile::ProfileOperation::NativeMapping,
-            || {
+        let mappings =
+            self.profile_native_product_operation(crate::profile::ProfileOperation::NativeMapping, || {
                 self.map_native_codegen_units(
                     product,
                     &units,
@@ -434,8 +366,7 @@ impl Compilation {
                     options.debug_information() != DebugInformationMode::None,
                     cancellation,
                 )
-            },
-        )?;
+            })?;
 
         if let Some(profile) = self.state.fact_runtime.profile() {
             profile.set_native_codegen_plan(
@@ -458,8 +389,7 @@ impl Compilation {
         };
 
         Ok(NativeCodegenPreparation {
-            native_links: self
-                .native_product_link_requirements(Some(&reachability), cancellation)?,
+            native_links: self.native_product_link_requirements(Some(&reachability), cancellation)?,
             host,
             runtime: runtime_plan,
             units,
@@ -482,12 +412,7 @@ impl Compilation {
     ) -> Result<bray_ir::MirUnit, NativeProductPlanningError> {
         // Generated host MIR owns its target and host contracts after this query returns.
         let host_target = source_roots.first().map_or_else(
-            || {
-                bray_ir::MirTargetContract::new(
-                    target.profile().clone(),
-                    self.selected_target().target().runtime_abi(),
-                )
-            },
+            || bray_ir::MirTargetContract::new(target.profile().clone(), self.selected_target().target().runtime_abi()),
             |root| root.key().target().clone(),
         );
 
@@ -504,9 +429,7 @@ impl Compilation {
             .with_statics(
                 host_statics
                     .iter()
-                    .filter(|entry| {
-                        entry.key().duration() == bray_symbols::StaticStorageDuration::Product
-                    })
+                    .filter(|entry| entry.key().duration() == bray_symbols::StaticStorageDuration::Product)
                     .map(ProductStaticHostEntry::lowering_entry),
             ),
         )
@@ -525,32 +448,29 @@ impl Compilation {
             .state
             .fact_runtime
             .complete_batch(
-                reachability
-                    .graph()
-                    .instances()
-                    .iter()
-                    .map(|instance| instance.key().clone()),
+                reachability.graph().instances().iter().map(|instance| instance.key().clone()),
                 cancellation,
                 |key| {
-                    self.profile_native_product_operation(
-                        crate::profile::ProfileOperation::NativePartitioning,
-                        || {
-                            let instance = reachability.graph().instance(key)
-                                .expect("partition batch keys must come from retained reachability instances");
+                    self.profile_native_product_operation(crate::profile::ProfileOperation::NativePartitioning, || {
+                        let instance = reachability
+                            .graph()
+                            .instance(key)
+                            .expect("partition batch keys must come from retained reachability instances");
 
-                            let compatibility = self
-                                .codegen_partition_compatibility(
-                                    instance,
-                                    reachability.instance(instance.key()).expect("retained instance must be concrete"),
-                                    product,
-                                    roots,
-                                    cancellation,
-                                )
-                                .map_err(NativeProductPlanningError::from)?;
+                        let compatibility = self
+                            .codegen_partition_compatibility(
+                                instance,
+                                reachability
+                                    .instance(instance.key())
+                                    .expect("retained instance must be concrete"),
+                                product,
+                                roots,
+                                cancellation,
+                            )
+                            .map_err(NativeProductPlanningError::from)?;
 
-                            Ok(BatchWork::leaf(compatibility))
-                        },
-                    )
+                        Ok(BatchWork::leaf(compatibility))
+                    })
                 },
             )
             .map_err(native_batch_error)?;
@@ -595,7 +515,7 @@ impl Compilation {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "unit mapping requires the complete selected native product context"
+        reason = "each partition unit is mapped against the product's shared roots, reachability, runtime host and platform service overrides"
     )]
     fn map_native_codegen_units(
         &self,
@@ -609,41 +529,36 @@ impl Compilation {
         debug_information: bool,
         cancellation: &CancellationToken,
     ) -> Result<Vec<CodegenMappings>, NativeProductPlanningError> {
-        let units_by_key = units
-            .iter()
-            .map(|unit| (unit.key().clone(), unit))
-            .collect::<BTreeMap<_, _>>();
+        let units_by_key = units.iter().map(|unit| (unit.key().clone(), unit)).collect::<BTreeMap<_, _>>();
 
-        let completed =
-            self.state
-                .fact_runtime
-                .complete_batch(units_by_key.keys().cloned(), cancellation, |key| {
-                    self.profile_native_product_operation(
-                        crate::profile::ProfileOperation::NativeMapping,
-                        || {
-                            let unit = units_by_key.get(key).copied().expect(
-                                "mapping batch keys must come from the retained codegen units",
-                            );
+        let completed = self
+            .state
+            .fact_runtime
+            .complete_batch(units_by_key.keys().cloned(), cancellation, |key| {
+                self.profile_native_product_operation(crate::profile::ProfileOperation::NativeMapping, || {
+                    let unit = units_by_key
+                        .get(key)
+                        .copied()
+                        .expect("mapping batch keys must come from the retained codegen units");
 
-                            let mappings = self
-                                .codegen_mappings_for_product(
-                                    product,
-                                    unit,
-                                    host,
-                                    platform_overrides,
-                                    target,
-                                    roots,
-                                    reachability,
-                                    debug_information,
-                                    cancellation,
-                                )
-                                .map_err(NativeProductPlanningError::from)?;
+                    let mappings = self
+                        .codegen_mappings_for_product(
+                            product,
+                            unit,
+                            host,
+                            platform_overrides,
+                            target,
+                            roots,
+                            reachability,
+                            debug_information,
+                            cancellation,
+                        )
+                        .map_err(NativeProductPlanningError::from)?;
 
-                            Ok(BatchWork::leaf(mappings))
-                        },
-                    )
+                    Ok(BatchWork::leaf(mappings))
                 })
-                .map_err(native_batch_error)?;
+            })
+            .map_err(native_batch_error)?;
 
         let mut completed = completed.into_iter().collect::<BTreeMap<_, _>>();
         let mut mappings = Vec::with_capacity(units.len());
@@ -656,10 +571,7 @@ impl Compilation {
             );
         }
 
-        assert!(
-            completed.is_empty(),
-            "mapping batch must publish only retained codegen units"
-        );
+        assert!(completed.is_empty(), "mapping batch must publish only retained codegen units");
 
         Ok(mappings)
     }
@@ -720,9 +632,7 @@ mod tests {
             .codegen_target()
             .expect("fixture target must support code generation");
 
-        let semantics = compilation
-            .product_semantics()
-            .expect("fixture product semantics must resolve");
+        let semantics = compilation.product_semantics().expect("fixture product semantics must resolve");
 
         let cancellation = &compilation.state.cancellation;
 
@@ -743,18 +653,11 @@ mod tests {
             )
             .expect("fixture product must resolve code-generation reachability");
 
-        let product =
-            bray_symbols::ProductIdentity::try_new(crate::test_support::package_identity(), "test")
-                .expect("fixture product identity must be valid");
+        let product = bray_symbols::ProductIdentity::try_new(crate::test_support::package_identity(), "test")
+            .expect("fixture product identity must be valid");
 
         let units = compilation
-            .partition_native_codegen(
-                &product,
-                bray_symbols::ProductKind::Library,
-                &graph,
-                &keys,
-                cancellation,
-            )
+            .partition_native_codegen(&product, bray_symbols::ProductKind::Library, &graph, &keys, cancellation)
             .expect("fixture `partition_native_codegen` call must succeed");
 
         let frames = graph
@@ -773,14 +676,10 @@ mod tests {
         );
 
         for unit in units.iter() {
-            bray_codegen::CodegenUnit::try_from_key(
-                unit.key(),
-                unit.instances().iter().cloned(),
-                |mir| {
-                    super::super::mir_content_identity(&compilation, mir)
-                        .expect("fixture `super::super::mir_content_identity` call must succeed")
-                },
-            )
+            bray_codegen::CodegenUnit::try_from_key(unit.key(), unit.instances().iter().cloned(), |mir| {
+                super::super::mir_content_identity(&compilation, mir)
+                    .expect("fixture `super::super::mir_content_identity` call must succeed")
+            })
             .expect("planned identity must include each concrete descriptor's actual content");
         }
     }

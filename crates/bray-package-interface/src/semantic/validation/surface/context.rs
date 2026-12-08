@@ -1,7 +1,4 @@
-use crate::{
-    InterfaceSectionTag, InterfaceSemanticRecordKind, InterfaceValidationContext,
-    InterfaceValidationError,
-};
+use crate::{InterfaceSectionTag, InterfaceSemanticRecordKind, InterfaceValidationContext, InterfaceValidationError};
 
 pub(super) fn semantic_record_error(
     error: InterfaceValidationError,
@@ -10,14 +7,10 @@ pub(super) fn semantic_record_error(
 ) -> InterfaceValidationError {
     match error {
         InterfaceValidationError::Malformed {
-            context:
-                InterfaceValidationContext::Section(InterfaceSectionTag::SemanticRecordDirectory),
+            context: InterfaceValidationContext::Section(InterfaceSectionTag::SemanticRecordDirectory),
             cause,
         } => InterfaceValidationError::Malformed {
-            context: InterfaceValidationContext::SemanticRecord {
-                kind,
-                index: super::super::saturating_u64(index),
-            },
+            context: InterfaceValidationContext::SemanticRecord { kind, index: super::super::saturating_u64(index) },
             cause,
         },
         error => error,
@@ -27,8 +20,8 @@ pub(super) fn semantic_record_error(
 #[cfg(test)]
 mod tests {
     use crate::{
-        InterfaceMalformedCause, InterfaceSemanticRecordKind, InterfaceValidationContext,
-        InterfaceValidationError, InterfaceValidationField,
+        InterfaceMalformedCause, InterfaceSemanticRecordKind, InterfaceValidationContext, InterfaceValidationError,
+        InterfaceValidationField,
     };
 
     #[test]
@@ -42,9 +35,7 @@ mod tests {
                     kind: InterfaceSemanticRecordKind::CallableSignature,
                     index: 7,
                 },
-                cause: InterfaceMalformedCause::InvalidValue {
-                    field: InterfaceValidationField::Reference,
-                },
+                cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Reference },
             }
         );
     }

@@ -18,9 +18,7 @@ pub fn encode_semantics(
     Ok(encode_validated_semantics(semantics))
 }
 
-pub(crate) fn encode_validated_semantics(
-    semantics: &InterfaceSemantics,
-) -> Vec<EncodedSemanticSection> {
+pub(crate) fn encode_validated_semantics(semantics: &InterfaceSemantics) -> Vec<EncodedSemanticSection> {
     vec![
         directory::encode_semantic_directory(semantics),
         value::encode_types(semantics),
@@ -34,10 +32,6 @@ pub(crate) fn encode_validated_semantics(
     ]
 }
 
-pub(super) fn section(
-    tag: InterfaceSectionTag,
-    record_count: usize,
-    encoder: WireEncoder,
-) -> EncodedSemanticSection {
+pub(super) fn section(tag: InterfaceSectionTag, record_count: usize, encoder: WireEncoder) -> EncodedSemanticSection {
     EncodedSemanticSection::new(tag, record_count, encoder.into_bytes())
 }

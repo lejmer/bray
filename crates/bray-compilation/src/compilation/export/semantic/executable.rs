@@ -1,9 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::BoundUnitKey;
-use bray_package_interface::{
-    InterfaceExecutableTemplate, InterfaceRuntimeRequirement, InterfaceSymbolReference,
-};
+use bray_package_interface::{InterfaceExecutableTemplate, InterfaceRuntimeRequirement, InterfaceSymbolReference};
 
 use bray_symbols::{AnySymbolId, CallableDefinitionId, InterfaceSymbolId, SymbolGraph};
 
@@ -33,29 +31,21 @@ pub(super) fn prepare_executable_outputs(
     compilation
         .state
         .fact_runtime
-        .complete_batch(
-            roots.into_iter().flatten(),
-            &compilation.state.cancellation,
-            |key| {
-                let output = compilation
-                    .source_output_unit(key.clone(), &compilation.state.cancellation)
-                    .map_err(super::super::fact_query_export_error)?;
+        .complete_batch(roots.into_iter().flatten(), &compilation.state.cancellation, |key| {
+            let output = compilation
+                .source_output_unit(key.clone(), &compilation.state.cancellation)
+                .map_err(super::super::fact_query_export_error)?;
 
-                if output.has_errors() {
-                    // rust-style: allow(context-erasing-failure-conversion, reason = "completed source output retains exact diagnostic causes")
-                    return Err(PackageInterfaceExportError::InvalidCompilation);
-                }
+            if output.has_errors() {
+                return Err(super::super::error::source_diagnostic_export_error(&output.diagnostic_bag())
+                    .expect("source output with errors retains an error diagnostic"));
+            }
 
-                // The worklist owns only shared unit keys after each source projection completes.
-                let nested: Vec<_> = output
-                    .nested
-                    .iter()
-                    .map(|(_, _, _, key)| key.clone())
-                    .collect();
+            // The worklist owns only shared unit keys after each source projection completes.
+            let nested: Vec<_> = output.nested.iter().map(|(_, _, _, key)| key.clone()).collect();
 
-                Ok::<_, PackageInterfaceExportError>(BatchWork::new((), nested))
-            },
-        )
+            Ok::<_, PackageInterfaceExportError>(BatchWork::new((), nested))
+        })
         .map_err(semantic_batch_error)?;
 
     Ok(())
@@ -66,13 +56,7 @@ pub(super) fn executable_templates(
     graph: &bray_symbols::SymbolGraph,
     selected: &BTreeSet<AnySymbolId>,
     export: &mut SemanticExporter<'_>,
-) -> Result<
-    (
-        Vec<InterfaceExecutableTemplate>,
-        Vec<InterfaceRuntimeRequirement>,
-    ),
-    PackageInterfaceExportError,
-> {
+) -> Result<(Vec<InterfaceExecutableTemplate>, Vec<InterfaceRuntimeRequirement>), PackageInterfaceExportError> {
     let mut templates = Vec::new();
     let mut runtime_requirements = Vec::new();
 
@@ -89,14 +73,8 @@ pub(super) fn executable_templates(
             ));
         };
 
-        let (family_templates, family_requirement) = export_executable_template_family(
-            compilation,
-            graph,
-            owner,
-            &declaration,
-            root,
-            export,
-        )?;
+        let (family_templates, family_requirement) =
+            export_executable_template_family(compilation, graph, owner, &declaration, root, export)?;
 
         templates.extend(family_templates);
 
@@ -117,13 +95,7 @@ fn export_executable_template_family(
     declaration: &bray_diagnostics::DiagnosticInterfaceSymbolIdentity,
     root: BoundUnitKey,
     export: &mut SemanticExporter<'_>,
-) -> Result<
-    (
-        Vec<InterfaceExecutableTemplate>,
-        Option<InterfaceRuntimeRequirement>,
-    ),
-    PackageInterfaceExportError,
-> {
+) -> Result<(Vec<InterfaceExecutableTemplate>, Option<InterfaceRuntimeRequirement>), PackageInterfaceExportError> {
     let family = executable_template_family(compilation, root, declaration)?;
 
     let family_size = u32::try_from(family.len()).map_err(|_| {
@@ -165,12 +137,10 @@ fn export_executable_template_family(
     let mut frames = BTreeSet::new();
     let interface = export.surface.identity();
 
-    let source_namespace = bray_symbols::ProductIdentity::try_new(
-        interface.package().clone(),
-        interface.product().as_str(),
-    )
-    .expect("validated interface product identity must be nonempty")
-    .source_namespace();
+    let source_namespace =
+        bray_symbols::ProductIdentity::try_new(interface.package().clone(), interface.product().as_str())
+            .expect("validated interface product identity must be nonempty")
+            .source_namespace();
 
     for key in family {
         let identity = identities
@@ -185,31 +155,20 @@ fn export_executable_template_family(
                     AnySymbolId::Function(function) => Some(function),
                     _ => None,
                 })
-                .map(|function| {
-                    crate::compilation::foreign::platform::platform_service_role(
-                        compilation,
-                        function,
-                    )
-                })
+                .map(|function| crate::compilation::foreign::platform::platform_service_role(compilation, function))
                 .transpose()
-                .map_err(|cause| {
-                    super::super::executable_template_evaluation_export_error(
-                        declaration.clone(),
-                        cause,
-                    )
-                })?
+                .map_err(|cause| super::super::executable_template_evaluation_export_error(declaration.clone(), cause))?
                 .flatten()
         } else {
             None
         };
 
-        let lowered = compilation.lowered_unit(key).map_err(|cause| {
-            super::super::executable_template_evaluation_export_error(declaration.clone(), cause)
-        })?;
+        let lowered = compilation
+            .lowered_unit(key)
+            .map_err(|cause| super::super::executable_template_evaluation_export_error(declaration.clone(), cause))?;
 
-        if lowered.diagnostics().has_errors() {
-            // rust-style: allow(context-erasing-failure-conversion, reason = "source and semantic diagnostics retain the exact causes")
-            return Err(PackageInterfaceExportError::InvalidCompilation);
+        if let Some(error) = super::super::error::source_diagnostic_export_error(lowered.diagnostics()) {
+            return Err(error);
         }
 
         let mir = lowered
@@ -236,14 +195,14 @@ fn export_executable_template_family(
 
         let mut context = ExecutableTemplateExporter::new(export, &identities);
 
-        let payload =
-            bray_package_interface::encode_executable_template(mir, source_namespace, &mut context)
-                .map_err(|error| match error {
-                    bray_package_interface::ExecutableTemplateEncodeError::Semantic(error) => error,
-                    bray_package_interface::ExecutableTemplateEncodeError::InvalidUnitKind => {
-                        invalid_executable_template("invalid_mir_unit_kind")
-                    }
-                })?;
+        let payload = bray_package_interface::encode_executable_template(mir, source_namespace, &mut context).map_err(
+            |error| match error {
+                bray_package_interface::ExecutableTemplateEncodeError::Semantic(error) => error,
+                bray_package_interface::ExecutableTemplateEncodeError::InvalidUnitKind => {
+                    invalid_executable_template("invalid_mir_unit_kind")
+                }
+            },
+        )?;
 
         let template = InterfaceExecutableTemplate::new(owner, identity, family_size, payload)
             .map(|template| template.with_platform_service(platform_service))
@@ -252,22 +211,15 @@ fn export_executable_template_family(
         templates.push(template);
     }
 
-    let runtime_requirement =
-        bray_runtime_interface::RuntimeRequirements::try_merge(family_requirements)
-            .map_err(|cause| {
-                PackageInterfaceExportError::InvalidCompilationCause(
-                    super::super::PackageInterfaceInvalidCompilationCause::RuntimeRequirements(
-                        cause,
-                    ),
-                )
-            })?
-            .map(|requirements| {
-                InterfaceRuntimeRequirement::new(
-                    InterfaceSymbolReference::Local(owner),
-                    frames,
-                    requirements,
-                )
-            });
+    let runtime_requirement = bray_runtime_interface::RuntimeRequirements::try_merge(family_requirements)
+        .map_err(|cause| {
+            PackageInterfaceExportError::InvalidCompilationCause(
+                super::super::PackageInterfaceInvalidCompilationCause::RuntimeRequirements(cause),
+            )
+        })?
+        .map(|requirements| {
+            InterfaceRuntimeRequirement::new(InterfaceSymbolReference::Local(owner), frames, requirements)
+        });
 
     Ok((templates, runtime_requirement))
 }
@@ -287,16 +239,11 @@ fn executable_template_family(
     while let Some(key) = pending.pop() {
         let output = compilation
             .source_output_unit(key.clone(), &compilation.state.cancellation)
-            .map_err(|cause| {
-                super::super::executable_template_evaluation_export_error(
-                    declaration.clone(),
-                    cause,
-                )
-            })?;
+            .map_err(|cause| super::super::executable_template_evaluation_export_error(declaration.clone(), cause))?;
 
         if output.has_errors() {
-            // rust-style: allow(context-erasing-failure-conversion, reason = "completed source output retains exact diagnostic causes")
-            return Err(PackageInterfaceExportError::InvalidCompilation);
+            return Err(super::super::error::source_diagnostic_export_error(&output.diagnostic_bag())
+                .expect("source output with errors retains an error diagnostic"));
         }
 
         // Preserve the bound family's deterministic preorder without rebinding released units.
@@ -316,18 +263,13 @@ fn executable_template_unit(
     if let AnySymbolId::Static(static_declaration) = owner {
         return compilation
             .static_initializer_key(static_declaration)
-            .map_err(|cause| {
-                super::super::executable_template_evaluation_export_error(
-                    declaration.clone(),
-                    cause,
-                )
-            });
+            .map_err(|cause| super::super::executable_template_evaluation_export_error(declaration.clone(), cause));
     }
 
     if let Some(definition) = CallableDefinitionId::try_new(owner) {
-        return compilation.callable_body_key(definition).map_err(|cause| {
-            super::super::executable_template_evaluation_export_error(declaration.clone(), cause)
-        });
+        return compilation
+            .callable_body_key(definition)
+            .map_err(|cause| super::super::executable_template_evaluation_export_error(declaration.clone(), cause));
     }
 
     if graph.runtime_default_subject(owner).is_none() {
@@ -335,14 +277,10 @@ fn executable_template_unit(
     }
 
     graph.symbol_key(owner).ok_or_else(|| {
-        super::super::export_contract_error(
-            super::super::PackageInterfaceExportContract::MissingRuntimeDefaultOwnerKey,
-        )
+        super::super::export_contract_error(super::super::PackageInterfaceExportContract::MissingRuntimeDefaultOwnerKey)
     })?;
 
     compilation
         .declared_unit_key(owner, bray_bound_tree::BoundUnitKind::RuntimeDefault)
-        .map_err(|cause| {
-            super::super::executable_template_evaluation_export_error(declaration.clone(), cause)
-        })
+        .map_err(|cause| super::super::executable_template_evaluation_export_error(declaration.clone(), cause))
 }

@@ -24,11 +24,7 @@ impl SourceSyntaxNode for ExternalSourceNode {
         panic!("compile-time contract test does not access a source")
     }
 
-    fn write_full_text_from(
-        &self,
-        _source_text: &str,
-        _writer: &mut dyn fmt::Write,
-    ) -> fmt::Result {
+    fn write_full_text_from(&self, _source_text: &str, _writer: &mut dyn fmt::Write) -> fmt::Result {
         Ok(())
     }
 }

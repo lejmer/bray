@@ -1,8 +1,5 @@
 use bray_codegen::{CodegenFailure, CodegenTypeBehavior, CodegenTypeKind};
-use bray_ir::{
-    MirHelperReference, MirOperationId, MirStandardLibraryHelper, MirTextOperation,
-    MirTextOperationKind,
-};
+use bray_ir::{MirHelperReference, MirOperationId, MirStandardLibraryHelper, MirTextOperation, MirTextOperationKind};
 use inkwell::AtomicOrdering;
 use inkwell::IntPredicate;
 use inkwell::types::BasicTypeEnum;
@@ -25,33 +22,21 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirTextOperationKind::ScalarSlice => self.text_scalar_slice(operation_id, operation)?,
             MirTextOperationKind::Utf8 => self.text_utf8(operation)?,
             MirTextOperationKind::FromUtf8 => self.text_from_utf8(operation_id, operation)?,
-            MirTextOperationKind::CharacterScalarValue => {
-                self.character_scalar_value(operation_id, operation)?
-            }
+            MirTextOperationKind::CharacterScalarValue => self.character_scalar_value(operation_id, operation)?,
             MirTextOperationKind::CharacterFromScalarValue => {
                 self.character_from_scalar_value(operation_id, operation)?
             }
-            MirTextOperationKind::CharacterUtf8Length => {
-                self.character_utf8_length(operation_id, operation)?
+            MirTextOperationKind::CharacterUtf8Length => self.character_utf8_length(operation_id, operation)?,
+            MirTextOperationKind::CharacterUtf8Byte => self.character_utf8_byte(operation_id, operation)?,
+            MirTextOperationKind::CharacterIsAlphabetic => {
+                self.character_predicate(operation_id, operation, MirStandardLibraryHelper::CharacterIsAlphabetic)?
             }
-            MirTextOperationKind::CharacterUtf8Byte => {
-                self.character_utf8_byte(operation_id, operation)?
+            MirTextOperationKind::CharacterIsNumeric => {
+                self.character_predicate(operation_id, operation, MirStandardLibraryHelper::CharacterIsNumeric)?
             }
-            MirTextOperationKind::CharacterIsAlphabetic => self.character_predicate(
-                operation_id,
-                operation,
-                MirStandardLibraryHelper::CharacterIsAlphabetic,
-            )?,
-            MirTextOperationKind::CharacterIsNumeric => self.character_predicate(
-                operation_id,
-                operation,
-                MirStandardLibraryHelper::CharacterIsNumeric,
-            )?,
-            MirTextOperationKind::CharacterIsWhitespace => self.character_predicate(
-                operation_id,
-                operation,
-                MirStandardLibraryHelper::CharacterIsWhitespace,
-            )?,
+            MirTextOperationKind::CharacterIsWhitespace => {
+                self.character_predicate(operation_id, operation, MirStandardLibraryHelper::CharacterIsWhitespace)?
+            }
             MirTextOperationKind::Release => {
                 self.release_string(operation_id, operation)?;
 
@@ -73,15 +58,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (_, _, owner) = self.string_parts(value, ty)?;
 
-        let retained = self
-            .types
-            .context()
-            .append_basic_block(self.function, "string.retain");
+        let retained = self.types.context().append_basic_block(self.function, "string.retain");
 
-        let done = self
-            .types
-            .context()
-            .append_basic_block(self.function, "string.retained");
+        let done = self.types.context().append_basic_block(self.function, "string.retained");
 
         let owned = llvm(self.builder.build_is_not_null(owner, "string.owned"))?;
 
@@ -91,12 +70,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let one = self.pointer_integer_type().const_int(1, false);
 
-        llvm(self.builder.build_atomicrmw(
-            inkwell::AtomicRMWBinOp::Add,
-            owner,
-            one,
-            AtomicOrdering::Monotonic,
-        ))?;
+        llvm(
+            self.builder
+                .build_atomicrmw(inkwell::AtomicRMWBinOp::Add, owner, one, AtomicOrdering::Monotonic),
+        )?;
 
         llvm(self.builder.build_unconditional_branch(done))?;
 
@@ -105,10 +82,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
-    fn text_utf8(
-        &mut self,
-        operation: &MirTextOperation,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+    fn text_utf8(&mut self, operation: &MirTextOperation) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let (data, length) = self.only_string_view(operation)?;
 
         let result = operation
@@ -137,9 +111,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             &[data.into(), length.into()],
         )?;
 
-        let valid = self
-            .aggregate_field_value(validated, validated_type, 0)?
-            .into_int_value();
+        let valid = self.aggregate_field_value(validated, validated_type, 0)?.into_int_value();
 
         let text = self.aggregate_field_value(validated, validated_type, 1)?;
         let fields = self.text_aggregate_fields(validated_type, 2);
@@ -173,20 +145,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (_, length, owner) = self.string_parts(*value, *ty)?;
 
-        let release = self
-            .types
-            .context()
-            .append_basic_block(self.function, "string.release");
+        let release = self.types.context().append_basic_block(self.function, "string.release");
 
-        let deallocate = self
-            .types
-            .context()
-            .append_basic_block(self.function, "string.deallocate");
+        let deallocate = self.types.context().append_basic_block(self.function, "string.deallocate");
 
-        let done = self
-            .types
-            .context()
-            .append_basic_block(self.function, "string.released");
+        let done = self.types.context().append_basic_block(self.function, "string.released");
 
         let owned = llvm(self.builder.build_is_not_null(owner, "string.owned"))?;
 
@@ -204,17 +167,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             AtomicOrdering::AcquireRelease,
         ))?;
 
-        let last = llvm(self.builder.build_int_compare(
-            IntPredicate::EQ,
-            previous,
-            one,
-            "string.last_owner",
-        ))?;
-
-        llvm(
+        let last = llvm(
             self.builder
-                .build_conditional_branch(last, deallocate, done),
+                .build_int_compare(IntPredicate::EQ, previous, one, "string.last_owner"),
         )?;
+
+        llvm(self.builder.build_conditional_branch(last, deallocate, done))?;
 
         self.builder.position_at_end(deallocate);
 
@@ -236,9 +194,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let arguments = [owner.into(), bytes.into(), alignment.into()];
 
         let result = match outcome {
-            Some(context) => {
-                self.invoke_helper_with_panic_report_context(helper, &arguments, context)?
-            }
+            Some(context) => self.invoke_helper_with_panic_report_context(helper, &arguments, context)?,
             None => self.invoke_helper(helper, &arguments)?,
         };
 
@@ -288,14 +244,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
         value: BasicValueEnum<'context>,
         ty: bray_symbols::TypeId,
-    ) -> Result<
-        (
-            PointerValue<'context>,
-            IntValue<'context>,
-            PointerValue<'context>,
-        ),
-        CodegenFailure,
-    > {
+    ) -> Result<(PointerValue<'context>, IntValue<'context>, PointerValue<'context>), CodegenFailure> {
         let mapping = self
             .type_mapping(ty)
             .expect("checked MIR text translation requires an established mapping or value");
@@ -308,11 +257,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let pointer = value.into_pointer_value();
 
-        let value = llvm(self.builder.build_load(
-            self.types.map(target)?,
-            pointer,
-            "string.borrowed",
-        ))?;
+        let value = llvm(self.builder.build_load(self.types.map(target)?, pointer, "string.borrowed"))?;
 
         self.string_parts(value, target)
     }
@@ -321,43 +266,27 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &self,
         value: BasicValueEnum<'context>,
         ty: bray_symbols::TypeId,
-    ) -> Result<
-        (
-            PointerValue<'context>,
-            IntValue<'context>,
-            PointerValue<'context>,
-        ),
-        CodegenFailure,
-    > {
+    ) -> Result<(PointerValue<'context>, IntValue<'context>, PointerValue<'context>), CodegenFailure> {
         let fields = self.text_aggregate_fields(ty, 3);
 
         let data = extract_value(
             &self.builder,
             value,
-            crate::conversion::resource_limit(
-                self.aggregate_value_element(&fields, 0)?,
-                "text_value_field_index",
-            )?,
+            crate::conversion::resource_limit(self.aggregate_value_element(&fields, 0)?, "text_value_field_index")?,
         )?
         .into_pointer_value();
 
         let owner = extract_value(
             &self.builder,
             value,
-            crate::conversion::resource_limit(
-                self.aggregate_value_element(&fields, 1)?,
-                "text_value_field_index",
-            )?,
+            crate::conversion::resource_limit(self.aggregate_value_element(&fields, 1)?, "text_value_field_index")?,
         )?
         .into_pointer_value();
 
         let length = extract_value(
             &self.builder,
             value,
-            crate::conversion::resource_limit(
-                self.aggregate_value_element(&fields, 2)?,
-                "text_value_field_index",
-            )?,
+            crate::conversion::resource_limit(self.aggregate_value_element(&fields, 2)?, "text_value_field_index")?,
         )?
         .into_int_value();
 
@@ -374,20 +303,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let data = extract_value(
             &self.builder,
             value,
-            crate::conversion::resource_limit(
-                self.aggregate_value_element(&fields, 0)?,
-                "text_value_field_index",
-            )?,
+            crate::conversion::resource_limit(self.aggregate_value_element(&fields, 0)?, "text_value_field_index")?,
         )?
         .into_pointer_value();
 
         let length = extract_value(
             &self.builder,
             value,
-            crate::conversion::resource_limit(
-                self.aggregate_value_element(&fields, 1)?,
-                "text_value_field_index",
-            )?,
+            crate::conversion::resource_limit(self.aggregate_value_element(&fields, 1)?, "text_value_field_index")?,
         )?
         .into_int_value();
 
@@ -410,8 +333,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         valid: IntValue<'context>,
         string: BasicValueEnum<'context>,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let result =
-            result.expect("checked MIR text translation requires an established mapping or value");
+        let result = result.expect("checked MIR text translation requires an established mapping or value");
 
         let mapping = self
             .type_mapping(result)
@@ -423,12 +345,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let success = variants
             .iter()
-            .find(|variant| {
-                variant
-                    .fields()
-                    .iter()
-                    .any(|field| self.string_type(field.ty()))
-            })
+            .find(|variant| variant.fields().iter().any(|field| self.string_type(field.ty())))
             .cloned()
             .expect("checked MIR text translation requires an established mapping or value");
 
@@ -438,16 +355,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .cloned()
             .expect("checked MIR text translation requires an established mapping or value");
 
-        let tag =
-            (*tag).expect("checked MIR text translation requires an established mapping or value");
+        let tag = (*tag).expect("checked MIR text translation requires an established mapping or value");
 
         let success = self.union_value(result, tag, &success, Some(string))?;
         let failure = self.union_value(result, tag, &failure, None)?;
 
-        llvm(
-            self.builder
-                .build_select(valid, success, failure, "string.utf8.result"),
-        )
+        llvm(self.builder.build_select(valid, success, failure, "string.utf8.result"))
     }
 
     fn union_value(
@@ -466,15 +379,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR text translation violated an established compiler contract");
         };
 
-        llvm(self.builder.build_store(
-            storage,
-            integer_constant(
-                tag_type,
-                variant.tag().expect(
-                    "checked MIR text translation requires an established mapping or value",
+        llvm(
+            self.builder.build_store(
+                storage,
+                integer_constant(
+                    tag_type,
+                    variant
+                        .tag()
+                        .expect("checked MIR text translation requires an established mapping or value"),
                 ),
             ),
-        ))?;
+        )?;
 
         if let Some(payload) = payload {
             let field = variant
@@ -497,10 +412,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .unwrap_or_else(|| panic!("text result type {result:?} has no codegen mapping"));
 
         let CodegenTypeKind::Union { variants, .. } = mapping.kind() else {
-            panic!(
-                "text result type {result:?} must be a union, got {:?}",
-                mapping.kind()
-            );
+            panic!("text result type {result:?} must be a union, got {:?}", mapping.kind());
         };
 
         variants
@@ -529,11 +441,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("text aggregate type {ty:?} maps to {:?}", mapping.kind());
         };
 
-        assert_eq!(
-            fields.len(),
-            count,
-            "text aggregate type {ty:?} must have {count} fields"
-        );
+        assert_eq!(fields.len(), count, "text aggregate type {ty:?} must have {count} fields");
 
         fields.clone()
     }

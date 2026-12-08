@@ -32,10 +32,7 @@ pub struct TestCaptureLimits {
 impl TestCaptureLimits {
     /// Creates explicit per-stream and invocation-wide capture limits.
     pub const fn new(per_stream_byte_limit: u64, invocation_byte_limit: u64) -> Self {
-        Self {
-            per_stream_byte_limit,
-            invocation_byte_limit,
-        }
+        Self { per_stream_byte_limit, invocation_byte_limit }
     }
 
     /// Returns the maximum retained byte count for either stream.
@@ -81,10 +78,7 @@ pub struct TestStreamFailure {
 impl TestStreamFailure {
     /// Creates a stream failure with an optional platform-specific code.
     pub const fn new(kind: TestStreamFailureKind, platform_code: Option<i64>) -> Self {
-        Self {
-            kind,
-            platform_code,
-        }
+        Self { kind, platform_code }
     }
 
     /// Returns the stable failure category.

@@ -5,8 +5,8 @@ mod selection;
 
 pub use catalog::{
     RuntimeArtifactComponentMetadata, RuntimeArtifactDigest, RuntimeArtifactMetadata,
-    RuntimeArtifactMetadataBuildError, RuntimeArtifactMetadataDecodeError,
-    RuntimeArtifactMetadataEncodeError, RuntimeArtifactPurpose, RuntimeNativeIndexMetadata,
+    RuntimeArtifactMetadataBuildError, RuntimeArtifactMetadataDecodeError, RuntimeArtifactMetadataEncodeError,
+    RuntimeArtifactPurpose, RuntimeNativeIndexMetadata,
 };
 pub use selection::{
     RuntimeArtifact, RuntimeArtifactBuildError, RuntimeArtifactPlan, RuntimeArtifactSelection,

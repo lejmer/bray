@@ -4,17 +4,14 @@ use bray_source::{SourceInputKind, SourceSpan, TextSize};
 use bray_syntax::SyntaxKind;
 
 use super::{
-    DiagnosticAlignmentKind, DiagnosticArtifactDigest, DiagnosticArtifactKind,
-    DiagnosticArtifactRequirement, DiagnosticAssemblySyntaxKind, DiagnosticCallableAbi,
-    DiagnosticDebugInformationMode, DiagnosticDebugOutputMode, DiagnosticDependencyRequirementKind,
-    DiagnosticDependencySubjectKind, DiagnosticDocumentParseKind,
-    DiagnosticEmissionArtifactOperation, DiagnosticExternalToolFailureKind,
-    DiagnosticExternalToolOperation, DiagnosticIoErrorKind, DiagnosticLinkInputKind,
-    DiagnosticLinkOptimizationReportProblem, DiagnosticLinkRequirement,
-    DiagnosticLinkedArtifactKind, DiagnosticLinkedProductKind, DiagnosticModuleTrust,
-    DiagnosticNameKind, DiagnosticNativeProductFailureKind, DiagnosticOutputSink,
-    DiagnosticProductKind, DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem,
-    DiagnosticSelectionKind, DiagnosticStandardLibraryManifestProblem,
+    DiagnosticAlignmentKind, DiagnosticArtifactDigest, DiagnosticArtifactKind, DiagnosticArtifactRequirement,
+    DiagnosticAssemblySyntaxKind, DiagnosticCallableAbi, DiagnosticDebugInformationMode, DiagnosticDebugOutputMode,
+    DiagnosticDependencyRequirementKind, DiagnosticDependencySubjectKind, DiagnosticDocumentParseKind,
+    DiagnosticEmissionArtifactOperation, DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation,
+    DiagnosticIoErrorKind, DiagnosticLinkInputKind, DiagnosticLinkOptimizationReportProblem, DiagnosticLinkRequirement,
+    DiagnosticLinkedArtifactKind, DiagnosticLinkedProductKind, DiagnosticModuleTrust, DiagnosticNameKind,
+    DiagnosticNativeProductFailureKind, DiagnosticOutputSink, DiagnosticProductKind, DiagnosticRuntimeAbiVersion,
+    DiagnosticRuntimeArtifactProblem, DiagnosticSelectionKind, DiagnosticStandardLibraryManifestProblem,
     DiagnosticTargetRepresentation, DiagnosticType, DiagnosticVisibility,
 };
 use super::{DiagnosticForeignText, DiagnosticName, DiagnosticSnippet};

@@ -1,8 +1,8 @@
 use bray_declarations::SyntaxAnchor;
 
 use super::{
-    AnonymousCallableParameterSymbolId, AnonymousCallableSymbolId, LocalBindingSymbolId,
-    LocalConstantSymbolId, LocalScopeId, LocalSymbolKey, PostconditionResultSymbolId,
+    AnonymousCallableParameterSymbolId, AnonymousCallableSymbolId, LocalBindingSymbolId, LocalConstantSymbolId,
+    LocalScopeId, LocalSymbolKey, PostconditionResultSymbolId,
 };
 use crate::{SymbolKind, SymbolName, SymbolOrdinal};
 
@@ -26,13 +26,7 @@ macro_rules! define_named_local_record {
                 name: SymbolName,
                 is_recovered: bool,
             ) -> Self {
-                Self {
-                    id,
-                    key,
-                    scope,
-                    name,
-                    is_recovered,
-                }
+                Self { id, key, scope, name, is_recovered }
             }
 
             /// Returns this symbol's exact region-scoped ID.
@@ -95,10 +89,7 @@ impl AnonymousCallableSymbol {
         }
     }
 
-    pub(super) fn with_parameters(
-        mut self,
-        parameters: Box<[AnonymousCallableParameterSymbolId]>,
-    ) -> Self {
+    pub(super) fn with_parameters(mut self, parameters: Box<[AnonymousCallableParameterSymbolId]>) -> Self {
         self.parameters = parameters;
 
         self
@@ -149,10 +140,7 @@ pub struct AnonymousCallableParameterSymbol {
 }
 
 impl AnonymousCallableParameterSymbol {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "each argument initializes one required immutable parameter field"
-    )]
+    #[expect(clippy::too_many_arguments, reason = "each argument initializes one required immutable parameter field")]
     pub(super) const fn new(
         id: AnonymousCallableParameterSymbolId,
         key: LocalSymbolKey,
@@ -234,13 +222,7 @@ impl PostconditionResultSymbol {
         syntax: SyntaxAnchor,
         is_recovered: bool,
     ) -> Self {
-        Self {
-            id,
-            key,
-            scope,
-            syntax,
-            is_recovered,
-        }
+        Self { id, key, scope, syntax, is_recovered }
     }
 
     /// Returns this contextual symbol's exact region-scoped ID.

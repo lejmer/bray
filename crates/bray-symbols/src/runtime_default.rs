@@ -1,6 +1,6 @@
 use crate::{
-    AnySymbolId, CallableParameterDefaultProviderSymbolId, StructFieldDefaultProviderSymbolId,
-    SymbolGraph, UnionPayloadDefaultProviderSymbolId,
+    AnySymbolId, CallableParameterDefaultProviderSymbolId, StructFieldDefaultProviderSymbolId, SymbolGraph,
+    UnionPayloadDefaultProviderSymbolId,
 };
 
 /// One declaration-owned runtime default used by a call or construction.
@@ -18,13 +18,9 @@ impl DefaultValueProvider {
     /// Resolves a declaration symbol to its exact default-provider category.
     pub const fn try_from_symbol(symbol: AnySymbolId) -> Option<Self> {
         match symbol {
-            AnySymbolId::CallableParameterDefaultProvider(provider) => {
-                Some(Self::CallableParameter(provider))
-            }
+            AnySymbolId::CallableParameterDefaultProvider(provider) => Some(Self::CallableParameter(provider)),
             AnySymbolId::StructFieldDefaultProvider(provider) => Some(Self::StructField(provider)),
-            AnySymbolId::UnionPayloadDefaultProvider(provider) => {
-                Some(Self::UnionPayload(provider))
-            }
+            AnySymbolId::UnionPayloadDefaultProvider(provider) => Some(Self::UnionPayload(provider)),
             _ => None,
         }
     }
@@ -34,9 +30,7 @@ impl DefaultValueProvider {
         match self {
             Self::StructField(symbol) => AnySymbolId::StructFieldDefaultProvider(symbol),
             Self::UnionPayload(symbol) => AnySymbolId::UnionPayloadDefaultProvider(symbol),
-            Self::CallableParameter(symbol) => {
-                AnySymbolId::CallableParameterDefaultProvider(symbol)
-            }
+            Self::CallableParameter(symbol) => AnySymbolId::CallableParameterDefaultProvider(symbol),
         }
     }
 }
@@ -58,9 +52,9 @@ impl SymbolGraph {
             AnySymbolId::CallableParameterDefaultProvider(id) => self
                 .callable_parameter_default_provider(id)
                 .map(|provider| provider.subject().into()),
-            AnySymbolId::StructFieldDefaultProvider(id) => self
-                .struct_field_default_provider(id)
-                .map(|provider| provider.subject().into()),
+            AnySymbolId::StructFieldDefaultProvider(id) => {
+                self.struct_field_default_provider(id).map(|provider| provider.subject().into())
+            }
             AnySymbolId::UnionPayloadDefaultProvider(id) => self
                 .union_payload_default_provider(id)
                 .map(|provider| provider.subject().into()),
@@ -103,9 +97,6 @@ mod tests {
             panic!("defaulted parameter must have a runtime-default provider");
         };
 
-        assert_eq!(
-            graph.runtime_default_subject(provider),
-            Some(parameter.id().into())
-        );
+        assert_eq!(graph.runtime_default_subject(provider), Some(parameter.id().into()));
     }
 }

@@ -55,10 +55,7 @@ mod tests {
 
     #[test]
     fn source_versions_track_next_revision() {
-        assert_eq!(
-            SourceVersion::new(42).checked_next(),
-            Some(SourceVersion::new(43))
-        );
+        assert_eq!(SourceVersion::new(42).checked_next(), Some(SourceVersion::new(43)));
 
         assert_eq!(SourceVersion::new(u64::MAX).checked_next(), None);
     }

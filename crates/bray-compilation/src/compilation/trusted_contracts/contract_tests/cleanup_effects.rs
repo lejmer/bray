@@ -1,6 +1,6 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation, source_function_body_key};
 use super::fixtures::{assert_lowers_without_errors, production_sync_compilation};
+use crate::test_support::{compilation, source_function_body_key};
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn cleanup_keeps_completion_guarantees_for_represented_children() {
@@ -144,10 +144,7 @@ fn memory_evidence_uses_the_same_cleanup_state_as_authority() {
             "if flag { let writer: Writer = { slot = &mut slot }; } else { let writer: Writer = { slot = &mut slot }; }",
             true,
         ),
-        (
-            "if flag { let writer: Writer = { slot = &mut slot }; }",
-            false,
-        ),
+        ("if flag { let writer: Writer = { slot = &mut slot }; }", false),
     ] {
         let source = format!(
             r#"
@@ -213,11 +210,7 @@ fn memory_evidence_uses_the_same_cleanup_state_as_authority() {
 #[test]
 fn cleanup_guarantees_reach_following_blocks_and_replacement() {
     for (body, total, valid) in [
-        (
-            "{ let value: Producer = { tag = 0 }; } observe();",
-            "executes(total)",
-            true,
-        ),
+        ("{ let value: Producer = { tag = 0 }; } observe();", "executes(total)", true),
         (
             "{ let value: Producer = { tag = 0 }; } if branch { observe(); } else { observe(); }",
             "executes(total)",
@@ -228,11 +221,7 @@ fn cleanup_guarantees_reach_following_blocks_and_replacement() {
             "executes(total)",
             true,
         ),
-        (
-            "{ let value: Producer = { tag = 0 }; } observe();",
-            "",
-            true,
-        ),
+        ("{ let value: Producer = { tag = 0 }; } observe();", "", true),
         (
             "{ let value: Producer = { tag = 0 }; } { let other: Interference = { tag = 0 }; } observe();",
             "executes(total)",
@@ -363,8 +352,7 @@ fn conditional_cleanup_cannot_publish_unconditional_guarantees() {
 #[ignore = "tier:proof"]
 fn conditional_cleanup_keeps_the_address_written_by_its_finalizer() {
     use bray_symbols::{
-        DependencyMutationKind, DependencyProjection, DependencyStorageEffect,
-        DependencySubjectRoot, SymbolOrdinal,
+        DependencyMutationKind, DependencyProjection, DependencyStorageEffect, DependencySubjectRoot, SymbolOrdinal,
     };
 
     let application = production_sync_compilation(
@@ -501,11 +489,14 @@ fn conditional_cleanup_keeps_the_address_written_by_its_finalizer() {
     let cancellation = crate::CancellationToken::new();
     let binding = application.binding_context(&cancellation).expect("fixture symbols bind");
 
-    let atomic = |effect: &DependencyStorageEffect| matches!(effect,
-        DependencyStorageEffect::Atomic
-        | DependencyStorageEffect::Indirect { kind: DependencyMutationKind::Atomic, .. }
-        | DependencyStorageEffect::UnboundedMutation { kind: DependencyMutationKind::Atomic, .. }
-    );
+    let atomic = |effect: &DependencyStorageEffect| {
+        matches!(
+            effect,
+            DependencyStorageEffect::Atomic
+                | DependencyStorageEffect::Indirect { kind: DependencyMutationKind::Atomic, .. }
+                | DependencyStorageEffect::UnboundedMutation { kind: DependencyMutationKind::Atomic, .. }
+        )
+    };
 
     let cases = [
         ("dispose_present", Some(0)),
@@ -515,19 +506,23 @@ fn conditional_cleanup_keeps_the_address_written_by_its_finalizer() {
         ("dispose_nested_optional_parent", Some(2)),
         ("dispose_installed_child", None),
         ("dispose_empty_child", None),
-    ].map(|(name, nullable_boundaries)| {
+    ]
+    .map(|(name, nullable_boundaries)| {
         let key = source_function_body_key(&application, name);
 
-        let lowered = application.lowered_unit(key.clone())
+        let lowered = application
+            .lowered_unit(key.clone())
             .expect("fixture callable reaches lowering");
 
         (name, nullable_boundaries, key, lowered)
     });
 
-    let failed_lowering = cases.iter().filter_map(|(name, _, _, lowered)| {
-        (lowered.value().is_none() || lowered.diagnostics().has_errors())
-            .then_some((*name, lowered.diagnostics()))
-    }).collect::<Vec<_>>();
+    let failed_lowering = cases
+        .iter()
+        .filter_map(|(name, _, _, lowered)| {
+            (lowered.value().is_none() || lowered.diagnostics().has_errors()).then_some((*name, lowered.diagnostics()))
+        })
+        .collect::<Vec<_>>();
 
     assert!(failed_lowering.is_empty(), "{failed_lowering:#?}");
 
@@ -536,19 +531,30 @@ fn conditional_cleanup_keeps_the_address_written_by_its_finalizer() {
     assert!(unproven.value().is_none());
 
     bray_testing::assert_goal_state_diagnostic_kind(
-        unproven.diagnostics(), DiagnosticKind::CheckingTrustedObligationNotProven,
+        unproven.diagnostics(),
+        DiagnosticKind::CheckingTrustedObligationNotProven,
     );
 
     for (name, nullable_boundaries, key, _) in cases {
         if nullable_boundaries.is_none() {
-            let dependencies = application.dependency_contracts(key.clone()).expect("the installer has checked lifecycle contracts");
+            let dependencies = application
+                .dependency_contracts(key.clone())
+                .expect("the installer has checked lifecycle contracts");
 
-            let finalizer = dependencies.value().lifecycle_dependencies().iter()
-                .find(|(instance, _)| instance.definition().callable_symbol().kind() == bray_symbols::SymbolKind::Finalizer)
-                .expect("the installer selects a finalizer").1;
+            let finalizer = dependencies
+                .value()
+                .lifecycle_dependencies()
+                .iter()
+                .find(|(instance, _)| {
+                    instance.definition().callable_symbol().kind() == bray_symbols::SymbolKind::Finalizer
+                })
+                .expect("the installer selects a finalizer")
+                .1;
 
-            assert!(!finalizer.effects().iter().any(atomic),
-                "installing into the empty slot cannot invoke the child's destructor inside the finalizer: {finalizer:#?}");
+            assert!(
+                !finalizer.effects().iter().any(atomic),
+                "installing into the empty slot cannot invoke the child's destructor inside the finalizer: {finalizer:#?}"
+            );
         }
 
         let summary = crate::compilation::result_dependencies::source_function_dependencies(&application, name);
@@ -556,7 +562,10 @@ fn conditional_cleanup_keeps_the_address_written_by_its_finalizer() {
         let observed = summary.effects().iter().filter(|effect| atomic(effect)).collect::<Vec<_>>();
 
         if name == "dispose_empty_child" {
-            assert!(observed.is_empty(), "the empty child performs no destructor effects: {summary:#?}");
+            assert!(
+                observed.is_empty(),
+                "the empty child performs no destructor effects: {summary:#?}"
+            );
 
             continue;
         }
@@ -565,25 +574,47 @@ fn conditional_cleanup_keeps_the_address_written_by_its_finalizer() {
             if nullable_boundaries.is_none() {
                 let flow = application.storage_flow(key).expect("the installer publishes reached cleanup");
 
-                panic!("{name} performs one atomic store through the installed descriptor: {summary:#?} with flow {:#?}", flow.value());
+                panic!(
+                    "{name} performs one atomic store through the installed descriptor: {summary:#?} with flow {:#?}",
+                    flow.value()
+                );
             }
 
             panic!("{name} performs one atomic store through the installed descriptor: {summary:#?}");
         };
 
-        assert_eq!(reference.subject_root(), DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)));
+        assert_eq!(
+            reference.subject_root(),
+            DependencySubjectRoot::Parameter(SymbolOrdinal::new(0))
+        );
 
         let Some(nullable_boundaries) = nullable_boundaries else {
-            assert!(reference.projections().is_empty(), "the installed child uses the caller's reference");
+            assert!(
+                reference.projections().is_empty(),
+                "the installed child uses the caller's reference"
+            );
 
             continue;
         };
 
         let field = match (nullable_boundaries, reference.projections()) {
             (0, [DependencyProjection::ProductField(field)])
-            | (1, [DependencyProjection::NullableValue, DependencyProjection::ProductField(field)])
-            | (2, [DependencyProjection::NullableValue, DependencyProjection::ProductField(_),
-                DependencyProjection::NullableValue, DependencyProjection::ProductField(field)]) => *field,
+            | (
+                1,
+                [
+                    DependencyProjection::NullableValue,
+                    DependencyProjection::ProductField(field),
+                ],
+            )
+            | (
+                2,
+                [
+                    DependencyProjection::NullableValue,
+                    DependencyProjection::ProductField(_),
+                    DependencyProjection::NullableValue,
+                    DependencyProjection::ProductField(field),
+                ],
+            ) => *field,
             _ => panic!("{name} retains the original field supplying the replacement: {reference:?}"),
         };
 
@@ -591,7 +622,6 @@ fn conditional_cleanup_keeps_the_address_written_by_its_finalizer() {
 
         assert_eq!(name.map(|name| name.as_str()), Some("replacement"));
     }
-
 }
 
 #[test]
@@ -650,14 +680,19 @@ fn finalizer_address_guarantee_expires_with_the_backing_storage() {
 
     let live = crate::test_support::source_function_lowering(&application, "before_backing_ends");
 
-    assert!(live.value().is_some() && !live.diagnostics().has_errors(), "{:?}", live.diagnostics());
+    assert!(
+        live.value().is_some() && !live.diagnostics().has_errors(),
+        "{:?}",
+        live.diagnostics()
+    );
 
     let expired = crate::test_support::source_function_lowering(&application, "after_backing_ends");
 
     assert!(expired.value().is_none());
 
     bray_testing::assert_goal_state_diagnostic_kind(
-        expired.diagnostics(), DiagnosticKind::CheckingTrustedObligationNotProven,
+        expired.diagnostics(),
+        DiagnosticKind::CheckingTrustedObligationNotProven,
     );
 }
 
@@ -700,10 +735,13 @@ fn consuming_cleanup_retains_only_proven_external_borrow_identity() {
                 DiagnosticKind::CheckingTrustedObligationNotProven,
             );
 
-            assert!(diagnostics.iter().any(|diagnostic| diagnostic.args().iter().any(|argument| {
-                matches!(argument.value(), DiagnosticArgValue::ContractObligation(obligation)
+            assert!(
+                diagnostics.iter().any(|diagnostic| diagnostic.args().iter().any(|argument| {
+                    matches!(argument.value(), DiagnosticArgValue::ContractObligation(obligation)
                     if obligation.kind == DiagnosticContractObligationKind::Postcondition)
-            })), "{diagnostics:#?}");
+                })),
+                "{diagnostics:#?}"
+            );
         }
     }
 }
@@ -954,18 +992,21 @@ fn opaque_cleanup_preserves_independent_owner_authority() {
 #[test]
 fn conditional_cleanup_requires_authority_for_the_selected_payload() {
     for cleanup in ["", "_ = core.atomic.fetch_sub<usize, 0>(&self.count, 1);"] {
-    for (construction, valid) in [
-        ("make();", true),
-        ("let owner = make();", true),
-        ("let _: Owner? = make();", true),
-        ("let _: Owner? = Owner { marker = Marker {} };", false),
-        ("let owner: Owner? = Owner { marker = Marker {} };", false),
-        ("let owner = pair();", true),
-        ("let mut owner = pair(); owner.operation = none;", true),
-        ("let mut owner = pair(); owner.operation = none; owner.code = 0; update(&mut owner);", true),
-    ] {
-        let application = compilation(&format!(
-            r#"
+        for (construction, valid) in [
+            ("make();", true),
+            ("let owner = make();", true),
+            ("let _: Owner? = make();", true),
+            ("let _: Owner? = Owner { marker = Marker {} };", false),
+            ("let owner: Owner? = Owner { marker = Marker {} };", false),
+            ("let owner = pair();", true),
+            ("let mut owner = pair(); owner.operation = none;", true),
+            (
+                "let mut owner = pair(); owner.operation = none; owner.code = 0; update(&mut owner);",
+                true,
+            ),
+        ] {
+            let application = compilation(&format!(
+                r#"
             trusted module app;
             using core.atomic;
 
@@ -1027,24 +1068,30 @@ fn conditional_cleanup_requires_authority_for_the_selected_payload() {
                 {construction}
             }}
         "#
-        ));
+            ));
 
-        let diagnostics = application.check_diagnostics();
+            let diagnostics = application.check_diagnostics();
 
-        if valid {
-            assert!(!diagnostics.has_errors(), "{construction}, cleanup={cleanup}: {diagnostics:?}");
+            if valid {
+                assert!(!diagnostics.has_errors(), "{construction}, cleanup={cleanup}: {diagnostics:?}");
 
-            let candidates = application.execution_candidates_with_cancellation(
-                source_function_body_key(&application, "caller"), &crate::CancellationToken::new())
-                .expect("conditional cleanup candidates publish");
+                let candidates = application
+                    .execution_candidates_with_cancellation(
+                        source_function_body_key(&application, "caller"),
+                        &crate::CancellationToken::new(),
+                    )
+                    .expect("conditional cleanup candidates publish");
 
-            assert!(!candidates.result().diagnostics().has_errors(), "{construction}, cleanup={cleanup}: {candidates:#?}");
-        } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
+                assert!(
+                    !candidates.result().diagnostics().has_errors(),
+                    "{construction}, cleanup={cleanup}: {candidates:#?}"
+                );
+            } else {
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    diagnostics,
+                    DiagnosticKind::CheckingTrustedObligationNotProven,
+                );
+            }
         }
-    }
     }
 }

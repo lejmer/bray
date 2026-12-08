@@ -2,17 +2,16 @@ use std::collections::BTreeMap;
 
 use bray_base::lowercase_hex;
 use bray_diagnostics::{
-    DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation,
+    DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
 };
 use bray_messages::{
-    ProgressField, TestReportActivity, TestReportLineKind, TestReportMessageRenderer,
-    TestReportOutcome, TestReportSummaryStatus,
+    ProgressField, TestReportActivity, TestReportLineKind, TestReportMessageRenderer, TestReportOutcome,
+    TestReportSummaryStatus,
 };
 use bray_test_protocol::{
-    CapturedStream, CapturedStreamPolicy, TestCancellationSource, TestCommandReport,
-    TestHostTermination, TestInfrastructureFailureKind, TestInvocationResult, TestOutcome,
-    TestPanicCause, TestProductReport, TestSourceAnchor,
+    CapturedStream, CapturedStreamPolicy, TestCancellationSource, TestCommandReport, TestHostTermination,
+    TestInfrastructureFailureKind, TestInvocationResult, TestOutcome, TestPanicCause, TestProductReport,
+    TestSourceAnchor,
 };
 use bray_tooling::OutputFormat;
 use serde::Serialize;
@@ -22,21 +21,15 @@ use super::model::LoadedTestHost;
 use crate::tack::error::operation_diagnostics;
 use crate::tack::progress::{ProgressVisualState, max_column_width, padded, render_plain_line};
 
-pub(super) fn product_reports(
-    hosts: &[LoadedTestHost],
-    results: Vec<TestInvocationResult>,
-) -> Vec<TestProductReport> {
+pub(super) fn product_reports(hosts: &[LoadedTestHost], results: Vec<TestInvocationResult>) -> Vec<TestProductReport> {
     let mut results = results
         .into_iter()
         .map(|result| (result.identity().product().clone(), result))
-        .fold(
-            BTreeMap::<_, Vec<_>>::new(),
-            |mut results, (product, result)| {
-                results.entry(product).or_default().push(result);
+        .fold(BTreeMap::<_, Vec<_>>::new(), |mut results, (product, result)| {
+            results.entry(product).or_default().push(result);
 
-                results
-            },
-        );
+            results
+        });
 
     hosts
         .iter()
@@ -92,10 +85,7 @@ impl TestBuildProvenance {
     }
 
     pub(crate) fn push(&mut self, product: String, generation: String) {
-        self.products.push(TestProductGeneration {
-            product,
-            generation,
-        });
+        self.products.push(TestProductGeneration { product, generation });
     }
 }
 
@@ -133,18 +123,11 @@ fn render_text_report(report: &TestCommandReport, show_output: bool, interactive
 
     let mut output = String::new();
 
-    let (operation_width, subject_width) =
-        append_result_rows(&mut output, &renderer, report, &results);
+    let (operation_width, subject_width) = append_result_rows(&mut output, &renderer, report, &results);
 
     output.push_str(&render_details(report, show_output));
 
-    append_summary(
-        &mut output,
-        &renderer,
-        report,
-        operation_width,
-        subject_width,
-    );
+    append_summary(&mut output, &renderer, report, operation_width, subject_width);
 
     output
 }
@@ -153,18 +136,12 @@ pub(super) fn render_details(report: &TestCommandReport, show_output: bool) -> S
     let renderer = TestReportMessageRenderer::english();
     let mut output = String::new();
 
-    for result in report
-        .products()
-        .iter()
-        .flat_map(TestProductReport::results)
-    {
+    for result in report.products().iter().flat_map(TestProductReport::results) {
         let identity = result.identity().to_string();
 
         let admission = match result.outcome() {
             TestOutcome::Panicked(report) => renderer.worker_failure(&identity, report),
-            TestOutcome::InfrastructureFailed(failure) => {
-                renderer.timeout_admission_failure(&identity, *failure)
-            }
+            TestOutcome::InfrastructureFailed(failure) => renderer.infrastructure_failure(&identity, *failure),
             _ => None,
         };
 
@@ -208,36 +185,30 @@ fn append_result_rows(
 
     let operation_width = operation_width(*renderer);
 
-    let identities = results
-        .iter()
-        .map(|result| result.identity().to_string())
-        .collect::<Vec<_>>();
+    let identities = results.iter().map(|result| result.identity().to_string()).collect::<Vec<_>>();
 
     let subject_width = max_column_width(identities.iter().map(String::as_str));
 
     for (result, identity) in results.iter().zip(identities) {
         let outcome = report_outcome(result.outcome());
 
-        let duration = result
-            .duration()
-            .map(|duration| renderer.duration(duration.duration()));
+        let duration = result.duration().map(|duration| renderer.duration(duration.duration()));
 
-        let line = render_plain_line(
-            renderer.fields(TestReportLineKind::Result),
-            outcome_state(outcome),
-            |field| match field {
-                ProgressField::Operation => {
-                    Some(padded(renderer.result_operation(outcome), operation_width))
-                }
-                ProgressField::Subject => Some(padded(&identity, subject_width)),
-                ProgressField::Duration => duration.clone(),
-                ProgressField::Path
-                | ProgressField::Bar
-                | ProgressField::Percentage
-                | ProgressField::Count
-                | ProgressField::Detail => None,
-            },
-        );
+        let line =
+            render_plain_line(
+                renderer.fields(TestReportLineKind::Result),
+                outcome_state(outcome),
+                |field| match field {
+                    ProgressField::Operation => Some(padded(renderer.result_operation(outcome), operation_width)),
+                    ProgressField::Subject => Some(padded(&identity, subject_width)),
+                    ProgressField::Duration => duration.clone(),
+                    ProgressField::Path
+                    | ProgressField::Bar
+                    | ProgressField::Percentage
+                    | ProgressField::Count
+                    | ProgressField::Detail => None,
+                },
+            );
 
         output.push_str(&line);
         output.push('\n');
@@ -256,32 +227,25 @@ fn append_summary(
     let status = summary_status(report.succeeded());
     let counts = report.counts();
 
-    let detail = renderer.summary_counts(
-        counts.passed(),
-        counts.failed(),
-        report.selection().filtered_out(),
-    );
+    let detail = renderer.summary_counts(counts.passed(), counts.failed(), report.selection().filtered_out());
 
-    let duration = report
-        .duration()
-        .map(|duration| renderer.duration(duration.duration()));
+    let duration = report.duration().map(|duration| renderer.duration(duration.duration()));
 
-    let line = render_plain_line(
-        renderer.fields(TestReportLineKind::Summary),
-        summary_state(status),
-        |field| match field {
-            ProgressField::Operation => {
-                Some(padded(renderer.summary_operation(status), operation_width))
-            }
-            ProgressField::Detail => Some(padded(&detail, subject_width)),
-            ProgressField::Duration => duration.clone(),
-            ProgressField::Subject
-            | ProgressField::Path
-            | ProgressField::Bar
-            | ProgressField::Percentage
-            | ProgressField::Count => None,
-        },
-    );
+    let line =
+        render_plain_line(
+            renderer.fields(TestReportLineKind::Summary),
+            summary_state(status),
+            |field| match field {
+                ProgressField::Operation => Some(padded(renderer.summary_operation(status), operation_width)),
+                ProgressField::Detail => Some(padded(&detail, subject_width)),
+                ProgressField::Duration => duration.clone(),
+                ProgressField::Subject
+                | ProgressField::Path
+                | ProgressField::Bar
+                | ProgressField::Percentage
+                | ProgressField::Count => None,
+            },
+        );
 
     output.push_str(&line);
     output.push('\n');
@@ -340,10 +304,7 @@ struct JsonTestBatchReport<'report> {
 }
 
 impl<'report> JsonTestBatchReport<'report> {
-    fn new(
-        reports: &'report [(String, TestCommandReport)],
-        build: &'report TestBuildProvenance,
-    ) -> Self {
+    fn new(reports: &'report [(String, TestCommandReport)], build: &'report TestBuildProvenance) -> Self {
         Self {
             format: 1,
             diagnostics: &build.diagnostics,
@@ -382,10 +343,7 @@ impl<'report> JsonTestCommandReport<'report> {
                 filtered_out: selection.filtered_out(),
             },
             products: report.products().iter().map(Into::into).collect(),
-            summary: JsonTestOutcomeCounts {
-                passed: counts.passed(),
-                failed: counts.failed(),
-            },
+            summary: JsonTestOutcomeCounts { passed: counts.passed(), failed: counts.failed() },
             duration_nanoseconds: report.duration().map(|duration| duration.nanoseconds()),
         }
     }
@@ -538,10 +496,7 @@ enum JsonTestOutcome<'report> {
     },
     Panicked {
         cause: &'static str,
-        #[serde(
-            skip_serializing_if = "Option::is_none",
-            serialize_with = "serialize_worker_failure"
-        )]
+        #[serde(skip_serializing_if = "Option::is_none", serialize_with = "serialize_worker_failure")]
         worker_failure: Option<bray_runtime_abi::NativeWorkerFailure>,
         source: Option<JsonSourceAnchor>,
         message: &'report str,
@@ -554,10 +509,7 @@ enum JsonTestOutcome<'report> {
     },
     InfrastructureFailed {
         failure: &'static str,
-        #[serde(
-            skip_serializing_if = "Option::is_none",
-            serialize_with = "serialize_platform_failure"
-        )]
+        #[serde(skip_serializing_if = "Option::is_none", serialize_with = "serialize_platform_failure")]
         platform_failure: Option<bray_runtime_abi::NativePlatformStatus>,
         detail_code: Option<u64>,
         host_termination: Option<TestHostTermination>,
@@ -568,11 +520,7 @@ impl<'report> From<&'report TestOutcome> for JsonTestOutcome<'report> {
     fn from(outcome: &'report TestOutcome) -> Self {
         match outcome {
             TestOutcome::Passed => Self::Passed,
-            TestOutcome::ReturnedError {
-                error_type,
-                source,
-                formatted_value,
-            } => Self::ReturnedError {
+            TestOutcome::ReturnedError { error_type, source, formatted_value } => Self::ReturnedError {
                 error_type: error_type.as_str(),
                 source: source.map(Into::into),
                 formatted_value: formatted_value.as_deref(),
@@ -594,12 +542,8 @@ impl<'report> From<&'report TestOutcome> for JsonTestOutcome<'report> {
                 source: report.source().map(Into::into),
                 message: report.message(),
             },
-            TestOutcome::TimedOut(limit) => Self::TimedOut {
-                nanoseconds: limit.nanoseconds(),
-            },
-            TestOutcome::Cancelled(source) => Self::Cancelled {
-                source: cancellation_source(*source),
-            },
+            TestOutcome::TimedOut(limit) => Self::TimedOut { nanoseconds: limit.nanoseconds() },
+            TestOutcome::Cancelled(source) => Self::Cancelled { source: cancellation_source(*source) },
             TestOutcome::InfrastructureFailed(failure) => Self::InfrastructureFailed {
                 failure: infrastructure_failure(failure.kind()),
                 platform_failure: match failure.kind() {
@@ -728,6 +672,12 @@ const fn infrastructure_failure(kind: TestInfrastructureFailureKind) -> &'static
         TestInfrastructureFailureKind::MissingOutcome => "missing_outcome",
         TestInfrastructureFailureKind::Cleanup => "cleanup",
         TestInfrastructureFailureKind::ForcedTermination => "forced_termination",
+        TestInfrastructureFailureKind::HostCommandUnreadable => "host_command_unreadable",
+        TestInfrastructureFailureKind::HostResultUnwritable => "host_result_unwritable",
+        TestInfrastructureFailureKind::ResultMalformed => "result_malformed",
+        TestInfrastructureFailureKind::ResultInvalidUtf8 => "result_invalid_utf8",
+        TestInfrastructureFailureKind::ResultUnsupportedVersion => "result_unsupported_version",
+        TestInfrastructureFailureKind::ResultResourceLimit => "result_resource_limit",
         TestInfrastructureFailureKind::TimeoutRuntime => "timeout_runtime",
         TestInfrastructureFailureKind::TimeoutCallbackResources => "timeout_callback_resources",
         TestInfrastructureFailureKind::TimeoutDeadlineOverflow => "timeout_deadline_overflow",
@@ -760,9 +710,9 @@ mod tests {
     use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
     use bray_symbols::{ModulePathKey, ProductIdentity, SymbolName};
     use bray_test_protocol::{
-        AssertionFailure, CapturedStream, TestCatalog, TestCatalogDigest, TestCommandReport,
-        TestDeclarationPath, TestDuration, TestIdentity, TestInvocationResult, TestOutcome,
-        TestProductReport, TestSelectionSummary, TestSourceAnchor, encode_test_catalog,
+        AssertionFailure, CapturedStream, TestCatalog, TestCatalogDigest, TestCommandReport, TestDeclarationPath,
+        TestDuration, TestIdentity, TestInvocationResult, TestOutcome, TestProductReport, TestSelectionSummary,
+        TestSourceAnchor, encode_test_catalog,
     };
     use bray_tooling::OutputFormat;
 
@@ -788,8 +738,7 @@ mod tests {
 
         let build = TestBuildProvenance::new(false);
 
-        let text = render_report(&report, &build, OutputFormat::Text, false, false)
-            .expect("test report must render");
+        let text = render_report(&report, &build, OutputFormat::Text, false, false).expect("test report must render");
 
         assert!(
             text.lines()
@@ -798,25 +747,16 @@ mod tests {
                 .ends_with("125.125 us")
         );
 
-        assert!(
-            text.lines()
-                .last()
-                .expect("summary must exist")
-                .ends_with("1.5 min")
-        );
+        assert!(text.lines().last().expect("summary must exist").ends_with("1.5 min"));
 
-        let json = render_report(&report, &build, OutputFormat::Json, false, false)
-            .expect("test report must serialize");
+        let json =
+            render_report(&report, &build, OutputFormat::Json, false, false).expect("test report must serialize");
 
-        let json: serde_json::Value =
-            serde_json::from_str(&json).expect("test report must be valid JSON");
+        let json: serde_json::Value = serde_json::from_str(&json).expect("test report must be valid JSON");
 
         assert_eq!(json["duration_nanoseconds"], 90_000_000_000_u64);
 
-        assert_eq!(
-            json["products"][0]["tests"][0]["duration_nanoseconds"],
-            125_125
-        );
+        assert_eq!(json["products"][0]["tests"][0]["duration_nanoseconds"], 125_125);
     }
 
     #[test]
@@ -829,10 +769,7 @@ mod tests {
             result(
                 product.clone(),
                 "second",
-                TestOutcome::AssertionFailure(AssertionFailure::with_message(
-                    source(),
-                    "expected equality",
-                )),
+                TestOutcome::AssertionFailure(AssertionFailure::with_message(source(), "expected equality")),
                 b"visible",
             ),
         ];
@@ -886,10 +823,7 @@ mod tests {
     fn json_reports_preserve_typed_failure_and_capture_details() {
         let product = product();
 
-        let outcome = TestOutcome::AssertionFailure(AssertionFailure::with_message(
-            source(),
-            "expected equality",
-        ));
+        let outcome = TestOutcome::AssertionFailure(AssertionFailure::with_message(source(), "expected equality"));
 
         let report = TestCommandReport::new(
             TestSelectionSummary::new(3, 1),
@@ -908,8 +842,8 @@ mod tests {
         let rendered = render_report(&report, &build, OutputFormat::Json, false, false)
             .unwrap_or_else(|diagnostics| panic!("report must render: {diagnostics:?}"));
 
-        let report: serde_json::Value = serde_json::from_str(&rendered)
-            .unwrap_or_else(|error| panic!("report must be valid JSON: {error}"));
+        let report: serde_json::Value =
+            serde_json::from_str(&rendered).unwrap_or_else(|error| panic!("report must be valid JSON: {error}"));
 
         assert_eq!(report["format"], 1);
         assert_eq!(report["diagnostics"], serde_json::json!([]));
@@ -920,20 +854,11 @@ mod tests {
         assert_eq!(report["build"]["products"][0]["generation"], "0123");
         assert_eq!(report["selection"]["filtered_out"], 2);
 
-        assert_eq!(
-            report["products"][0]["tests"][0]["outcome"]["kind"],
-            "assertion_failure"
-        );
+        assert_eq!(report["products"][0]["tests"][0]["outcome"]["kind"], "assertion_failure");
 
-        assert_eq!(
-            report["products"][0]["tests"][0]["outcome"]["message"],
-            "expected equality"
-        );
+        assert_eq!(report["products"][0]["tests"][0]["outcome"]["message"], "expected equality");
 
-        assert_eq!(
-            report["products"][0]["tests"][0]["stdout"]["policy"],
-            "captured"
-        );
+        assert_eq!(report["products"][0]["tests"][0]["stdout"]["policy"], "captured");
 
         assert_eq!(
             report["products"][0]["tests"][0]["stdout"]["bytes"],
@@ -943,10 +868,7 @@ mod tests {
         assert_eq!(report["summary"]["failed"], 1);
         assert_eq!(report["duration_nanoseconds"], 12_000_000);
 
-        assert_eq!(
-            report["products"][0]["tests"][0]["duration_nanoseconds"],
-            6_000_000
-        );
+        assert_eq!(report["products"][0]["tests"][0]["duration_nanoseconds"], 6_000_000);
     }
 
     #[test]
@@ -974,8 +896,8 @@ mod tests {
         let rendered = render_report(&report, &build, OutputFormat::Json, false, false)
             .unwrap_or_else(|diagnostics| panic!("report must render: {diagnostics:?}"));
 
-        let rendered: serde_json::Value = serde_json::from_str(&rendered)
-            .unwrap_or_else(|error| panic!("report must be valid JSON: {error}"));
+        let rendered: serde_json::Value =
+            serde_json::from_str(&rendered).unwrap_or_else(|error| panic!("report must be valid JSON: {error}"));
 
         assert_eq!(rendered["summary"]["passed"], 1);
         assert_eq!(rendered["diagnostics"], serde_json::json!([warning]));
@@ -983,20 +905,15 @@ mod tests {
         let batch = render_batch_report(&[("plan".to_owned(), report)], &build)
             .unwrap_or_else(|diagnostics| panic!("batch report must render: {diagnostics:?}"));
 
-        let batch: serde_json::Value = serde_json::from_str(&batch)
-            .unwrap_or_else(|error| panic!("batch report must be valid JSON: {error}"));
+        let batch: serde_json::Value =
+            serde_json::from_str(&batch).unwrap_or_else(|error| panic!("batch report must be valid JSON: {error}"));
 
         assert_eq!(batch["diagnostics"], serde_json::json!([warning]));
     }
 
-    fn result(
-        product: ProductIdentity,
-        name: &str,
-        outcome: TestOutcome,
-        output: &[u8],
-    ) -> TestInvocationResult {
-        let module = ModulePathKey::try_new(["example", "tests"])
-            .unwrap_or_else(|| panic!("test module path must be valid"));
+    fn result(product: ProductIdentity, name: &str, outcome: TestOutcome, output: &[u8]) -> TestInvocationResult {
+        let module =
+            ModulePathKey::try_new(["example", "tests"]).unwrap_or_else(|| panic!("test module path must be valid"));
 
         let name = SymbolName::try_new(name).unwrap_or_else(|| panic!("test name must be valid"));
 
@@ -1014,10 +931,7 @@ mod tests {
     fn source() -> TestSourceAnchor {
         TestSourceAnchor::new(
             [0; 32],
-            SourceSpan::new(
-                SourceId::new(4),
-                TextRange::new(TextSize::new(8), TextSize::new(13)),
-            ),
+            SourceSpan::new(SourceId::new(4), TextRange::new(TextSize::new(8), TextSize::new(13))),
             SourceVersion::new(2),
         )
     }

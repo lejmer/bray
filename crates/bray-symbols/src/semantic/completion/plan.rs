@@ -88,19 +88,11 @@ impl SymbolCompletionPlan {
 
             let queries = SYMBOL_QUERY_KINDS
                 .into_iter()
-                .filter(|kind| {
-                    kind.is_required_for(level)
-                        && completion_query_is_applicable(graph, symbol, *kind)
-                })
+                .filter(|kind| kind.is_required_for(level) && completion_query_is_applicable(graph, symbol, *kind))
                 .collect::<Vec<_>>()
                 .into_boxed_slice();
 
-            requests.extend(
-                queries
-                    .iter()
-                    .copied()
-                    .map(|kind| SymbolCompletionQuery::new(symbol, kind)),
-            );
+            requests.extend(queries.iter().copied().map(|kind| SymbolCompletionQuery::new(symbol, kind)));
 
             units.push(SymbolCompletionUnit { symbol, queries });
             pending.extend(graph.completion_children(symbol).iter().rev().copied());
@@ -129,11 +121,7 @@ impl SymbolCompletionPlan {
     }
 }
 
-fn completion_query_is_applicable(
-    graph: &SymbolGraph,
-    symbol: AnySymbolId,
-    kind: SymbolQueryKind,
-) -> bool {
+fn completion_query_is_applicable(graph: &SymbolGraph, symbol: AnySymbolId, kind: SymbolQueryKind) -> bool {
     if !kind.is_applicable_to(symbol) {
         return false;
     }
@@ -142,9 +130,9 @@ fn completion_query_is_applicable(
         (
             SymbolQueryKind::CallableParameterDefault | SymbolQueryKind::UnevaluatedDefaultTemplate,
             AnySymbolId::CallableParameter(id),
-        ) => graph.callable_parameter(id).is_some_and(|parameter| {
-            parameter.default_presence() != RuntimeDefaultPresence::Absent
-        }),
+        ) => graph
+            .callable_parameter(id)
+            .is_some_and(|parameter| parameter.default_presence() != RuntimeDefaultPresence::Absent),
         (
             SymbolQueryKind::StructFieldDefault | SymbolQueryKind::UnevaluatedDefaultTemplate,
             AnySymbolId::StructField(id),
@@ -196,8 +184,8 @@ mod tests {
     use super::{SymbolCompletionPlan, SymbolCompletionPlanError, SymbolCompletionQuery};
     use crate::test_support::declaration_table;
     use crate::{
-        AnySymbolId, NeverCancelSymbolCompletion, PackageIdentity, SymbolCompletionLevel,
-        SymbolGraph, SymbolId, SymbolKind, SymbolQueryKind,
+        AnySymbolId, NeverCancelSymbolCompletion, PackageIdentity, SymbolCompletionLevel, SymbolGraph, SymbolId,
+        SymbolKind, SymbolQueryKind,
     };
 
     #[test]
@@ -207,11 +195,7 @@ mod tests {
 
         let plan = completion_plan(&graph, package);
 
-        let symbols = plan
-            .units()
-            .iter()
-            .map(|unit| unit.symbol().kind())
-            .collect::<Vec<_>>();
+        let symbols = plan.units().iter().map(|unit| unit.symbol().kind()).collect::<Vec<_>>();
 
         assert_eq!(
             symbols,
@@ -258,11 +242,7 @@ mod tests {
         let graph = graph(&["module app; func main() {}"]);
         let package = AnySymbolId::from(graph.packages()[0].id());
 
-        let plan = match graph.completion_plan(
-            package,
-            SymbolCompletionLevel::Identity,
-            &NeverCancelSymbolCompletion,
-        ) {
+        let plan = match graph.completion_plan(package, SymbolCompletionLevel::Identity, &NeverCancelSymbolCompletion) {
             Ok(plan) => plan,
             Err(error) => panic!("identity completion should build: {error:?}"),
         };
@@ -279,10 +259,11 @@ mod tests {
 
         let plan = completion_plan(&graph, package);
 
-        assert!(plan.units().iter().any(|unit| matches!(
-            unit.symbol(),
-            AnySymbolId::CallableParameterDefaultProvider(_)
-        )));
+        assert!(
+            plan.units()
+                .iter()
+                .any(|unit| matches!(unit.symbol(), AnySymbolId::CallableParameterDefaultProvider(_)))
+        );
 
         assert!(
             plan.requests()
@@ -328,11 +309,7 @@ mod tests {
 
         assert_eq!(plan.units().len(), 1);
 
-        assert!(
-            plan.requests()
-                .iter()
-                .all(|request| request.symbol() == function)
-        );
+        assert!(plan.requests().iter().all(|request| request.symbol() == function));
     }
 
     #[test]
@@ -370,11 +347,7 @@ mod tests {
         let unknown = AnySymbolId::Function(crate::FunctionSymbolId::from_symbol_id(unknown));
 
         assert_eq!(
-            graph.completion_plan(
-                unknown,
-                SymbolCompletionLevel::DeclarationSurface,
-                &NeverCancelSymbolCompletion,
-            ),
+            graph.completion_plan(unknown, SymbolCompletionLevel::DeclarationSurface, &NeverCancelSymbolCompletion,),
             Err(SymbolCompletionPlanError::UnknownSymbol(unknown))
         );
     }
@@ -388,11 +361,7 @@ mod tests {
     }
 
     fn completion_plan(graph: &SymbolGraph, root: AnySymbolId) -> SymbolCompletionPlan {
-        match graph.completion_plan(
-            root,
-            SymbolCompletionLevel::DeclarationSurface,
-            &NeverCancelSymbolCompletion,
-        ) {
+        match graph.completion_plan(root, SymbolCompletionLevel::DeclarationSurface, &NeverCancelSymbolCompletion) {
             Ok(plan) => plan,
             Err(error) => panic!("completion plan should build: {error:?}"),
         }

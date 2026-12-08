@@ -13,9 +13,7 @@ impl Parser {
 
             builder.push_source_unit_module_declaration(declaration);
 
-            while !self.at(SyntaxKind::EndOfFileToken)
-                && !self.should_parse_block_module_declaration()
-            {
+            while !self.at(SyntaxKind::EndOfFileToken) && !self.should_parse_block_module_declaration() {
                 self.parse_module_item(&mut builder, &SOURCE_UNIT_ITEM_TERMINATORS);
             }
         }

@@ -1,8 +1,7 @@
 use bray_syntax::{
-    GenericParameterListSyntax, StructBodySyntax, StructDeclarationSyntax,
-    StructDeclarationSyntaxBuilder, SyntaxKind, SyntaxToken, TypeDirectivesSyntax,
-    TypeDirectivesSyntaxBuilder, TypeModifiersSyntax, UnionBodySyntax, UnionDeclarationSyntax,
-    UnionDeclarationSyntaxBuilder,
+    GenericParameterListSyntax, StructBodySyntax, StructDeclarationSyntax, StructDeclarationSyntaxBuilder, SyntaxKind,
+    SyntaxToken, TypeDirectivesSyntax, TypeDirectivesSyntaxBuilder, TypeModifiersSyntax, UnionBodySyntax,
+    UnionDeclarationSyntax, UnionDeclarationSyntaxBuilder,
 };
 
 use super::contract::{BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS, WithClauseSyntaxSink};
@@ -82,9 +81,7 @@ impl Parser {
 
         while self.at(SyntaxKind::AtToken) {
             if self.at_directive_kind(SyntaxKind::LayoutDirective) {
-                builder.push_layout_directive(
-                    self.parse_layout_directive(&TYPE_DIRECTIVE_ARGUMENT_RECOVERY_KINDS),
-                );
+                builder.push_layout_directive(self.parse_layout_directive(&TYPE_DIRECTIVE_ARGUMENT_RECOVERY_KINDS));
 
                 continue;
             }
@@ -120,8 +117,7 @@ impl Parser {
     }
 
     fn at_type_constraint_boundary(&mut self) -> bool {
-        self.at_any(&BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS)
-            || self.at_any(&MODULE_ITEM_START_KINDS)
+        self.at_any(&BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS) || self.at_any(&MODULE_ITEM_START_KINDS)
     }
 
     fn parse_struct_body(&mut self) -> StructBodySyntax {
@@ -278,10 +274,7 @@ mod tests {
         assert_eq!(declaration.type_directives().copy_directives().count(), 1);
 
         assert_eq!(
-            declaration
-                .type_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            declaration.type_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::PublicKeyword)
         );
 
@@ -309,10 +302,7 @@ mod tests {
             panic!("expected one block module declaration: {modules:?}");
         };
 
-        let unions = module
-            .module_body()
-            .union_declarations()
-            .collect::<Vec<_>>();
+        let unions = module.module_body().union_declarations().collect::<Vec<_>>();
 
         let [declaration] = unions.as_slice() else {
             panic!("expected one union declaration: {unions:?}");
@@ -322,10 +312,7 @@ mod tests {
         assert_eq!(declaration.full_text(), "internal union Maybe {} ");
 
         assert_eq!(
-            declaration
-                .type_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            declaration.type_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::InternalKeyword)
         );
 
@@ -357,13 +344,7 @@ mod tests {
         assert_eq!(directives.full_text(), "@layout(c) ");
         assert_eq!(layout.directive_argument_list().full_text(), "(c) ");
 
-        assert_eq!(
-            layout
-                .directive_argument_list()
-                .directive_arguments()
-                .count(),
-            1
-        );
+        assert_eq!(layout.directive_argument_list().directive_arguments().count(), 1);
 
         assert!(result.diagnostics().is_empty());
     }
@@ -393,10 +374,7 @@ mod tests {
 
         assert_eq!(declarations.len(), 1);
 
-        assert_eq!(
-            declarations[0].identifier_token().text(source),
-            Some("NativeMutex")
-        );
+        assert_eq!(declarations[0].identifier_token().text(source), Some("NativeMutex"));
     }
 
     #[test]
@@ -493,19 +471,13 @@ mod tests {
             None => panic!("expected tag directive"),
         };
 
-        assert_eq!(
-            tag.directive_argument_list().directive_arguments().count(),
-            1
-        );
+        assert_eq!(tag.directive_argument_list().directive_arguments().count(), 1);
 
         assert_eq!(some.identifier_token().text(source), Some("Some"));
         assert_eq!(some_payload.separator_tokens().count(), 1);
 
         assert_eq!(
-            field
-                .payload_field_modifiers()
-                .pos_token()
-                .map(|token| token.kind()),
+            field.payload_field_modifiers().pos_token().map(|token| token.kind()),
             Some(SyntaxKind::PosKeyword)
         );
 
@@ -547,10 +519,7 @@ mod tests {
 
         assert_eq!(source_unit.full_text(), source);
 
-        assert_eq!(
-            member.full_text(),
-            "public static func make<T>() -> Point {} "
-        );
+        assert_eq!(member.full_text(), "public static func make<T>() -> Point {} ");
 
         assert_eq!(
             member
@@ -561,10 +530,7 @@ mod tests {
         );
 
         assert_eq!(
-            member
-                .type_callable_member_modifiers()
-                .static_token()
-                .map(|token| token.kind()),
+            member.type_callable_member_modifiers().static_token().map(|token| token.kind()),
             Some(SyntaxKind::StaticKeyword)
         );
 
@@ -641,16 +607,12 @@ mod tests {
         assert_eq!(union_constant.full_text(), "const Tag: Int = 1; ");
 
         assert_eq!(
-            struct_constant
-                .expression()
-                .map(|expression| expression.full_text()),
+            struct_constant.expression().map(|expression| expression.full_text()),
             Some(String::from("10"))
         );
 
         assert_eq!(
-            union_constant
-                .expression()
-                .map(|expression| expression.full_text()),
+            union_constant.expression().map(|expression| expression.full_text()),
             Some(String::from("1"))
         );
 

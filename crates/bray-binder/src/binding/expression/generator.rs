@@ -1,12 +1,11 @@
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundGeneratorExpression, BoundIterationSource,
-    BoundStructuredExpression, BoundStructuredExpressionKind,
+    BoundExpression, BoundExpressionId, BoundGeneratorExpression, BoundIterationSource, BoundStructuredExpression,
+    BoundStructuredExpressionKind,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::{LocalScopeBoundary, LocalScopeId};
 use bray_syntax::{
-    GeneratorIterationExpressionSyntax, SourceSyntaxNode, SyntaxNodeView, SyntaxWalkRoot,
-    syntax_node_view,
+    GeneratorIterationExpressionSyntax, SourceSyntaxNode, SyntaxNodeView, SyntaxWalkRoot, syntax_node_view,
 };
 
 use super::ExpressionBinder;
@@ -51,8 +50,7 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        let source =
-            self.bind_expression(binder, scope, Some(&syntax.iteration_source().expression()))?;
+        let source = self.bind_expression(binder, scope, Some(&syntax.iteration_source().expression()))?;
 
         let source_mode = iteration_source_mode(&syntax.iteration_source());
 

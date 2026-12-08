@@ -19,10 +19,7 @@ impl NestedCallableEvidence {
         Self {
             expression,
             callable,
-            value_type: DeclaredValueTypeEvidence::new(
-                DeclaredValueTypeTerm::Expression(expression),
-                callable_type,
-            ),
+            value_type: DeclaredValueTypeEvidence::new(DeclaredValueTypeTerm::Expression(expression), callable_type),
         }
     }
 

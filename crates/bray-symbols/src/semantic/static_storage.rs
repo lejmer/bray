@@ -4,9 +4,9 @@ use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_target::TargetIdentity;
 
 use crate::{
-    DependencyContractTemplateId, GenericSubstitutionId, IdMap, ImplementationInstanceId,
-    LifecycleObligationKind, SemanticDecoder, SemanticIds, SemanticValue, SemanticVisitor,
-    StaticSymbolId, SymbolIds, SymbolKey, TypeExpressionTemplate,
+    DependencyContractTemplateId, GenericSubstitutionId, IdMap, ImplementationInstanceId, LifecycleObligationKind,
+    SemanticDecoder, SemanticIds, SemanticValue, SemanticVisitor, StaticSymbolId, SymbolIds, SymbolKey,
+    TypeExpressionTemplate,
 };
 
 /// The owner domain of one static declaration instance.
@@ -45,14 +45,21 @@ impl<I: SemanticIds> StaticReferenceSelection<I> {
 
     /// Returns the closed instance when all arguments are concrete.
     pub const fn closed_instance(&self) -> Option<&StaticInstanceKey<I>> {
-        if self.closed { Some(&self.instance) } else { None }
+        if self.closed {
+            Some(&self.instance)
+        } else {
+            None
+        }
     }
 
     pub(crate) fn map_parts<J: SemanticIds, M: IdMap<I, J> + ?Sized>(
         &self,
         map: &mut M,
     ) -> Result<StaticReferenceSelection<J>, M::Error> {
-        Ok(StaticReferenceSelection { instance: self.instance.map_ids(map)?, closed: self.closed })
+        Ok(StaticReferenceSelection {
+            instance: self.instance.map_ids(map)?,
+            closed: self.closed,
+        })
     }
 }
 
@@ -74,9 +81,10 @@ impl StaticReferenceSelection {
 
     /// Whether these references can select the same closed instance.
     pub fn may_share_instance(&self, other: &Self) -> bool {
-        self == other || (self.template() == other.template()
-            && self.target() == other.target()
-            && (self.closed_instance().is_none() || other.closed_instance().is_none()))
+        self == other
+            || (self.template() == other.template()
+                && self.target() == other.target()
+                && (self.closed_instance().is_none() || other.closed_instance().is_none()))
     }
 
     /// Returns the selected target profile for this static reference.
@@ -99,7 +107,10 @@ impl<I: SemanticIds> SemanticValue<I> for StaticReferenceSelection<I> {
     }
 
     fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
-        Ok(Self { instance: decoder.value()?, closed: decoder.value()? })
+        Ok(Self {
+            instance: decoder.value()?,
+            closed: decoder.value()?,
+        })
     }
 }
 

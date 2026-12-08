@@ -168,9 +168,7 @@ pub enum LinkTargetBuildError {
 
 #[cfg(test)]
 mod tests {
-    use bray_target::{
-        CodeModel, ObjectFormat, RelocationModel, TargetArchitecture, TargetIdentity,
-    };
+    use bray_target::{CodeModel, ObjectFormat, RelocationModel, TargetArchitecture, TargetIdentity};
 
     use super::{LinkModel, LinkTarget, LinkTargetBuildError};
 

@@ -2,6 +2,7 @@
 
 #![deny(unsafe_code)]
 
+#[cfg(test)]
 mod backing;
 mod bootstrap;
 mod cancellation;
@@ -34,30 +35,26 @@ pub use context::{
     current_task_execution_context,
 };
 pub use frame::{
-    ErasedProtectedFrame, ErasedSendableProtectedFrame, FrameContext, FrameExecutionState,
-    FrameExit, FrameProgress, FrameSuspension, FrameSuspensionKind, ProtectedFrame, RuntimePanic,
-    SendableProtectedFrame, erase_protected_frame, erase_sendable_protected_frame, resume_direct,
+    ErasedProtectedFrame, ErasedSendableProtectedFrame, FrameContext, FrameExecutionState, FrameExit, FrameProgress,
+    FrameSuspension, FrameSuspensionKind, ProtectedFrame, RuntimePanic, SendableProtectedFrame, erase_protected_frame,
+    erase_sendable_protected_frame, resume_direct,
 };
-pub use lane::{
-    ExecutionLane, ExecutionLanePlacement, ExecutionLaneSelectionError, ExecutionWorkload,
-};
+pub use lane::{ExecutionLane, ExecutionLanePlacement, ExecutionLaneSelectionError, ExecutionWorkload};
 pub use observation::{
-    CancellationObservation, ScheduledTaskSnapshot, ScheduledTaskState, SchedulerSnapshot,
-    TaskSnapshot, TaskStartSite, TaskWakeCause,
+    CancellationObservation, ScheduledTaskSnapshot, ScheduledTaskState, SchedulerSnapshot, TaskSnapshot, TaskStartSite,
+    TaskWakeCause,
 };
 pub use outcome::{RunOutcome, RunOutcomeKind};
 pub(crate) use root::execute_synchronous_root;
 pub use root::{RootCancellationHandle, RootCancellationSource};
 pub use scheduler::{
-    ReadyTask, Scheduler, SchedulerError, SchedulerLimits, TaskRegistration, TaskWakeHandle,
-    TimerRegistration,
+    ReadyTask, Scheduler, SchedulerError, SchedulerLimits, TaskRegistration, TaskWakeHandle, TimerRegistration,
 };
 pub use shutdown::{
-    CleanupIncident, CleanupIncidentOrigin, CleanupIncidentProducer, CleanupReportSink,
-    finish_product_shutdown,
+    CleanupIncident, CleanupIncidentOrigin, CleanupIncidentProducer, CleanupReportSink, finish_product_shutdown,
 };
 pub use task::{
-    JoinWaitRegistration, JoinWake, TaskAdmission, TaskControlBlock, TaskFailureKind, TaskId,
-    TaskObservationError, TaskResumeError, TaskResumeStatus, TaskStartError, TaskState,
+    JoinWaitRegistration, JoinWake, TaskAdmission, TaskControlBlock, TaskFailureKind, TaskId, TaskObservationError,
+    TaskResumeError, TaskResumeStatus, TaskStartError, TaskState,
 };
 pub use timeout::{RunTimeoutError, register_run_timeout};

@@ -3,12 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_base::NonEmptySharedStr;
 use bray_codegen::CodegenFailure;
 use bray_native_artifact::{
-    NativeComdatSelection, NativeDefinition, NativeDefinitionSelection, NativeRoot,
-    NativeUnitSummary, alternate_name, scan_object_unit_summary, summarize_native_unit,
+    NativeComdatSelection, NativeDefinition, NativeDefinitionSelection, NativeRoot, NativeUnitSummary, alternate_name,
+    scan_object_unit_summary, summarize_native_unit,
 };
-use bray_symbols::{
-    NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence,
-};
+use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence};
 use bray_target::{NativeTarget, ObjectFormat};
 use inkwell::comdat::ComdatSelectionKind;
 use inkwell::context::Context;
@@ -17,20 +15,14 @@ use inkwell::values::BasicMetadataValueEnum;
 
 /// Observes final LLVM bitcode bytes using the same native summary contract as object artifacts.
 /// Unmodeled retention or selection semantics remain opaque with their known references.
-pub fn inspect_bitcode_unit_summary(
-    bytes: &[u8],
-    target: NativeTarget,
-) -> Result<NativeUnitSummary, CodegenFailure> {
+pub fn inspect_bitcode_unit_summary(bytes: &[u8], target: NativeTarget) -> Result<NativeUnitSummary, CodegenFailure> {
     let context = Context::create();
     let module = crate::serialization::parse_bitcode(bytes, &context)?;
 
     module_summary(&module, target)
 }
 
-fn module_summary(
-    module: &Module<'_>,
-    target: NativeTarget,
-) -> Result<NativeUnitSummary, CodegenFailure> {
+fn module_summary(module: &Module<'_>, target: NativeTarget) -> Result<NativeUnitSummary, CodegenFailure> {
     let mut definitions = BTreeSet::new();
     let mut references = BTreeSet::new();
     let mut roots = BTreeSet::new();
@@ -39,9 +31,7 @@ fn module_summary(
     // Observe those properties once, without rebuilding symbol inventories from IR text.
     let structure = module.print_to_string();
 
-    let structure = structure
-        .to_str()
-        .map_err(CodegenFailure::backend_library)?;
+    let structure = structure.to_str().map_err(CodegenFailure::backend_library)?;
 
     let mut groups = BTreeMap::new();
     let mut exact = true;
@@ -49,10 +39,7 @@ fn module_summary(
     let mut aliases_provided = BTreeSet::new();
 
     for line in structure.lines().map(str::trim) {
-        if let Some((group, _)) = line
-            .strip_prefix('$')
-            .and_then(|s| s.split_once(" = comdat "))
-        {
+        if let Some((group, _)) = line.strip_prefix('$').and_then(|s| s.split_once(" = comdat ")) {
             if group.starts_with('"') {
                 exact = false;
             } else {
@@ -65,9 +52,7 @@ fn module_summary(
         }
 
         if line.starts_with('@')
-            && line
-                .split_whitespace()
-                .any(|token| matches!(token, "alias" | "ifunc"))
+            && line.split_whitespace().any(|token| matches!(token, "alias" | "ifunc"))
             && !line.contains(" = internal ")
             && !line.contains(" = private ")
             && let Some(name) = alias_name(line)
@@ -81,22 +66,14 @@ fn module_summary(
 
         if line == "module asm"
             || line.contains(" asm ")
-            || line
-                .split_whitespace()
-                .any(|token| matches!(token, "alias" | "ifunc"))
+            || line.split_whitespace().any(|token| matches!(token, "alias" | "ifunc"))
         {
             exact = false;
         }
     }
 
-    for value in module
-        .get_globals()
-        .chain(module.get_functions().map(|f| f.as_global_value()))
-    {
-        let name = value
-            .get_name()
-            .to_str()
-            .map_err(CodegenFailure::backend_library)?;
+    for value in module.get_globals().chain(module.get_functions().map(|f| f.as_global_value())) {
+        let name = value.get_name().to_str().map_err(CodegenFailure::backend_library)?;
 
         match name {
             "llvm.global_ctors" => {
@@ -122,9 +99,7 @@ fn module_summary(
             continue;
         };
 
-        if value.get_section().is_some()
-            || value.get_dll_storage_class() != inkwell::DLLStorageClass::Default
-        {
+        if value.get_section().is_some() || value.get_dll_storage_class() != inkwell::DLLStorageClass::Default {
             exact = false;
         }
 
@@ -152,10 +127,7 @@ fn module_summary(
             continue;
         }
 
-        if matches!(
-            linkage,
-            Linkage::Internal | Linkage::Private | Linkage::AvailableExternally
-        ) {
+        if matches!(linkage, Linkage::Internal | Linkage::Private | Linkage::AvailableExternally) {
             // An available_externally body is optimization-only, never an object definition.
             if linkage == Linkage::AvailableExternally {
                 references.insert(NativeSymbolContract::required_name(name));
@@ -164,10 +136,7 @@ fn module_summary(
             continue;
         }
 
-        let weak = matches!(
-            linkage,
-            Linkage::WeakAny | Linkage::WeakODR | Linkage::LinkOnceODR
-        );
+        let weak = matches!(linkage, Linkage::WeakAny | Linkage::WeakODR | Linkage::LinkOnceODR);
 
         let selection = if let Some(comdat) = value.get_comdat() {
             match groups.get(&comdat.as_mut_ptr()) {
@@ -264,28 +233,18 @@ fn module_assembly_summary(
     summary: &NativeUnitSummary,
 ) -> Result<NativeUnitSummary, CodegenFailure> {
     // LLVM's assembler, rather than an assembly-text parser, owns physical symbol spelling.
-    let machine = crate::machine::LlvmTargetMachine::create(
-        &bray_codegen::CodegenTarget::for_native(target),
-    )?;
+    let machine = crate::machine::LlvmTargetMachine::create(&bray_codegen::CodegenTarget::for_native(target))?;
 
     machine.configure_module(module);
 
     let bytes = machine.serialize(module, inkwell::targets::FileType::Object)?;
 
-    let native = scan_object_unit_summary(&bytes).unwrap_or_else(|error| {
-        panic!("LLVM must emit a valid object while observing module assembly: {error}")
-    });
+    let native = scan_object_unit_summary(&bytes)
+        .unwrap_or_else(|error| panic!("LLVM must emit a valid object while observing module assembly: {error}"));
 
     Ok(NativeUnitSummary::opaque_archive(
-        summary
-            .defined_symbols()
-            .chain(native.defined_symbols())
-            .cloned(),
-        summary
-            .references()
-            .iter()
-            .chain(native.references())
-            .cloned(),
+        summary.defined_symbols().chain(native.defined_symbols()).cloned(),
+        summary.references().iter().chain(native.references()).cloned(),
     ))
 }
 
@@ -320,8 +279,7 @@ fn alias_name(line: &str) -> Option<std::borrow::Cow<'_, str>> {
 
         String::from_utf8(bytes).ok().map(std::borrow::Cow::Owned)
     } else {
-        name.split_once(" =")
-            .map(|(name, _)| std::borrow::Cow::Borrowed(name))
+        name.split_once(" =").map(|(name, _)| std::borrow::Cow::Borrowed(name))
     }
 }
 
@@ -330,9 +288,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::process::Command;
 
-    use bray_native_artifact::{
-        NativeComdatSelection, NativeDefinitionSelection, NativeRoot, NativeUnitSummary,
-    };
+    use bray_native_artifact::{NativeComdatSelection, NativeDefinitionSelection, NativeRoot, NativeUnitSummary};
     use bray_symbols::{NativeSymbolBinding, NativeSymbolPresence};
     use bray_target::NativeTarget;
     use bray_testing::TemporaryFile;
@@ -353,8 +309,7 @@ mod tests {
     }
 
     fn summary(ir: &str, target: NativeTarget) -> NativeUnitSummary {
-        inspect_bitcode_unit_summary(&bitcode(ir), target)
-            .expect("fixture bitcode unit must have a native summary")
+        inspect_bitcode_unit_summary(&bitcode(ir), target).expect("fixture bitcode unit must have a native summary")
     }
 
     #[test]
@@ -390,35 +345,28 @@ mod tests {
 
             let bytes = bitcode(&ir);
 
-            let observed = inspect_bitcode_unit_summary(&bytes, target)
-                .expect("fixture bitcode unit must have a native summary");
+            let observed =
+                inspect_bitcode_unit_summary(&bytes, target).expect("fixture bitcode unit must have a native summary");
 
             let file = TemporaryFile::write("native-summary.bc", &bytes);
 
             let output = Command::new(
-                std::path::Path::new(
-                    crate::COMPILED_LLVM_PREFIX.expect("test LLVM toolchain must be provisioned"),
-                )
-                .join("bin")
-                .join(if cfg!(windows) {
-                    "llvm-nm.exe"
-                } else {
-                    "llvm-nm"
-                }),
+                std::path::Path::new(crate::COMPILED_LLVM_PREFIX.expect("test LLVM toolchain must be provisioned"))
+                    .join("bin")
+                    .join(if cfg!(windows) {
+                        "llvm-nm.exe"
+                    } else {
+                        "llvm-nm"
+                    }),
             )
             .args(["--extern-only", "--format=posix"])
             .arg(file.path())
             .output()
             .expect("fixture command must execute");
 
-            assert!(
-                output.status.success(),
-                "{}",
-                String::from_utf8_lossy(&output.stderr)
-            );
+            assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 
-            let symbols =
-                String::from_utf8(output.stdout).expect("fixture text must be valid UTF-8");
+            let symbols = String::from_utf8(output.stdout).expect("fixture text must be valid UTF-8");
 
             let mut expected_provided = BTreeSet::new();
             let mut expected_references = BTreeSet::new();
@@ -426,13 +374,9 @@ mod tests {
             for line in symbols.lines() {
                 let mut fields = line.split_whitespace();
 
-                let name = fields
-                    .next()
-                    .expect("fixture iterator must provide its expected item");
+                let name = fields.next().expect("fixture iterator must provide its expected item");
 
-                let class = fields
-                    .next()
-                    .expect("fixture iterator must provide its expected item");
+                let class = fields.next().expect("fixture iterator must provide its expected item");
 
                 if matches!(class, "U" | "w" | "v") {
                     expected_references.insert(name);
@@ -444,9 +388,7 @@ mod tests {
             assert_eq!(
                 observed
                     .defined_symbols()
-                    .map(|s| s
-                        .name()
-                        .expect("fixture symbol inventory must contain the selected symbol"))
+                    .map(|s| s.name().expect("fixture symbol inventory must contain the selected symbol"))
                     .collect::<BTreeSet<_>>(),
                 expected_provided
             );
@@ -494,12 +436,7 @@ mod tests {
         ] {
             let observed = summary(ir, target);
 
-            let NativeUnitSummary::Exact {
-                definitions,
-                references,
-                roots,
-            } = observed
-            else {
+            let NativeUnitSummary::Exact { definitions, references, roots } = observed else {
                 panic!("understood code/data/TLS/COMDAT must be exact");
             };
 
@@ -536,22 +473,14 @@ mod tests {
             NativeTarget::X86_64LinuxGnu,
         );
 
-        let NativeUnitSummary::Exact {
-            definitions,
-            references,
-            roots,
-        } = observed
-        else {
+        let NativeUnitSummary::Exact { definitions, references, roots } = observed else {
             panic!("lifecycle arrays must remain exact");
         };
 
         assert_eq!(definitions.len(), 1);
         assert!(references.is_empty());
 
-        assert_eq!(
-            roots.as_ref(),
-            [NativeRoot::Initialization, NativeRoot::Finalization]
-        );
+        assert_eq!(roots.as_ref(), [NativeRoot::Initialization, NativeRoot::Finalization]);
     }
 
     #[test]
@@ -562,22 +491,14 @@ mod tests {
         ] {
             let observed = summary(ir, NativeTarget::X86_64LinuxGnu);
 
-            let NativeUnitSummary::Exact {
-                definitions,
-                references,
-                roots,
-            } = observed
-            else {
+            let NativeUnitSummary::Exact { definitions, references, roots } = observed else {
                 panic!("ordinary weak definitions must retain their native binding");
             };
 
             assert_eq!(definitions.len(), 1);
             assert_eq!(definitions[0].symbol().binding(), NativeSymbolBinding::Weak);
 
-            assert_eq!(
-                definitions[0].selection(),
-                &NativeDefinitionSelection::Ordinary
-            );
+            assert_eq!(definitions[0].selection(), &NativeDefinitionSelection::Ordinary);
 
             assert!(references.is_empty());
             assert!(roots.is_empty());
@@ -601,10 +522,7 @@ mod tests {
             "!llvm.dependent-libraries = !{!0}\n!0 = !{!\"foreign\"}",
         ] {
             assert!(
-                matches!(
-                    summary(ir, NativeTarget::X86_64LinuxGnu),
-                    NativeUnitSummary::Opaque { .. }
-                ),
+                matches!(summary(ir, NativeTarget::X86_64LinuxGnu), NativeUnitSummary::Opaque { .. }),
                 "{ir}"
             );
         }
@@ -624,12 +542,7 @@ mod tests {
 
         let observed = summary(ir, NativeTarget::X86_64WindowsMsvc);
 
-        let NativeUnitSummary::Exact {
-            definitions,
-            references,
-            roots,
-        } = observed
-        else {
+        let NativeUnitSummary::Exact { definitions, references, roots } = observed else {
             panic!("local deferred provider must be exact");
         };
 
@@ -641,10 +554,8 @@ mod tests {
             roots: roots.clone(),
         };
 
-        let archive = NativeUnitSummary::opaque_archive(
-            exact.defined_symbols().cloned(),
-            exact.references().iter().cloned(),
-        );
+        let archive =
+            NativeUnitSummary::opaque_archive(exact.defined_symbols().cloned(), exact.references().iter().cloned());
 
         assert!(
             archive
@@ -655,12 +566,8 @@ mod tests {
 
         assert_eq!(references[0].identity().name(), Some("provider"));
 
-        assert!(
-            definitions
-                .iter()
-                .any(|d| d.symbol().identity().name() == Some("provider")
-                    && d.selection() == &NativeDefinitionSelection::Fallback)
-        );
+        assert!(definitions.iter().any(|d| d.symbol().identity().name() == Some("provider")
+            && d.selection() == &NativeDefinitionSelection::Fallback));
 
         assert!(matches!(
             summary(ir, NativeTarget::X86_64LinuxGnu),
@@ -680,10 +587,8 @@ mod tests {
             ));
         }
 
-        let conflict = ir.replace(
-            "!llvm.linker.options = !{!0}",
-            "!llvm.linker.options = !{!0, !1}",
-        ) + "\n!1 = !{!\"/alternatename:provider=live\"}";
+        let conflict = ir.replace("!llvm.linker.options = !{!0}", "!llvm.linker.options = !{!0, !1}")
+            + "\n!1 = !{!\"/alternatename:provider=live\"}";
 
         assert!(matches!(
             summary(&conflict, NativeTarget::X86_64WindowsMsvc),
@@ -704,9 +609,7 @@ mod tests {
         assert_eq!(
             observed
                 .defined_symbols()
-                .map(|s| s
-                    .name()
-                    .expect("fixture symbol inventory must contain the selected symbol"))
+                .map(|s| s.name().expect("fixture symbol inventory must contain the selected symbol"))
                 .collect::<BTreeSet<_>>(),
             BTreeSet::from(["_a b", "unmangled"])
         );
@@ -748,8 +651,7 @@ mod tests {
     #[test]
     fn module_assembly_closes_over_an_exact_provider_in_another_package() {
         use bray_native_artifact::{
-            NativeArtifactIndex, NativeContentDigest, NativeUnit, NativeUnitKind,
-            NativeUnitResolver,
+            NativeArtifactIndex, NativeContentDigest, NativeUnit, NativeUnitKind, NativeUnitResolver,
         };
 
         for target in [
@@ -781,11 +683,7 @@ mod tests {
 
             assert!(matches!(observed, NativeUnitSummary::Opaque { .. }));
 
-            assert!(
-                observed
-                    .defined_symbols()
-                    .any(|symbol| symbol.name() == Some(&entry))
-            );
+            assert!(observed.defined_symbols().any(|symbol| symbol.name() == Some(&entry)));
 
             assert_eq!(
                 observed
@@ -819,21 +717,14 @@ mod tests {
 
             let resolver = NativeUnitResolver::new([
                 package(1, observed),
-                package(
-                    2,
-                    summary("define void @asm_dependency() { ret void }", target),
-                ),
+                package(2, summary("define void @asm_dependency() { ret void }", target)),
                 package(3, summary("define void @unused() { ret void }", target)),
             ]);
 
             let selected = resolver.select([]).expect("fixture selection must succeed");
 
             assert_eq!(
-                selected
-                    .units()
-                    .iter()
-                    .map(|unit| unit.artifact)
-                    .collect::<BTreeSet<_>>(),
+                selected.units().iter().map(|unit| unit.artifact).collect::<BTreeSet<_>>(),
                 BTreeSet::from([0, 1]),
             );
         }

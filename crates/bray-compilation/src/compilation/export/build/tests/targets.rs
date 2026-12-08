@@ -51,7 +51,7 @@ fn a_target_property_in_a_result_rejects_the_import_on_another_target() {
     let other = other_system_consumer(&provider, PROVING_CALLER);
 
     bray_testing::assert_goal_state_diagnostic_kind(
-        &other.check_diagnostics(),
+        other.check_diagnostics(),
         DiagnosticKind::BindingInterfaceTargetMismatch,
     );
 }
@@ -219,8 +219,15 @@ fn a_layout_in_a_result_loads_on_its_target_and_rejects_another_layout() {
         "{values:?}"
     );
 
-    assert!(values.contains(&&DiagnosticArgValue::TargetValue(DiagnosticTargetValue::Integer(12))), "{values:?}");
-    assert!(values.contains(&&DiagnosticArgValue::TargetValue(DiagnosticTargetValue::Integer(16))), "{values:?}");
+    assert!(
+        values.contains(&&DiagnosticArgValue::TargetValue(DiagnosticTargetValue::Integer(12))),
+        "{values:?}"
+    );
+
+    assert!(
+        values.contains(&&DiagnosticArgValue::TargetValue(DiagnosticTargetValue::Integer(16))),
+        "{values:?}"
+    );
 }
 
 #[test]
@@ -361,7 +368,13 @@ fn layout_provider() -> Compilation {
 
 /// Checks a provider whose source names the host system as `{system}`.
 fn provider(source: &str) -> Compilation {
-    let system = crate::SelectedTarget::baseline().profile().properties().identity().system().to_owned();
+    let system = crate::SelectedTarget::baseline()
+        .profile()
+        .properties()
+        .identity()
+        .system()
+        .to_owned();
+
     let provider = compilation(&format!("module api;\n{}", source.replace("{system}", &system)));
 
     assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
@@ -389,7 +402,10 @@ fn only_mismatch(consumer: &Compilation) -> bray_diagnostics::Diagnostic {
         .collect::<Vec<_>>();
 
     let [mismatch] = &mismatches[..] else {
-        panic!("another target must reject the callable once: {:?}", consumer.check_diagnostics());
+        panic!(
+            "another target must reject the callable once: {:?}",
+            consumer.check_diagnostics()
+        );
     };
 
     mismatch.clone()
@@ -423,9 +439,8 @@ fn other_system_consumer(provider: &Compilation, source: &str) -> Compilation {
     let identity = bray_target::TargetIdentity::try_new("alternate-test-target")
         .unwrap_or_else(|| panic!("alternate target identity must be valid"));
 
-    let profile =
-        bray_target::TargetProfile::try_new(identity, baseline.profile().machine().clone(), properties)
-            .unwrap_or_else(|error| panic!("alternate target profile must be valid: {error:?}"));
+    let profile = bray_target::TargetProfile::try_new(identity, baseline.profile().machine().clone(), properties)
+        .unwrap_or_else(|error| panic!("alternate target profile must be valid: {error:?}"));
 
     consumer_on(provider, source, profile)
 }

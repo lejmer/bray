@@ -1,7 +1,4 @@
-use crate::{
-    ProgressField, TestReportActivity, TestReportLineKind, TestReportOutcome,
-    TestReportSummaryStatus,
-};
+use crate::{ProgressField, TestReportActivity, TestReportLineKind, TestReportOutcome, TestReportSummaryStatus};
 
 const WAITING_RESULT_FIELDS: &[ProgressField] = &[ProgressField::Operation, ProgressField::Subject];
 
@@ -33,7 +30,11 @@ pub(crate) const fn activity_operation(activity: TestReportActivity) -> &'static
 }
 
 pub(crate) fn heading(count: usize) -> String {
-    let noun = if count == 1 { "test" } else { "tests" };
+    let noun = if count == 1 {
+        "test"
+    } else {
+        "tests"
+    };
 
     format!("Running {count} {noun}")
 }
@@ -84,10 +85,7 @@ pub(crate) fn host_signal(identity: &str, signal: i64) -> String {
     format!("Test {identity}: host terminated by signal {signal}")
 }
 
-pub(crate) fn worker_failure(
-    identity: &str,
-    report: &bray_test_protocol::TestPanicReport,
-) -> Option<String> {
+pub(crate) fn worker_failure(identity: &str, report: &bray_test_protocol::TestPanicReport) -> Option<String> {
     let bray_test_protocol::TestPanicCause::WorkerFormationFailure(failure) = report.cause() else {
         return None;
     };
@@ -106,26 +104,81 @@ pub(crate) fn worker_failure(
     ))
 }
 
-pub(crate) fn timeout_admission_failure(
+pub(crate) fn infrastructure_failure(
     identity: &str,
     failure: bray_test_protocol::TestInfrastructureFailure,
 ) -> Option<String> {
-    use bray_test_protocol::TestInfrastructureFailureKind;
+    use bray_test_protocol::{TestHostOperation, TestInfrastructureFailureKind};
+
+    if let Some(host) = failure.failed_host_operation() {
+        let operation = match host.operation {
+            TestHostOperation::Start => "start the test host",
+            TestHostOperation::SendCommand => "send the test host its command",
+            TestHostOperation::CheckStatus => "check the test host's status",
+            TestHostOperation::Stop => "stop the test host",
+            TestHostOperation::Wait => "wait for the test host",
+            TestHostOperation::CreateResultFile => "create the result file",
+            TestHostOperation::ReadResultFile => "read the result file",
+        };
+
+        return Some(format!(
+            "Test {identity}: could not {operation}: {}",
+            super::argument::format_english_process_failure_cause(host.failure)
+        ));
+    }
 
     let description = match failure.kind() {
         TestInfrastructureFailureKind::TimeoutRuntime => "execution services are unavailable",
-        TestInfrastructureFailureKind::TimeoutCallbackResources => {
-            "cancellation callback storage is unavailable"
-        }
-        TestInfrastructureFailureKind::TimeoutDeadlineOverflow => {
-            "deadline is outside the target clock range"
-        }
+        TestInfrastructureFailureKind::TimeoutCallbackResources => "cancellation callback storage is unavailable",
+        TestInfrastructureFailureKind::TimeoutDeadlineOverflow => "deadline is outside the target clock range",
         TestInfrastructureFailureKind::TimeoutCapacity => "pending timeout capacity is exhausted",
         TestInfrastructureFailureKind::TimeoutStorage => "pending timeout storage is unavailable",
-        TestInfrastructureFailureKind::TimeoutIdentityExhausted => {
-            "pending timeout identities are exhausted"
-        }
+        TestInfrastructureFailureKind::TimeoutIdentityExhausted => "pending timeout identities are exhausted",
         TestInfrastructureFailureKind::TimeoutClosed => "timeout admission is closed",
+        TestInfrastructureFailureKind::HostCommandUnreadable => {
+            return Some(format!(
+                "Test {identity}: the test host exited with status {}, which means it could not read or decode the \
+                 command that the runner sent",
+                bray_test_protocol::TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE
+            ));
+        }
+        TestInfrastructureFailureKind::HostResultUnwritable => {
+            return Some(format!(
+                "Test {identity}: the test host exited with status {}, which means it could not write its result",
+                bray_test_protocol::TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE
+            ));
+        }
+        TestInfrastructureFailureKind::ResultMalformed => {
+            return Some(format!(
+                "Test {identity}: the test host wrote a result file that is not a valid test result"
+            ));
+        }
+        TestInfrastructureFailureKind::ResultInvalidUtf8 => {
+            return Some(match failure.detail_code() {
+                Some(offset) => format!(
+                    "Test {identity}: a text field in the test host's result is not valid UTF-8: invalid byte at \
+                     offset {offset} of that field"
+                ),
+                None => format!("Test {identity}: a text field in the test host's result is not valid UTF-8"),
+            });
+        }
+        TestInfrastructureFailureKind::ResultUnsupportedVersion => {
+            return Some(match failure.detail_code() {
+                Some(version) => format!(
+                    "Test {identity}: the test host wrote its result in test protocol version {version}, which \
+                     this runner does not support"
+                ),
+                None => format!(
+                    "Test {identity}: the test host wrote its result in a test protocol version that this runner \
+                     does not support"
+                ),
+            });
+        }
+        TestInfrastructureFailureKind::ResultResourceLimit => {
+            return Some(format!(
+                "Test {identity}: the test host's result exceeds a size limit of the test protocol"
+            ));
+        }
         TestInfrastructureFailureKind::TimeoutClock(status) => {
             return Some(format!(
                 "Test {identity}: timeout clock failed (category {}, native code {})",
@@ -146,4 +199,57 @@ pub(crate) fn timeout_admission_failure(
         Some(code) => format!("Test {identity}: {description} (status {code})"),
         None => format!("Test {identity}: {description}"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_test_protocol::{TestInfrastructureFailure, TestInfrastructureFailureKind};
+
+    use super::infrastructure_failure;
+
+    #[test]
+    fn host_protocol_failures_name_the_failed_step_and_its_detail() {
+        let cases = [
+            (
+                TestInfrastructureFailureKind::HostCommandUnreadable,
+                None,
+                "Test app.example: the test host exited with status 121, which means it could not read or decode the \
+                 command that the runner sent",
+            ),
+            (
+                TestInfrastructureFailureKind::HostResultUnwritable,
+                None,
+                "Test app.example: the test host exited with status 122, which means it could not write its result",
+            ),
+            (
+                TestInfrastructureFailureKind::ResultMalformed,
+                None,
+                "Test app.example: the test host wrote a result file that is not a valid test result",
+            ),
+            (
+                TestInfrastructureFailureKind::ResultInvalidUtf8,
+                Some(7),
+                "Test app.example: a text field in the test host's result is not valid UTF-8: invalid byte at offset \
+                 7 of that field",
+            ),
+            (
+                TestInfrastructureFailureKind::ResultUnsupportedVersion,
+                Some(9),
+                "Test app.example: the test host wrote its result in test protocol version 9, which this runner \
+                 does not support",
+            ),
+            (
+                TestInfrastructureFailureKind::ResultResourceLimit,
+                None,
+                "Test app.example: the test host's result exceeds a size limit of the test protocol",
+            ),
+        ];
+
+        for (kind, detail, expected) in cases {
+            assert_eq!(
+                infrastructure_failure("app.example", TestInfrastructureFailure::new(kind, detail)).as_deref(),
+                Some(expected)
+            );
+        }
+    }
 }

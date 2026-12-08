@@ -1,13 +1,12 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    CheckedMemoryOperationKind, CheckedMemoryOperations, MemoryAddressKind, MemoryCopyKind,
-    MemoryLayoutQueryKind, MemoryOffsetUnit, MemoryReadKind,
+    CheckedMemoryOperationKind, CheckedMemoryOperations, MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind,
+    MemoryOffsetUnit, MemoryReadKind,
 };
 use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
 use bray_symbols::{GenericArgument, TypeId};
 
@@ -20,28 +19,17 @@ pub(super) fn classify_operation<C>(
     expression: bray_bound_tree::BoundExpressionId,
     read_kinds: &mut BTreeMap<TypeId, MemoryReadKind>,
     diagnostics: &mut DiagnosticBag,
-) -> Result<
-    Option<CheckedMemoryOperationKind>,
-    CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>,
->
+) -> Result<Option<CheckedMemoryOperationKind>, CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
 {
     if crate::atomic::atomic_hook(hook) {
-        return crate::atomic::classify_atomic_operation(
-            request,
-            hook,
-            generic_arguments,
-            expression,
-            diagnostics,
-        );
+        return crate::atomic::classify_atomic_operation(request, hook, generic_arguments, expression, diagnostics);
     }
 
     let types = memory_type_arguments(generic_arguments)?;
 
-    if let Some(kind) =
-        crate::target_control::classify_operation(request, hook, &types, read_kinds, diagnostics)?
-    {
+    if let Some(kind) = crate::target_control::classify_operation(request, hook, &types, read_kinds, diagnostics)? {
         return Ok(Some(kind));
     }
 
@@ -68,10 +56,7 @@ fn classify_core_operation<C>(
     expression: bray_bound_tree::BoundExpressionId,
     read_kinds: &mut BTreeMap<TypeId, MemoryReadKind>,
     diagnostics: &mut DiagnosticBag,
-) -> Result<
-    Option<CheckedMemoryOperationKind>,
-    CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>,
->
+) -> Result<Option<CheckedMemoryOperationKind>, CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -105,9 +90,7 @@ where
         return Ok(None);
     }
 
-    if let Some(kind) =
-        classify_direct_memory_operation(request, hook, types, read_kinds, diagnostics)?
-    {
+    if let Some(kind) = classify_direct_memory_operation(request, hook, types, read_kinds, diagnostics)? {
         return Ok(Some(kind));
     }
 
@@ -130,9 +113,7 @@ where
         | ImplementationHook::RawBufferReplace
         | ImplementationHook::RawBufferRelocate
         | ImplementationHook::ByteBufferFill
-        | ImplementationHook::ByteBufferRead => {
-            classify_allocation_and_buffer_operation(hook, types)
-        }
+        | ImplementationHook::ByteBufferRead => classify_allocation_and_buffer_operation(hook, types),
         ImplementationHook::VolatileLoad
         | ImplementationHook::VolatileStore
         | ImplementationHook::DeviceVolatileLoad
@@ -229,20 +210,13 @@ fn classify_direct_memory_operation<C>(
     types: &[TypeId],
     read_kinds: &mut BTreeMap<TypeId, MemoryReadKind>,
     diagnostics: &mut DiagnosticBag,
-) -> Result<
-    Option<CheckedMemoryOperationKind>,
-    CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>,
->
+) -> Result<Option<CheckedMemoryOperationKind>, CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
 {
     let kind = match hook {
-        ImplementationHook::UninitNew => CheckedMemoryOperationKind::UninitNew {
-            element: one_type_argument(types)?,
-        },
-        ImplementationHook::UninitFrom => CheckedMemoryOperationKind::UninitFrom {
-            element: one_type_argument(types)?,
-        },
+        ImplementationHook::UninitNew => CheckedMemoryOperationKind::UninitNew { element: one_type_argument(types)? },
+        ImplementationHook::UninitFrom => CheckedMemoryOperationKind::UninitFrom { element: one_type_argument(types)? },
         ImplementationHook::UninitPointer => CheckedMemoryOperationKind::UninitPointer {
             kind: MemoryAddressKind::Shared,
             element: one_type_argument(types)?,
@@ -251,20 +225,18 @@ where
             kind: MemoryAddressKind::Mutable,
             element: one_type_argument(types)?,
         },
-        ImplementationHook::UninitWrite => CheckedMemoryOperationKind::UninitWrite {
-            element: one_type_argument(types)?,
-        },
-        ImplementationHook::UninitAssumeInitialized => {
-            CheckedMemoryOperationKind::UninitAssumeInitialized {
-                element: one_type_argument(types)?,
-            }
+        ImplementationHook::UninitWrite => {
+            CheckedMemoryOperationKind::UninitWrite { element: one_type_argument(types)? }
         }
-        ImplementationHook::UninitMove => CheckedMemoryOperationKind::UninitMove {
-            element: one_type_argument(types)?,
-        },
+        ImplementationHook::UninitAssumeInitialized => {
+            CheckedMemoryOperationKind::UninitAssumeInitialized { element: one_type_argument(types)? }
+        }
+        ImplementationHook::UninitMove => CheckedMemoryOperationKind::UninitMove { element: one_type_argument(types)? },
         ImplementationHook::BorrowFrom | ImplementationHook::BorrowMutFrom => {
             let [pointee, _authority] = types else {
-                panic!("Semantic-selection inputs do not describe the requested bound unit or operation category. in classify_direct_memory_operation");
+                panic!(
+                    "Semantic-selection inputs do not describe the requested bound unit or operation category. in classify_direct_memory_operation"
+                );
             };
 
             CheckedMemoryOperationKind::BorrowFrom {
@@ -276,22 +248,18 @@ where
                 pointee: *pointee,
             }
         }
-        ImplementationHook::AddressOf | ImplementationHook::AddressOfMut => {
-            CheckedMemoryOperationKind::Address {
-                kind: if hook == ImplementationHook::AddressOf {
-                    MemoryAddressKind::Shared
-                } else {
-                    MemoryAddressKind::Mutable
-                },
-                pointee: one_type_argument(types)?,
-            }
+        ImplementationHook::AddressOf | ImplementationHook::AddressOfMut => CheckedMemoryOperationKind::Address {
+            kind: if hook == ImplementationHook::AddressOf {
+                MemoryAddressKind::Shared
+            } else {
+                MemoryAddressKind::Mutable
+            },
+            pointee: one_type_argument(types)?,
+        },
+        ImplementationHook::RawPointerNull => CheckedMemoryOperationKind::Null { pointee: one_type_argument(types)? },
+        ImplementationHook::RawPointerIsNull => {
+            CheckedMemoryOperationKind::IsNull { pointee: one_type_argument(types)? }
         }
-        ImplementationHook::RawPointerNull => CheckedMemoryOperationKind::Null {
-            pointee: one_type_argument(types)?,
-        },
-        ImplementationHook::RawPointerIsNull => CheckedMemoryOperationKind::IsNull {
-            pointee: one_type_argument(types)?,
-        },
         ImplementationHook::RawPointerOffset | ImplementationHook::RawPointerByteOffset => {
             CheckedMemoryOperationKind::Offset {
                 unit: if hook == ImplementationHook::RawPointerOffset {
@@ -302,26 +270,23 @@ where
                 pointee: one_type_argument(types)?,
             }
         }
-        ImplementationHook::RawPointerByteAddress => CheckedMemoryOperationKind::ByteAddress {
-            pointee: one_type_argument(types)?,
-        },
+        ImplementationHook::RawPointerByteAddress => {
+            CheckedMemoryOperationKind::ByteAddress { pointee: one_type_argument(types)? }
+        }
         ImplementationHook::RawPointerReinterpret | ImplementationHook::FunctionPointerReinterpret => {
             let [target, source] = types else {
-                panic!("Semantic-selection inputs do not describe the requested bound unit or operation category. in classify_direct_memory_operation");
+                panic!(
+                    "Semantic-selection inputs do not describe the requested bound unit or operation category. in classify_direct_memory_operation"
+                );
             };
 
-            CheckedMemoryOperationKind::Reinterpret {
-                source: *source,
-                target: *target,
-            }
+            CheckedMemoryOperationKind::Reinterpret { source: *source, target: *target }
         }
         ImplementationHook::FunctionPointerFromData | ImplementationHook::FunctionPointerToData => {
             let callable = one_type_argument(types)?;
 
-            let byte = crate::representation::representation_type(
-                request,
-                bray_compiler_known::RepresentationRole::ScalarU8,
-            );
+            let byte =
+                crate::representation::representation_type(request, bray_compiler_known::RepresentationRole::ScalarU8);
 
             let (source, target) = if hook == ImplementationHook::FunctionPointerFromData {
                 (byte, callable)
@@ -332,19 +297,13 @@ where
             CheckedMemoryOperationKind::Reinterpret { source, target }
         }
         ImplementationHook::CallableFromPointer => {
-            CheckedMemoryOperationKind::CallableFromPointer {
-                callable: one_type_argument(types)?,
-            }
+            CheckedMemoryOperationKind::CallableFromPointer { callable: one_type_argument(types)? }
         }
         ImplementationHook::PointerFromCallable => {
-            CheckedMemoryOperationKind::PointerFromCallable {
-                callable: one_type_argument(types)?,
-            }
+            CheckedMemoryOperationKind::PointerFromCallable { callable: one_type_argument(types)? }
         }
         ImplementationHook::CallbackState | ImplementationHook::TransferredValueBorrow => {
-            CheckedMemoryOperationKind::CallbackState {
-                state: one_type_argument(types)?,
-            }
+            CheckedMemoryOperationKind::CallbackState { state: one_type_argument(types)? }
         }
         ImplementationHook::RawPointerRead => {
             let pointee = one_type_argument(types)?;
@@ -352,9 +311,7 @@ where
 
             CheckedMemoryOperationKind::Read { pointee, kind }
         }
-        ImplementationHook::RawPointerWrite => CheckedMemoryOperationKind::Write {
-            pointee: one_type_argument(types)?,
-        },
+        ImplementationHook::RawPointerWrite => CheckedMemoryOperationKind::Write { pointee: one_type_argument(types)? },
         ImplementationHook::MemoryCopy | ImplementationHook::MemoryCopyOverlapping => {
             CheckedMemoryOperationKind::Copy {
                 pointee: one_type_argument(types)?,
@@ -371,7 +328,9 @@ where
         | ImplementationHook::MemoryLayoutOf
         | ImplementationHook::MemoryTrailingLayoutOf => CheckedMemoryOperationKind::LayoutQuery {
             ty: one_type_argument(types)?,
-            kind: MemoryLayoutQueryKind::for_implementation_hook(hook).unwrap_or_else(|| panic!("classify_direct_memory_operation requires layout query classification, hook: {hook:?}")),
+            kind: MemoryLayoutQueryKind::for_implementation_hook(hook).unwrap_or_else(|| {
+                panic!("classify_direct_memory_operation requires layout query classification, hook: {hook:?}")
+            }),
         },
         _ => return Ok(None),
     };
@@ -379,9 +338,7 @@ where
     Ok(Some(kind))
 }
 
-fn one_type_argument<Upstream>(
-    types: &[TypeId],
-) -> Result<TypeId, CheckerOutcome<CheckedMemoryOperations, Upstream>> {
+fn one_type_argument<Upstream>(types: &[TypeId]) -> Result<TypeId, CheckerOutcome<CheckedMemoryOperations, Upstream>> {
     let [ty] = types else {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in one_type_argument"
@@ -430,9 +387,8 @@ where
         );
     };
 
-    let complete =
-        crate::representation::type_supports_complete_fixed_layout(request.context(), pointee)
-            .map_err(CheckerOutcome::from_query_error)?;
+    let complete = crate::representation::type_supports_complete_fixed_layout(request.context(), pointee)
+        .map_err(CheckerOutcome::from_query_error)?;
 
     let data = request.semantic_values().type_data(pointee);
 
@@ -452,10 +408,7 @@ where
             SeverityKind::Error,
         )
         .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::MemoryOperationFailure,
-            span,
-        ))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MemoryOperationFailure, span))
         .with_arg(DiagnosticArg::memory_operation(operation)),
     );
 
@@ -479,20 +432,13 @@ where
         );
     };
 
-    if layout_query_type_supported(request.context(), *ty, kind)
-        .map_err(CheckerOutcome::from_query_error)?
-    {
+    if layout_query_type_supported(request.context(), *ty, kind).map_err(CheckerOutcome::from_query_error)? {
         return Ok(true);
     }
 
     let span = crate::diagnostic::expression_span(request, expression);
 
-    diagnostics.add(layout_query_type_diagnostic(
-        kind,
-        hook,
-        diagnostics.len(),
-        Some(span),
-    ));
+    diagnostics.add(layout_query_type_diagnostic(kind, hook, diagnostics.len(), Some(span)));
 
     Ok(false)
 }
@@ -534,10 +480,7 @@ pub(crate) fn layout_query_type_diagnostic(
     if let Some(span) = span {
         diagnostic = diagnostic
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::MemoryOperationFailure,
-                span,
-            ));
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MemoryOperationFailure, span));
     }
 
     if kind != MemoryLayoutQueryKind::Trailing {
@@ -585,10 +528,7 @@ where
                 SeverityKind::Error,
             )
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::MemoryOperationFailure,
-                span,
-            )),
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MemoryOperationFailure, span)),
         );
 
         return Ok(false);
@@ -602,12 +542,7 @@ where
         if let Some(property) = behavior
             .execution_properties()
             .iter()
-            .chain(
-                behavior
-                    .execution_promises()
-                    .iter()
-                    .flat_map(|promise| promise.properties()),
-            )
+            .chain(behavior.execution_promises().iter().flat_map(|promise| promise.properties()))
             .next()
         {
             diagnostics.add(
@@ -617,10 +552,7 @@ where
                     SeverityKind::Error,
                 )
                 .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(
-                    DiagnosticLabelKind::ExecutionGuaranteeFailure,
-                    span,
-                ))
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ExecutionGuaranteeFailure, span))
                 .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&property))),
             );
 
@@ -628,12 +560,7 @@ where
         }
     }
 
-    Ok(validate_function_pointer_target(
-        request,
-        hook,
-        expression,
-        diagnostics,
-    ))
+    Ok(validate_function_pointer_target(request, hook, expression, diagnostics))
 }
 
 fn validate_function_pointer_target<C>(
@@ -645,12 +572,7 @@ fn validate_function_pointer_target<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    if request
-        .selected_target()
-        .properties()
-        .operations()
-        .callable_addresses()
-    {
+    if request.selected_target().properties().operations().callable_addresses() {
         return true;
     }
 
@@ -694,12 +616,12 @@ fn classify_allocation_and_buffer_operation<Upstream>(
 
             CheckedMemoryOperationKind::Deallocate
         }
-        ImplementationHook::RawBufferPush => CheckedMemoryOperationKind::RawBufferPush {
-            element: one_type_argument(types)?,
-        },
-        ImplementationHook::RawBufferPop => CheckedMemoryOperationKind::RawBufferPop {
-            element: one_type_argument(types)?,
-        },
+        ImplementationHook::RawBufferPush => {
+            CheckedMemoryOperationKind::RawBufferPush { element: one_type_argument(types)? }
+        }
+        ImplementationHook::RawBufferPop => {
+            CheckedMemoryOperationKind::RawBufferPop { element: one_type_argument(types)? }
+        }
         ImplementationHook::RawBufferAllocate => {
             one_type_argument(types)?;
 
@@ -731,24 +653,22 @@ fn classify_allocation_and_buffer_operation<Upstream>(
             CheckedMemoryOperationKind::RawBufferInitializedSliceMut
         }
         ImplementationHook::RawBufferSparePointer => {
-            CheckedMemoryOperationKind::RawBufferSparePointer {
-                element: one_type_argument(types)?,
-            }
+            CheckedMemoryOperationKind::RawBufferSparePointer { element: one_type_argument(types)? }
         }
         ImplementationHook::RawBufferSetInitializedCount => {
             one_type_argument(types)?;
 
             CheckedMemoryOperationKind::RawBufferSetInitializedCount
         }
-        ImplementationHook::RawBufferRelease => CheckedMemoryOperationKind::RawBufferRelease {
-            element: one_type_argument(types)?,
-        },
-        ImplementationHook::RawBufferReplace => CheckedMemoryOperationKind::RawBufferReplace {
-            element: one_type_argument(types)?,
-        },
-        ImplementationHook::RawBufferRelocate => CheckedMemoryOperationKind::RawBufferRelocate {
-            element: one_type_argument(types)?,
-        },
+        ImplementationHook::RawBufferRelease => {
+            CheckedMemoryOperationKind::RawBufferRelease { element: one_type_argument(types)? }
+        }
+        ImplementationHook::RawBufferReplace => {
+            CheckedMemoryOperationKind::RawBufferReplace { element: one_type_argument(types)? }
+        }
+        ImplementationHook::RawBufferRelocate => {
+            CheckedMemoryOperationKind::RawBufferRelocate { element: one_type_argument(types)? }
+        }
         ImplementationHook::ByteBufferFill => {
             ensure_no_type_arguments(types)?;
 
@@ -821,8 +741,8 @@ mod tests {
     use std::collections::BTreeMap;
 
     use bray_bound_tree::{
-        BoundErrorExpression, BoundExpression, BoundUnitId, CheckedMemoryOperationKind,
-        MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind, MemoryOffsetUnit, MemoryReadKind,
+        BoundErrorExpression, BoundExpression, BoundUnitId, CheckedMemoryOperationKind, MemoryAddressKind,
+        MemoryCopyKind, MemoryLayoutQueryKind, MemoryOffsetUnit, MemoryReadKind,
     };
     use bray_compiler_known::ImplementationHook;
     use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
@@ -832,8 +752,7 @@ mod tests {
     use super::classify_operation;
     use crate::CheckerUnitView;
     use crate::test_support::{
-        TestCheckerContext, callable_entry, error_type, expression_unit, push_expression,
-        semantic_values,
+        TestCheckerContext, callable_entry, error_type, expression_unit, push_expression, semantic_values,
     };
 
     #[test]
@@ -852,18 +771,12 @@ mod tests {
                 (
                     ImplementationHook::UninitPointer,
                     vec![ty],
-                    CheckedMemoryOperationKind::UninitPointer {
-                        kind: MemoryAddressKind::Shared,
-                        element: ty,
-                    },
+                    CheckedMemoryOperationKind::UninitPointer { kind: MemoryAddressKind::Shared, element: ty },
                 ),
                 (
                     ImplementationHook::UninitPointerMut,
                     vec![ty],
-                    CheckedMemoryOperationKind::UninitPointer {
-                        kind: MemoryAddressKind::Mutable,
-                        element: ty,
-                    },
+                    CheckedMemoryOperationKind::UninitPointer { kind: MemoryAddressKind::Mutable, element: ty },
                 ),
                 (
                     ImplementationHook::UninitWrite,
@@ -883,34 +796,22 @@ mod tests {
                 (
                     ImplementationHook::BorrowFrom,
                     vec![ty, ty],
-                    CheckedMemoryOperationKind::BorrowFrom {
-                        kind: MemoryAddressKind::Shared,
-                        pointee: ty,
-                    },
+                    CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Shared, pointee: ty },
                 ),
                 (
                     ImplementationHook::BorrowMutFrom,
                     vec![ty, ty],
-                    CheckedMemoryOperationKind::BorrowFrom {
-                        kind: MemoryAddressKind::Mutable,
-                        pointee: ty,
-                    },
+                    CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Mutable, pointee: ty },
                 ),
                 (
                     ImplementationHook::AddressOf,
                     vec![ty],
-                    CheckedMemoryOperationKind::Address {
-                        kind: MemoryAddressKind::Shared,
-                        pointee: ty,
-                    },
+                    CheckedMemoryOperationKind::Address { kind: MemoryAddressKind::Shared, pointee: ty },
                 ),
                 (
                     ImplementationHook::AddressOfMut,
                     vec![ty],
-                    CheckedMemoryOperationKind::Address {
-                        kind: MemoryAddressKind::Mutable,
-                        pointee: ty,
-                    },
+                    CheckedMemoryOperationKind::Address { kind: MemoryAddressKind::Mutable, pointee: ty },
                 ),
                 (
                     ImplementationHook::RawPointerNull,
@@ -925,34 +826,22 @@ mod tests {
                 (
                     ImplementationHook::RawPointerOffset,
                     vec![ty],
-                    CheckedMemoryOperationKind::Offset {
-                        unit: MemoryOffsetUnit::Element,
-                        pointee: ty,
-                    },
+                    CheckedMemoryOperationKind::Offset { unit: MemoryOffsetUnit::Element, pointee: ty },
                 ),
                 (
                     ImplementationHook::RawPointerByteOffset,
                     vec![ty],
-                    CheckedMemoryOperationKind::Offset {
-                        unit: MemoryOffsetUnit::Byte,
-                        pointee: ty,
-                    },
+                    CheckedMemoryOperationKind::Offset { unit: MemoryOffsetUnit::Byte, pointee: ty },
                 ),
                 (
                     ImplementationHook::RawPointerReinterpret,
                     vec![ty, ty],
-                    CheckedMemoryOperationKind::Reinterpret {
-                        source: ty,
-                        target: ty,
-                    },
+                    CheckedMemoryOperationKind::Reinterpret { source: ty, target: ty },
                 ),
                 (
                     ImplementationHook::RawPointerRead,
                     vec![ty],
-                    CheckedMemoryOperationKind::Read {
-                        pointee: ty,
-                        kind: MemoryReadKind::Copy,
-                    },
+                    CheckedMemoryOperationKind::Read { pointee: ty, kind: MemoryReadKind::Copy },
                 ),
                 (
                     ImplementationHook::RawPointerWrite,
@@ -962,89 +851,50 @@ mod tests {
                 (
                     ImplementationHook::MemoryCopy,
                     vec![ty],
-                    CheckedMemoryOperationKind::Copy {
-                        pointee: ty,
-                        kind: MemoryCopyKind::NonOverlapping,
-                    },
+                    CheckedMemoryOperationKind::Copy { pointee: ty, kind: MemoryCopyKind::NonOverlapping },
                 ),
                 (
                     ImplementationHook::MemoryCopyOverlapping,
                     vec![ty],
-                    CheckedMemoryOperationKind::Copy {
-                        pointee: ty,
-                        kind: MemoryCopyKind::Overlapping,
-                    },
+                    CheckedMemoryOperationKind::Copy { pointee: ty, kind: MemoryCopyKind::Overlapping },
                 ),
                 (
                     ImplementationHook::MemorySizeOf,
                     vec![ty],
-                    CheckedMemoryOperationKind::LayoutQuery {
-                        ty,
-                        kind: MemoryLayoutQueryKind::Size,
-                    },
+                    CheckedMemoryOperationKind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Size },
                 ),
                 (
                     ImplementationHook::MemoryAlignOf,
                     vec![ty],
-                    CheckedMemoryOperationKind::LayoutQuery {
-                        ty,
-                        kind: MemoryLayoutQueryKind::Alignment,
-                    },
+                    CheckedMemoryOperationKind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Alignment },
                 ),
                 (
                     ImplementationHook::MemoryStrideOf,
                     vec![ty],
-                    CheckedMemoryOperationKind::LayoutQuery {
-                        ty,
-                        kind: MemoryLayoutQueryKind::Stride,
-                    },
+                    CheckedMemoryOperationKind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Stride },
                 ),
                 (
                     ImplementationHook::MemoryLayoutOf,
                     vec![ty],
-                    CheckedMemoryOperationKind::LayoutQuery {
-                        ty,
-                        kind: MemoryLayoutQueryKind::Layout,
-                    },
+                    CheckedMemoryOperationKind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Layout },
                 ),
-                (
-                    ImplementationHook::RawAllocate,
-                    vec![],
-                    CheckedMemoryOperationKind::RawAllocate,
-                ),
+                (ImplementationHook::RawAllocate, vec![], CheckedMemoryOperationKind::RawAllocate),
                 (
                     ImplementationHook::RawDeallocate,
                     vec![],
                     CheckedMemoryOperationKind::RawDeallocate,
                 ),
-                (
-                    ImplementationHook::Allocate,
-                    vec![],
-                    CheckedMemoryOperationKind::Allocate,
-                ),
-                (
-                    ImplementationHook::Deallocate,
-                    vec![],
-                    CheckedMemoryOperationKind::Deallocate,
-                ),
+                (ImplementationHook::Allocate, vec![], CheckedMemoryOperationKind::Allocate),
+                (ImplementationHook::Deallocate, vec![], CheckedMemoryOperationKind::Deallocate),
             ];
 
             for (hook, types, expected) in cases {
-                let arguments = types
-                    .into_iter()
-                    .map(GenericArgument::Type)
-                    .collect::<Vec<_>>();
+                let arguments = types.into_iter().map(GenericArgument::Type).collect::<Vec<_>>();
 
                 let expression = first_expression(request);
 
-                let result = classify_operation(
-                    request,
-                    hook,
-                    &arguments,
-                    expression,
-                    &mut read_kinds,
-                    &mut diagnostics,
-                );
+                let result =
+                    classify_operation(request, hook, &arguments, expression, &mut read_kinds, &mut diagnostics);
 
                 assert_eq!(result, Ok(Some(expected)));
             }
@@ -1088,7 +938,7 @@ mod tests {
                 copy,
                 Ok(Some(CheckedMemoryOperationKind::Read {
                     pointee: copyable,
-                    kind: MemoryReadKind::Copy,
+                    kind: MemoryReadKind::Copy
                 }))
             );
 
@@ -1097,17 +947,12 @@ mod tests {
             assert_eq!(
                 diagnostics
                     .iter()
-                    .filter(|diagnostic| {
-                        diagnostic.kind() == DiagnosticKind::CheckingMemoryPointeeTypeUnsupported
-                    })
+                    .filter(|diagnostic| { diagnostic.kind() == DiagnosticKind::CheckingMemoryPointeeTypeUnsupported })
                     .count(),
                 1
             );
 
-            assert_goal_state_diagnostic_kind(
-                &diagnostics,
-                DiagnosticKind::CheckingMemoryPointeeTypeUnsupported,
-            );
+            assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::CheckingMemoryPointeeTypeUnsupported);
         });
     }
 
@@ -1139,10 +984,7 @@ mod tests {
 
                 assert_eq!(result, Ok(None));
 
-                assert_goal_state_diagnostic_kind(
-                    &diagnostics,
-                    DiagnosticKind::CheckingMemoryPointeeTypeUnsupported,
-                );
+                assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::CheckingMemoryPointeeTypeUnsupported);
             }
         });
     }
@@ -1230,12 +1072,14 @@ mod tests {
                         let phases = crate::test_support::empty_callable_phase_behaviors();
 
                         let phases = if guarded {
-                            let predicate = bray_symbols::PredicateSemanticSummary::new(
-                                phases.dependency_contracts().invocation(),
-                            )
-                            .with_condition(Some(truth), bray_symbols::PredicateDomain::Value);
+                            let predicate =
+                                bray_symbols::PredicateSemanticSummary::new(phases.dependency_contracts().invocation())
+                                    .with_condition(Some(truth), bray_symbols::PredicateDomain::Value);
 
-                            phases.with_execution_promises([bray_symbols::CallableExecutionPromise::new([predicate], [property])])
+                            phases.with_execution_promises([bray_symbols::CallableExecutionPromise::new(
+                                [predicate],
+                                [property],
+                            )])
                         } else {
                             phases.with_execution_properties([property])
                         };
@@ -1301,10 +1145,7 @@ mod tests {
 
             assert_eq!(fixed, Ok(None));
 
-            assert_goal_state_diagnostic_kind(
-                &diagnostics,
-                DiagnosticKind::CheckingFixedLayoutQueryTypeUnsupported,
-            );
+            assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::CheckingFixedLayoutQueryTypeUnsupported);
 
             let trailing = classify_operation(
                 request,
@@ -1317,10 +1158,7 @@ mod tests {
 
             assert_eq!(trailing, Ok(None));
 
-            assert_goal_state_diagnostic_kind(
-                &diagnostics,
-                DiagnosticKind::CheckingTrailingLayoutQueryTypeUnsupported,
-            );
+            assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::CheckingTrailingLayoutQueryTypeUnsupported);
 
             let callable = classify_operation(
                 request,
@@ -1333,10 +1171,7 @@ mod tests {
 
             assert_eq!(callable, Ok(None));
 
-            assert_goal_state_diagnostic_kind(
-                &diagnostics,
-                DiagnosticKind::CheckingCallableAddressTypeUnsupported,
-            );
+            assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::CheckingCallableAddressTypeUnsupported);
         });
     }
 
@@ -1377,9 +1212,7 @@ mod tests {
         action(request)
     }
 
-    fn first_expression(
-        request: CheckerUnitView<'_, TestCheckerContext>,
-    ) -> bray_bound_tree::BoundExpressionId {
+    fn first_expression(request: CheckerUnitView<'_, TestCheckerContext>) -> bray_bound_tree::BoundExpressionId {
         request
             .unit()
             .tree()

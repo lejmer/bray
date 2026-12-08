@@ -12,16 +12,12 @@ pub(super) const MAX_COMPILATION_INPUT_COUNT: usize = 256;
 pub(super) const MAX_TOOL_ARGUMENT_COUNT: usize = 4_096;
 pub(super) const MAX_TOOL_ENVIRONMENT_COUNT: usize = 256;
 pub(super) const MAX_RESPONSE_FILE_COUNT: usize = 16;
-pub(super) const PROCESS_EXECUTION_SCOPE: &str =
-    "wall-clock process execution including startup and teardown";
-pub(super) const COMPILER_PROCESS_SCOPE: &str =
-    "wall-clock compiler process execution including startup and teardown";
-pub(super) const COMPILER_WORK_SCOPE: &str =
-    "compiler-reported work excluding compiler process startup and teardown";
+pub(super) const PROCESS_EXECUTION_SCOPE: &str = "wall-clock process execution including startup and teardown";
+pub(super) const COMPILER_PROCESS_SCOPE: &str = "wall-clock compiler process execution including startup and teardown";
+pub(super) const COMPILER_WORK_SCOPE: &str = "compiler-reported work excluding compiler process startup and teardown";
 pub(super) const BRAY_EXECUTION_SCOPE: &str =
     "language-controlled workload execution excluding harness process startup and teardown";
-pub(super) const STORAGE_OBSERVATION_SCOPE: &str =
-    "generated memory work in one dedicated observed execution";
+pub(super) const STORAGE_OBSERVATION_SCOPE: &str = "generated memory work in one dedicated observed execution";
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub(super) struct PerformanceReport {
@@ -284,7 +280,9 @@ pub(super) struct PeerCompilerConfiguration {
 #[serde(tag = "mode", rename_all = "snake_case")]
 pub(super) enum PeerBatching {
     SingleExecution,
-    Repeated { inner_iterations: u64 },
+    Repeated {
+        inner_iterations: u64,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -361,8 +359,13 @@ pub(super) struct WorkloadObservations {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub(super) enum Observation {
-    Measured { value: u64, scope: String },
-    Unavailable { reason: String },
+    Measured {
+        value: u64,
+        scope: String,
+    },
+    Unavailable {
+        reason: String,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

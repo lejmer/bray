@@ -1,9 +1,7 @@
 use bray_runtime_interface::{ExecutionLaneRequirement, RuntimeCapability};
 use bray_symbols::{SymbolKind, SynthesizedSymbolRole};
 
-use super::{
-    ExportedLookupKind, InterfaceProductKind, InterfaceSemanticRecordKind, SymbolRelationshipKind,
-};
+use super::{ExportedLookupKind, InterfaceProductKind, InterfaceSemanticRecordKind, SymbolRelationshipKind};
 
 pub(crate) trait WireTag: Sized {
     fn from_wire(value: u32) -> Option<Self>;

@@ -33,13 +33,10 @@ impl GenerationReferenceEntry {
     }
 
     pub(super) fn locator(&self) -> Result<GenerationLocator, PublishedGenerationReadError> {
-        GenerationLocator::try_from_hex(&self.locator)
-            .ok_or(PublishedGenerationReadError::InvalidGenerationReference)
+        GenerationLocator::try_from_hex(&self.locator).ok_or(PublishedGenerationReadError::InvalidGenerationReference)
     }
 
-    pub(super) fn identity(
-        &self,
-    ) -> Result<ProductGenerationIdentity, PublishedGenerationReadError> {
+    pub(super) fn identity(&self) -> Result<ProductGenerationIdentity, PublishedGenerationReadError> {
         decode_lowercase_hex::<32>(&self.manifest_digest)
             .map(ProductGenerationIdentity::new)
             .ok_or(PublishedGenerationReadError::InvalidGenerationReference)
@@ -56,11 +53,7 @@ impl GenerationReference {
             }
         });
 
-        Self {
-            revision: REFERENCE_REVISION,
-            current,
-            previous,
-        }
+        Self { revision: REFERENCE_REVISION, current, previous }
     }
 
     pub(super) fn read(path: &Path) -> Result<Option<Self>, PublishedGenerationReadError> {
@@ -69,10 +62,7 @@ impl GenerationReference {
             Err(error)
                 if matches!(
                     error.kind(),
-                    crate::StorageErrorKind::Io {
-                        cause: std::io::ErrorKind::NotFound,
-                        ..
-                    }
+                    crate::StorageErrorKind::Io { cause: std::io::ErrorKind::NotFound, .. }
                 ) =>
             {
                 return Ok(None);
@@ -80,19 +70,15 @@ impl GenerationReference {
             Err(error) => return Err(PublishedGenerationReadError::Storage(Box::new(error))),
         };
 
-        let revision = decode_revision(&bytes).map_err(|error| {
-            PublishedGenerationReadError::Storage(Box::new(crate::StorageError::json(path, error)))
-        })?;
+        let revision = decode_revision(&bytes)
+            .map_err(|error| PublishedGenerationReadError::Storage(Box::new(crate::StorageError::json(path, error))))?;
 
         if revision != REFERENCE_REVISION {
-            return Err(PublishedGenerationReadError::UnsupportedReferenceRevision(
-                revision,
-            ));
+            return Err(PublishedGenerationReadError::UnsupportedReferenceRevision(revision));
         }
 
-        let reference: Self = serde_json::from_slice(&bytes).map_err(|error| {
-            PublishedGenerationReadError::Storage(Box::new(crate::StorageError::json(path, error)))
-        })?;
+        let reference: Self = serde_json::from_slice(&bytes)
+            .map_err(|error| PublishedGenerationReadError::Storage(Box::new(crate::StorageError::json(path, error))))?;
 
         for entry in std::iter::once(&reference.current).chain(reference.previous.iter()) {
             entry.locator()?;

@@ -9,12 +9,23 @@ use crate::StorageProjection;
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StorageReferenceStep {
     /// Follow a language borrow with its checked access mode.
-    ReadBorrow { index: usize, target: TypeId, mode: BorrowKind },
+    ReadBorrow {
+        index: usize,
+        target: TypeId,
+        mode: BorrowKind,
+    },
     /// Follow an evaluated raw address.
-    ReadAddress { index: usize, target: TypeId },
+    ReadAddress {
+        index: usize,
+        target: TypeId,
+    },
     /// Select an owning allocation's backing. A represented buffer reads its
     /// prepared pointer field. Other owning indirections have structural backing.
-    Backing { index: usize, target: TypeId, pointer: Option<StructFieldSymbolId> },
+    Backing {
+        index: usize,
+        target: TypeId,
+        pointer: Option<StructFieldSymbolId>,
+    },
 }
 
 impl StorageReferenceStep {
@@ -65,11 +76,16 @@ impl StorageReferencePath {
         for step in steps.iter().copied() {
             let index = step.index();
 
-            assert!(index >= selected && index <= projections.len(), "typed storage steps are ordered within their structural route: {step:?}");
+            assert!(
+                index >= selected && index <= projections.len(),
+                "typed storage steps are ordered within their structural route: {step:?}"
+            );
 
-            assert!(StorageProjection::remains_in_allocation(&projections[selected..index])
-                && !projections[selected..index].contains(&StorageProjection::AddressTarget),
-                "crossing storage requires an explicit typed route step: {projections:?}");
+            assert!(
+                StorageProjection::remains_in_allocation(&projections[selected..index])
+                    && !projections[selected..index].contains(&StorageProjection::AddressTarget),
+                "crossing storage requires an explicit typed route step: {projections:?}"
+            );
 
             let marker = match step {
                 StorageReferenceStep::ReadBorrow { .. } => None,
@@ -78,30 +94,44 @@ impl StorageReferencePath {
             };
 
             if let Some(marker) = marker {
-                assert_eq!(projections.get(index), Some(&marker), "typed route step consumes its structural boundary: {step:?}");
+                assert_eq!(
+                    projections.get(index),
+                    Some(&marker),
+                    "typed route step consumes its structural boundary: {step:?}"
+                );
             }
 
             selected = index + usize::from(marker.is_some());
         }
 
-        assert!(StorageProjection::remains_in_allocation(&projections[selected..])
-            && !projections[selected..].contains(&StorageProjection::AddressTarget),
-            "terminal selections cannot implicitly cross storage: {projections:?}");
+        assert!(
+            StorageProjection::remains_in_allocation(&projections[selected..])
+                && !projections[selected..].contains(&StorageProjection::AddressTarget),
+            "terminal selections cannot implicitly cross storage: {projections:?}"
+        );
 
         Self { projections, steps }
     }
 
     /// The structural component path, independently of its execution.
-    pub fn projections(&self) -> &[StorageProjection] { &self.projections }
+    pub fn projections(&self) -> &[StorageProjection] {
+        &self.projections
+    }
 
     /// The checked reads and backing selections, in execution order.
-    pub fn steps(&self) -> &[StorageReferenceStep] { &self.steps }
+    pub fn steps(&self) -> &[StorageReferenceStep] {
+        &self.steps
+    }
 
     /// Pointer reads with their operation ordinal, structural index and reached type.
     pub fn reads(&self) -> impl DoubleEndedIterator<Item = (usize, usize, TypeId, DependencyReferenceKind)> + '_ {
         self.steps.iter().enumerate().filter_map(|(step, operation)| match *operation {
-            StorageReferenceStep::ReadBorrow { index, target, .. } => Some((step, index, target, DependencyReferenceKind::Borrow)),
-            StorageReferenceStep::ReadAddress { index, target } => Some((step, index, target, DependencyReferenceKind::Address)),
+            StorageReferenceStep::ReadBorrow { index, target, .. } => {
+                Some((step, index, target, DependencyReferenceKind::Borrow))
+            }
+            StorageReferenceStep::ReadAddress { index, target } => {
+                Some((step, index, target, DependencyReferenceKind::Address))
+            }
             StorageReferenceStep::Backing { .. } => None,
         })
     }
@@ -109,13 +139,18 @@ impl StorageReferencePath {
     /// The typed buffer descriptors which this route reads to reach their backing.
     pub fn backing_descriptors(&self) -> impl Iterator<Item = (&[StorageProjection], StructFieldSymbolId)> + '_ {
         self.steps.iter().filter_map(|step| match *step {
-            StorageReferenceStep::Backing { index, pointer: Some(pointer), .. } => Some((&self.projections[..index], pointer)),
+            StorageReferenceStep::Backing { index, pointer: Some(pointer), .. } => {
+                Some((&self.projections[..index], pointer))
+            }
             _ => None,
         })
     }
 
     /// Binds selectors while keeping the prepared read positions, kinds and types.
-    pub fn bind_selectors(&self, bind: impl FnMut(StorageProjection) -> StorageProjection) -> std::borrow::Cow<'_, Self> {
+    pub fn bind_selectors(
+        &self,
+        bind: impl FnMut(StorageProjection) -> StorageProjection,
+    ) -> std::borrow::Cow<'_, Self> {
         use std::borrow::Cow;
 
         match StorageProjection::bind_selectors(&self.projections, bind) {
@@ -129,22 +164,45 @@ impl StorageReferencePath {
 
     /// Retains a prepared prefix without reinterpreting any descriptor reads.
     pub fn prefix(&self, projections: usize, steps: usize) -> Self {
-        Self { projections: self.projections[..projections].into(), steps: self.steps[..steps].into() }
+        Self {
+            projections: self.projections[..projections].into(),
+            steps: self.steps[..steps].into(),
+        }
     }
 
     /// Removes inline wrappers introduced by an argument conversion.
     pub fn strip_prefix(&self, prefix: &[StorageProjection]) -> Option<Self> {
-        Some(Self { projections: self.projections.strip_prefix(prefix)?.into(),
-            steps: self.steps.iter().map(|step| step.shifted(prefix.len())).collect::<Option<Vec<_>>>()?.into() })
+        Some(Self {
+            projections: self.projections.strip_prefix(prefix)?.into(),
+            steps: self
+                .steps
+                .iter()
+                .map(|step| step.shifted(prefix.len()))
+                .collect::<Option<Vec<_>>>()?
+                .into(),
+        })
     }
 
     /// Appends checked terminal language-borrow reads.
     pub fn with_terminal_borrows(&self, targets: &[(BorrowKind, TypeId)]) -> Self {
-        if targets.is_empty() { return self.clone(); }
+        if targets.is_empty() {
+            return self.clone();
+        }
 
-        Self { projections: Arc::clone(&self.projections), steps: self.steps.iter().copied().chain(targets.iter().map(|&(mode, target)| {
-            StorageReferenceStep::ReadBorrow { index: self.projections.len(), target, mode }
-        })).collect::<Vec<_>>().into() }
+        Self {
+            projections: Arc::clone(&self.projections),
+            steps: self
+                .steps
+                .iter()
+                .copied()
+                .chain(targets.iter().map(|&(mode, target)| StorageReferenceStep::ReadBorrow {
+                    index: self.projections.len(),
+                    target,
+                    mode,
+                }))
+                .collect::<Vec<_>>()
+                .into(),
+        }
     }
 }
 
@@ -161,8 +219,13 @@ impl StorageProjection {
             let reached = bind(projection);
 
             if reached != projection {
-                assert!(matches!(reached, Self::ElementFromInput(_) | Self::ElementFromStart(_) | Self::AnyElement),
-                    "a bound index retains the same inline sequence projection");
+                assert!(
+                    matches!(
+                        reached,
+                        Self::ElementFromInput(_) | Self::ElementFromStart(_) | Self::AnyElement
+                    ),
+                    "a bound index retains the same inline sequence projection"
+                );
 
                 bound.get_or_insert_with(|| projections.to_vec())[index] = reached;
             }

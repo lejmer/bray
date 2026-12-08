@@ -17,31 +17,17 @@ pub(crate) fn decode_inspection_records(
     let mut decoded = InterfaceSemantics::new();
 
     match section.tag() {
-        InterfaceSectionTag::SemanticRecordDirectory => {
-            inspect_semantic_directory(section, limits, &mut context)
-        }
+        InterfaceSectionTag::SemanticRecordDirectory => inspect_semantic_directory(section, limits, &mut context),
         InterfaceSectionTag::SemanticTypes => inspect_types(section, &mut context),
-        InterfaceSectionTag::Constants => {
-            inspect_constants(section, &mut context, &mut decoded)
-        }
-        InterfaceSectionTag::Contracts => {
-            inspect_contracts(section, &mut context, &mut decoded)
-        }
-        InterfaceSectionTag::DeclarationSemantics => {
-            inspect_declarations(section, &mut context, &mut decoded)
-        }
-        InterfaceSectionTag::DeclarationTemplates => {
-            inspect_templates(section, &mut context, &mut decoded)
-        }
-        InterfaceSectionTag::Implementations => {
-            inspect_implementations(section, limits, &mut context, &mut decoded)
-        }
+        InterfaceSectionTag::Constants => inspect_constants(section, &mut context, &mut decoded),
+        InterfaceSectionTag::Contracts => inspect_contracts(section, &mut context, &mut decoded),
+        InterfaceSectionTag::DeclarationSemantics => inspect_declarations(section, &mut context, &mut decoded),
+        InterfaceSectionTag::DeclarationTemplates => inspect_templates(section, &mut context, &mut decoded),
+        InterfaceSectionTag::Implementations => inspect_implementations(section, limits, &mut context, &mut decoded),
         InterfaceSectionTag::TargetDependencies => {
             inspect_target_dependencies(section, limits, &mut context, &mut decoded)
         }
-        InterfaceSectionTag::SourceProvenance => {
-            inspect_provenance(section, limits, &mut context, &mut decoded)
-        }
+        InterfaceSectionTag::SourceProvenance => inspect_provenance(section, limits, &mut context, &mut decoded),
         InterfaceSectionTag::Strings
         | InterfaceSectionTag::PackageMetadata
         | InterfaceSectionTag::Dependencies
@@ -73,10 +59,7 @@ fn inspect_types(
     let decoded = value::decode_types(section, context)?;
 
     Ok(vec![
-        record(
-            InterfaceInspectionRecordKind::GenericSubstitutions,
-            decoded.substitutions.len(),
-        ),
+        record(InterfaceInspectionRecordKind::GenericSubstitutions, decoded.substitutions.len()),
         record(
             InterfaceInspectionRecordKind::TraitApplications,
             decoded.trait_applications.len(),
@@ -89,10 +72,7 @@ fn inspect_types(
             InterfaceInspectionRecordKind::ImplementationInstances,
             decoded.implementation_instances.len(),
         ),
-        record(
-            InterfaceInspectionRecordKind::SemanticTypes,
-            decoded.types.len(),
-        ),
+        record(InterfaceInspectionRecordKind::SemanticTypes, decoded.types.len()),
     ])
 }
 
@@ -104,14 +84,8 @@ fn inspect_constants(
     value::decode_constants(section, context, decoded)?;
 
     Ok(vec![
-        record(
-            InterfaceInspectionRecordKind::ConstantValues,
-            decoded.constant_values.len(),
-        ),
-        record(
-            InterfaceInspectionRecordKind::ConstantTerms,
-            decoded.constant_terms.len(),
-        ),
+        record(InterfaceInspectionRecordKind::ConstantValues, decoded.constant_values.len()),
+        record(InterfaceInspectionRecordKind::ConstantTerms, decoded.constant_terms.len()),
     ])
 }
 
@@ -127,10 +101,7 @@ fn inspect_contracts(
             InterfaceInspectionRecordKind::DependencyContracts,
             decoded.dependency_contracts.len(),
         ),
-        record(
-            InterfaceInspectionRecordKind::Constraints,
-            decoded.constraints.len(),
-        ),
+        record(InterfaceInspectionRecordKind::Constraints, decoded.constraints.len()),
         record(
             InterfaceInspectionRecordKind::CallableContracts,
             decoded.callable_contracts.len(),
@@ -191,14 +162,8 @@ fn inspect_implementations(
     surface::decode_implementations(section, limits, context, decoded)?;
 
     Ok(vec![
-        record(
-            InterfaceInspectionRecordKind::Implementations,
-            decoded.implementations.len(),
-        ),
-        record(
-            InterfaceInspectionRecordKind::Coherence,
-            decoded.coherence.len(),
-        ),
+        record(InterfaceInspectionRecordKind::Implementations, decoded.implementations.len()),
+        record(InterfaceInspectionRecordKind::Coherence, decoded.coherence.len()),
     ])
 }
 
@@ -215,10 +180,7 @@ fn inspect_target_dependencies(
             InterfaceInspectionRecordKind::TargetProperties,
             decoded.target_dependencies.len(),
         ),
-        record(
-            InterfaceInspectionRecordKind::AbiDependencies,
-            decoded.abi_dependencies.len(),
-        ),
+        record(InterfaceInspectionRecordKind::AbiDependencies, decoded.abi_dependencies.len()),
         record(
             InterfaceInspectionRecordKind::RuntimeRequirements,
             decoded.runtime_requirements.len(),

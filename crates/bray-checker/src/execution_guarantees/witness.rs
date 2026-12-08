@@ -13,16 +13,19 @@ pub(crate) fn rename_witnesses(
     rename: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
     rename_identity: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
 ) {
-    let moved = witnesses.iter().filter_map(|(carrier, witness)| {
-        let renamed_carrier = rename_identity(carrier);
+    let moved = witnesses
+        .iter()
+        .filter_map(|(carrier, witness)| {
+            let renamed_carrier = rename_identity(carrier);
 
-        let renamed = witness
-            .try_map_conditions(|condition| Ok::<_, std::convert::Infallible>(rename(condition)))
-            .expect("witness substitution is infallible");
+            let renamed = witness
+                .try_map_conditions(|condition| Ok::<_, std::convert::Infallible>(rename(condition)))
+                .expect("witness substitution is infallible");
 
-        (renamed_carrier != *carrier || carrier.is_unknown() || !Arc::ptr_eq(&renamed, witness))
-            .then(|| (carrier.clone(), renamed_carrier, renamed))
-    }).collect::<Vec<_>>();
+            (renamed_carrier != *carrier || carrier.is_unknown() || !Arc::ptr_eq(&renamed, witness))
+                .then(|| (carrier.clone(), renamed_carrier, renamed))
+        })
+        .collect::<Vec<_>>();
 
     for (carrier, _, _) in &moved {
         witnesses.remove(carrier);
@@ -55,11 +58,10 @@ pub(crate) struct ExecutionGuarantee {
 impl ExecutionGuarantee {
     fn contains(&self, incoming: &Self) -> bool {
         (!incoming.witness || self.witness)
-            && incoming.addresses.iter().all(|(address, owners)| {
-                self.addresses
-                    .get(address)
-                    .is_some_and(|retained| owners.is_subset(retained))
-            })
+            && incoming
+                .addresses
+                .iter()
+                .all(|(address, owners)| self.addresses.get(address).is_some_and(|retained| owners.is_subset(retained)))
     }
 
     pub(crate) fn extend(&mut self, incoming: &Self) {
@@ -134,11 +136,7 @@ impl ExecutionWitness {
                 let address = map(address)?;
 
                 if address != ExecutionCondition::unknown() {
-                    retained
-                        .addresses
-                        .entry(address)
-                        .or_default()
-                        .extend(owners.iter().cloned());
+                    retained.addresses.entry(address).or_default().extend(owners.iter().cloned());
                 }
             }
         }
@@ -158,10 +156,7 @@ impl ExecutionWitness {
         self.conditions.keys().any(|condition| {
             matches!(
                 (condition).kind(),
-                crate::ExecutionConditionKind::Operation(
-                    bray_bound_tree::BoundOperator::LogicalOr,
-                    _
-                )
+                crate::ExecutionConditionKind::Operation(bray_bound_tree::BoundOperator::LogicalOr, _)
             )
         })
     }
@@ -208,9 +203,7 @@ impl ExecutionWitness {
     ) -> WitnessConditions {
         let mut evidence = super::ExecutionAssumptions::default();
 
-        for condition in self.conditions.keys().filter(|condition| {
-            proof.decide(condition) == Some(true)
-        }) {
+        for condition in self.conditions.keys().filter(|condition| proof.decide(condition) == Some(true)) {
             condition.clone().assume(true, &mut evidence);
         }
 
@@ -224,10 +217,7 @@ impl ExecutionWitness {
 
                 retained.witness |= guarantee.witness;
 
-                for (address, owners) in guarantee
-                    .addresses
-                    .iter()
-                    .filter(|(address, _)| observation.observes(address))
+                for (address, owners) in guarantee.addresses.iter().filter(|(address, _)| observation.observes(address))
                 {
                     retained
                         .addresses
@@ -247,9 +237,7 @@ impl ExecutionWitness {
     ) -> impl Iterator<Item = &'a ExecutionCondition> {
         self.conditions
             .iter()
-            .filter(move |(condition, guarantee)| {
-                guarantee.witness && proof.owns_condition(condition)
-            })
+            .filter(move |(condition, guarantee)| guarantee.witness && proof.owns_condition(condition))
             .map(|(condition, _)| condition)
     }
 
@@ -280,17 +268,11 @@ impl ExecutionWitness {
                 continue;
             }
 
-            let retained = Arc::make_mut(self)
-                .conditions
-                .entry(clause.clone())
-                .or_default();
+            let retained = Arc::make_mut(self).conditions.entry(clause.clone()).or_default();
 
             retained.witness |= owning;
 
-            for (address, owners) in addresses
-                .iter()
-                .filter(|(address, _)| clause.observes_trusted(address))
-            {
+            for (address, owners) in addresses.iter().filter(|(address, _)| clause.observes_trusted(address)) {
                 retained
                     .addresses
                     .entry(address.clone())
@@ -341,10 +323,7 @@ impl ExecutionWitness {
             })
             .collect::<Vec<_>>();
 
-        if dependencies.is_empty()
-            && conditions.is_empty()
-            && (!incoming.available || self.available)
-        {
+        if dependencies.is_empty() && conditions.is_empty() && (!incoming.available || self.available) {
             return false;
         }
 
@@ -354,11 +333,7 @@ impl ExecutionWitness {
         witness.dependencies.extend(dependencies);
 
         for (condition, guarantee) in conditions {
-            witness
-                .conditions
-                .entry(condition.clone())
-                .or_default()
-                .extend(guarantee);
+            witness.conditions.entry(condition.clone()).or_default().extend(guarantee);
         }
 
         true
@@ -366,17 +341,12 @@ impl ExecutionWitness {
 }
 
 impl super::ExecutionCallEvidence {
-    pub(crate) fn joined_values(
-        &self,
-        substitution: &super::ExecutionSubstitution<'_>,
-    ) -> Option<Self> {
+    pub(crate) fn joined_values(&self, substitution: &super::ExecutionSubstitution<'_>) -> Option<Self> {
         if !substitution.has_changes() {
             return None;
         }
 
-        self.joined_conditions(&|value| substitution.value(value), &|owner| {
-            substitution.owner(owner)
-        })
+        self.joined_conditions(&|value| substitution.value(value), &|owner| substitution.owner(owner))
     }
 
     pub(super) fn joined_conditions(
@@ -402,7 +372,9 @@ impl super::ExecutionCallEvidence {
             .try_map_failure_guards(|value| Ok::<_, std::convert::Infallible>(rename(value)))
             .expect("value substitution is total");
 
-        let mut witness_inputs = self.witness_inputs.iter()
+        let mut witness_inputs = self
+            .witness_inputs
+            .iter()
             .map(|(carrier, witness)| (carrier.clone(), Arc::clone(witness)))
             .collect::<ExecutionWitnesses>();
 
@@ -507,20 +479,13 @@ mod tests {
     fn refinement_discharges_a_known_outer_guard_without_assuming_the_remaining_guard() {
         use bray_bound_tree::BoundOperator;
 
-        let outer = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ValueName::slot(0),
-        ));
+        let outer = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
 
-        let inner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ValueName::slot(1),
-        ));
+        let inner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
 
-        let claim =
-            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(
-                ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-                    ValueName::slot(2),
-                )),
-            )));
+        let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2))),
+        )));
 
         let guarded = |guard: ExecutionCondition, value: ExecutionCondition| {
             ExecutionCondition::operation(
@@ -538,29 +503,18 @@ mod tests {
 
         witness.carry(&original, true, &Default::default());
 
-        let unproved =
-            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(
-                ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-                    ValueName::slot(3),
-                )),
-            )));
+        let unproved = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(3))),
+        )));
 
         let unproved_residual = guarded(inner.clone(), unproved.clone());
 
-        witness.carry(
-            &guarded(outer.clone(), unproved_residual.clone()),
-            true,
-            &Default::default(),
-        );
+        witness.carry(&guarded(outer.clone(), unproved_residual.clone()), true, &Default::default());
 
         let mut trusted = [(original, true)].into();
         let mut ordinary = [(outer, true)].into();
 
-        witness.refine(
-            &mut trusted,
-            &mut ordinary,
-            &super::super::ExecutionProofCache::default(),
-        );
+        witness.refine(&mut trusted, &mut ordinary, &super::super::ExecutionProofCache::default());
 
         assert!(witness.conditions.contains_key(&residual));
         assert!(trusted.contains(&(residual.clone(), true)));
@@ -580,9 +534,7 @@ mod tests {
     fn merging_witnesses_retains_all_possible_address_owners_and_reports_new_edges() {
         let carrier_condition = ExecutionCondition::boolean(true);
 
-        let address = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ValueName::slot(0),
-        ));
+        let address = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
 
         let mut target = std::sync::Arc::new(ExecutionWitness::default());
 
@@ -601,9 +553,6 @@ mod tests {
             assert!(!target.merge(&incoming));
         }
 
-        assert_eq!(
-            target.conditions[&carrier_condition].addresses[&address].len(),
-            2
-        );
+        assert_eq!(target.conditions[&carrier_condition].addresses[&address].len(), 2);
     }
 }

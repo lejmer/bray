@@ -1,8 +1,8 @@
 use super::model::CleanupOutcome;
 use crate::continuation::check_call_outcome;
 use bray_ir::{
-    MirBlockId, MirCapacityError, MirCleanupState, MirEdge, MirOperand, MirOperationKind,
-    MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
+    MirBlockId, MirCapacityError, MirCleanupState, MirEdge, MirOperand, MirOperationKind, MirSourceAnchor,
+    MirTerminatorKind, MirUnitBuilder,
 };
 
 impl CleanupOutcome {
@@ -17,19 +17,14 @@ impl CleanupOutcome {
         if builder.borrow_cleanup_collection(block, &self.collection()) {
             let continuation = builder.push_block(source.clone(), builder.block_kind(block))?;
 
-            builder.set_terminator(
-                block,
-                source.clone(),
-                MirTerminatorKind::Goto(MirEdge::new(continuation, [])),
-            );
+            builder.set_terminator(block, source.clone(), MirTerminatorKind::Goto(MirEdge::new(continuation, [])));
 
             return Ok(continuation);
         }
 
         // Cleanup runtimes can complete with incidents even without a panic or
         // cancellation. Own that report just as for their failing outcomes.
-        let (completed, _, continuation) =
-            self.check_completion(builder, block, source, None, reports)?;
+        let (completed, _, continuation) = self.check_completion(builder, block, source, None, reports)?;
 
         builder.set_terminator(
             completed,

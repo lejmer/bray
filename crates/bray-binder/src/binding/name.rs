@@ -10,10 +10,7 @@ use crate::BindingQueryContext;
 use crate::binder::Binder;
 use crate::lookup::{PathBindingContext, ResolvedName, lookup_unqualified_name};
 
-pub(super) fn symbol_name(
-    source: &bray_source::SourceSnapshot,
-    token: &SyntaxToken,
-) -> Option<SymbolName> {
+pub(super) fn symbol_name(source: &bray_source::SourceSnapshot, token: &SyntaxToken) -> Option<SymbolName> {
     if token.is_missing() {
         return None;
     }
@@ -44,12 +41,7 @@ where
         return false;
     };
 
-    name_text_is_available(
-        binder,
-        context,
-        &name,
-        SourceSpan::new(source.source_id(), token.range()),
-    )
+    name_text_is_available(binder, context, &name, SourceSpan::new(source.source_id(), token.range()))
 }
 
 pub(super) fn name_text_is_available<C>(
@@ -95,16 +87,10 @@ pub(super) fn report_name_already_defined<C>(
         SeverityKind::Error,
     )
     .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::NameDefinition,
-        span,
-    ))
+    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameDefinition, span))
     .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(name)));
 
-    let mut prior_spans = prior_spans
-        .into_iter()
-        .filter(|prior| *prior != span)
-        .collect::<Vec<_>>();
+    let mut prior_spans = prior_spans.into_iter().filter(|prior| *prior != span).collect::<Vec<_>>();
 
     prior_spans.sort_unstable();
     prior_spans.dedup();
@@ -119,10 +105,7 @@ pub(super) fn report_name_already_defined<C>(
     binder.add_diagnostic(diagnostic);
 }
 
-fn occupied_name_spans<C>(
-    binder: &Binder<'_, C>,
-    result: &MemberLookupResult<ResolvedName>,
-) -> Vec<SourceSpan>
+fn occupied_name_spans<C>(binder: &Binder<'_, C>, result: &MemberLookupResult<ResolvedName>) -> Vec<SourceSpan>
 where
     C: BindingQueryContext + ?Sized,
 {
@@ -152,10 +135,7 @@ where
 {
     let anchor = match name {
         ResolvedName::Local(symbol) => binder.unit().local_symbol_syntax_anchor(symbol),
-        ResolvedName::Surface(symbol) => binder
-            .binding_context()
-            .symbols()
-            .declaration_syntax_anchor(symbol)?,
+        ResolvedName::Surface(symbol) => binder.binding_context().symbols().declaration_syntax_anchor(symbol)?,
     };
 
     Some(SourceSpan::new(anchor.source_id(), anchor.range()))

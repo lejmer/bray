@@ -32,7 +32,8 @@ impl Source {
         };
 
         match self {
-            Self::Value(source) => state.reached_route_binding(source, None)
+            Self::Value(source) => state
+                .reached_route_binding(source, None)
                 .is_some_and(|value| exact(value.address.as_ref())),
             Self::Borrow(capability) => exact(state.borrow_address(*capability)),
             Self::Captured(source) => exact(source.binding().and_then(|value| value.address.as_ref())),

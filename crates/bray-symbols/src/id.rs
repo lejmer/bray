@@ -342,9 +342,8 @@ mod tests {
     use std::mem::size_of;
 
     use super::{
-        AnySymbolId, CompilerKnownEnvironmentSymbolId, FunctionSymbolId, ModuleOwnerId,
-        PackageSymbolId, ParameterSymbolId, ReceiverParameterSymbolId, StructSymbolId, SymbolId,
-        SymbolRootId,
+        AnySymbolId, CompilerKnownEnvironmentSymbolId, FunctionSymbolId, ModuleOwnerId, PackageSymbolId,
+        ParameterSymbolId, ReceiverParameterSymbolId, StructSymbolId, SymbolId, SymbolRootId,
     };
     use crate::SymbolKind;
 
@@ -395,15 +394,9 @@ mod tests {
 
         assert_eq!(SymbolRootId::from(package).kind(), SymbolKind::Package);
 
-        assert_eq!(
-            SymbolRootId::from(environment).kind(),
-            SymbolKind::CompilerKnownEnvironment
-        );
+        assert_eq!(SymbolRootId::from(environment).kind(), SymbolKind::CompilerKnownEnvironment);
 
-        assert_ne!(
-            ModuleOwnerId::from(package),
-            ModuleOwnerId::from(environment)
-        );
+        assert_ne!(ModuleOwnerId::from(package), ModuleOwnerId::from(environment));
     }
 
     #[test]
@@ -418,10 +411,7 @@ mod tests {
         assert_eq!(parameter.symbol_id(), raw);
         assert_eq!(parameter.kind(), SymbolKind::ReceiverParameter);
 
-        assert_eq!(
-            parameter.into_any(),
-            AnySymbolId::ReceiverParameter(receiver)
-        );
+        assert_eq!(parameter.into_any(), AnySymbolId::ReceiverParameter(receiver));
     }
 
     #[test]

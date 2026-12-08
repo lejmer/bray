@@ -31,17 +31,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let condition = self.expression(*condition)?;
         let condition_updates = self.retained_updates(checkpoint);
 
-        let (body, completed, result_type, has_returns) =
-            self.loop_body(*body, condition, ty, checkpoint)?;
+        let (body, completed, result_type, has_returns) = self.loop_body(*body, condition, ty, checkpoint)?;
 
-        let operation = self.retire_loop(
-            checkpoint,
-            condition,
-            body,
-            completed,
-            result_type,
-            &condition_updates,
-        );
+        let operation = self.retire_loop(checkpoint, condition, body, completed, result_type, &condition_updates);
 
         self.loop_result(operation, has_returns, path, evaluation, ty)
     }
@@ -52,8 +44,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         condition: CheckedTemplateNodeId,
         ty: TypeId,
         checkpoint: usize,
-    ) -> Result<(CheckedTemplateLoopBody, CheckedTemplateNodeId, TypeId, bool), FactQueryError>
-    {
+    ) -> Result<(CheckedTemplateLoopBody, CheckedTemplateNodeId, TypeId, bool), FactQueryError> {
         let boundary = SelectedPropagationBoundary::Callable;
 
         let enclosing = self
@@ -67,28 +58,18 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let body = self.block_value(block, ty)?;
 
-        let mut returns = self
-            .exits
-            .remove(&boundary)
-            .expect("loop retains its return boundary");
+        let mut returns = self.exits.remove(&boundary).expect("loop retains its return boundary");
 
         let has_returns = !returns.exits.is_empty();
 
         let (body, completed, result_type) = if has_returns {
-            let result_type = self
-                .context
-                .semantic_values()
-                .intern_type(TypeData::Nullable(
-                    self.return_type
-                        .expect("checked loop return retains its callable result"),
-                ))?;
+            let result_type = self.context.semantic_values().intern_type(TypeData::Nullable(
+                self.return_type.expect("checked loop return retains its callable result"),
+            ))?;
 
             for exit in &mut returns.exits {
                 exit.value = self.push_node(
-                    CheckedTemplateOperation::Convert {
-                        value: exit.value,
-                        target: result_type,
-                    },
+                    CheckedTemplateOperation::Convert { value: exit.value, target: result_type },
                     result_type,
                 );
             }
@@ -98,13 +79,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             let fallback = if matches!(self.path, TemplatePath::Unreachable) {
                 self.unreachable_node(result_type)
             } else {
-                self.push_node(
-                    CheckedTemplateOperation::Sequence {
-                        before: body,
-                        value: absent,
-                    },
-                    result_type,
-                )
+                self.push_node(CheckedTemplateOperation::Sequence { before: body, value: absent }, result_type)
             };
 
             self.exits.insert(boundary, returns);
@@ -113,11 +88,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
             (CheckedTemplateLoopBody::Return(body), absent, result_type)
         } else {
-            (
-                CheckedTemplateLoopBody::Repeat(body),
-                self.unit_node(ty),
-                ty,
-            )
+            (CheckedTemplateLoopBody::Repeat(body), self.unit_node(ty), ty)
         };
 
         self.exits.insert(boundary, enclosing);
@@ -144,8 +115,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 .compilation()
                 .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
-            let result_type =
-                self.nodes[usize::try_from(operation.raw()).expect("checked loop fits host")].ty();
+            let result_type = self.nodes[usize::try_from(operation.raw()).expect("checked loop fits host")].ty();
 
             let test = self.nullable_test(operation, result_type, true)?;
             let test = self.push_node(test, boolean);
@@ -153,14 +123,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
             self.path = self.refine_path(path, test, true)?;
 
-            let result_type = self
-                .return_type
-                .expect("loop return retains its enclosing result");
+            let result_type = self.return_type.expect("loop return retains its enclosing result");
 
-            let value = self.push_node(
-                CheckedTemplateOperation::NullableValue { subject: operation },
-                result_type,
-            );
+            let value = self.push_node(CheckedTemplateOperation::NullableValue { subject: operation }, result_type);
 
             self.record_exit(boundary, value, result_type);
             self.path = self.refine_path(path, test, false)?;
@@ -182,15 +147,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         body: CheckedTemplateLoopBody,
         completed: CheckedTemplateNodeId,
         result_type: TypeId,
-        condition_updates: &std::collections::BTreeMap<
-            bray_bound_tree::StorageIdentityId,
-            CheckedTemplateNodeId,
-        >,
+        condition_updates: &std::collections::BTreeMap<bray_bound_tree::StorageIdentityId, CheckedTemplateNodeId>,
     ) -> CheckedTemplateNodeId {
-        let scope = self
-            .loops
-            .pop()
-            .expect("loop retains its lexical binder scope");
+        let scope = self.loops.pop().expect("loop retains its lexical binder scope");
 
         let start = scope.start;
         let mut bindings = Vec::with_capacity(scope.bindings.len());
@@ -201,27 +160,16 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         for (root, binding) in &scope.bindings {
             let state = self.state_values[root];
 
-            let output = condition_updates
-                .get(root)
-                .copied()
-                .unwrap_or(binding.value);
+            let output = condition_updates.get(root).copied().unwrap_or(binding.value);
 
             if state != binding.value || output != binding.value {
                 changed.push((*root, bindings.len()));
             } else {
                 // An immutable observation needs no private copy or mutable loop home.
-                let ty = self.nodes
-                    [usize::try_from(binding.value.raw()).expect("checked binder fits host")]
-                .ty();
+                let ty = self.nodes[usize::try_from(binding.value.raw()).expect("checked binder fits host")].ty();
 
-                self.nodes
-                    [usize::try_from(binding.value.raw()).expect("checked binder fits host")] =
-                    CheckedTemplateNode::new(
-                        CheckedTemplateOperation::LoopValue {
-                            initial: binding.original,
-                        },
-                        ty,
-                    );
+                self.nodes[usize::try_from(binding.value.raw()).expect("checked binder fits host")] =
+                    CheckedTemplateNode::new(CheckedTemplateOperation::LoopValue { initial: binding.original }, ty);
             }
 
             bindings.push(binding.value);
@@ -232,9 +180,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.take_state_updates(checkpoint);
 
         for (root, binding) in &scope.bindings {
-            let CheckedTemplateOperation::LoopValue { initial } = self.nodes
-                [usize::try_from(binding.value.raw()).expect("checked binder fits host")]
-            .operation() else {
+            let CheckedTemplateOperation::LoopValue { initial } =
+                self.nodes[usize::try_from(binding.value.raw()).expect("checked binder fits host")].operation()
+            else {
                 unreachable!("loop retirement retains its binder's established initial value");
             };
 
@@ -255,9 +203,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         );
 
         for (root, ordinal) in changed {
-            let ty = self.nodes
-                [usize::try_from(self.state_values[&root].raw()).expect("checked state fits host")]
-            .ty();
+            let ty = self.nodes[usize::try_from(self.state_values[&root].raw()).expect("checked state fits host")].ty();
 
             let state = self.push_node(
                 CheckedTemplateOperation::StateAfter {
@@ -273,18 +219,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         operation
     }
 
-    pub(super) fn nullable_absence_node(
-        &mut self,
-        ty: TypeId,
-    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
+    pub(super) fn nullable_absence_node(&mut self, ty: TypeId) -> Result<CheckedTemplateNodeId, FactQueryError> {
         let term = self.nullable_absence_term(ty)?;
 
-        Ok(self.push_node(
-            CheckedTemplateOperation::Constant {
-                term,
-                usage: Default::default(),
-            },
-            ty,
-        ))
+        Ok(self.push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, ty))
     }
 }

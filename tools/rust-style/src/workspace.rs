@@ -21,14 +21,15 @@ pub fn fix_workspace(root: &Path) -> Result<(), String> {
         eprintln!("fixed {fix_count} style violation(s)");
     }
 
-    validate_workspace(root, &paths)
+    validate_workspace(root, &paths).map(|_| ())
 }
 
-/// Validates every Rust source file under `root` without changing it.
+/// Validates every Rust source file under `root` without changing it and returns the number of
+/// warning-level diagnostics.
 ///
 /// Diagnostics are written to standard error. The operation fails when source discovery fails or
 /// validation produces any error-level diagnostic.
-pub fn check_workspace(root: &Path) -> Result<(), String> {
+pub fn check_workspace(root: &Path) -> Result<usize, String> {
     let paths = source::rust_source_paths(root)?;
 
     validate_workspace(root, &paths)
@@ -40,12 +41,11 @@ fn fix_sources(paths: &[PathBuf]) -> Result<usize, String> {
         .map(|path| {
             let source = read_source(path)?;
 
-            let (fixed, source_fix_count) = blank_line::fix_source(&source)
-                .map_err(|error| format!("{}: {error}", path.display()))?;
+            let (fixed, source_fix_count) =
+                blank_line::fix_source(&source).map_err(|error| format!("{}: {error}", path.display()))?;
 
             if source_fix_count > 0 {
-                replace_source(path, fixed.as_bytes())
-                    .map_err(|error| source::io_error("write", path, error))?;
+                replace_source(path, fixed.as_bytes()).map_err(|error| source::io_error("write", path, error))?;
             }
 
             Ok(source_fix_count)
@@ -75,7 +75,7 @@ fn replace_source(path: &Path, contents: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-fn validate_workspace(root: &Path, paths: &[PathBuf]) -> Result<(), String> {
+fn validate_workspace(root: &Path, paths: &[PathBuf]) -> Result<usize, String> {
     let failure_policy = failure::Policy::from_paths(paths)?;
 
     let results = paths
@@ -97,33 +97,34 @@ fn validate_workspace(root: &Path, paths: &[PathBuf]) -> Result<(), String> {
         .collect::<Vec<Result<Vec<(String, bool)>, String>>>();
 
     let mut error_count = 0;
+    let mut warning_count = 0;
 
     for result in results {
         for (message, is_error) in result? {
             eprintln!("{message}");
-            error_count += usize::from(is_error);
+
+            if is_error {
+                error_count += 1;
+            } else {
+                warning_count += 1;
+            }
         }
     }
 
     if error_count == 0 {
-        Ok(())
+        Ok(warning_count)
     } else {
-        Err(format!(
-            "style validation failed with {error_count} error(s)"
-        ))
+        Err(format!("style validation failed with {error_count} error(s)"))
     }
 }
 
-fn source_diagnostics(
-    path: &Path,
-    source: &str,
-    failure_policy: &failure::Policy,
-) -> Vec<Diagnostic> {
+fn source_diagnostics(path: &Path, source: &str, failure_policy: &failure::Policy) -> Vec<Diagnostic> {
     let file = SourceFile::parse(source, Edition::Edition2024).tree();
     let mut diagnostics = blank_line::check_syntax(source, file.syntax());
 
     diagnostics.extend(structure::check(path, source, &file));
-    diagnostics.extend(failure::check(path, source, &file, failure_policy));
+    diagnostics.extend(failure::check_categories(path, source, &file, failure_policy));
+    diagnostics.extend(failure::check_discards(path, source, &file));
 
     let mut diagnostics = exemption::apply(source, &file, diagnostics);
 
@@ -137,26 +138,16 @@ fn read_source(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|error| source::io_error("read", path, error))
 }
 
-fn format_diagnostic(
-    path: &Path,
-    source_text: &str,
-    diagnostic: &Diagnostic,
-) -> Result<String, String> {
+fn format_diagnostic(path: &Path, source_text: &str, diagnostic: &Diagnostic) -> Result<String, String> {
     let offset = source::text_offset(diagnostic.offset);
     let line_starts = source::line_starts(source_text);
 
     let Some(line_index) = source::line_index(&line_starts, offset) else {
-        return Err(format!(
-            "style diagnostic offset is outside {}",
-            path.display()
-        ));
+        return Err(format!("style diagnostic offset is outside {}", path.display()));
     };
 
     let Some(line_start) = line_starts.get(line_index) else {
-        return Err(format!(
-            "style diagnostic offset is outside {}",
-            path.display()
-        ));
+        return Err(format!("style diagnostic offset is outside {}", path.display()));
     };
 
     let line = line_index + 1;
@@ -201,6 +192,38 @@ mod tests {
     }
 
     #[test]
+    fn source_discovery_skips_the_build_output_of_every_cargo_workspace() {
+        let directory = temporary_directory();
+        let root = directory.path();
+
+        for file in [
+            "Cargo.toml",
+            "target/debug/build/out.rs",
+            "fuzz/Cargo.toml",
+            "fuzz/src/main.rs",
+            "fuzz/target/cargo/debug/build/out.rs",
+            "crates/example/src/lib.rs",
+            "crates/example/src/target/module.rs",
+        ] {
+            let path = root.join(file);
+
+            std::fs::create_dir_all(path.parent().expect("fixture file must have a parent"))
+                .expect("fixture directory must be created");
+
+            std::fs::write(path, "").expect("fixture file must be written");
+        }
+
+        assert_eq!(
+            crate::source::rust_source_paths(root).expect("fixture sources must be discoverable"),
+            [
+                root.join("crates/example/src/lib.rs"),
+                root.join("crates/example/src/target/module.rs"),
+                root.join("fuzz/src/main.rs"),
+            ]
+        );
+    }
+
+    #[test]
     fn source_replacement_preserves_permissions_and_cleans_failed_staging() {
         let directory = temporary_directory();
         let path = directory.path().join("example.rs");
@@ -219,13 +242,9 @@ mod tests {
             .expect("fixture metadata must be readable")
             .permissions();
 
-        super::replace_source(&path, b"replacement")
-            .expect("fixture source replacement must succeed");
+        super::replace_source(&path, b"replacement").expect("fixture source replacement must succeed");
 
-        assert_eq!(
-            std::fs::read(&path).expect("fixture contents must be readable"),
-            b"replacement"
-        );
+        assert_eq!(std::fs::read(&path).expect("fixture contents must be readable"), b"replacement");
 
         let replaced = std::fs::metadata(&path)
             .expect("fixture metadata must be readable")
@@ -246,8 +265,7 @@ mod tests {
 
         std::fs::create_dir(&blocked).expect("fixture directory must be created");
 
-        std::fs::write(blocked.join("retained"), "original")
-            .expect("fixture contents must be written");
+        std::fs::write(blocked.join("retained"), "original").expect("fixture contents must be written");
 
         assert!(super::replace_source(&blocked, b"replacement").is_err());
 
@@ -289,10 +307,7 @@ mod tests {
 
         assert!(super::replace_source(&path, b"replacement").is_err());
 
-        assert_eq!(
-            std::fs::read(&path).expect("fixture contents must be readable"),
-            b"original"
-        );
+        assert_eq!(std::fs::read(&path).expect("fixture contents must be readable"), b"original");
 
         assert_eq!(
             std::fs::metadata(&path)
@@ -319,34 +334,25 @@ mod tests {
 
         std::fs::write(&path, source).expect("fixture contents must be written");
 
-        let (expected, fixes) =
-            crate::blank_line::fix_source(source).expect("fixture source fixes must converge");
+        let (expected, fixes) = crate::blank_line::fix_source(source).expect("fixture source fixes must converge");
 
         assert!(fixes > 0);
 
         assert_eq!(
-            super::fix_sources(std::slice::from_ref(&path))
-                .expect("fixture workspace fixes must succeed"),
+            super::fix_sources(std::slice::from_ref(&path)).expect("fixture workspace fixes must succeed"),
             fixes
         );
 
-        assert_eq!(
-            std::fs::read_to_string(&path).expect("fixture text must be readable"),
-            expected
-        );
+        assert_eq!(std::fs::read_to_string(&path).expect("fixture text must be readable"), expected);
 
-        assert_eq!(
-            super::fix_sources(&[path]).expect("fixture workspace fixes must succeed"),
-            0
-        );
+        assert_eq!(super::fix_sources(&[path]).expect("fixture workspace fixes must succeed"), 0);
     }
 
     #[test]
     fn diagnostics_use_compiler_style_locations_severity_and_help() {
         let source = "fn example() {}\n";
 
-        let diagnostic = Diagnostic::new(Rule::LegacyModRs, TextSize::new(3))
-            .with_help("use the modern module layout");
+        let diagnostic = Diagnostic::new(Rule::LegacyModRs, TextSize::new(3)).with_help("use the modern module layout");
 
         let rendered = match format_diagnostic(Path::new("src/mod.rs"), source, &diagnostic) {
             Ok(rendered) => rendered,

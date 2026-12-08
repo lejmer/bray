@@ -1,15 +1,13 @@
 use std::sync::Arc;
 
 use super::{
-    InterfaceAbiDependency, InterfaceCallableContract, InterfaceCallableInstance,
-    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCoherenceRecord,
-    InterfaceConstantTerm, InterfaceConstantValue, InterfaceConstraint,
-    InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceDependencyContract,
+    InterfaceAbiDependency, InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableParameterDefault,
+    InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstantTerm, InterfaceConstantValue,
+    InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceDependencyContract,
     InterfaceGenericDeclaration, InterfaceGenericSubstitution, InterfaceImplementationInstance,
-    InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceRuntimeRequirement,
-    InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSourceProvenance,
-    InterfaceTargetPropertyDependency, InterfaceTraitApplication, InterfaceType,
-    InterfaceTypeRepresentation,
+    InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceRuntimeRequirement, InterfaceSemanticRecord,
+    InterfaceSemanticRecordKind, InterfaceSourceProvenance, InterfaceTargetPropertyDependency,
+    InterfaceTraitApplication, InterfaceType, InterfaceTypeRepresentation,
 };
 
 /// Complete immutable semantic record tables ready for package-interface encoding.
@@ -117,10 +115,7 @@ impl InterfaceSemantics {
     }
 
     /// Replaces declaration-owned checked types in canonical owner order.
-    pub fn with_declared_types(
-        mut self,
-        declared_types: impl IntoIterator<Item = InterfaceDeclaredType>,
-    ) -> Self {
+    pub fn with_declared_types(mut self, declared_types: impl IntoIterator<Item = InterfaceDeclaredType>) -> Self {
         self.declared_types = declared_types.into_iter().collect();
 
         self
@@ -171,10 +166,7 @@ impl InterfaceSemantics {
     }
 
     /// Replaces optional source provenance excluded from semantic identity.
-    pub fn with_provenance(
-        mut self,
-        provenance: impl IntoIterator<Item = InterfaceSourceProvenance>,
-    ) -> Self {
+    pub fn with_provenance(mut self, provenance: impl IntoIterator<Item = InterfaceSourceProvenance>) -> Self {
         self.provenance = provenance.into_iter().collect();
 
         self
@@ -273,16 +265,16 @@ impl InterfaceSemantics {
     /// Returns the canonical symbol-record directory.
     pub fn semantic_directory(&self) -> Arc<[InterfaceSemanticRecord]> {
         // References retain Arc-backed external keys so directory ownership stays shallow.
-        let constraints =
-            self.constraints
-                .iter()
-                .enumerate()
-                .map(|(index, record)| InterfaceSemanticRecord {
-                    owner: record.owner.clone(),
-                    kind: InterfaceSemanticRecordKind::GenericConstraint,
-                    section: crate::InterfaceSectionTag::Contracts,
-                    record: checked_record(index),
-                });
+        let constraints = self
+            .constraints
+            .iter()
+            .enumerate()
+            .map(|(index, record)| InterfaceSemanticRecord {
+                owner: record.owner.clone(),
+                kind: InterfaceSemanticRecordKind::GenericConstraint,
+                section: crate::InterfaceSectionTag::Contracts,
+                record: checked_record(index),
+            });
 
         let callable_contracts =
             self.callable_contracts

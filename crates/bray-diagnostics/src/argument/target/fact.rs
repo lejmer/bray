@@ -53,25 +53,16 @@ pub enum DiagnosticTargetValue {
 impl DiagnosticArg {
     /// Creates the target fact that a checked result relied on.
     pub const fn target_fact(fact: DiagnosticTargetFact) -> Self {
-        Self::new(
-            DiagnosticArgName::TargetFact,
-            DiagnosticArgValue::TargetFact(fact),
-        )
+        Self::new(DiagnosticArgName::TargetFact, DiagnosticArgValue::TargetFact(fact))
     }
 
     /// Creates the target-fact value that a dependency interface recorded.
     pub const fn expected_target_value(value: DiagnosticTargetValue) -> Self {
-        Self::new(
-            DiagnosticArgName::ExpectedTargetValue,
-            DiagnosticArgValue::TargetValue(value),
-        )
+        Self::new(DiagnosticArgName::ExpectedTargetValue, DiagnosticArgValue::TargetValue(value))
     }
 
     /// Creates the target-fact value on the target being compiled for.
     pub const fn actual_target_value(value: DiagnosticTargetValue) -> Self {
-        Self::new(
-            DiagnosticArgName::ActualTargetValue,
-            DiagnosticArgValue::TargetValue(value),
-        )
+        Self::new(DiagnosticArgName::ActualTargetValue, DiagnosticArgValue::TargetValue(value))
     }
 }

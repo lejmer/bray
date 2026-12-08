@@ -20,12 +20,7 @@ impl BoundUnitConstructionResult {
         local_symbols: LocalSymbolSnapshot,
         root_scope: LocalScopeId,
     ) -> Self {
-        Self {
-            key,
-            tree,
-            local_symbols,
-            root_scope,
-        }
+        Self { key, tree, local_symbols, root_scope }
     }
 
     #[cfg(test)]
@@ -85,10 +80,7 @@ mod tests {
         assert_eq!(binding.key().region(), first.local_symbols().key());
 
         assert_eq!(
-            first
-                .local_symbols()
-                .scope(first.root_scope())
-                .map(|scope| scope.boundary()),
+            first.local_symbols().scope(first.root_scope()).map(|scope| scope.boundary()),
             Some(LocalScopeBoundary::Root)
         );
     }
@@ -100,13 +92,7 @@ mod tests {
         let mut builder = builder(fixture, region);
         let root = builder.root_scope();
 
-        let block = push_scope(
-            &mut builder,
-            root,
-            LocalScopeBoundary::Block,
-            fixture.first,
-            2,
-        );
+        let block = push_scope(&mut builder, root, LocalScopeBoundary::Block, fixture.first, 2);
 
         let binding = representative_binding(
             &mut builder,

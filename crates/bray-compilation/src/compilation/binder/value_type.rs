@@ -1,10 +1,9 @@
 use crate::compilation::binder::BindingQueryResult;
 use bray_binder::{BindingError, BindingQueryContext, BindingQueryError};
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundBlockItem, BoundExpression, BoundReferenceTarget, BoundUnit,
-    BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, DeclaredValueTypeConstraint,
-    DeclaredValueTypeConstraintKind, DeclaredValueTypeEvidence, DeclaredValueTypeTemplates,
-    DeclaredValueTypeTerm, walk_bound_unit_view,
+    AnyBoundNodeId, BoundBlockItem, BoundExpression, BoundReferenceTarget, BoundUnit, BoundWalkControl, BoundWalkEvent,
+    BoundWalkOutcome, DeclaredValueTypeConstraint, DeclaredValueTypeConstraintKind, DeclaredValueTypeEvidence,
+    DeclaredValueTypeTemplates, DeclaredValueTypeTerm, walk_bound_unit_view,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{AnyLocalSymbolId, AnySymbolId, TypeData, TypeExpressionTemplate};
@@ -17,17 +16,14 @@ pub(in crate::compilation) fn bind_declared_value_type_templates(
     context: &CompilationBindingContext<'_>,
     unit: &BoundUnit,
 ) -> BindingQueryResult<DiagnosticResult<DeclaredValueTypeTemplates>> {
-    let owner = context
-        .symbols()
-        .symbol_for_key(unit.key().declared_owner())
-        .ok_or_else(|| {
-            // Bound-unit and symbol keys are Arc-backed stable identities.
-            BindingQueryError::Binding(BindingError::MissingOwner {
-                source: unit.key().source(),
-                owner: unit.key().declared_owner().clone(),
-                symbol: None,
-            })
-        })?;
+    let owner = context.symbols().symbol_for_key(unit.key().declared_owner()).ok_or_else(|| {
+        // Bound-unit and symbol keys are Arc-backed stable identities.
+        BindingQueryError::Binding(BindingError::MissingOwner {
+            source: unit.key().source(),
+            owner: unit.key().declared_owner().clone(),
+            symbol: None,
+        })
+    })?;
 
     let mut binding = DeclaredValueTypeBinding::new(context, unit, owner);
 
@@ -36,19 +32,14 @@ pub(in crate::compilation) fn bind_declared_value_type_templates(
     if unit.key().callable_type_header().is_some() {
         let header = super::symbol::callable_clause_header(context, unit.key())?;
 
-        binding
-            .diagnostics
-            .add_range(header.diagnostics().iter().cloned());
+        binding.diagnostics.add_range(header.diagnostics().iter().cloned());
 
         for local in unit.local_symbols().bindings() {
             if let Some(ordinal) = local.key().ordinal() {
-                let parameter = &header.value().parameters()
-                    [usize::try_from(ordinal.raw()).expect("clause ordinal fits host")];
+                let parameter =
+                    &header.value().parameters()[usize::try_from(ordinal.raw()).expect("clause ordinal fits host")];
 
-                binding.add_evidence(
-                    local_value(local.id().into()),
-                    TypeExpressionTemplate::Resolved(parameter.ty()),
-                );
+                binding.add_evidence(local_value(local.id().into()), TypeExpressionTemplate::Resolved(parameter.ty()));
             }
         }
 
@@ -125,9 +116,7 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
 
         match outcome {
             BoundWalkOutcome::Completed => Ok(()),
-            BoundWalkOutcome::Stopped => Err(BindingQueryError::Binding(
-                BindingError::BoundWalkStopped(root),
-            )),
+            BoundWalkOutcome::Stopped => Err(BindingQueryError::Binding(BindingError::BoundWalkStopped(root))),
             BoundWalkOutcome::MissingNode(node) => {
                 panic!("committed bound node {node:?} must exist")
             }
@@ -159,10 +148,7 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
         }
     }
 
-    fn bind_expression(
-        &mut self,
-        id: bray_bound_tree::BoundExpressionId,
-    ) -> BindingQueryResult<()> {
+    fn bind_expression(&mut self, id: bray_bound_tree::BoundExpressionId) -> BindingQueryResult<()> {
         let expression = self
             .unit
             .tree()
@@ -252,11 +238,7 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
 
                             self.add_evidence(value, template);
 
-                            self.add_constraint(
-                                DeclaredValueTypeConstraintKind::Initializer,
-                                initializer,
-                                value,
-                            );
+                            self.add_constraint(DeclaredValueTypeConstraintKind::Initializer, initializer, value);
                         }
                         None => self.add_evidence(initializer, template),
                     }
@@ -272,8 +254,7 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
         &mut self,
         anchor: bray_declarations::SyntaxAnchor,
     ) -> BindingQueryResult<TypeExpressionTemplate> {
-        let Some(syntax) = anchor.find_descendant::<TypeExpressionSyntax>(self.context.syntax())
-        else {
+        let Some(syntax) = anchor.find_descendant::<TypeExpressionSyntax>(self.context.syntax()) else {
             return self.error_type_template();
         };
 
@@ -300,19 +281,12 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
             .intern_type(TypeData::Error)
             .map(TypeExpressionTemplate::Resolved)
             .unwrap_or_else(|error| {
-                panic!(
-                    "error_type_template must satisfy its checked construction contract: {error:?}"
-                )
+                panic!("error_type_template must satisfy its checked construction contract: {error:?}")
             }))
     }
 
-    pub(super) fn add_evidence(
-        &mut self,
-        term: DeclaredValueTypeTerm,
-        template: TypeExpressionTemplate,
-    ) {
-        self.evidence
-            .push(DeclaredValueTypeEvidence::new(term, template));
+    pub(super) fn add_evidence(&mut self, term: DeclaredValueTypeTerm, template: TypeExpressionTemplate) {
+        self.evidence.push(DeclaredValueTypeEvidence::new(term, template));
     }
 
     pub(super) fn add_constraint(
@@ -321,8 +295,7 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
         left: DeclaredValueTypeTerm,
         right: DeclaredValueTypeTerm,
     ) {
-        self.constraints
-            .push(DeclaredValueTypeConstraint::new(kind, left, right));
+        self.constraints.push(DeclaredValueTypeConstraint::new(kind, left, right));
     }
 
     pub(super) fn check_cancellation(&self) -> BindingQueryResult<()> {

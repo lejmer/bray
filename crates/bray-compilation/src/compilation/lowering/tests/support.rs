@@ -8,8 +8,7 @@ use crate::test_support::source_input;
 use crate::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 
 pub(super) fn standard_text_compilation(additional_sources: &[&str]) -> Compilation {
-    let package = PackageIdentity::try_new("std")
-        .unwrap_or_else(|| panic!("standard library identity must be valid"));
+    let package = PackageIdentity::try_new("std").unwrap_or_else(|| panic!("standard library identity must be valid"));
 
     let sources = [
         include_str!("../../../../../../standard-library/std/src/std.bray"),
@@ -21,8 +20,7 @@ pub(super) fn standard_text_compilation(additional_sources: &[&str]) -> Compilat
     .chain(additional_sources.iter().copied())
     .enumerate()
     .map(|(index, source)| {
-        let version = u32::try_from(index)
-            .unwrap_or_else(|_| panic!("standard text source index must fit in u32"));
+        let version = u32::try_from(index).unwrap_or_else(|_| panic!("standard text source index must fit in u32"));
 
         source_input(source, version)
     })
@@ -31,16 +29,11 @@ pub(super) fn standard_text_compilation(additional_sources: &[&str]) -> Compilat
     let request = CompilationRequest::with_options(
         package,
         sources,
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     )
     .with_standard_library_source_authority();
 
-    Compilation::load(request)
-        .unwrap_or_else(|error| panic!("standard text compilation must load: {error:?}"))
+    Compilation::load(request).unwrap_or_else(|error| panic!("standard text compilation must load: {error:?}"))
 }
 
 /// Returns the body key of the only source destructor.
@@ -60,11 +53,7 @@ pub(super) fn destructor_body_key(compilation: &Compilation) -> BoundUnitKey {
 pub(super) fn lowered_mir(result: &DiagnosticResult<Option<LoweredUnit>>) -> &MirUnit {
     let mir = crate::test_support::lowered_mir(result);
 
-    assert!(
-        mir.is_valid(),
-        "lowering must establish valid MIR for {:?}",
-        mir.key()
-    );
+    assert_eq!(mir.validate(), Ok(()), "lowering must establish valid MIR for {:?}", mir.key());
 
     mir
 }

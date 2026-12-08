@@ -1,8 +1,7 @@
 use std::collections::BTreeSet;
 
 use crate::{
-    RuntimeArtifactComponentMetadata, RuntimeArtifactMetadataBuildError, RuntimeArtifactPurpose,
-    RuntimeContract,
+    RuntimeArtifactComponentMetadata, RuntimeArtifactMetadataBuildError, RuntimeArtifactPurpose, RuntimeContract,
 };
 
 pub(crate) fn validate(
@@ -18,14 +17,8 @@ pub(crate) fn validate(
             ));
         }
 
-        if let Some(role) = component
-            .roles()
-            .iter()
-            .find(|role| contract.role_binding(**role).is_none())
-        {
-            return Err(RuntimeArtifactMetadataBuildError::UnknownComponentRole(
-                *role,
-            ));
+        if let Some(role) = component.roles().iter().find(|role| contract.role_binding(**role).is_none()) {
+            return Err(RuntimeArtifactMetadataBuildError::UnknownComponentRole(*role));
         }
 
         if let Some(capability) = component
@@ -37,16 +30,11 @@ pub(crate) fn validate(
         }
 
         if component.purpose() == RuntimeArtifactPurpose::Product
-            && component
-                .roles()
-                .iter()
-                .any(|role| !role.available_to_product())
+            && component.roles().iter().any(|role| !role.available_to_product())
         {
-            return Err(
-                RuntimeArtifactMetadataBuildError::TestRoleInProductComponent(
-                    component.identity().clone(),
-                ),
-            );
+            return Err(RuntimeArtifactMetadataBuildError::TestRoleInProductComponent(
+                component.identity().clone(),
+            ));
         }
     }
 
@@ -65,18 +53,10 @@ fn validate_platform_service_owners(
 ) -> Result<(), RuntimeArtifactMetadataBuildError> {
     let mut owners = BTreeSet::new();
 
-    for component in components
-        .iter()
-        .filter(|component| component.purpose() == purpose)
-    {
+    for component in components.iter().filter(|component| component.purpose() == purpose) {
         for role in component.platform_services() {
             if !owners.insert(*role) {
-                return Err(
-                    RuntimeArtifactMetadataBuildError::DuplicatePlatformServiceOwner {
-                        purpose,
-                        role: *role,
-                    },
-                );
+                return Err(RuntimeArtifactMetadataBuildError::DuplicatePlatformServiceOwner { purpose, role: *role });
             }
         }
     }
@@ -96,18 +76,13 @@ fn validate_role_owners(
             continue;
         }
 
-        match ownership_count(components, purpose, |component| {
-            component.roles().binary_search(&role).is_ok()
-        }) {
+        match ownership_count(components, purpose, |component| component.roles().binary_search(&role).is_ok()) {
             0 => {
                 return Err(RuntimeArtifactMetadataBuildError::MissingRoleOwner { purpose, role });
             }
             1 => {}
             _ => {
-                return Err(RuntimeArtifactMetadataBuildError::DuplicateRoleOwner {
-                    purpose,
-                    role,
-                });
+                return Err(RuntimeArtifactMetadataBuildError::DuplicateRoleOwner { purpose, role });
             }
         }
     }
@@ -132,12 +107,10 @@ fn validate_capability_owners(
             }
             1 => {}
             _ => {
-                return Err(
-                    RuntimeArtifactMetadataBuildError::DuplicateCapabilityOwner {
-                        purpose,
-                        capability: *capability,
-                    },
-                );
+                return Err(RuntimeArtifactMetadataBuildError::DuplicateCapabilityOwner {
+                    purpose,
+                    capability: *capability,
+                });
             }
         }
     }

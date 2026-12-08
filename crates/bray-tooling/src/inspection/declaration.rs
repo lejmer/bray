@@ -1,15 +1,15 @@
 use bray_compilation::Compilation;
 use bray_declarations::{
-    ContainerId, ContainerKind, ContainerRecord, DeclarationName, DeclarationRecord,
-    DeclarationSurface, DeclarationTable, ModulePartRecord, SyntaxAnchor,
+    ContainerId, ContainerKind, ContainerRecord, DeclarationName, DeclarationRecord, DeclarationSurface,
+    DeclarationTable, ModulePartRecord, SyntaxAnchor,
 };
 use bray_diagnostics::DiagnosticBag;
 use serde::Serialize;
 
 use crate::OutputFormat;
 use crate::inspection::{
-    InspectionOutput, InspectionSources, InspectionSyntaxAnchor, TreeWriter, push_report_value,
-    push_text_diagnostic, render_pretty_json,
+    InspectionOutput, InspectionSources, InspectionSyntaxAnchor, TreeWriter, push_report_value, push_text_diagnostic,
+    render_pretty_json,
 };
 use crate::output::{DiagnosticJson, diagnostic_jsons};
 
@@ -31,18 +31,13 @@ pub(crate) fn render_declaration_inspection(
 ) -> Result<InspectionOutput, DeclarationInspectionRenderError> {
     let result = compilation.declaration_table_result();
 
-    let diagnostics = compilation
-        .syntax_tree_result()
-        .diagnostics()
-        .merged(result.diagnostics());
+    let diagnostics = compilation.syntax_tree_result().diagnostics().merged(result.diagnostics());
 
-    let report =
-        DeclarationInspectionReport::from_compilation(compilation, result.table(), &diagnostics)?;
+    let report = DeclarationInspectionReport::from_compilation(compilation, result.table(), &diagnostics)?;
 
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
-        OutputFormat::Json => render_pretty_json(&report)
-            .map_err(|error| DeclarationInspectionRenderError::Json(error))?,
+        OutputFormat::Json => render_pretty_json(&report).map_err(DeclarationInspectionRenderError::Json)?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))
@@ -98,11 +93,7 @@ struct InspectionContainer {
 }
 
 impl InspectionContainer {
-    fn from_record(
-        sources: &InspectionSources<'_>,
-        table: &DeclarationTable,
-        container: &ContainerRecord,
-    ) -> Self {
+    fn from_record(sources: &InspectionSources<'_>, table: &DeclarationTable, container: &ContainerRecord) -> Self {
         let contributions = container
             .module_parts()
             .iter()
@@ -117,10 +108,7 @@ impl InspectionContainer {
             })
             .collect();
 
-        let declarations = if matches!(
-            container.kind(),
-            ContainerKind::Root | ContainerKind::Module
-        ) {
+        let declarations = if matches!(container.kind(), ContainerKind::Root | ContainerKind::Module) {
             Vec::new()
         } else {
             container
@@ -130,9 +118,7 @@ impl InspectionContainer {
                     InspectionDeclaration::from_record(
                         sources,
                         table,
-                        table
-                            .declaration(*id)
-                            .expect("declaration container must retain its member"),
+                        table.declaration(*id).expect("declaration container must retain its member"),
                     )
                 })
                 .collect()
@@ -202,11 +188,7 @@ struct InspectionModulePart {
 }
 
 impl InspectionModulePart {
-    fn from_record(
-        sources: &InspectionSources<'_>,
-        table: &DeclarationTable,
-        part: &ModulePartRecord,
-    ) -> Self {
+    fn from_record(sources: &InspectionSources<'_>, table: &DeclarationTable, part: &ModulePartRecord) -> Self {
         let declarations = part
             .declarations()
             .iter()
@@ -214,9 +196,7 @@ impl InspectionModulePart {
                 InspectionDeclaration::from_record(
                     sources,
                     table,
-                    table
-                        .declaration(*id)
-                        .expect("declaration container must retain its member"),
+                    table.declaration(*id).expect("declaration container must retain its member"),
                 )
             })
             .collect();
@@ -277,11 +257,7 @@ struct InspectionDeclaration {
 }
 
 impl InspectionDeclaration {
-    fn from_record(
-        sources: &InspectionSources<'_>,
-        table: &DeclarationTable,
-        declaration: &DeclarationRecord,
-    ) -> Self {
+    fn from_record(sources: &InspectionSources<'_>, table: &DeclarationTable, declaration: &DeclarationRecord) -> Self {
         let child_container = declaration
             .child_container()
             .map(|id| inspection_container(sources, table, id))
@@ -299,11 +275,7 @@ impl InspectionDeclaration {
     }
 
     fn push_text(&self, writer: &mut TreeWriter, is_last: bool) {
-        let name = self
-            .name
-            .as_ref()
-            .map(|name| format!(" {}", name.text()))
-            .unwrap_or_default();
+        let name = self.name.as_ref().map(|name| format!(" {}", name.text())).unwrap_or_default();
 
         writer.push_line(
             is_last,
@@ -382,10 +354,7 @@ impl InspectionDeclarationName {
         match self {
             Self::Identifier(name) | Self::Path(name) => name.clone(),
             Self::Keyword(kind) => String::from(*kind),
-            Self::Implementation {
-                subject,
-                trait_path,
-            } => match trait_path {
+            Self::Implementation { subject, trait_path } => match trait_path {
                 Some(trait_path) => format!("{trait_path} for {subject}"),
                 None => subject.clone(),
             },
@@ -408,11 +377,7 @@ impl InspectionSurface {
     fn from_surface(sources: &InspectionSources<'_>, surface: &DeclarationSurface) -> Self {
         Self {
             visibility: surface.visibility().map(|kind| kind.as_str()),
-            modifiers: surface
-                .modifiers()
-                .iter()
-                .map(|kind| kind.as_str())
-                .collect(),
+            modifiers: surface.modifiers().iter().map(|kind| kind.as_str()).collect(),
             directives: inspection_anchors(sources, surface.directives()),
             constraints: inspection_anchors(sources, surface.constraints()),
             contract_clauses: inspection_anchors(sources, surface.contract_clauses()),
@@ -448,10 +413,7 @@ impl InspectionSurface {
     }
 }
 
-fn inspection_anchors(
-    sources: &InspectionSources<'_>,
-    anchors: &[SyntaxAnchor],
-) -> Vec<InspectionSyntaxAnchor> {
+fn inspection_anchors(sources: &InspectionSources<'_>, anchors: &[SyntaxAnchor]) -> Vec<InspectionSyntaxAnchor> {
     anchors
         .iter()
         .map(|anchor| InspectionSyntaxAnchor::from_anchor(sources, *anchor))
@@ -514,14 +476,7 @@ mod tests {
                 "    }\n",
                 "}\n",
             ),
-            concat!(
-                "module app\n",
-                "{\n",
-                "    func second()\n",
-                "    {\n",
-                "    }\n",
-                "}\n",
-            ),
+            concat!("module app\n", "{\n", "    func second()\n", "    {\n", "    }\n", "}\n",),
         ]);
 
         let output = match render_declaration_inspection(&compilation, OutputFormat::Text) {

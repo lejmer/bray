@@ -2,12 +2,10 @@ use std::collections::BTreeMap;
 
 use bray_bound_tree::BoundOperator;
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
-use bray_ir::{
-    MirCall, MirCallableReference, MirCapacityError, MirOperationId, MirUnit, MirUnitKey,
-};
+use bray_ir::{MirCall, MirCallableReference, MirCapacityError, MirOperationId, MirUnit, MirUnitKey};
 use bray_symbols::{
-    CallableAbi, ConstantTermId, ConstantValueKind, IntegerConstant, NamedTypeSymbolId,
-    SemanticValueStore, SemanticValueStoreError, TypeId,
+    CallableAbi, ConstantTermId, ConstantValueKind, IntegerConstant, NamedTypeSymbolId, SemanticValueStore,
+    SemanticValueStoreError, TypeId,
 };
 
 /// Demanded semantic inputs for rewriting the MIR of concrete specializations.
@@ -57,11 +55,7 @@ pub trait ConcreteMirContext {
     fn check_cancelled(&self) -> Result<(), Self::Error>;
 
     /// Applies an instance's generic substitution to a template type.
-    fn substituted_type(
-        &self,
-        instance: &Self::Instance,
-        ty: TypeId,
-    ) -> Result<TypeId, Self::Error>;
+    fn substituted_type(&self, instance: &Self::Instance, ty: TypeId) -> Result<TypeId, Self::Error>;
 
     /// Resolves a template constant term to its closed term in an instance.
     fn concrete_constant_term(
@@ -80,10 +74,7 @@ pub trait InliningContext: ConcreteMirContext {
     fn instance_key(&self, instance: &Self::Instance) -> Self::InstanceKey;
 
     /// Returns the MIR template an instance specializes.
-    fn instance_template<'instance>(
-        &self,
-        instance: &'instance Self::Instance,
-    ) -> &'instance MirUnitKey;
+    fn instance_template<'instance>(&self, instance: &'instance Self::Instance) -> &'instance MirUnitKey;
 
     /// Returns the calling convention facts of an instance's concrete signature.
     fn signature(&self, instance: &Self::Instance) -> Result<InlineSignature, Self::Error>;

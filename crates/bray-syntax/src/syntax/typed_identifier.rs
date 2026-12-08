@@ -95,15 +95,9 @@ mod tests {
 
         assert_eq!(typed_identifier.full_text(), "value: Int");
 
-        assert_eq!(
-            typed_identifier.identifier_token().kind(),
-            SyntaxKind::IdentifierToken
-        );
+        assert_eq!(typed_identifier.identifier_token().kind(), SyntaxKind::IdentifierToken);
 
-        assert_eq!(
-            typed_identifier.colon_token().kind(),
-            SyntaxKind::ColonToken
-        );
+        assert_eq!(typed_identifier.colon_token().kind(), SyntaxKind::ColonToken);
 
         assert_eq!(typed_identifier.type_annotation().full_text(), ": Int");
         assert_eq!(typed_identifier.type_expression().full_text(), "Int");

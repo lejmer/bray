@@ -3,9 +3,7 @@ use bray_syntax::{BooleanFoldExpressionSyntax, SyntaxKind};
 use crate::parser::state::Parser;
 
 impl Parser {
-    pub(in crate::parser::expression) fn parse_boolean_fold_expression(
-        &mut self,
-    ) -> BooleanFoldExpressionSyntax {
+    pub(in crate::parser::expression) fn parse_boolean_fold_expression(&mut self) -> BooleanFoldExpressionSyntax {
         let start = self.peek().full_range().start();
         let mut builder = BooleanFoldExpressionSyntax::builder(self.syntax_source(), start);
 
@@ -63,10 +61,7 @@ mod tests {
 
             assert_eq!(expression.full_text(), expected_text, "{source_text}");
 
-            assert!(
-                fold.expression().primary_expression().is_some(),
-                "{source_text}"
-            );
+            assert!(fold.expression().primary_expression().is_some(), "{source_text}");
 
             assert!(
                 fold.all_keyword()

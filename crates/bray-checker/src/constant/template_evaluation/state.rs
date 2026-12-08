@@ -40,9 +40,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
             return Ok(replacement);
         };
 
-        let operation = self.template().nodes()[template_index(component.raw())]
-            .operation()
-            .clone();
+        let operation = self.template().nodes()[template_index(component.raw())].operation().clone();
 
         let parent = operation
             .inline_projection_subject()
@@ -56,9 +54,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
         let elements = match data.kind() {
             ConstantValueKind::Product(fields) => fields.len(),
             ConstantValueKind::Union { fields, .. } => fields.len(),
-            ConstantValueKind::Tuple(elements) | ConstantValueKind::Array(elements) => {
-                elements.len()
-            }
+            ConstantValueKind::Tuple(elements) | ConstantValueKind::Array(elements) => elements.len(),
             ConstantValueKind::NullablePresent(_) => 1,
             _ => unreachable!("checked inline update has aggregate storage"),
         };
@@ -68,10 +64,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
             .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
         let kind = match (operation, data.kind()) {
-            (
-                CheckedTemplateOperation::Project { member, .. },
-                ConstantValueKind::Product(fields),
-            ) => {
+            (CheckedTemplateOperation::Project { member, .. }, ConstantValueKind::Product(fields)) => {
                 let AnySymbolId::StructField(field) = member else {
                     panic!("checked product update retains its field");
                 };
@@ -79,14 +72,20 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
                 ConstantValueKind::Product(
                     fields
                         .iter()
-                        .map(|entry| (entry.0, if entry.0 == field { replacement } else { entry.1 }))
+                        .map(|entry| {
+                            (
+                                entry.0,
+                                if entry.0 == field {
+                                    replacement
+                                } else {
+                                    entry.1
+                                },
+                            )
+                        })
                         .collect(),
                 )
             }
-            (
-                CheckedTemplateOperation::Project { member, .. },
-                ConstantValueKind::Union { variant, fields },
-            ) => {
+            (CheckedTemplateOperation::Project { member, .. }, ConstantValueKind::Union { variant, fields }) => {
                 let AnySymbolId::UnionPayloadField(field) = member else {
                     panic!("checked union update retains its payload field");
                 };
@@ -95,30 +94,30 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
                     variant: *variant,
                     fields: fields
                         .iter()
-                        .map(|entry| (entry.0, if entry.0 == field { replacement } else { entry.1 }))
+                        .map(|entry| {
+                            (
+                                entry.0,
+                                if entry.0 == field {
+                                    replacement
+                                } else {
+                                    entry.1
+                                },
+                            )
+                        })
                         .collect(),
                 }
             }
-            (
-                CheckedTemplateOperation::TupleElement { index, .. },
-                ConstantValueKind::Tuple(elements),
-            ) => {
+            (CheckedTemplateOperation::TupleElement { index, .. }, ConstantValueKind::Tuple(elements)) => {
                 let mut elements = elements.to_vec();
 
                 elements[index.to_index().expect("checked tuple index fits host")] = replacement;
 
                 ConstantValueKind::Tuple(elements.into())
             }
-            (
-                CheckedTemplateOperation::NullableValue { .. },
-                ConstantValueKind::NullablePresent(_),
-            ) => ConstantValueKind::NullablePresent(replacement),
-            (
-                CheckedTemplateOperation::Index {
-                    index, call: None, ..
-                },
-                ConstantValueKind::Array(elements),
-            ) => {
+            (CheckedTemplateOperation::NullableValue { .. }, ConstantValueKind::NullablePresent(_)) => {
+                ConstantValueKind::NullablePresent(replacement)
+            }
+            (CheckedTemplateOperation::Index { index, call: None, .. }, ConstantValueKind::Array(elements)) => {
                 let index = self.evaluate_index_bound(index)?;
                 let mut elements = elements.to_vec();
 
@@ -176,9 +175,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
 
                 Ok(*value)
             }
-            CheckedTemplateOperation::Index {
-                index, call: None, ..
-            } => {
+            CheckedTemplateOperation::Index { index, call: None, .. } => {
                 let index = self.evaluate_index_bound(index)?;
                 let data = self.observed_value(value)?;
 

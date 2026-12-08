@@ -4,10 +4,9 @@ use bray_ir::MirSourceAnchor;
 use bray_symbols::{ConstantTermId, ConstantValueData, ConstantValueId, TypeId};
 
 use crate::{
-    CodegenCallableMapping, CodegenConstantMapping, CodegenConstantTermMapping,
-    CodegenDebugLocation, CodegenInstanceKey, CodegenInstanceTypeMapping,
-    CodegenNativeStaticMapping, CodegenOperationMapping, CodegenProductHostMapping,
-    CodegenStaticStorageMapping, CodegenSymbolKey, CodegenSymbolMapping, CodegenTarget,
+    CodegenCallableMapping, CodegenConstantMapping, CodegenConstantTermMapping, CodegenDebugLocation,
+    CodegenInstanceKey, CodegenInstanceTypeMapping, CodegenNativeStaticMapping, CodegenOperationMapping,
+    CodegenProductHostMapping, CodegenStaticStorageMapping, CodegenSymbolKey, CodegenSymbolMapping, CodegenTarget,
     CodegenTerminatorMapping, CodegenTypeMapping, CodegenUnit, CodegenUnitKey,
 };
 
@@ -36,10 +35,7 @@ impl CodegenMappings {
     /// # Panics
     ///
     /// Panics when `target` does not match the target selected by `unit`.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the constructor owns each independent mapping table explicitly"
-    )]
+    #[expect(clippy::too_many_arguments, reason = "the constructor owns each independent mapping table explicitly")]
     pub fn new(
         unit: &CodegenUnit,
         target: &CodegenTarget,
@@ -192,11 +188,7 @@ impl CodegenMappings {
     }
 
     /// Returns the demanded mapping for a type as interpreted by one concrete MIR instance.
-    pub fn instance_ty(
-        &self,
-        instance: &CodegenInstanceKey,
-        ty: TypeId,
-    ) -> Option<&CodegenTypeMapping> {
+    pub fn instance_ty(&self, instance: &CodegenInstanceKey, ty: TypeId) -> Option<&CodegenTypeMapping> {
         let key = (instance, ty);
 
         let concrete = self
@@ -234,9 +226,7 @@ impl CodegenMappings {
 
     /// Returns the semantic representation for one constant value.
     pub fn constant(&self, value: ConstantValueId) -> Option<&CodegenConstantMapping> {
-        let start = self
-            .constants
-            .partition_point(|mapping| mapping.value() < value);
+        let start = self.constants.partition_point(|mapping| mapping.value() < value);
 
         self.constants[start..]
             .iter()
@@ -246,9 +236,7 @@ impl CodegenMappings {
 
     /// Returns immutable semantic data for a demanded constant in any valid use representation.
     pub fn constant_data(&self, value: ConstantValueId) -> Option<&ConstantValueData> {
-        let start = self
-            .constants
-            .partition_point(|mapping| mapping.value() < value);
+        let start = self.constants.partition_point(|mapping| mapping.value() < value);
 
         self.constants
             .get(start)
@@ -263,26 +251,15 @@ impl CodegenMappings {
         representation: TypeId,
     ) -> Option<&CodegenConstantMapping> {
         self.constants
-            .binary_search_by_key(&(value, representation), |mapping| {
-                (mapping.value(), mapping.representation())
-            })
+            .binary_search_by_key(&(value, representation), |mapping| (mapping.value(), mapping.representation()))
             .ok()
             .map(|index| &self.constants[index])
     }
 
     /// Returns the materialized value selected for one closed constant term.
-    pub fn constant_term(
-        &self,
-        owner: &CodegenInstanceKey,
-        term: ConstantTermId,
-    ) -> Option<ConstantValueId> {
+    pub fn constant_term(&self, owner: &CodegenInstanceKey, term: ConstantTermId) -> Option<ConstantValueId> {
         self.constant_terms
-            .binary_search_by(|mapping| {
-                mapping
-                    .owner()
-                    .cmp(owner)
-                    .then_with(|| mapping.term().cmp(&term))
-            })
+            .binary_search_by(|mapping| mapping.owner().cmp(owner).then_with(|| mapping.term().cmp(&term)))
             .ok()
             .map(|index| self.constant_terms[index].value())
     }
@@ -294,12 +271,7 @@ impl CodegenMappings {
         site: crate::CodegenCallSite,
     ) -> Option<&CodegenCallableMapping> {
         self.callables
-            .binary_search_by(|mapping| {
-                mapping
-                    .owner()
-                    .cmp(owner)
-                    .then_with(|| mapping.site().cmp(&site))
-            })
+            .binary_search_by(|mapping| mapping.owner().cmp(owner).then_with(|| mapping.site().cmp(&site)))
             .ok()
             .map(|index| &self.callables[index])
     }
@@ -311,12 +283,7 @@ impl CodegenMappings {
         operation: bray_ir::MirOperationId,
     ) -> Option<&CodegenOperationMapping> {
         self.operations
-            .binary_search_by(|mapping| {
-                mapping
-                    .owner()
-                    .cmp(owner)
-                    .then_with(|| mapping.operation().cmp(&operation))
-            })
+            .binary_search_by(|mapping| mapping.owner().cmp(owner).then_with(|| mapping.operation().cmp(&operation)))
             .ok()
             .map(|index| &self.operations[index])
     }
@@ -328,12 +295,7 @@ impl CodegenMappings {
         storage: bray_ir::MirStorageId,
     ) -> Option<&CodegenStaticStorageMapping> {
         self.static_storages
-            .binary_search_by(|mapping| {
-                mapping
-                    .owner()
-                    .cmp(owner)
-                    .then_with(|| mapping.storage().cmp(&Some(storage)))
-            })
+            .binary_search_by(|mapping| mapping.owner().cmp(owner).then_with(|| mapping.storage().cmp(&Some(storage))))
             .ok()
             .map(|index| &self.static_storages[index])
     }
@@ -357,12 +319,7 @@ impl CodegenMappings {
         block: bray_ir::MirBlockId,
     ) -> Option<&CodegenTerminatorMapping> {
         self.terminators
-            .binary_search_by(|mapping| {
-                mapping
-                    .owner()
-                    .cmp(owner)
-                    .then_with(|| mapping.block().cmp(&block))
-            })
+            .binary_search_by(|mapping| mapping.owner().cmp(owner).then_with(|| mapping.block().cmp(&block)))
             .ok()
             .map(|index| &self.terminators[index])
     }
@@ -380,10 +337,7 @@ impl CodegenMappings {
 mod tests {
     use std::num::{NonZeroU16, NonZeroU64};
 
-    use bray_ir::{
-        MirBlockKind, MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnitBuilder,
-        MirUnitKind,
-    };
+    use bray_ir::{MirBlockKind, MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnitBuilder, MirUnitKind};
     use bray_runtime_interface::BinarySymbolName;
     use bray_symbols::{SemanticValueStore, TypeData};
     use bray_target::{TargetLayoutContract, TargetValueLayout};
@@ -392,9 +346,9 @@ mod tests {
     use crate::test_support::{codegen_partition_compatibility, codegen_request};
     use crate::{
         CodegenCallableSignature, CodegenGenericArgument, CodegenInstance, CodegenInstanceKey,
-        CodegenInstanceTypeMapping, CodegenLinkage, CodegenMappings, CodegenPartitionPolicy,
-        CodegenResultMapping, CodegenSpecialization, CodegenSymbolKey, CodegenSymbolMapping,
-        CodegenTypeKind, CodegenTypeMapping, CodegenUnit, CodegenValueKey,
+        CodegenInstanceTypeMapping, CodegenLinkage, CodegenMappings, CodegenPartitionPolicy, CodegenResultMapping,
+        CodegenSpecialization, CodegenSymbolKey, CodegenSymbolMapping, CodegenTypeKind, CodegenTypeMapping,
+        CodegenUnit, CodegenValueKey,
     };
 
     #[test]
@@ -440,8 +394,8 @@ mod tests {
 
     #[test]
     fn generic_instances_map_the_same_template_type_independently() {
-        let values = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("semantic values must initialize: {error:?}"));
+        let values =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic values must initialize: {error:?}"));
 
         let open = values
             .intern_type(TypeData::tuple([]))
@@ -473,31 +427,20 @@ mod tests {
             .push_block(source.clone(), MirBlockKind::Ordinary)
             .unwrap_or_else(|error| panic!("test block must validate: {error:?}"));
 
-        builder.set_terminator(
-            entry,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
 
         let mir = builder.finish(entry);
 
         let first_key = CodegenInstanceKey::new(
             mir.key().clone(),
-            CodegenSpecialization::generic([CodegenGenericArgument::Type(CodegenValueKey::new(
-                [1; 32],
-            ))]),
+            CodegenSpecialization::generic([CodegenGenericArgument::Type(CodegenValueKey::new([1; 32]))]),
             [],
             mir.target().clone(),
         );
 
         let second_key = CodegenInstanceKey::new(
             mir.key().clone(),
-            CodegenSpecialization::generic([CodegenGenericArgument::Type(CodegenValueKey::new(
-                [2; 32],
-            ))]),
+            CodegenSpecialization::generic([CodegenGenericArgument::Type(CodegenValueKey::new([2; 32]))]),
             [],
             mir.target().clone(),
         );
@@ -519,17 +462,11 @@ mod tests {
         let fixture = codegen_request();
         let target = fixture.request().target();
 
-        let first_layout = TargetValueLayout::new(
-            4,
-            NonZeroU64::new(4).unwrap_or(NonZeroU64::MIN),
-            TargetLayoutContract::Default,
-        );
+        let first_layout =
+            TargetValueLayout::new(4, NonZeroU64::new(4).unwrap_or(NonZeroU64::MIN), TargetLayoutContract::Default);
 
-        let second_layout = TargetValueLayout::new(
-            8,
-            NonZeroU64::new(8).unwrap_or(NonZeroU64::MIN),
-            TargetLayoutContract::Default,
-        );
+        let second_layout =
+            TargetValueLayout::new(8, NonZeroU64::new(8).unwrap_or(NonZeroU64::MIN), TargetLayoutContract::Default);
 
         let types = [
             CodegenTypeMapping::new(
@@ -544,26 +481,17 @@ mod tests {
             ),
         ];
 
-        let symbols = unit
-            .instances()
-            .iter()
-            .enumerate()
-            .map(|(index, instance)| {
-                let name = BinarySymbolName::try_new(format!("generic_{index}"))
-                    .unwrap_or_else(|| panic!("test symbol name must validate"));
+        let symbols = unit.instances().iter().enumerate().map(|(index, instance)| {
+            let name = BinarySymbolName::try_new(format!("generic_{index}"))
+                .unwrap_or_else(|| panic!("test symbol name must validate"));
 
-                CodegenSymbolMapping::new(
-                    CodegenSymbolKey::Instance(instance.key().clone()),
-                    name,
-                    CodegenLinkage::Internal,
-                    CodegenCallableSignature::new(
-                        [],
-                        CodegenResultMapping::Void,
-                        bray_symbols::CallableAbi::Bray,
-                        false,
-                    ),
-                )
-            });
+            CodegenSymbolMapping::new(
+                CodegenSymbolKey::Instance(instance.key().clone()),
+                name,
+                CodegenLinkage::Internal,
+                CodegenCallableSignature::new([], CodegenResultMapping::Void, bray_symbols::CallableAbi::Bray, false),
+            )
+        });
 
         let mappings = CodegenMappings::new(
             &unit,
@@ -585,16 +513,12 @@ mod tests {
         );
 
         assert_eq!(
-            mappings
-                .instance_ty(&first_key, open)
-                .map(CodegenTypeMapping::ty),
+            mappings.instance_ty(&first_key, open).map(CodegenTypeMapping::ty),
             Some(first_type)
         );
 
         assert_eq!(
-            mappings
-                .instance_ty(&second_key, open)
-                .map(CodegenTypeMapping::ty),
+            mappings.instance_ty(&second_key, open).map(CodegenTypeMapping::ty),
             Some(second_type)
         );
     }

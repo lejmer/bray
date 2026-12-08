@@ -15,10 +15,7 @@ impl Lowerer<'_> {
     ) -> Result<LoweredExpression, LoweringError> {
         let target = match self.selected_operation(id) {
             SelectedOperation::Index { target, .. } => *target,
-            _ => panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = id
-            ),
+            _ => panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id),
         };
 
         match target {
@@ -38,51 +35,21 @@ impl Lowerer<'_> {
     ) -> Result<LoweredExpression, LoweringError> {
         let target = match self.selected_operation(id) {
             SelectedOperation::Index { target, .. } => *target,
-            _ => panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = id
-            ),
+            _ => panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id),
         };
 
         let retained = self.input_temporaries.len();
 
         let result = match target {
-            IndexTarget::Custom {
-                borrow_kind,
-                fulfillment,
-                requirement,
-                witness,
-                ..
-            } => self.lower_custom_index(
-                id,
-                current,
-                borrow_kind,
-                fulfillment,
-                requirement,
-                None,
-                Some(witness),
-            ),
-            IndexTarget::TraitConstraint {
-                borrow_kind,
-                member,
-                requirement,
-                dispatch,
-            } => self.lower_custom_index(
-                id,
-                current,
-                borrow_kind,
-                member,
-                requirement,
-                Some(dispatch),
-                None,
-            ),
-            IndexTarget::ArrayElement
-            | IndexTarget::SliceElement
-            | IndexTarget::ArraySlice
-            | IndexTarget::Slice => panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = id
-            ),
+            IndexTarget::Custom { borrow_kind, fulfillment, requirement, witness, .. } => {
+                self.lower_custom_index(id, current, borrow_kind, fulfillment, requirement, None, Some(witness))
+            }
+            IndexTarget::TraitConstraint { borrow_kind, member, requirement, dispatch } => {
+                self.lower_custom_index(id, current, borrow_kind, member, requirement, Some(dispatch), None)
+            }
+            IndexTarget::ArrayElement | IndexTarget::SliceElement | IndexTarget::ArraySlice | IndexTarget::Slice => {
+                panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id)
+            }
         };
 
         self.input_temporaries.truncate(retained);
@@ -113,12 +80,7 @@ impl Lowerer<'_> {
                 BoundExpression::Structured(expression) => Some(expression),
                 _ => None,
             })
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingBoundNode {value:?}",
-                    value = id
-                )
-            });
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingBoundNode {value:?}", value = id));
 
         let kind = expression.kind();
         let operands = expression.operands().to_vec();
@@ -129,18 +91,15 @@ impl Lowerer<'_> {
         let mut arguments = Vec::with_capacity(3);
 
         let Some(receiver) = operands.first().copied() else {
-            panic!(
-                "lowering contract violation: MissingBoundNode {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: MissingBoundNode {value:?}", value = id);
         };
 
         let target = requirement.subject();
 
-        let receiver_type = self.input.semantic_values().intern_type(TypeData::Borrow {
-            kind: borrow_kind,
-            target,
-        })?;
+        let receiver_type = self
+            .input
+            .semantic_values()
+            .intern_type(TypeData::Borrow { kind: borrow_kind, target })?;
 
         let lowered = self.lower_storage_borrow(
             receiver,
@@ -177,20 +136,13 @@ impl Lowerer<'_> {
                 for (index, operand) in operands.iter().copied().enumerate().skip(1) {
                     let lowered = self.lower_implicit_shared_borrow(id, operand, block)?;
 
-                    let borrowed_type =
-                        self.input.semantic_values().intern_type(TypeData::Borrow {
-                            kind: bray_symbols::BorrowKind::Shared,
-                            target: self.expression_type(operand),
-                        })?;
+                    let borrowed_type = self.input.semantic_values().intern_type(TypeData::Borrow {
+                        kind: bray_symbols::BorrowKind::Shared,
+                        target: self.expression_type(operand),
+                    })?;
 
-                    let lowered = if self
-                        .later_evaluation_may_change_block(operands[index + 1..].iter().copied())
-                    {
-                        self.materialize_typed_for_later_evaluation(
-                            operand,
-                            lowered,
-                            borrowed_type,
-                        )?
+                    let lowered = if self.later_evaluation_may_change_block(operands[index + 1..].iter().copied()) {
+                        self.materialize_typed_for_later_evaluation(operand, lowered, borrowed_type)?
                     } else {
                         lowered
                     };
@@ -200,10 +152,7 @@ impl Lowerer<'_> {
                     };
 
                     let Some(value) = lowered.value else {
-                        panic!(
-                            "lowering contract violation: MissingOperationResult {value:?}",
-                            value = operand
-                        );
+                        panic!("lowering contract violation: MissingOperationResult {value:?}", value = operand);
                     };
 
                     block = continuation;
@@ -211,19 +160,12 @@ impl Lowerer<'_> {
                 }
             }
             BoundStructuredExpressionKind::SliceIndex => {
-                let bounds = slice_bounds.unwrap_or_else(|| {
-                    panic!(
-                        "lowering contract violation: MissingBoundNode {value:?}",
-                        value = id
-                    )
-                });
+                let bounds = slice_bounds
+                    .unwrap_or_else(|| panic!("lowering contract violation: MissingBoundNode {value:?}", value = id));
 
                 let bound_type = self.index_bound_type(requirement);
 
-                let nullable_type = self
-                    .input
-                    .semantic_values()
-                    .intern_type(TypeData::Nullable(bound_type))?;
+                let nullable_type = self.input.semantic_values().intern_type(TypeData::Nullable(bound_type))?;
 
                 let bounds = [bounds.lower(), bounds.upper()];
 
@@ -234,16 +176,13 @@ impl Lowerer<'_> {
                         return Ok(lowered);
                     };
 
-                    let value = lowered
-                        .value
-                        .expect("custom slice supplies its nullable bound");
+                    let value = lowered.value.expect("custom slice supplies its nullable bound");
 
                     block = continuation;
 
                     let value = if bound.is_some()
-                        && self.later_evaluation_may_change_block(
-                            bounds[index + 1..].iter().flatten().copied(),
-                        ) {
+                        && self.later_evaluation_may_change_block(bounds[index + 1..].iter().flatten().copied())
+                    {
                         self.materialize_owned_input(block, &source, value, nullable_type)?
                     } else {
                         value
@@ -252,15 +191,12 @@ impl Lowerer<'_> {
                     arguments.push(value);
                 }
             }
-            _ => panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = id
-            ),
+            _ => panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id),
         }
 
-        let witnesses = witness.into_iter().map(|witness| {
-            bray_bound_tree::SelectedImplementationWitness::new(requirement, witness)
-        });
+        let witnesses = witness
+            .into_iter()
+            .map(|witness| bray_bound_tree::SelectedImplementationWitness::new(requirement, witness));
 
         let result_type = self.input.semantic_values().intern_type(TypeData::Borrow {
             kind: borrow_kind,
@@ -278,8 +214,7 @@ impl Lowerer<'_> {
             call = call.with_trait_dispatch(dispatch);
         }
 
-        let (block, value) =
-            self.push_checked_call(id, block, Self::retained_source(&source), call, result_type)?;
+        let (block, value) = self.push_checked_call(id, block, Self::retained_source(&source), call, result_type)?;
 
         Ok(LoweredExpression::continuing(block, Some(value), source))
     }
@@ -294,10 +229,7 @@ impl Lowerer<'_> {
         let Some(bound) = bound else {
             return Ok(LoweredExpression::continuing(
                 block,
-                Some(Self::immediate_operand(
-                    nullable_type,
-                    MirImmediateValue::NullableAbsent,
-                )),
+                Some(Self::immediate_operand(nullable_type, MirImmediateValue::NullableAbsent)),
                 Self::retained_source(source),
             ));
         };
@@ -308,23 +240,11 @@ impl Lowerer<'_> {
             return Ok(lowered);
         };
 
-        let value = lowered
-            .value
-            .expect("present custom slice bound produces its value");
+        let value = lowered.value.expect("present custom slice bound produces its value");
 
-        let value = self.push_nullable_present(
-            bound,
-            block,
-            Self::retained_source(source),
-            value,
-            nullable_type,
-        )?;
+        let value = self.push_nullable_present(bound, block, Self::retained_source(source), value, nullable_type)?;
 
-        Ok(LoweredExpression::continuing(
-            block,
-            Some(value),
-            Self::retained_source(source),
-        ))
+        Ok(LoweredExpression::continuing(block, Some(value), Self::retained_source(source)))
     }
 
     fn index_bound_type(&self, requirement: ImplementationRequirementKey) -> TypeId {

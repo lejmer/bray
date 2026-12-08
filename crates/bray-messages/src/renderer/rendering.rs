@@ -1,7 +1,7 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelStyle, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, DiagnosticSuggestion, DiagnosticSuggestionKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelStyle,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticSuggestion,
+    DiagnosticSuggestionKind, SeverityKind,
 };
 use bray_source::{SourceLocation, SourceSpan};
 
@@ -9,8 +9,8 @@ use crate::argument::{ArgumentFormatter, format_condition, format_source_locatio
 use crate::catalog::{MessageCatalog, MessageTemplate, MessageTemplatePart};
 use crate::locale::DiagnosticLocale;
 use crate::rendered_diagnostic::{
-    RenderedDiagnostic, RenderedDiagnosticLabel, RenderedDiagnosticNote,
-    RenderedDiagnosticNoteKind, RenderedDiagnosticRelatedLocation, RenderedDiagnosticSuggestion,
+    RenderedDiagnostic, RenderedDiagnosticLabel, RenderedDiagnosticNote, RenderedDiagnosticNoteKind,
+    RenderedDiagnosticRelatedLocation, RenderedDiagnosticSuggestion,
 };
 
 /// Locale-aware renderer for structured diagnostics.
@@ -40,33 +40,27 @@ impl DiagnosticRenderer {
         let catalog = MessageCatalog::new(self.locale);
         let template = catalog.diagnostic_template(diagnostic.kind());
 
-        let labels = diagnostic
-            .labels()
-            .iter()
-            .map(|label| self.render_label(label))
-            .collect();
+        let kind = diagnostic.kind();
 
-        let notes = diagnostic
-            .notes()
-            .iter()
-            .map(|note| self.render_note(note))
-            .collect();
+        let labels = diagnostic.labels().iter().map(|label| self.render_label(kind, label)).collect();
+
+        let notes = diagnostic.notes().iter().map(|note| self.render_note(kind, note)).collect();
 
         let related_locations = diagnostic
             .related_locations()
             .iter()
-            .map(|location| self.render_related_location(location))
+            .map(|location| self.render_related_location(kind, location))
             .collect();
 
         let suggestions = diagnostic
             .suggestions()
             .iter()
-            .map(|suggestion| self.render_suggestion(suggestion))
+            .map(|suggestion| self.render_suggestion(kind, suggestion))
             .collect();
 
         RenderedDiagnostic::new(
             diagnostic,
-            self.render_template(template, diagnostic.args()),
+            self.render_template(template, diagnostic.args(), kind, format_args!("primary message")),
             labels,
             notes,
             related_locations,
@@ -76,9 +70,7 @@ impl DiagnosticRenderer {
 
     /// Renders all diagnostics in insertion order.
     pub fn render_bag(self, bag: &DiagnosticBag) -> Vec<RenderedDiagnostic> {
-        bag.iter()
-            .map(|diagnostic| self.render(diagnostic))
-            .collect()
+        bag.iter().map(|diagnostic| self.render(diagnostic)).collect()
     }
 
     /// Renders a contract condition as diagnostics show it, such as the report of a failed
@@ -138,18 +130,12 @@ impl DiagnosticRenderer {
     }
 
     /// Returns typed arguments referenced by one related-location template.
-    pub fn related_location_argument_names(
-        self,
-        kind: DiagnosticRelatedLocationKind,
-    ) -> Vec<DiagnosticArgName> {
+    pub fn related_location_argument_names(self, kind: DiagnosticRelatedLocationKind) -> Vec<DiagnosticArgName> {
         template_argument_names(MessageCatalog::new(self.locale).related_location_template(kind))
     }
 
     /// Returns typed arguments referenced by one suggestion template.
-    pub fn suggestion_argument_names(
-        self,
-        kind: DiagnosticSuggestionKind,
-    ) -> Vec<DiagnosticArgName> {
+    pub fn suggestion_argument_names(self, kind: DiagnosticSuggestionKind) -> Vec<DiagnosticArgName> {
         template_argument_names(MessageCatalog::new(self.locale).suggestion_template(kind))
     }
 
@@ -159,9 +145,7 @@ impl DiagnosticRenderer {
         let mut names = template_argument_names(catalog.diagnostic_template(diagnostic.kind()));
 
         for label in diagnostic.labels() {
-            names.extend(template_argument_names(
-                catalog.label_template(label.kind()),
-            ));
+            names.extend(template_argument_names(catalog.label_template(label.kind())));
         }
 
         for note in diagnostic.notes() {
@@ -169,15 +153,11 @@ impl DiagnosticRenderer {
         }
 
         for location in diagnostic.related_locations() {
-            names.extend(template_argument_names(
-                catalog.related_location_template(location.kind()),
-            ));
+            names.extend(template_argument_names(catalog.related_location_template(location.kind())));
         }
 
         for suggestion in diagnostic.suggestions() {
-            names.extend(template_argument_names(
-                catalog.suggestion_template(suggestion.kind()),
-            ));
+            names.extend(template_argument_names(catalog.suggestion_template(suggestion.kind())));
         }
 
         names.sort_unstable();
@@ -186,30 +166,31 @@ impl DiagnosticRenderer {
         names
     }
 
-    fn render_label(self, label: &DiagnosticLabel) -> RenderedDiagnosticLabel {
+    fn render_label(self, kind: DiagnosticKind, label: &DiagnosticLabel) -> RenderedDiagnosticLabel {
         let template = MessageCatalog::new(self.locale).label_template(label.kind());
 
         RenderedDiagnosticLabel::new(
             label.kind(),
             label.style(),
             label.span(),
-            self.render_template(template, label.args()),
+            self.render_template(template, label.args(), kind, format_args!("label {:?}", label.kind())),
         )
     }
 
-    fn render_note(self, note: &DiagnosticNote) -> RenderedDiagnosticNote {
+    fn render_note(self, kind: DiagnosticKind, note: &DiagnosticNote) -> RenderedDiagnosticNote {
         let catalog = MessageCatalog::new(self.locale);
         let template = catalog.note_template(note.kind());
 
         RenderedDiagnosticNote::new(
             note.kind(),
             catalog.note_kind(note.kind()),
-            self.render_template(template, note.args()),
+            self.render_template(template, note.args(), kind, format_args!("note {:?}", note.kind())),
         )
     }
 
     fn render_related_location(
         self,
+        kind: DiagnosticKind,
         location: &DiagnosticRelatedLocation,
     ) -> RenderedDiagnosticRelatedLocation {
         let template = MessageCatalog::new(self.locale).related_location_template(location.kind());
@@ -217,22 +198,44 @@ impl DiagnosticRenderer {
         RenderedDiagnosticRelatedLocation::new(
             location.kind(),
             location.span(),
-            self.render_template(template, location.args()),
+            self.render_template(
+                template,
+                location.args(),
+                kind,
+                format_args!("related location {:?}", location.kind()),
+            ),
         )
     }
 
-    fn render_suggestion(self, suggestion: &DiagnosticSuggestion) -> RenderedDiagnosticSuggestion {
+    fn render_suggestion(
+        self,
+        kind: DiagnosticKind,
+        suggestion: &DiagnosticSuggestion,
+    ) -> RenderedDiagnosticSuggestion {
         let template = MessageCatalog::new(self.locale).suggestion_template(suggestion.kind());
 
         RenderedDiagnosticSuggestion::new(
             suggestion.kind(),
             suggestion.applicability(),
             suggestion.edits().to_vec(),
-            self.render_template(template, suggestion.args()),
+            self.render_template(
+                template,
+                suggestion.args(),
+                kind,
+                format_args!("suggestion {:?}", suggestion.kind()),
+            ),
         )
     }
 
-    fn render_template(self, template: MessageTemplate, args: &[DiagnosticArg]) -> String {
+    /// Renders one component of a `kind` diagnostic. A template argument that the component does not carry is a
+    /// producer bug, which the diagnostic quality contract and producer tests are meant to catch.
+    fn render_template(
+        self,
+        template: MessageTemplate,
+        args: &[DiagnosticArg],
+        kind: DiagnosticKind,
+        component: std::fmt::Arguments<'_>,
+    ) -> String {
         let formatter = ArgumentFormatter::new(self.locale);
 
         let mut message = String::new();
@@ -241,7 +244,11 @@ impl DiagnosticRenderer {
             match part {
                 MessageTemplatePart::Text(text) => message.push_str(text),
                 MessageTemplatePart::Arg(name) => {
-                    message.push_str(&formatter.format_named_arg(args, *name));
+                    let argument = formatter.format_named_arg(args, *name).unwrap_or_else(|| {
+                        panic!("{kind:?} diagnostic {component} lacks its template argument {name:?}")
+                    });
+
+                    message.push_str(&argument);
                 }
             }
         }

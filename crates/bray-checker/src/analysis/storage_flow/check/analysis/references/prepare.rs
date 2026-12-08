@@ -1,6 +1,13 @@
-use crate::analysis::storage_flow::memory::{Origin, Place, ReachedAccess, State, Target};
 use crate::CheckerRequestContext;
+use crate::analysis::storage_flow::memory::{Origin, Place, ReachedAccess, State, Target};
 use bray_bound_tree::{StorageAccessId, StorageAddressValue, StoragePlan, StorageProjection, StorageReferencePath};
+
+/// Where a reference route starts: its root target, the route, and any borrowed root with its capability.
+type ReferenceStart<'storage> = (
+    Target,
+    &'storage StorageReferencePath,
+    Option<(Target, bray_bound_tree::BorrowCapabilityId)>,
+);
 
 impl crate::analysis::storage_flow::model::StorageFlowInput {
     pub(in crate::analysis::storage_flow) fn reference_slots<'a>(
@@ -38,7 +45,12 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
         memory: &crate::analysis::storage_flow::memory::State,
         storage: &bray_bound_tree::StoragePlan,
         value: &Place,
-    ) -> Option<Vec<(crate::analysis::storage_flow::memory::Target, bray_symbols::DependencyReferenceKind)>> {
+    ) -> Option<
+        Vec<(
+            crate::analysis::storage_flow::memory::Target,
+            bray_symbols::DependencyReferenceKind,
+        )>,
+    > {
         if self.reference_free(storage, value)? {
             // Loading a scalar or a reference-free field does not publish its
             // owner's address. Its evaluation loan is not a stored pointer.
@@ -93,8 +105,12 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
     ) -> Option<Target> {
         let (_, path) = storage.reference_route(access)?;
 
-        if !path.steps().is_empty() || path.projections().iter().any(|projection|
-            matches!(projection, StorageProjection::Element(_))) {
+        if !path.steps().is_empty()
+            || path
+                .projections()
+                .iter()
+                .any(|projection| matches!(projection, StorageProjection::Element(_)))
+        {
             return None;
         }
 
@@ -131,7 +147,10 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
         if path.steps().is_empty() {
             let reached = StorageProjection::bind_selectors(path.projections(), bind);
 
-            return Some(ReachedAccess { address: StorageAddressValue::one(start.project(&reached)), loan: None });
+            return Some(ReachedAccess {
+                address: StorageAddressValue::one(start.project(&reached)),
+                loan: None,
+            });
         }
 
         memory.reached_access(values, start, path, root_borrow, &mut bind)
@@ -142,33 +161,28 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
         memory: &State,
         storage: &'storage StoragePlan,
         access: StorageAccessId,
-    ) -> Option<(Target, &'storage StorageReferencePath, Option<(Target, bray_bound_tree::BorrowCapabilityId)>)> {
+    ) -> Option<ReferenceStart<'storage>> {
         let logical = storage.logical_path(access)?;
 
         let (_, path) = storage.reference_route(access)?;
 
-        let entry = storage
-            .access(access)?
-            .root()
-            .borrow_capability()
-            .filter(|borrow| {
-                storage
-                    .borrow_capability(*borrow)
-                    .is_some_and(|borrow| borrow.entry_binding().is_some())
-            });
+        let entry = storage.access(access)?.root().borrow_capability().filter(|borrow| {
+            storage
+                .borrow_capability(*borrow)
+                .is_some_and(|borrow| borrow.entry_binding().is_some())
+        });
 
         let root_borrow = match (entry, path.reads().next()) {
-            (Some(capability), Some((0, 0, ty, bray_symbols::DependencyReferenceKind::Borrow))) =>
-                Some((memory.borrow_target(capability, ty)?, capability)),
+            (Some(capability), Some((0, 0, ty, bray_symbols::DependencyReferenceKind::Borrow))) => {
+                Some((memory.borrow_target(capability, ty)?, capability))
+            }
             _ => None,
         };
 
         Some((Target::storage(Place::root(logical.root)), path, root_borrow))
     }
 
-    pub(in crate::analysis::storage_flow) fn index_observation_accesses<
-        C: CheckerRequestContext + ?Sized,
-    >(
+    pub(in crate::analysis::storage_flow) fn index_observation_accesses<C: CheckerRequestContext + ?Sized>(
         &mut self,
         request: crate::CheckerUnitView<'_, C>,
         storage: &bray_bound_tree::StoragePlan,
@@ -182,7 +196,11 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                 && crate::representation::reference_kind(request, reached.reached_type())
                     == Some(bray_symbols::DependencyReferenceKind::Borrow);
 
-            if storage.reference_route(access).is_some_and(|(_, route)| route.steps().is_empty()) && !stored_loan {
+            if storage
+                .reference_route(access)
+                .is_some_and(|(_, route)| route.steps().is_empty())
+                && !stored_loan
+            {
                 self.direct_observation_accesses.entry(path.root).or_default().push(access);
             } else {
                 self.indirect_observation_accesses.push(access);
@@ -190,9 +208,7 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
         }
     }
 
-    pub(in crate::analysis::storage_flow) fn prepare_reference_constructions<
-        C: CheckerRequestContext + ?Sized,
-    >(
+    pub(in crate::analysis::storage_flow) fn prepare_reference_constructions<C: CheckerRequestContext + ?Sized>(
         &mut self,
         request: crate::CheckerUnitView<'_, C>,
         storage: &bray_bound_tree::StoragePlan,
@@ -209,16 +225,13 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                 continue;
             };
 
-            if let Some(bray_bound_tree::BoundExpression::Structured(array)) =
-                request.view().expression(expression)
+            if let Some(bray_bound_tree::BoundExpression::Structured(array)) = request.view().expression(expression)
                 && array.kind() == bray_bound_tree::BoundStructuredExpressionKind::Array
-                && let bray_symbols::TypeData::Array { element, .. } =
-                    request.semantic_values().type_data(owner)
+                && let bray_symbols::TypeData::Array { element, .. } = request.semantic_values().type_data(owner)
             {
                 for (ordinal, operand) in array.operands().iter().enumerate() {
                     let ordinal = bray_symbols::SymbolOrdinal::new(
-                        u32::try_from(ordinal)
-                            .expect("checked array element count fits storage ordinals"),
+                        u32::try_from(ordinal).expect("checked array element count fits storage ordinals"),
                     );
 
                     let mut path = Place::root(identity);
@@ -228,43 +241,71 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                     )]
                     .into();
 
-                    self.reference_constructions
-                        .entry(expression)
-                        .or_default()
-                        .push(((*operand).into(), types.expression(*operand).expect("array operand has its checked type").ty(), path, *element));
+                    self.reference_constructions.entry(expression).or_default().push((
+                        (*operand).into(),
+                        types.expression(*operand).expect("array operand has its checked type").ty(),
+                        path,
+                        *element,
+                    ));
                 }
             }
 
-            if let Some(selection @ bray_bound_tree::SemanticSelection::Operation(
-                bray_bound_tree::SelectedOperation::Construction(construction),
-            )) = selections.expression(expression)
+            if let Some(
+                selection @ bray_bound_tree::SemanticSelection::Operation(
+                    bray_bound_tree::SelectedOperation::Construction(construction),
+                ),
+            ) = selections.expression(expression)
             {
                 for input in construction.inputs() {
                     let (field, ordinal) = match input {
                         bray_bound_tree::SelectedConstructionInput::Explicit { input, ordinal, .. }
-                        | bray_bound_tree::SelectedConstructionInput::Default { input, ordinal, .. } => (input, *ordinal),
+                        | bray_bound_tree::SelectedConstructionInput::Default { input, ordinal, .. } => {
+                            (input, *ordinal)
+                        }
                     };
 
                     let projection = match (construction.target(), field) {
-                        (_, bray_bound_tree::ConstructionInputId::StructField(field)) => StorageProjection::ProductField(*field),
-                        (bray_bound_tree::ConstructionTarget::UnionVariant(variant), bray_bound_tree::ConstructionInputId::UnionPayloadField(field)) =>
-                            StorageProjection::ActiveUnionPayloadField { variant, field: *field },
+                        (_, bray_bound_tree::ConstructionInputId::StructField(field)) => {
+                            StorageProjection::ProductField(*field)
+                        }
+                        (
+                            bray_bound_tree::ConstructionTarget::UnionVariant(variant),
+                            bray_bound_tree::ConstructionInputId::UnionPayloadField(field),
+                        ) => StorageProjection::ActiveUnionPayloadField { variant, field: *field },
                         _ => continue,
                     };
 
                     let path = Place { root: identity, projections: [projection].into() };
 
                     let (source, source_type) = if selection.stages_inputs() {
-                        (bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal: bray_symbols::SymbolOrdinal::new(ordinal) }, input.ty())
+                        (
+                            bray_bound_tree::BoundExecutionSite::CallInput {
+                                expression,
+                                ordinal: bray_symbols::SymbolOrdinal::new(ordinal),
+                            },
+                            input.ty(),
+                        )
                     } else {
-                        let bray_bound_tree::SelectedConstructionInput::Explicit { expression: operand, .. } = input else {
+                        let bray_bound_tree::SelectedConstructionInput::Explicit { expression: operand, .. } = input
+                        else {
                             unreachable!("unstaged construction has explicit inputs");
                         };
 
-                        ((*operand).into(), types.expression(*operand).expect("construction input has its checked type").ty())
+                        (
+                            (*operand).into(),
+                            types
+                                .expression(*operand)
+                                .expect("construction input has its checked type")
+                                .ty(),
+                        )
                     };
 
-                    self.reference_constructions.entry(expression).or_default().push((source, source_type, path, input.ty()));
+                    self.reference_constructions.entry(expression).or_default().push((
+                        source,
+                        source_type,
+                        path,
+                        input.ty(),
+                    ));
                 }
 
                 // Selected inputs own conversion and default placement. Dependency
@@ -293,10 +334,12 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                         .expect("selected input conversion retains its projected value type");
                 }
 
-                self.reference_constructions
-                    .entry(expression)
-                    .or_default()
-                    .push((operand.into(), types.expression(operand).expect("aggregate operand has its checked type").ty(), path, ty));
+                self.reference_constructions.entry(expression).or_default().push((
+                    operand.into(),
+                    types.expression(operand).expect("aggregate operand has its checked type").ty(),
+                    path,
+                    ty,
+                ));
             }
         }
 
@@ -311,15 +354,18 @@ impl<C: CheckerRequestContext + ?Sized> super::super::core::StorageFlowCollector
         execution: &crate::analysis::guarantee::ExecutionState,
         access: StorageAccessId,
     ) -> Option<ReachedAccess> {
-        self.input.reached_access(self.request.semantic_values(), memory, self.storage, access, |selector| {
-            let value = self.execution.operand_value(execution, selector);
-            let element = self.evaluated_element(&value);
+        self.input
+            .reached_access(self.request.semantic_values(), memory, self.storage, access, |selector| {
+                let value = self.execution.operand_value(execution, selector);
 
-            element
-        })
+                self.evaluated_element(&value)
+            })
     }
 
-    pub(in crate::analysis::storage_flow) fn evaluated_element(&self, value: &crate::ExecutionCondition) -> Option<StorageProjection> {
+    pub(in crate::analysis::storage_flow) fn evaluated_element(
+        &self,
+        value: &crate::ExecutionCondition,
+    ) -> Option<StorageProjection> {
         use crate::ExecutionConditionKind as Kind;
 
         let value = match value.computed_value().kind() {
@@ -329,7 +375,9 @@ impl<C: CheckerRequestContext + ?Sized> super::super::core::StorageFlowCollector
 
         match value.kind() {
             Kind::Literal(value) => {
-                let bray_symbols::ConstantValueKind::Integer(index) = value.kind() else { return None; };
+                let bray_symbols::ConstantValueKind::Integer(index) = value.kind() else {
+                    return None;
+                };
 
                 let index = u32::try_from(index.to_u64()?).ok()?;
 
@@ -337,7 +385,14 @@ impl<C: CheckerRequestContext + ?Sized> super::super::core::StorageFlowCollector
             }
             Kind::Input(name) if name.projections.is_empty() => {
                 let input = name.reference()?;
-                let ordinal = self.request.trusted_contracts()?.inputs.iter().position(|candidate| *candidate == input)?;
+
+                let ordinal = self
+                    .request
+                    .trusted_contracts()?
+                    .inputs
+                    .iter()
+                    .position(|candidate| *candidate == input)?;
+
                 let ordinal = u32::try_from(ordinal).expect("checked input ordinal fits the callable signature");
 
                 Some(StorageProjection::ElementFromInput(bray_symbols::SymbolOrdinal::new(ordinal)))
@@ -367,7 +422,6 @@ impl<C: CheckerRequestContext + ?Sized> super::super::core::StorageFlowCollector
         logical: Place,
         pointee: bray_symbols::TypeId,
     ) {
-
         if !location.is_exact() || memory.referenced_regions(&location).is_some() {
             return;
         }
@@ -378,7 +432,8 @@ impl<C: CheckerRequestContext + ?Sized> super::super::core::StorageFlowCollector
             match &mut container.origin {
                 Origin::Entry { projections, .. }
                 | Origin::Returned { projections, .. }
-                | Origin::Static { projections, .. } | Origin::Allocation { projections, .. } => {
+                | Origin::Static { projections, .. }
+                | Origin::Allocation { projections, .. } => {
                     *projections = std::sync::Arc::from([]);
                 }
                 Origin::Storage(place) => {
@@ -390,11 +445,7 @@ impl<C: CheckerRequestContext + ?Sized> super::super::core::StorageFlowCollector
             container
         });
 
-        let inputs = memory
-            .effect_origins(&container)
-            .0
-            .cloned()
-            .collect::<Vec<_>>();
+        let inputs = memory.effect_origins(&container).0.cloned().collect::<Vec<_>>();
 
         memory.observe_reference(location, logical, pointee, inputs);
     }

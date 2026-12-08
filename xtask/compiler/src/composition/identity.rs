@@ -6,11 +6,7 @@ use bray_emitter::ArtifactKind;
 
 use super::{command, report};
 
-pub(super) fn audit(
-    workspace: &Path,
-    toolchain: &Path,
-    case: &str,
-) -> Result<(), String> {
+pub(super) fn audit(workspace: &Path, toolchain: &Path, case: &str) -> Result<(), String> {
     let generation = report::retained(workspace, case)?;
 
     let host = generation
@@ -50,8 +46,7 @@ pub(super) fn audit(
         "catalog_protocol",
         "runner_protocol",
     ] {
-        let mut value: serde_json::Value =
-            serde_json::from_slice(&original).map_err(|error| error.to_string())?;
+        let mut value: serde_json::Value = serde_json::from_slice(&original).map_err(|error| error.to_string())?;
 
         let identity = &mut value["build_identity"][part];
 
@@ -69,11 +64,9 @@ pub(super) fn audit(
         let mut reference_value: serde_json::Value =
             serde_json::from_slice(&original_reference).map_err(|error| error.to_string())?;
 
-        reference_value["current"]["manifest_digest"] =
-            bray_base::lowercase_hex(&digest.finalize()).into();
+        reference_value["current"]["manifest_digest"] = bray_base::lowercase_hex(&digest.finalize()).into();
 
-        let reference_bytes =
-            serde_json::to_vec(&reference_value).map_err(|error| error.to_string())?;
+        let reference_bytes = serde_json::to_vec(&reference_value).map_err(|error| error.to_string())?;
 
         with_changed_file(&manifest, &bytes, || {
             with_changed_file(&reference, &reference_bytes, || {
@@ -87,19 +80,13 @@ pub(super) fn audit(
 
         bytes.push(0);
 
-        with_changed_file(path, &bytes, || {
-            rejected(workspace, toolchain, case, None)
-        })?;
+        with_changed_file(path, &bytes, || rejected(workspace, toolchain, case, None))?;
     }
 
     Ok(())
 }
 
-pub(super) fn audit_runtime(
-    workspace: &Path,
-    toolchain: &Path,
-    case: &str,
-) -> Result<(), String> {
+pub(super) fn audit_runtime(workspace: &Path, toolchain: &Path, case: &str) -> Result<(), String> {
     let target = bray_target::NativeTarget::current().ok_or("unsupported composition host")?;
 
     let metadata = toolchain
@@ -113,19 +100,12 @@ pub(super) fn audit_runtime(
         ("abi", "kind", "runtime_artifact_abi_mismatch"),
         ("roles", "category", "missing_role_owner"),
     ] {
-        let mut value: serde_json::Value =
-            serde_json::from_slice(&original).map_err(|error| error.to_string())?;
+        let mut value: serde_json::Value = serde_json::from_slice(&original).map_err(|error| error.to_string())?;
 
         if field == "abi" {
-            value["abi"]["major"] = (value["abi"]["major"]
-                .as_u64()
-                .ok_or("runtime ABI major is absent")?
-                + 1)
-            .into();
+            value["abi"]["major"] = (value["abi"]["major"].as_u64().ok_or("runtime ABI major is absent")? + 1).into();
         } else {
-            let components = value["components"]
-                .as_array_mut()
-                .ok_or("runtime components are absent")?;
+            let components = value["components"].as_array_mut().ok_or("runtime components are absent")?;
 
             let roles = components
                 .iter_mut()
@@ -143,13 +123,9 @@ pub(super) fn audit_runtime(
                 .output()
                 .map_err(|error| format!("runtime identity probe launch: {error}"))?;
 
-            let json: serde_json::Value =
-                serde_json::from_slice(&output.stdout).map_err(|error| {
-                    format!(
-                        "runtime identity probe: {error}\n{}",
-                        xtask::command::failure(case, &output)
-                    )
-                })?;
+            let json: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|error| {
+                format!("runtime identity probe: {error}\n{}", xtask::command::failure(case, &output))
+            })?;
 
             if output.status.success() || !contains(&json, expected_key, expected_value) {
                 return Err(format!(
@@ -165,12 +141,7 @@ pub(super) fn audit_runtime(
     Ok(())
 }
 
-fn rejected(
-    workspace: &Path,
-    toolchain: &Path,
-    case: &str,
-    part: Option<&str>,
-) -> Result<(), String> {
+fn rejected(workspace: &Path, toolchain: &Path, case: &str, part: Option<&str>) -> Result<(), String> {
     let output = command::test_command(workspace, toolchain, case, true)
         .output()
         .map_err(|error| format!("composition identity probe launch: {error}"))?;
@@ -184,10 +155,7 @@ fn rejected(
 
     let expected = part.map_or_else(
         || contains(&json, "kind", "retained_artifact_length_mismatch"),
-        |part| {
-            contains(&json, "part", part)
-                && contains(&json, "reason", "reusable_build_identity_mismatch")
-        },
+        |part| contains(&json, "part", part) && contains(&json, "reason", "reusable_build_identity_mismatch"),
     );
 
     if output.status.success() || !expected {
@@ -206,9 +174,7 @@ fn contains(value: &serde_json::Value, key: &str, expected: &str) -> bool {
             fields.get(key).and_then(serde_json::Value::as_str) == Some(expected)
                 || fields.values().any(|value| contains(value, key, expected))
         }
-        serde_json::Value::Array(values) => {
-            values.iter().any(|value| contains(value, key, expected))
-        }
+        serde_json::Value::Array(values) => values.iter().any(|value| contains(value, key, expected)),
         _ => false,
     }
 }
@@ -217,19 +183,14 @@ fn read(path: &Path) -> Result<Vec<u8>, String> {
     fs::read(path).map_err(|error| xtask::workspace::io_error("read", path, error))
 }
 
-fn with_changed_file(
-    path: &Path,
-    bytes: &[u8],
-    action: impl FnOnce() -> Result<(), String>,
-) -> Result<(), String> {
+fn with_changed_file(path: &Path, bytes: &[u8], action: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
     let original = read(path)?;
 
     let result = fs::write(path, bytes)
         .map_err(|error| xtask::workspace::io_error("write", path, error))
         .and_then(|()| action());
 
-    let restored = fs::write(path, original)
-        .map_err(|error| xtask::workspace::io_error("restore", path, error));
+    let restored = fs::write(path, original).map_err(|error| xtask::workspace::io_error("restore", path, error));
 
     match (result, restored) {
         (Err(error), Err(restore)) => Err(format!("{error}\n{restore}")),

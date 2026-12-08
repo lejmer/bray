@@ -120,9 +120,7 @@ pub(crate) struct WorkspacePackageVersionManifest {
 /// A rejected inheritance selection is quoted as its canonical document spelling.
 impl bray_diagnostics::DiagnosticSnippetSource for WorkspacePackageVersionManifest {
     fn diagnostic_snippet(&self) -> std::borrow::Cow<'_, str> {
-        std::borrow::Cow::Owned(
-            serde_json::to_string(self).expect("a decoded version selection serializes"),
-        )
+        std::borrow::Cow::Owned(serde_json::to_string(self).expect("a decoded version selection serializes"))
     }
 }
 
@@ -286,51 +284,39 @@ pub(crate) struct InPredicateManifest {
     pub values: Vec<TargetPredicateValueManifest>,
 }
 
-pub(crate) fn decode_workspace_manifest(
-    source: &str,
-    path: &Path,
-) -> Result<WorkspaceManifest, ProjectLoadError> {
+pub(crate) fn decode_workspace_manifest(source: &str, path: &Path) -> Result<WorkspaceManifest, ProjectLoadError> {
     match manifest_revision(source, path)? {
         ManifestRevision::Revision1 => decode_revision_1(source, path),
     }
 }
 
-pub(crate) fn decode_package_manifest(
-    source: &str,
-    path: &Path,
-) -> Result<PackageManifest, ProjectLoadError> {
+pub(crate) fn decode_package_manifest(source: &str, path: &Path) -> Result<PackageManifest, ProjectLoadError> {
     match manifest_revision(source, path)? {
         ManifestRevision::Revision1 => decode_revision_1(source, path),
     }
 }
 
 /// Decodes and writes one workspace manifest in the canonical supported serialization.
-pub fn canonicalize_workspace_manifest(
-    source: &str,
-    path: &Path,
-) -> Result<String, ProjectLoadError> {
+pub fn canonicalize_workspace_manifest(source: &str, path: &Path) -> Result<String, ProjectLoadError> {
     let mut manifest = decode_workspace_manifest(source, path)?;
 
     manifest.normalize();
 
-    encode_manifest(&manifest, path)
+    Ok(encode_manifest(&manifest))
 }
 
 /// Decodes and writes one package manifest in the canonical supported serialization.
-pub fn canonicalize_package_manifest(
-    source: &str,
-    path: &Path,
-) -> Result<String, ProjectLoadError> {
+pub fn canonicalize_package_manifest(source: &str, path: &Path) -> Result<String, ProjectLoadError> {
     let mut manifest = decode_package_manifest(source, path)?;
 
     manifest.normalize();
 
-    encode_manifest(&manifest, path)
+    Ok(encode_manifest(&manifest))
 }
 
 fn manifest_revision(source: &str, path: &Path) -> Result<ManifestRevision, ProjectLoadError> {
-    let probe = serde_json::from_str::<ManifestRevisionProbe>(source)
-        .map_err(|error| parse_manifest_error(path, &error))?;
+    let probe =
+        serde_json::from_str::<ManifestRevisionProbe>(source).map_err(|error| parse_manifest_error(path, &error))?;
 
     ManifestRevision::from_number(probe.format).ok_or_else(|| {
         ProjectLoadError::unsupported_format(
@@ -349,28 +335,34 @@ where
     serde_json::from_str(source).map_err(|error| parse_manifest_error(path, &error))
 }
 
-fn encode_manifest<T>(manifest: &T, path: &Path) -> Result<String, ProjectLoadError>
+fn encode_manifest<T>(manifest: &T) -> String
 where
     T: Serialize,
 {
-    serde_json::to_string_pretty(manifest)
-        .map(|source| format!("{source}\n"))
-        .map_err(|_| ProjectLoadError::ParseManifest {
-            path: path.to_path_buf(),
-            kind: bray_diagnostics::DiagnosticDocumentParseKind::Serialization,
-            line: None,
-            column: None,
-        })
+    let source = serde_json::to_string_pretty(manifest).expect("project manifests serialize to JSON");
+
+    format!("{source}\n")
 }
 
+/// Reports a manifest that `serde_json::from_str` rejected.
+///
+/// # Panics
+///
+/// Panics when the error has no source position. Text deserialization positions every
+/// syntax, end-of-input and data error it reports.
 fn parse_manifest_error(path: &Path, error: &serde_json::Error) -> ProjectLoadError {
-    let kind = bray_diagnostics::DiagnosticDocumentParseKind::from(error.classify());
+    assert!(
+        error.line() > 0,
+        "serde_json must position a manifest error it read from text: {error}"
+    );
+
+    let position = |value: usize| u64::try_from(value).expect("a text position fits in 64 bits");
 
     ProjectLoadError::ParseManifest {
         path: path.to_path_buf(),
-        kind,
-        line: u64::try_from(error.line()).ok(),
-        column: u64::try_from(error.column()).ok(),
+        kind: bray_diagnostics::DiagnosticDocumentParseKind::from(error.classify()),
+        line: position(error.line()),
+        column: position(error.column()),
     }
 }
 

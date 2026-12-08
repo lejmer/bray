@@ -43,10 +43,7 @@ pub enum TestHostEventKind {
 impl TestHostEventKind {
     /// Creates a stream event from one exact byte chunk.
     pub fn stream_chunk(stream: TestStreamKind, bytes: impl IntoIterator<Item = u8>) -> Self {
-        Self::StreamChunk {
-            stream,
-            bytes: shared_slice(bytes),
-        }
+        Self::StreamChunk { stream, bytes: shared_slice(bytes) }
     }
 }
 
@@ -60,16 +57,8 @@ pub struct TestHostEvent {
 
 impl TestHostEvent {
     /// Creates an event with an invocation-local monotonic sequence.
-    pub const fn new(
-        identity: TestIdentity,
-        sequence: TestHostEventSequence,
-        kind: TestHostEventKind,
-    ) -> Self {
-        Self {
-            identity,
-            sequence,
-            kind,
-        }
+    pub const fn new(identity: TestIdentity, sequence: TestHostEventSequence, kind: TestHostEventKind) -> Self {
+        Self { identity, sequence, kind }
     }
 
     /// Returns the invocation that owns this event.

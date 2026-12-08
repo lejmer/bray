@@ -5,9 +5,7 @@ use bray_testing::{test_source_at, test_source_store};
 
 use crate::BindingQueryContext;
 
-pub(super) fn source_module<C: BindingQueryContext + ?Sized>(
-    binding_context: &C,
-) -> (ModuleSymbolId, ModuleOwnerId) {
+pub(super) fn source_module<C: BindingQueryContext + ?Sized>(binding_context: &C) -> (ModuleSymbolId, ModuleOwnerId) {
     let Some(module) = binding_context
         .symbols()
         .modules()
@@ -32,15 +30,9 @@ pub(super) fn path(text: &str) -> PathSyntax {
             continue;
         }
 
-        builder.push_identifier_token(SyntaxToken::new(
-            SyntaxKind::IdentifierToken,
-            text_range(segment_start, index),
-        ));
+        builder.push_identifier_token(SyntaxToken::new(SyntaxKind::IdentifierToken, text_range(segment_start, index)));
 
-        builder.push_dot_token(SyntaxToken::new(
-            SyntaxKind::DotToken,
-            text_range(index, index + 1),
-        ));
+        builder.push_dot_token(SyntaxToken::new(SyntaxKind::DotToken, text_range(index, index + 1)));
 
         segment_start = index + 1;
     }

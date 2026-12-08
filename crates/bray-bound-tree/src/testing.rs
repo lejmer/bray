@@ -1,8 +1,8 @@
 //! Shared fixtures for crates testing bound-tree behavior.
 
 use crate::{
-    BoundExpression, BoundExpressionId, BoundTreeBuilder, BoundUnit, CheckedExpressionTypes,
-    ExpressionTypeEntry, ExpressionTypeResult, LifecycleObligationId, ScopedCapabilityId,
+    BoundExpression, BoundExpressionId, BoundTreeBuilder, BoundUnit, CheckedExpressionTypes, ExpressionTypeEntry,
+    ExpressionTypeResult, LifecycleObligationId, ScopedCapabilityId,
 };
 
 /// Creates a scoped-capability identity for cross-crate semantic tests.
@@ -21,10 +21,7 @@ pub fn lifecycle_obligation_id(unit: crate::BoundUnitId, ordinal: u32) -> Lifecy
 }
 
 /// Appends a valid expression to a test bound tree.
-pub fn push_expression(
-    tree: &mut BoundTreeBuilder,
-    expression: BoundExpression,
-) -> BoundExpressionId {
+pub fn push_expression(tree: &mut BoundTreeBuilder, expression: BoundExpression) -> BoundExpressionId {
     match tree.push_expression(expression) {
         Ok(expression) => expression,
         Err(error) => panic!("test expression must be valid: {error:?}"),
@@ -37,12 +34,7 @@ pub fn checked_expression_types(
     expressions: impl IntoIterator<Item = BoundExpressionId>,
     result: ExpressionTypeResult,
 ) -> CheckedExpressionTypes {
-    checked_expression_types_from_entries(
-        unit,
-        expressions
-            .into_iter()
-            .map(|expression| (expression, result)),
-    )
+    checked_expression_types_from_entries(unit, expressions.into_iter().map(|expression| (expression, result)))
 }
 
 /// Creates checked types from expression and result pairs for semantic tests.

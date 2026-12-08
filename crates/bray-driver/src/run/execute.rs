@@ -4,16 +4,15 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bray_base::write_file_atomically;
-use bray_compilation::{
-    Compilation, CompilationLoadError, CompilationProfileReport, CompilationRequest,
+use bray_compilation::{Compilation, CompilationLoadError, CompilationProfileReport, CompilationRequest};
+use bray_diagnostics::{
+    Diagnostic, DiagnosticArtifactKind, DiagnosticBag, DiagnosticId, DiagnosticProjectCommandFailure,
 };
-use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticProjectCommandFailure};
 use bray_tooling::{
     InspectionError, InspectionOutput, OutputFormat, compilation_request_from_file_arguments,
-    exit_code_from_diagnostics, load_compilation, render_bound_inspection,
-    render_declaration_inspection, render_lowered_inspection, render_mir_inspection,
-    render_source_inspection, render_symbol_inspection, render_syntax_inspection,
-    render_token_inspection,
+    exit_code_from_diagnostics, load_compilation, render_bound_inspection, render_declaration_inspection,
+    render_lowered_inspection, render_mir_inspection, render_source_inspection, render_symbol_inspection,
+    render_syntax_inspection, render_token_inspection,
 };
 
 use crate::command::{DriverCommand, DriverCommandKind, DriverInvocation, DriverOptions};
@@ -36,18 +35,8 @@ pub struct DriverRunResult {
 }
 
 impl DriverRunResult {
-    pub(super) fn new(
-        exit_code: ExitCode,
-        diagnostics: DiagnosticBag,
-        output_format: OutputFormat,
-    ) -> Self {
-        Self::with_output(
-            exit_code,
-            diagnostics,
-            output_format,
-            String::new(),
-            String::new(),
-        )
+    pub(super) fn new(exit_code: ExitCode, diagnostics: DiagnosticBag, output_format: OutputFormat) -> Self {
+        Self::with_output(exit_code, diagnostics, output_format, String::new(), String::new())
     }
 
     fn with_output(
@@ -191,10 +180,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>) -> ExitCode {
     write_run_result(&result, &mut stdout, &mut stderr)
 }
 
-fn run_request(
-    arguments: impl IntoIterator<Item = OsString>,
-    input: impl io::Read,
-) -> DriverRunResult {
+fn run_request(arguments: impl IntoIterator<Item = OsString>, input: impl io::Read) -> DriverRunResult {
     match crate::command::expand_compiler_request(arguments.into_iter().collect(), input) {
         Ok(arguments) => run_result(arguments),
         Err(error) => invalid_invocation(error),
@@ -214,12 +200,8 @@ pub fn run_result(arguments: impl IntoIterator<Item = OsString>) -> DriverRunRes
     let profile_output = options.profile_output().map(Path::to_path_buf);
 
     let command = match command {
-        DriverCommand::Build {
-            configuration,
-            files,
-        } => {
-            return run_build_request(&options, *configuration, files, |_| {})
-                .with_profile_output(profile_output);
+        DriverCommand::Build { configuration, files } => {
+            return run_build_request(&options, *configuration, files, |_| {}).with_profile_output(profile_output);
         }
         command => command,
     };
@@ -229,24 +211,18 @@ pub fn run_result(arguments: impl IntoIterator<Item = OsString>) -> DriverRunRes
     let mir_source_annotations = command.mir_source_annotations();
     let interface_output = command.interface_output().map(Path::to_path_buf);
 
-    let request =
-        match compilation_request(&options, command.into_files(), interface_output.is_some()) {
-            Ok(request) => request,
-            Err(diagnostics) => {
-                let exit_code = exit_code_from_diagnostics(&diagnostics);
+    let request = match compilation_request(&options, command.into_files(), interface_output.is_some()) {
+        Ok(request) => request,
+        Err(diagnostics) => {
+            let exit_code = exit_code_from_diagnostics(&diagnostics);
 
-                return DriverRunResult::new(exit_code, diagnostics, output_format);
-            }
-        };
+            return DriverRunResult::new(exit_code, diagnostics, output_format);
+        }
+    };
 
     if command_kind == DriverCommandKind::Check {
-        return run_check_command(
-            request,
-            interface_output,
-            output_format,
-            options.compilation().product(),
-        )
-        .with_profile_output(profile_output);
+        return run_check_command(request, interface_output, output_format, options.compilation().product())
+            .with_profile_output(profile_output);
     }
 
     if command_kind == DriverCommandKind::InspectSource {
@@ -352,22 +328,14 @@ fn run_check_command(
         if let Err(error) = publish_package_interface(&compilation, &path, diagnostic_id, product) {
             diagnostics.add_range(error);
 
-            return driver_result_from_compilation(
-                compilation,
-                diagnostics,
-                output_format,
-                ExitCode::FAILURE,
-            );
+            return driver_result_from_compilation(compilation, diagnostics, output_format, ExitCode::FAILURE);
         }
     }
 
     diagnostic_result_from_compilation(compilation, diagnostics, output_format)
 }
 
-fn run_inspect_source_command(
-    request: CompilationRequest,
-    output_format: OutputFormat,
-) -> DriverRunResult {
+fn run_inspect_source_command(request: CompilationRequest, output_format: OutputFormat) -> DriverRunResult {
     let compilation = match load_compilation(request) {
         Ok(compilation) => compilation,
         Err(error) => return compilation_load_failure_result(error, output_format),
@@ -418,13 +386,7 @@ fn run_inspection_command(
 
     let exit_code = exit_code_from_diagnostics(&diagnostics);
 
-    DriverRunResult::with_output_and_compilation(
-        exit_code,
-        diagnostics,
-        output_format,
-        stdout,
-        compilation,
-    )
+    DriverRunResult::with_output_and_compilation(exit_code, diagnostics, output_format, stdout, compilation)
 }
 
 fn diagnostic_result_from_compilation(
@@ -446,25 +408,12 @@ pub(super) fn driver_result_from_compilation(
     DriverRunResult::with_compilation(exit_code, diagnostics, output_format, compilation)
 }
 
-fn compilation_load_failure_result(
-    error: CompilationLoadError,
-    output_format: OutputFormat,
-) -> DriverRunResult {
-    DriverRunResult::new(
-        ExitCode::FAILURE,
-        DiagnosticBag::single(error.diagnostic()),
-        output_format,
-    )
+fn compilation_load_failure_result(error: CompilationLoadError, output_format: OutputFormat) -> DriverRunResult {
+    DriverRunResult::new(ExitCode::FAILURE, DiagnosticBag::single(error.diagnostic()), output_format)
 }
 
-fn inspection_failure_result(
-    error: InspectionError,
-    output_format: OutputFormat,
-) -> DriverRunResult {
-    project_command_failure_result(
-        DiagnosticProjectCommandFailure::Inspection(error),
-        output_format,
-    )
+fn inspection_failure_result(error: InspectionError, output_format: OutputFormat) -> DriverRunResult {
+    project_command_failure_result(DiagnosticProjectCommandFailure::Inspection(error), output_format)
 }
 
 fn project_command_failure_result(
@@ -473,11 +422,7 @@ fn project_command_failure_result(
 ) -> DriverRunResult {
     let diagnostic = failure.diagnostic(DiagnosticId::new(0));
 
-    DriverRunResult::new(
-        ExitCode::FAILURE,
-        DiagnosticBag::single(diagnostic),
-        output_format,
-    )
+    DriverRunResult::new(ExitCode::FAILURE, DiagnosticBag::single(diagnostic), output_format)
 }
 
 pub(super) fn compilation_request(
@@ -536,11 +481,10 @@ pub(super) fn compilation_request(
     );
 
     if export_interface {
-        request =
-            request.with_package_interface_export(bray_tooling::package_interface_export_request(
-                configuration.product().clone(),
-                configuration.package_version(),
-            ));
+        request = request.with_package_interface_export(bray_tooling::package_interface_export_request(
+            configuration.product().clone(),
+            configuration.package_version(),
+        ));
     }
 
     Ok(request)
@@ -555,10 +499,7 @@ fn publish_package_interface(
     use bray_compilation::ProductEmissionErrorKind;
 
     let failure = |kind: ProductEmissionErrorKind| {
-        kind.diagnostics(
-            product,
-            compilation.selected_target().target().profile().identity(),
-        )
+        kind.diagnostics(product, compilation.selected_target().target().profile().identity())
     };
 
     let bundle = compilation
@@ -570,24 +511,29 @@ fn publish_package_interface(
     let artifact = bray_package_interface::encode_package_interface(bundle)
         .map_err(|error| failure(ProductEmissionErrorKind::PackageInterfaceEncoding(error)))?;
 
-    let implementation =
-        bray_package_interface::PackageImplementationArtifact::try_from_export_bundle(
-            &artifact,
-            bundle,
-            bray_package_interface::InterfaceValidationLimits::default(),
-        )
-        .map_err(|error| failure(ProductEmissionErrorKind::from(error)))?;
+    let implementation = bray_package_interface::PackageImplementationArtifact::try_from_export_bundle(
+        &artifact,
+        bundle,
+        bray_package_interface::InterfaceValidationLimits::default(),
+    )
+    .map_err(|error| failure(ProductEmissionErrorKind::from(error)))?;
 
-    publish_artifact(destination, artifact.bytes(), diagnostic_id)
-        .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))?;
+    publish_artifact(
+        DiagnosticArtifactKind::PackageInterface,
+        destination,
+        artifact.bytes(),
+        diagnostic_id,
+    )
+    .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))?;
 
-    implementation.verify_all().expect(
-        "compiler-produced interface implementation must pass complete publication authentication",
-    );
+    implementation
+        .verify_all()
+        .expect("compiler-produced interface implementation must pass complete publication authentication");
 
     let implementation_destination = destination.with_extension("brayimpl");
 
     publish_artifact(
+        DiagnosticArtifactKind::PackageImplementation,
         &implementation_destination,
         &implementation
             .shared_bytes()
@@ -597,17 +543,13 @@ fn publish_package_interface(
     .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))
 }
 fn publish_artifact(
+    artifact: DiagnosticArtifactKind,
     destination: &Path,
     bytes: &[u8],
     diagnostic_id: DiagnosticId,
 ) -> Result<(), Box<Diagnostic>> {
-    write_file_atomically(destination, bytes).map_err(|error| {
-        Box::new(artifact_write_failure(
-            diagnostic_id,
-            destination,
-            error.kind(),
-        ))
-    })
+    write_file_atomically(destination, bytes)
+        .map_err(|error| Box::new(artifact_write_failure(diagnostic_id, artifact, destination, error.kind())))
 }
 
 fn invalid_invocation(error: crate::command::DriverCliError) -> DriverRunResult {
@@ -630,11 +572,7 @@ fn run_with_writers(
     write_run_result(&result, stdout, stderr)
 }
 
-fn write_run_result(
-    result: &DriverRunResult,
-    stdout: &mut impl Write,
-    stderr: &mut impl Write,
-) -> ExitCode {
+fn write_run_result(result: &DriverRunResult, stdout: &mut impl Write, stderr: &mut impl Write) -> ExitCode {
     match write_driver_output(result, stdout, stderr) {
         Ok(()) => result.exit_code(),
         Err(error) => {
@@ -657,9 +595,7 @@ mod tests {
     use bray_target::NativeTarget;
     use bray_testing::TemporaryFile;
 
-    use super::{
-        compilation_request, run_request, run_result, run_with_writers, write_run_result,
-    };
+    use super::{compilation_request, run_request, run_result, run_with_writers, write_run_result};
     use crate::{DriverCompilationConfiguration, DriverOptions, OutputFormat};
 
     #[test]
@@ -668,9 +604,7 @@ mod tests {
 
         let arguments = vec![
             OsString::from("--expected-source-digest"),
-            OsString::from(
-                serde_json::to_string(&[0_u8; 32]).expect("fixture data must serialize"),
-            ),
+            OsString::from(serde_json::to_string(&[0_u8; 32]).expect("fixture data must serialize")),
             OsString::from("check"),
             file.path().as_os_str().to_os_string(),
         ];
@@ -695,10 +629,7 @@ mod tests {
 
     #[test]
     fn typed_driver_configuration_is_the_only_runtime_role_authority() {
-        let file = TemporaryFile::write(
-            "main.bray",
-            b"trusted internal module bray.runtime.bootstrap;\n",
-        );
+        let file = TemporaryFile::write("main.bray", b"trusted internal module bray.runtime.bootstrap;\n");
 
         let package = PackageIdentity::try_new("bray_runtime_bootstrap")
             .unwrap_or_else(|| panic!("test package identity must be valid"));
@@ -715,8 +646,7 @@ mod tests {
         let configuration = DriverCompilationConfiguration::new(
             product,
             package,
-            PackageVersion::try_new("1.0.0")
-                .unwrap_or_else(|| panic!("test package version must be valid")),
+            PackageVersion::try_new("1.0.0").unwrap_or_else(|| panic!("test package version must be valid")),
             ProductKind::Library,
             NativeTarget::X86_64WindowsMsvc,
             Vec::new(),
@@ -755,8 +685,7 @@ mod tests {
 
         let result = write_run_result(&result, &mut stdout, &mut stderr);
 
-        let json: serde_json::Value =
-            serde_json::from_slice(&stdout).expect("fixture data must deserialize");
+        let json: serde_json::Value = serde_json::from_slice(&stdout).expect("fixture data must deserialize");
 
         let rendered = serde_json::to_string(&json).expect("fixture data must serialize");
 
@@ -767,16 +696,14 @@ mod tests {
 
     #[test]
     fn interface_publication_preserves_the_export_failure() {
-        let package =
-            PackageIdentity::try_new("app").expect("fixture package identity must be valid");
+        let package = PackageIdentity::try_new("app").expect("fixture package identity must be valid");
 
-        let product = ProductIdentity::try_new(package.clone(), "library")
-            .expect("fixture product identity must be valid");
+        let product =
+            ProductIdentity::try_new(package.clone(), "library").expect("fixture product identity must be valid");
 
-        let compilation = bray_compilation::Compilation::load(
-            bray_compilation::CompilationRequest::new(package, Vec::new()),
-        )
-        .expect("fixture input must load");
+        let compilation =
+            bray_compilation::Compilation::load(bray_compilation::CompilationRequest::new(package, Vec::new()))
+                .expect("fixture input must load");
 
         let destination = TemporaryFile::write("output.brayi", b"unchanged");
 
@@ -810,6 +737,40 @@ mod tests {
     }
 
     #[test]
+    fn unwritable_package_artifacts_name_their_kind_and_path() {
+        let directory = bray_testing::temporary_directory();
+        let destination = directory.path().join("missing").join("output.brayimpl");
+
+        let diagnostic = super::publish_artifact(
+            bray_diagnostics::DiagnosticArtifactKind::PackageImplementation,
+            &destination,
+            b"payload",
+            bray_diagnostics::DiagnosticId::new(0),
+        )
+        .expect_err("a destination without a parent directory must fail");
+
+        let diagnostics = bray_diagnostics::DiagnosticBag::single(*diagnostic);
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            &diagnostics,
+            bray_diagnostics::DiagnosticKind::PackageArtifactWriteFailed,
+        );
+
+        let rendered =
+            bray_messages::DiagnosticRenderer::english().render(bray_testing::single_diagnostic(&diagnostics));
+
+        assert!(
+            rendered
+                .message()
+                .starts_with("could not write package implementation artifact "),
+            "{}",
+            rendered.message()
+        );
+
+        assert!(rendered.message().contains("output.brayimpl"), "{}", rendered.message());
+    }
+
+    #[test]
     fn check_emits_an_interface_with_a_nullable_pattern_contract() {
         let file = TemporaryFile::write(
             "main.bray",
@@ -826,12 +787,7 @@ mod tests {
             file.path().as_os_str().to_os_string(),
         ]);
 
-        assert_eq!(
-            result.exit_code(),
-            ExitCode::SUCCESS,
-            "{:?}",
-            result.diagnostics()
-        );
+        assert_eq!(result.exit_code(), ExitCode::SUCCESS, "{:?}", result.diagnostics());
 
         assert!(output.is_file());
         assert!(output.with_extension("brayimpl").is_file());
@@ -883,14 +839,9 @@ mod tests {
             file.path().as_os_str().to_os_string(),
         ]);
 
-        let profile = result
-            .profile()
-            .unwrap_or_else(|| panic!("requested profile must be returned"));
+        let profile = result.profile().unwrap_or_else(|| panic!("requested profile must be returned"));
 
-        assert_eq!(
-            profile.mode,
-            bray_compilation::CompilationProfileMode::Summary
-        );
+        assert_eq!(profile.mode, bray_compilation::CompilationProfileMode::Summary);
 
         assert!(!profile.queries.is_empty());
         assert!(profile.events.is_empty());
@@ -919,21 +870,15 @@ mod tests {
 
         assert_eq!(exit_code, ExitCode::SUCCESS);
 
-        let bytes = std::fs::read(report.path())
-            .unwrap_or_else(|error| panic!("profile report must be readable: {error:?}"));
+        let bytes =
+            std::fs::read(report.path()).unwrap_or_else(|error| panic!("profile report must be readable: {error:?}"));
 
         let profile: bray_compilation::CompilationProfileReport = serde_json::from_slice(&bytes)
             .unwrap_or_else(|error| panic!("profile report must match its schema: {error:?}"));
 
-        assert_eq!(
-            profile.schema_revision,
-            bray_profile::COMPILATION_PROFILE_SCHEMA_REVISION
-        );
+        assert_eq!(profile.schema_revision, bray_profile::COMPILATION_PROFILE_SCHEMA_REVISION);
 
-        assert_eq!(
-            profile.mode,
-            bray_compilation::CompilationProfileMode::Trace
-        );
+        assert_eq!(profile.mode, bray_compilation::CompilationProfileMode::Trace);
 
         assert_eq!(profile.context.product.as_str(), "library");
         assert_eq!(bytes.iter().filter(|byte| **byte == b'\n').count(), 1);
@@ -942,8 +887,8 @@ mod tests {
         assert!(!profile.events.is_empty());
         assert!(profile.events.iter().any(|event| event.subject.is_some()));
 
-        let stderr = String::from_utf8(stderr)
-            .unwrap_or_else(|error| panic!("profile summary must be UTF-8: {error:?}"));
+        let stderr =
+            String::from_utf8(stderr).unwrap_or_else(|error| panic!("profile summary must be UTF-8: {error:?}"));
 
         assert!(stderr.contains("Compiler profile:"));
         assert!(stderr.contains("Top operations by worker self time"));
@@ -957,9 +902,7 @@ mod tests {
 
         let directory = bray_testing::temporary_directory();
 
-        let report = directory.path()
-            .join("missing")
-            .join("profile.json");
+        let report = directory.path().join("missing").join("profile.json");
 
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
@@ -982,8 +925,8 @@ mod tests {
         assert_eq!(exit_code, ExitCode::FAILURE);
         assert!(stderr.is_empty());
 
-        let stdout: serde_json::Value = serde_json::from_slice(&stdout)
-            .unwrap_or_else(|error| panic!("JSON diagnostics should parse: {error:?}"));
+        let stdout: serde_json::Value =
+            serde_json::from_slice(&stdout).unwrap_or_else(|error| panic!("JSON diagnostics should parse: {error:?}"));
 
         let diagnostic = &stdout["diagnostics"][0];
 
@@ -998,10 +941,7 @@ mod tests {
             })
             .collect::<Vec<_>>();
 
-        assert_eq!(
-            diagnostic["kind"],
-            DiagnosticKind::CompilerProfileWriteFailed.as_str()
-        );
+        assert_eq!(diagnostic["kind"], DiagnosticKind::CompilerProfileWriteFailed.as_str());
 
         assert_eq!(argument_names, ["project_command_failure"]);
         assert!(!report.exists());
@@ -1019,18 +959,9 @@ mod tests {
 
         assert_eq!(result.exit_code(), ExitCode::FAILURE);
 
-        assert_eq!(
-            result
-                .diagnostics()
-                .by_kind(DiagnosticKind::SourceInvalidUtf8)
-                .count(),
-            1
-        );
+        assert_eq!(result.diagnostics().by_kind(DiagnosticKind::SourceInvalidUtf8).count(), 1);
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            DiagnosticKind::SourceInvalidUtf8,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::SourceInvalidUtf8);
     }
 
     #[test]
@@ -1049,10 +980,7 @@ mod tests {
         assert_eq!(result.output_format(), OutputFormat::Json);
 
         assert_eq!(
-            result
-                .diagnostics()
-                .by_kind(DiagnosticKind::RequestInvalidWorkerBudget)
-                .count(),
+            result.diagnostics().by_kind(DiagnosticKind::RequestInvalidWorkerBudget).count(),
             1
         );
     }
@@ -1064,10 +992,7 @@ mod tests {
         assert_eq!(result.exit_code(), ExitCode::FAILURE);
 
         assert_eq!(
-            result
-                .diagnostics()
-                .by_kind(DiagnosticKind::RequestMissingSourceInput)
-                .count(),
+            result.diagnostics().by_kind(DiagnosticKind::RequestMissingSourceInput).count(),
             1
         );
     }
@@ -1085,18 +1010,9 @@ mod tests {
 
         assert_eq!(result.exit_code(), ExitCode::FAILURE);
 
-        assert_eq!(
-            result
-                .diagnostics()
-                .by_kind(DiagnosticKind::SourceFileReadFailed)
-                .count(),
-            1
-        );
+        assert_eq!(result.diagnostics().by_kind(DiagnosticKind::SourceFileReadFailed).count(), 1);
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            DiagnosticKind::SourceFileReadFailed,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::SourceFileReadFailed);
     }
 
     #[test]
@@ -1111,13 +1027,7 @@ mod tests {
 
         assert_eq!(result.exit_code(), ExitCode::FAILURE);
 
-        assert_eq!(
-            result
-                .diagnostics()
-                .by_kind(DiagnosticKind::LexicalInvalidCharacter)
-                .count(),
-            1
-        );
+        assert_eq!(result.diagnostics().by_kind(DiagnosticKind::LexicalInvalidCharacter).count(), 1);
     }
 
     #[test]
@@ -1141,11 +1051,7 @@ mod tests {
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
 
-        let exit_code = run_with_writers(
-            [OsString::from("brayc"), OsString::from("--help")],
-            &mut stdout,
-            &mut stderr,
-        );
+        let exit_code = run_with_writers([OsString::from("brayc"), OsString::from("--help")], &mut stdout, &mut stderr);
 
         assert_eq!(exit_code, ExitCode::SUCCESS);
         assert!(stderr.is_empty());
@@ -1206,11 +1112,8 @@ mod tests {
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
 
-        let exit_code = run_with_writers(
-            [OsString::from("brayc"), OsString::from("--version")],
-            &mut stdout,
-            &mut stderr,
-        );
+        let exit_code =
+            run_with_writers([OsString::from("brayc"), OsString::from("--version")], &mut stdout, &mut stderr);
 
         assert_eq!(exit_code, ExitCode::SUCCESS);
         assert!(stderr.is_empty());
@@ -1220,10 +1123,7 @@ mod tests {
             Err(error) => panic!("stdout should be UTF-8: {error:?}"),
         };
 
-        assert_eq!(
-            stdout.trim(),
-            format!("brayc {}", env!("CARGO_PKG_VERSION"))
-        );
+        assert_eq!(stdout.trim(), format!("brayc {}", env!("CARGO_PKG_VERSION")));
     }
 
     #[test]
@@ -1231,11 +1131,8 @@ mod tests {
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
 
-        let exit_code = run_with_writers(
-            [OsString::from("brayc"), OsString::from("--unknown")],
-            &mut stdout,
-            &mut stderr,
-        );
+        let exit_code =
+            run_with_writers([OsString::from("brayc"), OsString::from("--unknown")], &mut stdout, &mut stderr);
 
         assert_eq!(exit_code, ExitCode::FAILURE);
         assert!(stdout.is_empty());
@@ -1442,10 +1339,7 @@ mod tests {
         assert_eq!(output_json["sources"][0]["origin"]["kind"], "file");
         assert_eq!(output_json["sources"][0]["byte_len"], 12);
 
-        assert_eq!(
-            output_json["sources"][0]["line_starts"],
-            serde_json::json!([0, 12])
-        );
+        assert_eq!(output_json["sources"][0]["line_starts"], serde_json::json!([0, 12]));
 
         assert_eq!(output_json["sources"][0]["text"], "module main\n");
     }
@@ -1525,20 +1419,11 @@ mod tests {
         assert_eq!(output_json["source_count"], 2);
         assert_eq!(output_json["has_errors"], true);
 
-        assert_eq!(
-            output_json["sources"][0]["tokens"][0]["kind"],
-            "func_keyword"
-        );
+        assert_eq!(output_json["sources"][0]["tokens"][0]["kind"], "func_keyword");
 
-        assert_eq!(
-            output_json["sources"][1]["tokens"][0]["kind"],
-            "invalid_token"
-        );
+        assert_eq!(output_json["sources"][1]["tokens"][0]["kind"], "invalid_token");
 
-        assert_eq!(
-            output_json["sources"][1]["diagnostics"][0]["kind"],
-            "lexical_invalid_character"
-        );
+        assert_eq!(output_json["sources"][1]["diagnostics"][0]["kind"], "lexical_invalid_character");
 
         assert_eq!(output_json["sources"][1]["diagnostics"][0]["code"], 2001);
     }
@@ -1831,10 +1716,7 @@ mod tests {
 
         assert_eq!(output_json["units"][0]["unit_kind"], "callable_body");
 
-        assert_eq!(
-            output_json["units"][0]["root"]["node_kind"],
-            "callable_body"
-        );
+        assert_eq!(output_json["units"][0]["root"]["node_kind"], "callable_body");
     }
 
     #[test]
@@ -1878,14 +1760,7 @@ mod tests {
 
     #[test]
     fn run_writes_lowered_and_mir_inspections() {
-        let source = concat!(
-            "module app;\n",
-            "\n",
-            "func main() -> i32\n",
-            "{\n",
-            "    return 1;\n",
-            "}\n",
-        );
+        let source = concat!("module app;\n", "\n", "func main() -> i32\n", "{\n", "    return 1;\n", "}\n",);
 
         let file = TemporaryFile::write("main.bray", source.as_bytes());
 
@@ -1907,11 +1782,7 @@ mod tests {
 
         assert_eq!(lowered.exit_code(), ExitCode::SUCCESS);
 
-        assert!(
-            lowered
-                .stdout()
-                .contains("\"kind\": \"lowered_inspection\"")
-        );
+        assert!(lowered.stdout().contains("\"kind\": \"lowered_inspection\""));
 
         assert!(lowered.stdout().contains("\"blocks\""));
 
@@ -1922,14 +1793,7 @@ mod tests {
 
     #[test]
     fn lowered_and_mir_inspections_are_deterministic_across_worker_budgets() {
-        let source = concat!(
-            "module app;\n",
-            "\n",
-            "func main() -> i32\n",
-            "{\n",
-            "    return 1;\n",
-            "}\n",
-        );
+        let source = concat!("module app;\n", "\n", "func main() -> i32\n", "{\n", "    return 1;\n", "}\n",);
 
         let file = TemporaryFile::write("main.bray", source.as_bytes());
 
@@ -1994,9 +1858,7 @@ mod tests {
 
         let directory = bray_testing::temporary_directory();
 
-        let report = directory.path()
-            .join("missing")
-            .join("report.txt");
+        let report = directory.path().join("missing").join("report.txt");
 
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
@@ -2017,10 +1879,7 @@ mod tests {
         assert_eq!(exit_code, ExitCode::FAILURE);
         assert!(stdout.is_empty());
 
-        assert!(
-            String::from_utf8_lossy(&stderr)
-                .contains("could not write the compiler inspection report at")
-        );
+        assert!(String::from_utf8_lossy(&stderr).contains("could not write the compiler inspection report at"));
 
         assert!(!report.exists());
     }
@@ -2031,9 +1890,7 @@ mod tests {
 
         let directory = bray_testing::temporary_directory();
 
-        let report = directory.path()
-            .join("missing")
-            .join("report.json");
+        let report = directory.path().join("missing").join("report.json");
 
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
@@ -2056,8 +1913,8 @@ mod tests {
         assert_eq!(exit_code, ExitCode::FAILURE);
         assert!(stderr.is_empty());
 
-        let stdout = String::from_utf8(stdout)
-            .unwrap_or_else(|error| panic!("JSON diagnostics should be UTF-8: {error:?}"));
+        let stdout =
+            String::from_utf8(stdout).unwrap_or_else(|error| panic!("JSON diagnostics should be UTF-8: {error:?}"));
 
         assert!(stdout.contains(DiagnosticKind::InspectionReportWriteFailed.as_str()));
 

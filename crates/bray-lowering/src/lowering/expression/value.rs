@@ -1,10 +1,10 @@
 use bray_bound_tree::{
-    BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind,
-    ConstructionTarget, SelectedConstructionInput, SelectedOperation,
+    BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind, ConstructionTarget,
+    SelectedConstructionInput, SelectedOperation,
 };
 use bray_ir::{
-    MirAggregate, MirAggregateKind, MirBlockId, MirConstruction, MirConstructionInput, MirOperand,
-    MirOperationKind, MirSourceAnchor,
+    MirAggregate, MirAggregateKind, MirBlockId, MirConstruction, MirConstructionInput, MirOperand, MirOperationKind,
+    MirSourceAnchor,
 };
 use bray_symbols::{AnySymbolId, TypeData, TypeId};
 
@@ -20,11 +20,7 @@ enum LoweredOperands {
     Terminated(LoweredExpression),
 }
 impl Lowerer<'_> {
-    pub(in crate::lowering) fn nullable_contains(
-        &self,
-        nullable: TypeId,
-        contained: TypeId,
-    ) -> bool {
+    pub(in crate::lowering) fn nullable_contains(&self, nullable: TypeId, contained: TypeId) -> bool {
         let data = self.input.semantic_values().type_data(nullable);
 
         matches!(data, TypeData::Nullable(element) if *element == contained)
@@ -41,10 +37,7 @@ impl Lowerer<'_> {
         let commit = self.push_operation(
             current,
             source,
-            MirOperationKind::Aggregate(MirAggregate::new(
-                MirAggregateKind::NullablePresent,
-                [operand],
-            )),
+            MirOperationKind::Aggregate(MirAggregate::new(MirAggregateKind::NullablePresent, [operand])),
             Some(result_type),
         )?;
 
@@ -69,8 +62,7 @@ impl Lowerer<'_> {
             return Ok((operand, operand_type));
         }
 
-        let operand =
-            self.push_nullable_present(expression, current, source, operand, destination_type)?;
+        let operand = self.push_nullable_present(expression, current, source, operand, destination_type)?;
 
         Ok((operand, destination_type))
     }
@@ -100,10 +92,7 @@ impl Lowerer<'_> {
             BoundStructuredExpressionKind::Array => MirAggregateKind::Array,
             BoundStructuredExpressionKind::RepeatedArray => MirAggregateKind::RepeatedArray,
             BoundStructuredExpressionKind::Range => MirAggregateKind::Range,
-            _ => panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            ),
+            _ => panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id),
         };
 
         let source = self.source(expression.origin());
@@ -152,12 +141,7 @@ impl Lowerer<'_> {
 
                 for input in selection.inputs() {
                     match *input {
-                        SelectedConstructionInput::Explicit {
-                            expression,
-                            input,
-                            ordinal,
-                            ref conversion,
-                        } => {
+                        SelectedConstructionInput::Explicit { expression, input, ordinal, ref conversion } => {
                             let lowered = self.lower_expression(expression, block)?;
 
                             let Some(continuation) = lowered.block else {
@@ -176,13 +160,8 @@ impl Lowerer<'_> {
                                 ordinal: bray_symbols::SymbolOrdinal::new(ordinal),
                             };
 
-                            let (continuation, value) = self.consume_staged_input(
-                                occurrence,
-                                expression,
-                                continuation,
-                                &source,
-                                value, true,
-                            )?;
+                            let (continuation, value) =
+                                self.consume_staged_input(occurrence, expression, continuation, &source, value, true)?;
 
                             let (continuation, value) = self.convert_operand(
                                 id,
@@ -209,16 +188,8 @@ impl Lowerer<'_> {
 
                             inputs.push(MirConstructionInput::new(input, ordinal, value));
                         }
-                        SelectedConstructionInput::Default {
-                            input,
-                            provider,
-                            ordinal,
-                            ty,
-                        } => {
-                            let arguments = if matches!(
-                                selection.target(),
-                                ConstructionTarget::TypeForm { .. }
-                            ) {
+                        SelectedConstructionInput::Default { input, provider, ordinal, ty } => {
+                            let arguments = if matches!(selection.target(), ConstructionTarget::TypeForm { .. }) {
                                 self.borrow_staged_inputs(
                                     id,
                                     block,
@@ -237,20 +208,25 @@ impl Lowerer<'_> {
                                 bray_ir::MirCallTarget::DefaultValue {
                                     owner: match selection.target() {
                                         ConstructionTarget::TypeForm { callable, requirement, witness } => {
-                                            bray_ir::MirDefaultOwner::Callable(
-                                                bray_ir::MirCallableSelection::new(
-                                                    bray_ir::MirCallableReference::new(callable, bray_symbols::CallableAbi::Bray),
-                                                    matches!(callable.definition().symbol(), bray_symbols::AnySymbolId::TraitCallableMember(_))
-                                                        .then(|| bray_symbols::TraitConstraintDispatch::trait_default(requirement)),
-                                                    None,
-                                                    [witness],
+                                            bray_ir::MirDefaultOwner::Callable(bray_ir::MirCallableSelection::new(
+                                                bray_ir::MirCallableReference::new(
+                                                    callable,
+                                                    bray_symbols::CallableAbi::Bray,
                                                 ),
-                                            )
+                                                matches!(
+                                                    callable.definition().symbol(),
+                                                    bray_symbols::AnySymbolId::TraitCallableMember(_)
+                                                )
+                                                .then(|| {
+                                                    bray_symbols::TraitConstraintDispatch::trait_default(requirement)
+                                                }),
+                                                None,
+                                                [witness],
+                                            ))
                                         }
-                                        target => bray_ir::MirDefaultOwner::Type {
-                                            target,
-                                            ty: selection.result_type(),
-                                        },
+                                        target => {
+                                            bray_ir::MirDefaultOwner::Type { target, ty: selection.result_type() }
+                                        }
                                     },
                                     provider,
                                 },
@@ -264,7 +240,8 @@ impl Lowerer<'_> {
                                 ordinal: bray_symbols::SymbolOrdinal::new(ordinal),
                             };
 
-                            let Some((continued, value)) = self.lower_default_value(site, block, &source, call, ty)? else {
+                            let Some((continued, value)) = self.lower_default_value(site, block, &source, call, ty)?
+                            else {
                                 return Ok(LoweredExpression::terminated(source));
                             };
 
@@ -279,31 +256,19 @@ impl Lowerer<'_> {
             }
             SelectedOperation::Member(member) => {
                 let AnySymbolId::UnionVariant(variant) = member.member() else {
-                    panic!(
-                        "lowering contract violation: MissingSemanticSelection {value:?}",
-                        value = id
-                    );
+                    panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id);
                 };
 
-                (
-                    ConstructionTarget::UnionVariant(variant),
-                    current,
-                    Vec::new(),
-                )
+                (ConstructionTarget::UnionVariant(variant), current, Vec::new())
             }
-            _ => panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = id
-            ),
+            _ => panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id),
         };
 
         let block = if let ConstructionTarget::TypeForm { callable, .. } = target {
             // The constructor observes inputs before accepting their ownership.
             let arguments = inputs
                 .iter()
-                .map(|input| {
-                    bray_ir::MirCallArgument::positional(input.ordinal(), input.value().clone())
-                })
+                .map(|input| bray_ir::MirCallArgument::positional(input.ordinal(), input.value().clone()))
                 .collect::<Vec<_>>();
 
             self.lower_declared_requirements(
@@ -368,9 +333,7 @@ impl Lowerer<'_> {
 
             current = continuation;
 
-            let value = if self
-                .later_evaluation_may_change_block(expressions[index + 1..].iter().copied())
-            {
+            let value = if self.later_evaluation_may_change_block(expressions[index + 1..].iter().copied()) {
                 let ty = self.builder.operand_type(&value);
 
                 self.materialize_owned_input(current, &lowered.source, value, ty)?
@@ -381,9 +344,6 @@ impl Lowerer<'_> {
             operands.push(value);
         }
 
-        Ok(LoweredOperands::Continuing {
-            block: current,
-            operands,
-        })
+        Ok(LoweredOperands::Continuing { block: current, operands })
     }
 }

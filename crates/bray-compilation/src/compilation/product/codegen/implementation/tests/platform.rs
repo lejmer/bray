@@ -1,25 +1,22 @@
 use super::support::artifacts::{
     assert_source_emits_valid_native_units, generated_artifacts, generated_artifacts_of_kind,
 };
-use super::support::compilation::{codegen_compilation, development_native_plan, product_roots, source_request_with_runtime, test_product_identity};
+use super::support::compilation::{
+    codegen_compilation, development_native_plan, product_roots, source_request_with_runtime, test_product_identity,
+};
 use super::support::mappings::assert_native_callback_entry;
 use super::support::runtime::{
-    runtime_native_plan_for_sources_target,
-    runtime_native_plan_for_sources_target_with_platform_overrides,
+    runtime_native_plan_for_sources_target, runtime_native_plan_for_sources_target_with_platform_overrides,
     runtime_native_plan_for_sources_target_with_platform_services,
 };
 use super::support::specialization::concrete_generic_specializations;
 use crate::test_support::PLATFORM_FLUSH_IMPLEMENTATION_SOURCE;
-use crate::{
-    CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget,
-};
+use crate::{CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 use bray_bound_tree::BoundCallResult;
 use bray_codegen::{BackendArtifactKind, CodegenLinkage, CodegenSpecialization};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirCallTarget, MirOperationKind, MirTerminatorKind};
-use bray_runtime_interface::{
-    PlatformServiceBinding, PlatformServiceRole, RuntimeAbiRole, RuntimeAbiVersion,
-};
+use bray_runtime_interface::{PlatformServiceBinding, PlatformServiceRole, RuntimeAbiRole, RuntimeAbiVersion};
 use bray_symbols::{NamedTypeSymbolId, ProductKind};
 use bray_target::{NativeTarget, TargetAddressSpaces, TargetProfile, TargetProperties};
 
@@ -281,21 +278,13 @@ trusted func device_roundtrip(pos pointer: DevicePointer<u8>, pos value: u8) -> 
 fn target_fence_wrapper_emits_valid_native_units() {
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[TARGET_FENCE_SOURCE],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
     let plan = development_native_plan(&compilation)
         .unwrap_or_else(|error| panic!("target fence wrapper must realize: {error:?}"));
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }
 
 #[test]
@@ -303,18 +292,11 @@ fn target_fence_wrapper_emits_valid_native_units() {
 fn structural_assembly_emits_valid_native_units() {
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[STRUCTURAL_ASSEMBLY_SOURCE],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
     let lowered = compilation
-        .lowered_unit(crate::test_support::source_function_body_key(
-            &compilation,
-            "branch",
-        ))
+        .lowered_unit(crate::test_support::source_function_body_key(&compilation, "branch"))
         .unwrap_or_else(|error| panic!("branching assembly must lower: {error:?}"));
 
     let mir = lowered
@@ -363,11 +345,7 @@ fn structural_assembly_emits_valid_native_units() {
         .representation_symbol::<bray_symbols::StructSymbolId>(RepresentationRole::Never)
         .and_then(|definition| {
             compilation.semantic_value_store().ok().and_then(|values| {
-                crate::compilation::substitution::named_type(
-                    values,
-                    NamedTypeSymbolId::Struct(definition),
-                )
-                .ok()
+                crate::compilation::substitution::named_type(values, NamedTypeSymbolId::Struct(definition)).ok()
             })
         })
         .unwrap_or_else(|| panic!("never representation must resolve"));
@@ -375,8 +353,7 @@ fn structural_assembly_emits_valid_native_units() {
     assert!(call.arguments().is_empty());
     assert_eq!(call.result(), BoundCallResult::Immediate(never));
 
-    let MirTerminatorKind::CheckCallOutcome { completed, .. } = alternate.terminator().kind()
-    else {
+    let MirTerminatorKind::CheckCallOutcome { completed, .. } = alternate.terminator().kind() else {
         panic!("a nonreturning Bray callback must still forward panic and cancellation");
     };
 
@@ -391,11 +368,7 @@ fn structural_assembly_emits_valid_native_units() {
     let plan = development_native_plan(&compilation)
         .unwrap_or_else(|error| panic!("structural assembly must realize: {error:?}"));
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }
 
 #[test]
@@ -403,15 +376,11 @@ fn structural_assembly_emits_valid_native_units() {
 fn indirect_memory_assembly_emits_valid_native_units() {
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[MEMORY_ASSEMBLY_SOURCE],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
-    let plan = development_native_plan(&compilation)
-        .unwrap_or_else(|error| panic!("memory assembly must realize: {error:?}"));
+    let plan =
+        development_native_plan(&compilation).unwrap_or_else(|error| panic!("memory assembly must realize: {error:?}"));
 
     let artifacts = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
 
@@ -423,10 +392,7 @@ fn indirect_memory_assembly_emits_valid_native_units() {
 #[test]
 #[ignore = "tier:native"]
 fn void_branching_assembly_emits_valid_native_units() {
-    assert_source_emits_valid_native_units(
-        VOID_BRANCHING_ASSEMBLY_SOURCE,
-        crate::BuildConfiguration::Development,
-    );
+    assert_source_emits_valid_native_units(VOID_BRANCHING_ASSEMBLY_SOURCE, crate::BuildConfiguration::Development);
 }
 
 #[test]
@@ -434,28 +400,17 @@ fn void_branching_assembly_emits_valid_native_units() {
 fn impure_diverging_assembly_survives_optimized_native_codegen() {
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[DIVERGING_ASSEMBLY_SOURCE],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
     let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Release,
-            None,
-            [],
-            None,
-        )
+        .native_product_plan(test_product_identity(), crate::BuildConfiguration::Release, None, [], None)
         .unwrap_or_else(|error| panic!("diverging assembly must realize: {error:?}"));
 
     let artifacts = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
 
     assert!(artifacts.iter().any(|artifact| {
-        std::str::from_utf8(artifact)
-            .is_ok_and(|artifact| artifact.contains("asm sideeffect \"ud2\""))
+        std::str::from_utf8(artifact).is_ok_and(|artifact| artifact.contains("asm sideeffect \"ud2\""))
     }));
 }
 
@@ -479,12 +434,8 @@ fn device_volatile_contracts_accept_device_pointer_storage_contracts() {
         baseline.operations(),
     );
 
-    let profile = TargetProfile::try_new(
-        native.identity().clone(),
-        native.machine().clone(),
-        properties,
-    )
-    .unwrap_or_else(|error| panic!("device-capable target profile must validate: {error:?}"));
+    let profile = TargetProfile::try_new(native.identity().clone(), native.machine().clone(), properties)
+        .unwrap_or_else(|error| panic!("device-capable target profile must validate: {error:?}"));
 
     let request = CompilationRequest::with_options(
         crate::test_support::package_identity(),
@@ -523,8 +474,7 @@ fn supported_atomic_generic_specializations_reach_codegen() {
 #[test]
 #[ignore = "tier:native"]
 fn library_atomic_roots_exclude_open_generic_wrappers() {
-    let compilation =
-        crate::test_support::compilation_with_product(ATOMIC_LIBRARY_SOURCE, ProductKind::Library);
+    let compilation = crate::test_support::compilation_with_product(ATOMIC_LIBRARY_SOURCE, ProductKind::Library);
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -532,8 +482,7 @@ fn library_atomic_roots_exclude_open_generic_wrappers() {
         compilation.check_diagnostics()
     );
 
-    let roots = product_roots(&compilation)
-        .unwrap_or_else(|error| panic!("test roots must resolve: {error:?}"));
+    let roots = product_roots(&compilation).unwrap_or_else(|error| panic!("test roots must resolve: {error:?}"));
 
     assert!(roots.is_empty());
 }
@@ -543,21 +492,13 @@ fn library_atomic_roots_exclude_open_generic_wrappers() {
 fn atomic_fence_wrapper_emits_valid_native_units() {
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[ATOMIC_FENCE_SOURCE],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
     let plan = development_native_plan(&compilation)
         .unwrap_or_else(|error| panic!("atomic fence plan must resolve: {error:?}"));
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }
 
 #[test]
@@ -607,30 +548,23 @@ fn direct_platform_bindings_and_callback_entries_cover_every_native_target() {
         }
     "#;
 
-    let binding =
-        PlatformServiceBinding::try_new(PlatformServiceRole::StandardOutputFlush, "app.flush")
-            .unwrap_or_else(|| panic!("platform service binding must validate"));
+    let binding = PlatformServiceBinding::try_new(PlatformServiceRole::StandardOutputFlush, "app.flush")
+        .unwrap_or_else(|| panic!("platform service binding must validate"));
 
     let platform_symbol = PlatformServiceRole::StandardOutputFlush.native_symbol();
 
     for target in NativeTarget::ALL {
         let selected = SelectedTarget::for_native(target);
 
-        let (backend, callback_plan) = runtime_native_plan_for_sources_target(
-            &[callback_source],
-            ProductKind::Executable,
-            selected.clone(),
-            &[],
-        );
+        let (backend, callback_plan) =
+            runtime_native_plan_for_sources_target(&[callback_source], ProductKind::Executable, selected.clone(), &[]);
 
-        let callback_body =
-            assert_native_callback_entry(&callback_plan, "native_callback", CodegenLinkage::Export);
+        let callback_body = assert_native_callback_entry(&callback_plan, "native_callback", CodegenLinkage::Export);
 
-        let backend_ir =
-            generated_artifacts_of_kind(&backend, &callback_plan, BackendArtifactKind::BackendIr)
-                .into_iter()
-                .map(|artifact| String::from_utf8_lossy(&artifact).into_owned())
-                .collect::<String>();
+        let backend_ir = generated_artifacts_of_kind(&backend, &callback_plan, BackendArtifactKind::BackendIr)
+            .into_iter()
+            .map(|artifact| String::from_utf8_lossy(&artifact).into_owned())
+            .collect::<String>();
 
         assert!(
             backend_ir
@@ -750,9 +684,8 @@ fn assert_native_platform_cleanup_emits(
         "#,
     );
 
-    let binding =
-        PlatformServiceBinding::try_new(PlatformServiceRole::StandardOutputFlush, "app.flush")
-            .expect("platform service binding must validate");
+    let binding = PlatformServiceBinding::try_new(PlatformServiceRole::StandardOutputFlush, "app.flush")
+        .expect("platform service binding must validate");
 
     let (backend, plan) = runtime_native_plan_for_sources_target_with_platform_services(
         &[&source],
@@ -770,8 +703,7 @@ fn assert_native_platform_cleanup_emits(
             let ir = std::str::from_utf8(artifact).expect("LLVM IR is UTF-8");
 
             let start = ir.lines().position(|line| {
-                line.starts_with("define ")
-                    && line.contains("@bray_platform_standard_output_flush(")
+                line.starts_with("define ") && line.contains("@bray_platform_standard_output_flush(")
             })?;
 
             Some(
@@ -789,9 +721,7 @@ fn assert_native_platform_cleanup_emits(
             line.contains("call ")
                 && line.contains(&format!(
                     "@{}(",
-                    report
-                        .native_symbol()
-                        .expect("report role has its native symbol")
+                    report.native_symbol().expect("report role has its native symbol")
                 ))
         }),
         "{implementation}"
@@ -801,9 +731,7 @@ fn assert_native_platform_cleanup_emits(
 
     if report == bray_runtime_interface::RuntimeAbiRole::PanicReporting {
         assert!(
-            implementation
-                .lines()
-                .any(|line| line.trim_start().starts_with("ret ")),
+            implementation.lines().any(|line| line.trim_start().starts_with("ret ")),
             "{implementation}"
         );
     }
@@ -870,20 +798,15 @@ func platform_path_override_test()
         .collect::<String>();
 
     assert!(plan.mappings().iter().any(|mappings| {
-        mappings.symbols().iter().any(|mapping| {
-            mapping.name().as_str() == symbol && mapping.linkage() == CodegenLinkage::Import
-        })
+        mappings
+            .symbols()
+            .iter()
+            .any(|mapping| mapping.name().as_str() == symbol && mapping.linkage() == CodegenLinkage::Import)
     }));
 
-    assert!(
-        ir.lines()
-            .any(|line| line.starts_with("declare ") && line.contains(symbol))
-    );
+    assert!(ir.lines().any(|line| line.starts_with("declare ") && line.contains(symbol)));
 
-    assert!(
-        !ir.lines()
-            .any(|line| line.starts_with("define ") && line.contains(symbol))
-    );
+    assert!(!ir.lines().any(|line| line.starts_with("define ") && line.contains(symbol)));
 }
 
 #[test]
@@ -923,9 +846,8 @@ fn bray_platform_service_implementations_are_native_fallbacks() {
         }
     "#;
 
-    let binding =
-        PlatformServiceBinding::try_new(PlatformServiceRole::StandardOutputFlush, "app.flush")
-            .unwrap_or_else(|| panic!("platform service binding must validate"));
+    let binding = PlatformServiceBinding::try_new(PlatformServiceRole::StandardOutputFlush, "app.flush")
+        .unwrap_or_else(|| panic!("platform service binding must validate"));
 
     let (backend, plan) = runtime_native_plan_for_sources_target_with_platform_services(
         &[source],
@@ -939,8 +861,7 @@ fn bray_platform_service_implementations_are_native_fallbacks() {
 
     assert_direct_platform_service(&plan, symbol);
 
-    let provided =
-        crate::compilation::product::codegen::link::product_native_definitions(plan.mappings());
+    let provided = crate::compilation::product::codegen::link::product_native_definitions(plan.mappings());
 
     assert!(
         provided.get(symbol) == Some(&bray_symbols::NativeSymbolBinding::Weak),
@@ -959,16 +880,9 @@ fn bray_platform_service_implementations_are_native_fallbacks() {
         "a runtime reference must not count as a product definition"
     );
 
-    assert!(
-        plan.preservation_roots()
-            .any(|root| root.as_str() == symbol)
-    );
+    assert!(plan.preservation_roots().any(|root| root.as_str() == symbol));
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 
     let (backend, plan) = runtime_native_plan_for_sources_target_with_platform_overrides(
         &[source],
@@ -986,9 +900,10 @@ fn bray_platform_service_implementations_are_native_fallbacks() {
         .collect::<String>();
 
     assert!(plan.mappings().iter().any(|mappings| {
-        mappings.symbols().iter().any(|mapping| {
-            mapping.name().as_str() == symbol && mapping.linkage() == CodegenLinkage::Import
-        })
+        mappings
+            .symbols()
+            .iter()
+            .any(|mapping| mapping.name().as_str() == symbol && mapping.linkage() == CodegenLinkage::Import)
     }));
 
     assert!(
@@ -1004,10 +919,7 @@ fn bray_platform_service_implementations_are_native_fallbacks() {
     );
 }
 
-fn assert_direct_platform_service(
-    plan: &crate::compilation::product::codegen::NativeProductPlan,
-    symbol: &str,
-) {
+fn assert_direct_platform_service(plan: &crate::compilation::product::codegen::NativeProductPlan, symbol: &str) {
     assert!(plan.mappings().iter().any(|mappings| {
         mappings.symbols().iter().any(|mapping| {
             mapping.name().as_str() == symbol
@@ -1020,11 +932,7 @@ fn assert_direct_platform_service(
         .executable_host()
         .unwrap_or_else(|| panic!("platform plan must retain an executable host"));
 
-    assert!(
-        !host
-            .requirements()
-            .requires_role(RuntimeAbiRole::ForeignCallbackExecution)
-    );
+    assert!(!host.requirements().requires_role(RuntimeAbiRole::ForeignCallbackExecution));
 }
 
 #[test]
@@ -1046,19 +954,13 @@ fn platform_source_bindings_export_and_retain_the_canonical_role_symbol() {
     let symbol = role.native_symbol();
 
     assert!(plan.mappings().iter().any(|mappings| {
-        mappings.symbols().iter().any(|mapping| {
-            mapping.name().as_str() == symbol && mapping.linkage() == CodegenLinkage::Fallback
-        })
+        mappings
+            .symbols()
+            .iter()
+            .any(|mapping| mapping.name().as_str() == symbol && mapping.linkage() == CodegenLinkage::Fallback)
     }));
 
-    assert!(
-        plan.preservation_roots()
-            .any(|root| root.as_str() == symbol)
-    );
+    assert!(plan.preservation_roots().any(|root| root.as_str() == symbol));
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }

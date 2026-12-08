@@ -7,8 +7,8 @@ use bray_bound_tree::BoundLiteralKind;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticKind;
 use bray_symbols::{
-    ConstantValueData, ConstantValueKind, IntegerConstant, IntegerSign, RealConstantBits,
-    SemanticValueStore, SemanticValueStoreError, TypeData, TypeId,
+    ConstantValueData, ConstantValueKind, IntegerConstant, IntegerSign, RealConstantBits, SemanticValueStore,
+    SemanticValueStoreError, TypeData, TypeId,
 };
 
 use super::integer::fits_integer_representation;
@@ -33,12 +33,8 @@ pub enum ConstantLiteralError {
 pub(crate) const fn literal_diagnostic_kind(error: ConstantLiteralError) -> DiagnosticKind {
     match error {
         ConstantLiteralError::Invalid => DiagnosticKind::CheckingInvalidConstantExpression,
-        ConstantLiteralError::NotRepresentable => {
-            DiagnosticKind::CheckingConstantLiteralNotRepresentable
-        }
-        ConstantLiteralError::SizeLimitExceeded { .. } => {
-            DiagnosticKind::CheckingConstantLiteralSizeLimitExceeded
-        }
+        ConstantLiteralError::NotRepresentable => DiagnosticKind::CheckingConstantLiteralNotRepresentable,
+        ConstantLiteralError::SizeLimitExceeded { .. } => DiagnosticKind::CheckingConstantLiteralSizeLimitExceeded,
     }
 }
 
@@ -84,16 +80,9 @@ pub(crate) fn check_negated_integer_operand_literal(
 
     let (radix, digits) = integer_digits(text)?;
 
-    let operand = IntegerConstant::new(
-        IntegerSign::NonNegative,
-        parse_unsigned_magnitude(digits, radix)?,
-    );
+    let operand = IntegerConstant::new(IntegerSign::NonNegative, parse_unsigned_magnitude(digits, radix)?);
 
-    if !fits_integer_representation(
-        &operand.negated(),
-        integer_representation,
-        target_integer_width_bits,
-    ) {
+    if !fits_integer_representation(&operand.negated(), integer_representation, target_integer_width_bits) {
         return Err(ConstantLiteralError::NotRepresentable);
     }
 
@@ -202,25 +191,35 @@ fn multiply_add_magnitude(magnitude: &mut Vec<u8>, multiplier: u8, addend: u8) {
     }
 }
 
-fn parse_real(
-    text: &str,
-    representation: RepresentationRole,
-) -> Result<RealConstantBits, ConstantLiteralError> {
-    let text = text.replace('_', "");
+fn parse_real(text: &str, representation: RepresentationRole) -> Result<RealConstantBits, ConstantLiteralError> {
+    let text = decimal_real_spelling(text)?;
 
     match representation {
-        RepresentationRole::ScalarR16 => {
-            parse_float_bits::<Half, u16>(&text).map(RealConstantBits::Binary16)
+        RepresentationRole::ScalarR16 => parse_float_bits::<Half, u16>(&text).map(RealConstantBits::Binary16),
+        RepresentationRole::ScalarR32 => parse_float_bits::<Single, u32>(&text).map(RealConstantBits::Binary32),
+        RepresentationRole::ScalarR64 => parse_float_bits::<Double, u64>(&text).map(RealConstantBits::Binary64),
+        RepresentationRole::ScalarR128 => {
+            parse_float::<Quad>(&text).map(|value| RealConstantBits::Binary128(value.to_bits().to_be_bytes()))
         }
-        RepresentationRole::ScalarR32 => {
-            parse_float_bits::<Single, u32>(&text).map(RealConstantBits::Binary32)
-        }
-        RepresentationRole::ScalarR64 => {
-            parse_float_bits::<Double, u64>(&text).map(RealConstantBits::Binary64)
-        }
-        RepresentationRole::ScalarR128 => parse_float::<Quad>(&text)
-            .map(|value| RealConstantBits::Binary128(value.to_bits().to_be_bytes())),
         _ => Err(ConstantLiteralError::Invalid),
+    }
+}
+
+/// Returns the decimal spelling of a real or integer literal body, which the binary format parser reads.
+///
+/// An imaginary literal can wrap a binary or hexadecimal integer literal, whose value is spelled out in decimal.
+fn decimal_real_spelling(text: &str) -> Result<String, ConstantLiteralError> {
+    match integer_digits(text)? {
+        (10, digits) => Ok(digits.replace('_', "")),
+        (radix, digits) => {
+            if text.len() > MAX_INTEGER_LITERAL_BYTES {
+                return Err(literal_size_error(text.len()));
+            }
+
+            let magnitude = parse_unsigned_magnitude(digits, radix)?;
+
+            Ok(num_bigint::BigUint::from_bytes_be(&magnitude).to_string())
+        }
     }
 }
 
@@ -231,16 +230,18 @@ where
 {
     let value = parse_float::<F>(text)?;
 
-    B::try_from(value.to_bits()).map_err(|_| ConstantLiteralError::Invalid)
+    Ok(B::try_from(value.to_bits())
+        .unwrap_or_else(|_| panic!("the bits of a {}-bit binary format fit its storage type", F::BITS)))
 }
 
 fn parse_float<F>(text: &str) -> Result<F, ConstantLiteralError>
 where
     F: Float,
 {
+    // The lexer accepts only decimal digits here, and radix integer bodies are spelled out in decimal first.
     let value = text
         .parse::<F>()
-        .map_err(|_| ConstantLiteralError::Invalid)?;
+        .unwrap_or_else(|error| panic!("lexer-validated real literal `{text}` must parse: {error:?}"));
 
     if !value.is_finite() {
         return Err(ConstantLiteralError::NotRepresentable);
@@ -249,10 +250,7 @@ where
     Ok(value)
 }
 
-fn parse_imaginary(
-    text: &str,
-    representation: RepresentationRole,
-) -> Result<ConstantValueKind, ConstantLiteralError> {
+fn parse_imaginary(text: &str, representation: RepresentationRole) -> Result<ConstantValueKind, ConstantLiteralError> {
     let Some(text) = text.strip_suffix('i') else {
         return Err(ConstantLiteralError::Invalid);
     };
@@ -289,15 +287,15 @@ fn parse_boolean(text: &str) -> Result<ConstantValueKind, ConstantLiteralError> 
 }
 
 fn parse_character(text: &str) -> Result<ConstantValueKind, ConstantLiteralError> {
-    let Some(content) = text
-        .strip_prefix('\'')
-        .and_then(|text| text.strip_suffix('\''))
-    else {
+    let Some(content) = text.strip_prefix('\'').and_then(|text| text.strip_suffix('\'')) else {
         return Err(ConstantLiteralError::Invalid);
     };
 
     let decoded = decode_quoted_bytes(content, BoundLiteralKind::Character)?;
-    let decoded = String::from_utf8(decoded).map_err(|_| ConstantLiteralError::Invalid)?;
+
+    // Only byte-string literals accept `\x` escapes, so every other escape decodes to UTF-8.
+    let decoded = String::from_utf8(decoded)
+        .unwrap_or_else(|error| panic!("decoded text literal escapes must form UTF-8: {error}"));
 
     let mut characters = decoded.chars();
 
@@ -313,25 +311,22 @@ fn parse_character(text: &str) -> Result<ConstantValueKind, ConstantLiteralError
 }
 
 fn parse_string(text: &str) -> Result<ConstantValueKind, ConstantLiteralError> {
-    let Some(content) = text
-        .strip_prefix('"')
-        .and_then(|text| text.strip_suffix('"'))
-    else {
+    let Some(content) = text.strip_prefix('"').and_then(|text| text.strip_suffix('"')) else {
         return Err(ConstantLiteralError::Invalid);
     };
 
     let decoded = decode_quoted_bytes(content, BoundLiteralKind::String)?;
-    let decoded = String::from_utf8(decoded).map_err(|_| ConstantLiteralError::Invalid)?;
+
+    // Only byte-string literals accept `\x` escapes, so every other escape decodes to UTF-8.
+    let decoded = String::from_utf8(decoded)
+        .unwrap_or_else(|error| panic!("decoded text literal escapes must form UTF-8: {error}"));
 
     Ok(ConstantValueKind::string(decoded))
 }
 
 /// Decodes a byte string; ordinary source scalars and Unicode escapes use UTF-8.
 pub(crate) fn parse_byte_string(text: &str) -> Result<Vec<u8>, ConstantLiteralError> {
-    let Some(content) = text
-        .strip_prefix("b\"")
-        .and_then(|text| text.strip_suffix('"'))
-    else {
+    let Some(content) = text.strip_prefix("b\"").and_then(|text| text.strip_suffix('"')) else {
         return Err(ConstantLiteralError::Invalid);
     };
 
@@ -352,12 +347,7 @@ pub(crate) fn check_byte_string_literal(
         return Ok(Err(ConstantLiteralError::Invalid));
     };
 
-    if values
-        .constant_term_integer(length)
-        .as_ref()
-        .and_then(integer_to_usize)
-        != Some(bytes.len())
-    {
+    if values.constant_term_integer(length).as_ref().and_then(integer_to_usize) != Some(bytes.len()) {
         return Ok(Err(ConstantLiteralError::Invalid));
     }
 
@@ -374,10 +364,7 @@ pub(crate) fn check_byte_string_literal(
     Ok(Ok(ConstantValueKind::array(elements)))
 }
 
-fn decode_quoted_bytes(
-    content: &str,
-    kind: BoundLiteralKind,
-) -> Result<Vec<u8>, ConstantLiteralError> {
+fn decode_quoted_bytes(content: &str, kind: BoundLiteralKind) -> Result<Vec<u8>, ConstantLiteralError> {
     let mut decoded = Vec::new();
     let mut characters = content.chars();
 
@@ -426,9 +413,7 @@ fn push_utf8(decoded: &mut Vec<u8>, character: char) {
     decoded.extend_from_slice(character.encode_utf8(&mut bytes).as_bytes());
 }
 
-fn decode_unicode_escape(
-    characters: &mut impl Iterator<Item = char>,
-) -> Result<char, ConstantLiteralError> {
+fn decode_unicode_escape(characters: &mut impl Iterator<Item = char>) -> Result<char, ConstantLiteralError> {
     if characters.next() != Some('{') {
         return Err(ConstantLiteralError::Invalid);
     }
@@ -480,26 +465,15 @@ mod tests {
     fn source_literals_are_canonicalized_for_their_selected_types() {
         let target_width = target_width();
 
-        let integer = parse_literal(
-            BoundLiteralKind::Integer,
-            "0X00_ff",
-            RepresentationRole::ScalarU16,
-            || target_width,
-        );
+        let integer = parse_literal(BoundLiteralKind::Integer, "0X00_ff", RepresentationRole::ScalarU16, || {
+            target_width
+        });
 
-        let string = parse_literal(
-            BoundLiteralKind::String,
-            r#""a\n\u{62}""#,
-            RepresentationRole::String,
-            || target_width,
-        );
+        let string = parse_literal(BoundLiteralKind::String, r#""a\n\u{62}""#, RepresentationRole::String, || {
+            target_width
+        });
 
-        let real = parse_literal(
-            BoundLiteralKind::Real,
-            "1.5",
-            RepresentationRole::ScalarR32,
-            || target_width,
-        );
+        let real = parse_literal(BoundLiteralKind::Real, "1.5", RepresentationRole::ScalarR32, || target_width);
 
         let Ok(ConstantValueKind::Integer(integer)) = integer else {
             panic!("integer literal must parse");
@@ -510,20 +484,75 @@ mod tests {
         assert_eq!(string, Ok(ConstantValueKind::string("a\nb")));
 
         assert_eq!(
-            parse_literal(
-                BoundLiteralKind::String,
-                r#""\'""#,
-                RepresentationRole::String,
-                || target_width,
-            ),
+            parse_literal(BoundLiteralKind::String, r#""\'""#, RepresentationRole::String, || target_width,),
             Err(ConstantLiteralError::Invalid)
         );
 
+        assert_eq!(real, Ok(ConstantValueKind::Real(RealConstantBits::Binary32(0x3fc0_0000))));
+    }
+
+    #[test]
+    fn imaginary_literals_accept_every_integer_radix() {
+        let target_width = target_width();
+
+        for (text, bits) in [
+            ("0xFi", 0x402e_0000_0000_0000),
+            ("0b1i", 0x3ff0_0000_0000_0000),
+            ("2i", 0x4000_0000_0000_0000),
+        ] {
+            assert_eq!(
+                parse_literal(BoundLiteralKind::Imaginary, text, RepresentationRole::ScalarR64, || {
+                    target_width
+                }),
+                Ok(ConstantValueKind::Real(RealConstantBits::Binary64(bits))),
+                "{text}"
+            );
+
+            assert_eq!(
+                parse_literal(BoundLiteralKind::Imaginary, text, RepresentationRole::ScalarC128, || {
+                    target_width
+                }),
+                Ok(ConstantValueKind::Complex {
+                    real: RealConstantBits::Binary64(0),
+                    imaginary: RealConstantBits::Binary64(bits),
+                }),
+                "{text}"
+            );
+        }
+
+        // A value beyond the binary format is not representable, whatever its radix.
+        let oversized = format!("0x1{}i", "0".repeat(300));
+
         assert_eq!(
-            real,
-            Ok(ConstantValueKind::Real(RealConstantBits::Binary32(
-                0x3fc0_0000
-            )))
+            parse_literal(BoundLiteralKind::Imaginary, &oversized, RepresentationRole::ScalarR64, || {
+                target_width
+            }),
+            Err(ConstantLiteralError::NotRepresentable)
+        );
+    }
+
+    #[test]
+    fn real_literals_with_extreme_exponents_are_values_or_unrepresentable() {
+        let target_width = target_width();
+
+        assert_eq!(
+            parse_literal(
+                BoundLiteralKind::Real,
+                "1e99999999999999999999",
+                RepresentationRole::ScalarR64,
+                || { target_width }
+            ),
+            Err(ConstantLiteralError::NotRepresentable)
+        );
+
+        assert_eq!(
+            parse_literal(
+                BoundLiteralKind::Real,
+                "1e-99999999999999999999",
+                RepresentationRole::ScalarR64,
+                || { target_width }
+            ),
+            Ok(ConstantValueKind::Real(RealConstantBits::Binary64(0)))
         );
     }
 
@@ -532,22 +561,12 @@ mod tests {
         let target_width = target_width();
 
         assert_eq!(
-            parse_literal(
-                BoundLiteralKind::Integer,
-                "128",
-                RepresentationRole::ScalarI8,
-                || target_width,
-            ),
+            parse_literal(BoundLiteralKind::Integer, "128", RepresentationRole::ScalarI8, || target_width,),
             Err(ConstantLiteralError::NotRepresentable)
         );
 
         assert_eq!(
-            parse_literal(
-                BoundLiteralKind::Integer,
-                "256",
-                RepresentationRole::ScalarU8,
-                || target_width,
-            ),
+            parse_literal(BoundLiteralKind::Integer, "256", RepresentationRole::ScalarU8, || target_width,),
             Err(ConstantLiteralError::NotRepresentable)
         );
     }
@@ -558,42 +577,30 @@ mod tests {
         let width64 = NonZeroU16::new(64).unwrap_or(NonZeroU16::MIN);
 
         assert_eq!(
-            parse_literal(
-                BoundLiteralKind::Integer,
-                "4294967296",
-                RepresentationRole::ScalarUsize,
-                || width32,
-            ),
+            parse_literal(BoundLiteralKind::Integer, "4294967296", RepresentationRole::ScalarUsize, || {
+                width32
+            },),
             Err(ConstantLiteralError::NotRepresentable)
         );
 
         assert!(
-            parse_literal(
-                BoundLiteralKind::Integer,
-                "4294967296",
-                RepresentationRole::ScalarUsize,
-                || width64,
-            )
+            parse_literal(BoundLiteralKind::Integer, "4294967296", RepresentationRole::ScalarUsize, || {
+                width64
+            },)
             .is_ok()
         );
 
         assert_eq!(
-            parse_literal(
-                BoundLiteralKind::Integer,
-                "2147483648",
-                RepresentationRole::ScalarIsize,
-                || width32,
-            ),
+            parse_literal(BoundLiteralKind::Integer, "2147483648", RepresentationRole::ScalarIsize, || {
+                width32
+            },),
             Err(ConstantLiteralError::NotRepresentable)
         );
 
         assert!(
-            parse_literal(
-                BoundLiteralKind::Integer,
-                "2147483648",
-                RepresentationRole::ScalarIsize,
-                || width64,
-            )
+            parse_literal(BoundLiteralKind::Integer, "2147483648", RepresentationRole::ScalarIsize, || {
+                width64
+            },)
             .is_ok()
         );
 
@@ -604,10 +611,7 @@ mod tests {
                 RepresentationRole::ScalarI128,
                 || width64,
             ),
-            Err(ConstantLiteralError::SizeLimitExceeded {
-                actual: 4_097,
-                maximum: 4_096,
-            })
+            Err(ConstantLiteralError::SizeLimitExceeded { actual: 4_097, maximum: 4_096 })
         );
     }
 
@@ -621,27 +625,11 @@ mod tests {
             target_width()
         };
 
-        assert!(
-            parse_literal(
-                BoundLiteralKind::Integer,
-                "1",
-                RepresentationRole::ScalarU16,
-                observe_width,
-            )
-            .is_ok()
-        );
+        assert!(parse_literal(BoundLiteralKind::Integer, "1", RepresentationRole::ScalarU16, observe_width,).is_ok());
 
         assert_eq!(observations.get(), 0);
 
-        assert!(
-            parse_literal(
-                BoundLiteralKind::Integer,
-                "1",
-                RepresentationRole::ScalarUsize,
-                observe_width,
-            )
-            .is_ok()
-        );
+        assert!(parse_literal(BoundLiteralKind::Integer, "1", RepresentationRole::ScalarUsize, observe_width,).is_ok());
 
         assert_eq!(observations.get(), 1);
     }

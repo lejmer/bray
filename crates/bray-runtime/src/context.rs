@@ -4,9 +4,7 @@ use std::mem::ManuallyDrop;
 use bray_runtime_abi::NativeThreadCancellationCallback;
 
 #[cfg(feature = "test-output")]
-use bray_platform::{
-    RunOutputContext, current_run_output_context, with_optional_run_output_context,
-};
+use bray_platform::{RunOutputContext, current_run_output_context, with_optional_run_output_context};
 use bray_runtime_model::ProtectedFrameStateId;
 
 use crate::{CancellationContext, ExecutionLane, TaskId, TaskStartSite, TaskWakeHandle};
@@ -26,12 +24,12 @@ thread_local! {
 }
 
 /// Establishes the TLS storage that native attachment retirement borrows.
+#[cfg(feature = "test-output")]
 pub(crate) fn initialize_thread_context() {
     CURRENT_CONTEXT.with(|_| {});
     CURRENT_RUN_CANCELLATION.with(|_| {});
     NATIVE_THREAD_CANCELLATION.with(|_| {});
 
-    #[cfg(feature = "test-output")]
     let _ = current_task_output();
 }
 
@@ -57,6 +55,7 @@ pub struct TaskExecutionContext {
 
 #[derive(Clone, Debug)]
 enum TaskOwner {
+    #[cfg(test)]
     Scheduled {
         task: TaskId,
         cancellation: CancellationContext,
@@ -68,6 +67,7 @@ enum TaskOwner {
 
 impl TaskExecutionContext {
     /// Creates the context for one task resume.
+    #[cfg(test)]
     pub(crate) fn new(
         task: TaskId,
         state: ProtectedFrameStateId,
@@ -96,13 +96,10 @@ impl TaskExecutionContext {
         state: ProtectedFrameStateId,
         lane: ExecutionLane,
     ) -> Self {
-        Self {
-            owner: TaskOwner::Source(owner),
-            state,
-            lane,
-        }
+        Self { owner: TaskOwner::Source(owner), state, lane }
     }
 
+    #[cfg(test)]
     pub(crate) fn native_owner(&self) -> Option<&std::sync::Arc<crate::event::Resources>> {
         match &self.owner {
             TaskOwner::Source(owner) => Some(owner),
@@ -113,6 +110,7 @@ impl TaskExecutionContext {
     /// Returns the currently executing task identity.
     pub fn task(&self) -> TaskId {
         match &self.owner {
+            #[cfg(test)]
             TaskOwner::Scheduled { task, .. } => *task,
             TaskOwner::Source(owner) => TaskId::from_bray_handle(owner.reference().task()),
         }
@@ -126,6 +124,7 @@ impl TaskExecutionContext {
     /// Returns this task's structured cancellation context.
     pub fn cancellation(&self) -> &CancellationContext {
         match &self.owner {
+            #[cfg(test)]
             TaskOwner::Scheduled { cancellation, .. } => cancellation,
             TaskOwner::Source(owner) => owner.cancellation(),
         }
@@ -139,6 +138,7 @@ impl TaskExecutionContext {
     /// Returns authority to wake the current suspended continuation.
     pub fn wake_handle(&self) -> &TaskWakeHandle {
         match &self.owner {
+            #[cfg(test)]
             TaskOwner::Scheduled { wake, .. } => wake,
             TaskOwner::Source(owner) => owner.wake(),
         }
@@ -146,6 +146,7 @@ impl TaskExecutionContext {
 
     fn output(&self) -> &TaskOutput {
         match &self.owner {
+            #[cfg(test)]
             TaskOwner::Scheduled { output, .. } => output,
             TaskOwner::Source(owner) => owner.output(),
         }
@@ -167,6 +168,7 @@ pub(crate) fn current_task_start_site() -> Option<TaskStartSite> {
     })
 }
 
+#[cfg(test)]
 pub(crate) fn current_task_execution_lane() -> Option<ExecutionLane> {
     CURRENT_CONTEXT.with(|cell| {
         let context = &*cell.borrow();
@@ -175,6 +177,7 @@ pub(crate) fn current_task_execution_lane() -> Option<ExecutionLane> {
     })
 }
 
+#[cfg(test)]
 pub(crate) fn with_task_frame_execution<T>(
     execution: &crate::FrameExecutionState,
     lane: ExecutionLane,
@@ -196,9 +199,7 @@ pub fn current_run_cancellation_observable() -> bool {
     CURRENT_RUN_CANCELLATION.with(|cell| {
         let context = &*cell.borrow();
 
-        context
-            .as_ref()
-            .is_some_and(CancellationContext::is_requested)
+        context.as_ref().is_some_and(CancellationContext::is_requested)
     })
 }
 
@@ -227,9 +228,7 @@ pub fn current_run_cancellation_requested() -> bool {
     let requested = CURRENT_RUN_CANCELLATION.with(|cell| {
         let context = &*cell.borrow();
 
-        context
-            .as_ref()
-            .is_some_and(|context| context.observation().requested())
+        context.as_ref().is_some_and(|context| context.observation().requested())
     });
 
     requested || native_thread_cancellation_requested()
@@ -246,8 +245,7 @@ pub(crate) fn with_native_thread_cancellation<T>(
     context: usize,
     operation: impl FnOnce() -> T,
 ) -> T {
-    let previous =
-        NATIVE_THREAD_CANCELLATION.replace(Some(NativeThreadCancellation { callback, context }));
+    let previous = NATIVE_THREAD_CANCELLATION.replace(Some(NativeThreadCancellation { callback, context }));
 
     let _guard = NativeThreadCancellationGuard(previous);
 
@@ -255,10 +253,7 @@ pub(crate) fn with_native_thread_cancellation<T>(
 }
 
 /// Installs one task-local context for the duration of a resume operation.
-pub(crate) fn with_task_execution_context<T>(
-    context: TaskExecutionContext,
-    callback: impl FnOnce() -> T,
-) -> T {
+pub(crate) fn with_task_execution_context<T>(context: TaskExecutionContext, callback: impl FnOnce() -> T) -> T {
     let cancellation = context.cancellation().clone();
 
     #[cfg(feature = "test-output")]
@@ -269,8 +264,7 @@ pub(crate) fn with_task_execution_context<T>(
 
     let previous = CURRENT_CONTEXT.with(|cell| cell.replace(Some(context)));
 
-    let previous_cancellation =
-        CURRENT_RUN_CANCELLATION.with(|cell| cell.replace(Some(cancellation)));
+    let previous_cancellation = CURRENT_RUN_CANCELLATION.with(|cell| cell.replace(Some(cancellation)));
 
     let _guard = ContextGuard {
         task: previous,
@@ -306,10 +300,7 @@ pub(crate) fn with_task_output<T>(_output: TaskOutput, callback: impl FnOnce() -
     callback()
 }
 
-pub(crate) fn with_run_cancellation_context<T>(
-    cancellation: CancellationContext,
-    callback: impl FnOnce() -> T,
-) -> T {
+pub(crate) fn with_run_cancellation_context<T>(cancellation: CancellationContext, callback: impl FnOnce() -> T) -> T {
     let previous = CURRENT_RUN_CANCELLATION.with(|cell| cell.replace(Some(cancellation)));
 
     let _guard = RunCancellationGuard(previous);
@@ -322,11 +313,7 @@ pub(crate) fn with_independent_execution_context<T>(callback: impl FnOnce() -> T
     let cancellation = CURRENT_RUN_CANCELLATION.with(|cell| cell.replace(None));
     let native_cancellation = NATIVE_THREAD_CANCELLATION.replace(None);
 
-    let _guard = IndependentExecutionContextGuard {
-        task,
-        cancellation,
-        native_cancellation,
-    };
+    let _guard = IndependentExecutionContextGuard { task, cancellation, native_cancellation };
 
     with_cleared_run_output(callback)
 }
@@ -346,6 +333,7 @@ struct ContextGuard {
     cancellation: Option<CancellationContext>,
 }
 
+#[cfg(test)]
 struct TaskContextGuard(Option<TaskExecutionContext>);
 
 impl Drop for ContextGuard {
@@ -359,6 +347,7 @@ impl Drop for ContextGuard {
     }
 }
 
+#[cfg(test)]
 impl Drop for TaskContextGuard {
     fn drop(&mut self) {
         CURRENT_CONTEXT.with(|cell| drop(cell.replace(self.0.take())));
@@ -408,25 +397,23 @@ mod tests {
     use bray_runtime_model::{ProtectedFrameStateId, RuntimeCapability};
 
     use super::{
-        TaskExecutionContext, current_run_cancellation_observable,
-        current_run_cancellation_requested, current_task_execution_context,
-        with_task_execution_context,
+        TaskExecutionContext, current_run_cancellation_observable, current_run_cancellation_requested,
+        current_task_execution_context, with_task_execution_context,
     };
     use crate::test_support::TestFrame;
     use crate::{
-        CancellationContext, ExecutionLane, ExecutionLanePlacement, ExecutionWorkload, Scheduler,
-        SchedulerLimits, TaskControlBlock,
+        CancellationContext, ExecutionLane, ExecutionLanePlacement, ExecutionWorkload, Scheduler, SchedulerLimits,
+        TaskControlBlock,
     };
 
     #[test]
     fn task_contexts_are_scoped_and_restore_the_previous_context() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let runtime = RuntimeThreadScope::enter()
-            .unwrap_or_else(|error| panic!("runtime thread must initialize: {error:?}"));
+        let runtime =
+            RuntimeThreadScope::enter().unwrap_or_else(|error| panic!("runtime thread must initialize: {error:?}"));
 
-        let task =
-            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(1));
+        let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(1));
 
         let lane = ExecutionLane::new(
             ExecutionLanePlacement::PinnedWorker(runtime.runtime().id()),
@@ -446,12 +433,7 @@ mod tests {
         let cancellation = CancellationContext::root();
 
         let registration = scheduler
-            .register_task(
-                task.id(),
-                task.execution_state(),
-                runtime.runtime().id(),
-                &cancellation,
-            )
+            .register_task(task.id(), task.execution_state(), runtime.runtime().id(), &cancellation)
             .unwrap_or_else(|error| panic!("task must register: {error:?}"));
 
         let context = TaskExecutionContext::new(
@@ -470,16 +452,12 @@ mod tests {
             assert!(!current_run_cancellation_requested());
 
             assert_eq!(
-                current_task_execution_context()
-                    .as_ref()
-                    .map(TaskExecutionContext::task),
+                current_task_execution_context().as_ref().map(TaskExecutionContext::task),
                 Some(task.id())
             );
 
             assert_eq!(
-                current_task_execution_context()
-                    .as_ref()
-                    .map(TaskExecutionContext::state),
+                current_task_execution_context().as_ref().map(TaskExecutionContext::state),
                 Some(ProtectedFrameStateId::new(0))
             );
         });
@@ -492,8 +470,8 @@ mod tests {
     fn task_contexts_inherit_their_root_output_sinks() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let runtime = RuntimeThreadScope::enter()
-            .unwrap_or_else(|error| panic!("runtime thread must initialize: {error:?}"));
+        let runtime =
+            RuntimeThreadScope::enter().unwrap_or_else(|error| panic!("runtime thread must initialize: {error:?}"));
 
         let output = RunOutputContext::captured(32, 64);
 
@@ -511,12 +489,7 @@ mod tests {
         let cancellation = CancellationContext::root();
 
         let registration = scheduler
-            .register_task(
-                task.id(),
-                task.execution_state(),
-                runtime.runtime().id(),
-                &cancellation,
-            )
+            .register_task(task.id(), task.execution_state(), runtime.runtime().id(), &cancellation)
             .unwrap_or_else(|error| panic!("task must register: {error:?}"));
 
         let context = TaskExecutionContext::new(
@@ -578,7 +551,12 @@ mod tests {
             super::CURRENT_RUN_CANCELLATION.with(|cell| {
                 let context = &*cell.borrow();
 
-                assert!(context.as_ref().expect("task cancellation context must remain installed while cleanup is shielded").request());
+                assert!(
+                    context
+                        .as_ref()
+                        .expect("task cancellation context must remain installed while cleanup is shielded")
+                        .request()
+                );
             });
 
             assert!(current_run_cancellation_requested());
@@ -591,7 +569,6 @@ mod tests {
     }
 
     fn nonzero(value: usize) -> NonZeroUsize {
-        NonZeroUsize::new(value)
-            .unwrap_or_else(|| panic!("test scheduler capacity must be nonzero"))
+        NonZeroUsize::new(value).unwrap_or_else(|| panic!("test scheduler capacity must be nonzero"))
     }
 }

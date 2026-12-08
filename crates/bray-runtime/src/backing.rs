@@ -1,4 +1,3 @@
-#[cfg(test)]
 use std::alloc::Layout;
 
 use bray_runtime_abi::{NativeCleanupStorageLease, NativeCleanupStorageShape, NativeRuntimeStatus};
@@ -11,10 +10,8 @@ pub(crate) struct Backing {
 }
 
 impl Backing {
-    #[cfg(test)]
     pub(crate) fn admit(size: usize, alignment: usize) -> Result<Self, NativeRuntimeStatus> {
-        Layout::from_size_align(size, alignment)
-            .map_err(|_| NativeRuntimeStatus::INVALID_ARGUMENT)?;
+        Layout::from_size_align(size, alignment).map_err(|_| NativeRuntimeStatus::INVALID_ARGUMENT)?;
 
         if size == 0 {
             return Ok(Self {
@@ -26,34 +23,26 @@ impl Backing {
         Self::admit_shape(NativeCleanupStorageShape::new([0; 32], size, alignment))
     }
 
-    pub(crate) fn admit_shape(
-        descriptor: NativeCleanupStorageShape,
-    ) -> Result<Self, NativeRuntimeStatus> {
+    pub(crate) fn admit_shape(descriptor: NativeCleanupStorageShape) -> Result<Self, NativeRuntimeStatus> {
         let mut lease = NativeCleanupStorageLease::empty();
 
-        let status =
-            crate::report_provider::bray_runtime_cleanup_storage_admission(&descriptor, &mut lease);
+        let status = crate::report_provider::bray_runtime_cleanup_storage_admission(&descriptor, &mut lease);
 
         if status != NativeRuntimeStatus::SUCCESS.code() {
             return Err(NativeRuntimeStatus::RUNTIME_FAILURE);
         }
 
-        let pointer =
-            crate::report_provider::bray_runtime_cleanup_storage_activation(&lease, &descriptor);
+        let pointer = crate::report_provider::bray_runtime_cleanup_storage_activation(&lease, &descriptor);
 
         assert!(
             !pointer.is_null(),
             "newly admitted cleanup storage must activate with its exact descriptor"
         );
 
-        Ok(Self {
-            lease,
-            address: pointer.expose_provenance(),
-        })
+        Ok(Self { lease, address: pointer.expose_provenance() })
     }
 
     /// Transfers the exact lease to the generated incident's final release callback.
-    #[cfg(test)]
     pub(crate) fn transfer(mut self) -> NativeCleanupStorageLease {
         std::mem::replace(&mut self.lease, NativeCleanupStorageLease::empty())
     }

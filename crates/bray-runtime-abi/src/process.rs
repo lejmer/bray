@@ -90,20 +90,12 @@ pub struct NativePlatformExitStatus {
 impl NativePlatformExitStatus {
     /// Creates one portable exit-code status.
     pub const fn code(code: i32) -> Self {
-        Self {
-            tag: 0,
-            reserved: 0,
-            payload: code as i64,
-        }
+        Self { tag: 0, reserved: 0, payload: code as i64 }
     }
 
     /// Creates one target termination status.
     pub const fn target_termination(code: i64) -> Self {
-        Self {
-            tag: 1,
-            reserved: 0,
-            payload: code,
-        }
+        Self { tag: 1, reserved: 0, payload: code }
     }
 
     /// Returns the status variant ordinal.

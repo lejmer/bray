@@ -4,12 +4,7 @@ use crate::test_support::source_function_body_key;
 use super::fixtures::{compilation, compilation_from_sources, execution_consumer};
 
 /// Compiles `caller` against the provider's interface, or beside `api` with the package prefix removed.
-fn imported_or_source_consumer(
-    provider: &Compilation,
-    api: &str,
-    caller: &str,
-    imported: bool,
-) -> Compilation {
+fn imported_or_source_consumer(provider: &Compilation, api: &str, caller: &str, imported: bool) -> Compilation {
     if imported {
         execution_consumer(provider, caller)
     } else {
@@ -19,8 +14,10 @@ fn imported_or_source_consumer(
 
 #[test]
 fn captured_scalar_results_preserve_unary_and_binary_subtraction() {
-    use bray_symbols::{CapturedValueOperation, CapturedValueTemplate, ConstantTermData, ConstantUnaryOperation, ConstantValueKind,
-        DependencySubjectRoot, SymbolOrdinal};
+    use bray_symbols::{
+        CapturedValueOperation, CapturedValueTemplate, ConstantTermData, ConstantUnaryOperation, ConstantValueKind,
+        DependencySubjectRoot, SymbolOrdinal,
+    };
 
     let api = r"
         module api;
@@ -49,39 +46,57 @@ fn captured_scalar_results_preserve_unary_and_binary_subtraction() {
     let provider = compilation(api);
 
     let assert_result = |compilation: &crate::Compilation, function, unary| {
-        let values = compilation.semantic_value_store().expect("the compilation owns its captured terms");
+        let values = compilation
+            .semantic_value_store()
+            .expect("the compilation owns its captured terms");
+
         let summary = crate::compilation::result_dependencies::source_function_dependencies(compilation, function);
         let parameter = ConstantTermData::CallableArgument(SymbolOrdinal::new(0));
 
-        let mut returned = summary.captured_values().iter().flat_map(|row| row.bindings.iter())
+        let mut returned = summary
+            .captured_values()
+            .iter()
+            .flat_map(|row| row.bindings.iter())
             .filter(|(subject, _)| subject.subject_root() == DependencySubjectRoot::Result)
             .flat_map(|(_, value)| value.nodes());
 
-        assert!(returned.any(|value| match value {
-            CapturedValueTemplate::Data(term) if unary => matches!(values.constant_term_data(*term),
+        assert!(
+            returned.any(|value| match value {
+                CapturedValueTemplate::Data(term) if unary => matches!(values.constant_term_data(*term),
                 ConstantTermData::Unary { operation: ConstantUnaryOperation::Negate, operand }
                 if values.constant_term_data(*operand) == &parameter),
-            CapturedValueTemplate::Operation(CapturedValueOperation::Subtract, operands) if !unary => {
-                let [CapturedValueTemplate::Input(left), CapturedValueTemplate::Data(right)] = operands.as_ref() else {
-                    return false;
-                };
+                CapturedValueTemplate::Operation(CapturedValueOperation::Subtract, operands) if !unary => {
+                    let [
+                        CapturedValueTemplate::Input(left),
+                        CapturedValueTemplate::Data(right),
+                    ] = operands.as_ref()
+                    else {
+                        return false;
+                    };
 
-                values.constant_term_data(*left) == &parameter
-                    && matches!(values.constant_term_data(*right), ConstantTermData::Value(value)
+                    values.constant_term_data(*left) == &parameter
+                        && matches!(values.constant_term_data(*right), ConstantTermData::Value(value)
                         if matches!(values.constant_value_data(*value).kind(), ConstantValueKind::Integer(integer)
                             if integer.to_u64() == Some(1)))
-            }
-            _ => false,
-        }), "{function} must preserve the actual arithmetic: {summary:?}");
+                }
+                _ => false,
+            }),
+            "{function} must preserve the actual arithmetic: {summary:?}"
+        );
     };
 
     for (callee, unary) in [("negate_positive", true), ("decrement_positive", false)] {
         assert_result(&provider, callee, unary);
 
         for imported in [false, true] {
-            let module = if imported { "example.package.api" } else { "api" };
+            let module = if imported {
+                "example.package.api"
+            } else {
+                "api"
+            };
 
-            let caller = format!(r"
+            let caller = format!(
+                r"
                 module app;
                 using {module};
 
@@ -94,7 +109,8 @@ fn captured_scalar_results_preserve_unary_and_binary_subtraction() {
 
                     return value;
                 }}
-            ");
+            "
+            );
 
             let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
@@ -102,7 +118,11 @@ fn captured_scalar_results_preserve_unary_and_binary_subtraction() {
 
             let lowered = crate::test_support::source_function_lowering(&consumer, "forward");
 
-            assert!(!lowered.diagnostics().has_errors(), "{callee}, imported={imported}: {:?}", lowered.diagnostics());
+            assert!(
+                !lowered.diagnostics().has_errors(),
+                "{callee}, imported={imported}: {:?}",
+                lowered.diagnostics()
+            );
         }
     }
 }
@@ -117,7 +137,11 @@ fn allocation_producers_preserve_freshness_in_source_and_imported_calls() {
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for imported in [false, true] {
-        let prefix = if imported { "example.package.api" } else { "api" };
+        let prefix = if imported {
+            "example.package.api"
+        } else {
+            "api"
+        };
 
         let caller = r#"
             trusted module app;
@@ -134,7 +158,8 @@ fn allocation_producers_preserve_freshness_in_source_and_imported_calls() {
                 trusted core.memory.deallocate(pointer, bytes = 8, align = 8);
                 API.observe(&owner);
             }
-        "#.replace("API", prefix);
+        "#
+        .replace("API", prefix);
 
         let consumer = imported_or_source_consumer(&provider, &api, &caller, imported);
 
@@ -144,7 +169,11 @@ fn allocation_producers_preserve_freshness_in_source_and_imported_calls() {
 
         let lowered = crate::test_support::source_function_lowering(&consumer, "probe");
 
-        assert!(!lowered.diagnostics().has_errors(), "imported={imported}: {:?}", lowered.diagnostics());
+        assert!(
+            !lowered.diagnostics().has_errors(),
+            "imported={imported}: {:?}",
+            lowered.diagnostics()
+        );
     }
 }
 
@@ -181,24 +210,32 @@ fn repeated_allocation_site_preserves_incarnations_in_source_and_imported_calls(
     let component = |ordinal| DependencyProjection::TupleElement(SymbolOrdinal::new(ordinal));
 
     let assert_distinct_incarnations = |compilation: &crate::Compilation, function| {
-        let flow = compilation.storage_flow(source_function_body_key(compilation, function))
+        let flow = compilation
+            .storage_flow(source_function_body_key(compilation, function))
             .expect("allocation forwarding has checked storage flow");
 
         assert!(!flow.diagnostics().has_errors(), "{function}: {:?}", flow.diagnostics());
 
         let rows = flow.value().dependencies().captured_values();
 
-        assert!(rows.iter().any(|row| {
-            let allocation = |ordinal| row.references.iter().find(|relation| {
-                relation.exit().projections() == [component(ordinal)] && relation.allocation().is_some()
-            });
+        assert!(
+            rows.iter().any(|row| {
+                let allocation = |ordinal| {
+                    row.references.iter().find(|relation| {
+                        relation.exit().projections() == [component(ordinal)] && relation.allocation().is_some()
+                    })
+                };
 
-            let (Some(earlier), Some(fresh)) = (allocation(0), allocation(1)) else { return false; };
+                let (Some(earlier), Some(fresh)) = (allocation(0), allocation(1)) else {
+                    return false;
+                };
 
-            earlier.provenance() == DependencyReferenceProvenance::InputRegions
-                && fresh.provenance() == DependencyReferenceProvenance::Alternatives
-                && earlier.allocation() != fresh.allocation()
-        }), "{function}: {rows:#?}");
+                earlier.provenance() == DependencyReferenceProvenance::InputRegions
+                    && fresh.provenance() == DependencyReferenceProvenance::Alternatives
+                    && earlier.allocation() != fresh.allocation()
+            }),
+            "{function}: {rows:#?}"
+        );
     };
 
     let provider = compilation(api);
@@ -206,9 +243,14 @@ fn repeated_allocation_site_preserves_incarnations_in_source_and_imported_calls(
     assert_distinct_incarnations(&provider, "allocate_pair");
 
     for imported in [false, true] {
-        let module = if imported { "example.package.api" } else { "api" };
+        let module = if imported {
+            "example.package.api"
+        } else {
+            "api"
+        };
 
-        let caller = format!(r#"
+        let caller = format!(
+            r#"
             trusted module app;
 
             using core.memory;
@@ -219,7 +261,8 @@ fn repeated_allocation_site_preserves_incarnations_in_source_and_imported_calls(
             {{
                 return {module}.allocate_pair();
             }}
-        "#);
+        "#
+        );
 
         let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
@@ -227,7 +270,11 @@ fn repeated_allocation_site_preserves_incarnations_in_source_and_imported_calls(
 
         let lowered = crate::test_support::source_function_lowering(&consumer, "forward");
 
-        assert!(!lowered.diagnostics().has_errors(), "imported={imported}: {:?}", lowered.diagnostics());
+        assert!(
+            !lowered.diagnostics().has_errors(),
+            "imported={imported}: {:?}",
+            lowered.diagnostics()
+        );
     }
 }
 
@@ -268,7 +315,11 @@ fn retiring_a_saved_pointer_preserves_the_replacement_in_source_and_imported_cal
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
     for imported in [false, true] {
-        let prefix = if imported { "example.package.api" } else { "api" };
+        let prefix = if imported {
+            "example.package.api"
+        } else {
+            "api"
+        };
 
         for repeat in [false, true] {
             let caller = r#"
@@ -286,16 +337,25 @@ fn retiring_a_saved_pointer_preserves_the_replacement_in_source_and_imported_cal
                     trusted core.memory.deallocate(slot.pointer, bytes = 8, align = 8);
                     REPEAT_RETIREMENT
                 }
-            "#.replace("API", prefix).replace("REPEAT_RETIREMENT", if repeat {
-                "trusted core.memory.deallocate(original, bytes = 8, align = 8);"
-            } else {
-                ""
-            });
+            "#
+            .replace("API", prefix)
+            .replace(
+                "REPEAT_RETIREMENT",
+                if repeat {
+                    "trusted core.memory.deallocate(original, bytes = 8, align = 8);"
+                } else {
+                    ""
+                },
+            );
 
             let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
             let body = source_function_body_key(&consumer, "probe");
-            let lowered = consumer.lowered_unit(body.clone()).expect("retirement probe is checked for lowering");
+
+            let lowered = consumer
+                .lowered_unit(body.clone())
+                .expect("retirement probe is checked for lowering");
+
             let diagnostics = lowered.diagnostics();
 
             if repeat {
@@ -303,13 +363,25 @@ fn retiring_a_saved_pointer_preserves_the_replacement_in_source_and_imported_cal
 
                 bray_testing::assert_goal_state_diagnostic_kind(diagnostics, kind);
 
-                assert!(diagnostics.iter().filter(|diagnostic| diagnostic.kind() == kind).all(|diagnostic| {
-                    crate::test_support::diagnostic_at_call(
-                        diagnostic, body.source().syntax().source_id(), &caller, "core.memory.deallocate(original",
-                    )
-                }), "imported={imported}: {diagnostics:#?}");
+                assert!(
+                    diagnostics
+                        .iter()
+                        .filter(|diagnostic| diagnostic.kind() == kind)
+                        .all(|diagnostic| {
+                            crate::test_support::diagnostic_at_call(
+                                diagnostic,
+                                body.source().syntax().source_id(),
+                                &caller,
+                                "core.memory.deallocate(original",
+                            )
+                        }),
+                    "imported={imported}: {diagnostics:#?}"
+                );
             } else {
-                assert!(!diagnostics.has_errors() && lowered.value().is_some(), "imported={imported}: {diagnostics:#?}");
+                assert!(
+                    !diagnostics.has_errors() && lowered.value().is_some(),
+                    "imported={imported}: {diagnostics:#?}"
+                );
             }
         }
     }
@@ -367,12 +439,21 @@ fn returned_owners_preserve_siblings_of_nested_union_mutations() {
 
     let provider = compilation(api);
 
-    assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{:#?}",
+        provider.check_diagnostics()
+    );
 
     for imported in [false, true] {
-        let prefix = if imported { "example.package.api" } else { "api" };
+        let prefix = if imported {
+            "example.package.api"
+        } else {
+            "api"
+        };
 
-        let caller = format!(r#"
+        let caller = format!(
+            r#"
             module app;
 
             using {prefix};
@@ -384,14 +465,18 @@ fn returned_owners_preserve_siblings_of_nested_union_mutations() {
 
                 {prefix}.inspect(&result);
             }}
-        "#);
+        "#
+        );
 
         let application = imported_or_source_consumer(&provider, api, &caller, imported);
 
         let diagnostics = application.check_diagnostics();
 
-        assert!(!diagnostics.has_errors(), "imported={imported}: {diagnostics:#?}; owned layout: {:#?}",
-            crate::compilation::result_dependencies::source_function_dependencies(&provider, "update").owned_result());
+        assert!(
+            !diagnostics.has_errors(),
+            "imported={imported}: {diagnostics:#?}; owned layout: {:#?}",
+            crate::compilation::result_dependencies::source_function_dependencies(&provider, "update").owned_result()
+        );
     }
 }
 
@@ -424,7 +509,11 @@ fn owned_match_results_release_the_subject_loan() {
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for imported in [false, true] {
-        let prefix = if imported { "example.package.api" } else { "api" };
+        let prefix = if imported {
+            "example.package.api"
+        } else {
+            "api"
+        };
 
         let caller = r#"
             module app;
@@ -472,7 +561,8 @@ fn owned_match_results_release_the_subject_loan() {
 
                 return view;
             }
-        "#.replace("API", prefix);
+        "#
+        .replace("API", prefix);
 
         let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
@@ -546,9 +636,17 @@ fn guarded_borrowed_fields_compose_through_construction_and_calls() {
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for imported in [false, true] {
-        let prefix = if imported { "example.package.api" } else { "api" };
+        let prefix = if imported {
+            "example.package.api"
+        } else {
+            "api"
+        };
 
-        for (producer, guarded, valid) in [("acquire", true, true), ("acquire", false, true), ("unproven", true, false)] {
+        for (producer, guarded, valid) in [
+            ("acquire", true, true),
+            ("acquire", false, true),
+            ("unproven", true, false),
+        ] {
             let guard = if guarded {
                 r#"
                     if !lease.active
@@ -560,7 +658,8 @@ fn guarded_borrowed_fields_compose_through_construction_and_calls() {
                 ""
             };
 
-            let caller = format!(r#"
+            let caller = format!(
+                r#"
                 module app;
 
                 using {prefix};
@@ -572,19 +671,35 @@ fn guarded_borrowed_fields_compose_through_construction_and_calls() {
                     let mut audit_lease_anchor = {prefix}.anchor(&lease);
                     {prefix}.inspect(&mut audit_lease_anchor);
                 }}
-            "#);
+            "#
+            );
 
             let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
             let checked = crate::test_support::source_function_lowering(&consumer, "caller");
 
-            bray_testing::assert_error_free(checked.diagnostics(), valid, format_args!("imported={imported}, producer={producer}, guarded={guarded}"));
+            bray_testing::assert_error_free(
+                checked.diagnostics(),
+                valid,
+                format_args!("imported={imported}, producer={producer}, guarded={guarded}"),
+            );
 
             if !valid {
-                assert!(checked.diagnostics().by_kind(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven)
-                    .any(|diagnostic| diagnostic.primary_span().is_some_and(|span| {
-                        crate::test_support::diagnostic_at_call(diagnostic, span.source_id(), &caller, "anchor(&lease)")
-                    })), "{:#?}", checked.diagnostics());
+                assert!(
+                    checked
+                        .diagnostics()
+                        .by_kind(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven)
+                        .any(|diagnostic| diagnostic.primary_span().is_some_and(|span| {
+                            crate::test_support::diagnostic_at_call(
+                                diagnostic,
+                                span.source_id(),
+                                &caller,
+                                "anchor(&lease)",
+                            )
+                        })),
+                    "{:#?}",
+                    checked.diagnostics()
+                );
             }
         }
     }
@@ -624,9 +739,14 @@ fn observed_nullable_patterns_keep_their_subject_until_scope_exit() {
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for imported in [false, true] {
-        let prefix = if imported { "example.package.api" } else { "api" };
+        let prefix = if imported {
+            "example.package.api"
+        } else {
+            "api"
+        };
 
-        let caller = format!(r#"
+        let caller = format!(
+            r#"
             module app;
 
             using {prefix};
@@ -676,7 +796,8 @@ fn observed_nullable_patterns_keep_their_subject_until_scope_exit() {
 
                 return none;
             }}
-        "#);
+        "#
+        );
 
         let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
@@ -684,10 +805,16 @@ fn observed_nullable_patterns_keep_their_subject_until_scope_exit() {
             let checked = crate::test_support::source_function_lowering(&consumer, name);
 
             if name == "escaping" {
-                bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(),
-                    bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency);
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    checked.diagnostics(),
+                    bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
+                );
             } else {
-                assert!(!checked.diagnostics().has_errors(), "{name}, imported={imported}: {:?}", checked.diagnostics());
+                assert!(
+                    !checked.diagnostics().has_errors(),
+                    "{name}, imported={imported}: {:?}",
+                    checked.diagnostics()
+                );
             }
         }
     }
@@ -749,9 +876,14 @@ fn borrowed_call_projections_outlive_their_retired_descriptors() {
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for imported in [false, true] {
-        let prefix = if imported { "example.package.api" } else { "api" };
+        let prefix = if imported {
+            "example.package.api"
+        } else {
+            "api"
+        };
 
-        let caller = format!(r#"
+        let caller = format!(
+            r#"
             module app;
 
             using {prefix};
@@ -768,7 +900,8 @@ fn borrowed_call_projections_outlive_their_retired_descriptors() {
             {{
                 return &(trusted {prefix}.borrow_payload(&owner)).marker;
             }}
-        "#);
+        "#
+        );
 
         let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
@@ -776,10 +909,16 @@ fn borrowed_call_projections_outlive_their_retired_descriptors() {
             let checked = crate::test_support::source_function_lowering(&consumer, name);
 
             if name == "escaping" {
-                bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(),
-                    bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency);
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    checked.diagnostics(),
+                    bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
+                );
             } else {
-                assert!(!checked.diagnostics().has_errors(), "imported={imported}: {:?}", checked.diagnostics());
+                assert!(
+                    !checked.diagnostics().has_errors(),
+                    "imported={imported}: {:?}",
+                    checked.diagnostics()
+                );
             }
         }
     }
@@ -835,9 +974,14 @@ fn borrowed_method_receivers_retain_the_returned_referent() {
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for imported in [false, true] {
-        let prefix = if imported { "example.package.api" } else { "api" };
+        let prefix = if imported {
+            "example.package.api"
+        } else {
+            "api"
+        };
 
-        let caller = format!(r#"
+        let caller = format!(
+            r#"
             module app;
 
             using {prefix};
@@ -863,7 +1007,8 @@ fn borrowed_method_receivers_retain_the_returned_referent() {
 
                 return {prefix}.identity(&marker).guard();
             }}
-        "#);
+        "#
+        );
 
         let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
@@ -871,10 +1016,16 @@ fn borrowed_method_receivers_retain_the_returned_referent() {
             let checked = crate::test_support::source_function_lowering(&consumer, name);
 
             if name == "escaping" {
-                bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(),
-                    bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency);
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    checked.diagnostics(),
+                    bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
+                );
             } else {
-                assert!(!checked.diagnostics().has_errors(), "{name}, imported={imported}: {:?}", checked.diagnostics());
+                assert!(
+                    !checked.diagnostics().has_errors(),
+                    "{name}, imported={imported}: {:?}",
+                    checked.diagnostics()
+                );
             }
         }
     }
@@ -935,12 +1086,20 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
     for imported in [false, true] {
         for owned in [false, true] {
             for (opaque, loan) in [
-                (false, ""), (true, ""),
-                (false, "slot"), (true, "slot"),
-                (false, "referent"), (true, "referent"),
-                (false, "carrier"), (true, "carrier"),
+                (false, ""),
+                (true, ""),
+                (false, "slot"),
+                (true, "slot"),
+                (false, "referent"),
+                (true, "referent"),
+                (false, "carrier"),
+                (true, "carrier"),
             ] {
-                let prefix = if imported { "example.package.api" } else { "api" };
+                let prefix = if imported {
+                    "example.package.api"
+                } else {
+                    "api"
+                };
 
                 let reference = if owned {
                     format!("{prefix}.input_reference(&owner)")
@@ -965,15 +1124,27 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
                         {release}
                     }}
                     "#,
-                    effect = if opaque { "opaque();" } else { "" },
-                    observed = if loan == "carrier" { "holder.marker" } else { "reference" },
+                    effect = if opaque {
+                        "opaque();"
+                    } else {
+                        ""
+                    },
+                    observed = if loan == "carrier" {
+                        "holder.marker"
+                    } else {
+                        "reference"
+                    },
                     hold = match loan {
                         "carrier" => format!("let holder: {prefix}.Holder = {{ marker = reference }};"),
                         "slot" => format!("let loan: &&{prefix}.Marker = &reference;"),
                         "referent" => format!("let loan: &{prefix}.Marker = &reference;"),
                         _ => String::new(),
                     },
-                    release = if loan.is_empty() || loan == "carrier" { "" } else { "_ = loan;" },
+                    release = if loan.is_empty() || loan == "carrier" {
+                        ""
+                    } else {
+                        "_ = loan;"
+                    },
                 );
 
                 let application = imported_or_source_consumer(&provider, api, &source, imported);
@@ -984,16 +1155,20 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
                     !diagnostics.has_errors(),
                     "imported={imported}, owned={owned}, opaque={opaque}, loan={loan}: {diagnostics:#?}"
                 );
-
             }
         }
     }
 
     for imported in [false, true] {
         for published in [false, true] {
-            let prefix = if imported { "example.package.api" } else { "api" };
+            let prefix = if imported {
+                "example.package.api"
+            } else {
+                "api"
+            };
 
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
                 using {prefix};
                 extern func opaque();
@@ -1005,20 +1180,24 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
                     opaque();
                     {prefix}.observe(holder.marker);
                 }}
-            "#, publication = if published {
-                format!("_ = {prefix}.publish_reference(holder.marker);")
-            } else { String::new() });
+            "#,
+                publication = if published {
+                    format!("_ = {prefix}.publish_reference(holder.marker);")
+                } else {
+                    String::new()
+                }
+            );
 
             let application = imported_or_source_consumer(&provider, api, &source, imported);
 
             let diagnostics = application.check_diagnostics();
 
-            assert!(!diagnostics.has_errors(),
-                "imported={imported}, published={published}: {diagnostics:#?}");
-
+            assert!(
+                !diagnostics.has_errors(),
+                "imported={imported}, published={published}: {diagnostics:#?}"
+            );
         }
     }
-
 }
 
 #[test]
@@ -1106,8 +1285,10 @@ fn imported_static_publication_only_exposes_the_selected_static() {
 
 #[test]
 fn imported_static_borrows_keep_physical_origins_separate_from_lifetimes() {
-    use bray_symbols::{DependencyProjection, DependencyReferenceKind, DependencyRequirement,
-        DependencySubjectRoot, StaticStorageDuration};
+    use bray_symbols::{
+        DependencyProjection, DependencyReferenceKind, DependencyRequirement, DependencySubjectRoot,
+        StaticStorageDuration,
+    };
 
     for (directive, exact_thread) in [("", false), ("@thread_local", true)] {
         let provider = compilation(&format!(
@@ -1133,19 +1314,19 @@ fn imported_static_borrows_keep_physical_origins_separate_from_lifetimes() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        assert!(
-            !diagnostics.has_errors(),
-            "exact_thread={exact_thread}: {diagnostics:#?}"
-        );
+        assert!(!diagnostics.has_errors(), "exact_thread={exact_thread}: {diagnostics:#?}");
 
-        let summary = crate::compilation::result_dependencies::source_function_dependencies(
-            &consumer, "caller",
-        );
+        let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "caller");
 
         let cancellation = crate::CancellationToken::new();
         let binding = consumer.binding_context(&cancellation).expect("consumer symbols bind");
         let values = consumer.semantic_value_store().expect("consumer owns its static selections");
-        let duration = if exact_thread { StaticStorageDuration::ExactThread } else { StaticStorageDuration::Product };
+
+        let duration = if exact_thread {
+            StaticStorageDuration::ExactThread
+        } else {
+            StaticStorageDuration::Product
+        };
 
         let references = summary.borrows();
 
@@ -1158,23 +1339,40 @@ fn imported_static_borrows_keep_physical_origins_separate_from_lifetimes() {
         let state = root.static_declaration(values).expect("the origin is static");
 
         assert!(matches!(root, DependencySubjectRoot::StaticInstance(_, actual) if actual == duration));
-        assert_eq!(binding.member_name(state.into()).expect("imported static name").map(|name| name.as_str()), Some("STATE"));
+
+        assert_eq!(
+            binding
+                .member_name(state.into())
+                .expect("imported static name")
+                .map(|name| name.as_str()),
+            Some("STATE")
+        );
+
         assert_eq!(reference.kind(), DependencyReferenceKind::Borrow);
         assert_eq!(reference.exit().subject_root(), DependencySubjectRoot::Result);
 
-        assert!(reference.is_exact() && reference.exit().projections().is_empty()
-            && reference.target_projections().is_empty() && reference.dereferences() == 0);
+        assert!(
+            reference.is_exact()
+                && reference.exit().projections().is_empty()
+                && reference.target_projections().is_empty()
+                && reference.dereferences() == 0
+        );
 
         let [DependencyProjection::ProductField(field)] = entry.projections() else {
             panic!("the borrow reaches exactly one static field: {reference:?}");
         };
 
-        assert_eq!(binding.member_name((*field).into()).expect("imported field name").map(|name| name.as_str()), Some("value"));
+        assert_eq!(
+            binding
+                .member_name((*field).into())
+                .expect("imported field name")
+                .map(|name| name.as_str()),
+            Some("value")
+        );
 
         assert!(
             summary.requirements().iter().any(|requirement| {
-                let DependencyRequirement::Direct { subject, .. } = requirement
-                else {
+                let DependencyRequirement::Direct { subject, .. } = requirement else {
                     return false;
                 };
 
@@ -1184,10 +1382,13 @@ fn imported_static_borrows_keep_physical_origins_separate_from_lifetimes() {
             "static lifetime must survive serialization: {summary:#?}"
         );
 
-        assert!(!summary.requirements().iter().any(|requirement| {
-            matches!(requirement, DependencyRequirement::Direct { subject, .. }
+        assert!(
+            !summary.requirements().iter().any(|requirement| {
+                matches!(requirement, DependencyRequirement::Direct { subject, .. }
                 if matches!(subject.subject_root(), DependencySubjectRoot::Parameter(_)))
-        }), "the unused parameter has no lifetime dependency: {summary:#?}");
+            }),
+            "the unused parameter has no lifetime dependency: {summary:#?}"
+        );
     }
 }
 
@@ -1329,11 +1530,7 @@ fn imported_call_effects_distinguish_forwarding_from_mutation() {
             .dependency_contracts(source_function_body_key(&consumer, "caller"))
             .expect("fixture `dependency_contracts` call must succeed");
 
-        assert!(
-            !contracts.diagnostics().has_errors(),
-            "{:?}",
-            contracts.diagnostics()
-        );
+        assert!(!contracts.diagnostics().has_errors(), "{:?}", contracts.diagnostics());
 
         let calls = contracts.value().calls();
 
@@ -1345,9 +1542,14 @@ fn imported_call_effects_distinguish_forwarding_from_mutation() {
         assert_eq!(call.effects().is_empty(), unchanged, "{:?}", call.effects());
 
         if !unchanged {
-            assert!(!call.effects().iter().any(|effect| matches!(effect,
-                bray_symbols::DependencyStorageEffect::UnboundedMutation { .. })),
-                "a selected input element write stays within that input: {:?}", call.effects());
+            assert!(
+                !call
+                    .effects()
+                    .iter()
+                    .any(|effect| matches!(effect, bray_symbols::DependencyStorageEffect::UnboundedMutation { .. })),
+                "a selected input element write stays within that input: {:?}",
+                call.effects()
+            );
 
             assert!(
                 call.effects().iter().any(|effect| matches!(
@@ -1366,18 +1568,29 @@ fn imported_call_effects_distinguish_forwarding_from_mutation() {
     for function in ["rewrite_choice", "rewrite_joined"] {
         let summary = crate::compilation::result_dependencies::source_function_dependencies(&provider, function);
 
-        let written = summary.effects().iter().map(|effect| match effect {
-            bray_symbols::DependencyStorageEffect::Indirect {
-                reference, kind: bray_symbols::DependencyMutationKind::Replace(_), ..
-            } => reference.subject_root(),
-            effect => panic!("finite selected write retains its actual candidates: {function}: {effect:?}"),
-        }).collect::<std::collections::BTreeSet<_>>();
+        let written = summary
+            .effects()
+            .iter()
+            .map(|effect| match effect {
+                bray_symbols::DependencyStorageEffect::Indirect {
+                    reference,
+                    kind: bray_symbols::DependencyMutationKind::Replace(_),
+                    ..
+                } => reference.subject_root(),
+                effect => panic!("finite selected write retains its actual candidates: {function}: {effect:?}"),
+            })
+            .collect::<std::collections::BTreeSet<_>>();
 
-        assert_eq!(written, [0, 1].map(|index| bray_symbols::DependencySubjectRoot::Parameter(
-            bray_symbols::SymbolOrdinal::new(index))).into());
+        assert_eq!(
+            written,
+            [0, 1]
+                .map(|index| bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(index)))
+                .into()
+        );
 
         for (subject, valid) in [("stable", true), ("left", false), ("right", false)] {
-            let caller = format!(r#"
+            let caller = format!(
+                r#"
                 module app;
 
                 using example.package.api;
@@ -1393,12 +1606,16 @@ fn imported_call_effects_distinguish_forwarding_from_mutation() {
                 {{
                     example.package.api.{function}(left, right, first);
                 }}
-            "#);
+            "#
+            );
 
             let consumer = execution_consumer(&provider, &caller);
 
-            bray_testing::assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(),
-                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingPostconditionNotProven), &caller);
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                consumer.check_diagnostics(),
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingPostconditionNotProven),
+                &caller,
+            );
         }
     }
 }
@@ -1434,16 +1651,14 @@ fn imported_immutable_function_values_reuse_the_producers_report_contract() {
         .dependency_contracts(key.clone())
         .expect("imported callable value checks");
 
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:#?}",
-        checked.diagnostics()
-    );
+    assert!(!checked.diagnostics().has_errors(), "{:#?}", checked.diagnostics());
 
     let calls = checked.value().calls();
 
-    let invocations = calls.iter().filter_map(|(site, call)|
-        matches!(site, bray_bound_tree::BoundExecutionSite::Node(_)).then_some(call)).collect::<Vec<_>>();
+    let invocations = calls
+        .iter()
+        .filter_map(|(site, call)| matches!(site, bray_bound_tree::BoundExecutionSite::Node(_)).then_some(call))
+        .collect::<Vec<_>>();
 
     assert_eq!(invocations.len(), 2);
 
@@ -1451,27 +1666,32 @@ fn imported_immutable_function_values_reuse_the_producers_report_contract() {
         assert!(call.reports().completed().next().is_none(), "{call:#?}");
     }
 
-    let lowered = consumer
-        .lowered_unit(key)
-        .expect("imported callable value lowers");
+    let lowered = consumer.lowered_unit(key).expect("imported callable value lowers");
 
-    assert!(
-        !lowered.diagnostics().has_errors(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(!lowered.diagnostics().has_errors(), "{:#?}", lowered.diagnostics());
 
-    let mir = lowered.value().as_ref().and_then(|unit| unit.mir()).expect("caller retains its MIR");
+    let mir = lowered
+        .value()
+        .as_ref()
+        .and_then(|unit| unit.mir())
+        .expect("caller retains its MIR");
+
     let reached = bray_ir::reachable_blocks(mir, [mir.entry()], &Default::default());
 
-    let reports = reached.into_iter().filter_map(|id| {
-        match mir.block(id).expect("reached MIR block exists").terminator().kind() {
-            bray_ir::MirTerminatorKind::Return { report, .. } => Some(report),
-            _ => None,
-        }
-    }).collect::<Vec<_>>();
+    let reports = reached
+        .into_iter()
+        .filter_map(
+            |id| match mir.block(id).expect("reached MIR block exists").terminator().kind() {
+                bray_ir::MirTerminatorKind::Return { report, .. } => Some(report),
+                _ => None,
+            },
+        )
+        .collect::<Vec<_>>();
 
-    assert!(!reports.is_empty() && reports.iter().all(|report| report.is_none()), "{reports:?}");
+    assert!(
+        !reports.is_empty() && reports.iter().all(|report| report.is_none()),
+        "{reports:?}"
+    );
 }
 
 #[test]
@@ -1573,18 +1793,9 @@ fn returned_assignments_and_errors_survive_interfaces() {
     );
 
     for (result, call) in [
-        (
-            "example.package.api.Holder",
-            "example.package.api.replace(caller, argument)",
-        ),
-        (
-            "example.package.api.OptionalHolder",
-            "example.package.api.wrap(argument)",
-        ),
-        (
-            "Result<bool, &bool>",
-            "example.package.api.forward(Error(argument))",
-        ),
+        ("example.package.api.Holder", "example.package.api.replace(caller, argument)"),
+        ("example.package.api.OptionalHolder", "example.package.api.wrap(argument)"),
+        ("Result<bool, &bool>", "example.package.api.forward(Error(argument))"),
     ] {
         for (argument, valid) in [("caller", true), ("&local", false)] {
             let call = call.replace("argument", argument);
@@ -1609,11 +1820,7 @@ fn returned_assignments_and_errors_survive_interfaces() {
             let flow = crate::test_support::source_function_storage_flow(&consumer, "caller");
 
             if valid {
-                assert!(
-                    consumer.check_diagnostics().is_empty(),
-                    "{:?}",
-                    consumer.check_diagnostics()
-                );
+                assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
             } else {
                 bray_testing::assert_goal_state_diagnostic_kind(
                     flow.diagnostics(),
@@ -1699,11 +1906,7 @@ func same(pos value: &mut bool) -> &mut bool
 
     let provider = compilation(&format!("module api;\n{declaration}"));
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     let moved = bray_diagnostics::DiagnosticKind::CheckingUseOfMovedStorage;
     let conflict = bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow;
@@ -1755,10 +1958,8 @@ func check(pos caller: &mut bool)
             .replace("take(", "example.package.api.take(")
             .replace("same(", "example.package.api.same(");
 
-        let imported = execution_consumer(
-            &provider,
-            &format!("module app;\nusing example.package.api;\n{imported_body}"),
-        );
+        let imported =
+            execution_consumer(&provider, &format!("module app;\nusing example.package.api;\n{imported_body}"));
 
         for consumer in [&source, &imported] {
             let diagnostics = consumer.check_diagnostics();
@@ -1770,15 +1971,9 @@ func check(pos caller: &mut bool)
 
                 let key = source_function_body_key(consumer, "check");
 
-                let lowered = consumer
-                    .lowered_unit(key)
-                    .expect("source or imported call reborrow lowering");
+                let lowered = consumer.lowered_unit(key).expect("source or imported call reborrow lowering");
 
-                assert!(
-                    !lowered.diagnostics().has_errors(),
-                    "{body}: {:?}",
-                    lowered.diagnostics()
-                );
+                assert!(!lowered.diagnostics().has_errors(), "{body}: {:?}", lowered.diagnostics());
             }
         }
     }
@@ -1810,11 +2005,7 @@ fn returned_values_preserve_default_wrapper_dependencies_in_interfaces() {
         "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for (body, valid) in [
         (
@@ -1856,11 +2047,7 @@ fn returned_values_preserve_default_wrapper_dependencies_in_interfaces() {
         let flow = crate::test_support::source_function_storage_flow(&consumer, "caller");
 
         if valid {
-            assert!(
-                !consumer.check_diagnostics().has_errors(),
-                "{:?}",
-                consumer.check_diagnostics()
-            );
+            assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 flow.diagnostics(),
@@ -1873,8 +2060,7 @@ fn returned_values_preserve_default_wrapper_dependencies_in_interfaces() {
 #[test]
 fn storage_projection_guarantees_survive_generic_interfaces() {
     use bray_bound_tree::{
-        BoundDependencyRequirement, BoundDependencyRequirementKind, BoundDependencySubject,
-        BoundExpression,
+        BoundDependencyRequirement, BoundDependencyRequirementKind, BoundDependencySubject, BoundExpression,
     };
 
     for borrow in ["&", "&mut "] {
@@ -1896,11 +2082,7 @@ fn storage_projection_guarantees_survive_generic_interfaces() {
             .replace("BORROW", borrow),
         );
 
-        assert!(
-            !provider.check_diagnostics().has_errors(),
-            "{:?}",
-            provider.check_diagnostics()
-        );
+        assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
         let consumer = execution_consumer(
             &provider,
@@ -1916,11 +2098,7 @@ fn storage_projection_guarantees_survive_generic_interfaces() {
             .replace("BORROW", borrow),
         );
 
-        assert!(
-            !consumer.check_diagnostics().has_errors(),
-            "{:?}",
-            consumer.check_diagnostics()
-        );
+        assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
         let key = source_function_body_key(&consumer, "root");
 
@@ -1951,9 +2129,7 @@ fn storage_projection_guarantees_survive_generic_interfaces() {
             .value()
             .tree()
             .expressions()
-            .find_map(|(id, expression)| {
-                matches!(expression, BoundExpression::Call(_)).then_some(id)
-            })
+            .find_map(|(id, expression)| matches!(expression, BoundExpression::Call(_)).then_some(id))
             .expect("fixture selection must find its expected value");
 
         let contract = contracts
@@ -2055,9 +2231,7 @@ fn exact_borrow_origin_survives_generic_export_and_import() {
 
     let dependencies = bray_binder::SymbolQueryProvider::resolve_symbol_query(
         &context,
-        bray_symbols::SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(
-            callable.into(),
-        ),
+        bray_symbols::SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(callable.into()),
     )
     .expect("fixture symbol query must resolve");
 
@@ -2072,8 +2246,7 @@ fn exact_borrow_origin_survives_generic_export_and_import() {
         (0, bray_symbols::DependencyReferenceKind::Borrow),
         (1, bray_symbols::DependencyReferenceKind::Address),
     ] {
-        let borrows = template
-            .borrows();
+        let borrows = template.borrows();
 
         let relation = borrows
             .iter()
@@ -2082,15 +2255,10 @@ fn exact_borrow_origin_survives_generic_export_and_import() {
 
         assert_eq!(
             relation.entry().expect("input origin").subject_root(),
-            bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(
-                parameter
-            ))
+            bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(parameter))
         );
 
-        assert_eq!(
-            relation.exit().subject_root(),
-            bray_symbols::DependencySubjectRoot::Result
-        );
+        assert_eq!(relation.exit().subject_root(), bray_symbols::DependencySubjectRoot::Result);
 
         assert_eq!(relation.exit().projections().len(), 1);
     }
@@ -2134,26 +2302,10 @@ fn inferred_unwind_behavior_survives_export_and_import() {
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
     for (callee, expected, cancellation) in [
-        (
-            "spin",
-            false,
-            bray_symbols::CurrentRunCancellation::NotEntered,
-        ),
-        (
-            "fail",
-            true,
-            bray_symbols::CurrentRunCancellation::NotEntered,
-        ),
-        (
-            "cancel",
-            true,
-            bray_symbols::CurrentRunCancellation::MayEnter,
-        ),
-        (
-            "with_default",
-            true,
-            bray_symbols::CurrentRunCancellation::MayEnter,
-        ),
+        ("spin", false, bray_symbols::CurrentRunCancellation::NotEntered),
+        ("fail", true, bray_symbols::CurrentRunCancellation::NotEntered),
+        ("cancel", true, bray_symbols::CurrentRunCancellation::MayEnter),
+        ("with_default", true, bray_symbols::CurrentRunCancellation::MayEnter),
     ] {
         let consumer = execution_consumer(
             &provider,
@@ -2185,21 +2337,11 @@ fn inferred_unwind_behavior_survives_export_and_import() {
 
         assert_eq!(summary.result().value().may_unwind(), expected, "{callee}");
 
-        assert_eq!(
-            summary.result().value().current_run_cancellation(),
-            cancellation,
-            "{callee}"
-        );
+        assert_eq!(summary.result().value().current_run_cancellation(), cancellation, "{callee}");
 
-        let lowered = consumer
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let lowered = consumer.lowered_unit(key).expect("fixture callable must lower successfully");
 
-        assert!(
-            !lowered.diagnostics().has_errors(),
-            "{:?}",
-            lowered.diagnostics()
-        );
+        assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
     }
 }
 
@@ -2254,7 +2396,7 @@ fn imported_generic_addresses_retain_authority_only_while_the_owner_lives() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-            &body,
+            body,
         );
     }
 }
@@ -2305,19 +2447,13 @@ fn imported_reference_replacements_preserve_both_identity_and_lifetime() {
 
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
-    let template =
-        crate::compilation::result_dependencies::source_function_dependencies(&consumer, "caller");
+    let template = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "caller");
 
     assert!(
-        template
-            .borrows()
-            .iter()
-            .any(|relation| relation.exit().subject_root()
-                == bray_symbols::DependencySubjectRoot::Result
-                && relation.entry().expect("input origin").subject_root()
-                    == bray_symbols::DependencySubjectRoot::Parameter(
-                        bray_symbols::SymbolOrdinal::new(1)
-                    )),
+        template.borrows().iter().any(|relation| relation.exit().subject_root()
+            == bray_symbols::DependencySubjectRoot::Result
+            && relation.entry().expect("input origin").subject_root()
+                == bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(1))),
         "{template:#?}"
     );
 
@@ -2382,27 +2518,16 @@ fn imported_field_addresses_keep_the_projection_from_the_original_reference() {
 
     assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 
-    let borrows = flow
-        .value()
-        .dependencies()
-        .borrows();
+    let borrows = flow.value().dependencies().borrows();
 
     let references = borrows
         .iter()
-        .filter(|relation| {
-            relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result
-        })
+        .filter(|relation| relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result)
         .collect::<Vec<_>>();
 
     assert_eq!(references.len(), 1, "{references:?}");
 
-    assert!(
-        references[0]
-            .entry()
-            .expect("input origin")
-            .projections()
-            .is_empty()
-    );
+    assert!(references[0].entry().expect("input origin").projections().is_empty());
 
     assert!(matches!(
         references[0].target_projections(),
@@ -2434,17 +2559,13 @@ fn imported_generic_protected_payload_addresses_retain_their_storage_projection(
     "#,
     );
 
-    let dependencies =
-        crate::compilation::result_dependencies::source_function_dependencies(&consumer, "caller");
+    let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "caller");
 
     let relations = dependencies.borrows();
 
     assert_eq!(relations.len(), 1, "{dependencies:#?}");
 
-    assert_eq!(
-        relations[0].kind(),
-        bray_symbols::DependencyReferenceKind::Address
-    );
+    assert_eq!(relations[0].kind(), bray_symbols::DependencyReferenceKind::Address);
 
     assert_eq!(
         relations[0].target_projections(),
@@ -2478,22 +2599,13 @@ fn imported_nested_reference_layers_survive_generic_specialization() {
         consumer.check_diagnostics()
     );
 
-    let dependencies =
-        crate::compilation::result_dependencies::source_function_dependencies(&consumer, "forward");
+    let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "forward");
 
     assert_eq!(dependencies.borrows().len(), 1, "{dependencies:#?}");
 
-    assert_eq!(
-        dependencies.borrows()[0].dereferences(),
-        1,
-        "{dependencies:#?}"
-    );
+    assert_eq!(dependencies.borrows()[0].dereferences(), 1, "{dependencies:#?}");
 
-    assert_eq!(
-        dependencies.borrows()[0].target_projections().len(),
-        1,
-        "{dependencies:#?}"
-    );
+    assert_eq!(dependencies.borrows()[0].target_projections().len(), 1, "{dependencies:#?}");
 }
 
 #[test]
@@ -2526,24 +2638,17 @@ fn imported_recursive_results_preserve_normal_completion_and_exact_origin() {
         consumer.check_diagnostics()
     );
 
-    let good =
-        crate::compilation::result_dependencies::source_function_dependencies(&consumer, "good");
+    let good = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "good");
 
     assert!(good.normal_completion());
     assert_eq!(good.borrows().len(), 1, "{good:#?}");
 
     assert_eq!(
-        good.borrows()[0]
-            .entry()
-            .expect("input origin")
-            .subject_root(),
+        good.borrows()[0].entry().expect("input origin").subject_root(),
         bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0))
     );
 
-    let diverging = crate::compilation::result_dependencies::source_function_dependencies(
-        &consumer,
-        "diverging",
-    );
+    let diverging = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "diverging");
 
     assert!(!diverging.normal_completion());
     assert!(diverging.borrows().is_empty());
@@ -2561,11 +2666,7 @@ fn imported_union_payload_dependencies_resolve_at_the_owning_boundary() {
     "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for (body, valid) in [
         (
@@ -2577,9 +2678,7 @@ fn imported_union_payload_dependencies_resolve_at_the_owning_boundary() {
             false,
         ),
     ] {
-        let source = format!(
-            "module app; using example.package.api.Choice; using example.package.api.get; {body}"
-        );
+        let source = format!("module app; using example.package.api.Choice; using example.package.api.get; {body}");
 
         let consumer = execution_consumer(&provider, &source);
         let diagnostics = consumer.check_diagnostics();
@@ -2631,20 +2730,12 @@ fn generic_owner_forwarding_preserves_only_the_transferred_witness() {
 
     let provider = compilation(forwarding);
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for name in ["scalar", "borrow"] {
-        let dependencies =
-            crate::compilation::result_dependencies::source_function_dependencies(&provider, name);
+        let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&provider, name);
 
-        assert!(
-            dependencies.owned_result().is_empty(),
-            "{name}: {dependencies:?}"
-        );
+        assert!(dependencies.owned_result().is_empty(), "{name}: {dependencies:?}");
     }
 
     let changed = crate::compilation::result_dependencies::source_function_dependencies(&provider, "changed");
@@ -2654,18 +2745,27 @@ fn generic_owner_forwarding_preserves_only_the_transferred_witness() {
 
     let values = provider.semantic_value_store().expect("provider semantic values");
 
-    let input = values.intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(bray_symbols::SymbolOrdinal::new(0)))
+    let input = values
+        .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(
+            bray_symbols::SymbolOrdinal::new(0),
+        ))
         .expect("owned source is the first formal input");
 
     assert_eq!(transfers[0].input(), input, "{changed:#?}");
     assert!(transfers[0].output().is_empty(), "the same owner is returned at the root");
-    assert!(transfers[0].preservation().preserves_value(), "unchanged root observations survive: {changed:#?}");
+
+    assert!(
+        transfers[0].preservation().preserves_value(),
+        "unchanged root observations survive: {changed:#?}"
+    );
 
     let children = transfers[0].preservation().children();
 
     assert_eq!(children.len(), 1, "{changed:#?}");
 
-    let (bray_symbols::ConstantProjectionKind::ProductField(flag), mask) = children.first_key_value().expect("changed flag override") else {
+    let (bray_symbols::ConstantProjectionKind::ProductField(flag), mask) =
+        children.first_key_value().expect("changed flag override")
+    else {
         panic!("changed owner retains its named field override: {changed:#?}");
     };
 
@@ -2677,14 +2777,14 @@ fn generic_owner_forwarding_preserves_only_the_transferred_witness() {
     for name in ["identity", "unwrap", "present", "success"] {
         let summary = crate::compilation::result_dependencies::source_function_dependencies(&provider, name);
 
-        assert!(!summary.owned_result().is_empty(), "{name} must publish its checked owner transfer: {summary:#?}");
+        assert!(
+            !summary.owned_result().is_empty(),
+            "{name} must publish its checked owner transfer: {summary:#?}"
+        );
     }
 
     for (body, failure) in [
-        (
-            "let owner = api.identity<Owner>(create()); observe(&owner);",
-            None,
-        ),
+        ("let owner = api.identity<Owner>(create()); observe(&owner);", None),
         (
             "let owner = api.identity<Owner>(api.identity<Owner>(create())); observe(&owner);",
             None,
@@ -2693,22 +2793,13 @@ fn generic_owner_forwarding_preserves_only_the_transferred_witness() {
             "let wrapped: api.Box<Owner> = { value = create() }; let owner = api.unwrap<Owner>(wrapped); observe(&owner);",
             None,
         ),
-        (
-            "let owner = api.present<Owner>(create()); observe(&owner);",
-            None,
-        ),
+        ("let owner = api.present<Owner>(create()); observe(&owner);", None),
         (
             "let wrapped: Result<Owner, bool> = Ok(create()); let owner = api.success<Owner>(wrapped); observe(&owner);",
             None,
         ),
-        (
-            "let owner = api.success<Owner>(create_result(true)); observe(&owner);",
-            None,
-        ),
-        (
-            "let owner = api.present<Owner>(create_optional(true)); observe(&owner);",
-            None,
-        ),
+        ("let owner = api.success<Owner>(create_result(true)); observe(&owner);", None),
+        ("let owner = api.present<Owner>(create_optional(true)); observe(&owner);", None),
         (
             "let owner = api.identity<Owner>(Owner { marker = Marker {} }); observe(&owner);",
             Some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
@@ -2717,10 +2808,7 @@ fn generic_owner_forwarding_preserves_only_the_transferred_witness() {
             "let owner = create(); let forged = api.identity<Owner>(Owner { marker = owner.marker }); observe(&forged);",
             Some(bray_diagnostics::DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
         ),
-        (
-            "let owner = api.unwrap<Owner>(create_box()); observe(&owner);",
-            None,
-        ),
+        ("let owner = api.unwrap<Owner>(create_box()); observe(&owner);", None),
         (
             "let owner = api.unwrap<Owner>(create_box_carrier()); observe(&owner);",
             Some(bray_diagnostics::DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
@@ -2798,10 +2886,7 @@ fn generic_owner_forwarding_preserves_only_the_transferred_witness() {
                 assert!(diagnostics.has_errors(), "imported={imported}, {body}: {diagnostics:#?}");
                 bray_testing::assert_goal_state_diagnostic_kind(diagnostics, failure);
             } else {
-                assert!(
-                    !diagnostics.has_errors(),
-                    "imported={imported}, {body}: {diagnostics:#?}"
-                );
+                assert!(!diagnostics.has_errors(), "imported={imported}, {body}: {diagnostics:#?}");
             }
         }
     }
@@ -2826,14 +2911,8 @@ fn imported_task_owners_retain_dependencies_through_cleanup_and_consumption() {
     );
 
     for (body, valid) in [
-        (
-            "let owner = example.package.api.pending(&value).start(); value = 1;",
-            false,
-        ),
-        (
-            "_ = example.package.api.pending(&value).start(); value = 1;",
-            false,
-        ),
+        ("let owner = example.package.api.pending(&value).start(); value = 1;", false),
+        ("_ = example.package.api.pending(&value).start(); value = 1;", false),
         (
             "let owner = example.package.api.pending(&value).start(); let moved = owner; value = 1;",
             false,
@@ -2842,10 +2921,7 @@ fn imported_task_owners_retain_dependencies_through_cleanup_and_consumption() {
             "let owner = example.package.api.pending(&value).start(); try await owner.join(); value = 1;",
             true,
         ),
-        (
-            "{ let owner = example.package.api.pending(&value).start(); } value = 1;",
-            true,
-        ),
+        ("{ let owner = example.package.api.pending(&value).start(); } value = 1;", true),
     ] {
         let source = format!(
             r#"
@@ -2863,11 +2939,7 @@ fn imported_task_owners_retain_dependencies_through_cleanup_and_consumption() {
         let flow = crate::test_support::source_function_storage_flow(&consumer, "caller");
 
         if valid {
-            assert!(
-                !flow.diagnostics().has_errors(),
-                "{body}: {:?}",
-                flow.diagnostics()
-            );
+            assert!(!flow.diagnostics().has_errors(), "{body}: {:?}", flow.diagnostics());
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 flow.diagnostics(),
@@ -2892,25 +2964,18 @@ fn terminal_destructor_checks_imported_generic_replacement_types() {
 
     let provider_diagnostics = provider.check_diagnostics();
 
-    assert!(
-        !provider_diagnostics.has_errors(),
-        "{provider_diagnostics:?}"
-    );
+    assert!(!provider_diagnostics.has_errors(), "{provider_diagnostics:?}");
 
     let flow = crate::test_support::source_function_storage_flow(&provider, "replace");
 
     assert!(
-        flow.value()
-            .dependencies()
-            .effects()
-            .iter()
-            .any(|effect| matches!(
-                effect,
-                bray_symbols::DependencyStorageEffect::Indirect {
-                    kind: bray_symbols::DependencyMutationKind::Replace(_),
-                    ..
-                }
-            )),
+        flow.value().dependencies().effects().iter().any(|effect| matches!(
+            effect,
+            bray_symbols::DependencyStorageEffect::Indirect {
+                kind: bray_symbols::DependencyMutationKind::Replace(_),
+                ..
+            }
+        )),
         "{:?}",
         flow.value().dependencies().effects()
     );
@@ -2976,19 +3041,13 @@ fn imported_unknown_call_effects_do_not_claim_only_retirement() {
             .contains(&bray_symbols::DependencyStorageEffect::Ambient)
     );
 
-    assert!(
-        flow.value()
-            .dependencies()
-            .effects()
-            .iter()
-            .any(|effect| matches!(
-                effect,
-                bray_symbols::DependencyStorageEffect::Indirect {
-                    kind: bray_symbols::DependencyMutationKind::Escape,
-                    ..
-                }
-            ))
-    );
+    assert!(flow.value().dependencies().effects().iter().any(|effect| matches!(
+        effect,
+        bray_symbols::DependencyStorageEffect::Indirect {
+            kind: bray_symbols::DependencyMutationKind::Escape,
+            ..
+        }
+    )));
 
     let consumer = execution_consumer(
         &provider,
@@ -3172,7 +3231,7 @@ fn imported_escape_effects_distinguish_retained_arguments_from_opaque_execution(
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-            &operation,
+            operation,
         );
     }
 }
@@ -3211,25 +3270,18 @@ fn returned_address_fields_keep_their_origin_through_anonymous_factories() {
 
     assert!(!diagnostics.has_errors(), "{diagnostics:?}");
 
-    let dependencies =
-        crate::compilation::result_dependencies::source_function_dependencies(&provider, "forward");
+    let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&provider, "forward");
 
-    let borrows = dependencies
-        .borrows();
+    let borrows = dependencies.borrows();
 
     let returned = borrows
         .iter()
-        .filter(|relation| {
-            relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result
-        })
+        .filter(|relation| relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result)
         .collect::<Vec<_>>();
 
     assert_eq!(returned.len(), 1, "{dependencies:#?}");
 
-    assert_eq!(
-        returned[0].kind(),
-        bray_symbols::DependencyReferenceKind::Address
-    );
+    assert_eq!(returned[0].kind(), bray_symbols::DependencyReferenceKind::Address);
 }
 
 #[test]
@@ -3329,18 +3381,8 @@ fn propagation_preserves_the_selected_payload_reference_relation() {
         ("Outer?", "input?", "pointer", 1),
         ("Result<Wrapper, bool>", "try input", "Ok(pointer)", 1),
         ("Result<Outer, Wrapper>", "try input", "Ok(pointer)", 2),
-        (
-            "Result<DataPointer<u32>, bool>",
-            "try input",
-            "Ok(pointer)",
-            1,
-        ),
-        (
-            "Result<DataPointer<u32>, DataPointer<u32>>",
-            "try input",
-            "Ok(pointer)",
-            2,
-        ),
+        ("Result<DataPointer<u32>, bool>", "try input", "Ok(pointer)", 1),
+        ("Result<DataPointer<u32>, DataPointer<u32>>", "try input", "Ok(pointer)", 2),
     ] {
         for yield_region in [false, true] {
             let body = if yield_region {
@@ -3392,37 +3434,22 @@ fn propagation_preserves_the_selected_payload_reference_relation() {
 
             let diagnostics = provider.check_diagnostics();
 
-            assert!(
-                !diagnostics.has_errors(),
-                "{ty}, yield={yield_region}: {diagnostics:?}"
-            );
+            assert!(!diagnostics.has_errors(), "{ty}, yield={yield_region}: {diagnostics:?}");
 
             let dependencies =
-                crate::compilation::result_dependencies::source_function_dependencies(
-                    &provider, "forward",
-                );
+                crate::compilation::result_dependencies::source_function_dependencies(&provider, "forward");
 
-            let borrows = dependencies
-                .borrows();
+            let borrows = dependencies.borrows();
 
             let returned = borrows
                 .iter()
-                .filter(|relation| {
-                    relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result
-                })
+                .filter(|relation| relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result)
                 .collect::<Vec<_>>();
 
-            assert_eq!(
-                returned.len(),
-                count,
-                "{ty}, yield={yield_region}: {dependencies:#?}"
-            );
+            assert_eq!(returned.len(), count, "{ty}, yield={yield_region}: {dependencies:#?}");
 
             for relation in returned {
-                assert_eq!(
-                    relation.kind(),
-                    bray_symbols::DependencyReferenceKind::Address
-                );
+                assert_eq!(relation.kind(), bray_symbols::DependencyReferenceKind::Address);
 
                 assert_eq!(
                     relation.entry().expect("input origin").projections(),
@@ -3488,8 +3515,7 @@ fn compound_assignment_preserves_operator_effects_at_terminal_and_imported_bound
 
     assert!(!diagnostics.has_errors(), "{diagnostics:?}");
 
-    let dependencies =
-        crate::compilation::result_dependencies::source_function_dependencies(&provider, "update");
+    let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&provider, "update");
 
     assert!(
         dependencies
@@ -3601,9 +3627,7 @@ fn unresolved_assignment_retains_stored_reference_capture() {
 
             execution_consumer(
                 &provider,
-                &format!(
-                    "module app; using example.package.api.Slot; using example.package.api.store; {body}"
-                ),
+                &format!("module app; using example.package.api.Slot; using example.package.api.store; {body}"),
             )
         } else {
             compilation(&format!("{declarations}\n{body}"))
@@ -3613,9 +3637,7 @@ fn unresolved_assignment_retains_stored_reference_capture() {
 
         assert!(!diagnostics.has_errors(), "{diagnostics:?}");
 
-        let dependencies = crate::compilation::result_dependencies::source_function_dependencies(
-            &consumer, "forward",
-        );
+        let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "forward");
 
         assert!(
             dependencies.effects().iter().any(|effect| matches!(
@@ -3715,11 +3737,7 @@ fn copied_parameter_storage_does_not_escape_through_source_or_imported_calls() {
                 .dependency_contracts(source_function_body_key(&consumer, "caller"))
                 .expect("fixture `dependency_contracts` call must succeed");
 
-            assert!(
-                !contracts.diagnostics().has_errors(),
-                "{:?}",
-                contracts.diagnostics()
-            );
+            assert!(!contracts.diagnostics().has_errors(), "{:?}", contracts.diagnostics());
 
             let calls = contracts.value().calls();
 
@@ -3730,10 +3748,9 @@ fn copied_parameter_storage_does_not_escape_through_source_or_imported_calls() {
                 .effects();
 
             assert!(
-                !effects.iter().any(|effect| matches!(
-                    effect,
-                    bray_symbols::DependencyStorageEffect::Direct { .. }
-                )),
+                !effects
+                    .iter()
+                    .any(|effect| matches!(effect, bray_symbols::DependencyStorageEffect::Direct { .. })),
                 "a copied parameter's inline storage does not belong to its caller: imported={imported}, {name}: {effects:?}"
             );
 
@@ -3754,9 +3771,7 @@ fn copied_parameter_storage_does_not_escape_through_source_or_imported_calls() {
 
 #[test]
 fn composite_conversion_effects_use_the_aggregate_input_paths() {
-    use bray_symbols::{
-        DependencyProjection, DependencyStorageEffect, DependencySubjectRoot, SymbolOrdinal,
-    };
+    use bray_symbols::{DependencyProjection, DependencyStorageEffect, DependencySubjectRoot, SymbolOrdinal};
 
     for (input, output, expected) in [
         (
@@ -3767,11 +3782,7 @@ fn composite_conversion_effects_use_the_aggregate_input_paths() {
                 DependencyProjection::TupleElement(SymbolOrdinal::new(1)),
             ],
         ),
-        (
-            "Source?",
-            "Target?",
-            vec![DependencyProjection::NullableValue],
-        ),
+        ("Source?", "Target?", vec![DependencyProjection::NullableValue]),
         ("[Source; 2]", "[Target; 2]", vec![]),
     ] {
         let source = r#"
@@ -3818,10 +3829,7 @@ fn composite_conversion_effects_use_the_aggregate_input_paths() {
 
         let imported_diagnostics = consumer.check_diagnostics();
 
-        assert!(
-            !imported_diagnostics.has_errors(),
-            "{imported_diagnostics:#?}"
-        );
+        assert!(!imported_diagnostics.has_errors(), "{imported_diagnostics:#?}");
 
         for (application, name) in [(&application, "caller"), (&consumer, "forward")] {
             let key = source_function_body_key(application, name);
@@ -3840,11 +3848,7 @@ fn composite_conversion_effects_use_the_aggregate_input_paths() {
                 })
                 .collect::<Vec<_>>();
 
-            assert_eq!(
-                summary_roots.len(),
-                expected.len(),
-                "{name}: {source}: {summary:#?}"
-            );
+            assert_eq!(summary_roots.len(), expected.len(), "{name}: {source}: {summary:#?}");
 
             for reference in summary_roots {
                 assert_eq!(
@@ -3864,9 +3868,13 @@ fn composite_conversion_effects_use_the_aggregate_input_paths() {
             }
 
             assert_eq!(
-                summary
-                    .iter()
-                    .any(|effect| matches!(effect, DependencyStorageEffect::UnboundedMutation { kind: bray_symbols::DependencyMutationKind::Replace(_), .. })),
+                summary.iter().any(|effect| matches!(
+                    effect,
+                    DependencyStorageEffect::UnboundedMutation {
+                        kind: bray_symbols::DependencyMutationKind::Replace(_),
+                        ..
+                    }
+                )),
                 expected.is_empty(),
                 "{name}: {source}: {summary:#?}"
             );
@@ -3909,9 +3917,13 @@ fn composite_conversion_effects_use_the_aggregate_input_paths() {
 
         if expected.is_empty() {
             assert!(
-                effects
-                    .iter()
-                    .any(|effect| matches!(effect, DependencyStorageEffect::UnboundedMutation { kind: bray_symbols::DependencyMutationKind::Replace(_), .. })),
+                effects.iter().any(|effect| matches!(
+                    effect,
+                    DependencyStorageEffect::UnboundedMutation {
+                        kind: bray_symbols::DependencyMutationKind::Replace(_),
+                        ..
+                    }
+                )),
                 "{effects:#?}"
             );
         }
@@ -3920,9 +3932,7 @@ fn composite_conversion_effects_use_the_aggregate_input_paths() {
 
 #[test]
 fn custom_index_effects_preserve_owned_and_borrowed_input_origins() {
-    use bray_symbols::{
-        DependencyProjection, DependencyStorageEffect, DependencySubjectRoot, SymbolOrdinal,
-    };
+    use bray_symbols::{DependencyProjection, DependencyStorageEffect, DependencySubjectRoot, SymbolOrdinal};
 
     let provider = compilation(
         r#"
@@ -3973,17 +3983,18 @@ fn custom_index_effects_preserve_owned_and_borrowed_input_origins() {
             let effects = flow.value().dependencies().effects();
 
             assert!(
-                !effects
-                    .iter()
-                    .any(|effect| matches!(effect, DependencyStorageEffect::Unknown)),
+                !effects.iter().any(|effect| matches!(effect, DependencyStorageEffect::Unknown)),
                 "{name}: {effects:#?}"
             );
 
-            assert!(effects.iter().any(|effect| matches!(effect,
-                DependencyStorageEffect::Indirect { reference, .. }
-                if reference.subject_root() == DependencySubjectRoot::Parameter(SymbolOrdinal::new(0))
-                    && matches!(reference.projections(), [DependencyProjection::ProductField(_)])
-            )), "{name}: {effects:#?}");
+            assert!(
+                effects.iter().any(|effect| matches!(effect,
+                    DependencyStorageEffect::Indirect { reference, .. }
+                    if reference.subject_root() == DependencySubjectRoot::Parameter(SymbolOrdinal::new(0))
+                        && matches!(reference.projections(), [DependencyProjection::ProductField(_)])
+                )),
+                "{name}: {effects:#?}"
+            );
         }
     }
 }
@@ -4048,11 +4059,18 @@ fn imported_calls_distinguish_normal_preservation_from_caught_failure_effects() 
         }
     "#;
 
-    let branches = (0..8).map(|code| format!(r#"
+    let branches = (0..8)
+        .map(|code| {
+            format!(
+                r#"
         if code == {code} {{ left.value = false; panic("left"); }}
-    "#)).collect::<String>();
+    "#
+            )
+        })
+        .collect::<String>();
 
-    let api = format!(r#"
+    let api = format!(
+        r#"
         {api}
         func stop_many(pos code: i32, pos left: &mut Cell, pos right: &mut Cell)
         {{
@@ -4060,7 +4078,8 @@ fn imported_calls_distinguish_normal_preservation_from_caught_failure_effects() 
             right.value = false;
             panic("right");
         }}
-    "#);
+    "#
+    );
 
     let source = r#"
         module app;
@@ -4156,7 +4175,12 @@ fn imported_calls_distinguish_normal_preservation_from_caught_failure_effects() 
     let provider = compilation(&api);
     let many = crate::compilation::result_dependencies::source_function_dependencies(&provider, "stop_many");
 
-    assert_eq!(many.failure_outcomes().expect("defined callable publishes its failure rows").len(), 9);
+    assert_eq!(
+        many.failure_outcomes()
+            .expect("defined callable publishes its failure rows")
+            .len(),
+        9
+    );
 
     for imported in [false, true] {
         let consumer = imported_or_source_consumer(&provider, api.as_str(), source, imported);
@@ -4170,14 +4194,17 @@ fn imported_calls_distinguish_normal_preservation_from_caught_failure_effects() 
             ("recover", false),
             ("recover_after_write", false),
         ] {
-            let dependencies =
-                crate::compilation::result_dependencies::source_function_dependencies(&consumer, name);
+            let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&consumer, name);
 
             if matches!(name, "mutate" | "preserve" | "recover" | "recover_after_write") {
                 assert!(!dependencies.effects().is_empty(), "{name}: {dependencies:?}");
             }
 
-            assert_eq!(dependencies.preserves_storage_on_normal_return(), preserved, "{name}, imported={imported}: {dependencies:?}");
+            assert_eq!(
+                dependencies.preserves_storage_on_normal_return(),
+                preserved,
+                "{name}, imported={imported}: {dependencies:?}"
+            );
         }
 
         for (name, writes) in [
@@ -4189,46 +4216,72 @@ fn imported_calls_distinguish_normal_preservation_from_caught_failure_effects() 
             ("recover_last", &[1][..]),
             ("recover_many", &[0, 1][..]),
         ] {
-            let dependencies =
-                crate::compilation::result_dependencies::source_function_dependencies(&consumer, name);
+            let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&consumer, name);
 
-            let replaced_inputs = dependencies.normal_effects().iter().filter_map(|effect| match effect {
-                bray_symbols::DependencyStorageEffect::Indirect {
-                    reference,
-                    projections,
-                    kind: bray_symbols::DependencyMutationKind::Replace(_),
-                    ..
-                } if matches!(&**projections, [bray_symbols::DependencyProjection::ProductField(_)]) => {
-                    match reference.subject_root() {
-                        bray_symbols::DependencySubjectRoot::Parameter(ordinal) => Some(ordinal),
-                        _ => None,
+            let replaced_inputs = dependencies
+                .normal_effects()
+                .iter()
+                .filter_map(|effect| match effect {
+                    bray_symbols::DependencyStorageEffect::Indirect {
+                        reference,
+                        projections,
+                        kind: bray_symbols::DependencyMutationKind::Replace(_),
+                        ..
+                    } if matches!(&**projections, [bray_symbols::DependencyProjection::ProductField(_)]) => {
+                        match reference.subject_root() {
+                            bray_symbols::DependencySubjectRoot::Parameter(ordinal) => Some(ordinal),
+                            _ => None,
+                        }
                     }
-                }
-                _ => None,
-            }).collect::<std::collections::BTreeSet<_>>();
+                    _ => None,
+                })
+                .collect::<std::collections::BTreeSet<_>>();
 
-            let expected = writes.iter().map(|&ordinal| bray_symbols::SymbolOrdinal::new(ordinal)).collect();
+            let expected = writes
+                .iter()
+                .map(|&ordinal| bray_symbols::SymbolOrdinal::new(ordinal))
+                .collect();
 
             assert_eq!(replaced_inputs, expected, "{name}, imported={imported}: {dependencies:?}");
         }
 
         let requirement = crate::test_support::source_function(&consumer, "require_true");
 
-        for (name, proven) in [("check_untouched", true), ("check_replaced", false), ("check_written", true)] {
+        for (name, proven) in [
+            ("check_untouched", true),
+            ("check_replaced", false),
+            ("check_written", true),
+        ] {
             let key = source_function_body_key(&consumer, name);
-            let selections = consumer.semantic_selections(key.clone()).expect("caller has checked selections");
+
+            let selections = consumer
+                .semantic_selections(key.clone())
+                .expect("caller has checked selections");
+
             let flow = consumer.storage_flow(key).expect("caller publishes its checked storage flow");
 
-            let invocation = selections.value().entries().iter().find_map(|entry| match entry.selection() {
-                bray_bound_tree::SemanticSelection::Call(call) => match call.target() {
-                    bray_bound_tree::BoundCallableTarget::Declaration(target)
-                        if target.definition().callable_symbol() == requirement.into() => Some(entry.expression().into()),
+            let invocation = selections
+                .value()
+                .entries()
+                .iter()
+                .find_map(|entry| match entry.selection() {
+                    bray_bound_tree::SemanticSelection::Call(call) => match call.target() {
+                        bray_bound_tree::BoundCallableTarget::Declaration(target)
+                            if target.definition().callable_symbol() == requirement.into() =>
+                        {
+                            Some(entry.expression().into())
+                        }
+                        _ => None,
+                    },
                     _ => None,
-                },
-                _ => None,
-            }).expect("caller reaches the chosen requirement check");
+                })
+                .expect("caller reaches the chosen requirement check");
 
-            assert_eq!(flow.value().preconditions_proven(invocation), proven, "{name}, imported={imported}");
+            assert_eq!(
+                flow.value().preconditions_proven(invocation),
+                proven,
+                "{name}, imported={imported}"
+            );
         }
     }
 }
@@ -4274,7 +4327,10 @@ fn rejected_invocation_has_no_callee_effects_or_completion() {
             assert_eq!(summary.effects().is_empty(), !admitted, "{name}, imported={imported}");
 
             assert_eq!(
-                summary.failure_outcomes().expect("source caller publishes failure rows").iter()
+                summary
+                    .failure_outcomes()
+                    .expect("source caller publishes failure rows")
+                    .iter()
                     .any(|row| row.kind == Some(bray_symbols::DependencyFailureKind::Panic)),
                 !admitted,
                 "{name}, imported={imported}",
@@ -4351,26 +4407,43 @@ fn total_destructor_has_no_failure_continuation() {
         for name in ["release_panicking", "release_pair"] {
             let panicking = crate::compilation::result_dependencies::source_function_dependencies(&consumer, name);
 
-            assert!(panicking.failure_outcomes().into_iter().flatten().any(|row|
-                row.covers(bray_symbols::DependencyFailureKind::Panic) && row.report.is_some()
-            ), "{name}, imported={imported}: {panicking:?}");
+            assert!(
+                panicking
+                    .failure_outcomes()
+                    .into_iter()
+                    .flatten()
+                    .any(|row| row.covers(bray_symbols::DependencyFailureKind::Panic) && row.report.is_some()),
+                "{name}, imported={imported}: {panicking:?}"
+            );
         }
 
-        let variants = consumer.available_compiler_known_symbols()
-            .result_representation().expect("fixture has the Result representation");
+        let variants = consumer
+            .available_compiler_known_symbols()
+            .result_representation()
+            .expect("fixture has the Result representation");
 
         // Admitting the transferred guard's cleanup capacity can fail before it is published.
-        for (name, may_panic) in [("recover_total", false), ("recover_transfer", true), ("recover_panicking", true)] {
+        for (name, may_panic) in [
+            ("recover_total", false),
+            ("recover_transfer", true),
+            ("recover_panicking", true),
+        ] {
             let key = source_function_body_key(&consumer, name);
             let result = consumer.lowered_unit(key).expect("catch around cleanup lowers");
 
-            let mir = result.value().as_ref().and_then(bray_lowering::LoweredUnit::mir)
+            let mir = result
+                .value()
+                .as_ref()
+                .and_then(bray_lowering::LoweredUnit::mir)
                 .expect("catch around cleanup produces MIR");
 
             let reached = bray_ir::reachable_blocks(mir, [mir.entry()], &Default::default());
 
-            let constructed = reached.iter().filter_map(|id| mir.block(*id))
-                .flat_map(|block| block.operations()).filter_map(|id| mir.operation(*id))
+            let constructed = reached
+                .iter()
+                .filter_map(|id| mir.block(*id))
+                .flat_map(|block| block.operations())
+                .filter_map(|id| mir.operation(*id))
                 .filter_map(|operation| match operation.kind() {
                     bray_ir::MirOperationKind::Construct(construction) => match construction.target() {
                         bray_bound_tree::ConstructionTarget::UnionVariant(variant) => Some(variant),
@@ -4391,9 +4464,13 @@ fn total_destructor_has_no_failure_continuation() {
 
 #[test]
 fn cleanup_failure_retains_the_abandoned_return_report() {
-    use bray_symbols::{DependencyFailureKind, DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot, SymbolOrdinal};
+    use bray_symbols::{
+        DependencyFailureKind, DependencyRequirement, DependencyRequirementKind, DependencySubject,
+        DependencySubjectRoot, SymbolOrdinal,
+    };
 
-    let compilation = compilation(r#"
+    let compilation = compilation(
+        r#"
         module app;
         struct Incident { value: &bool; }
         struct Resource
@@ -4485,18 +4562,29 @@ fn cleanup_failure_retains_the_abandoned_return_report() {
         {
             return Returned { value = dependency };
         }
-    "#);
+    "#,
+    );
 
     let expected = DependencyRequirement::direct(
         DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0))),
         DependencyRequirementKind::ValueDependencies,
     );
 
-    for name in ["lexical", "scoped", "propagated", "iterated", "after_abandonment", "delivered"] {
+    for name in [
+        "lexical",
+        "scoped",
+        "propagated",
+        "iterated",
+        "after_abandonment",
+        "delivered",
+    ] {
         let key = crate::test_support::source_function_body_key(&compilation, name);
         let lowered = compilation.lowered_unit(key).expect("return reaches lowering");
 
-        assert!(lowered.value().is_some() && !lowered.diagnostics().has_errors(), "{name}: {lowered:#?}");
+        assert!(
+            lowered.value().is_some() && !lowered.diagnostics().has_errors(),
+            "{name}: {lowered:#?}"
+        );
 
         let summary = crate::compilation::result_dependencies::source_function_dependencies(&compilation, name);
         let failures = summary.failure_outcomes().expect("body publishes its reached failures");
@@ -4507,31 +4595,43 @@ fn cleanup_failure_retains_the_abandoned_return_report() {
             // Admission of the delivered owner fails before the result exists, so it reports no dependency.
             assert_eq!(failures.len(), usize::from(name == "delivered"), "{name}: {failures:#?}");
 
-            assert!(failures.iter().all(|row| row.kind == Some(DependencyFailureKind::Panic)
-                && row.report.as_deref().is_none_or(|report| !report.contains(&expected))), "{name}: {failures:#?}");
+            assert!(
+                failures.iter().all(|row| row.kind == Some(DependencyFailureKind::Panic)
+                    && row.report.as_deref().is_none_or(|report| !report.contains(&expected))),
+                "{name}: {failures:#?}"
+            );
 
             let selected = SymbolOrdinal::new(u32::from(name == "after_abandonment"));
 
-            assert!(summary.requirements().iter().any(|requirement| matches!(requirement,
+            assert!(
+                summary.requirements().iter().any(|requirement| matches!(requirement,
                 DependencyRequirement::Direct { subject, .. }
-                    if subject.subject_root() == DependencySubjectRoot::Parameter(selected))), "{name}: {summary:#?}");
+                    if subject.subject_root() == DependencySubjectRoot::Parameter(selected))),
+                "{name}: {summary:#?}"
+            );
 
             assert!(summary.requirements().iter().all(|requirement| !matches!(requirement,
                 DependencyRequirement::Direct { subject, .. }
                     if matches!(subject.subject_root(), DependencySubjectRoot::Parameter(parameter) if parameter != selected))),
                 "{name}: {summary:#?}");
         } else {
-            assert!(failures.iter().any(|row| {
-                row.kind == Some(DependencyFailureKind::Panic)
-                    && row.report.as_deref().is_some_and(|report| report.contains(&expected))
-            }), "{name}: {failures:#?}");
+            assert!(
+                failures.iter().any(|row| {
+                    row.kind == Some(DependencyFailureKind::Panic)
+                        && row.report.as_deref().is_some_and(|report| report.contains(&expected))
+                }),
+                "{name}: {failures:#?}"
+            );
         }
     }
 }
 
 #[test]
 fn forwarded_panics_keep_only_the_selected_cleanup_report_dependencies() {
-    use bray_symbols::{DependencyFailureKind, DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot, SymbolOrdinal};
+    use bray_symbols::{
+        DependencyFailureKind, DependencyRequirement, DependencyRequirementKind, DependencySubject,
+        DependencySubjectRoot, SymbolOrdinal,
+    };
 
     let api = r#"
         module api;
@@ -4601,7 +4701,10 @@ fn forwarded_panics_keep_only_the_selected_cleanup_report_dependencies() {
                     DependencyRequirementKind::ValueDependencies,
                 );
 
-                assert!(!summary.normal_completion(), "{name}, {execution}imported={imported}: {summary:?}");
+                assert!(
+                    !summary.normal_completion(),
+                    "{name}, {execution}imported={imported}: {summary:?}"
+                );
 
                 let failures = summary.failure_outcomes().expect("checked forwarding publishes its failures");
                 let panics = failures.iter().filter(|row| row.kind == Some(DependencyFailureKind::Panic));
@@ -4612,10 +4715,15 @@ fn forwarded_panics_keep_only_the_selected_cleanup_report_dependencies() {
                     assert!(panics.clone().all(|row| row.effects.as_deref() == Some(&[][..])));
                 }
 
-                let reports = panics.map(|row| row.report.as_deref()).collect::<std::collections::BTreeSet<_>>();
+                let reports = panics
+                    .map(|row| row.report.as_deref())
+                    .collect::<std::collections::BTreeSet<_>>();
 
-                assert_eq!(reports, [Some(&[][..]), Some(&[expected][..])].into(),
-                    "{name}, {execution}imported={imported}: {failures:?}");
+                assert_eq!(
+                    reports,
+                    [Some(&[][..]), Some(&[expected][..])].into(),
+                    "{name}, {execution}imported={imported}: {failures:?}"
+                );
             }
         }
     }
@@ -4623,7 +4731,10 @@ fn forwarded_panics_keep_only_the_selected_cleanup_report_dependencies() {
 
 #[test]
 fn awaited_abnormal_prefixes_follow_their_actual_exit_kind() {
-    use bray_symbols::{DependencyFailureKind as Failure, DependencyMutationKind, DependencyStorageEffect, DependencySubjectRoot, SymbolOrdinal};
+    use bray_symbols::{
+        DependencyFailureKind as Failure, DependencyMutationKind, DependencyStorageEffect, DependencySubjectRoot,
+        SymbolOrdinal,
+    };
 
     let api = r#"
         module api;
@@ -4670,7 +4781,9 @@ fn awaited_abnormal_prefixes_follow_their_actual_exit_kind() {
 
         assert!(!dependencies.normal_completion(), "imported={imported}: {dependencies:?}");
 
-        let failures = dependencies.failure_outcomes().expect("a checked body publishes its reached failure rows");
+        let failures = dependencies
+            .failure_outcomes()
+            .expect("a checked body publishes its reached failure rows");
 
         for (kind, input) in [(Failure::Panic, 0), (Failure::Cancellation, 1)] {
             let mut written = std::collections::BTreeSet::new();
@@ -4679,14 +4792,22 @@ fn awaited_abnormal_prefixes_follow_their_actual_exit_kind() {
                 assert_eq!(row.report.is_some(), kind == Failure::Panic, "imported={imported}: {row:?}");
 
                 for effect in row.effects.as_deref().expect("a reached exit retains its performed effects") {
-                    if let DependencyStorageEffect::Indirect { reference, kind: DependencyMutationKind::Replace(_), .. } = effect {
+                    if let DependencyStorageEffect::Indirect {
+                        reference,
+                        kind: DependencyMutationKind::Replace(_),
+                        ..
+                    } = effect
+                    {
                         written.insert(reference.subject_root());
                     }
                 }
             }
 
-            assert_eq!(written, [DependencySubjectRoot::Parameter(SymbolOrdinal::new(input))].into(),
-                "imported={imported}, {kind:?}: {failures:?}");
+            assert_eq!(
+                written,
+                [DependencySubjectRoot::Parameter(SymbolOrdinal::new(input))].into(),
+                "imported={imported}, {kind:?}: {failures:?}"
+            );
         }
     }
 }
@@ -4730,7 +4851,8 @@ fn task_observation_keeps_each_result_with_its_performed_writes() {
     let provider = compilation(api);
 
     for method in ["join", "cancel"] {
-        let source = format!(r#"
+        let source = format!(
+            r#"
             module app;
             using example.package.api;
 
@@ -4743,7 +4865,8 @@ fn task_observation_keeps_each_result_with_its_performed_writes() {
 
                 return await task.{method}();
             }}
-        "#);
+        "#
+        );
 
         for imported in [false, true] {
             let consumer = imported_or_source_consumer(&provider, api, &source, imported);
@@ -4754,26 +4877,40 @@ fn task_observation_keeps_each_result_with_its_performed_writes() {
 
             let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "observe");
 
-            let representation = consumer.available_compiler_known_symbols().run_result_representation()
+            let representation = consumer
+                .available_compiler_known_symbols()
+                .run_result_representation()
                 .expect("the fixture has the checked RunResult representation");
 
             let mut writes_by_tag = BTreeMap::<_, BTreeSet<_>>::new();
 
             for row in summary.captured_values() {
-                let result = row.bindings.iter().find(|(subject, _)| {
-                    subject.subject_root() == DependencySubjectRoot::Result && subject.projections().is_empty()
-                }).map(|(_, value)| value).expect("each normal row publishes its task observation");
+                let result = row
+                    .bindings
+                    .iter()
+                    .find(|(subject, _)| {
+                        subject.subject_root() == DependencySubjectRoot::Result && subject.projections().is_empty()
+                    })
+                    .map(|(_, value)| value)
+                    .expect("each normal row publishes its task observation");
 
                 let mut tags = result.variants();
                 let tag = *tags.next().expect("each row retains its actual tag");
 
                 assert!(tags.next().is_none(), "{result:?}");
 
-                let writes = row.effects.iter().filter_map(|effect| match effect {
-                    DependencyStorageEffect::Indirect { reference, kind: DependencyMutationKind::Replace(_), .. } =>
-                        Some(reference.subject_root()),
-                    _ => None,
-                }).collect::<BTreeSet<_>>();
+                let writes = row
+                    .effects
+                    .iter()
+                    .filter_map(|effect| match effect {
+                        DependencyStorageEffect::Indirect {
+                            reference,
+                            kind: DependencyMutationKind::Replace(_),
+                            ..
+                        } => Some(reference.subject_root()),
+                        _ => None,
+                    })
+                    .collect::<BTreeSet<_>>();
 
                 assert!(writes.len() <= 1, "{method}, imported={imported}: {row:?}");
 
@@ -4782,11 +4919,15 @@ fn task_observation_keeps_each_result_with_its_performed_writes() {
 
             let parameter = |index| DependencySubjectRoot::Parameter(SymbolOrdinal::new(index));
 
-            assert_eq!(writes_by_tag, BTreeMap::from([
-                (representation.completed_variant(), [parameter(0), parameter(1)].into()),
-                (representation.panicked_variant(), [parameter(2)].into()),
-                (representation.cancelled_variant(), [parameter(3)].into()),
-            ]), "{method}, imported={imported}: {summary:?}");
+            assert_eq!(
+                writes_by_tag,
+                BTreeMap::from([
+                    (representation.completed_variant(), [parameter(0), parameter(1)].into()),
+                    (representation.panicked_variant(), [parameter(2)].into()),
+                    (representation.cancelled_variant(), [parameter(3)].into()),
+                ]),
+                "{method}, imported={imported}: {summary:?}"
+            );
         }
     }
 }
@@ -4824,16 +4965,26 @@ fn imported_conditional_null_pointer_bounds_never_become_exact_identity() {
 
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
-    let dependencies =
-        crate::compilation::result_dependencies::source_function_dependencies(&consumer, "caller");
+    let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "caller");
 
     assert_eq!(dependencies.borrows().len(), 2, "{dependencies:#?}");
 
-    assert_eq!(dependencies.borrows().iter().filter(|relation| relation.is_empty_reference()).count(), 1,
-        "{dependencies:#?}");
+    assert_eq!(
+        dependencies
+            .borrows()
+            .iter()
+            .filter(|relation| relation.is_empty_reference())
+            .count(),
+        1,
+        "{dependencies:#?}"
+    );
 
     let borrows = dependencies.borrows();
-    let input = borrows.iter().find(|relation| relation.entry().is_some()).expect("retained input origin");
+
+    let input = borrows
+        .iter()
+        .find(|relation| relation.entry().is_some())
+        .expect("retained input origin");
 
     assert!(!input.is_exact(), "{dependencies:#?}");
 }
@@ -4868,14 +5019,9 @@ fn slice_arguments_bound_opaque_effects_without_exposing_other_inputs() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        assert!(
-            !diagnostics.has_errors(),
-            "imported={imported}: {diagnostics:#?}"
-        );
+        assert!(!diagnostics.has_errors(), "imported={imported}: {diagnostics:#?}");
 
-        let summary = crate::compilation::result_dependencies::source_function_dependencies(
-            &consumer, "caller",
-        );
+        let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "caller");
 
         assert!(
             summary.effects().iter().all(|effect| !matches!(
@@ -4932,21 +5078,22 @@ fn recursive_nullable_pointer_bounds_include_every_normal_origin() {
 
         assert!(!diagnostics.has_errors(), "{name}: {diagnostics:#?}");
 
-        let summary = crate::compilation::result_dependencies::source_function_dependencies(
-            application,
-            name,
-        );
+        let summary = crate::compilation::result_dependencies::source_function_dependencies(application, name);
 
         assert_eq!(summary.borrows().len(), 3, "{name}: {summary:#?}");
 
-        assert_eq!(summary.borrows().iter().filter(|relation| relation.is_empty_reference()).count(), 1,
-            "{name}: the explicit empty alternative survives recursion and import: {summary:#?}");
-
-        assert!(
+        assert_eq!(
             summary
                 .borrows()
                 .iter()
-                .all(|relation| !relation.is_exact()),
+                .filter(|relation| relation.is_empty_reference())
+                .count(),
+            1,
+            "{name}: the explicit empty alternative survives recursion and import: {summary:#?}"
+        );
+
+        assert!(
+            summary.borrows().iter().all(|relation| !relation.is_exact()),
             "{name}: {summary:#?}"
         );
 
@@ -5011,14 +5158,9 @@ fn copied_handles_do_not_publish_their_borrowed_containers() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        assert!(
-            !diagnostics.has_errors(),
-            "imported={imported}: {diagnostics:#?}"
-        );
+        assert!(!diagnostics.has_errors(), "imported={imported}: {diagnostics:#?}");
 
-        let summary = crate::compilation::result_dependencies::source_function_dependencies(
-            &consumer, "caller",
-        );
+        let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "caller");
 
         assert!(
             summary.effects().iter().all(|effect| !matches!(
@@ -5114,18 +5256,9 @@ fn owned_computations_retain_checked_effects_without_granting_authority() {
     let provider = compilation(source);
 
     for (body, valid) in [
-        (
-            "let held = api.leaked(&owner); api.opaque(); api.inspect(held);",
-            false,
-        ),
-        (
-            "let held = &owner; api.leaked(held); api.opaque(); api.inspect(held);",
-            false,
-        ),
-        (
-            "let guard = await api.retained_suspended_result(&owner);",
-            true,
-        ),
+        ("let held = api.leaked(&owner); api.opaque(); api.inspect(held);", false),
+        ("let held = &owner; api.leaked(held); api.opaque(); api.inspect(held);", false),
+        ("let guard = await api.retained_suspended_result(&owner);", true),
         (
             "let task = api.retained_suspended_result(&owner).start(); let outcome = await task.join();",
             true,
@@ -5134,22 +5267,13 @@ fn owned_computations_retain_checked_effects_without_granting_authority() {
             "let task = api.retained_suspended_result(&owner).start(); let outcome = await task.cancel();",
             true,
         ),
-        (
-            "let task = api.work(&owner).start(); try await task.join();",
-            true,
-        ),
+        ("let task = api.work(&owner).start(); try await task.join();", true),
         (
             "let task = api.work(&owner).start(); let moved = task; try await moved.join();",
             true,
         ),
-        (
-            "let task = api.work(&owner).start(); await task.cancel();",
-            true,
-        ),
-        (
-            "{ let task = api.work(&owner).start(); await api.work(&owner); }",
-            true,
-        ),
+        ("let task = api.work(&owner).start(); await task.cancel();", true),
+        ("{ let task = api.work(&owner).start(); await api.work(&owner); }", true),
         (
             "let task = api.work(&owner).start(); await api.work(&owner); try await task.join();",
             true,
@@ -5162,10 +5286,7 @@ fn owned_computations_retain_checked_effects_without_granting_authority() {
             "let guard = api.Guard { owner = &owner }; { let task = api.retained_input(guard).start(); }",
             false,
         ),
-        (
-            "let task = api.escaping(&owner).start(); try await task.join();",
-            false,
-        ),
+        ("let task = api.escaping(&owner).start(); try await task.join();", false),
     ] {
         let caller = format!(
             r#"
@@ -5294,32 +5415,19 @@ fn independent_pointer_origins_survive_calls_without_publishing_other_inputs() {
         }
     }
 
-    let contract =
-        crate::compilation::result_dependencies::source_function_dependencies(&provider, "mixed");
+    let contract = crate::compilation::result_dependencies::source_function_dependencies(&provider, "mixed");
 
     assert!(
-        contract
-            .borrows()
-            .iter()
-            .any(|relation| relation.entry().is_none()),
+        contract.borrows().iter().any(|relation| relation.entry().is_none()),
         "{contract:#?}"
     );
 
     assert!(
-        contract
-            .borrows()
-            .iter()
-            .any(|relation| relation.entry().is_some()),
+        contract.borrows().iter().any(|relation| relation.entry().is_some()),
         "{contract:#?}"
     );
 
-    assert!(
-        contract
-            .borrows()
-            .iter()
-            .all(|relation| !relation.is_exact()),
-        "{contract:#?}"
-    );
+    assert!(contract.borrows().iter().all(|relation| !relation.is_exact()), "{contract:#?}");
 }
 
 #[test]
@@ -5371,26 +5479,18 @@ fn completed_composite_values_drop_only_the_obsolete_frame_capture() {
 
     let provider = compilation(source);
 
-    let completion = crate::compilation::result_dependencies::source_function_dependencies(
-        &provider,
-        "independent_async",
-    );
+    let completion =
+        crate::compilation::result_dependencies::source_function_dependencies(&provider, "independent_async");
 
     assert!(
-        completion
-            .borrows()
-            .iter()
-            .any(|relation| relation.entry().is_none()),
+        completion.borrows().iter().any(|relation| relation.entry().is_none()),
         "the body publishes the independent nested result origin: {completion:#?}"
     );
 
     for (body, valid) in [
         ("api.publish(api.independent(&mut owner));", true),
         ("api.publish(api.direct(&mut owner));", false),
-        (
-            "api.publish(await api.independent_async(&mut owner));",
-            true,
-        ),
+        ("api.publish(await api.independent_async(&mut owner));", true),
         ("api.publish(await api.direct_async(&mut owner));", false),
         (
             "let pending = api.independent_async(&mut owner); let moved = pending; api.publish(await moved);",
@@ -5466,17 +5566,31 @@ fn indexed_protected_writes_preserve_siblings_without_initializing_other_element
 
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
-    let flow = provider.storage_flow(source_function_body_key(&provider, "put")).unwrap();
+    let flow = provider
+        .storage_flow(source_function_body_key(&provider, "put"))
+        .expect("put storage flow");
 
-    assert!(!flow.value().is_recovered(), "a checked indexed write retains its finite contract");
+    assert!(
+        !flow.value().is_recovered(),
+        "a checked indexed write retains its finite contract"
+    );
 
     for imported in [false, true] {
         for read_other in [false, true] {
-            let prefix = if imported { "example.package.api" } else { "api" };
+            let prefix = if imported {
+                "example.package.api"
+            } else {
+                "api"
+            };
 
-            let read_index = if read_other { "1 - index" } else { "index" };
+            let read_index = if read_other {
+                "1 - index"
+            } else {
+                "index"
+            };
 
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 trusted module app;
                 using core.memory;
                 using {prefix}.put;
@@ -5492,24 +5606,39 @@ fn indexed_protected_writes_preserve_siblings_without_initializing_other_element
                     observe(&owner.marker);
                     _ = core.memory.move_initialized<u8>(&mut owner.slots[{read_index}]);
                 }}
-            "#);
+            "#
+            );
 
             let consumer = imported_or_source_consumer(&provider, api, &source, imported);
 
             let diagnostics = consumer.check_diagnostics();
 
-            assert_eq!(!diagnostics.has_errors(), !read_other, "imported={imported}, read_other={read_other}: {diagnostics:#?}");
+            assert_eq!(
+                !diagnostics.has_errors(),
+                !read_other,
+                "imported={imported}, read_other={read_other}: {diagnostics:#?}"
+            );
 
             if read_other {
-                bray_testing::assert_goal_state_diagnostic_kind(diagnostics, bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven);
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    diagnostics,
+                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
+                );
 
                 let source_id = source_function_body_key(&consumer, "caller").source().syntax().source_id();
 
-                assert!(diagnostics.iter().any(|diagnostic| {
-                    diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
-                        && crate::test_support::diagnostic_at_call(diagnostic, source_id, &source,
-                            "core.memory.move_initialized<u8>(&mut owner.slots[1 - index])")
-                }), "{diagnostics:#?}");
+                assert!(
+                    diagnostics.iter().any(|diagnostic| {
+                        diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
+                            && crate::test_support::diagnostic_at_call(
+                                diagnostic,
+                                source_id,
+                                &source,
+                                "core.memory.move_initialized<u8>(&mut owner.slots[1 - index])",
+                            )
+                    }),
+                    "{diagnostics:#?}"
+                );
             }
         }
     }
@@ -5540,9 +5669,14 @@ fn exclusive_inputs_preserve_guarantees_through_protected_storage_writes() {
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
     for imported in [false, true] {
-        let prefix = if imported { "example.package.api" } else { "api" };
+        let prefix = if imported {
+            "example.package.api"
+        } else {
+            "api"
+        };
 
-        let source = format!(r#"
+        let source = format!(
+            r#"
             trusted module app;
             using core.memory;
             using {prefix};
@@ -5553,7 +5687,8 @@ fn exclusive_inputs_preserve_guarantees_through_protected_storage_writes() {
             {{
                 {prefix}.overwrite(storage, independent);
             }}
-        "#);
+        "#
+        );
 
         let consumer = imported_or_source_consumer(&provider, api, &source, imported);
 
@@ -5695,7 +5830,8 @@ fn copied_handle_fields_do_not_retain_returned_view_loans() {
                 {body}
             }}
             "#
-        ).replace("api.", "example.package.api.");
+        )
+        .replace("api.", "example.package.api.");
 
         for imported in [false, true] {
             let consumer = imported_or_source_consumer(&provider, source, &caller, imported);
@@ -5786,7 +5922,8 @@ fn resource_acquisitions_survive_pointee_writes_but_not_resource_replacement() {
         ("trusted api.update(&mut owner)", "publish_contents", false),
         ("api.replace(&mut owner, replacement)", "publish", false),
     ] {
-        let caller = format!(r#"
+        let caller = format!(
+            r#"
             trusted module app;
             using example.package.api;
 
@@ -5796,7 +5933,9 @@ fn resource_acquisitions_survive_pointee_writes_but_not_resource_replacement() {
                 {operation};
                 api.{check}(owner);
             }}
-        "#).replace("api.", "example.package.api.");
+        "#
+        )
+        .replace("api.", "example.package.api.");
 
         for imported in [false, true] {
             let consumer = imported_or_source_consumer(&provider, source, &caller, imported);
@@ -5842,7 +5981,8 @@ fn disjunctive_variant_requirements_exclude_incompatible_match_arms() {
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
     for (variant, valid) in [("First(7)", true), ("Second(9)", true), ("Third", false)] {
-        let caller = format!(r#"
+        let caller = format!(
+            r#"
             module app;
             using example.package.api;
 
@@ -5851,7 +5991,9 @@ fn disjunctive_variant_requirements_exclude_incompatible_match_arms() {
                 let owner = api.Choice.{variant};
                 return api.read(&owner);
             }}
-        "#).replace("api.", "example.package.api.");
+        "#
+        )
+        .replace("api.", "example.package.api.");
 
         for imported in [false, true] {
             let consumer = imported_or_source_consumer(&provider, source, &caller, imported);
@@ -5978,8 +6120,13 @@ fn entry_union_observations_preserve_sibling_owner_values() {
 
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
-    for (operation, valid) in [("split(owner)", true), ("project(owner)", true), ("project(replacement)", false)] {
-        let caller = format!(r#"
+    for (operation, valid) in [
+        ("split(owner)", true),
+        ("project(owner)", true),
+        ("project(replacement)", false),
+    ] {
+        let caller = format!(
+            r#"
             module app;
             using example.package.api;
 
@@ -5989,7 +6136,9 @@ fn entry_union_observations_preserve_sibling_owner_values() {
             {{
                 return api.{operation};
             }}
-        "#).replace("api.", "example.package.api.");
+        "#
+        )
+        .replace("api.", "example.package.api.");
 
         for imported in [false, true] {
             let consumer = imported_or_source_consumer(&provider, source, &caller, imported);
@@ -6142,7 +6291,8 @@ fn conditional_component_guarantees_survive_complete_union_consumption() {
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
     for (argument, valid) in [("owner", true), ("replacement", false)] {
-        let caller = format!(r#"
+        let caller = format!(
+            r#"
             module app;
             using example.package.api;
 
@@ -6152,7 +6302,9 @@ fn conditional_component_guarantees_survive_complete_union_consumption() {
             {{
                 return api.split({argument});
             }}
-        "#).replace("api.", "example.package.api.");
+        "#
+        )
+        .replace("api.", "example.package.api.");
 
         for imported in [false, true] {
             let consumer = imported_or_source_consumer(&provider, source, &caller, imported);
@@ -6172,7 +6324,12 @@ fn conditional_component_guarantees_survive_complete_union_consumption() {
 fn escape_summaries_preserve_input_roots_before_alias_expansion() {
     let mut failures = Vec::new();
 
-    for (extra, wrapped, choice, expected) in [("", false, false, 1), ("expose(core.memory.address_of<Value>(owner.value));", false, false, 3), ("", true, false, 1), ("", false, true, 2)] {
+    for (extra, wrapped, choice, expected) in [
+        ("", false, false, 1),
+        ("expose(core.memory.address_of<Value>(owner.value));", false, false, 3),
+        ("", true, false, 1),
+        ("", false, true, 2),
+    ] {
         let source = r#"
             trusted module api;
 
@@ -6240,15 +6397,22 @@ fn escape_summaries_preserve_input_roots_before_alias_expansion() {
             "let wrapped = wrap(&owner, owner.pointer);\n                _ = core.target.expose_address<Wrapped>(core.memory.address_of<Wrapped>(&wrapped));"
         } else { "expose(owner.pointer);" });
 
-        let application = super::fixtures::compilation_from_sources_for_product_with_platform_services_and_worker_budget(
-            [source.as_str()], bray_symbols::ProductKind::Library, [], crate::WorkerBudget::default(), None,
-            [bray_symbols::NativeLinkRequirement::new(
-                bray_base::NonEmptySharedStr::try_new("c").expect("native link name"),
-                bray_symbols::NativeLinkKind::Dynamic,
-            )],
-        );
+        let application =
+            super::fixtures::compilation_from_sources_for_product_with_platform_services_and_worker_budget(
+                [source.as_str()],
+                bray_symbols::ProductKind::Library,
+                [],
+                crate::WorkerBudget::default(),
+                None,
+                [bray_symbols::NativeLinkRequirement::new(
+                    bray_base::NonEmptySharedStr::try_new("c").expect("native link name"),
+                    bray_symbols::NativeLinkKind::Dynamic,
+                )],
+            );
 
-        let consumer = execution_consumer(&application, r"
+        let consumer = execution_consumer(
+            &application,
+            r"
             module app;
 
             using example.package.api;
@@ -6257,21 +6421,42 @@ fn escape_summaries_preserve_input_roots_before_alias_expansion() {
             {
                 example.package.api.forward(owner, first);
             }
-        ");
+        ",
+        );
 
-        for (application, name, surface) in [(&application, "forward", "source"), (&consumer, "relay", "imported")] {
+        for (application, name, surface) in [
+            (&application, "forward", "source"),
+            (&consumer, "relay", "imported"),
+        ] {
             let diagnostics = application.check_diagnostics();
 
-            assert!(!diagnostics.has_errors(), "{surface}: {}", super::fixtures::diagnostic_messages(diagnostics));
+            assert!(
+                !diagnostics.has_errors(),
+                "{surface}: {}",
+                super::fixtures::diagnostic_messages(diagnostics)
+            );
 
-            let flow = application.storage_flow(source_function_body_key(application, name))
+            let flow = application
+                .storage_flow(source_function_body_key(application, name))
                 .expect("escape summary composes");
 
             let effects = flow.value().dependencies().effects();
 
-            let roots = effects.iter().filter(|effect| matches!(effect,
-                bray_symbols::DependencyStorageEffect::Direct { kind: bray_symbols::DependencyMutationKind::Escape, .. }
-                | bray_symbols::DependencyStorageEffect::Indirect { kind: bray_symbols::DependencyMutationKind::Escape, .. })).count();
+            let roots = effects
+                .iter()
+                .filter(|effect| {
+                    matches!(
+                        effect,
+                        bray_symbols::DependencyStorageEffect::Direct {
+                            kind: bray_symbols::DependencyMutationKind::Escape,
+                            ..
+                        } | bray_symbols::DependencyStorageEffect::Indirect {
+                            kind: bray_symbols::DependencyMutationKind::Escape,
+                            ..
+                        }
+                    )
+                })
+                .count();
 
             if choice && effects.iter().any(|effect| !matches!(effect,
                 bray_symbols::DependencyStorageEffect::Indirect { reference, projections, kind: bray_symbols::DependencyMutationKind::Escape, .. }
@@ -6279,18 +6464,36 @@ fn escape_summaries_preserve_input_roots_before_alias_expansion() {
                 failures.push(format!("{surface}: borrowed choices must publish their pointer fields, got {effects:#?}"));
             }
 
-            if roots != expected { failures.push(format!("{surface} {extra} wrapped={wrapped}: expected {expected} roots, got {effects:#?}")); }
-            assert!(!effects.contains(&bray_symbols::DependencyStorageEffect::Escape), "{surface}: known escape roots remain structured");
+            if roots != expected {
+                failures.push(format!(
+                    "{surface} {extra} wrapped={wrapped}: expected {expected} roots, got {effects:#?}"
+                ));
+            }
+
+            assert!(
+                !effects.contains(&bray_symbols::DependencyStorageEffect::Escape),
+                "{surface}: known escape roots remain structured"
+            );
         }
 
         if wrapped {
-            let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&application, "wrap");
+            let dependencies =
+                crate::compilation::result_dependencies::source_function_dependencies(&application, "wrap");
 
-            assert_eq!(dependencies.borrows().iter().filter(|relation| relation.is_no_payload()).count(), 1,
-                "the inactive union field must retain its shape through portable publication: {dependencies:#?}");
+            assert_eq!(
+                dependencies
+                    .borrows()
+                    .iter()
+                    .filter(|relation| relation.is_no_payload())
+                    .count(),
+                1,
+                "the inactive union field must retain its shape through portable publication: {dependencies:#?}"
+            );
 
-            assert!(!dependencies.borrows().iter().any(|relation| relation.is_empty_reference()),
-                "inactive fields must not become live null addresses: {dependencies:#?}");
+            assert!(
+                !dependencies.borrows().iter().any(|relation| relation.is_empty_reference()),
+                "inactive fields must not become live null addresses: {dependencies:#?}"
+            );
         }
     }
 

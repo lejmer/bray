@@ -2,19 +2,14 @@ use std::path::{Path, PathBuf};
 
 use bray_base::NonEmptySharedStr;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind,
-    DiagnosticProjectSelectionProblem, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticProjectSelectionProblem,
+    SeverityKind,
 };
 use bray_messages::command_help as help;
-use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy,
-};
-use bray_runtime_interface::{
-    PlatformServiceBinding, PlatformServiceRole, RuntimeRoleSourceBinding,
-};
+use bray_package_interface::{InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy};
+use bray_runtime_interface::{PlatformServiceBinding, PlatformServiceRole, RuntimeRoleSourceBinding};
 use bray_symbols::{
-    NativeLinkKind, NativeLinkRequirement, PackageIdentity, PackageVersion, ProductIdentity,
-    ProductKind,
+    NativeLinkKind, NativeLinkRequirement, PackageIdentity, PackageVersion, ProductIdentity, ProductKind,
 };
 use bray_target::NativeTarget;
 use bray_tooling::CommandLineText;
@@ -30,11 +25,7 @@ pub struct DriverDependencyInterface {
 }
 
 impl DriverDependencyInterface {
-    fn try_from_arguments(
-        identity: &str,
-        path: PathBuf,
-        implementation_path: Option<PathBuf>,
-    ) -> Option<Self> {
+    fn try_from_arguments(identity: &str, path: PathBuf, implementation_path: Option<PathBuf>) -> Option<Self> {
         let (package, product) = identity.rsplit_once('/')?;
 
         Some(Self {
@@ -69,9 +60,7 @@ impl DriverDependencyInterface {
         );
 
         if let Some(path) = &self.implementation_path {
-            input = input.with_implementation_input(
-                bray_package_interface::PackageArtifactInput::file(path, None),
-            );
+            input = input.with_implementation_input(bray_package_interface::PackageArtifactInput::file(path, None));
         }
 
         input
@@ -253,12 +242,7 @@ pub(crate) struct CliCompilationOptions {
         help = help::DEPENDENCY_IMPLEMENTATION
     )]
     dependency_implementations: Vec<PathBuf>,
-    #[arg(
-        long = "platform-service",
-        global = true,
-        value_name = "ROLE=DECLARATION",
-        hide = true
-    )]
+    #[arg(long = "platform-service", global = true, value_name = "ROLE=DECLARATION", hide = true)]
     platform_services: Vec<CommandLineText>,
     #[arg(
         long = "native-link-input",
@@ -271,9 +255,7 @@ pub(crate) struct CliCompilationOptions {
 }
 
 impl CliCompilationOptions {
-    pub(crate) fn into_configuration(
-        self,
-    ) -> Result<DriverCompilationConfiguration, DiagnosticBag> {
+    pub(crate) fn into_configuration(self) -> Result<DriverCompilationConfiguration, DiagnosticBag> {
         let package = PackageIdentity::try_new(self.package.as_str()).ok_or_else(|| {
             invalid_selection(DiagnosticProjectSelectionProblem::InvalidPackageIdentity(
                 bray_diagnostics::DiagnosticSnippet::of(&self.package),
@@ -284,22 +266,19 @@ impl CliCompilationOptions {
             .source_package
             .map(|identity| {
                 PackageIdentity::try_new(identity.as_str()).ok_or_else(|| {
-                    invalid_selection(
-                        DiagnosticProjectSelectionProblem::InvalidSourcePackageIdentity(
-                            bray_diagnostics::DiagnosticSnippet::of(&identity),
-                        ),
-                    )
+                    invalid_selection(DiagnosticProjectSelectionProblem::InvalidSourcePackageIdentity(
+                        bray_diagnostics::DiagnosticSnippet::of(&identity),
+                    ))
                 })
             })
             .transpose()?
             .unwrap_or_else(|| package.clone());
 
-        let package_version =
-            PackageVersion::try_new(self.package_version.as_str()).ok_or_else(|| {
-                invalid_selection(DiagnosticProjectSelectionProblem::InvalidPackageVersion(
-                    bray_diagnostics::DiagnosticSnippet::of(&self.package_version),
-                ))
-            })?;
+        let package_version = PackageVersion::try_new(self.package_version.as_str()).ok_or_else(|| {
+            invalid_selection(DiagnosticProjectSelectionProblem::InvalidPackageVersion(
+                bray_diagnostics::DiagnosticSnippet::of(&self.package_version),
+            ))
+        })?;
 
         let product = match &self.product {
             Some(name) => ProductIdentity::try_new(package, name.as_str()).ok_or_else(|| {
@@ -319,43 +298,36 @@ impl CliCompilationOptions {
                 DiagnosticProjectSelectionProblem::DependencyArgumentCountMismatch {
                     products: u32::try_from(self.dependency_products.len()).unwrap_or(u32::MAX),
                     interfaces: u32::try_from(self.dependency_interfaces.len()).unwrap_or(u32::MAX),
-                    implementations: u32::try_from(self.dependency_implementations.len())
-                        .unwrap_or(u32::MAX),
+                    implementations: u32::try_from(self.dependency_implementations.len()).unwrap_or(u32::MAX),
                 },
             ));
         }
 
-        let dependencies = self
-            .dependency_products
-            .iter()
-            .zip(self.dependency_interfaces)
-            .enumerate()
-            .map(|(index, (identity, path))| {
-                let implementation_path = self.dependency_implementations.get(index).cloned();
+        let dependencies =
+            self.dependency_products
+                .iter()
+                .zip(self.dependency_interfaces)
+                .enumerate()
+                .map(|(index, (identity, path))| {
+                    let implementation_path = self.dependency_implementations.get(index).cloned();
 
-                DriverDependencyInterface::try_from_arguments(
-                    identity.as_str(),
-                    path,
-                    implementation_path,
-                )
-                .ok_or_else(|| {
-                    invalid_selection(DiagnosticProjectSelectionProblem::InvalidDependencyProduct(
-                        bray_diagnostics::DiagnosticSnippet::of(identity),
-                    ))
+                    DriverDependencyInterface::try_from_arguments(identity.as_str(), path, implementation_path)
+                        .ok_or_else(|| {
+                            invalid_selection(DiagnosticProjectSelectionProblem::InvalidDependencyProduct(
+                                bray_diagnostics::DiagnosticSnippet::of(identity),
+                            ))
+                        })
                 })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+                .collect::<Result<Vec<_>, _>>()?;
 
         let platform_services = self
             .platform_services
             .into_iter()
             .map(|binding| {
                 parse_platform_service_binding(binding.as_str()).ok_or_else(|| {
-                    invalid_selection(
-                        DiagnosticProjectSelectionProblem::InvalidPlatformServiceBinding(
-                            bray_diagnostics::DiagnosticSnippet::of(&binding),
-                        ),
-                    )
+                    invalid_selection(DiagnosticProjectSelectionProblem::InvalidPlatformServiceBinding(
+                        bray_diagnostics::DiagnosticSnippet::of(&binding),
+                    ))
                 })
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -378,12 +350,10 @@ fn parse_native_link_input(value: &str) -> Result<NativeLinkRequirement, String>
         .split_once('=')
         .ok_or_else(|| "native link inputs require NAME=KIND".to_owned())?;
 
-    let name = NonEmptySharedStr::try_new(name)
-        .ok_or_else(|| "native link input names must be nonempty".to_owned())?;
+    let name = NonEmptySharedStr::try_new(name).ok_or_else(|| "native link input names must be nonempty".to_owned())?;
 
-    let kind = NativeLinkKind::for_name(kind).ok_or_else(|| {
-        "native link input kinds must be dynamic, static, system, or framework".to_owned()
-    })?;
+    let kind = NativeLinkKind::for_name(kind)
+        .ok_or_else(|| "native link input kinds must be dynamic, static, system, or framework".to_owned())?;
 
     Ok(NativeLinkRequirement::new(name, kind))
 }

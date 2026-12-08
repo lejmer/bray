@@ -1,26 +1,24 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_codegen::{
-    CodegenConstantTermMapping, CodegenLinkage, CodegenMappings, CodegenStaticFinalization,
-    CodegenStaticInstanceKey, CodegenStaticRelocation, CodegenStaticStorageMapping, CodegenTarget,
-    CodegenTerminatorMapping, CodegenUnit, demanded_callable_instances_for_mir,
+    CodegenConstantTermMapping, CodegenLinkage, CodegenMappings, CodegenStaticFinalization, CodegenStaticInstanceKey,
+    CodegenStaticRelocation, CodegenStaticStorageMapping, CodegenTarget, CodegenTerminatorMapping, CodegenUnit,
+    demanded_callable_instances_for_mir,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirStorageKind, MirUnit, MirUnitKey};
 use bray_runtime_interface::{BinarySymbolName, ExecutableEntryResult, ExecutableHostContract};
 use bray_symbols::{
-    CallableExecution, GenericArgument, StaticReferenceSelection, TypeAssociatedLifecycleSlot,
-    TypeData, TypeId,
+    CallableExecution, GenericArgument, StaticReferenceSelection, TypeAssociatedLifecycleSlot, TypeData, TypeId,
 };
 
 use super::super::super::CodegenPreparationError;
 use super::super::super::Compilation;
 use super::super::codegen::{ConcreteCodegenDemand, NativeDemandReason};
-use super::super::specialization::{
-    ConcreteCodegenCallee, ConcreteCodegenInstance, ConcreteCodegenReachability,
-};
+use super::super::specialization::{ConcreteCodegenCallee, ConcreteCodegenInstance, ConcreteCodegenReachability};
 use super::names::generated_symbol_name;
 use super::support::{operation_result_type, signature_types};
+use super::types::CodegenTypeRealization;
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::CancellationToken;
 
@@ -40,15 +38,12 @@ pub(super) struct ConcreteStaticRealization {
 
 impl ConcreteStaticRealization {
     pub(super) fn cleanup_execution(&self) -> Option<CallableExecution> {
-        let has_lifecycle =
-            !self.outgoing_calls.is_empty() || self.finalization.is_some() || self.destroy.is_some();
+        let has_lifecycle = !self.outgoing_calls.is_empty() || self.finalization.is_some() || self.destroy.is_some();
 
         has_lifecycle.then(|| {
             self.finalization
                 .as_ref()
-                .map_or(CallableExecution::Synchronous, |finalization| {
-                    finalization.execution
-                })
+                .map_or(CallableExecution::Synchronous, |finalization| finalization.execution)
         })
     }
 }
@@ -78,11 +73,7 @@ impl Compilation {
 
         let data = values.type_data(ty);
 
-        let TypeData::Named {
-            definition,
-            substitution,
-        } = data
-        else {
+        let TypeData::Named { definition, substitution } = data else {
             panic!(
                 "product UnexpectedSemanticType construction failed: ty={:?}, expected={:?}, actual={:?}",
                 ty,
@@ -94,14 +85,10 @@ impl Compilation {
         match super::super::super::foreign::compiler_known_representation(self, *definition) {
             Some(RepresentationRole::Unit) => Ok((ExecutableEntryResult::Unit, None)),
             Some(RepresentationRole::Result) => {
-                let representation = self
-                    .available_compiler_known_symbols()
-                    .result_representation()
-                    .ok_or_else(|| {
+                let representation =
+                    self.available_compiler_known_symbols().result_representation().ok_or_else(|| {
                         ProductQueryFailure::missing(
-                            ProductQueryContext::CompilerKnownRepresentation(
-                                RepresentationRole::Result,
-                            ),
+                            ProductQueryContext::CompilerKnownRepresentation(RepresentationRole::Result),
                             ProductDataKind::ResultRepresentation,
                         )
                     })?;
@@ -140,8 +127,7 @@ impl Compilation {
                     );
                 };
 
-                let actual =
-                    super::super::super::foreign::compiler_known_representation(self, *definition);
+                let actual = super::super::super::foreign::compiler_known_representation(self, *definition);
 
                 if actual != Some(RepresentationRole::Unit) {
                     panic!(
@@ -163,8 +149,7 @@ impl Compilation {
 
                 let binding_context = self.binding_context(cancellation)?;
 
-                let identity =
-                    super::super::structural_type_identity(values, &binding_context, error)?;
+                let identity = super::super::structural_type_identity(values, &binding_context, error)?;
 
                 Ok((
                     ExecutableEntryResult::Fallible {
@@ -189,8 +174,7 @@ impl Compilation {
         let mut dependencies = Vec::new();
 
         for demand in demanded_callable_instances_for_mir(mir) {
-            let callee =
-                self.concrete_codegen_callee(owner, &demand, None, target, cancellation)?;
+            let callee = self.concrete_codegen_callee(owner, &demand, None, target, cancellation)?;
 
             if let ConcreteCodegenCallee::Instance(dependency) = callee {
                 dependencies.push(ConcreteCodegenDemand::definition(
@@ -203,28 +187,17 @@ impl Compilation {
         for (operation_id, operation) in mir.operations_with_ids() {
             let result_type = operation_result_type(mir, operation);
 
-            if let bray_ir::MirOperationKind::AdmitOutgoing {
-                owner: bray_ir::MirOutgoingOwner::Value(ty),
-                ..
-            }
+            if let bray_ir::MirOperationKind::AdmitOutgoing { owner: bray_ir::MirOutgoingOwner::Value(ty), .. }
             | bray_ir::MirOperationKind::DischargeOutgoing {
-                owner: bray_ir::MirOutgoingOwner::Value(ty),
-                ..
+                owner: bray_ir::MirOutgoingOwner::Value(ty), ..
             } = operation.kind()
             {
-                let ty = self.concrete_codegen_type(
-                    *ty,
-                    owner.substitution(),
-                    Some(owner),
-                    cancellation,
-                )?;
+                let ty = self.concrete_codegen_type(*ty, owner.substitution(), Some(owner), cancellation)?;
 
                 for (callee, _, execution) in self.owner_outgoing_calls(ty, cancellation)? {
                     if execution == CallableExecution::Asynchronous {
-                        dependencies.push(ConcreteCodegenDemand::definition(
-                            callee,
-                            NativeDemandReason::GeneratedHelper,
-                        ));
+                        dependencies
+                            .push(ConcreteCodegenDemand::definition(callee, NativeDemandReason::GeneratedHelper));
                     }
                 }
             }
@@ -250,30 +223,22 @@ impl Compilation {
         for reference in self.codegen_static_references_for_mir(owner, mir, cancellation) {
             let reference = reference?;
 
-            let static_realization =
-                self.concrete_codegen_static(owner, &reference, target, cancellation)?;
+            let static_realization = self.concrete_codegen_static(owner, &reference, target, cancellation)?;
 
             if static_realization.initializer.key() != owner.key() {
-                dependencies.push(ConcreteCodegenDemand::static_lifecycle(
-                    static_realization.initializer,
-                ));
+                dependencies.push(ConcreteCodegenDemand::static_lifecycle(static_realization.initializer));
             }
 
             // Every static mapping embeds the admitted frame factories, including
             // in units that reach the finalizer only through a generated helper.
             for (callee, _, execution) in static_realization.outgoing_calls {
                 if execution == CallableExecution::Asynchronous {
-                    dependencies.push(ConcreteCodegenDemand::definition(
-                        callee,
-                        NativeDemandReason::GeneratedHelper,
-                    ));
+                    dependencies.push(ConcreteCodegenDemand::definition(callee, NativeDemandReason::GeneratedHelper));
                 }
             }
 
             if let Some(finalization) = static_realization.finalization {
-                dependencies.push(ConcreteCodegenDemand::static_lifecycle(
-                    finalization.instance,
-                ));
+                dependencies.push(ConcreteCodegenDemand::static_lifecycle(finalization.instance));
 
                 if let Some(cleanup) = finalization.incident_cleanup {
                     dependencies.push(ConcreteCodegenDemand::static_lifecycle(cleanup));
@@ -319,11 +284,9 @@ impl Compilation {
     ) -> Result<CodegenMappings, CodegenPreparationError> {
         let operations = self.codegen_operations(unit, target, reachability, cancellation)?;
 
-        let static_storages =
-            self.codegen_static_storages(unit, target, reachability, cancellation)?;
+        let static_storages = self.codegen_static_storages(unit, target, reachability, cancellation)?;
 
-        let native_storages =
-            self.codegen_native_static_storages(unit, reachability, cancellation)?;
+        let native_storages = self.codegen_native_static_storages(unit, reachability, cancellation)?;
 
         let callables = self.codegen_callables(unit, target, reachability, cancellation)?;
 
@@ -341,28 +304,19 @@ impl Compilation {
             cancellation,
         )?;
 
-        let (constant_terms, terminators) =
-            self.codegen_constant_terms(unit, reachability, cancellation)?;
+        let (constant_terms, terminators) = self.codegen_constant_terms(unit, reachability, cancellation)?;
 
         let constants = self.codegen_constants(
             unit,
             constant_terms
                 .iter()
                 .map(CodegenConstantTermMapping::value)
-                .chain(
-                    terminators
-                        .iter()
-                        .flat_map(CodegenTerminatorMapping::constants)
-                        .copied(),
-                )
-                .chain(
-                    static_storages
-                        .iter()
-                        .map(CodegenStaticStorageMapping::initial_value),
-                ),
+                .chain(terminators.iter().flat_map(CodegenTerminatorMapping::constants).copied())
+                .chain(static_storages.iter().map(CodegenStaticStorageMapping::initial_value)),
         )?;
 
         let mut type_mappings = BTreeMap::new();
+        let mut type_realization = CodegenTypeRealization::new(target, cancellation, &mut type_mappings);
         let mut instance_type_mappings = Vec::new();
 
         for instance in unit.instances() {
@@ -382,18 +336,12 @@ impl Compilation {
                     .map(CodegenStaticStorageMapping::ty),
             );
 
-            demanded.extend(self.operation_referent_types(
-                instance.mir(),
-                realization,
-                cancellation,
-            )?);
+            demanded.extend(self.operation_referent_types(instance.mir(), realization, cancellation)?);
 
             self.extend_codegen_types(
                 demanded,
                 realization.substitution(),
-                target,
-                cancellation,
-                &mut type_mappings,
+                &mut type_realization,
                 Some(realization),
                 &mut instance_type_mappings,
             )?;
@@ -438,20 +386,11 @@ impl Compilation {
             }
         }
 
-        demanded.retain(|ty| !type_mappings.contains_key(ty));
+        demanded.retain(|ty| !type_realization.mappings.contains_key(ty));
 
-        self.extend_codegen_types(
-            demanded,
-            None,
-            target,
-            cancellation,
-            &mut type_mappings,
-            None,
-            &mut instance_type_mappings,
-        )?;
+        self.extend_codegen_types(demanded, None, &mut type_realization, None, &mut instance_type_mappings)?;
 
-        let symbols =
-            self.classify_codegen_symbols(symbols, target, cancellation, &mut type_mappings)?;
+        let symbols = self.classify_codegen_symbols(symbols, &mut type_realization)?;
 
         let types: Vec<_> = type_mappings.into_values().collect();
 
@@ -506,8 +445,7 @@ impl Compilation {
             }
 
             for (storage, data) in instance.mir().storages_with_ids() {
-                let Some(reference) = self.codegen_static_reference(data.kind(), cancellation)?
-                else {
+                let Some(reference) = self.codegen_static_reference(data.kind(), cancellation)? else {
                     continue;
                 };
 
@@ -564,9 +502,7 @@ impl Compilation {
                     finalization.selected,
                     finalization.error_type_identity,
                     finalization.source,
-                    finalization
-                        .incident_cleanup
-                        .map(|cleanup| cleanup.key().clone()),
+                    finalization.incident_cleanup.map(|cleanup| cleanup.key().clone()),
                 )
             }),
             realization.destroy.map(|destroy| destroy.key().clone()),
@@ -591,14 +527,12 @@ impl Compilation {
         );
 
         let symbol = match self.optional_native_static_contract(reference, cancellation)? {
-            Some(native) if native.direction == bray_symbols::ForeignCallableDirection::Export => {
-                native
-                    .symbol
-                    .identity()
-                    .name()
-                    .and_then(BinarySymbolName::try_new)
-                    .expect("checked exported static must have a valid named symbol")
-            }
+            Some(native) if native.direction == bray_symbols::ForeignCallableDirection::Export => native
+                .symbol
+                .identity()
+                .name()
+                .and_then(BinarySymbolName::try_new)
+                .expect("checked exported static must have a valid named symbol"),
             _ => generated_symbol_name(target, CodegenLinkage::LinkOnce, "static", &key)?,
         };
 
@@ -619,9 +553,7 @@ impl Compilation {
         let template = self.static_instance_template(declaration)?;
 
         if template.diagnostics().has_errors() {
-            return Err(CodegenPreparationError::Diagnostics(
-                template.diagnostics().clone(),
-            ));
+            return Err(CodegenPreparationError::Diagnostics(template.diagnostics().clone()));
         }
 
         let initializer_template = match self.static_initializer_key(declaration)? {
@@ -654,45 +586,26 @@ impl Compilation {
             owner.key().target().clone(),
         );
 
-        let (key, symbol) =
-            self.codegen_static_identity(owner, reference, &instance, target, cancellation)?;
+        let (key, symbol) = self.codegen_static_identity(owner, reference, &instance, target, cancellation)?;
 
-        let ty = self.resolve_codegen_type(
-            template.value().declared_type(),
-            instance.substitution(),
-            cancellation,
-        )?;
+        let ty = self.resolve_codegen_type(template.value().declared_type(), instance.substitution(), cancellation)?;
 
         let lifecycle_dependencies = template.value().lifecycle_dependencies().to_vec();
 
-        let finalization = (!self.codegen_lifecycle_is_trivial(
-            &bray_ir::MirHelperReference::StaticFinalize(ty),
-            cancellation,
-        )?)
+        let finalization = (!self
+            .codegen_lifecycle_is_trivial(&bray_ir::MirHelperReference::StaticFinalize(ty), cancellation)?)
         .then(|| {
-            let callable =
-                self.lifecycle_callable(ty, TypeAssociatedLifecycleSlot::Finalizer, cancellation)?;
+            let callable = self.lifecycle_callable(ty, TypeAssociatedLifecycleSlot::Finalizer, cancellation)?;
 
             let source = match &callable {
-                Some(callable) => {
-                    self.callable_body_key(callable.callable.definition())?
-                        .map(|key| {
-                            bray_ir::MirSourceAnchor::source(
-                                bray_bound_tree::BoundNodeOrigin::source(key.source()),
-                            )
-                        })
-                }
+                Some(callable) => self.callable_body_key(callable.callable.definition())?.map(|key| {
+                    bray_ir::MirSourceAnchor::source(bray_bound_tree::BoundNodeOrigin::source(key.source()))
+                }),
                 None => None,
             };
 
             let (execution, result, error_type_identity) = callable.as_ref().map_or_else(
-                || {
-                    Ok((
-                        CallableExecution::Synchronous,
-                        ExecutableEntryResult::Unit,
-                        None,
-                    ))
-                },
+                || Ok((CallableExecution::Synchronous, ExecutableEntryResult::Unit, None)),
                 |callable| {
                     self.static_finalizer_result(callable.result.completion_type(), cancellation)
                         .map(|(result, identity)| (callable.result.execution(), result, identity))
@@ -720,20 +633,12 @@ impl Compilation {
                 }
             };
 
-            let instance = self.concrete_codegen_lifecycle(
-                bray_ir::MirHelperReference::StaticFinalize(ty),
-                target,
-            )?;
+            let instance = self.concrete_codegen_lifecycle(bray_ir::MirHelperReference::StaticFinalize(ty), target)?;
 
             let selected = callable
                 .map(|callable| {
-                    self.concrete_codegen_callable_data(
-                        &instance,
-                        &callable.callable,
-                        target,
-                        cancellation,
-                    )
-                    .map(|selected| selected.key().clone())
+                    self.concrete_codegen_callable_data(&instance, &callable.callable, target, cancellation)
+                        .map(|selected| selected.key().clone())
                 })
                 .transpose()?;
 
@@ -755,10 +660,7 @@ impl Compilation {
         )?)
         .then(|| {
             self.concrete_codegen_lifecycle(
-                bray_ir::MirHelperReference::Destroy(
-                    ty,
-                    bray_ir::MirDestructionDisposition::Dynamic,
-                ),
+                bray_ir::MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Dynamic),
                 target,
             )
         })
@@ -774,17 +676,11 @@ impl Compilation {
 
         if evaluated.diagnostics().has_errors() {
             // The preparation error owns diagnostics after the evaluation result is released.
-            return Err(CodegenPreparationError::Diagnostics(
-                evaluated.diagnostics().clone(),
-            ));
+            return Err(CodegenPreparationError::Diagnostics(evaluated.diagnostics().clone()));
         }
 
-        let (relocations, outgoing_calls) = self.codegen_static_initial_value(
-            &initializer,
-            evaluated.value().value(),
-            target,
-            cancellation,
-        )?;
+        let (relocations, outgoing_calls) =
+            self.codegen_static_initial_value(&initializer, evaluated.value().value(), target, cancellation)?;
 
         Ok(ConcreteStaticRealization {
             key,
@@ -849,24 +745,18 @@ impl Compilation {
                         continue;
                     }
 
-                    let realization =
-                        self.concrete_codegen_static(owner, reference, target, cancellation)?;
+                    let realization = self.concrete_codegen_static(owner, reference, target, cancellation)?;
 
-                    let relocation =
-                        CodegenStaticRelocation::new(value, realization.key, realization.symbol);
+                    let relocation = CodegenStaticRelocation::new(value, realization.key, realization.symbol);
 
                     if relocations.insert(value, relocation).is_some() {
-                        panic!(
-                            "product ConflictingStaticRelocation construction failed: value={:?}",
-                            value
-                        );
+                        panic!("product ConflictingStaticRelocation construction failed: value={:?}", value);
                     }
                 }
                 bray_symbols::ConstantValueKind::NullablePresent(child) => {
                     pending.push((*child, owns_children));
                 }
-                bray_symbols::ConstantValueKind::Tuple(children)
-                | bray_symbols::ConstantValueKind::Array(children) => {
+                bray_symbols::ConstantValueKind::Tuple(children) | bray_symbols::ConstantValueKind::Array(children) => {
                     pending.extend(children.iter().map(|child| (*child, owns_children)));
                 }
                 bray_symbols::ConstantValueKind::Product(fields) => {

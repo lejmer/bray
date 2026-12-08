@@ -15,10 +15,7 @@ pub struct CompilerKnownSemanticKey<I: ExactSymbolId> {
 
 impl<I: ExactSymbolId> CompilerKnownSemanticKey<I> {
     pub(crate) const fn new(declaration: CompilerKnownDeclarationId) -> Self {
-        Self {
-            declaration,
-            marker: PhantomData,
-        }
+        Self { declaration, marker: PhantomData }
     }
 
     /// Returns the catalog-local declaration routed by this key.
@@ -44,10 +41,7 @@ impl<'catalog> CompilerKnownDeclarationSemantics<'catalog> {
         descriptor: &'catalog CompilerKnownDeclarationDescriptor,
         surface: &'catalog CatalogDeclarationSurfaceSyntax,
     ) -> Self {
-        Self {
-            descriptor,
-            surface,
-        }
+        Self { descriptor, surface }
     }
 
     /// Returns the immutable catalog descriptor supplying metadata for this symbol.

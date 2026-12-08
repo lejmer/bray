@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use bray_diagnostics::DiagnosticKind;
 use serde::Deserialize;
 
-use super::workspace::{RustTest, RustWorkspace, require_ordered_names};
+use super::workspace::{RustTest, RustWorkspace, SourceAnchor, require_ordered_names};
 
 const REQUIRED_RULE_FAMILIES: &[&str] = &[
     "execution-guarantees",
@@ -63,17 +63,17 @@ struct CoverageFixture {
 #[derive(Deserialize)]
 struct RuleFamily {
     name: String,
-    production: Vec<String>,
+    production: Vec<SourceAnchor>,
     diagnostic_source_tests: Vec<String>,
     valid_source_tests: Vec<String>,
     boundary_tests: Vec<String>,
-    published: Vec<String>,
+    published: Vec<SourceAnchor>,
 }
 
 #[derive(Deserialize)]
 struct CrossCuttingContract {
     name: String,
-    production: Vec<String>,
+    production: Vec<SourceAnchor>,
     tests: Vec<String>,
 }
 
@@ -81,19 +81,13 @@ pub(super) fn audit_coverage(workspace: &RustWorkspace) -> Result<(), String> {
     let fixture: CoverageFixture = workspace.read_fixture("semantic-coverage.json")?;
 
     require_ordered_names(
-        fixture
-            .rule_families
-            .iter()
-            .map(|family| family.name.as_str()),
+        fixture.rule_families.iter().map(|family| family.name.as_str()),
         REQUIRED_RULE_FAMILIES,
         "semantic rule families",
     )?;
 
     require_ordered_names(
-        fixture
-            .cross_cutting
-            .iter()
-            .map(|contract| contract.name.as_str()),
+        fixture.cross_cutting.iter().map(|contract| contract.name.as_str()),
         REQUIRED_CROSS_CUTTING_CONTRACTS,
         "semantic cross-cutting contracts",
     )?;
@@ -126,14 +120,7 @@ pub(super) fn audit_diagnostics(workspace: &RustWorkspace) -> Result<(), String>
             .map(test_location)
             .collect::<Vec<_>>();
 
-        candidates.insert(
-            kind,
-            kind_candidates
-                .into_iter()
-                .map(test_location)
-                .take(3)
-                .collect::<Vec<_>>(),
-        );
+        candidates.insert(kind, kind_candidates.into_iter().map(test_location).take(3).collect::<Vec<_>>());
 
         coverage.insert(kind, producers);
     }
@@ -176,15 +163,15 @@ fn require_complete_rule_families(families: &[RuleFamily]) -> Result<(), String>
     let incomplete = families
         .iter()
         .filter(|family| {
-            [
-                family.production.as_slice(),
-                family.diagnostic_source_tests.as_slice(),
-                family.valid_source_tests.as_slice(),
-                family.boundary_tests.as_slice(),
-                family.published.as_slice(),
-            ]
-            .into_iter()
-            .any(cell_is_incomplete)
+            family.production.is_empty()
+                || family.published.is_empty()
+                || [
+                    family.diagnostic_source_tests.as_slice(),
+                    family.valid_source_tests.as_slice(),
+                    family.boundary_tests.as_slice(),
+                ]
+                .into_iter()
+                .any(cell_is_incomplete)
         })
         .map(|family| family.name.as_str())
         .collect::<Vec<_>>();
@@ -201,53 +188,37 @@ fn require_complete_rule_families(families: &[RuleFamily]) -> Result<(), String>
 fn cell_is_incomplete(values: &[String]) -> bool {
     values.is_empty()
         || values.iter().any(|value| {
-            value.trim().is_empty()
-                || value.eq_ignore_ascii_case("todo")
-                || value.eq_ignore_ascii_case("tbd")
+            value.trim().is_empty() || value.eq_ignore_ascii_case("todo") || value.eq_ignore_ascii_case("tbd")
         })
 }
 
-fn require_code_anchors(
-    fixture: &CoverageFixture,
-    workspace: &RustWorkspace,
-) -> Result<(), String> {
-    let mut missing = BTreeMap::<&str, Vec<&str>>::new();
+fn require_code_anchors(fixture: &CoverageFixture, workspace: &RustWorkspace) -> Result<(), String> {
+    let families = fixture.rule_families.iter().flat_map(|family| {
+        family
+            .production
+            .iter()
+            .chain(&family.published)
+            .map(|anchor| (family.name.as_str(), anchor))
+    });
 
-    for family in &fixture.rule_families {
-        for anchor in family.production.iter().chain(&family.published) {
-            if !workspace.contains_source(anchor) {
-                missing
-                    .entry(family.name.as_str())
-                    .or_default()
-                    .push(anchor);
-            }
-        }
-    }
+    let contracts = fixture
+        .cross_cutting
+        .iter()
+        .flat_map(|contract| contract.production.iter().map(|anchor| (contract.name.as_str(), anchor)));
 
-    for contract in &fixture.cross_cutting {
-        for anchor in &contract.production {
-            if !workspace.contains_source(anchor) {
-                missing
-                    .entry(contract.name.as_str())
-                    .or_default()
-                    .push(anchor);
-            }
-        }
-    }
+    let missing = families
+        .chain(contracts)
+        .filter_map(|(name, anchor)| workspace.items().require(anchor, "semantic", name).err())
+        .collect::<Vec<_>>();
 
     if missing.is_empty() {
         Ok(())
     } else {
-        Err(format!(
-            "semantic coverage code anchors do not exist: {missing:?}"
-        ))
+        Err(format!("semantic coverage code anchors do not exist: {missing:?}"))
     }
 }
 
-fn require_executable_test_anchors(
-    fixture: &CoverageFixture,
-    workspace: &RustWorkspace,
-) -> Result<(), String> {
+fn require_executable_test_anchors(fixture: &CoverageFixture, workspace: &RustWorkspace) -> Result<(), String> {
     let tests = rust_test_locations(workspace);
     let mut missing = BTreeMap::<&str, Vec<&str>>::new();
 
@@ -267,10 +238,7 @@ fn require_executable_test_anchors(
     for contract in &fixture.cross_cutting {
         for test in &contract.tests {
             if !tests.contains_key(test.as_str()) {
-                missing
-                    .entry(contract.name.as_str())
-                    .or_default()
-                    .push(test);
+                missing.entry(contract.name.as_str()).or_default().push(test);
             }
         }
     }
@@ -278,36 +246,22 @@ fn require_executable_test_anchors(
     if missing.is_empty() {
         Ok(())
     } else {
-        Err(format!(
-            "semantic coverage test anchors are not executable tests: {missing:?}"
-        ))
+        Err(format!("semantic coverage test anchors are not executable tests: {missing:?}"))
     }
 }
 
-fn require_source_integration_tests(
-    families: &[RuleFamily],
-    workspace: &RustWorkspace,
-) -> Result<(), String> {
+fn require_source_integration_tests(families: &[RuleFamily], workspace: &RustWorkspace) -> Result<(), String> {
     let tests = rust_test_locations(workspace);
     let mut misplaced = BTreeMap::<&str, Vec<(&str, &str)>>::new();
 
     for family in families {
-        for test in family
-            .diagnostic_source_tests
-            .iter()
-            .chain(&family.valid_source_tests)
-        {
+        for test in family.diagnostic_source_tests.iter().chain(&family.valid_source_tests) {
             let Some(path) = tests.get(test.as_str()) else {
                 continue;
             };
 
-            if !path.starts_with("crates/bray-binder/")
-                && !path.starts_with("crates/bray-compilation/")
-            {
-                misplaced
-                    .entry(family.name.as_str())
-                    .or_default()
-                    .push((test, path));
+            if !path.starts_with("crates/bray-binder/") && !path.starts_with("crates/bray-compilation/") {
+                misplaced.entry(family.name.as_str()).or_default().push((test, path));
             }
         }
     }
@@ -322,9 +276,5 @@ fn require_source_integration_tests(
 }
 
 fn rust_test_locations(workspace: &RustWorkspace) -> BTreeMap<&str, &str> {
-    workspace
-        .tests()
-        .iter()
-        .map(|test| (test.name(), test.path()))
-        .collect()
+    workspace.tests().iter().map(|test| (test.name(), test.path())).collect()
 }

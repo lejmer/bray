@@ -1,7 +1,5 @@
 use bray_compiler_known::RepresentationRole;
-use bray_symbols::{
-    BorrowKind, NamedTypeSymbolId, ProductKind, ReceiverMode, SymbolOrigin, TypeData,
-};
+use bray_symbols::{BorrowKind, NamedTypeSymbolId, ProductKind, ReceiverMode, SymbolOrigin, TypeData};
 use bray_target::TargetValueLayout;
 
 use super::targets::{baseline_codegen_target, codegen_target};
@@ -16,13 +14,9 @@ use crate::test_support::{compilation, compilation_with_product};
 fn codegen_receiver_types_preserve_receiver_authority() {
     let compilation = compilation("module app; func main() {}");
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("semantic values must resolve");
+    let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
-    let receiver = values
-        .intern_type(TypeData::tuple([]))
-        .expect("receiver type must intern");
+    let receiver = values.intern_type(TypeData::tuple([])).expect("receiver type must intern");
 
     let shared = ReceiverMode::Shared
         .input_type(values, receiver)
@@ -34,29 +28,17 @@ fn codegen_receiver_types_preserve_receiver_authority() {
 
     assert_eq!(
         values.type_data(shared),
-        &TypeData::Borrow {
-            kind: BorrowKind::Shared,
-            target: receiver,
-        }
+        &TypeData::Borrow { kind: BorrowKind::Shared, target: receiver }
     );
 
     assert_eq!(
         values.type_data(mutable),
-        &TypeData::Borrow {
-            kind: BorrowKind::Mutable,
-            target: receiver,
-        }
+        &TypeData::Borrow { kind: BorrowKind::Mutable, target: receiver }
     );
 
-    assert_eq!(
-        ReceiverMode::Consuming.input_type(values, receiver),
-        Ok(receiver)
-    );
+    assert_eq!(ReceiverMode::Consuming.input_type(values, receiver), Ok(receiver));
 
-    assert_eq!(
-        ReceiverMode::ConsumingMutable.input_type(values, receiver),
-        Ok(receiver)
-    );
+    assert_eq!(ReceiverMode::ConsumingMutable.input_type(values, receiver), Ok(receiver));
 }
 
 #[test]
@@ -103,11 +85,7 @@ fn real_product_callable_roots_retain_signatures() {
         .product_root_instances(semantic.value(), None, &target, &cancellation)
         .unwrap_or_else(|error| panic!("product roots must resolve: {error:?}"));
 
-    assert!(
-        roots
-            .iter()
-            .any(|root| root.instance().callable_instance().is_some())
-    );
+    assert!(roots.iter().any(|root| root.instance().callable_instance().is_some()));
 
     for root in roots {
         compilation
@@ -156,9 +134,7 @@ fn callable_indirection_closes_recursive_value_layouts_before_abi_classification
 #[test]
 fn raw_pointer_indirection_closes_recursive_value_layouts() {
     for field in ["DataPointer<Node>", "core.atomic.Atomic<DataPointer<Node>>"] {
-        let compilation = compilation(&format!(
-            "module app; using core.atomic; struct Node {{ next: {field}; }}"
-        ));
+        let compilation = compilation(&format!("module app; using core.atomic; struct Node {{ next: {field}; }}"));
 
         let target = baseline_codegen_target();
 

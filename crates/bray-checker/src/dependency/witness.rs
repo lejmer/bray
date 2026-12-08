@@ -1,9 +1,8 @@
 use bray_bound_tree::{SelectedArgument, SelectedCall};
 use bray_compiler_known::CompilerKnownOperationRole;
 use bray_symbols::{
-    DependencyCallInput, DependencyContractTemplateData, DependencyContractTemplateId,
-    DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
-    SymbolOrdinal,
+    DependencyCallInput, DependencyContractTemplateData, DependencyContractTemplateId, DependencyRequirement,
+    DependencyRequirementKind, DependencySubject, DependencySubjectRoot, SymbolOrdinal,
 };
 
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
@@ -47,9 +46,7 @@ pub(super) fn deferred_result<C: CheckerRequestContext + ?Sized>(
         roots,
         pending,
         call.invocation() != bray_symbols::CallableInvocation::Native,
-        !body
-            .execution_properties()
-            .contains(&bray_symbols::ExecutionProperty::Pure),
+        !body.execution_properties().contains(&bray_symbols::ExecutionProperty::Pure),
     )
 }
 
@@ -63,30 +60,37 @@ fn pending_invocation<C: CheckerRequestContext + ?Sized>(
 ) -> bray_symbols::DependencyStorageEffect {
     let values = request.semantic_values();
 
-    let inputs = call.arguments().iter().map(bray_bound_tree::SelectedInput::Argument)
+    let inputs = call
+        .arguments()
+        .iter()
+        .map(bray_bound_tree::SelectedInput::Argument)
         .chain(call.receiver().map(bray_bound_tree::SelectedInput::Receiver))
         .map(|input| {
             let root = DependencySubject::root(input.root());
 
-            let routes: std::sync::Arc<[_]> = if matches!(values.type_data(input.ty(values)), bray_symbols::TypeData::Borrow { .. }) {
-                [bray_symbols::DependencyStorageEffect::Indirect {
-                    addressed: true,
-                    reference: root.clone(),
-                    reads: [].into(),
-                    projections: [].into(),
-                    access_type: None,
-                    kind: bray_symbols::DependencyMutationKind::Write,
-                }].into()
-            } else {
-                [].into()
-            };
+            let routes: std::sync::Arc<[_]> =
+                if matches!(values.type_data(input.ty(values)), bray_symbols::TypeData::Borrow { .. }) {
+                    [bray_symbols::DependencyStorageEffect::Indirect {
+                        addressed: true,
+                        reference: root.clone(),
+                        reads: [].into(),
+                        projections: [].into(),
+                        access_type: None,
+                        kind: bray_symbols::DependencyMutationKind::Write,
+                    }]
+                    .into()
+                } else {
+                    [].into()
+                };
 
             (root, routes)
         })
         .collect();
 
     bray_symbols::DependencyStorageEffect::Invocation(std::sync::Arc::new(bray_symbols::DependencyEffectInvocation {
-        callable: values.intern_callable_instance(instance).expect("selected callable belongs to the current semantic store"),
+        callable: values
+            .intern_callable_instance(instance)
+            .expect("selected callable belongs to the current semantic store"),
         requirement,
         inputs,
     }))
@@ -129,11 +133,7 @@ pub(super) fn built_in_operation<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     requirement: bray_symbols::ImplementationRequirementKey,
 ) -> Option<CompilerKnownOperationRole> {
-    crate::built_in_trait_operation(
-        request.context(),
-        requirement.subject(),
-        requirement.trait_application(),
-    )
+    crate::built_in_trait_operation(request.context(), requirement.subject(), requirement.trait_application())
 }
 
 pub(in crate::dependency) fn deferred_outputs<C: CheckerRequestContext + ?Sized>(
@@ -220,8 +220,7 @@ fn input_roots(call: &SelectedCall) -> impl Iterator<Item = DependencySubjectRoo
     call.arguments()
         .iter()
         .map(|argument| match argument {
-            SelectedArgument::Explicit { ordinal, .. }
-            | SelectedArgument::Default { ordinal, .. } => {
+            SelectedArgument::Explicit { ordinal, .. } | SelectedArgument::Default { ordinal, .. } => {
                 DependencySubjectRoot::Parameter(SymbolOrdinal::new(*ordinal))
             }
         })
@@ -258,8 +257,7 @@ struct EquationFrame {
 struct ResultResolver<'a, C: CheckerRequestContext + ?Sized> {
     request: CheckerUnitView<'a, C>,
     active: std::collections::BTreeSet<super::parameters::ResultIdentity>,
-    results:
-        std::collections::BTreeMap<super::parameters::ResultIdentity, Vec<DependencyRequirement>>,
+    results: std::collections::BTreeMap<super::parameters::ResultIdentity, Vec<DependencyRequirement>>,
     changed: bool,
     equations: Vec<EquationFrame>,
     scope: Option<usize>,
@@ -307,18 +305,14 @@ impl<C: CheckerRequestContext + ?Sized> ResultResolver<'_, C> {
         let key = self.parameters.key(self.request, key)?;
 
         // Active membership and the stored approximation share immutable condition truths.
-        if !self
-            .active
-            .insert((key.0, key.1.as_ref().map(std::sync::Arc::clone)))
-        {
+        if !self.active.insert((key.0, key.1.as_ref().map(std::sync::Arc::clone))) {
             // Recursive calls read the preceding approximation while this result is recomputed.
             return Ok(self.results.get(&key).cloned().unwrap_or_default());
         }
 
         let request = self.request;
 
-        let template = request
-            .callable_result_dependencies(selected.callable.definition().callable_symbol())?;
+        let template = request.callable_result_dependencies(selected.callable.definition().callable_symbol())?;
 
         let template = instantiate_template(request, template, selected)?;
 
@@ -362,9 +356,7 @@ impl<C: CheckerRequestContext + ?Sized> ResultResolver<'_, C> {
 
             if super::equations::has_variables(&evaluated, true) {
                 break vec![DependencyRequirement::fixed_point(
-                    definitions
-                        .iter()
-                        .map(|definition| definition.iter().cloned()),
+                    definitions.iter().map(|definition| definition.iter().cloned()),
                     result.iter().cloned(),
                 )];
             }
@@ -391,24 +383,15 @@ impl<C: CheckerRequestContext + ?Sized> ResultResolver<'_, C> {
             selected = selected.and_then(|scope| self.equations[scope].parent);
         }
 
-        let scope = selected.unwrap_or_else(|| {
-            panic!(
-                "dependency variable {depth}:{} has no enclosing equation",
-                ordinal.raw()
-            )
-        });
+        let scope = selected
+            .unwrap_or_else(|| panic!("dependency variable {depth}:{} has no enclosing equation", ordinal.raw()));
 
         // Keep the definition alive while recursive evaluation mutates the frame stack.
         let definition = self.equations[scope]
             .definitions
             .get(usize::try_from(ordinal.raw()).expect("dependency ordinal must fit host"))
             .cloned()
-            .unwrap_or_else(|| {
-                panic!(
-                    "dependency variable {depth}:{} has no definition",
-                    ordinal.raw()
-                )
-            });
+            .unwrap_or_else(|| panic!("dependency variable {depth}:{} has no definition", ordinal.raw()));
 
         if !self.equations[scope].active.insert(ordinal.raw()) {
             return Ok(super::equations::shift_variables(
@@ -419,9 +402,7 @@ impl<C: CheckerRequestContext + ?Sized> ResultResolver<'_, C> {
                     .unwrap_or_default(),
                 i64::from(depth),
             )
-            .unwrap_or_else(|error| {
-                panic!("variable must satisfy its checked construction contract: {error:?}")
-            }));
+            .unwrap_or_else(|error| panic!("variable must satisfy its checked construction contract: {error:?}")));
         }
 
         let previous = self.scope;
@@ -433,23 +414,15 @@ impl<C: CheckerRequestContext + ?Sized> ResultResolver<'_, C> {
         self.scope = previous;
         self.equations[scope].active.remove(&ordinal.raw());
 
-        let value = DependencyContractTemplateData::new(value)
-            .requirements()
-            .to_vec();
+        let value = DependencyContractTemplateData::new(value).requirements().to_vec();
 
-        self.equations[scope].changed |=
-            self.equations[scope].values.get(&ordinal.raw()) != Some(&value);
+        self.equations[scope].changed |= self.equations[scope].values.get(&ordinal.raw()) != Some(&value);
 
         // The equation's previous approximation and its caller retain independent snapshots.
-        self.equations[scope]
-            .values
-            .insert(ordinal.raw(), value.clone());
+        self.equations[scope].values.insert(ordinal.raw(), value.clone());
 
-        Ok(
-            super::equations::shift_variables(&value, i64::from(depth)).unwrap_or_else(|error| {
-                panic!("variable must satisfy its checked construction contract: {error:?}")
-            }),
-        )
+        Ok(super::equations::shift_variables(&value, i64::from(depth))
+            .unwrap_or_else(|error| panic!("variable must satisfy its checked construction contract: {error:?}")))
     }
 
     fn requirements(
@@ -493,25 +466,15 @@ impl<C: CheckerRequestContext + ?Sized> ResultResolver<'_, C> {
                         ));
                     }
                 }
-                DependencyRequirement::FixedPoint {
-                    definitions,
-                    result: roots,
-                } => result.extend(self.fixed_point(definitions, roots)?),
-                DependencyRequirement::Variable { depth, ordinal } => {
-                    result.extend(self.variable(*depth, *ordinal)?)
+                DependencyRequirement::FixedPoint { definitions, result: roots } => {
+                    result.extend(self.fixed_point(definitions, roots)?)
                 }
-                DependencyRequirement::ResultCall {
-                    output,
-                    callable,
-                    requirement,
-                    inputs,
-                } => {
+                DependencyRequirement::Variable { depth, ordinal } => result.extend(self.variable(*depth, *ordinal)?),
+                DependencyRequirement::ResultCall { output, callable, requirement, inputs } => {
                     let key = match requirement {
                         Some(requirement) => {
                             let Some((selected, context, _)) =
-                                request
-                                    .context()
-                                    .witness_callable(*callable, *requirement, &[])?
+                                request.context().witness_callable(*callable, *requirement, &[])?
                             else {
                                 match built_in_operation(request, *requirement) {
                                     // The enclosing contract retains the unresolved selection.
@@ -537,13 +500,9 @@ impl<C: CheckerRequestContext + ?Sized> ResultResolver<'_, C> {
                             }
                         }
                         None => {
-                            let selected =
-                                request.semantic_values().callable_instance_data(*callable);
+                            let selected = request.semantic_values().callable_instance_data(*callable);
 
-                            if !request
-                                .semantic_values()
-                                .substitution_is_concrete(selected.substitution())
-                            {
+                            if !request.semantic_values().substitution_is_concrete(selected.substitution()) {
                                 result.push(item.clone());
                                 continue;
                             }
@@ -567,12 +526,10 @@ impl<C: CheckerRequestContext + ?Sized> ResultResolver<'_, C> {
 
                     result.extend(self.requirements(&mapped)?);
                 }
-                DependencyRequirement::Guarded(guarded) => {
-                    result.push(DependencyRequirement::guarded(
-                        guarded.guard().clone(),
-                        self.requirements(guarded.requirements())?,
-                    ))
-                }
+                DependencyRequirement::Guarded(guarded) => result.push(DependencyRequirement::guarded(
+                    guarded.guard().clone(),
+                    self.requirements(guarded.requirements())?,
+                )),
                 DependencyRequirement::Direct { .. }
                 | DependencyRequirement::SynchronousCleanup(_)
                 | DependencyRequirement::SynchronousInputCleanup { .. }
@@ -591,10 +548,7 @@ fn map_call_inputs(
 ) -> Result<Vec<DependencyRequirement>, bray_symbols::SemanticValueStoreError> {
     // Unmapped subjects retain the input contract's immutable projection snapshot.
     map_requirements(requirements, &mut |subject, kind, _| {
-        let Some(input) = inputs
-            .iter()
-            .find(|input| input.root() == subject.subject_root())
-        else {
+        let Some(input) = inputs.iter().find(|input| input.root() == subject.subject_root()) else {
             return Ok(vec![DependencyRequirement::direct(subject.clone(), kind)]);
         };
 
@@ -623,8 +577,7 @@ pub(crate) fn map_requirements<E>(
         &DependencySubject,
         DependencyRequirementKind,
         RequirementMappingRole,
-    )
-        -> Result<Vec<DependencyRequirement>, E>,
+    ) -> Result<Vec<DependencyRequirement>, E>,
 ) -> Result<Vec<DependencyRequirement>, E> {
     map_requirements_at_depth(requirements, 0, RequirementMappingRole::Requirement, map)
 }
@@ -633,8 +586,11 @@ fn map_requirements_at_depth<E>(
     requirements: &[DependencyRequirement],
     depth: u32,
     role: RequirementMappingRole,
-    map: &mut impl FnMut(&DependencySubject, DependencyRequirementKind, RequirementMappingRole)
-        -> Result<Vec<DependencyRequirement>, E>,
+    map: &mut impl FnMut(
+        &DependencySubject,
+        DependencyRequirementKind,
+        RequirementMappingRole,
+    ) -> Result<Vec<DependencyRequirement>, E>,
 ) -> Result<Vec<DependencyRequirement>, E> {
     super::equations::map_requirements(requirements, depth, &mut |requirement, depth| {
         if let DependencyRequirement::Guarded(guarded) = requirement {
@@ -645,28 +601,35 @@ fn map_requirements_at_depth<E>(
         }
 
         if let DependencyRequirement::ResultCall { output, callable, requirement, inputs } = requirement {
-            let mapped = inputs.iter().map(|input| {
-                Ok(DependencyCallInput::new(
-                    input.root(),
-                    map_requirements_at_depth(input.values(), depth, RequirementMappingRole::InputValue, map)?,
-                    map_requirements_at_depth(input.storage(), depth, RequirementMappingRole::Requirement, map)?,
-                ))
-            }).collect::<Result<Vec<_>, E>>();
+            let mapped = inputs
+                .iter()
+                .map(|input| {
+                    Ok(DependencyCallInput::new(
+                        input.root(),
+                        map_requirements_at_depth(input.values(), depth, RequirementMappingRole::InputValue, map)?,
+                        map_requirements_at_depth(input.storage(), depth, RequirementMappingRole::Requirement, map)?,
+                    ))
+                })
+                .collect::<Result<Vec<_>, E>>();
 
-            return Some(mapped.map(|inputs| vec![DependencyRequirement::result_call(
-                *callable, *requirement, inputs, *output,
-            )]));
+            return Some(mapped.map(|inputs| {
+                vec![DependencyRequirement::result_call(
+                    *callable,
+                    *requirement,
+                    inputs,
+                    *output,
+                )]
+            }));
         }
 
         let DependencyRequirement::Direct { subject, kind } = requirement else {
             return None;
         };
 
-        Some(
-            map(subject, *kind, role)
-                .map(|mapped| super::equations::shift_variables(&mapped, i64::from(depth))
-                    .expect("mapped dependency variables retain their checked enclosing equation depth")),
-        )
+        Some(map(subject, *kind, role).map(|mapped| {
+            super::equations::shift_variables(&mapped, i64::from(depth))
+                .expect("mapped dependency variables retain their checked enclosing equation depth")
+        }))
     })
 }
 
@@ -689,8 +652,8 @@ fn project_requirements(
 mod tests {
     use super::map_requirements;
     use bray_symbols::{
-        DependencyGuard, DependencyRequirement, DependencyRequirementKind, DependencySubject,
-        DependencySubjectRoot, SymbolOrdinal,
+        DependencyGuard, DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
+        SymbolOrdinal,
     };
 
     #[test]
@@ -700,15 +663,25 @@ mod tests {
 
         let equation = DependencyRequirement::fixed_point(
             [vec![input.clone()]],
-            [DependencyRequirement::guarded(DependencyGuard::NullablePresent(receiver), [input])],
+            [DependencyRequirement::guarded(
+                DependencyGuard::NullablePresent(receiver),
+                [input],
+            )],
         );
 
         let mapped = map_requirements(&[equation], &mut |_, _, _| {
             Ok::<_, std::convert::Infallible>(vec![DependencyRequirement::variable(0, SymbolOrdinal::new(0))])
-        }).expect("mapping preserves the caller's outer variable binding");
+        })
+        .expect("mapping preserves the caller's outer variable binding");
 
         let outer = DependencyRequirement::variable(1, SymbolOrdinal::new(0));
 
-        assert_eq!(mapped, vec![DependencyRequirement::fixed_point([vec![outer.clone()]], [outer])]);
+        assert_eq!(
+            mapped,
+            vec![DependencyRequirement::fixed_point(
+                [vec![outer.clone()]],
+                [outer]
+            )]
+        );
     }
 }

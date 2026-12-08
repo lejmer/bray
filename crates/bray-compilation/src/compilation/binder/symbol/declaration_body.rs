@@ -9,9 +9,8 @@ mod predicate;
 mod shared;
 
 pub(in crate::compilation) use callable_type::{
-    bind_callable_clause_unit, callable_clause_entries,
-    callable_clause_header, callable_postcondition_sources, callable_requirement_source,
-    checked_callable_type_contracts,
+    bind_callable_clause_unit, callable_clause_entries, callable_clause_header, callable_postcondition_sources,
+    callable_requirement_source, checked_callable_type_contracts,
 };
 pub(super) use clause::checked_bound_predicates;
 pub(in crate::compilation) use dependency::extend_dependency_contract_with_statics;

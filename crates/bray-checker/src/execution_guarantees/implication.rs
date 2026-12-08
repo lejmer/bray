@@ -30,10 +30,7 @@ pub fn remap_execution_condition_inputs(
 ) -> ExecutionCondition {
     condition.substitute(
         &|name| {
-            let Some(root) = name
-                .reference()
-                .and_then(|reference| inputs.get(&reference))
-            else {
+            let Some(root) = name.reference().and_then(|reference| inputs.get(&reference)) else {
                 return ExecutionCondition::unknown();
             };
 
@@ -66,70 +63,68 @@ pub fn map_execution_condition_references<E>(
     ) -> Result<ExecutionCondition, E>,
 ) -> Result<ExecutionCondition, E> {
     Ok(match condition.kind() {
-        crate::ExecutionConditionKind::Discriminant(value) => map_execution_condition_references(value, map, input, literal, call)?.discriminant(),
-        crate::ExecutionConditionKind::Descriptor(kind, value) => map_execution_condition_references(value, map, input, literal, call)?.descriptor(*kind),
+        crate::ExecutionConditionKind::Discriminant(value) => {
+            map_execution_condition_references(value, map, input, literal, call)?.discriminant()
+        }
+        crate::ExecutionConditionKind::Descriptor(kind, value) => {
+            map_execution_condition_references(value, map, input, literal, call)?.descriptor(*kind)
+        }
         crate::ExecutionConditionKind::ValueAlias(left, right) => ExecutionCondition::value_alias(
             map_execution_condition_references(left, map, input, literal, call)?,
             map_execution_condition_references(right, map, input, literal, call)?,
         ),
         crate::ExecutionConditionKind::Input(name) => input(name)?,
-        crate::ExecutionConditionKind::Literal(value) => ExecutionCondition::new(crate::ExecutionConditionKind::Literal(literal(value)?)),
-        crate::ExecutionConditionKind::Trusted(value) => ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(
-            map_execution_condition_references(value, map, input, literal, call)?,
-        ))),
-        crate::ExecutionConditionKind::VariantTest(variant, value) => {
-            map_execution_condition_references(value, map, input, literal, call)?
-                .matches_variant(*variant)
+        crate::ExecutionConditionKind::Literal(value) => {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(literal(value)?))
         }
-        crate::ExecutionConditionKind::Tagged(variant, value) => ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(
-            *variant,
-            std::sync::Arc::new(map_execution_condition_references(
-                value, map, input, literal, call,
-            )?),
-        )),
+        crate::ExecutionConditionKind::Trusted(value) => {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(
+                map_execution_condition_references(value, map, input, literal, call)?,
+            )))
+        }
+        crate::ExecutionConditionKind::VariantTest(variant, value) => {
+            map_execution_condition_references(value, map, input, literal, call)?.matches_variant(*variant)
+        }
+        crate::ExecutionConditionKind::Tagged(variant, value) => {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(
+                *variant,
+                std::sync::Arc::new(map_execution_condition_references(value, map, input, literal, call)?),
+            ))
+        }
         crate::ExecutionConditionKind::Present(value) => {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Present(std::sync::Arc::new(map_execution_condition_references(
-                value, map, input, literal, call,
-            )?)))
+            ExecutionCondition::new(crate::ExecutionConditionKind::Present(std::sync::Arc::new(
+                map_execution_condition_references(value, map, input, literal, call)?,
+            )))
         }
         crate::ExecutionConditionKind::Borrowed(value) => {
             map_execution_condition_references(value, map, input, literal, call)?.borrowed()
         }
-        crate::ExecutionConditionKind::Entry {
-            condition,
-            captured,
-        } => ExecutionCondition::new(crate::ExecutionConditionKind::Entry {
-            condition: std::sync::Arc::new(map_execution_condition_references(
-                condition, map, input, literal, call,
-            )?),
-            captured: *captured,
-        }),
-        crate::ExecutionConditionKind::Predicate(predicate, substitution, operands) => {
-            ExecutionCondition::predicate(
-                *predicate,
-                map(*substitution)?,
-                operands
-                    .iter()
-                    .map(|operand| {
-                        map_execution_condition_references(operand, map, input, literal, call)
-                    })
-                    .collect::<Result<_, _>>()?,
-            )
+        crate::ExecutionConditionKind::Entry { condition, captured } => {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Entry {
+                condition: std::sync::Arc::new(map_execution_condition_references(
+                    condition, map, input, literal, call,
+                )?),
+                captured: *captured,
+            })
         }
+        crate::ExecutionConditionKind::Predicate(predicate, substitution, operands) => ExecutionCondition::predicate(
+            *predicate,
+            map(*substitution)?,
+            operands
+                .iter()
+                .map(|operand| map_execution_condition_references(operand, map, input, literal, call))
+                .collect::<Result<_, _>>()?,
+        ),
         crate::ExecutionConditionKind::Operation(operator, operands) => ExecutionCondition::operation(
             *operator,
             operands
                 .iter()
-                .map(|operand| {
-                    map_execution_condition_references(operand, map, input, literal, call)
-                })
+                .map(|operand| map_execution_condition_references(operand, map, input, literal, call))
                 .collect::<Result<_, _>>()?,
         ),
         crate::ExecutionConditionKind::Call(callable, implementation, witnesses, operands, returned) => {
-            let callable = bray_symbols::CallableInstanceData::new(
-                callable.definition(),
-                map(callable.substitution())?,
-            );
+            let callable =
+                bray_symbols::CallableInstanceData::new(callable.definition(), map(callable.substitution())?);
 
             let implementation = implementation
                 .map(|witness| {
@@ -152,9 +147,7 @@ pub fn map_execution_condition_references<E>(
 
             let operands = operands
                 .iter()
-                .map(|operand| {
-                    map_execution_condition_references(operand, map, input, literal, call)
-                })
+                .map(|operand| map_execution_condition_references(operand, map, input, literal, call))
                 .collect::<Result<Vec<_>, E>>()?;
 
             call(callable, implementation, witnesses, operands, *returned)?
@@ -162,32 +155,35 @@ pub fn map_execution_condition_references<E>(
         crate::ExecutionConditionKind::Projection(field, value) => {
             map_execution_condition_references(value, map, input, literal, call)?.project(*field)
         }
-        crate::ExecutionConditionKind::CapturedValue { value, storage } =>
-            map_execution_condition_references(value, map, input, literal, call)?.captured_value(storage.clone()),
+        crate::ExecutionConditionKind::CapturedValue { value, storage } => {
+            map_execution_condition_references(value, map, input, literal, call)?.captured_value(storage.clone())
+        }
         crate::ExecutionConditionKind::DeferredValue { value, frame } => {
             let value = map_execution_condition_references(value, map, input, literal, call)?;
-            let frame = frame.try_map_conditions(|value| map_execution_condition_references(value, map, input, literal, call))?;
+
+            let frame = frame
+                .try_map_conditions(|value| map_execution_condition_references(value, map, input, literal, call))?;
 
             value.with_deferred_value(std::sync::Arc::new(frame))
         }
-        crate::ExecutionConditionKind::StorageValue(operation, operands) => ExecutionCondition::storage_value(*operation,
-            operands.iter().map(|value| map_execution_condition_references(value, map, input, literal, call))
-                .collect::<Result<_, _>>()?),
+        crate::ExecutionConditionKind::StorageValue(operation, operands) => ExecutionCondition::storage_value(
+            *operation,
+            operands
+                .iter()
+                .map(|value| map_execution_condition_references(value, map, input, literal, call))
+                .collect::<Result<_, _>>()?,
+        ),
         crate::ExecutionConditionKind::Observation { owner, contents, kind } => ExecutionCondition::observation(
             map_execution_condition_references(owner, map, input, literal, call)?,
             map_execution_condition_references(contents, map, input, literal, call)?,
             *kind,
         ),
-        crate::ExecutionConditionKind::Constructed(base, fields) => ExecutionCondition::constructed(map_execution_condition_references(
-                base, map, input, literal, call,
-            )?,
+        crate::ExecutionConditionKind::Constructed(base, fields) => ExecutionCondition::constructed(
+            map_execution_condition_references(base, map, input, literal, call)?,
             fields
                 .iter()
                 .map(|(field, value)| {
-                    Ok((
-                        *field,
-                        map_execution_condition_references(value, map, input, literal, call)?,
-                    ))
+                    Ok((*field, map_execution_condition_references(value, map, input, literal, call)?))
                 })
                 .collect::<Result<Vec<_>, E>>()?
                 .into(),
@@ -217,16 +213,15 @@ pub fn substitute_execution_condition(
                 return Ok(value);
             }
 
-            let Some(bray_bound_tree::BoundReferenceTarget::Surface(
-                bray_symbols::AnySymbolId::GenericConstParameter(parameter),
-            )) = name.reference()
+            let Some(bray_bound_tree::BoundReferenceTarget::Surface(bray_symbols::AnySymbolId::GenericConstParameter(
+                parameter,
+            ))) = name.reference()
             else {
                 // The instantiated condition retains the same immutable runtime input path.
                 return Ok(ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone())));
             };
 
-            let term = values
-                .intern_constant_term(bray_symbols::ConstantTermData::Parameter(parameter))?;
+            let term = values.intern_constant_term(bray_symbols::ConstantTermData::Parameter(parameter))?;
 
             let term = values.substitute_constant_term(term, substitution)?;
             let mut value = crate::execution_condition_from_type_term(values, term, 0)?;
@@ -250,7 +245,8 @@ pub fn substitute_execution_condition(
                 implementation,
                 witnesses,
                 operands,
-                returned.map(|returned| returned.map(values, |ty| values.substitute_type(ty, substitution)))
+                returned
+                    .map(|returned| returned.map(values, |ty| values.substitute_type(ty, substitution)))
                     .transpose()?,
             ))
         },
@@ -267,9 +263,7 @@ mod tests {
     #[test]
     fn implication_maps_inputs_and_preserves_unknowns() {
         let input = |index| {
-            BoundReferenceTarget::Surface(
-                CallableParameterSymbolId::from_symbol_id(SymbolId::new(index)).into(),
-            )
+            BoundReferenceTarget::Surface(CallableParameterSymbolId::from_symbol_id(SymbolId::new(index)).into())
         };
 
         let source = ExecutionCondition::new(crate::ExecutionConditionKind::Input(input(1).into()));
@@ -294,9 +288,7 @@ mod tests {
 
     #[test]
     fn conjunction_can_establish_a_weaker_entry_domain() {
-        let input = BoundReferenceTarget::Surface(
-            CallableParameterSymbolId::from_symbol_id(SymbolId::new(1)).into(),
-        );
+        let input = BoundReferenceTarget::Surface(CallableParameterSymbolId::from_symbol_id(SymbolId::new(1)).into());
 
         let condition = ExecutionCondition::new(crate::ExecutionConditionKind::Input(input.into()));
 
@@ -311,5 +303,4 @@ mod tests {
             &[(input, input)].into(),
         ));
     }
-
 }

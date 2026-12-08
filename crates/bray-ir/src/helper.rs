@@ -6,8 +6,8 @@ use bray_symbols::DefaultValueProvider;
 use bray_symbols::{CallableAbi, CallableInstanceData, TypeId};
 
 use crate::{
-    MirAnonymousCallableReference, MirAsyncOperation, MirCleanupPhase, MirFrameInitializer,
-    MirFrameReference, MirOperationKind,
+    MirAnonymousCallableReference, MirAsyncOperation, MirCleanupPhase, MirFrameInitializer, MirFrameReference,
+    MirOperationKind,
 };
 
 /// Destruction choice established before a lifecycle helper is realized.
@@ -27,13 +27,11 @@ impl MirDestructionDisposition {
         match argument {
             None
             | Some(crate::MirOperand::Immediate {
-                value: crate::MirImmediateValue::Boolean(false),
-                ..
+                value: crate::MirImmediateValue::Boolean(false), ..
             }) => Self::Ordinary,
-            Some(crate::MirOperand::Immediate {
-                value: crate::MirImmediateValue::Boolean(true),
-                ..
-            }) => Self::Abandoned,
+            Some(crate::MirOperand::Immediate { value: crate::MirImmediateValue::Boolean(true), .. }) => {
+                Self::Abandoned
+            }
             Some(_) => Self::Dynamic,
         }
     }
@@ -43,24 +41,17 @@ impl MirDestructionDisposition {
 mod tests {
     use super::{MirDestructionDisposition, MirHelperReference};
     use crate::{
-        MirGeneratedLifecycleKey, MirGeneratedLifecycleRole, MirImmediateValue, MirOperand,
-        MirPlace, MirStorageId, MirUnitId,
+        MirGeneratedLifecycleKey, MirGeneratedLifecycleRole, MirImmediateValue, MirOperand, MirPlace, MirStorageId,
+        MirUnitId,
     };
 
     #[test]
     fn destruction_identity_retains_known_and_erased_dispositions() {
         let ty = crate::test_support::test_type();
 
-        let dynamic = MirOperand::Copy(MirPlace::new(
-            MirStorageId::from_slot(MirUnitId::new(0), 0),
-            [],
-            ty,
-        ));
+        let dynamic = MirOperand::Copy(MirPlace::new(MirStorageId::from_slot(MirUnitId::new(0), 0), [], ty));
 
-        let literal = |value| MirOperand::Immediate {
-            value: MirImmediateValue::Boolean(value),
-            ty,
-        };
+        let literal = |value| MirOperand::Immediate { value: MirImmediateValue::Boolean(value), ty };
 
         assert_eq!(
             MirDestructionDisposition::from_argument(None),
@@ -96,12 +87,7 @@ mod tests {
             MirGeneratedLifecycleKey::new(role, [7; 32])
         });
 
-        assert_eq!(
-            keys.into_iter()
-                .collect::<std::collections::BTreeSet<_>>()
-                .len(),
-            3
-        );
+        assert_eq!(keys.into_iter().collect::<std::collections::BTreeSet<_>>().len(), 3);
     }
 }
 
@@ -282,43 +268,29 @@ impl MirOperationKind {
                 }
 
                 if let crate::MirCallTarget::Lifecycle { role, ty } = call.target() {
-                    helpers.push(MirHelperReference::LifecycleFrame {
-                        role: *role,
-                        ty: *ty,
-                    });
+                    helpers.push(MirHelperReference::LifecycleFrame { role: *role, ty: *ty });
                 }
             }
             Self::Quiesce { place, .. } => helpers.push(MirHelperReference::Quiesce(place.ty())),
-            Self::ReleaseBuffer { place, .. } => {
-                helpers.push(MirHelperReference::ReleaseBuffer(place.ty()))
-            }
-            Self::Destroy {
-                place, abandoned, ..
-            } => helpers.push(MirHelperReference::Destroy(
+            Self::ReleaseBuffer { place, .. } => helpers.push(MirHelperReference::ReleaseBuffer(place.ty())),
+            Self::Destroy { place, abandoned, .. } => helpers.push(MirHelperReference::Destroy(
                 place.ty(),
                 MirDestructionDisposition::from_argument(abandoned.as_ref()),
             )),
-            Self::Cleanup { phase, place, .. } => helpers.push(MirHelperReference::Cleanup {
-                phase: *phase,
-                ty: place.ty(),
-            }),
+            Self::Cleanup { phase, place, .. } => {
+                helpers.push(MirHelperReference::Cleanup { phase: *phase, ty: place.ty() })
+            }
             Self::Async(MirAsyncOperation::CreateFrame { frame, initializer }) => {
                 if let MirFrameInitializer::Callable(call) = initializer
                     && let crate::MirCallTarget::Lifecycle { role, ty } = call.target()
                 {
-                    helpers.push(MirHelperReference::LifecycleFrame {
-                        role: *role,
-                        ty: *ty,
-                    });
+                    helpers.push(MirHelperReference::LifecycleFrame { role: *role, ty: *ty });
                 }
 
                 if let MirFrameInitializer::TaskObservation { result, .. } = initializer {
                     let ty = result.completion_type();
 
-                    helpers.push(MirHelperReference::Cleanup {
-                        phase: MirCleanupPhase::TaskCancellation,
-                        ty,
-                    });
+                    helpers.push(MirHelperReference::Cleanup { phase: MirCleanupPhase::TaskCancellation, ty });
 
                     helpers.push(MirHelperReference::LifecycleFrame {
                         role: crate::MirGeneratedLifecycleRole::Quiesce,
@@ -342,17 +314,12 @@ impl MirOperationKind {
                 helpers.push(MirHelperReference::CommitAwaitedCompletion(*child));
             }
             Self::Async(MirAsyncOperation::TransferCleanupIncident { incident, .. }) => {
-                helpers.push(MirHelperReference::Destroy(
-                    incident.ty(),
-                    MirDestructionDisposition::Abandoned,
-                ));
+                helpers.push(MirHelperReference::Destroy(incident.ty(), MirDestructionDisposition::Abandoned));
             }
             Self::Async(MirAsyncOperation::DestroyTerminalTask { .. }) => {
                 helpers.push(MirHelperReference::DestroyTerminalTask);
             }
-            Self::Host(crate::MirHostOperation::ResolveRootTerminal {
-                error: Some(error), ..
-            }) => {
+            Self::Host(crate::MirHostOperation::ResolveRootTerminal { error: Some(error), .. }) => {
                 helpers.push(MirHelperReference::Cleanup {
                     phase: MirCleanupPhase::LifecycleResolution,
                     ty: *error,
@@ -378,10 +345,7 @@ impl MirOperationKind {
     }
 }
 
-fn collect_memory_helpers(
-    memory: &crate::MirMemoryOperation,
-    helpers: &mut Vec<MirHelperReference>,
-) {
+fn collect_memory_helpers(memory: &crate::MirMemoryOperation, helpers: &mut Vec<MirHelperReference>) {
     let standard = match memory.kind() {
         bray_bound_tree::CheckedMemoryOperationKind::RawAllocate
         | bray_bound_tree::CheckedMemoryOperationKind::Allocate
@@ -401,41 +365,22 @@ fn collect_memory_helpers(
     }
 }
 
-fn collect_text_helpers(
-    operation: &crate::MirTextOperation,
-    helpers: &mut Vec<MirHelperReference>,
-) {
+fn collect_text_helpers(operation: &crate::MirTextOperation, helpers: &mut Vec<MirHelperReference>) {
     let standard = match operation.kind() {
-        crate::MirTextOperationKind::ScalarCount => {
-            Some(MirStandardLibraryHelper::StringScalarCount)
-        }
+        crate::MirTextOperationKind::ScalarCount => Some(MirStandardLibraryHelper::StringScalarCount),
         crate::MirTextOperationKind::Equals => Some(MirStandardLibraryHelper::StringEquals),
         crate::MirTextOperationKind::ScalarAt => Some(MirStandardLibraryHelper::StringScalarAt),
-        crate::MirTextOperationKind::ScalarSlice => {
-            Some(MirStandardLibraryHelper::StringScalarSlice)
-        }
+        crate::MirTextOperationKind::ScalarSlice => Some(MirStandardLibraryHelper::StringScalarSlice),
         crate::MirTextOperationKind::FromUtf8 => Some(MirStandardLibraryHelper::StringFromUtf8),
-        crate::MirTextOperationKind::CharacterScalarValue => {
-            Some(MirStandardLibraryHelper::CharacterScalarValue)
-        }
+        crate::MirTextOperationKind::CharacterScalarValue => Some(MirStandardLibraryHelper::CharacterScalarValue),
         crate::MirTextOperationKind::CharacterFromScalarValue => {
             Some(MirStandardLibraryHelper::CharacterFromScalarValue)
         }
-        crate::MirTextOperationKind::CharacterUtf8Length => {
-            Some(MirStandardLibraryHelper::CharacterUtf8Length)
-        }
-        crate::MirTextOperationKind::CharacterUtf8Byte => {
-            Some(MirStandardLibraryHelper::CharacterUtf8Byte)
-        }
-        crate::MirTextOperationKind::CharacterIsAlphabetic => {
-            Some(MirStandardLibraryHelper::CharacterIsAlphabetic)
-        }
-        crate::MirTextOperationKind::CharacterIsNumeric => {
-            Some(MirStandardLibraryHelper::CharacterIsNumeric)
-        }
-        crate::MirTextOperationKind::CharacterIsWhitespace => {
-            Some(MirStandardLibraryHelper::CharacterIsWhitespace)
-        }
+        crate::MirTextOperationKind::CharacterUtf8Length => Some(MirStandardLibraryHelper::CharacterUtf8Length),
+        crate::MirTextOperationKind::CharacterUtf8Byte => Some(MirStandardLibraryHelper::CharacterUtf8Byte),
+        crate::MirTextOperationKind::CharacterIsAlphabetic => Some(MirStandardLibraryHelper::CharacterIsAlphabetic),
+        crate::MirTextOperationKind::CharacterIsNumeric => Some(MirStandardLibraryHelper::CharacterIsNumeric),
+        crate::MirTextOperationKind::CharacterIsWhitespace => Some(MirStandardLibraryHelper::CharacterIsWhitespace),
         crate::MirTextOperationKind::Release => Some(MirStandardLibraryHelper::MemoryDeallocate),
         crate::MirTextOperationKind::IsEmpty | crate::MirTextOperationKind::Utf8 => None,
     };
@@ -498,10 +443,7 @@ impl MirStandardLibraryHelper {
     ];
 }
 
-fn collect_conversion_helpers(
-    conversion: &SelectedConversion,
-    helpers: &mut Vec<MirHelperReference>,
-) {
+fn collect_conversion_helpers(conversion: &SelectedConversion, helpers: &mut Vec<MirHelperReference>) {
     match conversion.target() {
         ConversionTarget::Composite(conversions) => {
             for conversion in conversions.iter() {

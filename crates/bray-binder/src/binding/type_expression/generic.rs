@@ -1,16 +1,14 @@
 use std::sync::Arc;
 
 use bray_compiler_known::RepresentationRole;
-use bray_symbols::{
-    CallableContractSymbolId, ConstantExpressionExpectedType, GenericArgument,
-    GenericArgumentTemplate, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
-    GenericSubstitutionShapeError, MemberLookupResult, NamedTypeSymbolId, StructSymbolId, TypeData,
-    TypeExpressionTemplate, TypeId,
-};
 use bray_source::{SourceSnapshot, TextRange};
+use bray_symbols::{
+    CallableContractSymbolId, ConstantExpressionExpectedType, GenericArgument, GenericArgumentTemplate, GenericOwnerId,
+    GenericParameterSymbolId, GenericSubstitutionData, GenericSubstitutionShapeError, MemberLookupResult,
+    NamedTypeSymbolId, StructSymbolId, TypeData, TypeExpressionTemplate, TypeId,
+};
 use bray_syntax::{
-    GenericArgumentListSyntax, GenericArgumentSyntax, PathSyntax, SourceSyntaxNode,
-    TypeExpressionSyntax,
+    GenericArgumentListSyntax, GenericArgumentSyntax, PathSyntax, SourceSyntaxNode, TypeExpressionSyntax,
 };
 
 use super::super::name::is_bytes_type_path;
@@ -23,31 +21,23 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         mut self,
         arguments: &[GenericArgumentSyntax],
         parameters: &[GenericParameterSymbolId],
-    ) -> BindingQueryResult<
-        bray_diagnostics::DiagnosticResult<Vec<GenericArgumentTemplate>>,
-        Upstream,
-    > {
+    ) -> BindingQueryResult<bray_diagnostics::DiagnosticResult<Vec<GenericArgumentTemplate>>, Upstream> {
         self.check_cancellation()?;
 
         let Some(parameters) = parameters.get(..arguments.len()) else {
-            return Err(BindingQueryError::Binding(
-                BindingError::GenericSubstitution(
-                    GenericSubstitutionShapeError::ArgumentCountMismatch {
-                        parameter_count: parameters.len(),
-                        argument_count: arguments.len(),
-                    },
-                ),
-            ));
+            return Err(BindingQueryError::Binding(BindingError::GenericSubstitution(
+                GenericSubstitutionShapeError::ArgumentCountMismatch {
+                    parameter_count: parameters.len(),
+                    argument_count: arguments.len(),
+                },
+            )));
         };
 
         let arguments = self.bind_generic_argument_syntaxes(arguments, parameters)?;
 
         self.check_cancellation()?;
 
-        Ok(bray_diagnostics::DiagnosticResult::new(
-            arguments,
-            self.diagnostics,
-        ))
+        Ok(bray_diagnostics::DiagnosticResult::new(arguments, self.diagnostics))
     }
 
     pub(super) fn bind_generic_named_type(
@@ -84,12 +74,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         };
 
         if is_bytes_type_path(&path) {
-            if !self.validate_generic_argument_count(
-                path.source(),
-                path.range(),
-                Some(&arguments),
-                1,
-            )? {
+            if !self.validate_generic_argument_count(path.source(), path.range(), Some(&arguments), 1)? {
                 return self.error_type_template();
             }
 
@@ -101,15 +86,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             let element = self.bind_compiler_known_type(RepresentationRole::ScalarU8)?;
             let expected = self.bind_compiler_known_type_id(RepresentationRole::ScalarUsize)?;
 
-            let length = self.bind_constant_argument(
-                &argument,
-                ConstantExpressionExpectedType::Resolved(expected),
-            )?;
+            let length = self.bind_constant_argument(&argument, ConstantExpressionExpectedType::Resolved(expected))?;
 
-            return Ok(TypeExpressionTemplate::Array {
-                element: Arc::new(element),
-                length,
-            });
+            return Ok(TypeExpressionTemplate::Array { element: Arc::new(element), length });
         }
 
         self.bind_named_path(&path, Some(&arguments))
@@ -134,18 +113,14 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         source: &SourceSnapshot,
         reference: TextRange,
         arguments: Option<&GenericArgumentListSyntax>,
-    ) -> BindingQueryResult<bray_diagnostics::DiagnosticResult<TypeExpressionTemplate>, Upstream>
-    {
+    ) -> BindingQueryResult<bray_diagnostics::DiagnosticResult<TypeExpressionTemplate>, Upstream> {
         let resolved = crate::lookup::classify_type(crate::lookup::ResolvedName::Surface(symbol))
             .map(MemberLookupResult::Found)
             .unwrap_or(MemberLookupResult::NotFound);
 
         let ty = self.bind_resolved_type_reference(resolved, source, reference, arguments)?;
 
-        Ok(bray_diagnostics::DiagnosticResult::new(
-            ty,
-            self.diagnostics,
-        ))
+        Ok(bray_diagnostics::DiagnosticResult::new(ty, self.diagnostics))
     }
 
     fn bind_resolved_type_reference(
@@ -159,9 +134,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::Named(definition)) => {
                 self.named_type_parameters(*definition)?.len()
             }
-            MemberLookupResult::Found(crate::lookup::ResolvedTypeName::CallableContract(
-                definition,
-            )) => self.callable_contract_parameters(*definition)?.len(),
+            MemberLookupResult::Found(crate::lookup::ResolvedTypeName::CallableContract(definition)) => {
+                self.callable_contract_parameters(*definition)?.len()
+            }
             MemberLookupResult::Found(
                 crate::lookup::ResolvedTypeName::GenericParameter(_)
                 | crate::lookup::ResolvedTypeName::TraitMember(_)
@@ -179,12 +154,10 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::Named(definition)) => {
                 self.bind_named_type(definition, arguments)
             }
-            MemberLookupResult::Found(crate::lookup::ResolvedTypeName::CallableContract(
-                definition,
-            )) => self.bind_callable_contract(definition, source, reference, arguments),
-            MemberLookupResult::Found(crate::lookup::ResolvedTypeName::GenericParameter(
-                parameter,
-            )) => self
+            MemberLookupResult::Found(crate::lookup::ResolvedTypeName::CallableContract(definition)) => {
+                self.bind_callable_contract(definition, source, reference, arguments)
+            }
+            MemberLookupResult::Found(crate::lookup::ResolvedTypeName::GenericParameter(parameter)) => self
                 .intern_type(TypeData::TypeParameter(parameter))
                 .map(TypeExpressionTemplate::Resolved),
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::TraitMember(member)) => {
@@ -193,9 +166,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::InherentMember(member)) => {
                 self.bind_type_definition(member.into(), source, reference)
             }
-            MemberLookupResult::Found(crate::lookup::ResolvedTypeName::TraitFulfillment(
-                member,
-            )) => self.bind_type_definition(member.into(), source, reference),
+            MemberLookupResult::Found(crate::lookup::ResolvedTypeName::TraitFulfillment(member)) => {
+                self.bind_type_definition(member.into(), source, reference)
+            }
             MemberLookupResult::NotFound
             | MemberLookupResult::UndeclaredDependency
             | MemberLookupResult::WrongKind(_)
@@ -236,15 +209,12 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
         let Some(value) = self.imports.type_definition_value(definition)? else {
             self.diagnostics
-                .add(super::diagnostic::cyclic_type_definition_diagnostic(
-                    source, reference,
-                ));
+                .add(super::diagnostic::cyclic_type_definition_diagnostic(source, reference));
 
             return self.error_type_template();
         };
 
-        self.diagnostics
-            .add_range(value.diagnostics().iter().cloned());
+        self.diagnostics.add_range(value.diagnostics().iter().cloned());
 
         Ok(value.value().clone())
     }
@@ -262,17 +232,10 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             .map(GenericArgumentTemplate::resolved_argument)
             .collect::<Option<Vec<_>>>();
 
-        let generator = self
-            .symbols
-            .compiler_known_provider()
-            .internal_type("GeneratorSurface")
-            == Some(definition);
+        let generator = self.symbols.compiler_known_provider().internal_type("GeneratorSurface") == Some(definition);
 
         let Some(resolved_arguments) = resolved_arguments else {
-            assert!(
-                !generator,
-                "compiler-owned generator surfaces retain a resolved element type"
-            );
+            assert!(!generator, "compiler-owned generator surfaces retain a resolved element type");
 
             return Ok(TypeExpressionTemplate::Named {
                 definition,
@@ -292,26 +255,21 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         }
 
         let Some(owner) = GenericOwnerId::try_new(definition.into_any()) else {
-            return Err(BindingQueryError::Binding(
-                BindingError::GenericOwnerUnavailable(definition.into_any()),
-            ));
+            return Err(BindingQueryError::Binding(BindingError::GenericOwnerUnavailable(
+                definition.into_any(),
+            )));
         };
 
         let substitution = GenericSubstitutionData::try_new(owner, parameters, resolved_arguments)
-            .map_err(|error| {
-                BindingQueryError::Binding(BindingError::GenericSubstitution(error))
-            })?;
+            .map_err(|error| BindingQueryError::Binding(BindingError::GenericSubstitution(error)))?;
 
         let substitution = self
             .semantic_values
             .intern_generic_substitution(substitution)
             .map_err(BindingQueryError::SemanticValue)?;
 
-        self.intern_type(TypeData::Named {
-            definition,
-            substitution,
-        })
-        .map(TypeExpressionTemplate::Resolved)
+        self.intern_type(TypeData::Named { definition, substitution })
+            .map(TypeExpressionTemplate::Resolved)
     }
 
     pub(super) fn bind_compiler_known_type(
@@ -353,10 +311,8 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         }
 
         self.diagnostics.add(
-            super::diagnostic::generic_argument_count_diagnostic(
-                source, reference, expected, actual,
-            )
-            .map_err(|cause| BindingQueryError::Binding(BindingError::GenericSubstitution(cause)))?,
+            super::diagnostic::generic_argument_count_diagnostic(source, reference, expected, actual)
+                .map_err(|cause| BindingQueryError::Binding(BindingError::GenericSubstitution(cause)))?,
         );
 
         Ok(false)
@@ -371,14 +327,12 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             return if parameters.is_empty() {
                 Ok(Vec::new())
             } else {
-                Err(BindingQueryError::Binding(
-                    BindingError::GenericSubstitution(
-                        GenericSubstitutionShapeError::ArgumentCountMismatch {
-                            parameter_count: parameters.len(),
-                            argument_count: 0,
-                        },
-                    ),
-                ))
+                Err(BindingQueryError::Binding(BindingError::GenericSubstitution(
+                    GenericSubstitutionShapeError::ArgumentCountMismatch {
+                        parameter_count: parameters.len(),
+                        argument_count: 0,
+                    },
+                )))
             };
         };
 
@@ -393,14 +347,12 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         parameters: &[GenericParameterSymbolId],
     ) -> BindingQueryResult<Vec<GenericArgumentTemplate>, Upstream> {
         if arguments.len() != parameters.len() {
-            return Err(BindingQueryError::Binding(
-                BindingError::GenericSubstitution(
-                    GenericSubstitutionShapeError::ArgumentCountMismatch {
-                        parameter_count: parameters.len(),
-                        argument_count: arguments.len(),
-                    },
-                ),
-            ));
+            return Err(BindingQueryError::Binding(BindingError::GenericSubstitution(
+                GenericSubstitutionShapeError::ArgumentCountMismatch {
+                    parameter_count: parameters.len(),
+                    argument_count: arguments.len(),
+                },
+            )));
         }
 
         arguments
@@ -428,10 +380,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                     Ok(GenericArgumentTemplate::Type(ty))
                 }
                 GenericParameterSymbolId::Const(parameter) => self
-                    .bind_constant_argument(
-                        argument,
-                        ConstantExpressionExpectedType::GenericParameter(parameter),
-                    )
+                    .bind_constant_argument(argument, ConstantExpressionExpectedType::GenericParameter(parameter))
                     .map(GenericArgumentTemplate::Constant),
             })
             .collect()
@@ -439,7 +388,5 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 }
 
 fn syntax_contract<Upstream>(syntax: &TypeExpressionSyntax) -> BindingQueryError<Upstream> {
-    BindingQueryError::Binding(BindingError::SyntaxContract(
-        bray_declarations::SyntaxAnchor::from_node(syntax),
-    ))
+    BindingQueryError::Binding(BindingError::SyntaxContract(bray_declarations::SyntaxAnchor::from_node(syntax)))
 }

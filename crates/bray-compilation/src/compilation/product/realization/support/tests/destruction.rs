@@ -1,7 +1,7 @@
 use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
 use bray_ir::{
-    MirCallTarget, MirCleanupPhase, MirHelperReference, MirOperationKind, MirProjectionKind,
-    MirTerminatorKind, MirUnitId,
+    MirCallTarget, MirCleanupPhase, MirHelperReference, MirOperationKind, MirProjectionKind, MirTerminatorKind,
+    MirUnitId,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::{NamedTypeSymbolId, SymbolOrigin, TypeData};
@@ -64,14 +64,12 @@ fn known_abandoned_destruction_excludes_async_receiver_cleanup() {
         192,
     );
 
-    assert!(destroyed.is_valid());
+    assert_eq!(destroyed.validate(), Ok(()));
 
     assert!(destroyed.operations().iter().all(|operation| !matches!(
         operation.kind(),
-        MirOperationKind::Cleanup {
-            phase: MirCleanupPhase::LifecycleResolution,
-            ..
-        } | MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame { .. })
+        MirOperationKind::Cleanup { phase: MirCleanupPhase::LifecycleResolution, .. }
+            | MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame { .. })
     )));
 
     assert!(
@@ -104,9 +102,7 @@ fn generated_destruction_composes_parts_in_reverse_order() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("semantic values must resolve");
+    let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
     let leaf = compilation
         .compiler_known_type(RepresentationRole::PanicReport)
@@ -128,24 +124,14 @@ fn generated_destruction_composes_parts_in_reverse_order() {
         .expect("generated lifecycle payload must be retained");
 
     let generated = compilation
-        .codegen_generated_lifecycle_mir(
-            instance.key(),
-            reference,
-            MirUnitId::new(77),
-            &CancellationToken::new(),
-        )
+        .codegen_generated_lifecycle_mir(instance.key(), reference, MirUnitId::new(77), &CancellationToken::new())
         .expect("represented-part destruction must generate");
 
     let operations = generated
         .operations()
         .iter()
         .map(|operation| operation.kind())
-        .filter(|operation| {
-            matches!(
-                operation,
-                MirOperationKind::Cleanup { .. } | MirOperationKind::Destroy { .. }
-            )
-        })
+        .filter(|operation| matches!(operation, MirOperationKind::Cleanup { .. } | MirOperationKind::Destroy { .. }))
         .collect::<Vec<_>>();
 
     let expected = [
@@ -199,10 +185,7 @@ fn generated_panic_report_destruction_uses_the_non_reporting_runtime_role() {
         Some(runtime.role())
     });
 
-    assert_eq!(
-        runtime_roles.collect::<Vec<_>>(),
-        [RuntimeAbiRole::PanicReportDestruction]
-    );
+    assert_eq!(runtime_roles.collect::<Vec<_>>(), [RuntimeAbiRole::PanicReportDestruction]);
 }
 
 #[test]
@@ -210,9 +193,7 @@ fn nullable_lifecycle_resolves_only_the_present_payload() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("semantic values must resolve");
+    let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
     let payload = compilation
         .compiler_known_type(RepresentationRole::PanicReport)
@@ -229,8 +210,8 @@ fn nullable_lifecycle_resolves_only_the_present_payload() {
         78,
     );
 
-    let branch = bray_testing::nullable_presence_branch(&generated)
-        .expect("nullable destruction must branch on presence");
+    let branch =
+        bray_testing::nullable_presence_branch(&generated).expect("nullable destruction must branch on presence");
 
     let absent = generated.block(branch.1).expect("absent block must exist");
 
@@ -247,10 +228,7 @@ fn nullable_lifecycle_resolves_only_the_present_payload() {
         };
 
         assert!(matches!(
-            place
-                .projections()
-                .last()
-                .map(|projection| projection.kind()),
+            place.projections().last().map(|projection| projection.kind()),
             Some(MirProjectionKind::NullableValue)
         ));
     }
@@ -301,10 +279,7 @@ fn union_lifecycle_resolves_only_the_active_variant_payload() {
         .map(|(_, block)| reachable_cleanup_operations(&generated, block))
         .collect::<Vec<_>>();
 
-    assert_eq!(
-        payload_blocks.iter().map(Vec::len).collect::<Vec<_>>(),
-        [2, 0]
-    );
+    assert_eq!(payload_blocks.iter().map(Vec::len).collect::<Vec<_>>(), [2, 0]);
 
     for (operation, expected) in payload_blocks[0].iter().zip(["destroy", "cleanup"]) {
         let place = match (expected, operation) {
@@ -314,10 +289,7 @@ fn union_lifecycle_resolves_only_the_active_variant_payload() {
         };
 
         assert!(matches!(
-            place
-                .projections()
-                .last()
-                .map(|projection| projection.kind()),
+            place.projections().last().map(|projection| projection.kind()),
             Some(MirProjectionKind::ActiveUnionPayloadElement { .. })
         ));
     }
@@ -335,9 +307,7 @@ fn generator_destruction_reaches_required_element_lifecycle_and_releases_storage
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("semantic values must resolve");
+    let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
     let leaf = values
         .intern_type(TypeData::tuple([]))
@@ -365,22 +335,12 @@ fn generator_destruction_reaches_required_element_lifecycle_and_releases_storage
     assert!(generated.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::DischargeOutgoing { owner: bray_ir::MirOutgoingOwner::Value(ty), .. } if *ty == generator)));
 
-    assert!(
-        generated
-            .operations()
-            .iter()
-            .any(|operation| matches!(operation.kind(),
-        MirOperationKind::Destroy { place, .. } if place.ty() == element))
-    );
+    assert!(generated.operations().iter().any(|operation| matches!(operation.kind(),
+        MirOperationKind::Destroy { place, .. } if place.ty() == element)));
 
-    assert!(
-        generated
-            .operations()
-            .iter()
-            .any(|operation| matches!(operation.kind(),
+    assert!(generated.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Memory(memory) if matches!(memory.kind(),
-            bray_bound_tree::CheckedMemoryOperationKind::RawBufferSetInitializedCount)))
-    );
+            bray_bound_tree::CheckedMemoryOperationKind::RawBufferSetInitializedCount))));
 }
 
 #[test]
@@ -388,30 +348,21 @@ fn owned_indirection_uses_storage_policy_teardown() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("semantic values must resolve");
+    let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
-    let payload = values
-        .intern_type(TypeData::tuple([]))
-        .expect("owned payload type must intern");
+    let payload = values.intern_type(TypeData::tuple([])).expect("owned payload type must intern");
 
-    let heap_key = CompilerKnownDeclarationKey::try_new("Heap")
-        .expect("compiler-known Heap key must validate");
+    let heap_key = CompilerKnownDeclarationKey::try_new("Heap").expect("compiler-known Heap key must validate");
 
     let heap = compilation
         .available_compiler_known_symbols()
         .declaration_symbol::<bray_symbols::StructSymbolId>(&heap_key)
         .expect("compiler-known Heap must be available");
 
-    let storage =
-        named_type(values, NamedTypeSymbolId::Struct(heap)).expect("Heap storage type must intern");
+    let storage = named_type(values, NamedTypeSymbolId::Struct(heap)).expect("Heap storage type must intern");
 
     let owned = values
-        .intern_type(TypeData::OwnedIndirection {
-            storage,
-            target: payload,
-        })
+        .intern_type(TypeData::OwnedIndirection { storage, target: payload })
         .expect("owned indirection type must intern");
 
     let generated = generated_lifecycle(
@@ -439,12 +390,7 @@ fn owned_indirection_uses_storage_policy_teardown() {
     let cancellation = crate::CancellationToken::new();
 
     let expanded = compilation
-        .codegen_generated_lifecycle(
-            instance.key(),
-            &reference,
-            bray_ir::MirUnitId::new(0),
-            &cancellation,
-        )
+        .codegen_generated_lifecycle(instance.key(), &reference, bray_ir::MirUnitId::new(0), &cancellation)
         .expect("fixture `codegen_generated_lifecycle` call must succeed");
 
     let calls = expanded
@@ -488,12 +434,7 @@ fn owned_indirection_uses_storage_policy_teardown() {
         .expect("fixture `owner_outgoing_capacity` call must succeed");
 
     let reused = compilation
-        .codegen_generated_lifecycle(
-            instance.key(),
-            &reference,
-            bray_ir::MirUnitId::new(0),
-            &cancellation,
-        )
+        .codegen_generated_lifecycle(instance.key(), &reference, bray_ir::MirUnitId::new(0), &cancellation)
         .expect("fixture `codegen_generated_lifecycle` call must succeed");
 
     assert!(
@@ -537,10 +478,7 @@ fn owned_indirection_uses_storage_policy_teardown() {
         .expect("successful fixture query must contain its expected result");
 
     let cancellable = values
-        .intern_type(TypeData::OwnedIndirection {
-            storage,
-            target: future,
-        })
+        .intern_type(TypeData::OwnedIndirection { storage, target: future })
         .expect("fixture type must be interned");
 
     let broadcast = generated_lifecycle(
@@ -557,8 +495,7 @@ fn owned_indirection_uses_storage_policy_teardown() {
         .blocks()
         .iter()
         .find_map(|block| {
-            let MirTerminatorKind::CheckCallOutcome { panicked, .. } = block.terminator().kind()
-            else {
+            let MirTerminatorKind::CheckCallOutcome { panicked, .. } = block.terminator().kind() else {
                 return None;
             };
 
@@ -576,15 +513,8 @@ fn owned_indirection_uses_storage_policy_teardown() {
 
     assert!(
         reachable.iter().any(|id| matches!(
-            broadcast
-                .block(*id)
-                .expect("fixture MIR block must exist")
-                .terminator()
-                .kind(),
-            MirTerminatorKind::Return {
-                value: None,
-                report: None
-            }
+            broadcast.block(*id).expect("fixture MIR block must exist").terminator().kind(),
+            MirTerminatorKind::Return { value: None, report: None }
         )),
         "a failed projection returns to the enclosing traversal"
     );
@@ -592,8 +522,7 @@ fn owned_indirection_uses_storage_policy_teardown() {
     assert!(
         broadcast.blocks().iter().all(|block| !matches!(
             block.terminator().kind(),
-            MirTerminatorKind::PropagatePanic { .. }
-                | MirTerminatorKind::PropagateCancellation { .. }
+            MirTerminatorKind::PropagatePanic { .. } | MirTerminatorKind::PropagateCancellation { .. }
         )),
         "a borrowed collection is dispatched only by its owner"
     );
@@ -607,13 +536,7 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
         ("", "", "", "executes(total)", 1),
         ("", "", "", "", 1),
         ("async ", "", "", "executes(pure, total)", 0),
-        (
-            "",
-            "-> Result<unit, bool>",
-            "return Ok(unit);",
-            "executes(pure, total)",
-            0,
-        ),
+        ("", "-> Result<unit, bool>", "return Ok(unit);", "executes(pure, total)", 0),
         (
             "async ",
             "-> Result<unit, bool>",
@@ -621,13 +544,7 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
             "executes(pure, total)",
             0,
         ),
-        (
-            "",
-            "-> Result<unit, bool>",
-            "return Error(true);",
-            "executes(pure, total)",
-            1,
-        ),
+        ("", "-> Result<unit, bool>", "return Error(true);", "executes(pure, total)", 1),
     ] {
         let compilation = compilation(&format!(
             r#"
@@ -670,10 +587,7 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
 
         let target = codegen_target(&compilation);
 
-        let resolution = MirHelperReference::Cleanup {
-            phase: MirCleanupPhase::LifecycleResolution,
-            ty,
-        };
+        let resolution = MirHelperReference::Cleanup { phase: MirCleanupPhase::LifecycleResolution, ty };
 
         // An omitted finalizer leaves only ordinary destruction, so resolution shares its lifecycle.
         let selected = if calls == 0 {
@@ -702,9 +616,7 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
                 .iter()
                 .filter(|operation| matches!(
                     operation.kind(),
-                    MirOperationKind::Async(
-                        bray_ir::MirAsyncOperation::TransferCleanupIncident { .. }
-                    )
+                    MirOperationKind::Async(bray_ir::MirAsyncOperation::TransferCleanupIncident { .. })
                 ))
                 .count(),
             usize::from(calls != 0 && !result.is_empty()),
@@ -716,16 +628,10 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
                 && calls != 0
                 && matches!(call.target(), MirCallTarget::Direct(_))
             {
-                assert!(
-                    call.phase_behaviors().is_some(),
-                    "selected lifecycle retains checked behavior"
-                );
+                assert!(call.phase_behaviors().is_some(), "selected lifecycle retains checked behavior");
 
                 if guarantees.contains("total") {
-                    assert!(
-                        !call.may_propagate_panic(),
-                        "total invocation needs no failure check"
-                    );
+                    assert!(!call.may_propagate_panic(), "total invocation needs no failure check");
                 }
             }
         }
@@ -775,8 +681,7 @@ fn cancelling_lifecycle_expansion_owner_preserves_waiters_and_cached_result() {
     )
     .expect("fixture `named_type` call must succeed");
 
-    let reference =
-        MirHelperReference::Destroy(storage, bray_ir::MirDestructionDisposition::Dynamic);
+    let reference = MirHelperReference::Destroy(storage, bray_ir::MirDestructionDisposition::Dynamic);
 
     let instance = compilation
         .concrete_codegen_lifecycle(reference.clone(), &target)
@@ -800,9 +705,7 @@ fn cancelling_lifecycle_expansion_owner_preserves_waiters_and_cached_result() {
 
     cell.set_test_observer(FactCellTestObserver::new(move |event| match event {
         FactCellTestEvent::Computing => {
-            started_tx
-                .send(())
-                .expect("fixture channel must accept its message");
+            started_tx.send(()).expect("fixture channel must accept its message");
 
             release_rx
                 .lock()
@@ -820,9 +723,8 @@ fn cancelling_lifecycle_expansion_owner_preserves_waiters_and_cached_result() {
     let owner_token = CancellationToken::new();
     let waiter_token = CancellationToken::new();
 
-    let query = |token: &CancellationToken| {
-        compilation.codegen_generated_lifecycle(instance.key(), &reference, unit, token)
-    };
+    let query =
+        |token: &CancellationToken| compilation.codegen_generated_lifecycle(instance.key(), &reference, unit, token);
 
     let (owner, waiter) = std::thread::scope(|scope| {
         let owner = scope.spawn(|| query(&owner_token));
@@ -839,15 +741,11 @@ fn cancelling_lifecycle_expansion_owner_preserves_waiters_and_cached_result() {
 
         owner_token.cancel();
 
-        release_tx
-            .send(())
-            .expect("fixture channel must accept its message");
+        release_tx.send(()).expect("fixture channel must accept its message");
 
         (
             owner.join().expect("fixture worker must join successfully"),
-            waiter
-                .join()
-                .expect("fixture worker must join successfully"),
+            waiter.join().expect("fixture worker must join successfully"),
         )
     });
 
@@ -910,14 +808,11 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
     let generated = generated_lifecycle(
         &compilation,
         &target,
-        MirHelperReference::Cleanup {
-            phase: MirCleanupPhase::LifecycleResolution,
-            ty,
-        },
+        MirHelperReference::Cleanup { phase: MirCleanupPhase::LifecycleResolution, ty },
         192,
     );
 
-    assert!(generated.is_valid());
+    assert_eq!(generated.validate(), Ok(()));
 
     assert_eq!(
         generated
@@ -959,32 +854,17 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
 
     assert_eq!(completed.arguments(), &[bray_ir::MirOperand::Value(call)]);
 
-    let completed = generated
-        .block(completed.target())
-        .expect("fixture MIR block must exist");
+    let completed = generated.block(completed.target()).expect("fixture MIR block must exist");
 
-    let MirTerminatorKind::PatternBranch {
-        subject,
-        matched,
-        unmatched,
-        ..
-    } = completed.terminator().kind()
-    else {
+    let MirTerminatorKind::PatternBranch { subject, matched, unmatched, .. } = completed.terminator().kind() else {
         panic!("only successful completion inspects the finalizer Result");
     };
 
-    assert_eq!(
-        subject,
-        &bray_ir::MirOperand::Value(completed.parameters()[0])
-    );
+    assert_eq!(subject, &bray_ir::MirOperand::Value(completed.parameters()[0]));
 
-    let success = generated
-        .block(matched.target())
-        .expect("fixture MIR block must exist");
+    let success = generated.block(matched.target()).expect("fixture MIR block must exist");
 
-    let error = generated
-        .block(unmatched.target())
-        .expect("fixture MIR block must exist");
+    let error = generated.block(unmatched.target()).expect("fixture MIR block must exist");
 
     let (transfer_block, incident, producer) = generated
         .blocks_with_ids()
@@ -995,13 +875,11 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
                     .expect("fixture MIR operation must exist")
                     .kind()
                 {
-                    MirOperationKind::Async(
-                        bray_ir::MirAsyncOperation::TransferCleanupIncident {
-                            incident,
-                            producer,
-                            ..
-                        },
-                    ) => Some((id, incident, producer)),
+                    MirOperationKind::Async(bray_ir::MirAsyncOperation::TransferCleanupIncident {
+                        incident,
+                        producer,
+                        ..
+                    }) => Some((id, incident, producer)),
                     _ => None,
                 }
             })
@@ -1021,9 +899,7 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
 
     let mut broadcast_id = broadcast.edge().target();
 
-    let broadcast = generated
-        .block(broadcast_id)
-        .expect("fixture MIR block must exist");
+    let broadcast = generated.block(broadcast_id).expect("fixture MIR block must exist");
 
     assert!(broadcast.operations().iter().any(|id| matches!(
         generated.operation(*id).expect("fixture MIR operation must exist").kind(),
@@ -1046,10 +922,7 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
         broadcast_id = next.target();
 
         assert_eq!(
-            generated
-                .block(broadcast_id)
-                .expect("fixture MIR block must exist")
-                .kind(),
+            generated.block(broadcast_id).expect("fixture MIR block must exist").kind(),
             bray_ir::MirBlockKind::CleanupBroadcast
         );
     }
@@ -1086,10 +959,7 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
 
     let owner = compilation
         .concrete_codegen_lifecycle(
-            MirHelperReference::Cleanup {
-                phase: MirCleanupPhase::LifecycleResolution,
-                ty,
-            },
+            MirHelperReference::Cleanup { phase: MirCleanupPhase::LifecycleResolution, ty },
             &target,
         )
         .expect("fixture `concrete_codegen_lifecycle` call must succeed");
@@ -1106,13 +976,7 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
         {
             requirements.push(
                 compilation
-                    .operation_outgoing_requirements(
-                        &owner,
-                        operation_id,
-                        operation.kind(),
-                        &target,
-                        &cancellation,
-                    )
+                    .operation_outgoing_requirements(&owner, operation_id, operation.kind(), &target, &cancellation)
                     .expect("fixture `operation_outgoing_requirements` call must succeed")
                     .expect("successful fixture query must contain its expected result"),
             );
@@ -1141,17 +1005,10 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
         .operations()
         .iter()
         .filter_map(|operation| match operation.kind() {
-            MirOperationKind::Cleanup {
-                place, collection, ..
-            }
-            | MirOperationKind::Quiesce { place, collection }
+            MirOperationKind::Cleanup { place, collection, .. } | MirOperationKind::Quiesce { place, collection }
                 if place == payload =>
             {
-                Some(
-                    collection
-                        .as_deref()
-                        .expect("structural cleanup borrows its caller collection"),
-                )
+                Some(collection.as_deref().expect("structural cleanup borrows its caller collection"))
             }
             _ => None,
         })
@@ -1160,10 +1017,13 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
     assert_eq!(collections.len(), 2);
     assert_eq!(collections[0], collections[1]);
 
-    assert!(generated.operations().iter().any(|operation| matches!(operation.kind(),
-        MirOperationKind::Async(bray_ir::MirAsyncOperation::TransferCleanupIncident { report, .. })
-            if report == collections[0].report()
-    )), "quiescence and transfer append to the same enclosing report");
+    assert!(
+        generated.operations().iter().any(|operation| matches!(operation.kind(),
+            MirOperationKind::Async(bray_ir::MirAsyncOperation::TransferCleanupIncident { report, .. })
+                if report == collections[0].report()
+        )),
+        "quiescence and transfer append to the same enclosing report"
+    );
 
     for target in [panicked.target(), cancelled.target(), matched.target()] {
         assert!(
@@ -1181,11 +1041,9 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
                     .expect("fixture MIR operation must exist")
                     .kind()
                 {
-                    MirOperationKind::Destroy {
-                        place,
-                        abandoned: Some(abandoned),
-                        ..
-                    } if place.ty() == ty => Some((id, place, abandoned)),
+                    MirOperationKind::Destroy { place, abandoned: Some(abandoned), .. } if place.ty() == ty => {
+                        Some((id, place, abandoned))
+                    }
                     _ => None,
                 }
             })
@@ -1196,28 +1054,18 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
         .blocks()
         .iter()
         .find_map(|block| match block.terminator().kind() {
-            MirTerminatorKind::Branch {
-                then_edge,
-                else_edge,
-                ..
-            } if else_edge.target() == destroy_id => Some((then_edge.target(), else_edge.target())),
+            MirTerminatorKind::Branch { then_edge, else_edge, .. } if else_edge.target() == destroy_id => {
+                Some((then_edge.target(), else_edge.target()))
+            }
             _ => None,
         })
         .expect("finalizer disposition selects abandonment");
 
-    assert_eq!(
-        ordinary, destroy_id,
-        "successful finalization proceeds directly to destruction"
-    );
+    assert_eq!(ordinary, destroy_id, "successful finalization proceeds directly to destruction");
 
     assert_eq!(
         abandoned,
-        &bray_ir::MirOperand::Value(
-            generated
-                .block(destroy_id)
-                .expect("fixture MIR block must exist")
-                .parameters()[0]
-        ),
+        &bray_ir::MirOperand::Value(generated.block(destroy_id).expect("fixture MIR block must exist").parameters()[0]),
         "each outcome passes its disposition into destruction"
     );
 
@@ -1298,21 +1146,15 @@ fn destructors_that_cannot_cancel_leave_their_cancelled_route_unreachable() {
         193,
     );
 
-    let route = |target: bray_ir::MirBlockId| {
-        destroyed
-            .block(target)
-            .expect("checked call outcome retains its routes")
-    };
+    let route = |target: bray_ir::MirBlockId| destroyed.block(target).expect("checked call outcome retains its routes");
 
     let [(panicked, cancelled)] = destroyed
         .blocks()
         .iter()
         .filter_map(|block| match block.terminator().kind() {
-            MirTerminatorKind::CheckCallOutcome {
-                panicked,
-                cancelled,
-                ..
-            } => Some((route(panicked.target()), route(cancelled.target()))),
+            MirTerminatorKind::CheckCallOutcome { panicked, cancelled, .. } => {
+                Some((route(panicked.target()), route(cancelled.target())))
+            }
             _ => None,
         })
         .collect::<Vec<_>>()[..]
@@ -1321,8 +1163,7 @@ fn destructors_that_cannot_cancel_leave_their_cancelled_route_unreachable() {
     };
 
     let unreachable = |block: &bray_ir::MirBlock| {
-        block.operations().is_empty()
-            && matches!(block.terminator().kind(), MirTerminatorKind::Unreachable)
+        block.operations().is_empty() && matches!(block.terminator().kind(), MirTerminatorKind::Unreachable)
     };
 
     assert!(unreachable(cancelled), "the destructor cannot enter cancellation");
@@ -1365,13 +1206,17 @@ fn receiver_tails_continue_the_lifecycle_resolution_that_destroys_their_owner() 
     let cancellation = CancellationToken::new();
 
     let context = crate::compilation::product::realization::synthetic::CompilationSyntheticLoweringContext::new(
-        &compilation, None, &cancellation).expect("owner lifecycle context must resolve");
+        &compilation,
+        None,
+        &cancellation,
+    )
+    .expect("owner lifecycle context must resolve");
 
     let expanded = bray_lowering::expand_lifecycle_continuations(&context, mir)
         .expect("owner cleanup must expand into its enclosing frame")
         .expect("owner exit contains selected cleanup");
 
-    assert!(expanded.is_valid());
+    assert_eq!(expanded.validate(), Ok(()));
 }
 
 #[test]
@@ -1400,9 +1245,9 @@ fn inactive_frame_broadcast_completes_without_retaining_a_report() {
         .operations()
         .iter()
         .find_map(|operation| match operation.kind() {
-            MirOperationKind::Cleanup { phase: MirCleanupPhase::TaskCancellation, place, .. } => {
-                Some(place.ty())
-            }
+            MirOperationKind::Cleanup {
+                phase: MirCleanupPhase::TaskCancellation, place, ..
+            } => Some(place.ty()),
             _ => None,
         })
         .expect("the inactive local receives a cancellation broadcast");
@@ -1410,7 +1255,10 @@ fn inactive_frame_broadcast_completes_without_retaining_a_report() {
     let broadcast = generated_lifecycle(
         &compilation,
         &codegen_target(&compilation),
-        MirHelperReference::Cleanup { phase: MirCleanupPhase::TaskCancellation, ty: future },
+        MirHelperReference::Cleanup {
+            phase: MirCleanupPhase::TaskCancellation,
+            ty: future,
+        },
         140,
     );
 
@@ -1421,7 +1269,9 @@ fn inactive_frame_broadcast_completes_without_retaining_a_report() {
             block.operations().iter().any(|operation| {
                 matches!(
                     broadcast.operation(*operation).map(bray_ir::MirOperation::kind),
-                    Some(MirOperationKind::Async(bray_ir::MirAsyncOperation::BroadcastInactiveFrame { .. }))
+                    Some(MirOperationKind::Async(
+                        bray_ir::MirAsyncOperation::BroadcastInactiveFrame { .. }
+                    ))
                 )
             })
         })

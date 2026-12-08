@@ -25,10 +25,12 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
         count: usize,
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        self.budget.try_charge_elements(count)
+        self.budget
+            .try_charge_elements(count)
             .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
-        self.budget.try_charge_expansion(count)
+        self.budget
+            .try_charge_expansion(count)
             .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
         Ok(self.intern_value(ty, ConstantValueKind::array(std::iter::repeat_n(value, count))))
@@ -71,9 +73,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
             self.observe_cancellation()?;
 
             // Charge the control step even when every body value is already memoized.
-            self.budget
-                .try_charge_step()
-                .map_err(TemplateEvaluationFailure::Diagnostic)?;
+            self.budget.try_charge_step().map_err(TemplateEvaluationFailure::Diagnostic)?;
 
             self.values[first..end].fill(None);
 
@@ -93,12 +93,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
             let states = self.evaluate_nodes(next)?;
 
             if matches!(body, CheckedTemplateLoopBody::Return(_)) {
-                match self
-                    .context
-                    .semantic_values()
-                    .constant_value_data(value)
-                    .kind()
-                {
+                match self.context.semantic_values().constant_value_data(value).kind() {
                     ConstantValueKind::NullablePresent(_) => break (value, states),
                     ConstantValueKind::NullableAbsent => {}
                     other => {
@@ -112,8 +107,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
 
         self.values[first..end].fill(None);
 
-        self.outputs
-            .insert(owner, states.into_iter().map(Some).collect());
+        self.outputs.insert(owner, states.into_iter().map(Some).collect());
 
         Ok(result)
     }

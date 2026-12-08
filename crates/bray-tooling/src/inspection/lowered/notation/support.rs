@@ -2,9 +2,8 @@ use std::fmt::Write;
 
 use super::super::model::{
     InspectionMirAttribute, InspectionMirEdge, InspectionMirNamedOperand, InspectionMirNamedPlace,
-    InspectionMirNamedSymbol, InspectionMirNamedType, InspectionMirOperand, InspectionMirOperation,
-    InspectionMirPlace, InspectionMirSemanticValue, InspectionMirSource, InspectionMirTerminator,
-    InspectionMirUnit,
+    InspectionMirNamedSymbol, InspectionMirNamedType, InspectionMirOperand, InspectionMirOperation, InspectionMirPlace,
+    InspectionMirSemanticValue, InspectionMirSource, InspectionMirTerminator, InspectionMirUnit,
 };
 
 pub(super) trait OperandCollection {
@@ -183,17 +182,11 @@ where
         .unwrap_or_else(|| "<missing symbol>".into())
 }
 
-pub(super) fn semantic_for<'a, T>(
-    value: &'a T,
-    role: &str,
-) -> Option<&'a InspectionMirSemanticValue>
+pub(super) fn semantic_for<'a, T>(value: &'a T, role: &str) -> Option<&'a InspectionMirSemanticValue>
 where
     T: SemanticValueCollection,
 {
-    value
-        .semantic_values()
-        .iter()
-        .find(|semantic| semantic.role == role)
+    value.semantic_values().iter().find(|semantic| semantic.role == role)
 }
 
 pub(super) fn edge_for<'a, T>(value: &'a T, role: &str) -> Option<&'a InspectionMirEdge>
@@ -207,9 +200,7 @@ pub(super) fn edge_text_for<T>(value: &T, role: &str) -> String
 where
     T: EdgeCollection,
 {
-    edge_for(value, role)
-        .map(edge_text)
-        .unwrap_or_else(|| "<missing edge>".into())
+    edge_for(value, role).map(edge_text).unwrap_or_else(|| "<missing edge>".into())
 }
 
 pub(super) fn cleanup_edge_text_for<T>(value: &T, role: &str) -> String
@@ -229,12 +220,7 @@ pub(super) fn semantic_text(value: &InspectionMirSemanticValue) -> String {
 }
 
 pub(super) fn edge_text(edge: &InspectionMirEdge) -> String {
-    let arguments = edge
-        .arguments
-        .iter()
-        .map(operand_text)
-        .collect::<Vec<_>>()
-        .join(", ");
+    let arguments = edge.arguments.iter().map(operand_text).collect::<Vec<_>>().join(", ");
 
     if arguments.is_empty() {
         format!("bb{}", edge.target)
@@ -252,8 +238,7 @@ pub(super) fn cleanup_edge_text(edge: &InspectionMirEdge) -> String {
 pub(super) fn operand_text(operand: &InspectionMirOperand) -> String {
     match operand {
         InspectionMirOperand::Value { value } => format!("%{value}"),
-        InspectionMirOperand::Constant { value, r#type }
-        | InspectionMirOperand::Immediate { value, r#type } => {
+        InspectionMirOperand::Constant { value, r#type } | InspectionMirOperand::Immediate { value, r#type } => {
             format!("{value}: {}", r#type.text())
         }
         InspectionMirOperand::ConstantTerm { term, r#type } => {
@@ -282,11 +267,7 @@ pub(super) fn place_text(place: &InspectionMirPlace) -> String {
                 let _ = write!(text, "[{}]", projection.detail.as_deref().unwrap_or("?"));
             }
             "element_from_end" => {
-                let _ = write!(
-                    text,
-                    "[end - {}]",
-                    projection.detail.as_deref().unwrap_or("?")
-                );
+                let _ = write!(text, "[end - {}]", projection.detail.as_deref().unwrap_or("?"));
             }
             "index" => text.push_str("[index]"),
             "slice" => text.push_str("[..]"),
@@ -328,11 +309,7 @@ pub(in crate::inspection::lowered) fn source_text(source: &InspectionMirSource) 
             let mut text = syntax.text();
 
             if let Some(synthesis) = synthesis {
-                let _ = write!(
-                    text,
-                    " synthesized {}:{}",
-                    synthesis.role, synthesis.ordinal
-                );
+                let _ = write!(text, " synthesized {}:{}", synthesis.role, synthesis.ordinal);
             }
 
             text

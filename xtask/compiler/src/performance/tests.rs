@@ -2,9 +2,8 @@ use std::collections::BTreeMap;
 
 use bray_compilation::{
     CompilationProfileAggregation, CompilationProfileCategory, CompilationProfileContext,
-    CompilationProfileDescriptorCatalog, CompilationProfileMetric,
-    CompilationProfileMetricDescriptor, CompilationProfileMode,
-    CompilationProfileOperationDescriptor, CompilationProfileOperationStatistics,
+    CompilationProfileDescriptorCatalog, CompilationProfileMetric, CompilationProfileMetricDescriptor,
+    CompilationProfileMode, CompilationProfileOperationDescriptor, CompilationProfileOperationStatistics,
     CompilationProfileReport, CompilationProfileTimeBreakdown, CompilationProfileUnit,
 };
 use sha2::{Digest as _, Sha256};
@@ -12,40 +11,27 @@ use sha2::{Digest as _, Sha256};
 use super::command::{parse_options_for_test, validate_output_parts};
 use super::comparison::compare;
 use super::corpus::{
-    CALIBRATION_SAMPLE_COUNT, CALIBRATION_SEED_INNER_ITERATIONS, CALIBRATION_TARGET_NANOSECONDS,
-    ExpectedSideEffects,
+    CALIBRATION_SAMPLE_COUNT, CALIBRATION_SEED_INNER_ITERATIONS, CALIBRATION_TARGET_NANOSECONDS, ExpectedSideEffects,
 };
 use super::model::{
-    ArtifactDependencies, ArtifactKind, ArtifactReport, CompilationBuildReport,
-    CompilationComparability, CompilationEvidenceReport, CompilationIncomparability,
-    CompilationKind, CompilationLanguage, CompilationReuseEvidence, LibraryReuse,
-    LinkerInvocationReport, LinkerMapReport, Observation, OptimizationArtifactReport, PeerBatching,
-    PeerLanguage, PeerReport, PerformanceReport, ReportIdentity, RuntimeLinkage, SCHEMA_REVISION,
-    ToolInvocationReport, WorkloadBatching, WorkloadCategory, WorkloadCompilationReport,
-    WorkloadObservations, WorkloadReport,
+    ArtifactDependencies, ArtifactKind, ArtifactReport, CompilationBuildReport, CompilationComparability,
+    CompilationEvidenceReport, CompilationIncomparability, CompilationKind, CompilationLanguage,
+    CompilationReuseEvidence, LibraryReuse, LinkerInvocationReport, LinkerMapReport, Observation,
+    OptimizationArtifactReport, PeerBatching, PeerLanguage, PeerReport, PerformanceReport, ReportIdentity,
+    RuntimeLinkage, SCHEMA_REVISION, ToolInvocationReport, WorkloadBatching, WorkloadCategory,
+    WorkloadCompilationReport, WorkloadObservations, WorkloadReport,
 };
-use super::retention::{
-    bounded_retained_inputs_for_test, retained_inputs_for_test, sections_for_test,
-};
+use super::retention::{bounded_retained_inputs_for_test, retained_inputs_for_test, sections_for_test};
 use super::statistics::summarize;
 
 #[test]
 fn execution_statistics_use_median_and_median_absolute_deviation() {
-    let statistics = summarize(
-        vec![100, 101, 102, 500, 99],
-        1_000,
-        super::model::BRAY_EXECUTION_SCOPE,
-        2,
-        10,
-    )
-    .unwrap_or_else(|| panic!("nonempty samples must produce statistics"));
+    let statistics = summarize(vec![100, 101, 102, 500, 99], 1_000, super::model::BRAY_EXECUTION_SCOPE, 2, 10)
+        .unwrap_or_else(|| panic!("nonempty samples must produce statistics"));
 
     assert_eq!(statistics.raw_samples_nanoseconds, [99, 100, 101, 102, 500]);
 
-    assert_eq!(
-        statistics.samples_picoseconds,
-        [49_500, 50_000, 50_500, 51_000, 250_000]
-    );
+    assert_eq!(statistics.samples_picoseconds, [49_500, 50_000, 50_500, 51_000, 250_000]);
 
     assert_eq!(statistics.median_picoseconds, 50_500);
     assert_eq!(statistics.median_absolute_deviation_picoseconds, 500);
@@ -64,10 +50,7 @@ fn batched_statistics_retain_sub_nanosecond_adjusted_durations() {
     )
     .unwrap_or_else(|| panic!("batched samples must produce statistics"));
 
-    assert_eq!(
-        statistics.raw_samples_nanoseconds,
-        [300_000, 310_000, 320_000]
-    );
+    assert_eq!(statistics.raw_samples_nanoseconds, [300_000, 310_000, 320_000]);
 
     assert_eq!(statistics.samples_picoseconds, [300, 310, 320]);
     assert_eq!(statistics.median_picoseconds, 310);
@@ -135,16 +118,7 @@ fn output_validation_rejects_peer_output_mismatches() {
 
     let working_directory = xtask::workspace::temporary_directory();
 
-    assert!(
-        validate_output_parts(
-            &[],
-            &[],
-            &expected,
-            ExpectedSideEffects::None,
-            working_directory.path(),
-        )
-        .is_ok()
-    );
+    assert!(validate_output_parts(&[], &[], &expected, ExpectedSideEffects::None, working_directory.path(),).is_ok());
 
     assert!(
         validate_output_parts(
@@ -170,8 +144,7 @@ fn output_validation_rejects_peer_output_mismatches() {
 
     let effect = working_directory.path().join("effect");
 
-    std::fs::write(&effect, [])
-        .unwrap_or_else(|error| panic!("output effect fixture must write: {error}"));
+    std::fs::write(&effect, []).unwrap_or_else(|error| panic!("output effect fixture must write: {error}"));
 
     assert!(
         validate_output_parts(
@@ -184,8 +157,7 @@ fn output_validation_rejects_peer_output_mismatches() {
         .is_err()
     );
 
-    std::fs::remove_file(effect)
-        .unwrap_or_else(|error| panic!("output effect fixture must remove: {error}"));
+    std::fs::remove_file(effect).unwrap_or_else(|error| panic!("output effect fixture must remove: {error}"));
 
     assert!(
         validate_output_parts(
@@ -201,35 +173,32 @@ fn output_validation_rejects_peer_output_mismatches() {
 
 #[test]
 fn linker_map_inputs_preserve_archive_member_provenance() {
-    let inputs = retained_inputs_for_test(
-        "runtime.lib(memory.o) C:/toolchain/std.lib(buffer.o) application.obj kernel32.dll",
-    );
-
-    assert!(inputs.iter().any(|input| {
-        input.artifact == "runtime.lib" && input.member.as_deref() == Some("memory.o")
-    }));
-
-    assert!(inputs.iter().any(|input| {
-        input.artifact == "C:/toolchain/std.lib" && input.member.as_deref() == Some("buffer.o")
-    }));
+    let inputs =
+        retained_inputs_for_test("runtime.lib(memory.o) C:/toolchain/std.lib(buffer.o) application.obj kernel32.dll");
 
     assert!(
         inputs
             .iter()
-            .any(|input| input.artifact == "application.obj")
+            .any(|input| { input.artifact == "runtime.lib" && input.member.as_deref() == Some("memory.o") })
     );
 
-    let microsoft = retained_inputs_for_test("bray_runtime_common:0120.o C:/work/application.obj");
+    assert!(
+        inputs
+            .iter()
+            .any(|input| { input.artifact == "C:/toolchain/std.lib" && input.member.as_deref() == Some("buffer.o") })
+    );
 
-    assert!(microsoft.iter().any(|input| {
-        input.artifact == "bray_runtime_common" && input.member.as_deref() == Some("0120.o")
-    }));
+    assert!(inputs.iter().any(|input| input.artifact == "application.obj"));
+
+    let microsoft = retained_inputs_for_test("bray_runtime_common:0120.o C:/work/application.obj");
 
     assert!(
         microsoft
             .iter()
-            .any(|input| input.artifact == "C:/work/application.obj")
+            .any(|input| { input.artifact == "bray_runtime_common" && input.member.as_deref() == Some("0120.o") })
     );
+
+    assert!(microsoft.iter().any(|input| input.artifact == "C:/work/application.obj"));
 }
 
 #[test]
@@ -261,11 +230,11 @@ fn object_sections_use_raw_size_only_within_section_records() {
 fn reports_round_trip_with_explicit_unavailable_observations() {
     let report = report("corpus", 101, 2);
 
-    let bytes = serde_json::to_vec(&report)
-        .unwrap_or_else(|error| panic!("performance report must serialize: {error}"));
+    let bytes =
+        serde_json::to_vec(&report).unwrap_or_else(|error| panic!("performance report must serialize: {error}"));
 
-    let decoded: PerformanceReport = serde_json::from_slice(&bytes)
-        .unwrap_or_else(|error| panic!("performance report must deserialize: {error}"));
+    let decoded: PerformanceReport =
+        serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("performance report must deserialize: {error}"));
 
     assert_eq!(decoded, report);
 
@@ -291,9 +260,8 @@ fn windows_runtime_validation_accepts_crt_imports_and_rejects_static_crt_archive
     object.linker_map = None;
     with_object.workloads[0].artifacts.push(object);
 
-    super::validation::validate(&with_object).unwrap_or_else(|error| {
-        panic!("relocatable objects cannot be required to contain PE imports: {error}")
-    });
+    super::validation::validate(&with_object)
+        .unwrap_or_else(|error| panic!("relocatable objects cannot be required to contain PE imports: {error}"));
 
     let mut mixed = valid;
 
@@ -322,10 +290,7 @@ fn windows_runtime_validation_accepts_crt_imports_and_rejects_static_crt_archive
 
     let mut missing_import = report("corpus", 101, 2);
 
-    missing_import.workloads[0].artifacts[0]
-        .dependencies
-        .dynamic_libraries
-        .entries = vec!["kernel32.dll".to_owned()];
+    missing_import.workloads[0].artifacts[0].dependencies.dynamic_libraries.entries = vec!["kernel32.dll".to_owned()];
 
     let error = super::validation::validate(&missing_import)
         .expect_err("a dynamic runtime report must identify its CRT import");
@@ -378,10 +343,7 @@ fn compilation_reuse_excludes_application_owned_objects() {
             dependencies: ArtifactDependencies {
                 static_archives: bounded(vec!["std.lib".to_owned()]),
                 static_inputs: bounded(vec![
-                    super::model::RetainedInput {
-                        artifact: "application.o".to_owned(),
-                        member: None,
-                    },
+                    super::model::RetainedInput { artifact: "application.o".to_owned(), member: None },
                     retained("std.lib", "runtime.o"),
                 ]),
                 dynamic_libraries: bounded(Vec::new()),
@@ -392,10 +354,7 @@ fn compilation_reuse_excludes_application_owned_objects() {
     )
     .runtime;
 
-    assert_eq!(
-        build.reuse.runtime.entries,
-        [retained("std.lib", "runtime.o")]
-    );
+    assert_eq!(build.reuse.runtime.entries, [retained("std.lib", "runtime.o")]);
 }
 
 #[test]
@@ -432,8 +391,7 @@ fn compilation_comparability_rejects_stale_claims_and_suppresses_winners() {
         true,
     );
 
-    let html = super::html::finish(html)
-        .unwrap_or_else(|error| panic!("incomparable comparison must render: {error}"));
+    let html = super::html::finish(html).unwrap_or_else(|error| panic!("incomparable comparison must render: {error}"));
 
     assert!(html.contains("application build compiled library source"));
     assert!(!html.contains("class=\"metric-best\""));
@@ -455,18 +413,13 @@ fn compilation_comparability_explains_different_source_authority() {
 
     let builds = std::mem::take(&mut report.library_compilation.builds);
 
-    report.library_compilation = super::compilation::comparison(
-        CompilationKind::Library,
-        super::compilation::MATCHED_LIBRARY_CONTRACT,
-        builds,
-    );
+    report.library_compilation =
+        super::compilation::comparison(CompilationKind::Library, super::compilation::MATCHED_LIBRARY_CONTRACT, builds);
 
     super::validation::validate(&report)
         .unwrap_or_else(|error| panic!("different authority must remain reportable: {error}"));
 
-    let CompilationComparability::Incomparable { reasons } =
-        &report.library_compilation.comparability
-    else {
+    let CompilationComparability::Incomparable { reasons } = &report.library_compilation.comparability else {
         panic!("different authority must be incomparable");
     };
 
@@ -494,22 +447,21 @@ fn compilation_comparability_rejects_source_sizes_outside_the_syntax_tolerance()
 
     let builds = std::mem::take(&mut report.library_compilation.builds);
 
-    report.library_compilation = super::compilation::comparison(
-        CompilationKind::Library,
-        super::compilation::MATCHED_LIBRARY_CONTRACT,
-        builds,
-    );
+    report.library_compilation =
+        super::compilation::comparison(CompilationKind::Library, super::compilation::MATCHED_LIBRARY_CONTRACT, builds);
 
-    let CompilationComparability::Incomparable { reasons } =
-        &report.library_compilation.comparability
-    else {
+    let CompilationComparability::Incomparable { reasons } = &report.library_compilation.comparability else {
         panic!("dissimilar source sizes must be incomparable");
     };
 
     // The byte scale compares the whole matched set, so every language is incomparable.
     assert_eq!(reasons.len(), 3);
 
-    for language in [CompilationLanguage::Bray, CompilationLanguage::Rust, CompilationLanguage::Cpp] {
+    for language in [
+        CompilationLanguage::Bray,
+        CompilationLanguage::Rust,
+        CompilationLanguage::Cpp,
+    ] {
         assert_eq!(
             reasons.get(&language).map(Vec::as_slice),
             Some([CompilationIncomparability::DifferentSourceByteScale].as_slice()),
@@ -603,12 +555,7 @@ fn matched_compilation_lanes_record_external_source_authority() {
         assert!(!build.reuse.runtime.entries.is_empty());
         assert!(!build.compiler.program.is_empty());
 
-        assert!(
-            build
-                .evidence
-                .as_ref()
-                .is_some_and(|evidence| evidence.linker_map.is_some())
-        );
+        assert!(build.evidence.as_ref().is_some_and(|evidence| evidence.linker_map.is_some()));
 
         assert!(!build.compiler.arguments.iter().any(|argument| {
             argument == "--profile"
@@ -632,8 +579,8 @@ fn comparison_rejects_non_equivalent_corpora_and_suppresses_noisy_claims() {
     let baseline = report("corpus", 100, 4);
     let candidate = report("corpus", 102, 4);
 
-    let comparison = compare(&baseline, &candidate)
-        .unwrap_or_else(|error| panic!("equivalent reports must compare: {error}"));
+    let comparison =
+        compare(&baseline, &candidate).unwrap_or_else(|error| panic!("equivalent reports must compare: {error}"));
 
     assert_eq!(
         comparison.workloads[0].bray_execution.assessment,
@@ -718,10 +665,7 @@ fn comparison_rejects_reports_with_inconsistent_statistics_or_corpus_contracts()
     let baseline = report("corpus", 100, 4);
     let mut invalid_statistics = report("corpus", 102, 4);
 
-    invalid_statistics.workloads[0]
-        .bray_execution
-        .raw_samples_nanoseconds
-        .pop();
+    invalid_statistics.workloads[0].bray_execution.raw_samples_nanoseconds.pop();
 
     assert!(compare(&baseline, &invalid_statistics).is_err());
 
@@ -771,10 +715,8 @@ fn comparison_rejects_reports_with_inconsistent_statistics_or_corpus_contracts()
 
     let mut inconsistent_calibration = report("corpus", 102, 4);
 
-    let WorkloadBatching::Calibrated {
-        selected_inner_iterations,
-        ..
-    } = &mut inconsistent_calibration.workloads[0].batching
+    let WorkloadBatching::Calibrated { selected_inner_iterations, .. } =
+        &mut inconsistent_calibration.workloads[0].batching
     else {
         panic!("fixture workload must use calibrated batching")
     };
@@ -789,10 +731,8 @@ fn comparison_attributes_compiler_artifact_retention_and_observation_changes() {
     let mut baseline = report("corpus", 100, 0);
     let mut candidate = report("corpus", 120, 0);
 
-    baseline.workloads[0].observations.allocation_count = Observation::Measured {
-        value: 10,
-        scope: "process".to_owned(),
-    };
+    baseline.workloads[0].observations.allocation_count =
+        Observation::Measured { value: 10, scope: "process".to_owned() };
 
     let workload = &mut candidate.workloads[0];
 
@@ -806,11 +746,7 @@ fn comparison_attributes_compiler_artifact_retention_and_observation_changes() {
         .entries
         .push(retained("new.lib", "member.o"));
 
-    workload.artifacts[0]
-        .dependencies
-        .static_inputs
-        .entries
-        .sort();
+    workload.artifacts[0].dependencies.static_inputs.entries.sort();
 
     let logical_provenance = &mut workload.artifacts[0]
         .linker_map
@@ -822,13 +758,10 @@ fn comparison_attributes_compiler_artifact_retention_and_observation_changes() {
     logical_provenance.push("provider".to_owned());
     logical_provenance.sort();
 
-    workload.observations.allocation_count = Observation::Measured {
-        value: 12,
-        scope: "process".to_owned(),
-    };
+    workload.observations.allocation_count = Observation::Measured { value: 12, scope: "process".to_owned() };
 
-    let comparison = compare(&baseline, &candidate)
-        .unwrap_or_else(|error| panic!("equivalent reports must compare: {error}"));
+    let comparison =
+        compare(&baseline, &candidate).unwrap_or_else(|error| panic!("equivalent reports must compare: {error}"));
 
     let workload = &comparison.workloads[0];
     let artifact = &workload.artifacts[0];
@@ -852,10 +785,7 @@ fn comparison_attributes_compiler_artifact_retention_and_observation_changes() {
     assert_eq!(artifact.bytes.delta, 20);
     assert_eq!(artifact.sections[".text"].delta, 10);
 
-    assert_eq!(
-        artifact.added_static_inputs,
-        [retained("new.lib", "member.o")]
-    );
+    assert_eq!(artifact.added_static_inputs, [retained("new.lib", "member.o")]);
 
     assert_eq!(artifact.added_logical_provenance, ["provider".to_owned()]);
 
@@ -958,10 +888,7 @@ pub(super) fn report(corpus: &str, median: u64, mad: u64) -> PerformanceReport {
                 driver: compiler.program.clone(),
                 arguments: compiler.arguments.clone(),
             },
-            evidence: Some(CompilationEvidenceReport {
-                compiler: evidence,
-                linker_map: Some(linker_map()),
-            }),
+            evidence: Some(CompilationEvidenceReport { compiler: evidence, linker_map: Some(linker_map()) }),
             reuse: CompilationReuseEvidence {
                 packaged_library: bounded(vec![retained("peer-library.lib", "library.o")]),
                 runtime: bounded(vec![retained("peer-runtime.lib", "startup.o")]),
@@ -986,10 +913,7 @@ pub(super) fn report(corpus: &str, median: u64, mad: u64) -> PerformanceReport {
                 kind: ArtifactKind::Executable,
                 path,
                 bytes: 80,
-                sections: bounded(vec![super::model::SectionSize {
-                    name: ".text".to_owned(),
-                    bytes: 15,
-                }]),
+                sections: bounded(vec![super::model::SectionSize { name: ".text".to_owned(), bytes: 15 }]),
                 dependencies: ArtifactDependencies {
                     static_archives: bounded(vec!["peer-runtime.lib".to_owned()]),
                     static_inputs: bounded(vec![retained("peer-runtime.lib", "startup.o")]),
@@ -1019,11 +943,7 @@ pub(super) fn report(corpus: &str, median: u64, mad: u64) -> PerformanceReport {
     .into_iter()
     .collect();
 
-    let bray_compiler = matched_compiler(
-        CompilationLanguage::Bray,
-        CompilationKind::Application,
-        false,
-    );
+    let bray_compiler = matched_compiler(CompilationLanguage::Bray, CompilationKind::Application, false);
 
     let bray_build = CompilationBuildReport {
         toolchain: "Bray compiler".to_owned(),
@@ -1042,11 +962,7 @@ pub(super) fn report(corpus: &str, median: u64, mad: u64) -> PerformanceReport {
             arguments: bray_compiler.arguments,
         },
         evidence: Some(CompilationEvidenceReport {
-            compiler: matched_compiler(
-                CompilationLanguage::Bray,
-                CompilationKind::Application,
-                true,
-            ),
+            compiler: matched_compiler(CompilationLanguage::Bray, CompilationKind::Application, true),
             linker_map: Some(linker_map()),
         }),
         reuse: CompilationReuseEvidence {
@@ -1100,14 +1016,8 @@ pub(super) fn report(corpus: &str, median: u64, mad: u64) -> PerformanceReport {
                 CompilationLanguage::Bray,
                 library_build(CompilationLanguage::Bray, Some(profile(median))),
             ),
-            (
-                CompilationLanguage::Rust,
-                library_build(CompilationLanguage::Rust, None),
-            ),
-            (
-                CompilationLanguage::Cpp,
-                library_build(CompilationLanguage::Cpp, None),
-            ),
+            (CompilationLanguage::Rust, library_build(CompilationLanguage::Rust, None)),
+            (CompilationLanguage::Cpp, library_build(CompilationLanguage::Cpp, None)),
         ]
         .into_iter()
         .collect(),
@@ -1168,10 +1078,7 @@ pub(super) fn report(corpus: &str, median: u64, mad: u64) -> PerformanceReport {
                 kind: ArtifactKind::Executable,
                 path: "application".to_owned(),
                 bytes: 100,
-                sections: bounded(vec![super::model::SectionSize {
-                    name: ".text".to_owned(),
-                    bytes: 20,
-                }]),
+                sections: bounded(vec![super::model::SectionSize { name: ".text".to_owned(), bytes: 20 }]),
                 dependencies: ArtifactDependencies {
                     static_archives: bounded(vec!["runtime.lib".to_owned()]),
                     static_inputs: bounded(vec![retained("runtime.lib", "startup.o")]),
@@ -1227,11 +1134,7 @@ fn workload_compilation(elapsed_nanoseconds: u64, compiler: &str) -> WorkloadCom
     }
 }
 
-fn matched_compiler(
-    language: CompilationLanguage,
-    kind: CompilationKind,
-    evidence: bool,
-) -> ToolInvocationReport {
+fn matched_compiler(language: CompilationLanguage, kind: CompilationKind, evidence: bool) -> ToolInvocationReport {
     let target = "x86_64-pc-windows-msvc";
 
     let (program, arguments) = match language {
@@ -1360,16 +1263,11 @@ fn linker_map() -> LinkerMapReport {
 }
 
 fn bounded<T>(entries: Vec<T>) -> super::model::BoundedList<T> {
-    super::model::BoundedList {
-        entries,
-        omitted_count: 0,
-    }
+    super::model::BoundedList { entries, omitted_count: 0 }
 }
 
 fn unavailable() -> Observation {
-    Observation::Unavailable {
-        reason: "not observed".to_owned(),
-    }
+    Observation::Unavailable { reason: "not observed".to_owned() }
 }
 
 fn profile(elapsed_nanoseconds: u64) -> CompilationProfileReport {

@@ -89,11 +89,7 @@ enum TriviaPosition {
     Trailing,
 }
 
-fn scan_trivia_at(
-    snapshot: &SourceSnapshot,
-    start: TextSize,
-    position: TriviaPosition,
-) -> Option<TriviaItem> {
+fn scan_trivia_at(snapshot: &SourceSnapshot, start: TextSize, position: TriviaPosition) -> Option<TriviaItem> {
     let bytes = snapshot.bytes();
     let start_index = text_size_to_usize(start);
 
@@ -102,21 +98,13 @@ fn scan_trivia_at(
         b'\r' if bytes.get(start_index + 1).copied() == Some(b'\n') => {
             Some(scan_whitespace_trivia(snapshot, start, position))
         }
-        b'/' if bytes.get(start_index + 1).copied() == Some(b'/') => {
-            Some(scan_line_comment_trivia(snapshot, start))
-        }
-        b'/' if bytes.get(start_index + 1).copied() == Some(b'*') => {
-            Some(scan_block_comment_trivia(snapshot, start))
-        }
+        b'/' if bytes.get(start_index + 1).copied() == Some(b'/') => Some(scan_line_comment_trivia(snapshot, start)),
+        b'/' if bytes.get(start_index + 1).copied() == Some(b'*') => Some(scan_block_comment_trivia(snapshot, start)),
         _ => None,
     }
 }
 
-fn scan_whitespace_trivia(
-    snapshot: &SourceSnapshot,
-    start: TextSize,
-    position: TriviaPosition,
-) -> TriviaItem {
+fn scan_whitespace_trivia(snapshot: &SourceSnapshot, start: TextSize, position: TriviaPosition) -> TriviaItem {
     let bytes = snapshot.bytes();
 
     let mut index = text_size_to_usize(start);
@@ -190,8 +178,7 @@ fn scan_block_comment_trivia(snapshot: &SourceSnapshot, start: TextSize) -> Triv
             continue;
         }
 
-        if bytes.get(index).copied() == Some(b'\r') && bytes.get(index + 1).copied() == Some(b'\n')
-        {
+        if bytes.get(index).copied() == Some(b'\r') && bytes.get(index + 1).copied() == Some(b'\n') {
             contains_line_break = true;
             index += 2;
 

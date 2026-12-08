@@ -1,7 +1,7 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::compilation::result_dependencies::{callable_dependencies};
-use crate::test_support::{compilation, source_function, source_function_body_key};
 use super::fixtures::{assert_lowers_without_errors, diagnostic_at_call, production_sync_compilation};
+use crate::compilation::result_dependencies::callable_dependencies;
+use crate::test_support::{compilation, source_function, source_function_body_key};
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn copied_addresses_keep_value_dependencies_without_the_container_loan() {
@@ -67,10 +67,7 @@ fn copied_addresses_keep_value_dependencies_without_the_container_loan() {
 
         let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        assert!(
-            !checked.diagnostics().has_errors(),
-            "{source}: {checked:#?}"
-        );
+        assert!(!checked.diagnostics().has_errors(), "{source}: {checked:#?}");
     }
 }
 
@@ -235,7 +232,7 @@ fn typed_raw_transfers_keep_shared_borrowed_owners_but_not_their_pointees() {
             ("Containing", "let taken = trusted core.memory.read<$POINTEE>(address);"),
             ("u64", "trusted core.memory.write<u64>(address, 0);"),
         ] {
-        let source = r#"trusted module app;
+            let source = r#"trusted module app;
 using core.memory;
 struct Owner
 {
@@ -281,12 +278,23 @@ trusted func caller(pos owner: &Owner)
     $OPERATION
     observe(owner);
 }
-"#.replace("$CAPABILITIES", if operation.contains(".write<") { "raw_memory, unchecked_init" } else { "raw_memory" }).replace("$FIELD", field).replace("$OPERATION", operation).replace("$POINTEE", pointee);
+"#
+            .replace(
+                "$CAPABILITIES",
+                if operation.contains(".write<") {
+                    "raw_memory, unchecked_init"
+                } else {
+                    "raw_memory"
+                },
+            )
+            .replace("$FIELD", field)
+            .replace("$OPERATION", operation)
+            .replace("$POINTEE", pointee);
 
-        let application = super::fixtures::foreign_compilation(&source);
-        let diagnostics = application.check_diagnostics();
+            let application = super::fixtures::foreign_compilation(&source);
+            let diagnostics = application.check_diagnostics();
 
-        bray_testing::assert_error_free(diagnostics, valid, &source);
+            bray_testing::assert_error_free(diagnostics, valid, &source);
         }
     }
 }
@@ -295,7 +303,10 @@ trusted func caller(pos owner: &Owner)
 fn raw_write_admission_retains_the_permit_of_an_initialized_payload() {
     for (storage, retained) in [
         ("core.memory.uninit_from<State>(state)", true),
-        ("{ _ = core.memory.uninit_from<State>(state); yield core.memory.uninit<State>(); }", false),
+        (
+            "{ _ = core.memory.uninit_from<State>(state); yield core.memory.uninit<State>(); }",
+            false,
+        ),
     ] {
         let source = format!(
             r#"
@@ -344,10 +355,16 @@ fn raw_write_admission_retains_the_permit_of_an_initialized_payload() {
         bray_testing::assert_error_free(diagnostics, retained, &source);
 
         if !retained {
-            assert!(diagnostics.by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).any(|diagnostic| {
-                diagnostic.primary_span().is_some_and(|span|
-                    diagnostic_at_call(diagnostic, span.source_id(), &source, "core.memory.write<Context>"))
-            }), "{diagnostics:#?}");
+            assert!(
+                diagnostics
+                    .by_kind(DiagnosticKind::CheckingTrustedObligationNotProven)
+                    .any(|diagnostic| {
+                        diagnostic.primary_span().is_some_and(|span| {
+                            diagnostic_at_call(diagnostic, span.source_id(), &source, "core.memory.write<Context>")
+                        })
+                    }),
+                "{diagnostics:#?}"
+            );
         }
     }
 }
@@ -413,7 +430,11 @@ fn raw_retirement_keeps_owned_and_shared_borrowed_storage() {
     for (parameter, operation, expected) in [
         ("Owner", "", None),
         ("&Owner", "", None),
-        ("Owner", "_ = trusted core.memory.read<u8>(owner.pointer);", Some(DiagnosticKind::CheckingMemoryOperationAfterDeallocation)),
+        (
+            "Owner",
+            "_ = trusted core.memory.read<u8>(owner.pointer);",
+            Some(DiagnosticKind::CheckingMemoryOperationAfterDeallocation),
+        ),
     ] {
         let source = r#"
             trusted module app;
@@ -456,13 +477,20 @@ fn raw_retirement_keeps_owned_and_shared_borrowed_storage() {
                 READ_POINTEE
                 observe(&owner);
             }
-        "#.replace("PARAMETER", parameter).replace("READ_POINTEE", operation);
+        "#
+        .replace("PARAMETER", parameter)
+        .replace("READ_POINTEE", operation);
 
         let application = compilation(&source);
 
         let checked = crate::test_support::source_function_lowering(&application, "probe");
 
-        assert_eq!(!checked.diagnostics().has_errors(), expected.is_none(), "{parameter}, {operation}: {:?}", checked.diagnostics());
+        assert_eq!(
+            !checked.diagnostics().has_errors(),
+            expected.is_none(),
+            "{parameter}, {operation}: {:?}",
+            checked.diagnostics()
+        );
 
         if let Some(expected) = expected {
             bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(), expected);
@@ -737,9 +765,11 @@ fn nullable_allocation_publication_uses_its_declared_result_owner() {
     let producer = callable_dependencies(&application, source_function(&application, "try_allocation").into());
 
     assert!(
-        producer.captured_values().iter().flat_map(|row| row.carriers.iter()).any(|carrier| {
-            carrier.path().first() == Some(&bray_symbols::DependencyProjection::NullableValue)
-        }),
+        producer
+            .captured_values()
+            .iter()
+            .flat_map(|row| row.carriers.iter())
+            .any(|carrier| { carrier.path().first() == Some(&bray_symbols::DependencyProjection::NullableValue) }),
         "the trusted producer publishes its declared nullable allocation owner: {producer:#?}"
     );
 
@@ -793,21 +823,33 @@ fn copyable_access_from_an_owner_survives_the_temporary_loan() {
 fn raw_extraction_transfers_a_complete_nullable_witness() {
     for (extra_read, use_owner, valid) in [
         ("", "observe(&complete);", true),
-        ("", "if owner matches none
+        (
+            "",
+            "if owner matches none
                     {
                         touch(complete.pointer);
                         require_empty(&owner);
-                    }", true),
-        ("", "touch(complete.pointer);
+                    }",
+            true,
+        ),
+        (
+            "",
+            "touch(complete.pointer);
 
-                    observe(&complete);", false),
-        ("", "let fabricated: Owner =
+                    observe(&complete);",
+            false,
+        ),
+        (
+            "",
+            "let fabricated: Owner =
                     {
                         epoch = complete.epoch,
                         pointer = complete.pointer
                     };
 
-                    observe(&fabricated);", false),
+                    observe(&fabricated);",
+            false,
+        ),
         ("_ = trusted core.memory.read<T>(pointer);", "observe(&complete);", false),
     ] {
         let source = format!(
@@ -893,12 +935,20 @@ fn raw_extraction_transfers_a_complete_nullable_witness() {
 
         if let Some(expected) = expected {
             let source_id = source_function_body_key(&application, "caller").source().syntax().source_id();
-            let site = if extra_read.is_empty() { "observe(" } else { "core.memory.read<T>(pointer)" };
 
-            assert!(diagnostics.iter()
-                .filter(|diagnostic| diagnostic.kind() == expected)
-                .all(|diagnostic| diagnostic_at_call(diagnostic, source_id, &source, site)),
-                "the invalid operation must be rejected at its owning boundary: {diagnostics:#?}");
+            let site = if extra_read.is_empty() {
+                "observe("
+            } else {
+                "core.memory.read<T>(pointer)"
+            };
+
+            assert!(
+                diagnostics
+                    .iter()
+                    .filter(|diagnostic| diagnostic.kind() == expected)
+                    .all(|diagnostic| diagnostic_at_call(diagnostic, source_id, &source, site)),
+                "the invalid operation must be rejected at its owning boundary: {diagnostics:#?}"
+            );
         }
     }
 }
@@ -937,10 +987,7 @@ fn checked_raw_primitives_complete_only_on_their_required_storage_domains() {
             "trusted core.memory.valid_read<u8>(pointer = pointer, count = 1), trusted core.memory.aligned_for<u8>(pointer = pointer), trusted core.memory.initialized_as<u8>(pointer = pointer)",
             true,
         ),
-        (
-            "trusted core.memory.valid_read<u8>(pointer = pointer, count = 1)",
-            false,
-        ),
+        ("trusted core.memory.valid_read<u8>(pointer = pointer, count = 1)", false),
     ] {
         let source = format!(
             r#"
@@ -961,10 +1008,21 @@ fn checked_raw_primitives_complete_only_on_their_required_storage_domains() {
         bray_testing::assert_error_free(diagnostics, valid, &source);
 
         if !valid {
-            assert!(diagnostics.by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).any(|diagnostic| {
-                diagnostic.primary_span().is_some_and(|span|
-                    crate::test_support::diagnostic_at_call(diagnostic, span.source_id(), &source, "core.memory.read<u8>(pointer)"))
-            }), "{diagnostics:?}");
+            assert!(
+                diagnostics
+                    .by_kind(DiagnosticKind::CheckingTrustedObligationNotProven)
+                    .any(|diagnostic| {
+                        diagnostic.primary_span().is_some_and(|span| {
+                            crate::test_support::diagnostic_at_call(
+                                diagnostic,
+                                span.source_id(),
+                                &source,
+                                "core.memory.read<u8>(pointer)",
+                            )
+                        })
+                    }),
+                "{diagnostics:?}"
+            );
         }
     }
 

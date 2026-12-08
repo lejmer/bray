@@ -1,9 +1,7 @@
-
 use bray_base::StableDigestHasher;
 use bray_symbols::{
-    AnySymbolId, ConstantTermId, ConstantValueId, DependencyContractTemplateId,
-    GenericSubstitutionId, ImplementationInstanceId, SemanticValueStore, TraitApplicationId,
-    TypeId,
+    AnySymbolId, ConstantTermId, ConstantValueId, DependencyContractTemplateId, GenericSubstitutionId,
+    ImplementationInstanceId, SemanticValueStore, TraitApplicationId, TypeId,
 };
 
 use super::encoding::StructuralValueEncoder;

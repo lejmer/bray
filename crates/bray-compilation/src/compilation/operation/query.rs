@@ -1,18 +1,18 @@
 use std::collections::BTreeSet;
 
-use bray_checker::semantic_unit_context;
 use bray_binder::{BindingQueryContext, qualified_union_variant};
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit,
-    BoundUnitKey, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, walk_bound_unit_view,
+    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit, BoundUnitKey,
+    BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, walk_bound_unit_view,
 };
+use bray_checker::semantic_unit_context;
 use bray_checker::{
     CandidateSelection, DefaultSemanticSelector, ExpressionTypeEvidence, ExpressionTypeExpectation,
     ExpressionTypeInput, OperationCandidate, OperationSelectionRequest, SemanticSelector,
 };
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    SeverityKind,
 };
 use bray_symbols::{AnySymbolId, TypeId};
 
@@ -20,11 +20,10 @@ use super::super::Compilation;
 use super::super::binder::CompilationBindingContext;
 use super::super::checker::checker_result;
 
-use crate::compilation::{
-    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
-};
+use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
+use super::model::OperationSite;
 use super::model::{OperationSubject, SemanticResolution};
 
 impl Compilation {
@@ -39,10 +38,7 @@ impl Compilation {
     ) -> Result<(Vec<SemanticResolution>, DiagnosticBag), FactQueryError> {
         let binding_context = self.binding_context_for(key, cancellation)?;
 
-        let existing = existing
-            .iter()
-            .map(SemanticResolution::expression)
-            .collect::<BTreeSet<_>>();
+        let existing = existing.iter().map(SemanticResolution::expression).collect::<BTreeSet<_>>();
 
         let mut resolutions = Vec::new();
         let mut diagnostics = DiagnosticBag::new();
@@ -50,9 +46,7 @@ impl Compilation {
         let views = trait_view_borrows(&binding_context, bound, semantics.types());
 
         for expression in expressions.iter().copied().chain(views) {
-            if semantics.selections().expression(expression).is_some()
-                && !existing.contains(&expression)
-            {
+            if semantics.selections().expression(expression).is_some() && !existing.contains(&expression) {
                 continue;
             }
 
@@ -86,48 +80,27 @@ impl Compilation {
         let types = semantics.types();
 
         let expression = unit.view().expression(key.expression()).ok_or_else(|| {
-            operation_contract_failure(
-                key,
-                SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression),
-            )
+            operation_contract_failure(key, SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression))
         })?;
 
         if let BoundExpression::Structured(scoped) = expression
             && scoped.kind() == BoundStructuredExpressionKind::With
         {
-            return self.resolve_scoped_use(
-                key,
-                binding_context,
-                unit,
-                types,
-                scoped,
-                cancellation,
-                diagnostics,
-            );
+            return self.resolve_scoped_use(key, binding_context, unit, types, scoped, cancellation, diagnostics);
         }
 
         if let BoundExpression::Structured(borrow) = expression
             && borrow.kind() == BoundStructuredExpressionKind::Borrow
         {
-            return self.resolve_trait_view_borrow(
-                key,
-                binding_context,
-                unit,
-                types,
-                borrow,
-                diagnostics,
-            );
+            return self.resolve_trait_view_borrow(key, binding_context, unit, types, borrow, diagnostics);
         }
 
-        let selection_kind =
-            selection_kind_for(binding_context, unit, key.expression(), expression);
+        let selection_kind = selection_kind_for(binding_context, unit, key.expression(), expression);
 
         if selection_kind != bray_bound_tree::SelectionKind::Construction {
             for operand in expression.child_expressions() {
                 if selection_kind == bray_bound_tree::SelectionKind::Member
-                    && unit
-                        .view()
-                        .is_compile_time_qualifier(operand, Some(semantics.selections()))
+                    && unit.view().is_compile_time_qualifier(operand, Some(semantics.selections()))
                 {
                     continue;
                 }
@@ -148,18 +121,14 @@ impl Compilation {
 
         let resolution = match selection_kind {
             bray_bound_tree::SelectionKind::Member => self.resolve_member_operation(
-                binding_context,
-                unit,
+                &OperationSite::new(binding_context, unit, key.expression()),
                 semantics,
-                key.expression(),
                 diagnostics,
             )?,
             bray_bound_tree::SelectionKind::Index => {
                 let built_in = self.resolve_index_operation(
-                    binding_context,
-                    unit,
+                    &OperationSite::new(binding_context, unit, key.expression()),
                     types,
-                    key.expression(),
                     diagnostics,
                 )?;
 
@@ -175,32 +144,16 @@ impl Compilation {
                     )?,
                 }
             }
-            bray_bound_tree::SelectionKind::Conversion => self.resolve_conversion_operation(
-                key,
-                binding_context,
-                unit,
-                types,
-                cancellation,
-                diagnostics,
-            )?,
-            bray_bound_tree::SelectionKind::Operator => self.resolve_operator_operation(
-                key,
-                binding_context,
-                unit,
-                types,
-                cancellation,
-                diagnostics,
-            )?,
-            bray_bound_tree::SelectionKind::Construction => self.resolve_construction_operation(
-                key,
-                binding_context,
-                unit,
-                semantics,
-                cancellation,
-                diagnostics,
-            )?,
-            bray_bound_tree::SelectionKind::Implementation
-            | bray_bound_tree::SelectionKind::Callable => None,
+            bray_bound_tree::SelectionKind::Conversion => {
+                self.resolve_conversion_operation(key, binding_context, unit, types, cancellation, diagnostics)?
+            }
+            bray_bound_tree::SelectionKind::Operator => {
+                self.resolve_operator_operation(key, binding_context, unit, types, cancellation, diagnostics)?
+            }
+            bray_bound_tree::SelectionKind::Construction => {
+                self.resolve_construction_operation(key, binding_context, unit, semantics, cancellation, diagnostics)?
+            }
+            bray_bound_tree::SelectionKind::Implementation | bray_bound_tree::SelectionKind::Callable => None,
         };
 
         Ok(resolution)
@@ -208,7 +161,7 @@ impl Compilation {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "operation selection keeps lazy query inputs, cancellation, and diagnostics explicit"
+        reason = "selection ranks the subject's precomputed candidates against its operand types inside one bound unit"
     )]
     pub(super) fn select_operation(
         &self,
@@ -233,16 +186,15 @@ impl Compilation {
                 binding_context,
                 unit,
                 key.expression(),
-                unit.view().expression(key.expression()).unwrap_or_else(|| {
-                    panic!("operation subject {key:?} must name a committed expression")
-                }),
+                unit.view()
+                    .expression(key.expression())
+                    .unwrap_or_else(|| panic!("operation subject {key:?} must name a committed expression")),
             ),
             operands,
             candidates,
         );
 
-        let result =
-            checker_result(DefaultSemanticSelector.select_operation(request, types, input))?;
+        let result = checker_result(DefaultSemanticSelector.select_operation(request, types, input))?;
 
         let (selection, selection_diagnostics) = result.into_parts();
 
@@ -252,20 +204,18 @@ impl Compilation {
             return Ok(None);
         };
 
-        let result_type = operation.result_type().ok_or_else(|| {
-            operation_contract_failure(key, SemanticQueryViolation::Missing(SemanticDataKind::Type))
-        })?;
+        let result_type = operation
+            .result_type()
+            .ok_or_else(|| operation_contract_failure(key, SemanticQueryViolation::Missing(SemanticDataKind::Type)))?;
 
         let expectations = match &operation {
             bray_bound_tree::SelectedOperation::Construction(construction) => construction
                 .inputs()
                 .iter()
                 .filter_map(|input| match input {
-                    bray_bound_tree::SelectedConstructionInput::Explicit {
-                        expression,
-                        conversion,
-                        ..
-                    } => Some((*expression, conversion.target_type())),
+                    bray_bound_tree::SelectedConstructionInput::Explicit { expression, conversion, .. } => {
+                        Some((*expression, conversion.target_type()))
+                    }
                     bray_bound_tree::SelectedConstructionInput::Default { .. } => None,
                 })
                 .collect::<Vec<_>>(),
@@ -286,12 +236,8 @@ fn selection_kind(expression: &BoundExpression) -> Option<bray_bound_tree::Selec
         BoundExpression::MemberAccess(_) | BoundExpression::TraitQualifiedMember(_) => {
             Some(bray_bound_tree::SelectionKind::Member)
         }
-        BoundExpression::Unary(_) | BoundExpression::Binary(_) => {
-            Some(bray_bound_tree::SelectionKind::Operator)
-        }
-        BoundExpression::Assignment(expression)
-            if expression.operator().binary_operator().is_some() =>
-        {
+        BoundExpression::Unary(_) | BoundExpression::Binary(_) => Some(bray_bound_tree::SelectionKind::Operator),
+        BoundExpression::Assignment(expression) if expression.operator().binary_operator().is_some() => {
             Some(bray_bound_tree::SelectionKind::Operator)
         }
         BoundExpression::Conversion(_) => Some(bray_bound_tree::SelectionKind::Conversion),
@@ -302,8 +248,7 @@ fn selection_kind(expression: &BoundExpression) -> Option<bray_bound_tree::Selec
         BoundExpression::Structured(expression)
             if matches!(
                 expression.kind(),
-                BoundStructuredExpressionKind::ElementIndex
-                    | BoundStructuredExpressionKind::SliceIndex
+                BoundStructuredExpressionKind::ElementIndex | BoundStructuredExpressionKind::SliceIndex
             ) =>
         {
             Some(bray_bound_tree::SelectionKind::Index)
@@ -313,9 +258,7 @@ fn selection_kind(expression: &BoundExpression) -> Option<bray_bound_tree::Selec
     }
 }
 
-pub(super) fn construction_operands(
-    expression: &BoundExpression,
-) -> impl Iterator<Item = BoundExpressionId> + '_ {
+pub(super) fn construction_operands(expression: &BoundExpression) -> impl Iterator<Item = BoundExpressionId> + '_ {
     let operands = match expression {
         BoundExpression::StructConstruction(construction) => construction
             .fields()
@@ -354,9 +297,7 @@ fn variant_construction_callees(
             let callee = unit.view().expression(call.callee())?;
 
             let is_variant = match callee {
-                BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_) => {
-                    true
-                }
+                BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_) => true,
                 BoundExpression::MemberAccess(_) => {
                     qualified_union_variant(binding_context, unit, call.callee()).is_some()
                 }
@@ -466,14 +407,14 @@ fn selection_kind_for(
     }
 
     selection_kind(expression).unwrap_or_else(|| {
-        panic!("demanded operation must have a selectable expression: unit={:?}, expression={expression_id:?}", unit.key())
+        panic!(
+            "demanded operation must have a selectable expression: unit={:?}, expression={expression_id:?}",
+            unit.key()
+        )
     })
 }
 
-pub(super) fn operation_contract_failure(
-    key: &OperationSubject,
-    violation: SemanticQueryViolation,
-) -> FactQueryError {
+pub(super) fn operation_contract_failure(key: &OperationSubject, violation: SemanticQueryViolation) -> FactQueryError {
     expression_contract_failure(key.unit(), key.expression(), violation)
 }
 
@@ -482,33 +423,19 @@ pub(super) fn expression_contract_failure(
     expression: BoundExpressionId,
     violation: SemanticQueryViolation,
 ) -> FactQueryError {
-    SemanticQueryFailure::contract(
-        SemanticQueryContext::Expression {
-            unit: unit.clone(),
-            expression,
-        },
-        violation,
-    )
-    .into()
+    SemanticQueryFailure::contract(SemanticQueryContext::Expression { unit: unit.clone(), expression }, violation)
+        .into()
 }
 
-pub(super) fn unit_contract_failure(
-    unit: &BoundUnitKey,
-    violation: SemanticQueryViolation,
-) -> FactQueryError {
+pub(super) fn unit_contract_failure(unit: &BoundUnitKey, violation: SemanticQueryViolation) -> FactQueryError {
     SemanticQueryFailure::contract(SemanticQueryContext::Unit(unit.clone()), violation).into()
 }
 
-pub(super) fn symbol_contract_failure(
-    symbol: AnySymbolId,
-    violation: SemanticQueryViolation,
-) -> FactQueryError {
+pub(super) fn symbol_contract_failure(symbol: AnySymbolId, violation: SemanticQueryViolation) -> FactQueryError {
     SemanticQueryFailure::contract(SemanticQueryContext::Symbol(symbol), violation).into()
 }
 
-pub(in crate::compilation) fn selection_type_input(
-    resolutions: &[SemanticResolution],
-) -> ExpressionTypeInput {
+pub(in crate::compilation) fn selection_type_input(resolutions: &[SemanticResolution]) -> ExpressionTypeInput {
     ExpressionTypeInput::new()
         .with_evidence(resolutions.iter().filter_map(|resolution| {
             resolution
@@ -521,11 +448,7 @@ pub(in crate::compilation) fn selection_type_input(
                 .iter()
                 .map(|(expression, ty)| ExpressionTypeExpectation::new(*expression, *ty))
         }))
-        .with_operation_selections(
-            resolutions
-                .iter()
-                .filter_map(SemanticResolution::selection_entry),
-        )
+        .with_operation_selections(resolutions.iter().filter_map(SemanticResolution::selection_entry))
 }
 
 pub(super) fn member_selection_diagnostic(
@@ -550,59 +473,36 @@ pub(super) fn member_selection_diagnostic(
     let anchor = origin.source_anchor().syntax();
     let span = bray_source::SourceSpan::new(anchor.source_id(), anchor.range());
 
-    Diagnostic::new(
-        DiagnosticId::new(anchor.range().start().bytes()),
-        kind,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::SelectionFailure,
-        span,
-    ))
-    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&name)))
-    .with_arg(DiagnosticArg::selection_kind(
-        bray_diagnostics::DiagnosticSelectionKind::Member,
-    ))
+    Diagnostic::new(DiagnosticId::new(anchor.range().start().bytes()), kind, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&name)))
+        .with_arg(DiagnosticArg::selection_kind(bray_diagnostics::DiagnosticSelectionKind::Member))
 }
 
 pub(super) fn expression_type(
     types: &bray_bound_tree::CheckedExpressionTypes,
     expression: BoundExpressionId,
 ) -> Result<TypeId, FactQueryError> {
-    let context = SemanticQueryContext::BoundExpression {
-        unit: types.unit(),
-        expression,
-    };
+    let context = SemanticQueryContext::BoundExpression { unit: types.unit(), expression };
 
     let result = types.expression(expression).ok_or_else(|| {
-        SemanticQueryFailure::contract(
-            context.clone(),
-            SemanticQueryViolation::Missing(SemanticDataKind::Type),
-        )
+        SemanticQueryFailure::contract(context.clone(), SemanticQueryViolation::Missing(SemanticDataKind::Type))
     })?;
 
-    (!result.is_recovered())
-        .then_some(result.ty())
-        .ok_or_else(|| {
-            SemanticQueryFailure::contract(
-                context,
-                SemanticQueryViolation::Unsupported(SemanticDataKind::Type),
-            )
-            .into()
-        })
+    (!result.is_recovered()).then_some(result.ty()).ok_or_else(|| {
+        SemanticQueryFailure::contract(context, SemanticQueryViolation::Unsupported(SemanticDataKind::Type)).into()
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        BoundErrorExpression, BoundExpression, BoundExpressionId, BoundNodeOrigin,
-        BoundTreeBuilder, BoundUnitId, BoundUnitKind, CheckedExpressionTypes, ExpressionTypeEntry,
-        ExpressionTypeResult, ExpressionTypeStatus, testing::push_expression,
+        BoundErrorExpression, BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundTreeBuilder, BoundUnitId,
+        BoundUnitKind, CheckedExpressionTypes, ExpressionTypeEntry, ExpressionTypeResult, ExpressionTypeStatus,
+        testing::push_expression,
     };
-    use bray_symbols::{
-        AnySymbolId, FunctionSymbolId, SemanticValueStore, SymbolId, TypeData, TypeId,
-    };
+    use bray_symbols::{AnySymbolId, FunctionSymbolId, SemanticValueStore, SymbolId, TypeData, TypeId};
 
     use super::{OperationSubject, operation_contract_failure, symbol_contract_failure};
     use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
@@ -613,10 +513,8 @@ mod tests {
     fn ordinary_expressions_have_no_operation_classification() {
         let key = callable_body_key(7);
 
-        let expression = BoundExpression::Error(BoundErrorExpression::new(
-            BoundNodeOrigin::source(key.source()),
-            test_type(),
-        ));
+        let expression =
+            BoundExpression::Error(BoundErrorExpression::new(BoundNodeOrigin::source(key.source()), test_type()));
 
         assert_eq!(super::selection_kind(&expression), None);
     }
@@ -658,10 +556,9 @@ mod tests {
         let expression = expression_id(unit, &key);
         let types = CheckedExpressionTypes::new(unit, BoundUnitKind::CallableBody, []);
 
-        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            super::expression_type(&types, expression)
-        }))
-        .expect_err("compiler invariant must panic");
+        let panic =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| super::expression_type(&types, expression)))
+                .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -683,10 +580,9 @@ mod tests {
             )],
         );
 
-        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            super::expression_type(&types, expression)
-        }))
-        .expect_err("compiler invariant must panic");
+        let panic =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| super::expression_type(&types, expression)))
+                .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -698,16 +594,13 @@ mod tests {
 
         push_expression(
             &mut tree,
-            BoundExpression::Error(BoundErrorExpression::new(
-                BoundNodeOrigin::source(key.source()),
-                test_type(),
-            )),
+            BoundExpression::Error(BoundErrorExpression::new(BoundNodeOrigin::source(key.source()), test_type())),
         )
     }
 
     fn test_type() -> TypeId {
-        let values = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("semantic store must build: {error:?}"));
+        let values =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store must build: {error:?}"));
 
         values
             .intern_type(TypeData::Error)

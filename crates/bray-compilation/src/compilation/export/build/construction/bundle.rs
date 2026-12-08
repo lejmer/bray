@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use bray_package_interface::{
-    InterfaceDependency, InterfaceProductKind, PackageInterfaceExportBundle,
-    build_package_interface_surface,
+    InterfaceDependency, InterfaceProductKind, PackageInterfaceExportBundle, build_package_interface_surface,
 };
 use bray_symbols::ProductKind;
 
@@ -26,9 +25,11 @@ impl Compilation {
                     .package_interface_export_request()
                     .unwrap_or_else(|| panic!("export semantics requires its configured request"));
 
-                let span = self.state.fact_runtime.profile().map(|profile| {
-                    profile.start(crate::profile::ProfileOperation::InterfaceExport, None)
-                });
+                let span = self
+                    .state
+                    .fact_runtime
+                    .profile()
+                    .map(|profile| profile.start(crate::profile::ProfileOperation::InterfaceExport, None));
 
                 let result = self.build_package_interface_export_bundle(request);
 
@@ -58,31 +59,43 @@ impl Compilation {
             .product_source_graph()
             .map_err(super::super::super::fact_query_export_error)?;
 
-        if self.source_diagnostics().has_errors()
-            || self.syntax_tree_result().diagnostics().has_errors()
-            || source_graph.diagnostics().has_errors()
-            || self
-                .execution_guarantee_diagnostics()
-                .map_err(super::super::super::fact_query_export_error)?
-                .has_errors()
-            || self.imported_diagnostics().has_errors()
+        let source_bags = [
+            self.source_diagnostics(),
+            self.syntax_tree_result().diagnostics(),
+            source_graph.diagnostics(),
+        ];
+
+        if let Some(error) = source_bags
+            .into_iter()
+            .find_map(super::super::super::error::source_diagnostic_export_error)
         {
-            // rust-style: allow(context-erasing-failure-conversion, reason = "source and semantic diagnostics retain the exact causes")
-            return Err(PackageInterfaceExportError::InvalidCompilation);
+            return Err(error);
         }
 
-        let product = self
-            .product_semantics()
+        let guarantees = self
+            .execution_guarantee_diagnostics()
             .map_err(super::super::super::fact_query_export_error)?;
 
-        if product.diagnostics().has_errors() || product.value().is_recovered() {
-            // rust-style: allow(context-erasing-failure-conversion, reason = "source and semantic diagnostics retain the exact causes")
-            return Err(PackageInterfaceExportError::InvalidCompilation);
+        if let Some(error) = [guarantees, self.imported_diagnostics()]
+            .into_iter()
+            .find_map(super::super::super::error::source_diagnostic_export_error)
+        {
+            return Err(error);
         }
 
-        let symbols = self
-            .symbol_graph()
-            .map_err(super::super::super::fact_query_export_error)?;
+        let product = self.product_semantics().map_err(super::super::super::fact_query_export_error)?;
+
+        if let Some(error) = super::super::super::error::source_diagnostic_export_error(product.diagnostics()) {
+            return Err(error);
+        }
+
+        assert!(
+            !product.value().is_recovered(),
+            "recovered library product semantics must report an error diagnostic: kind={:?}",
+            product.value().kind()
+        );
+
+        let symbols = self.symbol_graph().map_err(super::super::super::fact_query_export_error)?;
 
         let dependencies = self
             .loaded_interface_views(&self.state.cancellation)
@@ -104,12 +117,7 @@ impl Compilation {
             })
             .collect::<Vec<_>>();
 
-        let identity = build_identity_surface(
-            self,
-            symbols,
-            product.value().public_symbols(),
-            &dependencies,
-        )?;
+        let identity = build_identity_surface(self, symbols, product.value().public_symbols(), &dependencies)?;
 
         // Package-interface identities are Arc-backed and retained by the immutable surface.
         let package_identity = request.identity().clone();
@@ -134,11 +142,7 @@ impl Compilation {
 
         let implementation_configuration = self
             .package_implementation_configuration(None)
-            .map_err(|cause| {
-                super::super::super::fact_query_export_error(crate::fact::FactQueryError::from(
-                    cause,
-                ))
-            })?;
+            .map_err(|cause| super::super::super::fact_query_export_error(crate::fact::FactQueryError::from(cause)))?;
 
         PackageInterfaceExportBundle::try_new(
             surface,

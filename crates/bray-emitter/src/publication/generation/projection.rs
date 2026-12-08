@@ -5,10 +5,9 @@ use bray_base::{Cancellation, CompletedStagedFile, FileReplacementMode};
 use super::locator::GenerationLocator;
 use super::transaction::ManagedLayout;
 use super::transaction::storage_failure;
+use crate::publication::diagnostic::OutputFailure;
 use crate::publication::diagnostic::PublicationErrorKind;
-use crate::publication::operation::{
-    ArtifactPublicationFailure, PreparedArtifact, artifact_failure,
-};
+use crate::publication::operation::{ArtifactPublicationFailure, PreparedArtifact, artifact_failure, output_failure};
 use crate::publication::staging::replacement_mode;
 use crate::storage::stage_owned_copy;
 use crate::{OutputSink, PlannedArtifactDestination, ReplacementPolicy};
@@ -42,28 +41,22 @@ pub(super) fn prepare_public_projections<'plan>(
         }
 
         let PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem {
-            artifact: relative,
-            published,
-            ..
+            artifact: relative, published, ..
         }) = artifact.planned.destination()
         else {
-            return Err(artifact_failure(
-                artifact.planned,
-                PublicationErrorKind::InvalidContribution,
-            ));
+            return Err(artifact_failure(artifact.planned, PublicationErrorKind::InvalidContribution));
         };
 
         if replacement == ReplacementPolicy::RequireAbsent && published.exists() {
-            return Err(artifact_failure(
+            return Err(output_failure(
                 artifact.planned,
-                PublicationErrorKind::Commit(std::io::ErrorKind::AlreadyExists),
+                OutputFailure::Commit(std::io::ErrorKind::AlreadyExists),
             ));
         }
 
         let source = generation.join(relative.to_path_buf());
 
-        let backup =
-            prepare_public_backup(&layout.staging, published, artifact.planned, cancellation)?;
+        let backup = prepare_public_backup(&layout.staging, published, artifact.planned, cancellation)?;
 
         let staged = copy_public_projection(
             &source,
@@ -83,12 +76,7 @@ pub(super) fn prepare_public_projections<'plan>(
     }
 
     for destination in stale_paths {
-        let backup = prepare_public_backup(
-            &layout.staging,
-            &destination,
-            prepared[0].planned,
-            cancellation,
-        )?;
+        let backup = prepare_public_backup(&layout.staging, &destination, prepared[0].planned, cancellation)?;
 
         if backup.is_some() {
             projections.push(PreparedPublicProjection {
@@ -124,10 +112,7 @@ pub(super) fn commit_public_projections(
         if let Err(error) = promotion {
             rollback_public_projections(committed, projection.planned)?;
 
-            return Err(artifact_failure(
-                projection.planned,
-                PublicationErrorKind::Commit(error.kind()),
-            ));
+            return Err(output_failure(projection.planned, OutputFailure::Commit(error.kind())));
         }
 
         committed.push(CommittedPublicProjection {
@@ -145,17 +130,14 @@ pub(super) fn rollback_public_projections(
 ) -> Result<(), ArtifactPublicationFailure> {
     for projection in projections.into_iter().rev() {
         match projection.backup {
-            Some(backup) => backup.promote(&projection.destination).map_err(|error| {
-                artifact_failure(planned, PublicationErrorKind::Commit(error.kind()))
-            })?,
+            Some(backup) => backup
+                .promote(&projection.destination)
+                .map_err(|error| output_failure(planned, OutputFailure::Commit(error.kind())))?,
             None => match std::fs::remove_file(&projection.destination) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => {
-                    return Err(artifact_failure(
-                        planned,
-                        PublicationErrorKind::Commit(error.kind()),
-                    ));
+                    return Err(output_failure(planned, OutputFailure::Commit(error.kind())));
                 }
             },
         }
@@ -180,15 +162,9 @@ fn prepare_public_backup(
             cancellation,
         )
         .map(Some),
-        Ok(_) => Err(artifact_failure(
-            planned,
-            PublicationErrorKind::InvalidContribution,
-        )),
+        Ok(_) => Err(artifact_failure(planned, PublicationErrorKind::InvalidContribution)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(artifact_failure(
-            planned,
-            PublicationErrorKind::Read(error.kind()),
-        )),
+        Err(error) => Err(artifact_failure(planned, PublicationErrorKind::Read(error.kind()))),
     }
 }
 
@@ -200,12 +176,6 @@ fn copy_public_projection(
     planned: &crate::PlannedArtifact,
     cancellation: &dyn Cancellation,
 ) -> Result<CompletedStagedFile, ArtifactPublicationFailure> {
-    stage_owned_copy(
-        source,
-        staging_directory,
-        destination,
-        replacement,
-        cancellation,
-    )
-    .map_err(|error| storage_failure(planned, error))
+    stage_owned_copy(source, staging_directory, destination, replacement, cancellation)
+        .map_err(|error| storage_failure(planned, error))
 }

@@ -34,22 +34,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Ok(None)
             }
-            MirHostOperation::ExecuteRoot {
-                entry,
-                root,
-                execution,
-                runtime,
-            } => self.translate_root_execution(*entry, root, *execution, *runtime),
+            MirHostOperation::ExecuteRoot { entry, root, execution, runtime } => {
+                self.translate_root_execution(*entry, root, *execution, *runtime)
+            }
             MirHostOperation::ObserveRootTerminal { entry, runtime } => {
                 self.translate_root_terminal_observation(*entry, *runtime)
             }
-            MirHostOperation::ResolveRootTerminal {
-                entry,
-                error: _,
-                completion,
-                panic,
-                entry_failure,
-            } => {
+            MirHostOperation::ResolveRootTerminal { entry, error: _, completion, panic, entry_failure } => {
                 let status = self.resolve_host_result(
                     operation_id,
                     *entry,
@@ -81,9 +72,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 Ok(None)
             }
             MirHostOperation::ReportCleanupIncidents { runtime } => {
-                if self.host_role_implementation(*runtime)
-                    == RuntimeRoleImplementation::CompilerLowering
-                {
+                if self.host_role_implementation(*runtime) == RuntimeRoleImplementation::CompilerLowering {
                     Ok(None)
                 } else {
                     self.invoke_runtime(*runtime, &[])
@@ -143,9 +132,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(());
         };
 
-        let status =
-            crate::translation::unit::support::extract_value(&self.builder, observation, 0)?
-                .into_int_value();
+        let status = crate::translation::unit::support::extract_value(&self.builder, observation, 0)?.into_int_value();
 
         let accepted = llvm(self.builder.build_int_compare(
             IntPredicate::EQ,
@@ -157,10 +144,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let continuation = context.append_basic_block(self.function, "product.entry.accepted");
         let rejection = context.append_basic_block(self.function, "product.entry.rejected");
 
-        llvm(
-            self.builder
-                .build_conditional_branch(accepted, continuation, rejection),
-        )?;
+        llvm(self.builder.build_conditional_branch(accepted, continuation, rejection))?;
 
         self.builder.position_at_end(rejection);
         self.translate_compiler_shutdown(context.i64_type().const_int(1, false))?;
@@ -189,8 +173,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         };
 
         let release_status =
-            crate::translation::unit::support::extract_value(&self.builder, released, 0)?
-                .into_int_value();
+            crate::translation::unit::support::extract_value(&self.builder, released, 0)?.into_int_value();
 
         let release_failed = llvm(self.builder.build_int_compare(
             IntPredicate::EQ,
@@ -211,19 +194,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         )?
         .expect("selected product closure requires control");
 
-        let status = int_value(crate::translation::unit::support::extract_value(
-            &self.builder,
-            observation,
-            0,
-        )?)
-        .expect("checked MIR effect translation requires an established mapping or value");
+        let status = int_value(crate::translation::unit::support::extract_value(&self.builder, observation, 0)?)
+            .expect("checked MIR effect translation requires an established mapping or value");
 
-        let state = int_value(crate::translation::unit::support::extract_value(
-            &self.builder,
-            observation,
-            1,
-        )?)
-        .expect("checked MIR effect translation requires an established mapping or value");
+        let state = int_value(crate::translation::unit::support::extract_value(&self.builder, observation, 1)?)
+            .expect("checked MIR effect translation requires an established mapping or value");
 
         let not_success = llvm(self.builder.build_int_compare(
             IntPredicate::NE,
@@ -232,48 +207,41 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "product.cleanup.not_success",
         ))?;
 
-        let not_closed = llvm(self.builder.build_int_compare(
-            IntPredicate::NE,
-            status,
-            status.get_type().const_int(
-                u64::from(bray_runtime_abi::NativeProductHostStatus::CLOSED.code()),
-                false,
+        let not_closed = llvm(
+            self.builder.build_int_compare(
+                IntPredicate::NE,
+                status,
+                status
+                    .get_type()
+                    .const_int(u64::from(bray_runtime_abi::NativeProductHostStatus::CLOSED.code()), false),
+                "product.cleanup.not_closed",
             ),
-            "product.cleanup.not_closed",
-        ))?;
+        )?;
 
-        let failed = llvm(self.builder.build_and(
-            not_success,
-            not_closed,
-            "product.cleanup.failed",
-        ))?;
+        let failed = llvm(self.builder.build_and(not_success, not_closed, "product.cleanup.failed"))?;
 
-        let pending = llvm(self.builder.build_int_compare(
-            IntPredicate::NE,
-            state,
-            state.get_type().const_int(
-                u64::from(bray_runtime_abi::NativeProductHostState::CLOSED.code()),
-                false,
+        let pending = llvm(
+            self.builder.build_int_compare(
+                IntPredicate::NE,
+                state,
+                state
+                    .get_type()
+                    .const_int(u64::from(bray_runtime_abi::NativeProductHostState::CLOSED.code()), false),
+                "product.cleanup.pending",
             ),
-            "product.cleanup.pending",
-        ))?;
+        )?;
+
+        let failed = llvm(self.builder.build_or(failed, pending, "product.cleanup.incomplete"))?;
 
         let failed = llvm(
             self.builder
-                .build_or(failed, pending, "product.cleanup.incomplete"),
+                .build_or(failed, release_failed, "product.cleanup.or_release_failed"),
         )?;
 
-        let failed = llvm(self.builder.build_or(
-            failed,
-            release_failed,
-            "product.cleanup.or_release_failed",
-        ))?;
-
-        let failed = llvm(self.builder.build_int_z_extend(
-            failed,
-            context.i64_type(),
-            "product.cleanup.status",
-        ))?;
+        let failed = llvm(
+            self.builder
+                .build_int_z_extend(failed, context.i64_type(), "product.cleanup.status"),
+        )?;
 
         self.host_status = Some(match self.host_status.take() {
             Some(status) => {
@@ -284,11 +252,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     "host.succeeded",
                 ))?;
 
-                llvm(
-                    self.builder
-                        .build_select(succeeded, failed, status, "host.status"),
-                )?
-                .into_int_value()
+                llvm(self.builder.build_select(succeeded, failed, status, "host.status"))?.into_int_value()
             }
             None => failed,
         });
@@ -297,9 +261,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     pub(super) fn begin_memory_observation(&self) -> Result<(), CodegenFailure> {
-        if self.request.options().runtime_observations()
-            != bray_codegen::RuntimeObservationMode::Memory
-        {
+        if self.request.options().runtime_observations() != bray_codegen::RuntimeObservationMode::Memory {
             return Ok(());
         }
 
@@ -314,10 +276,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 )
             });
 
-        llvm(
-            self.builder
-                .build_call(function, &[], "memory.observation.begin"),
-        )?;
+        llvm(self.builder.build_call(function, &[], "memory.observation.begin"))?;
 
         Ok(())
     }
@@ -334,12 +293,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let selected = self
             .invoke_native_runtime(
                 runtime,
-                &[self
-                    .types
-                    .context()
-                    .i32_type()
-                    .const_int(u64::from(entry.slot()), false)
-                    .into()],
+                &[self.types.context().i32_type().const_int(u64::from(entry.slot()), false).into()],
             )?
             .and_then(int_value)
             .expect("checked MIR effect translation requires an established mapping or value");
@@ -351,20 +305,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "test.entry.selected",
         ))?;
 
-        let execute = self
-            .types
-            .context()
-            .append_basic_block(self.function, "test.entry.execute");
+        let execute = self.types.context().append_basic_block(self.function, "test.entry.execute");
 
-        let continuation = self
-            .types
-            .context()
-            .append_basic_block(self.function, "test.entry.next");
+        let continuation = self.types.context().append_basic_block(self.function, "test.entry.next");
 
-        llvm(
-            self.builder
-                .build_conditional_branch(selected, execute, continuation),
-        )?;
+        llvm(self.builder.build_conditional_branch(selected, execute, continuation))?;
 
         self.builder.position_at_end(execute);
         self.host_selection_continuation = Some(continuation);
@@ -429,29 +374,20 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     fn test_host_shutdown_block(&mut self) -> inkwell::basic_block::BasicBlock<'context> {
-        *self.host_selection_shutdown.get_or_insert_with(|| {
-            self.types
-                .context()
-                .append_basic_block(self.function, "test.host.shutdown")
-        })
+        *self
+            .host_selection_shutdown
+            .get_or_insert_with(|| self.types.context().append_basic_block(self.function, "test.host.shutdown"))
     }
 
     pub(in crate::translation::unit::effect) fn observe_frame_cancellation(
         &self,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let context_type = self
-            .frame_context
-            .expect("frame cancellation requires a protected frame");
+        let context_type = self.frame_context.expect("frame cancellation requires a protected frame");
 
         let pointer = self.frame_context_pointer()?;
 
-        crate::translation::frame::cancellation_requested(
-            self.types.context(),
-            &self.builder,
-            context_type,
-            pointer,
-        )
-        .map(Into::into)
+        crate::translation::frame::cancellation_requested(self.types.context(), &self.builder, context_type, pointer)
+            .map(Into::into)
     }
 
     pub(in crate::translation::unit::effect) fn translate_frame_terminal_state(
@@ -464,11 +400,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let pointer = self.frame_context_pointer()?;
 
-        let state_pointer =
-            llvm(
-                self.builder
-                    .build_struct_gep(frame_context, pointer, 0, "frame.state.pointer"),
-            )?;
+        let state_pointer = llvm(self.builder.build_struct_gep(frame_context, pointer, 0, "frame.state.pointer"))?;
 
         let completion_state = if matches!(state, bray_ir::MirTaskTerminalState::Completed { .. }) {
             self.unit
@@ -480,11 +412,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         };
 
         let terminal = match completion_state {
-            Some(state) => self
-                .types
-                .context()
-                .i32_type()
-                .const_int(u64::from(state.raw()), false),
+            Some(state) => self.types.context().i32_type().const_int(u64::from(state.raw()), false),
             None => self.terminal_frame_state()?,
         };
 
@@ -492,12 +420,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (kind, payload) = match state {
             bray_ir::MirTaskTerminalState::Completed { value, .. } => {
-                let completion = llvm(self.builder.build_struct_gep(
-                    frame_context,
-                    pointer,
-                    1,
-                    "frame.completion",
-                ))?;
+                let completion = llvm(self.builder.build_struct_gep(frame_context, pointer, 1, "frame.completion"))?;
 
                 let ty = self.operand_type(value);
                 let value = self.operand(value)?;
@@ -518,18 +441,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let progress = self.build_frame_progress(
             crate::conversion::resource_limit(kind, "host_effect_progress_kind")?,
-            self.types.context().i32_type().const_int(
-                u64::from(completion_state.map_or(0, |state| state.raw())),
-                false,
-            ),
+            self.types
+                .context()
+                .i32_type()
+                .const_int(u64::from(completion_state.map_or(0, |state| state.raw())), false),
             payload,
         )?;
 
-        let progress = if let bray_ir::MirTaskTerminalState::Completed {
-            report: Some(report),
-            ..
-        } = state
-        {
+        let progress = if let bray_ir::MirTaskTerminalState::Completed { report: Some(report), .. } = state {
             let report = self.operand(report)?;
 
             super::super::super::support::insert_value(&self.builder, progress.into(), report, 3)?

@@ -13,19 +13,11 @@ pub fn temporary_directory() -> TempDir {
         .expect("bray-testing must live two levels beneath the repository root")
         .join("target/test-tmp");
 
-    std::fs::create_dir_all(&parent).unwrap_or_else(|error| {
-        panic!(
-            "test temporary root {} should be created: {error:?}",
-            parent.display()
-        )
-    });
+    std::fs::create_dir_all(&parent)
+        .unwrap_or_else(|error| panic!("test temporary root {} should be created: {error:?}", parent.display()));
 
-    tempfile::tempdir_in(&parent).unwrap_or_else(|error| {
-        panic!(
-            "temporary test directory should be created in {}: {error:?}",
-            parent.display()
-        )
-    })
+    tempfile::tempdir_in(&parent)
+        .unwrap_or_else(|error| panic!("temporary test directory should be created in {}: {error:?}", parent.display()))
 }
 
 /// Temporary test file removed with its private containing directory on drop.
@@ -40,17 +32,10 @@ impl TemporaryFile {
         let directory = temporary_directory();
         let path = directory.path().join(file_name);
 
-        std::fs::write(&path, bytes).unwrap_or_else(|error| {
-            panic!(
-                "temporary test file {} should be written: {error:?}",
-                path.display()
-            )
-        });
+        std::fs::write(&path, bytes)
+            .unwrap_or_else(|error| panic!("temporary test file {} should be written: {error:?}", path.display()));
 
-        Self {
-            _directory: directory,
-            path,
-        }
+        Self { _directory: directory, path }
     }
 
     /// Returns the temporary file path.

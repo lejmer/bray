@@ -1,13 +1,10 @@
-
 use bray_codegen::CodegenTarget;
 use bray_compiler_known::{
-    COMPILER_KNOWN_CATALOG, RecognizedStandardLibraryDeclarationKey,
-    RecognizedStandardLibraryDeclarationOwner,
+    COMPILER_KNOWN_CATALOG, RecognizedStandardLibraryDeclarationKey, RecognizedStandardLibraryDeclarationOwner,
 };
 use bray_ir::{MirHelperReference, MirStandardLibraryHelper};
 use bray_symbols::{
-    CallableDefinitionId, CallableInstanceData, ExactSymbolId, FunctionSymbolId,
-    MemberLookupResult, PackageIdentity,
+    CallableDefinitionId, CallableInstanceData, ExactSymbolId, FunctionSymbolId, MemberLookupResult, PackageIdentity,
 };
 
 use super::super::super::{CodegenPreparationError, Compilation};
@@ -45,25 +42,28 @@ impl Compilation {
     ) -> Result<bool, crate::fact::FactQueryError> {
         use bray_binder::BindingQueryContext;
 
-        // Without a declared standard deallocation there is no total release to rely on.
-        let Ok(Some(callable)) = self.declared_standard_library_helper(
+        let callable = match self.declared_standard_library_helper(
             MirStandardLibraryHelper::MemoryDeallocate,
             binding_context.cancellation(),
-        ) else {
-            return Ok(false);
+        ) {
+            Ok(Some(callable)) => callable,
+            // Without a declared standard deallocation there is no total release to rely on.
+            Ok(None) | Err(CodegenPreparationError::MissingStandardLibrary) => return Ok(false),
+            // The implementation coherence query reports the imported dependency's own diagnostics.
+            Err(CodegenPreparationError::Diagnostics(_)) => return Ok(false),
+            Err(CodegenPreparationError::Query(error)) => return Err(error),
+            Err(error) => panic!("a standard library helper lookup fails only on its dependency or a query: {error:?}"),
         };
 
         let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
 
-        let Some(signature) =
-            self.resolve_callable_instance_signature(binding_context, callable, &mut diagnostics)?
+        let Some(signature) = self.resolve_callable_instance_signature(binding_context, callable, &mut diagnostics)?
         else {
             return Ok(false);
         };
 
-        let bray_symbols::TypeData::Callable(behavior) = binding_context
-            .semantic_values()
-            .type_data(signature.callable_type())
+        let bray_symbols::TypeData::Callable(behavior) =
+            binding_context.semantic_values().type_data(signature.callable_type())
         else {
             return Ok(false);
         };
@@ -145,9 +145,8 @@ impl Compilation {
         key: &RecognizedStandardLibraryDeclarationKey,
         cancellation: &CancellationToken,
     ) -> Result<Option<FunctionSymbolId>, CodegenPreparationError> {
-        let Some(package) = PackageIdentity::try_new(
-            bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY,
-        ) else {
+        let Some(package) = PackageIdentity::try_new(bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
+        else {
             return Ok(None);
         };
 
@@ -155,9 +154,7 @@ impl Compilation {
 
         if imported.diagnostics().has_errors() {
             // Preserve the dependency's exact failure beyond the borrowed query result.
-            return Err(CodegenPreparationError::Diagnostics(
-                imported.diagnostics().clone(),
-            ));
+            return Err(CodegenPreparationError::Diagnostics(imported.diagnostics().clone()));
         }
 
         if !imported
@@ -165,11 +162,7 @@ impl Compilation {
             .as_ref()
             .is_some_and(|imported| imported.package_by_identity(&package).is_some())
         {
-            if self
-                .dependency_interfaces()
-                .iter()
-                .any(|input| input.package() == &package)
-            {
+            if self.dependency_interfaces().iter().any(|input| input.package() == &package) {
                 return Ok(None);
             }
 
@@ -183,10 +176,7 @@ impl Compilation {
 }
 
 fn missing_helper(reference: &MirHelperReference) -> CodegenPreparationError {
-    panic!(
-        "checked native MissingHelperInstance contract failed: {:?}",
-        reference
-    )
+    panic!("checked native MissingHelperInstance contract failed: {:?}", reference)
 }
 
 fn standard_library_helper_key(helper: MirStandardLibraryHelper) -> &'static str {
@@ -199,9 +189,7 @@ fn standard_library_helper_key(helper: MirStandardLibraryHelper) -> &'static str
         MirStandardLibraryHelper::StringScalarSlice => "StandardRuntimeStringScalarSlice",
         MirStandardLibraryHelper::StringFromUtf8 => "StandardRuntimeStringFromUtf8",
         MirStandardLibraryHelper::CharacterScalarValue => "StandardRuntimeCharacterScalarValue",
-        MirStandardLibraryHelper::CharacterFromScalarValue => {
-            "StandardRuntimeCharacterFromScalarValue"
-        }
+        MirStandardLibraryHelper::CharacterFromScalarValue => "StandardRuntimeCharacterFromScalarValue",
         MirStandardLibraryHelper::CharacterUtf8Length => "StandardRuntimeCharacterUtf8Length",
         MirStandardLibraryHelper::CharacterUtf8Byte => "StandardRuntimeCharacterUtf8Byte",
         MirStandardLibraryHelper::CharacterIsAlphabetic => "StandardRuntimeCharacterIsAlphabetic",
@@ -222,8 +210,7 @@ mod tests {
 
     #[test]
     fn demanded_helpers_report_an_absent_standard_library_dependency() {
-        let compilation =
-            crate::test_support::compilation("module app; public func value() -> u8 { return 1; }");
+        let compilation = crate::test_support::compilation("module app; public func value() -> u8 { return 1; }");
 
         for helper in MirStandardLibraryHelper::ALL {
             assert!(matches!(
@@ -234,12 +221,37 @@ mod tests {
     }
 
     #[test]
+    fn standard_deallocation_totality_propagates_query_failures() {
+        let compilation = crate::test_support::compilation("module app; public func value() -> u8 { return 1; }");
+        let cancellation = CancellationToken::new();
+
+        let binding_context = compilation
+            .binding_context(&cancellation)
+            .unwrap_or_else(|error| panic!("test binding context must form: {error:?}"));
+
+        cancellation.cancel();
+
+        assert_eq!(
+            compilation.standard_deallocation_is_total(&binding_context),
+            Err(crate::fact::FactQueryError::Cancelled)
+        );
+
+        let missing = crate::test_support::compilation("module app; public func value() -> u8 { return 1; }");
+        let cancellation = CancellationToken::new();
+
+        let binding_context = missing
+            .binding_context(&cancellation)
+            .unwrap_or_else(|error| panic!("test binding context must form: {error:?}"));
+
+        // Without a standard library dependency there is no declared deallocation to rely on.
+        assert_eq!(missing.standard_deallocation_is_total(&binding_context), Ok(false));
+    }
+
+    #[test]
     fn every_mir_standard_library_helper_has_a_catalog_declaration() {
         for helper in MirStandardLibraryHelper::ALL {
-            let key = RecognizedStandardLibraryDeclarationKey::try_new(
-                super::standard_library_helper_key(helper),
-            )
-            .unwrap_or_else(|| panic!("standard-library helper key must be valid"));
+            let key = RecognizedStandardLibraryDeclarationKey::try_new(super::standard_library_helper_key(helper))
+                .unwrap_or_else(|| panic!("standard-library helper key must be valid"));
 
             assert!(
                 COMPILER_KNOWN_CATALOG
@@ -252,18 +264,15 @@ mod tests {
 
     #[test]
     fn source_runtime_memory_helpers_are_recognized() {
-        let package = PackageIdentity::try_new(
-            bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY,
-        )
-        .unwrap_or_else(|| panic!("standard-library package identity must be valid"));
+        let package = PackageIdentity::try_new(bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
+            .unwrap_or_else(|| panic!("standard-library package identity must be valid"));
 
         let source = source_input(RUNTIME_MEMORY_SOURCE, 0);
 
-        let request =
-            CompilationRequest::new(package, vec![source]).with_standard_library_source_authority();
+        let request = CompilationRequest::new(package, vec![source]).with_standard_library_source_authority();
 
-        let compilation = Compilation::load(request)
-            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+        let compilation =
+            Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
 
         assert!(
             compilation.check_diagnostics().is_empty(),

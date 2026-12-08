@@ -1,6 +1,5 @@
 use bray_diagnostics::{
-    DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind,
-    DiagnosticForeignText,
+    DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind, DiagnosticForeignText,
     DiagnosticIoErrorKind, DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticOutputSink,
 };
 use bray_source::{SourceInputKind, SourceLocation, SourceOrigin, SourceSpan};
@@ -73,8 +72,15 @@ pub(super) fn format_english_type(ty: &bray_diagnostics::DiagnosticType) -> Stri
         },
         DiagnosticType::TraitView => "trait view type".to_owned(),
         DiagnosticType::OwnedIndirection => "owned indirection type".to_owned(),
-        DiagnosticType::Callable { parameters, variadic, result, constness, execution, trust, abi } =>
-            format_english_callable_type(parameters, *variadic, result, *constness, *execution, *trust, *abi),
+        DiagnosticType::Callable {
+            parameters,
+            variadic,
+            result,
+            constness,
+            execution,
+            trust,
+            abi,
+        } => format_english_callable_type(parameters, *variadic, result, *constness, *execution, *trust, *abi),
     }
 }
 
@@ -87,32 +93,56 @@ fn format_english_callable_type(
     trust: bray_diagnostics::DiagnosticCallableTrust,
     abi: bray_diagnostics::DiagnosticCallableAbi,
 ) -> String {
-    use bray_diagnostics::{DiagnosticCallableAbi, DiagnosticCallableConstness, DiagnosticCallableExecution,
-        DiagnosticCallableParameterMode, DiagnosticCallablePosition, DiagnosticCallableTrust};
+    use bray_diagnostics::{
+        DiagnosticCallableAbi, DiagnosticCallableConstness, DiagnosticCallableExecution,
+        DiagnosticCallableParameterMode, DiagnosticCallablePosition, DiagnosticCallableTrust,
+    };
 
     let mut signature = String::new();
 
-    if abi != DiagnosticCallableAbi::Bray {
-        write!(signature, "@abi({}) ", abi.as_str()).expect("writing a string cannot fail");
+    // Bray is the default ABI, which source spells by omitting the directive.
+    match abi {
+        DiagnosticCallableAbi::Bray => {}
+        DiagnosticCallableAbi::C => signature.push_str("@abi(c) "),
+        DiagnosticCallableAbi::System => signature.push_str("@abi(system) "),
     }
 
-    if trust == DiagnosticCallableTrust::Trusted { signature.push_str("trusted "); }
-    if constness == DiagnosticCallableConstness::Constant { signature.push_str("const "); }
-    if execution == DiagnosticCallableExecution::Asynchronous { signature.push_str("async "); }
+    if trust == DiagnosticCallableTrust::Trusted {
+        signature.push_str("trusted ");
+    }
+
+    if constness == DiagnosticCallableConstness::Constant {
+        signature.push_str("const ");
+    }
+
+    if execution == DiagnosticCallableExecution::Asynchronous {
+        signature.push_str("async ");
+    }
 
     signature.push_str("func(");
 
     for (index, parameter) in parameters.iter().enumerate() {
-        if index != 0 { signature.push_str(", "); }
-        if parameter.position == DiagnosticCallablePosition::PositionalOrNamed { signature.push_str("pos "); }
-        if parameter.mode == DiagnosticCallableParameterMode::Mutable { signature.push_str("mut "); }
+        if index != 0 {
+            signature.push_str(", ");
+        }
+
+        if parameter.position == DiagnosticCallablePosition::PositionalOrNamed {
+            signature.push_str("pos ");
+        }
+
+        if parameter.mode == DiagnosticCallableParameterMode::Mutable {
+            signature.push_str("mut ");
+        }
 
         write!(signature, "{}: {}", parameter.name, format_english_type(&parameter.ty))
             .expect("writing a string cannot fail");
     }
 
     if variadic {
-        if !parameters.is_empty() { signature.push_str(", "); }
+        if !parameters.is_empty() {
+            signature.push_str(", ");
+        }
+
         signature.push_str("...");
     }
 
@@ -199,10 +229,7 @@ pub(super) fn format_english_syntax_kind(kind: SyntaxKind) -> String {
 }
 
 pub(super) fn format_english_syntax_kind_without_suffix(kind: SyntaxKind, suffix: &str) -> String {
-    kind.as_str()
-        .strip_suffix(suffix)
-        .unwrap_or(kind.as_str())
-        .replace('_', " ")
+    kind.as_str().strip_suffix(suffix).unwrap_or(kind.as_str()).replace('_', " ")
 }
 
 pub(super) fn format_english_quoted_text(text: &str) -> String {
@@ -231,11 +258,7 @@ pub(super) fn format_english_quoted_code(text: &str) -> String {
 
 /// Joins typed names or snippets with `separator`.
 pub(super) fn join_text(values: &[impl Display], separator: &str) -> String {
-    values
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join(separator)
+    values.iter().map(ToString::to_string).collect::<Vec<_>>().join(separator)
 }
 
 pub(super) fn format_english_path(path: &Path) -> String {
@@ -315,9 +338,9 @@ pub(crate) fn format_source_location(location: SourceLocation<'_>) -> String {
 fn format_english_source_origin(source_id: u32, origin: &SourceOrigin) -> String {
     match origin {
         SourceOrigin::File { path } => path.display().to_string(),
-        SourceOrigin::Virtual { name }
-        | SourceOrigin::Generated { name }
-        | SourceOrigin::TestFixture { name } => name.clone(),
+        SourceOrigin::Virtual { name } | SourceOrigin::Generated { name } | SourceOrigin::TestFixture { name } => {
+            name.clone()
+        }
         SourceOrigin::LspDocument { uri } => uri.clone(),
         SourceOrigin::Stdin => format!("source {source_id}"),
     }
@@ -329,41 +352,65 @@ mod tests {
 
     #[test]
     fn callable_types_render_their_signature_and_execution_mode() {
-        use bray_diagnostics::{DiagnosticCallableAbi, DiagnosticCallableConstness, DiagnosticCallableExecution,
-            DiagnosticCallableParameter, DiagnosticCallableParameterMode, DiagnosticCallablePosition, DiagnosticCallableTrust};
+        use bray_diagnostics::{
+            DiagnosticCallableAbi, DiagnosticCallableConstness, DiagnosticCallableExecution,
+            DiagnosticCallableParameter, DiagnosticCallableParameterMode, DiagnosticCallablePosition,
+            DiagnosticCallableTrust,
+        };
 
         let mut ty = DiagnosticType::Callable {
             parameters: vec![DiagnosticCallableParameter {
-                name: crate::test_support::name("value"), position: DiagnosticCallablePosition::PositionalOrNamed,
-                mode: DiagnosticCallableParameterMode::Mutable, ty: DiagnosticType::U32,
+                name: crate::test_support::name("value"),
+                position: DiagnosticCallablePosition::PositionalOrNamed,
+                mode: DiagnosticCallableParameterMode::Mutable,
+                ty: DiagnosticType::U32,
             }],
-            variadic: false, result: Box::new(DiagnosticType::Boolean),
-            constness: DiagnosticCallableConstness::Runtime, execution: DiagnosticCallableExecution::Asynchronous,
-            trust: DiagnosticCallableTrust::Trusted, abi: DiagnosticCallableAbi::Bray,
+            variadic: false,
+            result: Box::new(DiagnosticType::Boolean),
+            constness: DiagnosticCallableConstness::Runtime,
+            execution: DiagnosticCallableExecution::Asynchronous,
+            trust: DiagnosticCallableTrust::Trusted,
+            abi: DiagnosticCallableAbi::Bray,
         };
 
-        assert_eq!(super::format_english_type(&ty), "trusted async func(pos mut value: u32) -> bool");
+        assert_eq!(
+            super::format_english_type(&ty),
+            "trusted async func(pos mut value: u32) -> bool"
+        );
 
-        let DiagnosticType::Callable { execution, abi, variadic, .. } = &mut ty else { unreachable!() };
+        let DiagnosticType::Callable { execution, abi, variadic, .. } = &mut ty else {
+            unreachable!()
+        };
 
         *execution = DiagnosticCallableExecution::Synchronous;
         *abi = DiagnosticCallableAbi::C;
         *variadic = true;
 
-        assert_eq!(super::format_english_type(&ty), "@abi(c) trusted func(pos mut value: u32, ...) -> bool");
+        assert_eq!(
+            super::format_english_type(&ty),
+            "@abi(c) trusted func(pos mut value: u32, ...) -> bool"
+        );
     }
 
     #[test]
     fn borrowed_types_render_their_target_and_mutability() {
-        for (kind, expected) in [(DiagnosticBorrowKind::Shared, "&std.memory.Uninit<i32>"),
-            (DiagnosticBorrowKind::Mutable, "&mut std.memory.Uninit<i32>")]
-        {
+        for (kind, expected) in [
+            (DiagnosticBorrowKind::Shared, "&std.memory.Uninit<i32>"),
+            (DiagnosticBorrowKind::Mutable, "&mut std.memory.Uninit<i32>"),
+        ] {
             let target = DiagnosticType::Named(DiagnosticNamedType::new(
-                [crate::test_support::name("std"), crate::test_support::name("memory"), crate::test_support::name("Uninit")],
+                [
+                    crate::test_support::name("std"),
+                    crate::test_support::name("memory"),
+                    crate::test_support::name("Uninit"),
+                ],
                 [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
             ));
 
-            assert_eq!(super::format_english_type(&DiagnosticType::Borrow { kind, target: Box::new(target) }), expected);
+            assert_eq!(
+                super::format_english_type(&DiagnosticType::Borrow { kind, target: Box::new(target) }),
+                expected
+            );
         }
     }
 }

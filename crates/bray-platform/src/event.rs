@@ -40,18 +40,13 @@ impl NativeEvent {
     /// Creates an unsignalled event.
     pub fn new() -> Self {
         Self {
-            state: Arc::new(EventState {
-                generation: Mutex::new(0),
-                changed: Condvar::new(),
-            }),
+            state: Arc::new(EventState { generation: Mutex::new(0), changed: Condvar::new() }),
         }
     }
 
     /// Returns a transferable wake handle for this event.
     pub fn wake_handle(&self) -> NativeEventWakeHandle {
-        NativeEventWakeHandle {
-            state: Arc::clone(&self.state),
-        }
+        NativeEventWakeHandle { state: Arc::clone(&self.state) }
     }
 
     /// Observes the current wake generation.
@@ -132,12 +127,9 @@ impl NativeEventWakeHandle {
             .lock()
             .map_err(|_| poisoned_event(PlatformOperation::Event))?;
 
-        *generation = generation.checked_add(1).ok_or_else(|| {
-            PlatformError::new(
-                PlatformOperation::Event,
-                PlatformErrorKind::EventGenerationExhausted,
-            )
-        })?;
+        *generation = generation
+            .checked_add(1)
+            .ok_or_else(|| PlatformError::new(PlatformOperation::Event, PlatformErrorKind::EventGenerationExhausted))?;
 
         let observed = WakeObservation(*generation);
 
@@ -261,8 +253,7 @@ pub struct NativeEventPoller {
 impl NativeEventPoller {
     /// Creates an empty native poller.
     pub fn new() -> Result<Self, PlatformError> {
-        let poll = Poll::new()
-            .map_err(|error| PlatformError::from_io(PlatformOperation::EventPoll, &error))?;
+        let poll = Poll::new().map_err(|error| PlatformError::from_io(PlatformOperation::EventPoll, &error))?;
 
         let waker = Waker::new(poll.registry(), HOST_WAKE_TOKEN)
             .map_err(|error| PlatformError::from_io(PlatformOperation::EventPoll, &error))?;
@@ -270,27 +261,18 @@ impl NativeEventPoller {
         Ok(Self {
             poll,
             events: Events::with_capacity(128),
-            wake_state: Arc::new(PollWakeState {
-                pending: Mutex::new(VecDeque::new()),
-                waker,
-            }),
+            wake_state: Arc::new(PollWakeState { pending: Mutex::new(VecDeque::new()), waker }),
             ready: VecDeque::new(),
         })
     }
 
     /// Creates a transferable explicit-wake registration.
     pub fn register(&self, event: NativePollEvent) -> NativeEventRegistration {
-        NativeEventRegistration {
-            event,
-            state: Arc::clone(&self.wake_state),
-        }
+        NativeEventRegistration { event, state: Arc::clone(&self.wake_state) }
     }
 
     /// Waits for I/O readiness, an explicit wake, or an optional deadline.
-    pub fn wait(
-        &mut self,
-        deadline: Option<MonotonicDeadline>,
-    ) -> Result<Option<NativePollReady>, PlatformError> {
+    pub fn wait(&mut self, deadline: Option<MonotonicDeadline>) -> Result<Option<NativePollReady>, PlatformError> {
         if let Some(ready) = self.ready.pop_front() {
             return Ok(Some(ready));
         }
@@ -401,9 +383,7 @@ mod tests {
 
     use crate::MonotonicClock;
 
-    use super::{
-        NativeEvent, NativeEventPoller, NativePollEvent, NativePollReady, NativeWaitOutcome,
-    };
+    use super::{NativeEvent, NativeEventPoller, NativePollEvent, NativePollReady, NativeWaitOutcome};
 
     #[test]
     fn observations_prevent_lost_wakes() {
@@ -427,8 +407,7 @@ mod tests {
 
     #[test]
     fn poller_delivers_transferable_registrations_and_deadlines() {
-        let mut poller = NativeEventPoller::new()
-            .unwrap_or_else(|error| panic!("poller must initialize: {error:?}"));
+        let mut poller = NativeEventPoller::new().unwrap_or_else(|error| panic!("poller must initialize: {error:?}"));
 
         let registration = poller.register(NativePollEvent::new(7));
 
@@ -438,9 +417,7 @@ mod tests {
             .wait(MonotonicClock.deadline_after(Duration::from_secs(1)))
             .unwrap_or_else(|error| panic!("poll wait must succeed: {error:?}"));
 
-        let wake = worker
-            .join()
-            .unwrap_or_else(|_| panic!("wake worker must not panic"));
+        let wake = worker.join().unwrap_or_else(|_| panic!("wake worker must not panic"));
 
         wake.unwrap_or_else(|error| panic!("poll wake must succeed: {error:?}"));
 
@@ -449,8 +426,7 @@ mod tests {
 
     #[test]
     fn elapsed_deadlines_do_not_hide_queued_wakes() {
-        let mut poller = NativeEventPoller::new()
-            .unwrap_or_else(|error| panic!("poller must initialize: {error:?}"));
+        let mut poller = NativeEventPoller::new().unwrap_or_else(|error| panic!("poller must initialize: {error:?}"));
 
         let registration = poller.register(NativePollEvent::new(11));
 
@@ -462,9 +438,6 @@ mod tests {
             .wait(MonotonicClock.deadline_after(Duration::ZERO))
             .unwrap_or_else(|error| panic!("poll wait must succeed: {error:?}"));
 
-        assert_eq!(
-            ready,
-            Some(NativePollReady::Woken(NativePollEvent::new(11)))
-        );
+        assert_eq!(ready, Some(NativePollReady::Woken(NativePollEvent::new(11))));
     }
 }

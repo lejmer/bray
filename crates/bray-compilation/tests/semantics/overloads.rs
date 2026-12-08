@@ -5,9 +5,8 @@ use crate::test_support::{
 use bray_bound_tree::{SelectedArgument, SemanticSelection};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind,
-    DiagnosticRelatedLocationKind, DiagnosticSelectionCandidateIdentity,
-    DiagnosticSelectionCandidateSignature, DiagnosticType,
+    DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticRelatedLocationKind,
+    DiagnosticSelectionCandidateIdentity, DiagnosticSelectionCandidateSignature, DiagnosticType,
 };
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -64,12 +63,7 @@ fn overload_narrowing_provides_context_before_literal_defaults() {
         panic!("overload call must retain both explicit arguments");
     };
 
-    assert_expression_representation(
-        &compilation,
-        types.value(),
-        *expression,
-        RepresentationRole::ScalarI64,
-    );
+    assert_expression_representation(&compilation, types.value(), *expression, RepresentationRole::ScalarI64);
 }
 
 #[test]
@@ -188,9 +182,10 @@ fn equally_applicable_source_overloads_report_every_candidate() {
     assert_eq!(diagnostic.related_locations().len(), 2);
 
     assert!(
-        diagnostic.related_locations().iter().all(|location| {
-            location.kind() == DiagnosticRelatedLocationKind::SelectionCandidate
-        })
+        diagnostic
+            .related_locations()
+            .iter()
+            .all(|location| { location.kind() == DiagnosticRelatedLocationKind::SelectionCandidate })
     );
 
     assert!(
@@ -236,23 +231,14 @@ fn named_arguments_share_selection_mapping_with_type_inference() {
     };
 
     let [
-        SelectedArgument::Explicit {
-            expression: second,
-            ordinal: 1,
-            ..
-        },
+        SelectedArgument::Explicit { expression: second, ordinal: 1, .. },
         SelectedArgument::Explicit { ordinal: 0, .. },
     ] = call.arguments()
     else {
         panic!("named call must preserve source order and declaration ordinals");
     };
 
-    assert_expression_representation(
-        &compilation,
-        types.value(),
-        *second,
-        RepresentationRole::ScalarI64,
-    );
+    assert_expression_representation(&compilation, types.value(), *second, RepresentationRole::ScalarI64);
 }
 
 #[test]
@@ -279,13 +265,7 @@ fn dependent_pattern_bindings_wait_for_numeric_context_before_defaulting() {
 
     let key = source_function_body_key(&compilation, "probe");
 
-    let lowered = compilation
-        .lowered_unit(key)
-        .expect("fixture callable must lower successfully");
+    let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
-    assert!(
-        !lowered.diagnostics().has_errors(),
-        "{:?}",
-        lowered.diagnostics()
-    );
+    assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
 }

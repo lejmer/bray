@@ -1,8 +1,7 @@
 use bray_source::TextRange;
 use bray_syntax::{
-    BlockExpressionSyntax, ConditionalExpressionSyntax, ExpressionSyntax, SourceSyntaxNode,
-    SourceUnitSyntax, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, syntax_node_view,
-    walk_source_unit,
+    BlockExpressionSyntax, ConditionalExpressionSyntax, ExpressionSyntax, SourceSyntaxNode, SourceUnitSyntax,
+    SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, syntax_node_view, walk_source_unit,
 };
 
 pub(super) fn simplify_nested_conditionals(source_unit: &SourceUnitSyntax) -> Option<String> {
@@ -63,10 +62,7 @@ fn conditional_replacement(outer: &ConditionalExpressionSyntax) -> Option<String
     }
 }
 
-fn push_condition(
-    conditional: &ConditionalExpressionSyntax,
-    conditions: &mut Vec<String>,
-) -> Option<()> {
+fn push_condition(conditional: &ConditionalExpressionSyntax, conditions: &mut Vec<String>) -> Option<()> {
     if conditional.conditional_else().is_some() || contains_comment(conditional) {
         return None;
     }
@@ -77,13 +73,7 @@ fn push_condition(
         return None;
     }
 
-    conditions.push(
-        conditional
-            .source()
-            .text_slice(condition.full_range())?
-            .trim()
-            .to_owned(),
-    );
+    conditions.push(conditional.source().text_slice(condition.full_range())?.trim().to_owned());
 
     Some(())
 }
@@ -102,10 +92,7 @@ fn sole_nested_conditional(block: &BlockExpressionSyntax) -> Option<ConditionalE
         return None;
     }
 
-    expression
-        .primary_expression()?
-        .conditional_expressions()
-        .next()
+    expression.primary_expression()?.conditional_expressions().next()
 }
 
 fn is_simple_condition(condition: &ExpressionSyntax) -> bool {

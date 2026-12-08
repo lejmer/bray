@@ -1,7 +1,6 @@
 use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirCapacityError, MirEdge, MirOperand, MirOperationKind,
-    MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnitBuilder,
-    MirValueId,
+    MirBinaryOperator, MirBlockId, MirCapacityError, MirEdge, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor,
+    MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnitBuilder, MirValueId,
 };
 use bray_symbols::TypeId;
 
@@ -61,11 +60,7 @@ impl ReverseCleanupLoop {
         let body_value = parameter(body)?;
         let continuation_value = parameter(continuation)?;
 
-        builder.set_terminator(
-            start,
-            source.clone(),
-            MirTerminatorKind::Goto(MirEdge::new(condition, pending)),
-        );
+        builder.set_terminator(start, source.clone(), MirTerminatorKind::Goto(MirEdge::new(condition, pending)));
 
         let [first, one] = constants;
 
@@ -150,9 +145,9 @@ fn push_value(
 ) -> Result<MirOperand, MirCapacityError> {
     let operation = builder.push_operation(block, source.clone(), kind, Some(ty))?;
 
-    Ok(MirOperand::Value(operation.result().expect(
-        "value-producing MIR operation must publish a result",
-    )))
+    Ok(MirOperand::Value(
+        operation.result().expect("value-producing MIR operation must publish a result"),
+    ))
 }
 
 #[cfg(test)]
@@ -161,8 +156,8 @@ mod tests {
 
     use super::ReverseCleanupLoop;
     use bray_ir::{
-        MirBinaryOperator, MirBlockKind, MirOperand, MirOperationKind, MirSourceAnchor,
-        MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind, MirValueId,
+        MirBinaryOperator, MirBlockKind, MirOperand, MirOperationKind, MirSourceAnchor, MirTerminatorKind, MirUnit,
+        MirUnitBuilder, MirUnitKind, MirValueId,
     };
     use bray_symbols::{ConstantValueKind, SemanticValueStore, TypeData};
 
@@ -173,12 +168,9 @@ mod tests {
                 let bound = bray_testing::test_bound_unit(1801);
                 let source = MirSourceAnchor::from(bound.key().source());
 
-                let values = SemanticValueStore::try_new()
-                    .expect("fixture semantic value store must be valid");
+                let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-                let ty = values
-                    .intern_type(TypeData::tuple([]))
-                    .expect("fixture type must be interned");
+                let ty = values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
                 let constant = |value| {
                     crate::operand::integer_constant(&values, ty, value)
@@ -208,12 +200,7 @@ mod tests {
                 .expect("fixture reverse cleanup loop must be valid");
 
                 cleanup
-                    .close(
-                        &mut builder,
-                        cleanup.body,
-                        &source,
-                        cleanup.body_value.map(MirOperand::Value),
-                    )
+                    .close(&mut builder, cleanup.body, &source, cleanup.body_value.map(MirOperand::Value))
                     .expect("fixture `close` call must succeed");
 
                 builder.set_terminator(
@@ -245,57 +232,44 @@ mod tests {
         let mut stored = BTreeMap::new();
         let mut visited = Vec::new();
 
-        let operand = |operand: &MirOperand,
-                       temporaries: &BTreeMap<MirValueId, u64>,
-                       stored: &BTreeMap<_, u64>| match operand {
-            MirOperand::Value(value) => temporaries[value],
-            MirOperand::Copy(place) => stored[&place.storage()],
-            MirOperand::Constant { value, .. } => match values.constant_value_data(*value).kind() {
-                ConstantValueKind::Integer(value) => {
-                    value.to_u64().expect("fixture `to_u64` call must succeed")
-                }
-                other => panic!("unexpected loop constant: {other:?}"),
-            },
-            other => panic!("unexpected loop operand: {other:?}"),
-        };
+        let operand =
+            |operand: &MirOperand, temporaries: &BTreeMap<MirValueId, u64>, stored: &BTreeMap<_, u64>| match operand {
+                MirOperand::Value(value) => temporaries[value],
+                MirOperand::Copy(place) => stored[&place.storage()],
+                MirOperand::Constant { value, .. } => match values.constant_value_data(*value).kind() {
+                    ConstantValueKind::Integer(value) => value.to_u64().expect("fixture `to_u64` call must succeed"),
+                    other => panic!("unexpected loop constant: {other:?}"),
+                },
+                other => panic!("unexpected loop operand: {other:?}"),
+            };
 
         loop {
             let current = unit.block(block).expect("fixture MIR block must exist");
 
-            for operation in current.operations().iter().map(|id| {
-                unit.operation(*id)
-                    .expect("fixture MIR operation must exist")
-            }) {
+            for operation in current
+                .operations()
+                .iter()
+                .map(|id| unit.operation(*id).expect("fixture MIR operation must exist"))
+            {
                 match operation.kind() {
-                    MirOperationKind::Store {
-                        destination, value, ..
-                    } => {
+                    MirOperationKind::Store { destination, value, .. } => {
                         let value = operand(value, &temporaries, &stored);
 
                         stored.insert(destination.storage(), value);
                     }
-                    MirOperationKind::Binary {
-                        operator,
-                        left,
-                        right,
-                    } => {
+                    MirOperationKind::Binary { operator, left, right } => {
                         let left = operand(left, &temporaries, &stored);
                         let right = operand(right, &temporaries, &stored);
 
                         let value = match operator {
                             MirBinaryOperator::GreaterThan => u64::from(left > right),
-                            MirBinaryOperator::Subtract => left
-                                .checked_sub(right)
-                                .expect("fixture `checked_sub` call must succeed"),
+                            MirBinaryOperator::Subtract => {
+                                left.checked_sub(right).expect("fixture `checked_sub` call must succeed")
+                            }
                             other => panic!("unexpected loop operator: {other:?}"),
                         };
 
-                        temporaries.insert(
-                            operation
-                                .result()
-                                .expect("fixture `result` call must succeed"),
-                            value,
-                        );
+                        temporaries.insert(operation.result().expect("fixture `result` call must succeed"), value);
                     }
                     other => panic!("unexpected loop operation: {other:?}"),
                 }
@@ -307,27 +281,15 @@ mod tests {
 
             let edge = match current.terminator().kind() {
                 MirTerminatorKind::Goto(edge) => edge,
-                MirTerminatorKind::Branch {
-                    condition,
-                    then_edge,
-                    else_edge,
-                } => {
+                MirTerminatorKind::Branch { condition, then_edge, else_edge } => {
                     if operand(condition, &temporaries, &stored) != 0 {
                         then_edge
                     } else {
                         else_edge
                     }
                 }
-                MirTerminatorKind::Return {
-                    value,
-                    report: None,
-                } => {
-                    return (
-                        visited,
-                        value
-                            .as_ref()
-                            .map(|value| operand(value, &temporaries, &stored)),
-                    );
+                MirTerminatorKind::Return { value, report: None } => {
+                    return (visited, value.as_ref().map(|value| operand(value, &temporaries, &stored)));
                 }
                 other => panic!("unexpected loop terminator: {other:?}"),
             };

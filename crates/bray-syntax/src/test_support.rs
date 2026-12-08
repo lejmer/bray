@@ -1,13 +1,10 @@
-use bray_source::{
-    SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextRange, TextSize,
-};
+use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextRange, TextSize};
 
 use crate::{
-    BlockExpressionSyntax, CallableBodyBlockExpressionSyntax, DirectiveArgumentSyntax,
-    ExpressionSyntax, ImplementationBodySyntax, ImplementationSubjectSyntax,
-    ImplementationTypeMemberBindingSyntax, PathSyntax, PrimaryExpressionSyntax, SyntaxKind,
-    SyntaxToken, SyntaxTrivia, TraitApplicationSyntax, TypeAnnotationSyntax, TypeExpressionSyntax,
-    TypedIdentifierSyntax,
+    BlockExpressionSyntax, CallableBodyBlockExpressionSyntax, DirectiveArgumentSyntax, ExpressionSyntax,
+    ImplementationBodySyntax, ImplementationSubjectSyntax, ImplementationTypeMemberBindingSyntax, PathSyntax,
+    PrimaryExpressionSyntax, SyntaxKind, SyntaxToken, SyntaxTrivia, TraitApplicationSyntax, TypeAnnotationSyntax,
+    TypeExpressionSyntax, TypedIdentifierSyntax,
 };
 
 pub(crate) fn func_keyword_with_trailing_space() -> SyntaxToken {
@@ -18,12 +15,7 @@ pub(crate) fn func_keyword() -> SyntaxToken {
     token(SyntaxKind::FuncKeyword, 0, 4)
 }
 
-pub(crate) fn keyword(
-    kind: SyntaxKind,
-    start: u32,
-    end: u32,
-    has_trailing_space: bool,
-) -> SyntaxToken {
+pub(crate) fn keyword(kind: SyntaxKind, start: u32, end: u32, has_trailing_space: bool) -> SyntaxToken {
     let token = token(kind, start, end);
 
     if has_trailing_space {
@@ -37,29 +29,18 @@ pub(crate) fn keyword(
 }
 
 pub(crate) fn token(kind: SyntaxKind, start: u32, end: u32) -> SyntaxToken {
-    SyntaxToken::new(
-        kind,
-        TextRange::new(TextSize::new(start), TextSize::new(end)),
-    )
+    SyntaxToken::new(kind, TextRange::new(TextSize::new(start), TextSize::new(end)))
 }
 
 pub(crate) fn identifier_path(snapshot: SourceSnapshot, start: u32, end: u32) -> PathSyntax {
     identifier_path_with_optional_trailing_space(snapshot, start, end, false)
 }
 
-pub(crate) fn identifier_path_with_trailing_space(
-    snapshot: SourceSnapshot,
-    start: u32,
-    end: u32,
-) -> PathSyntax {
+pub(crate) fn identifier_path_with_trailing_space(snapshot: SourceSnapshot, start: u32, end: u32) -> PathSyntax {
     identifier_path_with_optional_trailing_space(snapshot, start, end, true)
 }
 
-pub(crate) fn identifier_type_expression(
-    snapshot: SourceSnapshot,
-    start: u32,
-    end: u32,
-) -> TypeExpressionSyntax {
+pub(crate) fn identifier_type_expression(snapshot: SourceSnapshot, start: u32, end: u32) -> TypeExpressionSyntax {
     identifier_type_expression_with_optional_trailing_space(snapshot, start, end, false)
 }
 
@@ -79,14 +60,9 @@ pub(crate) fn typed_identifier(
     type_end: u32,
     type_has_trailing_space: bool,
 ) -> TypedIdentifierSyntax {
-    let mut builder =
-        TypedIdentifierSyntax::builder(snapshot.clone(), TextSize::new(identifier_start));
+    let mut builder = TypedIdentifierSyntax::builder(snapshot.clone(), TextSize::new(identifier_start));
 
-    builder.push_identifier_token(token(
-        SyntaxKind::IdentifierToken,
-        identifier_start,
-        identifier_end,
-    ));
+    builder.push_identifier_token(token(SyntaxKind::IdentifierToken, identifier_start, identifier_end));
 
     builder.push_type_annotation(type_annotation(
         snapshot,
@@ -113,19 +89,11 @@ pub(crate) fn directive_argument(
     builder.build()
 }
 
-pub(crate) fn token_expression(
-    snapshot: SourceSnapshot,
-    kind: SyntaxKind,
-    start: u32,
-    end: u32,
-) -> ExpressionSyntax {
+pub(crate) fn token_expression(snapshot: SourceSnapshot, kind: SyntaxKind, start: u32, end: u32) -> ExpressionSyntax {
     token_expression_from_token(snapshot, token(kind, start, end))
 }
 
-pub(crate) fn token_expression_from_token(
-    snapshot: SourceSnapshot,
-    token: SyntaxToken,
-) -> ExpressionSyntax {
+pub(crate) fn token_expression_from_token(snapshot: SourceSnapshot, token: SyntaxToken) -> ExpressionSyntax {
     let start = token.full_range().start();
     let mut primary = PrimaryExpressionSyntax::builder(snapshot.clone(), start);
 
@@ -155,11 +123,7 @@ pub(crate) fn implementation_subject(
     builder.build()
 }
 
-pub(crate) fn trait_application(
-    snapshot: SourceSnapshot,
-    start: u32,
-    end: u32,
-) -> TraitApplicationSyntax {
+pub(crate) fn trait_application(snapshot: SourceSnapshot, start: u32, end: u32) -> TraitApplicationSyntax {
     let mut builder = TraitApplicationSyntax::builder(snapshot.clone(), TextSize::new(start));
 
     builder.push_path(identifier_path(snapshot, start, end));
@@ -198,8 +162,7 @@ pub(crate) fn callable_body_block_expression(
     start: u32,
     has_trailing_space: bool,
 ) -> CallableBodyBlockExpressionSyntax {
-    let mut builder =
-        CallableBodyBlockExpressionSyntax::builder(snapshot.clone(), TextSize::new(start));
+    let mut builder = CallableBodyBlockExpressionSyntax::builder(snapshot.clone(), TextSize::new(start));
 
     builder.push_block_expression(block_expression(snapshot, start, has_trailing_space));
 
@@ -211,33 +174,17 @@ pub(crate) fn implementation_type_member_binding(
     start: u32,
     has_trailing_space: bool,
 ) -> ImplementationTypeMemberBindingSyntax {
-    let mut builder =
-        ImplementationTypeMemberBindingSyntax::builder(snapshot.clone(), TextSize::new(start));
+    let mut builder = ImplementationTypeMemberBindingSyntax::builder(snapshot.clone(), TextSize::new(start));
 
     builder.push_type_keyword(keyword(SyntaxKind::TypeKeyword, start, start + 4, true));
 
-    builder.push_identifier_token(keyword(
-        SyntaxKind::IdentifierToken,
-        start + 5,
-        start + 9,
-        true,
-    ));
+    builder.push_identifier_token(keyword(SyntaxKind::IdentifierToken, start + 5, start + 9, true));
 
-    builder.push_equals_token(keyword(
-        SyntaxKind::EqualsToken,
-        start + 10,
-        start + 11,
-        true,
-    ));
+    builder.push_equals_token(keyword(SyntaxKind::EqualsToken, start + 10, start + 11, true));
 
     builder.push_type_expression(identifier_type_expression(snapshot, start + 12, start + 19));
 
-    builder.push_semicolon_token(keyword(
-        SyntaxKind::SemicolonToken,
-        start + 19,
-        start + 20,
-        has_trailing_space,
-    ));
+    builder.push_semicolon_token(keyword(SyntaxKind::SemicolonToken, start + 19, start + 20, has_trailing_space));
 
     builder.build()
 }
@@ -269,17 +216,10 @@ fn type_annotation(
 ) -> TypeAnnotationSyntax {
     let mut builder = TypeAnnotationSyntax::builder(snapshot.clone(), TextSize::new(colon_start));
 
-    builder.push_colon_token(keyword(
-        SyntaxKind::ColonToken,
-        colon_start,
-        colon_end,
-        true,
-    ));
+    builder.push_colon_token(keyword(SyntaxKind::ColonToken, colon_start, colon_end, true));
 
     if type_has_trailing_space {
-        builder.push_type_expression(identifier_type_expression_with_trailing_space(
-            snapshot, type_start, type_end,
-        ));
+        builder.push_type_expression(identifier_type_expression_with_trailing_space(snapshot, type_start, type_end));
     } else {
         builder.push_type_expression(identifier_type_expression(snapshot, type_start, type_end));
     }
@@ -295,12 +235,7 @@ fn identifier_path_with_optional_trailing_space(
 ) -> PathSyntax {
     let mut builder = PathSyntax::builder(snapshot);
 
-    builder.push_identifier_token(keyword(
-        SyntaxKind::IdentifierToken,
-        start,
-        end,
-        has_trailing_space,
-    ));
+    builder.push_identifier_token(keyword(SyntaxKind::IdentifierToken, start, end, has_trailing_space));
 
     builder.build()
 }

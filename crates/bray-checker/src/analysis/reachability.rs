@@ -6,8 +6,7 @@ use crate::{CheckerRequestContext, CheckerUnitView};
 use super::fixed_point::{FixedPointDomain, FixedPointOutcome, FlowDirection, solve_fixed_point};
 use super::id::{AnalysisBlockId, AnalysisEdgeId};
 use super::model::{
-    AnalysisBlock, AnalysisEdge, AnalysisEdgeKind, AnalysisExitKind, AnalysisOperationKind,
-    ControlFlowGraph,
+    AnalysisBlock, AnalysisEdge, AnalysisEdgeKind, AnalysisExitKind, AnalysisOperationKind, ControlFlowGraph,
 };
 
 pub(crate) struct ReachabilityResult {
@@ -98,9 +97,7 @@ fn state_is_reachable(
     result: &super::fixed_point::FixedPointResult<ReachabilityState>,
     block: AnalysisBlockId,
 ) -> bool {
-    result
-        .state(block)
-        .is_some_and(ReachabilityState::is_reachable)
+    result.state(block).is_some_and(ReachabilityState::is_reachable)
 }
 
 fn collect_completion(
@@ -191,9 +188,9 @@ impl ReachabilityDomain<'_> {
 
     fn block_has_recovery(&self, block: &AnalysisBlock) -> bool {
         block.operations().iter().any(|operation| {
-            self.graph.operation(*operation).is_some_and(|operation| {
-                matches!(operation.kind(), AnalysisOperationKind::Recovery(_))
-            })
+            self.graph
+                .operation(*operation)
+                .is_some_and(|operation| matches!(operation.kind(), AnalysisOperationKind::Recovery(_)))
         })
     }
 }
@@ -210,18 +207,10 @@ impl FixedPointDomain for ReachabilityDomain<'_> {
     }
 
     fn boundary(&self) -> Self::State {
-        ReachabilityState {
-            clean: true,
-            recovered: false,
-        }
+        ReachabilityState { clean: true, recovered: false }
     }
 
-    fn merge(
-        &self,
-        _: Option<AnalysisBlockId>,
-        target: &mut Self::State,
-        incoming: &Self::State,
-    ) -> bool {
+    fn merge(&self, _: Option<AnalysisBlockId>, target: &mut Self::State, incoming: &Self::State) -> bool {
         merge_state(target, *incoming)
     }
 
@@ -229,12 +218,7 @@ impl FixedPointDomain for ReachabilityDomain<'_> {
         self.transfer(block, *source)
     }
 
-    fn propagate(
-        &self,
-        source: &Self::State,
-        edge: &AnalysisEdge,
-        target: &mut Self::State,
-    ) -> bool {
+    fn propagate(&self, source: &Self::State, edge: &AnalysisEdge, target: &mut Self::State) -> bool {
         if self.excluded.contains(&edge.id()) {
             return false;
         }

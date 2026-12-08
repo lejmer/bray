@@ -1,8 +1,8 @@
 use crate::Compilation;
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_bound_tree::{
-    BoundReferenceTarget, BoundUnitKind, DeclaredValueTypeConstraintKind,
-    DeclaredValueTypeTemplates, DeclaredValueTypeTerm,
+    BoundReferenceTarget, BoundUnitKind, DeclaredValueTypeConstraintKind, DeclaredValueTypeTemplates,
+    DeclaredValueTypeTerm,
 };
 use bray_symbols::{SymbolKind, TypeExpressionTemplate};
 use std::sync::Arc;
@@ -25,33 +25,18 @@ fn declared_value_type_templates_publish_lazy_source_evidence_and_constraints() 
 
     let key = source_callable_body_key(&compilation);
 
-    assert_eq!(
-        compilation
-            .state
-            .declared_value_type_templates
-            .is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.declared_value_type_templates.is_published(&key), Ok(false));
 
-    assert_eq!(
-        compilation.state.checked_control_flow.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.checked_control_flow.is_published(&key), Ok(false));
 
     let analysis = match compilation.declared_value_type_templates(key.clone()) {
         Ok(analysis) => analysis,
         Err(error) => panic!("declared value types must publish: {error:?}"),
     };
 
-    assert!(has_value_kind(
-        analysis.value(),
-        SymbolKind::GenericConstParameter
-    ));
+    assert!(has_value_kind(analysis.value(), SymbolKind::GenericConstParameter));
 
-    assert!(has_value_kind(
-        analysis.value(),
-        SymbolKind::CallableParameter
-    ));
+    assert!(has_value_kind(analysis.value(), SymbolKind::CallableParameter));
 
     assert!(has_value_kind(analysis.value(), SymbolKind::LocalConstant));
 
@@ -83,10 +68,7 @@ fn declared_value_type_templates_publish_lazy_source_evidence_and_constraints() 
         DeclaredValueTypeConstraintKind::DefinitionUse
     ));
 
-    assert_eq!(
-        compilation.state.checked_control_flow.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.checked_control_flow.is_published(&key), Ok(false));
 
     let dependencies = match compilation
         .state
@@ -116,25 +98,16 @@ fn declared_value_type_templates_publish_lazy_source_evidence_and_constraints() 
         Err(error) => panic!("anonymous callable value types must publish: {error:?}"),
     };
 
-    assert!(has_value_kind(
-        nested_templates.value(),
-        SymbolKind::AnonymousCallableParameter
-    ));
+    assert!(has_value_kind(nested_templates.value(), SymbolKind::AnonymousCallableParameter));
 
-    assert!(has_value_kind(
-        nested_templates.value(),
-        SymbolKind::GenericConstParameter
-    ));
+    assert!(has_value_kind(nested_templates.value(), SymbolKind::GenericConstParameter));
 
     assert!(matches!(
         nested_templates.value().callable_result(),
         Some(TypeExpressionTemplate::Array { .. })
     ));
 
-    assert_eq!(
-        compilation.state.checked_control_flow.is_published(&nested),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.checked_control_flow.is_published(&nested), Ok(false));
 }
 
 #[test]
@@ -172,10 +145,7 @@ fn declared_value_type_templates_cover_declaration_surface_categories() {
 
     let predicate = types_for_kind(&compilation, &keys, BoundUnitKind::PredicateDefinition);
 
-    assert!(has_value_kind(
-        predicate.value(),
-        SymbolKind::PredicateParameter
-    ));
+    assert!(has_value_kind(predicate.value(), SymbolKind::PredicateParameter));
 
     let receiver = keys
         .iter()
@@ -188,15 +158,9 @@ fn declared_value_type_templates_cover_declaration_surface_categories() {
 
     let contract = types_for_kind(&compilation, &keys, BoundUnitKind::ContractClause);
 
-    assert!(has_value_kind(
-        contract.value(),
-        SymbolKind::PostconditionResult
-    ));
+    assert!(has_value_kind(contract.value(), SymbolKind::PostconditionResult));
 
-    assert!(has_value_kind(
-        contract.value(),
-        SymbolKind::CallableParameter
-    ));
+    assert!(has_value_kind(contract.value(), SymbolKind::CallableParameter));
 }
 
 #[test]
@@ -226,10 +190,7 @@ fn runtime_defaults_publish_their_exact_parameter_type_template() {
                 .value()
                 .constraints()
                 .iter()
-                .find(|constraint| {
-                    constraint.kind()
-                        == bray_bound_tree::DeclaredValueTypeConstraintKind::Initializer
-                })
+                .find(|constraint| constraint.kind() == bray_bound_tree::DeclaredValueTypeConstraintKind::Initializer)
                 .expect("runtime default must identify its initialized parameter");
 
             let evidence = analysis
@@ -334,22 +295,14 @@ fn types_for_kind(
     }
 }
 
-fn has_constraint_kind(
-    analysis: &DeclaredValueTypeTemplates,
-    kind: DeclaredValueTypeConstraintKind,
-) -> bool {
-    analysis
-        .constraints()
-        .iter()
-        .any(|entry| entry.kind() == kind)
+fn has_constraint_kind(analysis: &DeclaredValueTypeTemplates, kind: DeclaredValueTypeConstraintKind) -> bool {
+    analysis.constraints().iter().any(|entry| entry.kind() == kind)
 }
 
 fn has_value_kind(analysis: &DeclaredValueTypeTemplates, kind: SymbolKind) -> bool {
     analysis.evidence().iter().any(|entry| match entry.term() {
         DeclaredValueTypeTerm::Value(BoundReferenceTarget::Local(symbol)) => symbol.kind() == kind,
-        DeclaredValueTypeTerm::Value(BoundReferenceTarget::Surface(symbol)) => {
-            symbol.kind() == kind
-        }
+        DeclaredValueTypeTerm::Value(BoundReferenceTarget::Surface(symbol)) => symbol.kind() == kind,
         DeclaredValueTypeTerm::Expression(_)
         | DeclaredValueTypeTerm::Pattern(_)
         | DeclaredValueTypeTerm::BoxStoragePolicy(_) => false,
@@ -546,10 +499,7 @@ fn self_dependent_type_member_bindings_report_one_cycle_at_the_reference() {
             panic!("one cycle diagnostic expected: {diagnostics:#?}");
         };
 
-        assert_eq!(
-            diagnostic.kind(),
-            DiagnosticKind::BindingCyclicTypeDefinition
-        );
+        assert_eq!(diagnostic.kind(), DiagnosticKind::BindingCyclicTypeDefinition);
 
         let reference = source
             .find("= Cursor;")
@@ -557,9 +507,7 @@ fn self_dependent_type_member_bindings_report_one_cycle_at_the_reference() {
             .unwrap_or_else(|| panic!("test source must bind Cursor to itself"));
 
         assert_eq!(
-            diagnostic
-                .primary_span()
-                .map(|span| span.range().start().bytes()),
+            diagnostic.primary_span().map(|span| span.range().start().bytes()),
             Some(u32::try_from(reference).expect("test source offset fits in u32")),
             "{source}"
         );
@@ -618,10 +566,7 @@ fn mutually_dependent_type_member_bindings_report_one_cycle() {
         [DiagnosticKind::BindingCyclicTypeDefinition]
     );
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        diagnostics,
-        DiagnosticKind::BindingCyclicTypeDefinition,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::BindingCyclicTypeDefinition);
 
     let references = crate::test_support::diagnostic_source_fragments(&compilation, diagnostics)
         .into_iter()
@@ -758,13 +703,9 @@ fn closed_generic_array_extents_check_even_unused_helper_arguments() {
                 .next()
                 .expect("invalid u8 argument has a conversion diagnostic");
 
-            assert!(
-                diagnostic
-                    .args()
-                    .contains(&bray_diagnostics::DiagnosticArg::actual_type(
-                        bray_diagnostics::DiagnosticType::U8,
-                    ))
-            );
+            assert!(diagnostic.args().contains(&bray_diagnostics::DiagnosticArg::actual_type(
+                bray_diagnostics::DiagnosticType::U8,
+            )));
         }
     }
 }

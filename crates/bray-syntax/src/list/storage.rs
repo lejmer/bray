@@ -21,11 +21,7 @@ impl SyntaxList {
     ) -> Self {
         assert_eq!(node.kind(), expected_kind);
 
-        Self {
-            source,
-            node,
-            start,
-        }
+        Self { source, node, start }
     }
 
     pub(crate) fn is_recovered(&self) -> bool {
@@ -44,10 +40,7 @@ impl SyntaxList {
         self.start
     }
 
-    pub(crate) fn child_nodes(
-        &self,
-        kind: SyntaxKind,
-    ) -> impl Iterator<Item = (GreenNode, TextSize)> + '_ {
+    pub(crate) fn child_nodes(&self, kind: SyntaxKind) -> impl Iterator<Item = (GreenNode, TextSize)> + '_ {
         self.node.child_nodes(self.start, kind)
     }
 
@@ -83,10 +76,7 @@ impl SyntaxListBuilder {
     }
 
     pub(crate) fn with_separator(list_kind: SyntaxKind, separator_kind: SyntaxKind) -> Self {
-        assert!(
-            separator_kind.is_token(),
-            "list separator kind must be a token"
-        );
+        assert!(separator_kind.is_token(), "list separator kind must be a token");
 
         let mut list = Self::new(list_kind);
 

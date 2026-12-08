@@ -3,7 +3,7 @@ use serde::Serialize;
 
 use super::execution::{
     DiagnosticProfileComparisonProblemJson, DiagnosticProfileValidationProblemJson,
-    DiagnosticProjectProcessFailureJson, DiagnosticTestExecutionPlanProblemJson,
+    DiagnosticProjectProcessFailureJson, DiagnosticTestBatchProblemJson, DiagnosticTestExecutionPlanProblemJson,
     test_execution_plan_failure_json,
 };
 use super::inspection::DiagnosticInspectionFailureJson;
@@ -12,8 +12,13 @@ use crate::output::path_to_output_string;
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(in crate::output::diagnostic::json) enum DiagnosticProjectDependencyCycleMemberJson {
-    Package { identity: String },
-    Product { package: String, product: String },
+    Package {
+        identity: String,
+    },
+    Product {
+        package: String,
+        product: String,
+    },
 }
 
 impl DiagnosticProjectDependencyCycleMemberJson {
@@ -23,13 +28,8 @@ impl DiagnosticProjectDependencyCycleMemberJson {
         use bray_diagnostics::DiagnosticProjectDependencyCycleMember as Member;
 
         match member {
-            Member::Package { identity } => Self::Package {
-                identity: identity.as_str().to_owned(),
-            },
-            Member::Product { package, product } => Self::Product {
-                package: package.into(),
-                product: product.into(),
-            },
+            Member::Package { identity } => Self::Package { identity: identity.as_str().to_owned() },
+            Member::Product { package, product } => Self::Product { package: package.into(), product: product.into() },
         }
     }
 }
@@ -50,17 +50,11 @@ pub(in crate::output::diagnostic::json) struct DiagnosticExternalToolExitJson {
 }
 
 impl DiagnosticExternalToolExitJson {
-    pub(in crate::output::diagnostic::json) fn from_exit(
-        exit: &bray_diagnostics::DiagnosticExternalToolExit,
-    ) -> Self {
+    pub(in crate::output::diagnostic::json) fn from_exit(exit: &bray_diagnostics::DiagnosticExternalToolExit) -> Self {
         Self {
             exit_code: exit.code(),
-            standard_output: DiagnosticExternalToolStreamCaptureJson::from_capture(
-                exit.standard_output(),
-            ),
-            standard_error: DiagnosticExternalToolStreamCaptureJson::from_capture(
-                exit.standard_error(),
-            ),
+            standard_output: DiagnosticExternalToolStreamCaptureJson::from_capture(exit.standard_output()),
+            standard_error: DiagnosticExternalToolStreamCaptureJson::from_capture(exit.standard_error()),
         }
     }
 }
@@ -105,9 +99,7 @@ pub(in crate::output::diagnostic::json) struct DiagnosticSourceInputJson {
 }
 
 impl DiagnosticSourceInputJson {
-    pub(in crate::output::diagnostic::json) fn from_input(
-        input: &bray_diagnostics::DiagnosticSourceInput,
-    ) -> Self {
+    pub(in crate::output::diagnostic::json) fn from_input(input: &bray_diagnostics::DiagnosticSourceInput) -> Self {
         Self {
             index: input.index(),
             kind: input.kind().as_str(),
@@ -128,11 +120,13 @@ enum DiagnosticSourceInputOriginJson {
 impl DiagnosticSourceInputOriginJson {
     fn from_origin(origin: &bray_diagnostics::DiagnosticSourceInputOrigin) -> Self {
         match origin {
-            bray_diagnostics::DiagnosticSourceInputOrigin::File(path) => {
-                Self::File(path_to_output_string(path))
+            bray_diagnostics::DiagnosticSourceInputOrigin::File(path) => Self::File(path_to_output_string(path)),
+            bray_diagnostics::DiagnosticSourceInputOrigin::Name(name) => {
+                Self::Name(name.structured_output_source().to_owned())
             }
-            bray_diagnostics::DiagnosticSourceInputOrigin::Name(name) => Self::Name(name.structured_output_source().to_owned()),
-            bray_diagnostics::DiagnosticSourceInputOrigin::Uri(uri) => Self::Uri(uri.structured_output_source().to_owned()),
+            bray_diagnostics::DiagnosticSourceInputOrigin::Uri(uri) => {
+                Self::Uri(uri.structured_output_source().to_owned())
+            }
             bray_diagnostics::DiagnosticSourceInputOrigin::Missing => Self::Missing,
         }
     }
@@ -161,6 +155,9 @@ pub(in crate::output::diagnostic::json) enum DiagnosticUnsupportedEmissionReason
         variable: &'static str,
         value: String,
     },
+    RuntimeProfileUnavailable {
+        profile: String,
+    },
 }
 
 impl DiagnosticUnsupportedEmissionReasonJson {
@@ -187,8 +184,9 @@ impl DiagnosticUnsupportedEmissionReasonJson {
                 variable: variable.as_str(),
                 value: path_to_output_string(value),
             },
-            Reason::MissingHostEnvironment(variable) => Self::MissingHostEnvironment {
-                variable: variable.as_str(),
+            Reason::MissingHostEnvironment(variable) => Self::MissingHostEnvironment { variable: variable.as_str() },
+            Reason::RuntimeProfileUnavailable(profile) => Self::RuntimeProfileUnavailable {
+                profile: profile.structured_output_source().to_owned(),
             },
         }
     }
@@ -272,6 +270,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectCommandFailureJson
     ToolStreamInvalidUtf8 {
         operation: &'static str,
         stream: &'static str,
+        byte_offset: u64,
     },
     Document {
         operation: &'static str,
@@ -288,6 +287,10 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectCommandFailureJson
     },
     ProfileComparison {
         problem: DiagnosticProfileComparisonProblemJson,
+    },
+    TestBatchRequest {
+        path: String,
+        problem: DiagnosticTestBatchProblemJson,
     },
     ProfileValidation {
         path: String,
@@ -319,45 +322,29 @@ impl DiagnosticProjectCommandFailureJson {
                 operation: operation.as_str(),
                 error: error.as_str(),
             },
-            Failure::Io {
-                operation,
-                path,
-                error,
-            } => Self::Io {
+            Failure::Io { operation, path, error } => Self::Io {
                 operation: operation.as_str(),
                 path: path_to_output_string(path),
                 error: error.as_str(),
             },
-            Failure::MalformedTestCatalog { path } => Self::MalformedTestCatalog {
+            Failure::MalformedTestCatalog { path } => Self::MalformedTestCatalog { path: path_to_output_string(path) },
+            Failure::DuplicateTestCatalogEntry { path, identity } => Self::DuplicateTestCatalogEntry {
                 path: path_to_output_string(path),
+                identity: identity.as_str().to_owned(),
             },
-            Failure::DuplicateTestCatalogEntry { path, identity } => {
-                Self::DuplicateTestCatalogEntry {
-                    path: path_to_output_string(path),
-                    identity: identity.as_str().to_owned(),
-                }
-            }
-            Failure::TestCatalogResultMismatch { path, identity } => {
-                Self::TestCatalogResultMismatch {
-                    path: path_to_output_string(path),
-                    identity: identity.as_str().to_owned(),
-                }
-            }
-            Failure::UnsupportedTestCatalogVersion {
-                path,
-                actual,
-                supported,
-            } => Self::UnsupportedTestCatalogVersion {
+            Failure::TestCatalogResultMismatch { path, identity } => Self::TestCatalogResultMismatch {
+                path: path_to_output_string(path),
+                identity: identity.as_str().to_owned(),
+            },
+            Failure::UnsupportedTestCatalogVersion { path, actual, supported } => Self::UnsupportedTestCatalogVersion {
                 path: path_to_output_string(path),
                 actual: *actual,
                 supported: *supported,
             },
-            Failure::TestCatalogCapacityExceeded { path } => Self::TestCatalogCapacityExceeded {
-                path: path_to_output_string(path),
-            },
-            Failure::TestHostChanged { path } => Self::TestHostChanged {
-                path: path_to_output_string(path),
-            },
+            Failure::TestCatalogCapacityExceeded { path } => {
+                Self::TestCatalogCapacityExceeded { path: path_to_output_string(path) }
+            }
+            Failure::TestHostChanged { path } => Self::TestHostChanged { path: path_to_output_string(path) },
             Failure::CurrentExecutable { operation, error } => Self::CurrentExecutable {
                 operation: operation.as_str(),
                 error: error.as_str(),
@@ -366,75 +353,44 @@ impl DiagnosticProjectCommandFailureJson {
                 operation: operation.as_str(),
                 path: path_to_output_string(path),
             },
-            Failure::PathContract {
-                operation,
-                path,
-                requirement,
-            } => Self::PathContract {
+            Failure::PathContract { operation, path, requirement } => Self::PathContract {
                 operation: operation.as_str(),
                 path: path_to_output_string(path),
                 requirement: requirement.as_str(),
             },
-            Failure::Process {
-                operation,
-                program,
-                native_operation,
-                failure,
-            } => Self::Process {
+            Failure::Process { operation, program, native_operation, failure } => Self::Process {
                 operation: operation.as_str(),
                 program: path_to_output_string(program),
                 native_operation: native_operation.as_str(),
                 failure: DiagnosticProjectProcessFailureJson::from_failure(*failure),
             },
-            Failure::ProcessExit {
-                operation,
-                program,
-                code,
-            } => Self::ProcessExit {
+            Failure::ProcessExit { operation, program, code } => Self::ProcessExit {
                 operation: operation.as_str(),
                 program: path_to_output_string(program),
                 code: *code,
             },
-            Failure::ToolStreamIo {
-                operation,
-                stream,
-                error,
-            } => Self::ToolStreamIo {
+            Failure::ToolStreamIo { operation, stream, error } => Self::ToolStreamIo {
                 operation: operation.as_str(),
                 stream: diagnostic_tool_stream_key(*stream),
                 error: error.as_str(),
             },
-            Failure::ToolStreamInvalidUtf8 { operation, stream } => Self::ToolStreamInvalidUtf8 {
+            Failure::ToolStreamInvalidUtf8 { operation, stream, byte_offset } => Self::ToolStreamInvalidUtf8 {
                 operation: operation.as_str(),
                 stream: diagnostic_tool_stream_key(*stream),
+                byte_offset: *byte_offset,
             },
-            Failure::Document {
-                operation,
-                path,
-                problem,
-                detail,
-            } => Self::Document {
+            Failure::Document { operation, path, problem, detail } => Self::Document {
                 operation: operation.as_str(),
                 path: path.as_ref().map(|path| path_to_output_string(path)),
                 problem: problem.as_str(),
                 detail: detail.as_ref().map(String::from),
             },
-            Failure::CompilerOutputMissing {
-                product,
-                program,
-                code,
-            } => Self::CompilerOutputMissing {
+            Failure::CompilerOutputMissing { product, program, code } => Self::CompilerOutputMissing {
                 product: product.as_str().to_owned(),
                 program: path_to_output_string(program),
                 code: *code,
             },
-            Failure::CompilerOutputInvalid {
-                product,
-                program,
-                code,
-                problem,
-                detail,
-            } => Self::CompilerOutputInvalid {
+            Failure::CompilerOutputInvalid { product, program, code, problem, detail } => Self::CompilerOutputInvalid {
                 product: product.as_str().to_owned(),
                 program: path_to_output_string(program),
                 code: *code,
@@ -444,12 +400,12 @@ impl DiagnosticProjectCommandFailureJson {
             Failure::TestExecutionPlan(problem) => test_execution_plan_failure_json(problem),
             Failure::TestScheduling(problem) => {
                 let (reason, test) = match problem {
-                    bray_diagnostics::DiagnosticTestSchedulingProblem::InvocationNotActive(
-                        test,
-                    ) => ("invocation_not_active", test.clone()),
-                    bray_diagnostics::DiagnosticTestSchedulingProblem::ResultIdentityMismatch(
-                        test,
-                    ) => ("result_identity_mismatch", test.clone()),
+                    bray_diagnostics::DiagnosticTestSchedulingProblem::InvocationNotActive(test) => {
+                        ("invocation_not_active", test.clone())
+                    }
+                    bray_diagnostics::DiagnosticTestSchedulingProblem::ResultIdentityMismatch(test) => {
+                        ("result_identity_mismatch", test.clone())
+                    }
                 };
 
                 Self::TestScheduling { reason, test: test.as_str().to_owned() }
@@ -457,22 +413,20 @@ impl DiagnosticProjectCommandFailureJson {
             Failure::ProfileComparison(problem) => Self::ProfileComparison {
                 problem: DiagnosticProfileComparisonProblemJson::from_problem(problem),
             },
+            Failure::TestBatchRequest { path, problem } => Self::TestBatchRequest {
+                path: path_to_output_string(path),
+                problem: DiagnosticTestBatchProblemJson::from(*problem),
+            },
             Failure::ProfileValidation { path, problem } => Self::ProfileValidation {
                 path: path_to_output_string(path),
                 problem: DiagnosticProfileValidationProblemJson::from_problem(problem),
             },
-            Failure::MissingTestHostLocation(test) => {
-                Self::MissingTestHostLocation { test: test.as_str().to_owned() }
-            }
-            Failure::CapacityExceeded(operation) => Self::CapacityExceeded {
-                operation: operation.as_str(),
-            },
+            Failure::MissingTestHostLocation(test) => Self::MissingTestHostLocation { test: test.as_str().to_owned() },
+            Failure::CapacityExceeded(operation) => Self::CapacityExceeded { operation: operation.as_str() },
             Failure::CompilationDiagnosticCapacityExceeded { count } => {
                 Self::CompilationDiagnosticCapacityExceeded { count: *count }
             }
-            Failure::CompilationDiagnosticCountUnrepresentable => {
-                Self::CompilationDiagnosticCountUnrepresentable
-            }
+            Failure::CompilationDiagnosticCountUnrepresentable => Self::CompilationDiagnosticCountUnrepresentable,
             Failure::Inspection(failure) => Self::Inspection {
                 failure: DiagnosticInspectionFailureJson::from_failure(failure),
             },
@@ -480,9 +434,7 @@ impl DiagnosticProjectCommandFailureJson {
     }
 }
 
-const fn diagnostic_tool_stream_key(
-    stream: bray_diagnostics::DiagnosticToolStream,
-) -> &'static str {
+const fn diagnostic_tool_stream_key(stream: bray_diagnostics::DiagnosticToolStream) -> &'static str {
     use bray_diagnostics::DiagnosticToolStream as Stream;
 
     match stream {
@@ -515,9 +467,8 @@ mod tests {
                 "test_catalog_result_mismatch",
             ),
         ] {
-            let json =
-                serde_json::to_value(DiagnosticProjectCommandFailureJson::from_failure(&failure))
-                    .expect("structured failure encoding");
+            let json = serde_json::to_value(DiagnosticProjectCommandFailureJson::from_failure(&failure))
+                .expect("structured failure encoding");
 
             assert_eq!(
                 json,

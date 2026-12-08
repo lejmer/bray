@@ -1,8 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use bray_diagnostics::{
-    DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation,
+    DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
 };
 use bray_target::TargetIdentity;
 

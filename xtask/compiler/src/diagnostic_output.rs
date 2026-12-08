@@ -2,10 +2,7 @@ use bray_diagnostics::DiagnosticBag;
 use bray_source::SourceStore;
 use bray_tooling::{OutputFormat, write_diagnostics};
 
-pub(crate) fn render_diagnostics(
-    diagnostics: &DiagnosticBag,
-    sources: &SourceStore,
-) -> Option<String> {
+pub(crate) fn render_diagnostics(diagnostics: &DiagnosticBag, sources: &SourceStore) -> Option<String> {
     if diagnostics.is_empty() {
         return None;
     }
@@ -52,15 +49,10 @@ mod tests {
 
     #[test]
     fn failure_detail_preserves_cause_and_source_diagnostics() {
-        let package =
-            PackageIdentity::try_new("fixture").expect("fixture package identity must be valid");
+        let package = PackageIdentity::try_new("fixture").expect("fixture package identity must be valid");
 
-        let source = SourceInput::virtual_text(
-            SourceIdentity::new(0),
-            "fixture.bray",
-            1,
-            "module fixture;\nfunc broken( {\n",
-        );
+        let source =
+            SourceInput::virtual_text(SourceIdentity::new(0), "fixture.bray", 1, "module fixture;\nfunc broken( {\n");
 
         let compilation = Compilation::load(CompilationRequest::new(package, vec![source]))
             .expect("malformed source must still load for diagnostics");
@@ -69,11 +61,7 @@ mod tests {
 
         assert!(diagnostics.has_errors());
 
-        let failure = failure_detail(
-            "native plan failed: leaf cause".into(),
-            [diagnostics],
-            compilation.sources(),
-        );
+        let failure = failure_detail("native plan failed: leaf cause".into(), [diagnostics], compilation.sources());
 
         assert!(failure.contains("native plan failed: leaf cause"));
         assert!(failure.contains("fixture.bray"));
@@ -100,11 +88,7 @@ mod tests {
         );
 
         assert_eq!(
-            failure_detail(
-                "leaf cause".into(),
-                [&DiagnosticBag::new()],
-                compilation.sources()
-            ),
+            failure_detail("leaf cause".into(), [&DiagnosticBag::new()], compilation.sources()),
             "leaf cause"
         );
     }

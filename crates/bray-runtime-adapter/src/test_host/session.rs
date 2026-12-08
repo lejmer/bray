@@ -5,20 +5,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bray_platform::{RunOutputContext, RunOutputStream};
-use bray_runtime_abi::{
-    NativePanicCause, NativeRunOutcome, NativeRunState, NativeRuntimeStatus, NativeSourceAnchor,
-};
+use bray_runtime_abi::{NativePanicCause, NativeRunOutcome, NativeRunState, NativeRuntimeStatus, NativeSourceAnchor};
 use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
 use bray_test_protocol::{
-    AssertionFailure, CapturedStream, ExplicitTestFailure, TestCancellationSource,
-    TestCapturePolicy, TestHostCommand, TestHostControl, TestHostResult, TestInfrastructureFailure,
-    TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport, TestSourceAnchor,
-    TestTimeoutPolicy, read_host_command, read_host_control, write_host_result,
+    AssertionFailure, CapturedStream, ExplicitTestFailure, TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE,
+    TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE, TestCancellationSource, TestCapturePolicy, TestHostCommand, TestHostControl,
+    TestHostResult, TestInfrastructureFailure, TestInfrastructureFailureKind, TestOutcome, TestPanicCause,
+    TestPanicReport, TestProtocolError, TestSourceAnchor, TestTimeoutPolicy, read_host_command, read_host_control,
+    write_host_result,
 };
 
-use bray_runtime::{
-    RootCancellationHandle, RootCancellationSource, TimerRegistration, register_run_timeout,
-};
+use bray_runtime::{RootCancellationHandle, RootCancellationSource, TimerRegistration, register_run_timeout};
 
 use bray_runtime::native::implementation::NativeHostCallbacks;
 
@@ -59,42 +56,28 @@ impl Observation {
         match self {
             Self::Outcome(outcome) => outcome,
             Self::Error { identity, source } => TestOutcome::ReturnedError {
-                error_type: bray_test_protocol::TestErrorTypeIdentity::from_digest(
-                    identity.bytes(),
-                ),
+                error_type: bray_test_protocol::TestErrorTypeIdentity::from_digest(identity.bytes()),
                 source: test_source(source),
                 formatted_value: None,
             },
-            Self::Panic {
-                cause,
-                worker_failure,
-                source,
-                message,
-            } => {
+            Self::Panic { cause, worker_failure, source, message } => {
                 let source = test_source(source);
 
-                let panic_cause =
-                    match cause {
-                        NativePanicCause::ASSERTION => TestPanicCause::Assertion,
-                        NativePanicCause::RUNTIME_PANIC => TestPanicCause::RuntimePanic,
-                        NativePanicCause::ALLOCATION_FAILURE => TestPanicCause::AllocationFailure,
-                        NativePanicCause::ENTRY_FAILURE => TestPanicCause::EntryFailure,
-                        NativePanicCause::WORKER_FORMATION_FAILURE => {
-                            TestPanicCause::WorkerFormationFailure(worker_failure.expect(
-                                "worker formation reports retain their typed failure context",
-                            ))
-                        }
-                        NativePanicCause::MEMORY_LAYOUT_SIZE_OVERFLOW => {
-                            TestPanicCause::MemoryLayoutSizeOverflow
-                        }
-                        NativePanicCause::MEMORY_LAYOUT_UNSUPPORTED_ALIGNMENT => {
-                            TestPanicCause::MemoryLayoutUnsupportedAlignment
-                        }
-                        NativePanicCause::MESSAGE | NativePanicCause::EXPLICIT_TEST_FAILURE => {
-                            TestPanicCause::Message
-                        }
-                        _ => panic!("native report published an unknown panic cause"),
-                    };
+                let panic_cause = match cause {
+                    NativePanicCause::ASSERTION => TestPanicCause::Assertion,
+                    NativePanicCause::RUNTIME_PANIC => TestPanicCause::RuntimePanic,
+                    NativePanicCause::ALLOCATION_FAILURE => TestPanicCause::AllocationFailure,
+                    NativePanicCause::ENTRY_FAILURE => TestPanicCause::EntryFailure,
+                    NativePanicCause::WORKER_FORMATION_FAILURE => TestPanicCause::WorkerFormationFailure(
+                        worker_failure.expect("worker formation reports retain their typed failure context"),
+                    ),
+                    NativePanicCause::MEMORY_LAYOUT_SIZE_OVERFLOW => TestPanicCause::MemoryLayoutSizeOverflow,
+                    NativePanicCause::MEMORY_LAYOUT_UNSUPPORTED_ALIGNMENT => {
+                        TestPanicCause::MemoryLayoutUnsupportedAlignment
+                    }
+                    NativePanicCause::MESSAGE | NativePanicCause::EXPLICIT_TEST_FAILURE => TestPanicCause::Message,
+                    _ => panic!("native report published an unknown panic cause"),
+                };
 
                 match (cause, source) {
                     (NativePanicCause::EXPLICIT_TEST_FAILURE, source) => {
@@ -152,12 +135,10 @@ pub(crate) fn select_entry(entry: u32) -> bool {
         let mut session = session.borrow_mut();
 
         if session.is_none() {
-            *session = NativeTestSession::read().ok();
+            *session = Some(NativeTestSession::read());
         }
 
-        session
-            .as_ref()
-            .is_some_and(|session| session.command.entry().value() == entry)
+        session.as_ref().is_some_and(|session| session.command.entry().value() == entry)
     })
 }
 
@@ -166,12 +147,7 @@ pub(super) fn active() -> bool {
 }
 
 fn output() -> Option<RunOutputContext> {
-    TEST_SESSION.with(|session| {
-        session
-            .borrow()
-            .as_ref()
-            .map(|session| session.output.clone())
-    })
+    TEST_SESSION.with(|session| session.borrow().as_ref().map(|session| session.output.clone()))
 }
 
 pub(super) fn register_timeout(cancellation: RootCancellationHandle) {
@@ -180,10 +156,7 @@ pub(super) fn register_timeout(cancellation: RootCancellationHandle) {
 
         session.cancellation = Some(cancellation.clone());
 
-        Some((
-            Arc::clone(&session.command_cancellation),
-            session.command.timeout(),
-        ))
+        Some((Arc::clone(&session.command_cancellation), session.command.timeout()))
     }) else {
         return;
     };
@@ -198,9 +171,7 @@ pub(super) fn register_timeout(cancellation: RootCancellationHandle) {
     let result = register_run_timeout(limit.duration(), &cancellation);
 
     TEST_SESSION.with_borrow_mut(|session| {
-        let session = session
-            .as_mut()
-            .expect("timeout admission retains its active test session");
+        let session = session.as_mut().expect("timeout admission retains its active test session");
 
         match result {
             Ok(timer) => session.timer = Some(timer),
@@ -233,25 +204,13 @@ fn timeout_failure(error: bray_runtime::RunTimeoutError) -> Observation {
         ),
         RunTimeoutError::Deadline(error) => TestInfrastructureFailure::new(
             match error {
-                SchedulerError::DeadlineOverflow => {
-                    TestInfrastructureFailureKind::TimeoutDeadlineOverflow
-                }
-                SchedulerError::TimerCapacityReached => {
-                    TestInfrastructureFailureKind::TimeoutCapacity
-                }
-                SchedulerError::TimerBackingUnavailable => {
-                    TestInfrastructureFailureKind::TimeoutStorage
-                }
-                SchedulerError::TimerIdentityExhausted => {
-                    TestInfrastructureFailureKind::TimeoutIdentityExhausted
-                }
+                SchedulerError::DeadlineOverflow => TestInfrastructureFailureKind::TimeoutDeadlineOverflow,
+                SchedulerError::TimerCapacityReached => TestInfrastructureFailureKind::TimeoutCapacity,
+                SchedulerError::TimerBackingUnavailable => TestInfrastructureFailureKind::TimeoutStorage,
+                SchedulerError::TimerIdentityExhausted => TestInfrastructureFailureKind::TimeoutIdentityExhausted,
                 SchedulerError::TimersClosed => TestInfrastructureFailureKind::TimeoutClosed,
-                SchedulerError::TimerClock(status) => {
-                    TestInfrastructureFailureKind::TimeoutClock(status)
-                }
-                error => panic!(
-                    "timeout admission returned a failure from a different scheduler phase: {error:?}"
-                ),
+                SchedulerError::TimerClock(status) => TestInfrastructureFailureKind::TimeoutClock(status),
+                error => panic!("timeout admission returned a failure from a different scheduler phase: {error:?}"),
             },
             None,
         ),
@@ -270,9 +229,7 @@ pub(super) fn record_outcome(outcome: &NativeRunOutcome) {
 
         match outcome.state() {
             NativeRunState::COMPLETED => {
-                session
-                    .outcome
-                    .get_or_insert(Observation::Outcome(TestOutcome::Passed));
+                session.outcome.get_or_insert(Observation::Outcome(TestOutcome::Passed));
             }
             NativeRunState::CANCELLED => {
                 let cancellation = session.cancellation_outcome();
@@ -310,10 +267,7 @@ pub(super) fn record_report(
     }
 
     let observation = if let Some(identity) = identity {
-        Observation::Error {
-            identity,
-            source: primary.source(),
-        }
+        Observation::Error { identity, source: primary.source() }
     } else {
         let mut bytes = Vec::new();
 
@@ -349,10 +303,7 @@ pub(super) fn record_report(
 
 fn capture_failure(status: NativeRuntimeStatus) -> NativeRuntimeStatus {
     TEST_SESSION.with_borrow_mut(|session| {
-        session
-            .as_mut()
-            .expect("selected capture retains its session")
-            .capture_failed = true;
+        session.as_mut().expect("selected capture retains its session").capture_failed = true;
     });
 
     status
@@ -366,19 +317,13 @@ pub(super) fn record_returned_error() -> NativeRuntimeStatus {
             return NativeRuntimeStatus::NOT_INITIALIZED;
         };
 
-        session.observe(Observation::Outcome(
-            match session.command.error_type().cloned() {
-                Some(error_type) => TestOutcome::ReturnedError {
-                    error_type,
-                    source: None,
-                    formatted_value: None,
-                },
-                None => TestOutcome::InfrastructureFailed(TestInfrastructureFailure::new(
-                    TestInfrastructureFailureKind::Protocol,
-                    None,
-                )),
-            },
-        ))
+        session.observe(Observation::Outcome(match session.command.error_type().cloned() {
+            Some(error_type) => TestOutcome::ReturnedError { error_type, source: None, formatted_value: None },
+            None => TestOutcome::InfrastructureFailed(TestInfrastructureFailure::new(
+                TestInfrastructureFailureKind::Protocol,
+                None,
+            )),
+        }))
     })
 }
 
@@ -392,10 +337,7 @@ pub(super) fn record_cleanup_failure(count: usize) {
 
         if count != 0 {
             session.observe(Observation::Outcome(TestOutcome::InfrastructureFailed(
-                TestInfrastructureFailure::new(
-                    TestInfrastructureFailureKind::Cleanup,
-                    u64::try_from(count).ok(),
-                ),
+                TestInfrastructureFailure::new(TestInfrastructureFailureKind::Cleanup, u64::try_from(count).ok()),
             )));
         }
     });
@@ -408,7 +350,9 @@ pub(super) fn finish() -> io::Result<()> {
         return Ok(());
     };
 
-    session.write_result()
+    session.write_result();
+
+    Ok(())
 }
 
 impl NativeTestSession {
@@ -426,22 +370,27 @@ impl NativeTestSession {
         NativeRuntimeStatus::SUCCESS
     }
 
-    fn read() -> Result<Self, ()> {
-        let command = read_host_command(&mut io::stdin().lock()).map_err(|_| ())?;
+    fn read() -> Self {
+        let command = match read_host_command(&mut io::stdin().lock()) {
+            Ok(command) => command,
+            // rust-style: allow(discarded-failure-cause, reason = "before a result exists, the exit status is the host's only channel to the runner, and it names this step")
+            Err(_) => std::process::exit(TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE),
+        };
+
         let command_cancellation = Arc::new(CommandCancellation::new());
 
         CommandCancellation::listen(command_cancellation.clone());
 
         let output = match command.capture() {
             TestCapturePolicy::Captured(limits) => RunOutputContext::captured(
-                usize::try_from(limits.per_stream_byte_limit()).map_err(|_| ())?,
-                usize::try_from(limits.invocation_byte_limit()).map_err(|_| ())?,
+                usize::try_from(limits.per_stream_byte_limit()).unwrap_or(usize::MAX),
+                usize::try_from(limits.invocation_byte_limit()).unwrap_or(usize::MAX),
             ),
             TestCapturePolicy::Inherited => RunOutputContext::inherited(),
             TestCapturePolicy::Discarded => RunOutputContext::discarded(),
         };
 
-        Ok(Self {
+        Self {
             command,
             command_cancellation,
             output,
@@ -450,52 +399,31 @@ impl NativeTestSession {
             capture_failed: false,
             cancellation: None,
             timer: None,
-        })
+        }
     }
 
     fn cancellation_outcome(&self) -> TestOutcome {
-        match self
-            .cancellation
-            .as_ref()
-            .and_then(RootCancellationHandle::source)
-        {
+        match self.cancellation.as_ref().and_then(RootCancellationHandle::source) {
             Some(RootCancellationSource::Timeout) => match self.command.timeout() {
                 TestTimeoutPolicy::Limit(limit) => TestOutcome::TimedOut(limit),
-                TestTimeoutPolicy::Unlimited => {
-                    TestOutcome::Cancelled(TestCancellationSource::Invocation)
-                }
+                TestTimeoutPolicy::Unlimited => TestOutcome::Cancelled(TestCancellationSource::Invocation),
             },
             Some(RootCancellationSource::Explicit) if self.command_cancellation.requested() => {
                 TestOutcome::Cancelled(TestCancellationSource::Command)
             }
-            Some(RootCancellationSource::Explicit) | None => {
-                TestOutcome::Cancelled(TestCancellationSource::Invocation)
-            }
+            Some(RootCancellationSource::Explicit) | None => TestOutcome::Cancelled(TestCancellationSource::Invocation),
         }
     }
 
-    fn fail(&mut self, kind: TestInfrastructureFailureKind) {
-        self.outcome = Some(Observation::Outcome(TestOutcome::InfrastructureFailed(
-            TestInfrastructureFailure::new(kind, None),
-        )));
-    }
+    fn write_result(self) {
+        let outcome = self.outcome.map(Observation::into_outcome).unwrap_or_else(|| {
+            TestOutcome::InfrastructureFailed(TestInfrastructureFailure::new(
+                TestInfrastructureFailureKind::MissingOutcome,
+                None,
+            ))
+        });
 
-    fn write_result(self) -> io::Result<()> {
-        let outcome = self
-            .outcome
-            .map(Observation::into_outcome)
-            .unwrap_or_else(|| {
-                TestOutcome::InfrastructureFailed(TestInfrastructureFailure::new(
-                    TestInfrastructureFailureKind::MissingOutcome,
-                    None,
-                ))
-            });
-
-        let mut suppressed: Vec<_> = self
-            .suppressed
-            .into_iter()
-            .map(Observation::into_outcome)
-            .collect();
+        let mut suppressed: Vec<_> = self.suppressed.into_iter().map(Observation::into_outcome).collect();
 
         let outcome = if self.capture_failed {
             if outcome != TestOutcome::Passed {
@@ -510,17 +438,9 @@ impl NativeTestSession {
             outcome
         };
 
-        let standard_output = completed_stream(
-            &self.output,
-            RunOutputStream::StandardOutput,
-            self.command.capture(),
-        );
+        let standard_output = completed_stream(&self.output, RunOutputStream::StandardOutput, self.command.capture());
 
-        let standard_error = completed_stream(
-            &self.output,
-            RunOutputStream::StandardError,
-            self.command.capture(),
-        );
+        let standard_error = completed_stream(&self.output, RunOutputStream::StandardError, self.command.capture());
 
         let result = TestHostResult::after_cleanup(
             self.command.id(),
@@ -531,10 +451,19 @@ impl NativeTestSession {
         )
         .with_suppressed(suppressed);
 
-        let path = std::env::var_os(RESULT_PATH_VARIABLE).ok_or(io::ErrorKind::NotFound)?;
-        let mut file = File::create(path)?;
+        let Some(path) = std::env::var_os(RESULT_PATH_VARIABLE) else {
+            std::process::exit(TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE);
+        };
 
-        write_host_result(&mut file, &result).map_err(|_| io::ErrorKind::InvalidData.into())
+        let written = File::create(path)
+            .map_err(|error| TestProtocolError::Io(error.kind()))
+            .and_then(|mut file| write_host_result(&mut file, &result));
+
+        match written {
+            Ok(()) => {}
+            // rust-style: allow(discarded-failure-cause, reason = "the result file is the host's channel to the runner and could not be written, so the exit status names this step")
+            Err(_) => std::process::exit(TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE),
+        }
     }
 }
 
@@ -559,10 +488,7 @@ impl CommandCancellation {
     }
 
     fn register(&self, cancellation: RootCancellationHandle) {
-        let mut registered = self
-            .cancellation
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut registered = self.cancellation.lock().unwrap_or_else(PoisonError::into_inner);
 
         *registered = Some(cancellation.clone());
 
@@ -574,11 +500,7 @@ impl CommandCancellation {
     fn request(&self) {
         self.requested.store(true, Ordering::Release);
 
-        let cancellation = self
-            .cancellation
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
+        let cancellation = self.cancellation.lock().unwrap_or_else(PoisonError::into_inner).clone();
 
         if let Some(cancellation) = cancellation {
             cancellation.request();
@@ -590,22 +512,14 @@ impl CommandCancellation {
     }
 }
 
-fn completed_stream(
-    output: &RunOutputContext,
-    stream: RunOutputStream,
-    capture: TestCapturePolicy,
-) -> CapturedStream {
+fn completed_stream(output: &RunOutputContext, stream: RunOutputStream, capture: TestCapturePolicy) -> CapturedStream {
     match capture {
         TestCapturePolicy::Captured(_) => {
             let Some(captured) = output.captured_stream(stream) else {
                 return CapturedStream::captured([], 0, None);
             };
 
-            CapturedStream::captured(
-                captured.bytes().iter().copied(),
-                captured.discarded_byte_count(),
-                None,
-            )
+            CapturedStream::captured(captured.bytes().iter().copied(), captured.discarded_byte_count(), None)
         }
         TestCapturePolicy::Inherited => CapturedStream::inherited(None),
         TestCapturePolicy::Discarded => CapturedStream::discarded(),
@@ -627,17 +541,13 @@ fn test_source(source: NativeSourceAnchor) -> Option<TestSourceAnchor> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        CommandCancellation, NativeTestSession, TEST_SESSION, record_outcome, record_report,
-    };
+    use super::{CommandCancellation, NativeTestSession, TEST_SESSION, record_outcome, record_report};
     use bray_runtime_abi::{
-        NativePanicCause, NativePanicMessage, NativePanicPrimary, NativeRunOutcome, NativeRunState,
-        NativeSourceAnchor,
+        NativePanicCause, NativePanicMessage, NativePanicPrimary, NativeRunOutcome, NativeRunState, NativeSourceAnchor,
     };
     use bray_test_protocol::{
-        TestCancellationSource, TestCapturePolicy, TestCatalogDigest, TestCatalogEntryId,
-        TestHostCommand, TestHostCommandId, TestOutcome, TestPanicCause, TestPanicReport,
-        TestTimeoutPolicy,
+        TestCancellationSource, TestCapturePolicy, TestCatalogDigest, TestCatalogEntryId, TestHostCommand,
+        TestHostCommandId, TestOutcome, TestPanicCause, TestPanicReport, TestTimeoutPolicy,
     };
     use std::sync::Arc;
 
@@ -671,11 +581,7 @@ mod tests {
 
     fn observe(cause: NativePanicCause) {
         record_report(
-            &NativePanicPrimary::new(
-                cause,
-                NativeSourceAnchor::unavailable(),
-                NativePanicMessage::empty(),
-            ),
+            &NativePanicPrimary::new(cause, NativeSourceAnchor::unavailable(), NativePanicMessage::empty()),
             None,
         );
     }
@@ -687,17 +593,11 @@ mod tests {
         observe(NativePanicCause::ALLOCATION_FAILURE);
         record_outcome(&NativeRunOutcome::new(NativeRunState::COMPLETED, 0));
 
-        let result = TEST_SESSION
-            .take()
-            .expect("fixture owner must contain the value being taken");
+        let result = TEST_SESSION.take().expect("fixture owner must contain the value being taken");
 
         assert_eq!(
             result.outcome.map(super::Observation::into_outcome),
-            Some(TestOutcome::Panicked(TestPanicReport::new(
-                TestPanicCause::Assertion,
-                None,
-                ""
-            )))
+            Some(TestOutcome::Panicked(TestPanicReport::new(TestPanicCause::Assertion, None, "")))
         );
 
         assert_eq!(
@@ -721,9 +621,7 @@ mod tests {
         observe(NativePanicCause::ALLOCATION_FAILURE);
         record_outcome(&NativeRunOutcome::new(NativeRunState::CANCELLED, 0));
 
-        let result = TEST_SESSION
-            .take()
-            .expect("fixture owner must contain the value being taken");
+        let result = TEST_SESSION.take().expect("fixture owner must contain the value being taken");
 
         assert_eq!(
             result.outcome.map(super::Observation::into_outcome),
@@ -738,11 +636,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 TestOutcome::Panicked(TestPanicReport::new(TestPanicCause::Assertion, None, "")),
-                TestOutcome::Panicked(TestPanicReport::new(
-                    TestPanicCause::AllocationFailure,
-                    None,
-                    ""
-                )),
+                TestOutcome::Panicked(TestPanicReport::new(TestPanicCause::AllocationFailure, None, "")),
             ]
         );
     }
@@ -754,17 +648,11 @@ mod tests {
         let source = NativeSourceAnchor::new([7; 32], 2, 3, 9, 11);
 
         record_report(
-            &NativePanicPrimary::new(
-                NativePanicCause::ENTRY_FAILURE,
-                source,
-                NativePanicMessage::empty(),
-            ),
+            &NativePanicPrimary::new(NativePanicCause::ENTRY_FAILURE, source, NativePanicMessage::empty()),
             Some(bray_runtime_abi::NativeTypeIdentity::new([29; 32])),
         );
 
-        let result = TEST_SESSION
-            .take()
-            .expect("fixture owner must contain the value being taken");
+        let result = TEST_SESSION.take().expect("fixture owner must contain the value being taken");
 
         assert!(matches!(
             result.outcome.map(super::Observation::into_outcome),
@@ -789,20 +677,14 @@ mod tests {
         TEST_SESSION.set(Some(session()));
         DENY_CAPTURE.set(true);
 
-        let failure = bray_runtime_abi::NativeWorkerFailure {
-            stage: 2,
-            category: 12,
-            native_code: i64::MIN,
-        };
+        let failure = bray_runtime_abi::NativeWorkerFailure { stage: 2, category: 12, native_code: i64::MIN };
 
         let primary = NativePanicPrimary::from_worker_failure(failure);
 
         assert!(record_report(&primary, None).is_success());
         DENY_CAPTURE.set(false);
 
-        let session = TEST_SESSION
-            .take()
-            .expect("the fixture retains its session");
+        let session = TEST_SESSION.take().expect("the fixture retains its session");
 
         assert!(!session.capture_failed);
 
@@ -818,12 +700,7 @@ mod tests {
 
     #[test]
     fn denied_capture_returns_failure_without_protocol_allocation() {
-        extern "C" fn copy(
-            _: usize,
-            _: usize,
-            _: *mut u8,
-            _: usize,
-        ) -> bray_runtime_abi::NativeRuntimeStatus {
+        extern "C" fn copy(_: usize, _: usize, _: *mut u8, _: usize) -> bray_runtime_abi::NativeRuntimeStatus {
             panic!("denied message admission must not invoke its provider")
         }
 
@@ -849,28 +726,17 @@ mod tests {
         }));
 
         // A typed primary needs no callback-time string or shared allocation.
-        assert!(
-            record_report(
-                &primary,
-                Some(bray_runtime_abi::NativeTypeIdentity::new([29; 32]))
-            )
-            .is_success()
-        );
+        assert!(record_report(&primary, Some(bray_runtime_abi::NativeTypeIdentity::new([29; 32]))).is_success());
 
         assert_eq!(
-            record_report(
-                &primary,
-                Some(bray_runtime_abi::NativeTypeIdentity::new([30; 32]))
-            ),
+            record_report(&primary, Some(bray_runtime_abi::NativeTypeIdentity::new([30; 32]))),
             bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE
         );
 
         record_outcome(&NativeRunOutcome::new(NativeRunState::CANCELLED, 0));
         DENY_CAPTURE.set(false);
 
-        let result = TEST_SESSION
-            .take()
-            .expect("fixture owner must contain the value being taken");
+        let result = TEST_SESSION.take().expect("fixture owner must contain the value being taken");
 
         assert!(result.capture_failed);
         assert!(result.suppressed.is_empty());
@@ -883,12 +749,7 @@ mod tests {
 
     #[test]
     fn capture_copy_failure_returns_without_losing_the_provider_owner() {
-        extern "C" fn copy(
-            _: usize,
-            _: usize,
-            _: *mut u8,
-            _: usize,
-        ) -> bray_runtime_abi::NativeRuntimeStatus {
+        extern "C" fn copy(_: usize, _: usize, _: *mut u8, _: usize) -> bray_runtime_abi::NativeRuntimeStatus {
             bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE
         }
 

@@ -6,8 +6,8 @@ use bray_target::NativeTarget;
 use sha2::{Digest as _, Sha256};
 
 use super::super::corpus::{
-    BatchingPolicy, CALIBRATION_SAMPLE_COUNT, CALIBRATION_SEED_INNER_ITERATIONS,
-    CALIBRATION_TARGET_NANOSECONDS, CORPUS_REVISION, ExpectedOutput, ExpectedSideEffects, Workload,
+    BatchingPolicy, CALIBRATION_SAMPLE_COUNT, CALIBRATION_SEED_INNER_ITERATIONS, CALIBRATION_TARGET_NANOSECONDS,
+    CORPUS_REVISION, ExpectedOutput, ExpectedSideEffects, Workload,
 };
 use super::super::model::{ReportIdentity, WorkloadCategory};
 use super::options::Options;
@@ -22,11 +22,7 @@ pub(super) fn report_identity(
 ) -> Result<ReportIdentity, String> {
     let corpus_sha256 = corpus_digest(workloads);
 
-    let mut source_revision = command_text(
-        Command::new("git")
-            .current_dir(root)
-            .args(["rev-parse", "HEAD"]),
-    )?;
+    let mut source_revision = command_text(Command::new("git").current_dir(root).args(["rev-parse", "HEAD"]))?;
 
     let worktree_status = command_text(Command::new("git").current_dir(root).args([
         "status",
@@ -38,9 +34,8 @@ pub(super) fn report_identity(
         source_revision.push_str("+modified");
     }
 
-    let llvm =
-        bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)
-            .map_err(|error| format!("LLVM compiler driver is unavailable: {error}"))?;
+    let llvm = bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)
+        .map_err(|error| format!("LLVM compiler driver is unavailable: {error}"))?;
 
     let llvm_version = command_text(Command::new(llvm).arg("--version"))?;
 
@@ -48,8 +43,7 @@ pub(super) fn report_identity(
         corpus_revision: CORPUS_REVISION,
         corpus_sha256,
         target: options.target.as_str().to_owned(),
-        host: NativeTarget::current()
-            .map_or_else(|| "unsupported".to_owned(), |host| host.as_str().to_owned()),
+        host: NativeTarget::current().map_or_else(|| "unsupported".to_owned(), |host| host.as_str().to_owned()),
         host_class: options.host_class.clone(),
         worker_budget: bray_compilation::WorkerBudget::available_parallelism().get(),
         rustc_version: command_text(Command::new("rustc").arg("--version"))?,
@@ -62,11 +56,7 @@ pub(super) fn report_identity(
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|error| format!("measurement clock precedes Unix epoch: {error}"))?
             .as_nanos(),
-        llvm_version: llvm_version
-            .lines()
-            .next()
-            .unwrap_or(&llvm_version)
-            .to_owned(),
+        llvm_version: llvm_version.lines().next().unwrap_or(&llvm_version).to_owned(),
         runtime_linkage: super::super::peer::runtime_linkage(options.target)?,
         warmup_iterations: options.warmup,
         sample_iterations: options.samples,
@@ -75,16 +65,13 @@ pub(super) fn report_identity(
 }
 
 fn file_digest(path: &Path) -> Result<String, String> {
-    let bytes = std::fs::read(path)
-        .map_err(|error| format!("could not fingerprint {}: {error}", path.display()))?;
+    let bytes = std::fs::read(path).map_err(|error| format!("could not fingerprint {}: {error}", path.display()))?;
 
     Ok(hex(Sha256::digest(bytes).into()))
 }
 
 fn runtime_digest(metadata: &Path) -> Result<String, String> {
-    let directory = metadata
-        .parent()
-        .expect("prepared runtime metadata has a package directory");
+    let directory = metadata.parent().expect("prepared runtime metadata has a package directory");
 
     let mut paths = std::fs::read_dir(directory)
         .map_err(|error| format!("could not inspect {}: {error}", directory.display()))?
@@ -98,11 +85,7 @@ fn runtime_digest(metadata: &Path) -> Result<String, String> {
 
     for path in paths {
         if path.is_file() && path.file_name().is_some_and(|name| name != "input.sha256") {
-            digest.update(
-                path.file_name()
-                    .expect("runtime input has a name")
-                    .as_encoded_bytes(),
-            );
+            digest.update(path.file_name().expect("runtime input has a name").as_encoded_bytes());
 
             digest.update([0]);
             digest.update(file_digest(&path)?);
@@ -112,9 +95,7 @@ fn runtime_digest(metadata: &Path) -> Result<String, String> {
     Ok(hex(digest.finalize().into()))
 }
 
-pub(in crate::performance) fn expected_output_digest(
-    output: ExpectedOutput,
-) -> Result<String, String> {
+pub(in crate::performance) fn expected_output_digest(output: ExpectedOutput) -> Result<String, String> {
     let mut digest = Sha256::new();
 
     match output {
@@ -123,8 +104,8 @@ pub(in crate::performance) fn expected_output_digest(
         ExpectedOutput::Repeated { byte, count } => {
             let bytes = [byte; 1024];
 
-            let chunk_size = u64::try_from(bytes.len())
-                .map_err(|_| "output digest chunk size is not representable".to_owned())?;
+            let chunk_size =
+                u64::try_from(bytes.len()).map_err(|_| "output digest chunk size is not representable".to_owned())?;
 
             let full_chunks = count / chunk_size;
 
@@ -228,9 +209,7 @@ const fn category_name(category: WorkloadCategory) -> &'static str {
 }
 
 fn command_text(command: &mut Command) -> Result<String, String> {
-    let output = command
-        .output()
-        .map_err(|error| format!("could not run tool: {error}"))?;
+    let output = command.output().map_err(|error| format!("could not run tool: {error}"))?;
 
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
@@ -256,13 +235,9 @@ mod tests {
 
         let original = super::runtime_digest(&metadata).expect("metadata file identifies package");
 
-        std::fs::write(package.path().join("input.sha256"), b"cache stamp")
-            .expect("runtime cache stamp");
+        std::fs::write(package.path().join("input.sha256"), b"cache stamp").expect("runtime cache stamp");
 
-        assert_eq!(
-            super::runtime_digest(&metadata).expect("package identity"),
-            original
-        );
+        assert_eq!(super::runtime_digest(&metadata).expect("package identity"), original);
 
         std::fs::write(&archive, b"changed archive").expect("changed runtime archive");
 
@@ -272,9 +247,6 @@ mod tests {
 
         std::fs::write(&metadata, b"changed metadata").expect("changed runtime metadata");
 
-        assert_ne!(
-            super::runtime_digest(&metadata).expect("changed metadata identity"),
-            changed
-        );
+        assert_ne!(super::runtime_digest(&metadata).expect("changed metadata identity"), changed);
     }
 }

@@ -25,45 +25,41 @@ mod test_support;
 pub use archive::{LlvmArchiveDriver, LlvmArchiveDriverBuildError};
 pub use bray_runtime_interface::{BinarySymbolName, ExecutableHostContract};
 pub use capability::{
-    LinkCancellationCapability, LinkDeterminismCapability, LinkEnvironmentCapability,
-    LinkPlanCapability, LinkResponseFileCapability, LinkRuntimeMode, LinkStartupMode,
-    LinkSymbolRequirement, LinkerDriverCapabilities, LinkerDriverCapabilitiesBuildError,
-    LinkerOperationalCapabilities, LinkerTargetCapabilities, UnsupportedLinkRequirement,
+    LinkCancellationCapability, LinkDeterminismCapability, LinkEnvironmentCapability, LinkPlanCapability,
+    LinkResponseFileCapability, LinkRuntimeMode, LinkStartupMode, LinkSymbolRequirement, LinkerDriverCapabilities,
+    LinkerDriverCapabilitiesBuildError, LinkerOperationalCapabilities, LinkerTargetCapabilities,
+    UnsupportedLinkRequirement,
 };
 pub use driver::{
     LinkPlanSelectionError, Linker, LinkerBuildError, LinkerDriver, LinkerDriverIdentity, LinkerDriverIdentityPart,
     LinkerDriverKind,
 };
 pub use external_tool::{
-    ExternalToolFailure, ExternalToolHost, ExternalToolInvocation,
-    ExternalToolInvocationBuildError, ExternalToolOutput, ExternalToolProcessBudget,
-    ExternalToolResponseFile, ExternalToolResponseFileBuildError,
-    ExternalToolResponseFileOperation, ExternalToolStream, NativeExternalToolHost,
-    ResponseFileEncoding, ResponseFileEncodingError, encode_response_arguments,
-    response_file_reference,
+    ExternalToolFailure, ExternalToolHost, ExternalToolInvocation, ExternalToolInvocationBuildError,
+    ExternalToolOutput, ExternalToolProcessBudget, ExternalToolResponseFile, ExternalToolResponseFileBuildError,
+    ExternalToolResponseFileOperation, ExternalToolStream, NativeExternalToolHost, ResponseFileEncoding,
+    ResponseFileEncodingError, encode_response_arguments, response_file_reference,
 };
 pub use input::{
-    LinkInput, LinkInputBuildError, LinkInputId, LinkInputKind, LinkInputMode, LinkInputProvenance,
-    LinkInputSource, LinkInputSpec,
+    LinkInput, LinkInputBuildError, LinkInputId, LinkInputKind, LinkInputMode, LinkInputProvenance, LinkInputSource,
+    LinkInputSpec,
 };
 pub use lld::{EmbeddedLldHost, LldDriver, LldDriverBuildError, LldFlavor};
 pub use optimization::{LinkOptimizationReport, LinkOptimizationReportProblem};
-pub use outcome::{LinkFailure, LinkOutcome, LinkStatus, link_failure_diagnostics};
+pub use outcome::{LinkFailure, LinkOutcome, LinkStatus, link_selection_failure_diagnostics};
 pub use output::{
-    LinkedArtifact, LinkedArtifactKind, LinkedArtifactRequirement, LinkedProductKind,
-    PlannedLinkedArtifact, StagingDestination, StagingDestinationBuildError, StagingDestinationId,
-    StagingPathKey,
+    LinkedArtifact, LinkedArtifactKind, LinkedArtifactRequirement, LinkedProductKind, PlannedLinkedArtifact,
+    StagingDestination, StagingDestinationBuildError, StagingDestinationId, StagingPathKey,
 };
 pub use plan::{
-    LinkPlan, LinkPlanBuildError, LinkPlanBuilder, LinkSearchPath, LinkSearchPathBuildError,
-    LinkSearchPathKind,
+    LinkPlan, LinkPlanBuildError, LinkPlanBuilder, LinkSearchPath, LinkSearchPathBuildError, LinkSearchPathKind,
 };
 pub use policy::{
-    DeadStripPolicy, DebugLinkPolicy, LinkPolicy, LinkSubsystem, LinkTimeOptimizationKind,
-    LinkTimeOptimizationPolicy, SectionGarbageCollectionPolicy,
+    DeadStripPolicy, DebugLinkPolicy, LinkPolicy, LinkSubsystem, LinkTimeOptimizationKind, LinkTimeOptimizationPolicy,
+    SectionGarbageCollectionPolicy,
 };
 pub use system::{
-    SystemLinkerConfiguration, SystemLinkerConfigurationBuildError, SystemLinkerDriver,
-    SystemLinkerDriverBuildError, SystemLinkerFamily, SystemLinkerMapOutput,
+    SystemLinkerConfiguration, SystemLinkerConfigurationBuildError, SystemLinkerDriver, SystemLinkerDriverBuildError,
+    SystemLinkerFamily, SystemLinkerMapOutput,
 };
 pub use target::{LinkModel, LinkTarget, LinkTargetBuildError, LinkerTargetIdentity};

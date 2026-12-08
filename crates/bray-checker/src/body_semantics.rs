@@ -1,6 +1,5 @@
 use bray_bound_tree::{
-    CheckedBodySemantics, CheckedExpressionSemantics, CheckedMemoryOperations, CheckedPatterns,
-    StoragePlan,
+    CheckedBodySemantics, CheckedExpressionSemantics, CheckedMemoryOperations, CheckedPatterns, StoragePlan,
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::CallableSignatureQuery;
@@ -48,15 +47,9 @@ where
     assert_unit_inputs(
         request,
         [
-            (
-                "prepared analysis",
-                (prepared.graph.unit(), prepared.kind()),
-            ),
+            ("prepared analysis", (prepared.graph.unit(), prepared.kind())),
             ("selected behavior", (behavior.unit(), behavior.kind())),
-            (
-                "expression semantics",
-                (expressions.unit(), expressions.kind()),
-            ),
+            ("expression semantics", (expressions.unit(), expressions.kind())),
             ("patterns", (patterns.unit(), patterns.kind())),
             ("storage plan", (storage.unit(), storage.kind())),
             ("memory operations", (memory.unit(), memory.kind())),
@@ -68,10 +61,8 @@ where
 
     let mut diagnostics = DiagnosticBag::new();
 
-    let refinement_universe = complete!(
-        diagnostics,
-        prepare_refinements(request, patterns, expressions, storage, graph)
-    );
+    let refinement_universe =
+        complete!(diagnostics, prepare_refinements(request, patterns, expressions, storage, graph));
 
     let mut value_inputs = match crate::dependency::ValueInputs::prepare(
         request,
@@ -86,13 +77,7 @@ where
 
     let dependencies = complete!(
         diagnostics,
-        check_dependency_contracts(
-            request,
-            prepared,
-            expressions.selections(),
-            &value_inputs,
-            storage
-        )
+        check_dependency_contracts(request, prepared, expressions.selections(), &value_inputs, storage)
     );
 
     if let Err(error) = value_inputs.collect_contract_copies(request, &dependencies) {
@@ -132,7 +117,12 @@ where
     crate::analysis::exclude_impossible_call_outcomes(graph, request, &mut excluded);
 
     crate::analysis::exclude_infallible_cleanup_edges(
-        graph, request.view(), storage, &prepared.cleanup, &dependencies, &mut excluded,
+        graph,
+        request.view(),
+        storage,
+        &prepared.cleanup,
+        &dependencies,
+        &mut excluded,
     );
 
     let Some(reachability) = crate::analysis::analyze_reachability_excluding(graph, request, &excluded) else {
@@ -195,16 +185,17 @@ where
         )
     );
 
-    complete!(
-        diagnostics,
-        check_callable_result(request, expressions, fallthrough)
-    );
+    complete!(diagnostics, check_callable_result(request, expressions, fallthrough));
 
-    let implicit_calls = asynchronous.suspensions().iter()
+    let implicit_calls = asynchronous
+        .suspensions()
+        .iter()
         .filter(|point| !matches!(point.kind(), bray_bound_tree::AsyncSuspensionKind::Await { .. }))
         .flat_map(|point| point.deferred_calls());
 
-    let behavior = behavior.clone().with_deferred_calls(flow.deferred_calls().chain(implicit_calls).cloned());
+    let behavior = behavior
+        .clone()
+        .with_deferred_calls(flow.deferred_calls().chain(implicit_calls).cloned());
 
     let semantics = match CheckedBodySemantics::try_new(
         liveness,

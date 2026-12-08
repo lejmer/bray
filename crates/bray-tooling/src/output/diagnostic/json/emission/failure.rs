@@ -2,12 +2,12 @@ use serde::Serialize;
 
 use super::super::DiagnosticInterfaceSymbolIdentityJson;
 use super::super::{
-    DiagnosticArtifactDigestJson, DiagnosticExternalToolExitJson, DiagnosticOutputSinkJson,
-    DiagnosticPathJson, DiagnosticProblemJson,
+    DiagnosticArtifactDigestJson, DiagnosticExternalToolExitJson, DiagnosticOutputSinkJson, DiagnosticPathJson,
+    DiagnosticProblemJson,
 };
 use super::context::{
-    codegen_failure_context, evaluation_failure_context, link_plan_failure_context,
-    package_interface_failure_context, planning_failure_context, staging_failure_context,
+    codegen_failure_context, evaluation_failure_context, link_plan_failure_context, package_interface_failure_context,
+    planning_failure_context, staging_failure_context,
 };
 
 #[derive(Serialize)]
@@ -36,16 +36,12 @@ impl DiagnosticEmissionFailureJson {
                     "path",
                     DiagnosticEmissionFieldValueJson::Path(DiagnosticPathJson::from_path(path)),
                 ),
-                field(
-                    "io_error_kind",
-                    DiagnosticEmissionFieldValueJson::IoErrorKind(kind.as_str()),
-                ),
+                field("io_error_kind", DiagnosticEmissionFieldValueJson::IoErrorKind(kind.as_str())),
             ],
             Failure::LinkPlan(failure) => link_plan_failure_context(failure),
             Failure::MissingContribution(artifact)
             | Failure::InvalidContribution(artifact)
             | Failure::Publication(artifact) => vec![artifact_field("artifact", *artifact)],
-            Failure::InvalidRequest | Failure::Linking | Failure::IncompleteProduct => Vec::new(),
         };
 
         Self {
@@ -118,10 +114,7 @@ pub(super) struct DiagnosticEmissionArtifactJson {
     ordinal: u32,
 }
 
-pub(super) fn field(
-    name: &'static str,
-    value: DiagnosticEmissionFieldValueJson,
-) -> DiagnosticEmissionFieldJson {
+pub(super) fn field(name: &'static str, value: DiagnosticEmissionFieldValueJson) -> DiagnosticEmissionFieldJson {
     DiagnosticEmissionFieldJson { name, value }
 }
 
@@ -144,9 +137,7 @@ pub(super) fn digest_field(
 ) -> DiagnosticEmissionFieldJson {
     field(
         name,
-        DiagnosticEmissionFieldValueJson::ArtifactDigest(
-            DiagnosticArtifactDigestJson::from_digest(digest),
-        ),
+        DiagnosticEmissionFieldValueJson::ArtifactDigest(DiagnosticArtifactDigestJson::from_digest(digest)),
     )
 }
 

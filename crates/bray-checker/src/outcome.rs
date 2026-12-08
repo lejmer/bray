@@ -12,11 +12,7 @@ pub struct ControlFlowCheckResult {
 }
 
 impl ControlFlowCheckResult {
-    pub(crate) const fn new(
-        unit: BoundUnitId,
-        kind: BoundUnitKind,
-        completion: ControlCompletion,
-    ) -> Self {
+    pub(crate) const fn new(unit: BoundUnitId, kind: BoundUnitKind, completion: ControlCompletion) -> Self {
         Self {
             control_flow: CheckedControlFlow::new(unit, kind, completion),
         }
@@ -145,14 +141,10 @@ mod tests {
             SeverityKind::Error,
         );
 
-        let result = ControlFlowCheckResult::new(
-            BoundUnitId::new(4),
-            BoundUnitKind::CallableBody,
-            ControlCompletion::default(),
-        );
+        let result =
+            ControlFlowCheckResult::new(BoundUnitId::new(4), BoundUnitKind::CallableBody, ControlCompletion::default());
 
-        let outcome =
-            CheckerOutcome::<_>::complete(result, DiagnosticBag::single(diagnostic.clone()));
+        let outcome = CheckerOutcome::<_>::complete(result, DiagnosticBag::single(diagnostic.clone()));
 
         let Some(completed) = outcome.result() else {
             panic!("completed checker outcomes retain their result");
@@ -160,10 +152,7 @@ mod tests {
 
         assert_eq!(completed.value(), &result);
 
-        assert_eq!(
-            completed.diagnostics().iter().cloned().collect::<Vec<_>>(),
-            [diagnostic]
-        );
+        assert_eq!(completed.diagnostics().iter().cloned().collect::<Vec<_>>(), [diagnostic]);
     }
 
     #[test]

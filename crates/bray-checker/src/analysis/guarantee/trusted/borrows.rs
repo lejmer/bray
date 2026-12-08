@@ -17,22 +17,28 @@ struct ReturnedValue {
 
 type ReturnedValues = BTreeMap<bray_symbols::DependencyOwnedTransfer, ReturnedValue>;
 
+/// The fixed inputs while a completed call's result ownership layout is resolved case by case.
+struct OwnedResultCall<'call> {
+    invocation: BoundExecutionSite,
+    entry: &'call crate::ExecutionCallEvidence,
+    /// The owned values that the call returns, by transfer.
+    returned: &'call ReturnedValues,
+}
+
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(in crate::analysis) fn reference_value_source(
         &self,
         expression: BoundExpressionId,
     ) -> Option<BoundExpressionId> {
         use bray_bound_tree::{
-            BoundExpression, BoundStructuredExpressionKind, ConversionTarget, SelectedOperation,
-            SemanticSelection,
+            BoundExpression, BoundStructuredExpressionKind, ConversionTarget, SelectedOperation, SemanticSelection,
         };
 
         match self.request.view().expression(expression)? {
             BoundExpression::Structured(operation)
                 if matches!(
                     operation.kind(),
-                    BoundStructuredExpressionKind::Condition
-                        | BoundStructuredExpressionKind::TrustBoundary
+                    BoundStructuredExpressionKind::Condition | BoundStructuredExpressionKind::TrustBoundary
                 ) =>
             {
                 operation.operands().first().copied()
@@ -44,8 +50,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     return None;
                 };
 
-                matches!(selected.target(), ConversionTarget::Identity)
-                    .then_some(conversion.operand())
+                matches!(selected.target(), ConversionTarget::Identity).then_some(conversion.operand())
             }
             // Children establish evaluation and lifetime dependencies. They do not
             // establish that a constructed value or call result reaches their storage.
@@ -61,17 +66,27 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         outcome_guard: Option<bray_symbols::ConstantTermId>,
         ownership: &'layout bray_symbols::DependencyOwnedResult,
     ) -> Vec<(&'layout bray_symbols::DependencyOwnedTransfer, ExecutionCondition)> {
-
         let assumptions = assumptions.joined_with(&entry.assumptions);
         let bind = |term| entry.bind_term(self.request.semantic_values(), term, result);
 
-        ownership.guarded_transfers().filter_map(|(transfer, cases)| {
-            let guard = outcome_guard.into_iter().chain(cases.into_iter().copied()).chain(transfer.condition()).map(bind)
-                .fold(ExecutionCondition::boolean(true), |guard, condition|
-                    ExecutionCondition::operation(bray_bound_tree::BoundOperator::LogicalAnd, vec![guard, condition]));
+        ownership
+            .guarded_transfers()
+            .filter_map(|(transfer, cases)| {
+                let guard = outcome_guard
+                    .into_iter()
+                    .chain(cases.into_iter().copied())
+                    .chain(transfer.condition())
+                    .map(bind)
+                    .fold(ExecutionCondition::boolean(true), |guard, condition| {
+                        ExecutionCondition::operation(
+                            bray_bound_tree::BoundOperator::LogicalAnd,
+                            vec![guard, condition],
+                        )
+                    });
 
-            (guard.prove_ordinary(&assumptions, Some(&self.proofs)) != Some(false)).then_some((transfer, guard))
-        }).collect()
+                (guard.prove_ordinary(&assumptions, Some(&self.proofs)) != Some(false)).then_some((transfer, guard))
+            })
+            .collect()
     }
 
     pub(in crate::analysis::guarantee) fn extracted_input_values(
@@ -82,22 +97,28 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     ) -> BTreeMap<bray_symbols::ConstantTermId, ExecutionCondition> {
         let result = ExecutionCondition::unknown();
 
-        rows.iter().flat_map(|outcome| {
-            self.feasible_owned_transfers(entry, &entry.assumptions, &result, outcome.guard, &outcome.ownership)
-        })
+        rows.iter()
+            .flat_map(|outcome| {
+                self.feasible_owned_transfers(entry, &entry.assumptions, &result, outcome.guard, &outcome.ownership)
+            })
             .map(|(transfer, _)| transfer)
             .filter(|transfer| !storage.returned_value(transfer).is_borrowed())
             .filter_map(|transfer| {
                 let input = transfer.input();
                 let source = entry.bind_term(self.request.semantic_values(), input, &result);
 
-                if !source.is_reference() { return None; }
+                if !source.is_reference() {
+                    return None;
+                }
 
                 let value = source.argument_value(false);
 
-                value.ownership_identity().is_some_and(|(role, _)|
-                    role == crate::execution_guarantees::ExecutionObservationKind::Owned).then_some((input, value))
-            }).collect()
+                value
+                    .ownership_identity()
+                    .is_some_and(|(role, _)| role == crate::execution_guarantees::ExecutionObservationKind::Owned)
+                    .then_some((input, value))
+            })
+            .collect()
     }
 
     fn transferred_values(
@@ -111,36 +132,50 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let mut fields = BTreeMap::new();
 
         for (transfer, _) in self.feasible_owned_transfers(entry, &state.assumptions, result, None, ownership) {
-            if fields.contains_key(transfer) { continue; }
+            if fields.contains_key(transfer) {
+                continue;
+            }
 
             let path = crate::storage::owned_storage_projections(transfer.output());
             let actual = path.iter().copied().fold(result.clone(), ExecutionCondition::project);
 
-            let borrowed = storage.expect("selected owned transfer retains its checked storage contract")
-                .returned_value(transfer).is_borrowed();
+            let borrowed = storage
+                .expect("selected owned transfer retains its checked storage contract")
+                .returned_value(transfer)
+                .is_borrowed();
 
             let extraction = entry.extracted_values.get(&transfer.input()).filter(|_| !borrowed);
 
             let is_extraction = extraction.is_some();
 
-            let source = extraction.cloned()
+            let source = extraction
+                .cloned()
                 .unwrap_or_else(|| entry.bind_term(self.request.semantic_values(), transfer.input(), result));
 
-            if source.is_unknown() { continue; }
+            if source.is_unknown() {
+                continue;
+            }
 
             let actual = if borrowed {
                 actual.borrowed()
             } else if is_extraction && actual.is_reference() {
                 actual.argument_value(false)
-            } else { actual };
-
-            let value = if actual.is_reference() || source.is_reference() || source.owner_identity() == actual.owner_identity() {
-                actual
             } else {
-                ExecutionCondition::owned_value(source.owner_identity().clone(), actual)
+                actual
             };
 
-            fields.insert(transfer.clone(), ReturnedValue { path, value, source, extracted: is_extraction });
+            let value =
+                if actual.is_reference() || source.is_reference() || source.owner_identity() == actual.owner_identity()
+                {
+                    actual
+                } else {
+                    ExecutionCondition::owned_value(source.owner_identity().clone(), actual)
+                };
+
+            fields.insert(
+                transfer.clone(),
+                ReturnedValue { path, value, source, extracted: is_extraction },
+            );
         }
 
         fields
@@ -161,7 +196,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let mut guards = BTreeMap::new();
 
         for (transfer, guard) in self.feasible_owned_transfers(entry, &state.assumptions, result, None, ownership) {
-            for value in returned.get(transfer).into_iter()
+            for value in returned
+                .get(transfer)
+                .into_iter()
                 .flat_map(|returned| state.owned_values(&returned.value))
             {
                 let owner = value.owner_identity().clone();
@@ -184,9 +221,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let selected = state.assumptions.joined_with(&entry.assumptions);
 
         for (owner, guard) in guards {
-            if guard.prove_ordinary(&selected, Some(&state.proofs))
-                == Some(true)
-            {
+            if guard.prove_ordinary(&selected, Some(&state.proofs)) == Some(true) {
                 continue;
             }
 
@@ -194,25 +229,18 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 continue;
             };
 
-            let mut conditions =
-                BTreeMap::<_, crate::execution_guarantees::ExecutionGuarantee>::new();
+            let mut conditions = BTreeMap::<_, crate::execution_guarantees::ExecutionGuarantee>::new();
 
             for (condition, guarantee) in &witness.conditions {
                 let qualified = ExecutionCondition::operation(
                     BoundOperator::LogicalOr,
                     vec![
-                        ExecutionCondition::operation(
-                            BoundOperator::LogicalNot,
-                            vec![guard.clone()],
-                        ),
+                        ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]),
                         condition.clone(),
                     ],
                 );
 
-                if witness.available
-                    && proof.decide(condition)
-                        == Some(true)
-                {
+                if witness.available && proof.decide(condition) == Some(true) {
                     published.push(qualified.clone());
                 }
 
@@ -227,9 +255,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         state.exclude_live_witnesses(&mut retired);
 
-        state
-            .trusted_assumptions
-            .retain(|fact| !retired.contains(fact));
+        state.trusted_assumptions.retain(|fact| !retired.contains(fact));
 
         for condition in published {
             condition.assume(true, &mut state.trusted_assumptions);
@@ -249,9 +275,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let result_place = self.invocation_result_place(invocation);
 
-        let consumed = self.storage.value_retirements(
-            invocation, bray_bound_tree::StorageValueConsumptionPhase::Admission,
-        ).filter_map(|path| self.storage_place(path))
+        let consumed = self
+            .storage
+            .value_retirements(invocation, bray_bound_tree::StorageValueConsumptionPhase::Admission)
+            .filter_map(|path| self.storage_place(path))
             .collect::<Vec<_>>();
 
         state
@@ -298,9 +325,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let consumed = entry.retiring_witness_values().collect::<Vec<_>>();
         let retained = self.surviving_call_values(state, invocation, entry);
 
-        let private = state.current.iter()
+        let private = state
+            .current
+            .iter()
             .filter(|(place, _)| self.is_invocation_input_place(invocation, place))
-            .map(|(place, _)| place.clone()).collect::<Vec<_>>();
+            .map(|(place, _)| place.clone())
+            .collect::<Vec<_>>();
 
         for place in private {
             state.current.retire(&place);
@@ -341,51 +371,45 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         arguments: &'s BTreeMap<ValueName, ExecutionCondition>,
         ordinal: impl Fn(bray_symbols::DependencySubjectRoot) -> Option<bray_symbols::SymbolOrdinal> + 's,
     ) -> impl Iterator<Item = ExecutionCondition> + 's {
-        references.iter()
-            .filter_map(move |reference| {
-                let relation = reference.relation();
+        references.iter().filter_map(move |reference| {
+            let relation = reference.relation();
 
-                if !reference.preserves_value()
-                    || relation.kind() != DependencyReferenceKind::Borrow
-                    || relation.entry() != Some(relation.exit())
-                    || !relation.is_exact()
-                    || relation.dereferences() != 0
-                    || !relation.target_projections().is_empty()
-                {
-                    return None;
-                }
+            if !reference.preserves_value()
+                || relation.kind() != DependencyReferenceKind::Borrow
+                || relation.entry() != Some(relation.exit())
+                || !relation.is_exact()
+                || relation.dereferences() != 0
+                || !relation.target_projections().is_empty()
+            {
+                return None;
+            }
 
-                let subject = relation.exit();
+            let subject = relation.exit();
 
-                let ordinal = ordinal(subject.subject_root())?;
+            let ordinal = ordinal(subject.subject_root())?;
 
-                // A checked preserved reference names caller-owned storage. Consuming
-                // its containing value retires the descriptor, not the referent.
-                let path = crate::storage::storage_projections(
-                    self.request.semantic_values(), subject.projections(),
-                )?;
+            // A checked preserved reference names caller-owned storage. Consuming
+            // its containing value retires the descriptor, not the referent.
+            let path = crate::storage::storage_projections(self.request.semantic_values(), subject.projections())?;
 
-                ValueName::argument(ordinal).project(&path)?.value_in(arguments)
-            })
+            ValueName::argument(ordinal).project(&path)?.value_in(arguments)
+        })
     }
 
     fn complete_owned_result(
         &self,
-        invocation: BoundExecutionSite,
+        call: &OwnedResultCall<'_>,
         state: &mut super::super::state::ExecutionState,
         mut result: ExecutionCondition,
-        entry: &crate::ExecutionCallEvidence,
-        returned: &ReturnedValues,
         ownership: &bray_symbols::DependencyOwnedResult,
         outside: &std::collections::BTreeSet<ExecutionCondition>,
     ) -> Option<ExecutionCondition> {
         use bray_symbols::DependencyOwnedResult;
 
+        let OwnedResultCall { invocation, entry, returned } = *call;
+
         match ownership {
-            DependencyOwnedResult::Case {
-                condition,
-                result: layout,
-            } => {
+            DependencyOwnedResult::Case { condition, result: layout } => {
                 let condition = entry.bind_term(self.request.semantic_values(), *condition, &result);
 
                 let selected = state.assumptions.joined_with(&entry.assumptions);
@@ -396,16 +420,19 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 condition.assume(true, &mut state.assumptions);
 
-                self.complete_owned_result(invocation, state, result, entry, returned, layout, outside)
+                self.complete_owned_result(call, state, result, layout, outside)
             }
             DependencyOwnedResult::Transfer(transfer) => {
-                let Some(returned) = returned.get(transfer) else { return Some(result); };
+                let Some(returned) = returned.get(transfer) else {
+                    return Some(result);
+                };
 
                 if !returned.source.is_reference() && !returned.value.is_reference() {
                     let preservation = crate::storage::owned_storage_preservation(transfer.preservation());
 
-                    state.preserve_owned_result(&returned.source, &returned.value, returned.extracted,
-                        |path| preservation.subtree(path).into_owned());
+                    state.preserve_owned_result(&returned.source, &returned.value, returned.extracted, |path| {
+                        preservation.subtree(path).into_owned()
+                    });
                 }
 
                 self.refine_witnesses(state);
@@ -418,7 +445,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 let mut ordered = values.iter().enumerate().collect::<Vec<_>>();
 
                 ordered.sort_by_key(|(_, value)| {
-                    value.transfers().map(|transfer| transfer.output().len()).min().unwrap_or(usize::MAX)
+                    value
+                        .transfers()
+                        .map(|transfer| transfer.output().len())
+                        .min()
+                        .unwrap_or(usize::MAX)
                 });
 
                 for (index, value) in ordered {
@@ -434,9 +465,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                             .flat_map(|returned| state.witness_values(&returned.value)),
                     );
 
-                    result = self.complete_owned_result(
-                        invocation, state, result, entry, returned, value, &retained,
-                    )?;
+                    result = self.complete_owned_result(call, state, result, value, &retained)?;
                 }
 
                 Some(result)
@@ -449,29 +478,30 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 for value in values.iter() {
                     let mut branch = baseline.clone();
 
-                    let Some(value) = self.complete_owned_result(
-                        invocation,
-                        &mut branch,
-                        root.clone(),
-                        entry,
-                        returned,
-                        value,
-                        outside,
-                    ) else {
+                    let Some(value) = self.complete_owned_result(call, &mut branch, root.clone(), value, outside)
+                    else {
                         continue;
                     };
 
-                    self.retire_owned_alternative(
-                        &mut branch,
-                        entry,
-                        &value,
-                        outside,
-                    );
+                    self.retire_owned_alternative(&mut branch, entry, &value, outside);
 
                     match &mut joined {
                         None => joined = Some((branch, value)),
                         Some((previous, previous_value)) => {
-                            *previous_value = super::super::flow::merge_returned(previous, &branch, previous_value, &value, &root, match (root.owner_identity()).kind() { crate::ExecutionConditionKind::Expression(expression) => *expression, _ => invocation.expression().expect("normal result alternative retains its invocation expression") }, None);
+                            *previous_value = super::super::flow::merge_returned(
+                                previous,
+                                &branch,
+                                previous_value,
+                                &value,
+                                &root,
+                                match (root.owner_identity()).kind() {
+                                    crate::ExecutionConditionKind::Expression(expression) => *expression,
+                                    _ => invocation
+                                        .expression()
+                                        .expect("normal result alternative retains its invocation expression"),
+                                },
+                                None,
+                            );
                         }
                     }
                 }
@@ -486,8 +516,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     pub(in crate::analysis::guarantee) fn complete_transferred_ownership(
-        &self, state: &mut super::super::state::ExecutionState, invocation: BoundExecutionSite,
-        storage: Option<&bray_bound_tree::BoundCallStorage>, entry: &crate::ExecutionCallEvidence,
+        &self,
+        state: &mut super::super::state::ExecutionState,
+        invocation: BoundExecutionSite,
+        storage: Option<&bray_bound_tree::BoundCallStorage>,
+        entry: &crate::ExecutionCallEvidence,
         result: ExecutionCondition,
         (ownership, preserved): (&bray_symbols::DependencyOwnedResult, impl Iterator<Item = ExecutionCondition>),
     ) -> ExecutionCondition {
@@ -497,19 +530,28 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             // Protected formation and extraction publish their admitted value
             // directly. An ordinary result needs a checked transfer.
             let protected_result = match invocation {
-                BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(expression)) => self.memory.operation(expression),
+                BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(expression)) => {
+                    self.memory.operation(expression)
+                }
                 _ => None,
             }
-                .filter(|operation| matches!(operation.kind(),
+            .filter(|operation| {
+                matches!(
+                    operation.kind(),
                     bray_bound_tree::CheckedMemoryOperationKind::UninitFrom { .. }
-                    | bray_bound_tree::CheckedMemoryOperationKind::UninitAssumeInitialized { .. }
-                    | bray_bound_tree::CheckedMemoryOperationKind::UninitMove { .. }))
-                .map(|_| result.clone());
+                        | bray_bound_tree::CheckedMemoryOperationKind::UninitAssumeInitialized { .. }
+                        | bray_bound_tree::CheckedMemoryOperationKind::UninitMove { .. }
+                )
+            })
+            .map(|_| result.clone());
 
-            let retained = state.witness_snapshots(returned.values()
-                .filter(|returned| !returned.value.is_reference() && !returned.source.is_reference())
-                .map(|returned| returned.value.clone())
-                .chain(protected_result));
+            let retained = state.witness_snapshots(
+                returned
+                    .values()
+                    .filter(|returned| !returned.value.is_reference() && !returned.source.is_reference())
+                    .map(|returned| returned.value.clone())
+                    .chain(protected_result),
+            );
 
             state.resume_owned_witnesses(entry, &retained);
         }
@@ -520,7 +562,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         outside.extend(preserved);
 
-        let result = self.complete_owned_result(invocation, state, result, entry, &returned, ownership, &outside)
+        let call = OwnedResultCall { invocation, entry, returned: &returned };
+
+        let result = self
+            .complete_owned_result(&call, state, result, ownership, &outside)
             .expect("completed checked call has a feasible ownership layout");
 
         self.retire_owned_alternative(state, entry, &result, &outside);

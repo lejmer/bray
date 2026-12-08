@@ -10,9 +10,7 @@ macro_rules! impl_declaration_body_query {
                 context: &CompilationBindingContext<'_>,
                 request: SymbolQueryRequest<$contract>,
             ) -> BindingQueryResult<
-                bray_diagnostics::DiagnosticResult<
-                    <$contract as bray_symbols::SymbolQueryContract>::Value,
-                >,
+                bray_diagnostics::DiagnosticResult<<$contract as bray_symbols::SymbolQueryContract>::Value>,
             > {
                 $binding(context, request.owner())
             }

@@ -14,19 +14,13 @@ impl Compilation {
         reference: &MirHelperReference,
         cancellation: &CancellationToken,
     ) -> Result<CodegenCallableSignature, CodegenPreparationError> {
-        let ty = reference.lifecycle_type().unwrap_or_else(|| {
-            panic!(
-                "checked native MissingHelperInstance contract failed: {:?}",
-                reference
-            )
-        });
+        let ty = reference
+            .lifecycle_type()
+            .unwrap_or_else(|| panic!("checked native MissingHelperInstance contract failed: {:?}", reference));
 
         let pointer = self
             .semantic_value_store()?
-            .intern_type(TypeData::Borrow {
-                kind: BorrowKind::Mutable,
-                target: ty,
-            })
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: ty })
             .map_err(FactQueryError::SemanticValueStore)?;
 
         let framed = matches!(reference, MirHelperReference::LifecycleFrame { .. });
@@ -36,11 +30,7 @@ impl Compilation {
 
             let future = self
                 .available_compiler_known_symbols()
-                .unary_representation_type(
-                    self.semantic_value_store()?,
-                    RepresentationRole::Future,
-                    unit,
-                )
+                .unary_representation_type(self.semantic_value_store()?, RepresentationRole::Future, unit)
                 .map_err(FactQueryError::SemanticValueStore)?
                 .expect("cleanup frames use the compiler-known unit future");
 
@@ -74,9 +64,8 @@ impl Compilation {
             reference,
             MirHelperReference::Destroy(_, bray_ir::MirDestructionDisposition::Dynamic)
                 | MirHelperReference::LifecycleFrame {
-                    role: bray_ir::MirGeneratedLifecycleRole::Destroy(
-                        bray_ir::MirDestructionDisposition::Dynamic
-                    ) | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer,
+                    role: bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic)
+                        | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer,
                     ..
                 }
         ) {
@@ -96,10 +85,7 @@ impl Compilation {
 
                 let pointer = self
                     .semantic_value_store()?
-                    .intern_type(TypeData::Borrow {
-                        kind: BorrowKind::Mutable,
-                        target,
-                    })
+                    .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target })
                     .map_err(FactQueryError::SemanticValueStore)?;
 
                 parameters.push(CodegenParameterMapping::direct(pointer, None, []));
@@ -108,13 +94,11 @@ impl Compilation {
 
         let signature = CodegenCallableSignature::new(parameters, result, CallableAbi::Bray, false);
 
-        Ok(
-            if framed || matches!(reference, MirHelperReference::StaticFinalize(_)) {
-                signature.with_panic_report_context()
-            } else {
-                signature
-            },
-        )
+        Ok(if framed || matches!(reference, MirHelperReference::StaticFinalize(_)) {
+            signature.with_panic_report_context()
+        } else {
+            signature
+        })
     }
 }
 

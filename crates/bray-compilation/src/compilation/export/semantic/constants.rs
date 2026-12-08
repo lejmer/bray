@@ -1,6 +1,5 @@
 use bray_package_interface::{
-    DependencyInterfaceId, InterfaceConstantTermId, InterfaceConstantValueId,
-    InterfaceSymbolReference,
+    DependencyInterfaceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceSymbolReference,
 };
 use bray_symbols::{AnySymbolId, ConstantTermId, ConstantValueId, ConstantValueKind, SymbolKeyData};
 
@@ -78,10 +77,7 @@ impl<'a> SemanticExporter<'a> {
         symbol: AnySymbolId,
     ) -> Result<InterfaceSymbolReference, PackageInterfaceExportError> {
         if let Some(key) = self.keys.get(&symbol) {
-            let id = self
-                .surface
-                .symbol_by_external_key(key)
-                .ok_or_else(|| incomplete(symbol))?;
+            let id = self.surface.symbol_by_external_key(key).ok_or_else(|| incomplete(symbol))?;
 
             return Ok(InterfaceSymbolReference::Local(id));
         }
@@ -103,8 +99,7 @@ impl<'a> SemanticExporter<'a> {
         });
 
         match key.map(|key| key.data()) {
-            Some(SymbolKeyData::CompilerKnownDeclaration { .. })
-            | Some(SymbolKeyData::Synthesized(_)) => {
+            Some(SymbolKeyData::CompilerKnownDeclaration { .. }) | Some(SymbolKeyData::Synthesized(_)) => {
                 let key = key.cloned().ok_or_else(|| incomplete(symbol))?;
 
                 let reference = bray_package_interface::CompilerKnownSymbolReference::try_new(key)
@@ -122,10 +117,7 @@ impl<'a> SemanticExporter<'a> {
                     .map(DependencyInterfaceId::new)
                     .ok_or_else(|| incomplete(symbol))?;
 
-                Ok(InterfaceSymbolReference::Dependency {
-                    dependency,
-                    key: key.clone(),
-                })
+                Ok(InterfaceSymbolReference::Dependency { dependency, key: key.clone() })
             }
             _ => Err(incomplete(symbol)),
         }

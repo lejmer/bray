@@ -64,9 +64,7 @@ pub(crate) struct GreenNodeBuilder {
 
 impl GreenNodeBuilder {
     pub(crate) const fn new() -> Self {
-        Self {
-            children: Vec::new(),
-        }
+        Self { children: Vec::new() }
     }
 
     pub(crate) fn push_element(&mut self, element: GreenElement) {
@@ -113,10 +111,7 @@ fn skipped_syntax_node(tokens: impl IntoIterator<Item = SyntaxToken>) -> Option<
     let mut has_tokens = false;
 
     for token in tokens {
-        assert!(
-            token.is_present(),
-            "skipped syntax can only contain present source tokens"
-        );
+        assert!(token.is_present(), "skipped syntax can only contain present source tokens");
 
         has_tokens = true;
 
@@ -130,11 +125,7 @@ fn skipped_syntax_node(tokens: impl IntoIterator<Item = SyntaxToken>) -> Option<
     }
 }
 
-pub(crate) fn require_token_kind(
-    actual: SyntaxKind,
-    expected: SyntaxKind,
-    slot_name: &'static str,
-) {
+pub(crate) fn require_token_kind(actual: SyntaxKind, expected: SyntaxKind, slot_name: &'static str) {
     assert_eq!(
         actual,
         expected,
@@ -242,9 +233,7 @@ mod tests {
 
         let node = builder.build(SyntaxKind::SourceUnit);
 
-        let skipped_nodes = node
-            .skipped_syntax_nodes(TextSize::ZERO)
-            .collect::<Vec<_>>();
+        let skipped_nodes = node.skipped_syntax_nodes(TextSize::ZERO).collect::<Vec<_>>();
 
         assert_eq!(skipped_nodes.len(), 1);
         assert_eq!(skipped_nodes[0].0.kind(), SyntaxKind::SkippedSyntax);
@@ -257,11 +246,7 @@ mod tests {
 
         let missing = SyntaxToken::missing(SyntaxKind::SemicolonToken, TextSize::new(4));
 
-        require_token_kind(
-            missing.kind(),
-            SyntaxKind::SemicolonToken,
-            "statement.semicolon_token",
-        );
+        require_token_kind(missing.kind(), SyntaxKind::SemicolonToken, "statement.semicolon_token");
 
         slot.set(missing.clone());
 

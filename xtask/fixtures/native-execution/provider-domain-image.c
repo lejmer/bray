@@ -1,12 +1,14 @@
 #include <stdlib.h>
 
-#include "provider-host.h"
-
 #if defined(_WIN32)
 #define PROVIDER_EXPORT __declspec(dllexport)
 #else
 #define PROVIDER_EXPORT __attribute__((visibility("default")))
 #endif
+
+#define PROVIDER_DESCRIPTOR_EXPORT PROVIDER_EXPORT
+
+#include "provider-host.h"
 
 extern uint32_t bray_runtime_product_provider_formation(uintptr_t, const provider_binding*, provider_observation*);
 extern uint32_t bray_runtime_product_provider_root(uintptr_t, provider_reference*);

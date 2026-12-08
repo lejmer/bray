@@ -76,10 +76,7 @@ fn abstract_trait_results_converge_through_recursive_generic_composition() {
             let cancellation_ref = &cancellation;
 
             scope.spawn(move || {
-                if completion
-                    .recv_timeout(std::time::Duration::from_secs(3))
-                    .is_err()
-                {
+                if completion.recv_timeout(std::time::Duration::from_secs(3)).is_err() {
                     cancellation_ref.cancel();
                 }
             });
@@ -88,26 +85,16 @@ fn abstract_trait_results_converge_through_recursive_generic_composition() {
                 .binding_context(&cancellation)
                 .expect("fixture compilation must provide a binding context");
 
-            let result =
-                    bray_binder::SymbolQueryProvider::resolve_symbol_query(
-                        &context,
-                        bray_symbols::SymbolQueryRequest::<
-                            bray_symbols::CallableResultDependenciesQuery,
-                        >::new(callable.into()),
-                    );
-
-            assert!(
-                result.is_ok(),
-                "recursive generic result must converge: {result:?}"
+            let result = bray_binder::SymbolQueryProvider::resolve_symbol_query(
+                &context,
+                bray_symbols::SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(callable.into()),
             );
+
+            assert!(result.is_ok(), "recursive generic result must converge: {result:?}");
 
             let result = result.expect("fixture `result` call must succeed");
 
-            assert!(
-                !result.diagnostics().has_errors(),
-                "{:?}",
-                result.diagnostics()
-            );
+            assert!(!result.diagnostics().has_errors(), "{:?}", result.diagnostics());
 
             let contract = compilation
                 .semantic_value_store()
@@ -118,10 +105,7 @@ fn abstract_trait_results_converge_through_recursive_generic_composition() {
 
             let bad = crate::test_support::source_function_storage_flow(&compilation, "bad");
 
-            assert_goal_state_diagnostic_kind(
-                bad.diagnostics(),
-                DiagnosticKind::CheckingEscapingStorageDependency,
-            );
+            assert_goal_state_diagnostic_kind(bad.diagnostics(), DiagnosticKind::CheckingEscapingStorageDependency);
 
             let good = crate::test_support::source_function_storage_flow(&compilation, "good");
 

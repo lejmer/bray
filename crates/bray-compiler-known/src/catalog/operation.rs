@@ -63,18 +63,12 @@ impl<T> CompilerKnownOperationComponents<T> {
     pub(super) const fn is_complete(&self, role: CompilerKnownOperationRole) -> bool {
         match role.contract_shape() {
             CompilerKnownOperationContractShape::Trait => self.trait_definition.is_some(),
-            CompilerKnownOperationContractShape::Callable => {
-                self.trait_definition.is_some() && self.callable.is_some()
-            }
+            CompilerKnownOperationContractShape::Callable => self.trait_definition.is_some() && self.callable.is_some(),
             CompilerKnownOperationContractShape::FixedCallableResult => {
-                self.trait_definition.is_some()
-                    && self.fixed_callable_result_type.is_some()
-                    && self.callable.is_some()
+                self.trait_definition.is_some() && self.fixed_callable_result_type.is_some() && self.callable.is_some()
             }
             CompilerKnownOperationContractShape::AssociatedResultCallable => {
-                self.trait_definition.is_some()
-                    && self.associated_result_type.is_some()
-                    && self.callable.is_some()
+                self.trait_definition.is_some() && self.associated_result_type.is_some() && self.callable.is_some()
             }
         }
     }
@@ -101,8 +95,8 @@ impl<T: Copy> CompilerKnownOperationComponents<T> {
 #[cfg(test)]
 mod tests {
     use super::{
-        CatalogDeclarationKind, CompilerKnownOperationComponentError,
-        CompilerKnownOperationComponents, CompilerKnownOperationRole,
+        CatalogDeclarationKind, CompilerKnownOperationComponentError, CompilerKnownOperationComponents,
+        CompilerKnownOperationRole,
     };
 
     #[test]
@@ -110,20 +104,12 @@ mod tests {
         let mut comparison = CompilerKnownOperationComponents::new();
 
         assert_eq!(
-            comparison.insert(
-                CompilerKnownOperationRole::Comparison,
-                CatalogDeclarationKind::Trait,
-                1,
-            ),
+            comparison.insert(CompilerKnownOperationRole::Comparison, CatalogDeclarationKind::Trait, 1,),
             Ok(())
         );
 
         assert_eq!(
-            comparison.insert(
-                CompilerKnownOperationRole::Comparison,
-                CatalogDeclarationKind::Union,
-                2,
-            ),
+            comparison.insert(CompilerKnownOperationRole::Comparison, CatalogDeclarationKind::Union, 2,),
             Ok(())
         );
 
@@ -139,11 +125,7 @@ mod tests {
         assert!(comparison.is_complete(CompilerKnownOperationRole::Comparison));
 
         assert_eq!(
-            comparison.insert(
-                CompilerKnownOperationRole::Comparison,
-                CatalogDeclarationKind::Struct,
-                4,
-            ),
+            comparison.insert(CompilerKnownOperationRole::Comparison, CatalogDeclarationKind::Struct, 4,),
             Err(CompilerKnownOperationComponentError::Duplicate)
         );
 

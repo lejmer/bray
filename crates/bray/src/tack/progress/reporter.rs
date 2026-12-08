@@ -2,13 +2,14 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Instant;
 
-use bray_diagnostics::DiagnosticDocumentParseKind;
+use bray_diagnostics::{
+    DiagnosticDocumentParseKind, DiagnosticForeignText, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
+};
 use bray_messages::{BuildProgressLineKind, BuildProgressMessageRenderer, BuildProgressOperation};
 use bray_tooling::{OutputFormat, write_diagnostic_groups};
 
 use super::model::{
-    BuildProgressPackage, BuildProgressPlan, BuildProgressReport, BuildProgressStatus,
-    PackageProgressReport,
+    BuildProgressPackage, BuildProgressPlan, BuildProgressReport, BuildProgressStatus, PackageProgressReport,
 };
 use super::presentation::max_column_width;
 use super::terminal::TerminalBuildProgress;
@@ -31,9 +32,7 @@ impl WorkflowProgress {
     }
 
     pub(crate) fn begin(&self, plan: BuildProgressPlan) -> BuildProgressSession<'_> {
-        let terminal = self
-            .interactive
-            .then(|| TerminalBuildProgress::new(&plan, self.verbose));
+        let terminal = self.interactive.then(|| TerminalBuildProgress::new(&plan, self.verbose));
 
         BuildProgressSession {
             workflow: self,
@@ -50,14 +49,8 @@ impl WorkflowProgress {
         self.interactive
     }
 
-    pub(crate) fn write_to_result(
-        &self,
-        result: &mut TackRunResult,
-    ) -> Result<(), DiagnosticDocumentParseKind> {
-        let reports = self
-            .reports
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
+    pub(crate) fn write_to_result(&self, result: &mut TackRunResult) -> Result<(), DiagnosticProjectCommandFailure> {
+        let reports = self.reports.lock().unwrap_or_else(|error| error.into_inner());
 
         if reports.is_empty() {
             return Ok(());
@@ -75,10 +68,7 @@ impl WorkflowProgress {
     }
 
     fn push(&self, report: BuildProgressReport) {
-        self.reports
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .push(report);
+        self.reports.lock().unwrap_or_else(|error| error.into_inner()).push(report);
     }
 }
 
@@ -115,24 +105,16 @@ impl BuildProgressSession<'_> {
         };
 
         let (completed_units, total_completed_units, duration, finalized) = {
-            let mut states = self
-                .package_states
-                .lock()
-                .unwrap_or_else(|error| error.into_inner());
+            let mut states = self.package_states.lock().unwrap_or_else(|error| error.into_inner());
 
-            let state = states
-                .entry(identity.to_owned())
-                .or_insert_with(PackageProgressState::started);
+            let state = states.entry(identity.to_owned()).or_insert_with(PackageProgressState::started);
 
             if state.finished {
                 return;
             }
 
             if success {
-                state.completed_units = state
-                    .completed_units
-                    .saturating_add(units)
-                    .min(package.units());
+                state.completed_units = state.completed_units.saturating_add(units).min(package.units());
             }
 
             let finalized = !success || state.completed_units == package.units();
@@ -183,12 +165,8 @@ impl BuildProgressSession<'_> {
 
         let status = progress_status(success);
 
-        let mut package_reports = std::mem::take(
-            &mut *self
-                .package_reports
-                .lock()
-                .unwrap_or_else(|error| error.into_inner()),
-        );
+        let mut package_reports =
+            std::mem::take(&mut *self.package_reports.lock().unwrap_or_else(|error| error.into_inner()));
 
         package_reports.sort_by_key(|report| {
             self.plan
@@ -198,12 +176,7 @@ impl BuildProgressSession<'_> {
                 .unwrap_or(usize::MAX)
         });
 
-        let report = BuildProgressReport::new(
-            &self.plan,
-            status,
-            self.started_at.elapsed(),
-            package_reports,
-        );
+        let report = BuildProgressReport::new(&self.plan, status, self.started_at.elapsed(), package_reports);
 
         if let Some(terminal) = &self.terminal {
             terminal.finish(&self.plan, status, report.inspections());
@@ -214,10 +187,7 @@ impl BuildProgressSession<'_> {
     }
 
     fn package(&self, identity: &str) -> Option<&BuildProgressPackage> {
-        self.plan
-            .packages()
-            .iter()
-            .find(|package| package.identity() == identity)
+        self.plan.packages().iter().find(|package| package.identity() == identity)
     }
 }
 
@@ -248,10 +218,7 @@ fn render_plain(reports: &[BuildProgressReport], verbose: bool) -> String {
     let mut output = String::new();
 
     for report in reports {
-        output.push_str(&messages.heading(
-            report.product(),
-            message_configuration(report.configuration()),
-        ));
+        output.push_str(&messages.heading(report.product(), message_configuration(report.configuration())));
 
         output.push('\n');
 
@@ -302,10 +269,7 @@ fn render_plain(reports: &[BuildProgressReport], verbose: bool) -> String {
             output.push('\n');
 
             if verbose {
-                output.push_str(&format!(
-                    "      {}\n",
-                    messages.action(message_action(package.action()))
-                ));
+                output.push_str(&format!("      {}\n", messages.action(message_action(package.action()))));
             }
         }
 
@@ -335,11 +299,7 @@ fn render_plain(reports: &[BuildProgressReport], verbose: bool) -> String {
         for inspection in report.inspections() {
             let subject = messages.artifact(inspection.diagnostic_kind());
 
-            output.push_str(&render_inspection_line(
-                messages,
-                &format!("{subject:<subject_width$}"),
-                &path,
-            ));
+            output.push_str(&render_inspection_line(messages, &format!("{subject:<subject_width$}"), &path));
 
             output.push('\n');
         }
@@ -351,32 +311,31 @@ fn render_plain(reports: &[BuildProgressReport], verbose: bool) -> String {
 fn write_json_report(
     result: &mut TackRunResult,
     reports: &[BuildProgressReport],
-) -> Result<(), DiagnosticDocumentParseKind> {
+) -> Result<(), DiagnosticProjectCommandFailure> {
     let mut diagnostic_report = if result.diagnostics().is_empty() {
         None
     } else {
         let mut output = Vec::new();
         let mut error = Vec::new();
 
-        write_diagnostic_groups(
-            result.diagnostic_groups(),
-            OutputFormat::Json,
-            &mut output,
-            &mut error,
-        )
-        .map_err(|_| DiagnosticDocumentParseKind::Serialization)?;
+        write_diagnostic_groups(result.diagnostic_groups(), OutputFormat::Json, &mut output, &mut error)
+            .expect("diagnostic groups write to in-memory buffers");
 
         Some(
             serde_json::from_slice::<serde_json::Value>(&output)
-                .map_err(|_| DiagnosticDocumentParseKind::Schema)?,
+                .expect("the JSON diagnostic writer produces a JSON document"),
         )
     };
 
     let has_child_report = !result.stdout().is_empty();
 
     let mut report = if has_child_report {
-        serde_json::from_str::<serde_json::Value>(result.stdout())
-            .map_err(|_| DiagnosticDocumentParseKind::Schema)?
+        serde_json::from_str::<serde_json::Value>(result.stdout()).map_err(|error| {
+            report_failure(
+                DiagnosticDocumentParseKind::from(error.classify()),
+                Some(DiagnosticForeignText::of(&error)),
+            )
+        })?
     } else {
         diagnostic_report.take().unwrap_or_else(|| {
             serde_json::json!({
@@ -387,20 +346,20 @@ fn write_json_report(
     };
 
     let Some(report) = report.as_object_mut() else {
-        return Err(DiagnosticDocumentParseKind::Schema);
+        assert!(has_child_report, "the JSON diagnostic writer produces a JSON object");
+
+        return Err(report_failure(DiagnosticDocumentParseKind::Schema, None));
     };
 
     if has_child_report {
         merge_diagnostic_report(report, diagnostic_report.as_ref())?;
     }
 
-    let workflow =
-        serde_json::to_value(reports).map_err(|_| DiagnosticDocumentParseKind::Serialization)?;
+    let workflow = serde_json::to_value(reports).expect("build progress reports serialize to JSON");
 
     report.insert(String::from("build_progress"), workflow);
 
-    let output = serde_json::to_string_pretty(report)
-        .map_err(|_| DiagnosticDocumentParseKind::Serialization)?;
+    let output = serde_json::to_string_pretty(report).expect("JSON values serialize to text");
 
     result.replace_stdout(format!("{output}\n"));
     result.clear_diagnostics();
@@ -408,28 +367,41 @@ fn write_json_report(
     Ok(())
 }
 
+fn report_failure(
+    problem: DiagnosticDocumentParseKind,
+    detail: Option<DiagnosticForeignText>,
+) -> DiagnosticProjectCommandFailure {
+    DiagnosticProjectCommandFailure::Document {
+        operation: DiagnosticProjectOperation::WorkflowProgressOutput,
+        path: None,
+        problem,
+        detail,
+    }
+}
+
 fn merge_diagnostic_report(
     report: &mut serde_json::Map<String, serde_json::Value>,
     additional: Option<&serde_json::Value>,
-) -> Result<(), DiagnosticDocumentParseKind> {
+) -> Result<(), DiagnosticProjectCommandFailure> {
     let Some(additional) = additional else {
         return Ok(());
     };
 
+    // The additional report comes from this process's own JSON diagnostic writer.
     let additional_has_errors = additional
         .get("has_errors")
         .and_then(serde_json::Value::as_bool)
-        .ok_or(DiagnosticDocumentParseKind::Schema)?;
+        .expect("the JSON diagnostic writer reports has_errors");
 
     let additional_diagnostics = additional
         .get("diagnostics")
         .and_then(serde_json::Value::as_array)
-        .ok_or(DiagnosticDocumentParseKind::Schema)?;
+        .expect("the JSON diagnostic writer reports a diagnostics array");
 
     let diagnostics = report
         .get_mut("diagnostics")
         .and_then(serde_json::Value::as_array_mut)
-        .ok_or(DiagnosticDocumentParseKind::Schema)?;
+        .ok_or_else(|| report_failure(DiagnosticDocumentParseKind::Schema, None))?;
 
     diagnostics.extend(additional_diagnostics.iter().cloned());
 
@@ -471,12 +443,7 @@ mod tests {
         ] {
             let plan = plan();
 
-            let package = PackageProgressReport::new(
-                &plan.packages()[0],
-                BuildProgressStatus::Complete,
-                12,
-                duration,
-            );
+            let package = PackageProgressReport::new(&plan.packages()[0], BuildProgressStatus::Complete, 12, duration);
 
             let report = BuildProgressReport::new(
                 &plan,
@@ -487,31 +454,16 @@ mod tests {
 
             let rendered = render_plain(std::slice::from_ref(&report), false);
 
-            assert!(
-                rendered
-                    .lines()
-                    .nth(1)
-                    .expect("package row must exist")
-                    .ends_with(expected)
-            );
+            assert!(rendered.lines().nth(1).expect("package row must exist").ends_with(expected));
 
-            assert!(
-                rendered
-                    .lines()
-                    .last()
-                    .expect("product row must exist")
-                    .ends_with("1.02 min")
-            );
+            assert!(rendered.lines().last().expect("product row must exist").ends_with("1.02 min"));
 
             let progress = WorkflowProgress::new(false, false);
 
             progress.push(report);
 
-            let mut result = TackRunResult::new(
-                std::process::ExitCode::SUCCESS,
-                DiagnosticBag::new(),
-                OutputFormat::Json,
-            );
+            let mut result =
+                TackRunResult::new(std::process::ExitCode::SUCCESS, DiagnosticBag::new(), OutputFormat::Json);
 
             assert_eq!(progress.write_to_result(&mut result), Ok(()));
 
@@ -520,18 +472,11 @@ mod tests {
 
             assert_eq!(json["build_progress"][0]["duration_milliseconds"], 61_234);
 
-            assert_eq!(
-                json["build_progress"][0]["packages"][0]["duration_milliseconds"],
-                milliseconds
-            );
+            assert_eq!(json["build_progress"][0]["packages"][0]["duration_milliseconds"], milliseconds);
 
             assert!(json["build_progress"][0].get("duration").is_none());
 
-            assert!(
-                json["build_progress"][0]["packages"][0]
-                    .get("duration")
-                    .is_none()
-            );
+            assert!(json["build_progress"][0]["packages"][0].get("duration").is_none());
         }
     }
 
@@ -548,11 +493,7 @@ mod tests {
         session.finish_package_work("hello_world", 2, true);
         session.finish(true);
 
-        let mut result = TackRunResult::new(
-            std::process::ExitCode::SUCCESS,
-            DiagnosticBag::new(),
-            OutputFormat::Text,
-        );
+        let mut result = TackRunResult::new(std::process::ExitCode::SUCCESS, DiagnosticBag::new(), OutputFormat::Text);
 
         assert_eq!(progress.write_to_result(&mut result), Ok(()));
 
@@ -581,11 +522,7 @@ mod tests {
         session.finish_package_work("hello_world", 3, true);
         session.finish(true);
 
-        let mut result = TackRunResult::new(
-            std::process::ExitCode::SUCCESS,
-            DiagnosticBag::new(),
-            OutputFormat::Text,
-        );
+        let mut result = TackRunResult::new(std::process::ExitCode::SUCCESS, DiagnosticBag::new(), OutputFormat::Text);
 
         assert_eq!(progress.write_to_result(&mut result), Ok(()));
 
@@ -606,10 +543,7 @@ mod tests {
         }
 
         for (success, expected) in [
-            (
-                true,
-                serde_json::json!(["backend_ir", "unoptimized_backend_ir"]),
-            ),
+            (true, serde_json::json!(["backend_ir", "unoptimized_backend_ir"])),
             (false, serde_json::Value::Null),
         ] {
             let progress = WorkflowProgress::new(false, false);
@@ -617,11 +551,8 @@ mod tests {
 
             session.finish(success);
 
-            let mut result = TackRunResult::new(
-                std::process::ExitCode::SUCCESS,
-                DiagnosticBag::new(),
-                OutputFormat::Json,
-            );
+            let mut result =
+                TackRunResult::new(std::process::ExitCode::SUCCESS, DiagnosticBag::new(), OutputFormat::Json);
 
             assert_eq!(progress.write_to_result(&mut result), Ok(()));
 
@@ -641,11 +572,7 @@ mod tests {
         session.finish_package_work("std", 12, true);
         session.finish(true);
 
-        let mut result = TackRunResult::new(
-            std::process::ExitCode::SUCCESS,
-            DiagnosticBag::new(),
-            OutputFormat::Text,
-        );
+        let mut result = TackRunResult::new(std::process::ExitCode::SUCCESS, DiagnosticBag::new(), OutputFormat::Text);
 
         assert_eq!(progress.write_to_result(&mut result), Ok(()));
         assert!(result.stderr().contains("Checking dependency interface"));
@@ -660,23 +587,16 @@ mod tests {
         session.finish_package_work("std", 12, true);
         session.finish(false);
 
-        let mut result = TackRunResult::new(
-            std::process::ExitCode::FAILURE,
-            DiagnosticBag::new(),
-            OutputFormat::Json,
-        );
+        let mut result = TackRunResult::new(std::process::ExitCode::FAILURE, DiagnosticBag::new(), OutputFormat::Json);
 
         assert_eq!(progress.write_to_result(&mut result), Ok(()));
 
-        let report: serde_json::Value = serde_json::from_str(result.stdout())
-            .unwrap_or_else(|error| panic!("progress JSON must parse: {error:?}"));
+        let report: serde_json::Value =
+            serde_json::from_str(result.stdout()).unwrap_or_else(|error| panic!("progress JSON must parse: {error:?}"));
 
         assert_eq!(report["build_progress"][0]["status"], "failed");
 
-        assert_eq!(
-            report["build_progress"][0]["path"],
-            "build/native/debug/application.exe"
-        );
+        assert_eq!(report["build_progress"][0]["path"], "build/native/debug/application.exe");
 
         assert_eq!(report["build_progress"][0]["packages"][0]["package"], "std");
         assert!(report["build_progress"][0].get("inspections").is_none());
@@ -691,12 +611,7 @@ mod tests {
             "build/native/debug",
             "build/native/debug/application.exe",
             vec![
-                BuildProgressPackage::new(
-                    "std",
-                    "toolchain/standard-library",
-                    12,
-                    BuildProgressAction::CheckInterface,
-                ),
+                BuildProgressPackage::new("std", "toolchain/standard-library", 12, BuildProgressAction::CheckInterface),
                 BuildProgressPackage::new(
                     "hello_world",
                     "examples/hello_world",

@@ -83,8 +83,10 @@ formatting and focused parse or check coverage.
 The default `bray-compilation` suite is the fast behavior tier. Its reference execution target is **120 seconds** on a
 development host with four available CPU workers and the pinned LLVM toolchain. Wall time is reported rather than used
 as a portable pass/fail threshold. Compilation is measured separately. The workspace uses an optimized compiler test
-profile and retains Cargo's incremental cache for local rebuilds. The task harness remains unoptimized in the test
-profile.
+profile and retains Cargo's incremental cache for local rebuilds. The profile turns off the thin local LTO that Rust
+otherwise runs in optimized profiles, because that pass dominates each incremental rebuild of `bray-compilation`. The
+`tooling` profile keeps it, because the compiler tools build the runtime and standard-library bundles more slowly
+without it. The task harness remains unoptimized in the test profile.
 
 Run the measured suite with stable Cargo and Rust's standard test harness:
 
@@ -146,12 +148,14 @@ compilation remain visible in the workflow's preparation steps and are separate 
 
 Reports remain under `target/compiler-tests/<tier>/<index>-of-<count>/`, respecting `CARGO_TARGET_DIR`. They include the
 complete selection, raw log, JUnit report, and a JSON timing report with the slowest cases first. CI retains these
-artifacts on success and failure. Test durations are observed serial completion spans, including harness and process
-startup overhead for the first test in a batch. They are useful for identifying expensive cases, rather than precise
-microbenchmarks. Each shard runs up to four bounded argument batches concurrently. Batches contain at most 16 tests and
-workers take the next available batch. Each batch runs one test at a time so completed fixture work can be shared and
-per-test completion spans remain attributable. Compiler worker-count and parallel-demand tests still exercise their own
-requested worker budgets.
+artifacts on success and failure. Each shard splits its tests into argument batches. A batch holds tests of one test
+executable whose names fit on one command line. Up to four batches run concurrently, and workers take the next available
+batch. Each batch runs as many tests at a time as its equal share of the available CPUs. On a four-CPU host the fast
+tier runs one test at a time in each batch, while the smaller `proof` tier fits in one batch that runs four tests at a
+time. Test durations are the gaps between observed completions in a batch, including harness and process startup
+overhead for the first test. When a batch runs several tests at a time, a gap can include work of other tests. Durations
+are useful for identifying expensive cases, rather than precise microbenchmarks. Compiler worker-count and
+parallel-demand tests still exercise their own requested worker budgets.
 
 Production host, synchronization, and standard-library fixtures share parsed and discovered source snapshots per target.
 Identical host requests also share completed bound and proof results. Changed probes fork immutable snapshots through
@@ -308,6 +312,19 @@ workspace once and shares that corpus across every selected audit. Pass `native-
 twice, inspect their native objects, and execute the linked products. Ordinary Rust test runs do not run these
 comparatively expensive repository-wide and toolchain checks. Compiler CI runs the structural audits on Linux and
 Windows for every pull request that changes code or the grammar.
+
+Coverage fixtures under `xtask/fixtures/readiness/` name production code with source anchors of the form
+`{ "path": ..., "item": ... }`. The path is a workspace-relative Rust file, and the item is a function, type, trait,
+constant, static, or macro defined in that file, or `Owner::name` for an associated item of an `impl Owner` or
+`trait Owner` or for a variant of `enum Owner`. The audit resolves the item from the parsed syntax tree, so formatting
+changes do not break an anchor, and text in comments, strings, or `cfg(test)` code does not satisfy one. Move the anchor
+with the item when the item moves to another file. Test anchors name an executable `#[test]` function.
+
+A row that covers one enum variant adds `"handles": "Enum::Variant"` and names the item that does the work for it. The
+item's own patterns or expressions must contain a path that ends in those two segments. Paths inside `matches!` and
+inside other macros whose arguments parse as expressions count. A `use ... as` alias in the same file counts as the name
+it imports, so the fixture always names the enum itself. A wildcard arm, `Self::Variant`, or a variant imported by its
+own name does not name the variant.
 
 The dependency audit checks the production dependency boundaries that `BOUNDARIES` in
 `xtask/compiler/src/readiness/dependencies/boundaries.rs` derives from phase and package responsibilities. It inspects

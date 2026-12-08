@@ -1,22 +1,17 @@
-use std::collections::{BTreeMap, BTreeSet};
-
 use bray_codegen::{
-    CodegenHelperMapping, CodegenInstance, CodegenOperationMapping, CodegenSymbolKey,
-    CodegenSymbolMapping, CodegenTarget, CodegenTypeMapping, CodegenUnit,
-    frame_creation_runtime_role,
+    CodegenHelperMapping, CodegenInstance, CodegenOperationMapping, CodegenSymbolKey, CodegenSymbolMapping,
+    CodegenTarget, CodegenUnit, frame_creation_runtime_role,
 };
 use bray_ir::{
-    MirAsyncOperation, MirHelperReference, MirOperationId, MirOperationKind, MirUnit, MirUnitId,
-    MirUnitKey,
+    MirAsyncOperation, MirHelperReference, MirOperationId, MirOperationKind, MirUnit, MirUnitId, MirUnitKey,
 };
 use bray_symbols::TypeId;
 
 use super::super::super::CodegenPreparationError;
 use super::super::super::Compilation;
 use super::super::specialization::{ConcreteCodegenInstance, ConcreteCodegenReachability};
-use super::support::{
-    dependency_symbol, direct_helper_symbol, helper_runtime_symbol, operation_result_type,
-};
+use super::support::{dependency_symbol, direct_helper_symbol, helper_runtime_symbol, operation_result_type};
+use super::types::CodegenTypeRealization;
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::CancellationToken;
 
@@ -41,13 +36,8 @@ impl Compilation {
             for (operation, data) in instance.mir().operations_with_ids() {
                 let references = data.kind().helper_references();
 
-                let outgoing = self.operation_outgoing_requirements(
-                    realization,
-                    operation,
-                    data.kind(),
-                    target,
-                    cancellation,
-                )?;
+                let outgoing =
+                    self.operation_outgoing_requirements(realization, operation, data.kind(), target, cancellation)?;
 
                 if references.is_empty() && outgoing.is_none() {
                     continue;
@@ -67,8 +57,7 @@ impl Compilation {
                             cancellation,
                         )?;
 
-                        let helper = if let Some(CodegenSymbolKey::Instance(key)) = helper.symbol()
-                        {
+                        let helper = if let Some(CodegenSymbolKey::Instance(key)) = helper.symbol() {
                             let requirements = reachability.execution_requirements(key);
                             let cancellation_free = reachability.cancellation_free(key);
 
@@ -84,10 +73,8 @@ impl Compilation {
                     .collect::<Result<Vec<_>, _>>()?;
 
                 let incident_type_identity =
-                    if let MirOperationKind::Async(MirAsyncOperation::TransferCleanupIncident {
-                        incident,
-                        ..
-                    }) = data.kind()
+                    if let MirOperationKind::Async(MirAsyncOperation::TransferCleanupIncident { incident, .. }) =
+                        data.kind()
                     {
                         let ty = self.concrete_codegen_type(
                             incident.ty(),
@@ -121,23 +108,14 @@ impl Compilation {
     pub(super) fn classify_codegen_symbols(
         &self,
         symbols: Vec<CodegenSymbolMapping>,
-        target: &CodegenTarget,
-        cancellation: &CancellationToken,
-        mappings: &mut BTreeMap<TypeId, CodegenTypeMapping>,
+        realization: &mut CodegenTypeRealization<'_>,
     ) -> Result<Vec<CodegenSymbolMapping>, CodegenPreparationError> {
         let mut classified = Vec::with_capacity(symbols.len());
-        let mut pending = BTreeSet::new();
 
         for symbol in symbols {
             let (key, name, linkage, signature, native_entry) = symbol.into_parts();
 
-            let signature = self.classify_codegen_signature(
-                signature,
-                target,
-                cancellation,
-                mappings,
-                &mut pending,
-            )?;
+            let signature = self.classify_codegen_signature(signature, realization)?;
 
             let mut symbol = CodegenSymbolMapping::new(key, name, linkage, signature);
 
@@ -166,8 +144,7 @@ impl Compilation {
         target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<CodegenHelperMapping, CodegenPreparationError> {
-        let concrete_reference =
-            self.concrete_codegen_helper_reference(owner_realization, &reference, cancellation)?;
+        let concrete_reference = self.concrete_codegen_helper_reference(owner_realization, &reference, cancellation)?;
 
         if concrete_reference.lifecycle_type().is_some()
             && self.codegen_lifecycle_is_trivial(&concrete_reference, cancellation)?
@@ -192,8 +169,7 @@ impl Compilation {
                 reference,
                 MirHelperReference::AnonymousCallable(_) | MirHelperReference::DeclaredCallable(_)
             ) {
-                let ty =
-                    operation_result_type.expect("callable value has its checked callable type");
+                let ty = operation_result_type.expect("callable value has its checked callable type");
 
                 let values = self.semantic_value_store()?;
                 let data = values.type_data(ty);
@@ -218,15 +194,11 @@ impl Compilation {
                 let context = self.binding_context(cancellation)?;
 
                 let signature = context
-                    .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                        bray_symbols::CallableSignatureQuery,
-                    >::new(
-                        selection
-                            .reference()
-                            .instance()
-                            .definition()
-                            .callable_symbol(),
-                    ))
+                    .resolve_symbol_query(
+                        bray_symbols::SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(
+                            selection.reference().instance().definition().callable_symbol(),
+                        ),
+                    )
                     .map_err(crate::compilation::binder::binding_query_error)?;
 
                 if signature
@@ -252,10 +224,7 @@ impl Compilation {
             return Ok(CodegenHelperMapping::new(reference, symbol));
         }
 
-        panic!(
-            "checked native MissingHelperInstance contract failed: {:?}",
-            reference
-        )
+        panic!("checked native MissingHelperInstance contract failed: {:?}", reference)
     }
 
     #[expect(
@@ -272,8 +241,7 @@ impl Compilation {
         target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<Option<ConcreteCodegenInstance>, CodegenPreparationError> {
-        let concrete_reference =
-            self.concrete_codegen_helper_reference(owner, reference, cancellation)?;
+        let concrete_reference = self.concrete_codegen_helper_reference(owner, reference, cancellation)?;
 
         let dependency = match &concrete_reference {
             MirHelperReference::AnonymousCallable(unit) => {
@@ -289,12 +257,9 @@ impl Compilation {
 
                 self.concrete_codegen_anonymous_callable(owner, unit, callable_type)?
             }
-            MirHelperReference::DeclaredCallable(callable) => self.concrete_codegen_callable_data(
-                owner,
-                &callable.instance(),
-                target,
-                cancellation,
-            )?,
+            MirHelperReference::DeclaredCallable(callable) => {
+                self.concrete_codegen_callable_data(owner, &callable.instance(), target, cancellation)?
+            }
             MirHelperReference::TraitViewEntry(entry) => {
                 let selection = entry.callable();
 
@@ -303,16 +268,8 @@ impl Compilation {
                     selection.clone(),
                 );
 
-                match self.concrete_codegen_callee(
-                    owner,
-                    &demand,
-                    entry.default_provider(),
-                    target,
-                    cancellation,
-                )? {
-                    super::super::specialization::ConcreteCodegenCallee::Instance(instance) => {
-                        instance
-                    }
+                match self.concrete_codegen_callee(owner, &demand, entry.default_provider(), target, cancellation)? {
+                    super::super::specialization::ConcreteCodegenCallee::Instance(instance) => instance,
                     super::super::specialization::ConcreteCodegenCallee::Intrinsic(_) => {
                         panic!("view entries retain callable implementations")
                     }
@@ -321,14 +278,9 @@ impl Compilation {
             MirHelperReference::Predicate(reference) => {
                 self.concrete_codegen_predicate(owner, reference, target, cancellation)?
             }
-            MirHelperReference::DefaultValue(provider) => self.concrete_codegen_default_value(
-                owner,
-                operation_id,
-                operation,
-                *provider,
-                target,
-                cancellation,
-            )?,
+            MirHelperReference::DefaultValue(provider) => {
+                self.concrete_codegen_default_value(owner, operation_id, operation, *provider, target, cancellation)?
+            }
             MirHelperReference::TypeForm(callable) | MirHelperReference::Conversion(callable) => {
                 self.concrete_codegen_callable_data(owner, callable, target, cancellation)?
             }
@@ -366,19 +318,25 @@ impl Compilation {
         let substitution = owner.substitution();
 
         Ok(match reference {
-            MirHelperReference::Quiesce(ty) => MirHelperReference::Quiesce(
-                self.concrete_codegen_type(*ty, substitution, Some(owner), cancellation)?,
-            ),
-            MirHelperReference::StaticFinalize(ty) => MirHelperReference::StaticFinalize(
-                self.concrete_codegen_type(*ty, substitution, Some(owner), cancellation)?,
-            ),
+            MirHelperReference::Quiesce(ty) => {
+                MirHelperReference::Quiesce(self.concrete_codegen_type(*ty, substitution, Some(owner), cancellation)?)
+            }
+            MirHelperReference::StaticFinalize(ty) => MirHelperReference::StaticFinalize(self.concrete_codegen_type(
+                *ty,
+                substitution,
+                Some(owner),
+                cancellation,
+            )?),
             MirHelperReference::Destroy(ty, disposition) => MirHelperReference::Destroy(
                 self.concrete_codegen_type(*ty, substitution, Some(owner), cancellation)?,
                 *disposition,
             ),
-            MirHelperReference::ReleaseBuffer(ty) => MirHelperReference::ReleaseBuffer(
-                self.concrete_codegen_type(*ty, substitution, Some(owner), cancellation)?,
-            ),
+            MirHelperReference::ReleaseBuffer(ty) => MirHelperReference::ReleaseBuffer(self.concrete_codegen_type(
+                *ty,
+                substitution,
+                Some(owner),
+                cancellation,
+            )?),
             MirHelperReference::Cleanup { phase, ty } => MirHelperReference::Cleanup {
                 phase: *phase,
                 ty: self.concrete_codegen_type(*ty, substitution, Some(owner), cancellation)?,
@@ -409,22 +367,13 @@ impl Compilation {
         operation: &MirOperationKind,
         reference: &MirHelperReference,
     ) -> Result<CodegenSymbolKey, CodegenPreparationError> {
-        let MirOperationKind::Async(MirAsyncOperation::CreateFrame { initializer, .. }) = operation
-        else {
-            panic!(
-                "checked native MissingHelperInstance contract failed: {:?}",
-                reference,
-            );
+        let MirOperationKind::Async(MirAsyncOperation::CreateFrame { initializer, .. }) = operation else {
+            panic!("checked native MissingHelperInstance contract failed: {:?}", reference,);
         };
 
         frame_creation_runtime_role(initializer)
             .map(|role| helper_runtime_symbol(owner, role))
-            .ok_or_else(|| {
-                panic!(
-                    "checked native MissingHelperInstance contract failed: {:?}",
-                    reference
-                )
-            })
+            .ok_or_else(|| panic!("checked native MissingHelperInstance contract failed: {:?}", reference))
     }
 
     pub(in crate::compilation) fn codegen_generated_lifecycle_mir(
@@ -472,27 +421,22 @@ impl Compilation {
             crate::fact::CompilationFactKey::GeneratedLifecycle(query.0, query.1),
             cancellation,
             |cancellation| {
-                Ok(super::synthetic::CompilationSyntheticLoweringContext::new(
-                    self,
-                    None,
-                    cancellation,
+                Ok(
+                    super::synthetic::CompilationSyntheticLoweringContext::new(self, None, cancellation)
+                        .and_then(|context| {
+                            bray_lowering::lower_lifecycle(
+                                &context,
+                                instance.template().clone(),
+                                reference,
+                                unit,
+                                instance.target(),
+                            )
+                        })
+                        .map(std::sync::Arc::new),
                 )
-                .and_then(|context| {
-                    bray_lowering::lower_lifecycle(
-                        &context,
-                        instance.template().clone(),
-                        reference,
-                        unit,
-                        instance.target(),
-                    )
-                })
-                .map(std::sync::Arc::new))
             },
         )?;
 
-        result
-            .as_ref()
-            .map(std::sync::Arc::clone)
-            .map_err(Clone::clone)
+        result.as_ref().map(std::sync::Arc::clone).map_err(Clone::clone)
     }
 }

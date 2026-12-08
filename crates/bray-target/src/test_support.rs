@@ -1,7 +1,4 @@
-use crate::{
-    NativeTarget, TargetCDataModel, TargetIdentity, TargetMachineProperties, TargetProfile,
-    TargetScalarKind,
-};
+use crate::{NativeTarget, TargetCDataModel, TargetIdentity, TargetMachineProperties, TargetProfile, TargetScalarKind};
 
 /// Returns the canonical target profile used by compiler tests.
 pub fn test_target_profile() -> TargetProfile {

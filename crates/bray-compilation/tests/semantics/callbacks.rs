@@ -1,6 +1,6 @@
 use crate::test_support::{source_function_body_key, source_input};
-use bray_compilation::{Compilation, CompilationRequest};
 use bray_bound_tree::CheckedMemoryOperationKind;
+use bray_compilation::{Compilation, CompilationRequest};
 use bray_diagnostics::DiagnosticKind;
 use bray_symbols::PackageIdentity;
 use bray_testing::assert_goal_state_diagnostic_kind;
@@ -34,10 +34,7 @@ fn bootstrap_pool_callbacks_reject_data_pointer_replacement() {
             .iter()
             .enumerate()
             .map(|(index, source)| {
-                source_input(
-                    source,
-                    u32::try_from(index).expect("fixture source index must fit u32"),
-                )
+                source_input(source, u32::try_from(index).expect("fixture source index must fit u32"))
             })
             .collect(),
     )
@@ -47,10 +44,7 @@ fn bootstrap_pool_callbacks_reject_data_pointer_replacement() {
 
     let checked = crate::test_support::source_function_lowering(&compilation, "poison");
 
-    assert_goal_state_diagnostic_kind(
-        checked.diagnostics(),
-        DiagnosticKind::CheckingIncompatibleExpressionType,
-    );
+    assert_goal_state_diagnostic_kind(checked.diagnostics(), DiagnosticKind::CheckingIncompatibleExpressionType);
 
     assert!(checked.value().is_none());
 }
@@ -118,9 +112,7 @@ trusted func bray_abi_context(pos context: DataPointer<i32>) -> i32 uses(raw_mem
     ] {
         let invalid = compilation
             .memory_operations(source_function_body_key(&compilation, name))
-            .unwrap_or_else(|error| {
-                panic!("invalid callback memory analysis must publish: {error:?}")
-            });
+            .unwrap_or_else(|error| panic!("invalid callback memory analysis must publish: {error:?}"));
 
         assert!(
             invalid
@@ -131,16 +123,12 @@ trusted func bray_abi_context(pos context: DataPointer<i32>) -> i32 uses(raw_mem
             "{name}: {invalid:#?}"
         );
 
-        assert_goal_state_diagnostic_kind(
-            invalid.diagnostics(),
-            DiagnosticKind::CheckingInvalidCallbackStateContext,
-        );
+        assert_goal_state_diagnostic_kind(invalid.diagnostics(), DiagnosticKind::CheckingInvalidCallbackStateContext);
     }
 }
 
 fn standard_callback_compilation(source: &str) -> Compilation {
-    let package = PackageIdentity::try_new("std")
-        .unwrap_or_else(|| panic!("standard library identity must be valid"));
+    let package = PackageIdentity::try_new("std").unwrap_or_else(|| panic!("standard library identity must be valid"));
 
     let request = CompilationRequest::new(
         package,
@@ -159,6 +147,5 @@ fn standard_callback_compilation(source: &str) -> Compilation {
     )
     .with_standard_library_source_authority();
 
-    Compilation::load(request)
-        .unwrap_or_else(|error| panic!("standard callback compilation must load: {error:?}"))
+    Compilation::load(request).unwrap_or_else(|error| panic!("standard callback compilation must load: {error:?}"))
 }

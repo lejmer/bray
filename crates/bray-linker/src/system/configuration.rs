@@ -4,8 +4,7 @@ use std::path::{Path, PathBuf};
 use crate::command::linker_visible_path;
 use crate::external_tool::is_explicit_program_path;
 use crate::{
-    DebugLinkPolicy, ExternalToolInvocation, ExternalToolInvocationBuildError, LinkPlan,
-    LinkerTargetIdentity,
+    DebugLinkPolicy, ExternalToolInvocation, ExternalToolInvocationBuildError, LinkPlan, LinkerTargetIdentity,
 };
 
 use super::SystemLinkerFamily;
@@ -35,9 +34,8 @@ impl SystemLinkerConfiguration {
             return Err(SystemLinkerConfigurationBuildError::ProgramPathNotExplicit);
         }
 
-        let invocation_template =
-            ExternalToolInvocation::try_new(program, [], environment, current_directory, [])
-                .map_err(SystemLinkerConfigurationBuildError::Invocation)?;
+        let invocation_template = ExternalToolInvocation::try_new(program, [], environment, current_directory, [])
+            .map_err(SystemLinkerConfigurationBuildError::Invocation)?;
 
         Ok(Self {
             family,
@@ -106,9 +104,7 @@ impl SystemLinkerConfiguration {
 
         if !matches!(
             self.family,
-            SystemLinkerFamily::Microsoft
-                | SystemLinkerFamily::MicrosoftCompiler
-                | SystemLinkerFamily::MicrosoftLld
+            SystemLinkerFamily::Microsoft | SystemLinkerFamily::MicrosoftCompiler | SystemLinkerFamily::MicrosoftLld
         ) || plan.policy().debug() != DebugLinkPolicy::Companion
         {
             return None;
@@ -149,11 +145,7 @@ impl SystemLinkerMapOutput {
     }
 
     /// Returns the complete map arguments for the selected system-linker family.
-    pub fn arguments(
-        &self,
-        family: SystemLinkerFamily,
-        current_directory: Option<&Path>,
-    ) -> Vec<OsString> {
+    pub fn arguments(&self, family: SystemLinkerFamily, current_directory: Option<&Path>) -> Vec<OsString> {
         let path = linker_visible_path(&self.0, current_directory);
 
         match family {
@@ -174,12 +166,14 @@ impl SystemLinkerMapOutput {
             SystemLinkerFamily::MicrosoftCompiler => {
                 vec!["-Xlinker".into(), format!("/map:{}", path.display()).into()]
             }
-            SystemLinkerFamily::AppleCompiler => vec![
-                "-Xlinker".into(),
-                "-map".into(),
-                "-Xlinker".into(),
-                path.as_os_str().to_owned(),
-            ],
+            SystemLinkerFamily::AppleCompiler => {
+                vec![
+                    "-Xlinker".into(),
+                    "-map".into(),
+                    "-Xlinker".into(),
+                    path.as_os_str().to_owned(),
+                ]
+            }
         }
     }
 }
@@ -214,9 +208,7 @@ fn shared_output_directory<'path>(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        SystemLinkerConfiguration, SystemLinkerConfigurationBuildError, SystemLinkerMapOutput,
-    };
+    use super::{SystemLinkerConfiguration, SystemLinkerConfigurationBuildError, SystemLinkerMapOutput};
     use crate::{LinkerTargetIdentity, SystemLinkerFamily};
     use bray_target::{ObjectFormat, TargetArchitecture, TargetIdentity};
 
@@ -260,15 +252,9 @@ mod tests {
         let output = SystemLinkerMapOutput::try_new("reports/application.map")
             .unwrap_or_else(|| panic!("nonempty map path must be valid"));
 
-        let configuration = SystemLinkerConfiguration::try_new(
-            SystemLinkerFamily::Gnu,
-            target(),
-            "tools/ld",
-            [],
-            None,
-        )
-        .unwrap_or_else(|error| panic!("test configuration must be valid: {error:?}"))
-        .with_map_output(output);
+        let configuration = SystemLinkerConfiguration::try_new(SystemLinkerFamily::Gnu, target(), "tools/ld", [], None)
+            .unwrap_or_else(|error| panic!("test configuration must be valid: {error:?}"))
+            .with_map_output(output);
 
         assert_eq!(
             configuration.map_output().map(SystemLinkerMapOutput::path),
@@ -278,14 +264,9 @@ mod tests {
 
     #[test]
     fn thin_lto_cache_roots_must_be_nonempty() {
-        let configuration = SystemLinkerConfiguration::try_new(
-            SystemLinkerFamily::GnuCompiler,
-            target(),
-            "tools/clang",
-            [],
-            None,
-        )
-        .unwrap_or_else(|error| panic!("test configuration must be valid: {error:?}"));
+        let configuration =
+            SystemLinkerConfiguration::try_new(SystemLinkerFamily::GnuCompiler, target(), "tools/clang", [], None)
+                .unwrap_or_else(|error| panic!("test configuration must be valid: {error:?}"));
 
         assert_eq!(
             configuration.try_with_thin_lto_cache(""),
@@ -295,8 +276,7 @@ mod tests {
 
     fn target() -> LinkerTargetIdentity {
         LinkerTargetIdentity::try_new(
-            TargetIdentity::try_new("test-target")
-                .unwrap_or_else(|| panic!("test target identity must be valid")),
+            TargetIdentity::try_new("test-target").unwrap_or_else(|| panic!("test target identity must be valid")),
             "x86_64-unknown-linux-gnu",
             TargetArchitecture::X86_64,
             ObjectFormat::Elf,

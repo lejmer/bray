@@ -5,7 +5,7 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/core.rs",
-        "symbol": "translate_instances"
+        "item": "translate_instances"
       }
     },
     {
@@ -13,7 +13,7 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/core.rs",
-        "symbol": "translate_instances"
+        "item": "translate_instances"
       }
     },
     {
@@ -21,7 +21,7 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/core.rs",
-        "symbol": "translate_instances"
+        "item": "translate_instances"
       }
     }
   ],
@@ -31,7 +31,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::AnonymousCallable"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::AnonymousCallable"
       }
     },
     {
@@ -39,7 +40,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::DeclaredCallable"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::DeclaredCallable"
       }
     },
     {
@@ -47,7 +49,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::TraitView"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::TraitView"
       }
     },
     {
@@ -55,7 +58,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::TraitViewMethod"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::TraitViewMethod"
       }
     },
     {
@@ -63,7 +67,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Store"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Store"
       }
     },
     {
@@ -71,7 +76,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Borrow"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Borrow"
       }
     },
     {
@@ -79,7 +85,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Unary"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Unary"
       }
     },
     {
@@ -87,7 +94,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Binary"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Binary"
       }
     },
     {
@@ -95,7 +103,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Aggregate"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Aggregate"
       }
     },
     {
@@ -103,7 +112,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Construct"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Construct"
       }
     },
     {
@@ -111,7 +121,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Convert"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Convert"
       }
     },
     {
@@ -119,7 +130,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::NumericConversion"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::NumericConversion"
       }
     },
     {
@@ -127,7 +139,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::NullableQuery"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::NullableQuery"
       }
     },
     {
@@ -135,7 +148,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::PatternProjection"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::PatternProjection"
       }
     },
     {
@@ -143,7 +157,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::AdmitOutgoing"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::AdmitOutgoing"
       }
     },
     {
@@ -151,7 +166,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::DischargeOutgoing"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::DischargeOutgoing"
       }
     },
     {
@@ -159,7 +175,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Call"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Call"
       }
     },
     {
@@ -167,7 +184,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::PanicReport"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::PanicReport"
       }
     },
     {
@@ -175,7 +193,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::SuppressReport"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::SuppressReport"
       }
     },
     {
@@ -183,7 +202,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::TakeIncomingReport"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::TakeIncomingReport"
       }
     },
     {
@@ -191,7 +211,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Quiesce"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Quiesce"
       }
     },
     {
@@ -199,7 +220,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::ReleaseBuffer"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::ReleaseBuffer"
       }
     },
     {
@@ -207,7 +229,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Destroy"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Destroy"
       }
     },
     {
@@ -215,7 +238,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Cleanup"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Cleanup"
       }
     },
     {
@@ -223,7 +247,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Async"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Async"
       }
     },
     {
@@ -231,7 +256,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Memory"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Memory"
       }
     },
     {
@@ -239,7 +265,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Text"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Text"
       }
     },
     {
@@ -247,7 +274,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Host"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Host"
       }
     }
   ],
@@ -257,7 +285,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::CreateFrame"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::CreateFrame"
       }
     },
     {
@@ -265,7 +294,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::MoveInactiveFrame"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::MoveInactiveFrame"
       }
     },
     {
@@ -273,7 +303,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::ResumeFrame"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::ResumeFrame"
       }
     },
     {
@@ -281,7 +312,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::ComposeAwaitedFrame"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::ComposeAwaitedFrame"
       }
     },
     {
@@ -289,7 +321,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::CommitAwaitedCompletion"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::CommitAwaitedCompletion"
       }
     },
     {
@@ -297,7 +330,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::StartTask"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::StartTask"
       }
     },
     {
@@ -305,7 +339,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::RequestTaskCancellation"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::RequestTaskCancellation"
       }
     },
     {
@@ -313,7 +348,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::ObserveCurrentRunCancellation"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::ObserveCurrentRunCancellation"
       }
     },
     {
@@ -321,7 +357,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::ObserveFrameCancellation"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::ObserveFrameCancellation"
       }
     },
     {
@@ -329,7 +366,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::ResolveTask"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::ResolveTask"
       }
     },
     {
@@ -337,7 +375,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::PublishTerminalState"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::PublishTerminalState"
       }
     },
     {
@@ -345,7 +384,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::BroadcastInactiveFrame"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::BroadcastInactiveFrame"
       }
     },
     {
@@ -353,7 +393,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::ResolveInactiveFrame"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::ResolveInactiveFrame"
       }
     },
     {
@@ -361,7 +402,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::QuiesceInactiveFrame"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::QuiesceInactiveFrame"
       }
     },
     {
@@ -369,7 +411,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::DestroyInactiveFrame"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::DestroyInactiveFrame"
       }
     },
     {
@@ -377,7 +420,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::TransferCleanupIncident"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::TransferCleanupIncident"
       }
     },
     {
@@ -385,7 +429,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirAsyncOperation::DestroyTerminalTask"
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::DestroyTerminalTask"
       }
     }
   ],
@@ -395,7 +440,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/host/core.rs",
-        "symbol": "MirHostOperation::InitializeRuntime"
+        "item": "UnitTranslator::translate_host_operation",
+        "handles": "MirHostOperation::InitializeRuntime"
       }
     },
     {
@@ -403,7 +449,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/host/core.rs",
-        "symbol": "MirHostOperation::MaterializeStatic"
+        "item": "UnitTranslator::translate_host_operation",
+        "handles": "MirHostOperation::MaterializeStatic"
       }
     },
     {
@@ -411,7 +458,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/host/core.rs",
-        "symbol": "MirHostOperation::SelectTestEntry"
+        "item": "UnitTranslator::translate_host_operation",
+        "handles": "MirHostOperation::SelectTestEntry"
       }
     },
     {
@@ -419,7 +467,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/host/core.rs",
-        "symbol": "MirHostOperation::ExecuteRoot"
+        "item": "UnitTranslator::translate_host_operation",
+        "handles": "MirHostOperation::ExecuteRoot"
       }
     },
     {
@@ -427,7 +476,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/host/core.rs",
-        "symbol": "MirHostOperation::ObserveRootTerminal"
+        "item": "UnitTranslator::translate_host_operation",
+        "handles": "MirHostOperation::ObserveRootTerminal"
       }
     },
     {
@@ -435,7 +485,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/host/core.rs",
-        "symbol": "MirHostOperation::ResolveRootTerminal"
+        "item": "UnitTranslator::translate_host_operation",
+        "handles": "MirHostOperation::ResolveRootTerminal"
       }
     },
     {
@@ -443,7 +494,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/host/core.rs",
-        "symbol": "MirHostOperation::BeginStaticCleanup"
+        "item": "UnitTranslator::translate_host_operation",
+        "handles": "MirHostOperation::BeginStaticCleanup"
       }
     },
     {
@@ -451,7 +503,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/host/core.rs",
-        "symbol": "MirHostOperation::BeginProductEntry"
+        "item": "UnitTranslator::translate_host_operation",
+        "handles": "MirHostOperation::BeginProductEntry"
       }
     },
     {
@@ -459,7 +512,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/host/core.rs",
-        "symbol": "MirHostOperation::ReportCleanupIncidents"
+        "item": "UnitTranslator::translate_host_operation",
+        "handles": "MirHostOperation::ReportCleanupIncidents"
       }
     },
     {
@@ -467,7 +521,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/host/core.rs",
-        "symbol": "MirHostOperation::StructuredShutdown"
+        "item": "UnitTranslator::translate_host_operation",
+        "handles": "MirHostOperation::StructuredShutdown"
       }
     }
   ],
@@ -477,7 +532,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::Goto"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::Goto"
       }
     },
     {
@@ -485,7 +541,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::Branch"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::Branch"
       }
     },
     {
@@ -493,7 +550,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::PatternBranch"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::PatternBranch"
       }
     },
     {
@@ -501,7 +559,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::RangeIterate"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::RangeIterate"
       }
     },
     {
@@ -509,7 +568,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::Switch"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::Switch"
       }
     },
     {
@@ -517,7 +577,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::InlineAssembly"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::InlineAssembly"
       }
     },
     {
@@ -525,7 +586,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::Return"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::Return"
       }
     },
     {
@@ -533,7 +595,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::Unreachable"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::Unreachable"
       }
     },
     {
@@ -541,7 +604,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::Suspend"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::Suspend"
       }
     },
     {
@@ -549,7 +613,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::ForwardRunResult"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::ForwardRunResult"
       }
     },
     {
@@ -557,7 +622,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::CheckCallOutcome"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::CheckCallOutcome"
       }
     },
     {
@@ -565,7 +631,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::TakeCallReport"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::TakeCallReport"
       }
     },
     {
@@ -573,7 +640,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::BeginCleanup"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::BeginCleanup"
       }
     },
     {
@@ -581,7 +649,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::ContinueCleanup"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::ContinueCleanup"
       }
     },
     {
@@ -589,7 +658,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::Panic"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::Panic"
       }
     },
     {
@@ -597,7 +667,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::PropagatePanic"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::PropagatePanic"
       }
     },
     {
@@ -605,7 +676,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::PropagateCancellation"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::PropagateCancellation"
       }
     },
     {
@@ -613,7 +685,8 @@
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::CancelCurrentRun"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::CancelCurrentRun"
       }
     }
   ],
@@ -623,7 +696,8 @@
       "variants": ["StructField", "UnionPayload", "CallableParameter"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/call/translation.rs",
-        "symbol": "MirHelperReference::DefaultValue"
+        "item": "UnitTranslator::translate_call",
+        "handles": "MirHelperReference::DefaultValue"
       }
     },
     {
@@ -631,7 +705,7 @@
       "variants": ["StructField", "UnionPayloadField", "CallableParameter"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/construction.rs",
-        "symbol": "translate_construction"
+        "item": "UnitTranslator::translate_construction"
       }
     },
     {
@@ -639,7 +713,7 @@
       "variants": ["Struct", "UnionVariant", "TypeForm"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/construction.rs",
-        "symbol": "construction.target()"
+        "item": "UnitTranslator::translate_construction"
       }
     },
     {
@@ -647,7 +721,7 @@
       "variants": ["Identity", "BuiltInScalar", "CVariadicPromotion", "CallableContract", "Composite", "NullablePresent", "Trait", "TraitConstraint"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/construction.rs",
-        "symbol": "conversion.target()"
+        "item": "UnitTranslator::translate_conversion_plan"
       }
     },
     {
@@ -655,7 +729,7 @@
       "variants": ["Tuple", "Array", "RepeatedArray", "NullablePresent", "Range"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/construction.rs",
-        "symbol": "aggregate.kind()"
+        "item": "UnitTranslator::translate_aggregate"
       }
     },
     {
@@ -663,7 +737,7 @@
       "variants": ["Add", "Subtract", "Multiply", "Exponentiate", "RealExponentiate", "ComplexMultiply", "ComplexDivide", "ComplexExponentiate", "Divide", "Remainder", "Equal", "NotEqual", "LessThan", "LessThanOrEqual", "GreaterThan", "GreaterThanOrEqual", "BitwiseAnd", "BitwiseOr", "BitwiseXor", "ShiftLeft", "ShiftRight"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/scalar.rs",
-        "symbol": "translate_binary"
+        "item": "UnitTranslator::translate_binary"
       }
     },
     {
@@ -671,7 +745,7 @@
       "variants": ["Receiver", "Explicit"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/call_arguments.rs",
-        "symbol": "evaluate_call_arguments"
+        "item": "UnitTranslator::evaluate_call_arguments"
       }
     },
     {
@@ -679,7 +753,7 @@
       "variants": ["Direct", "DefaultValue", "Indirect", "Predicate", "Lifecycle", "Runtime"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/call/translation.rs",
-        "symbol": "call.target()"
+        "item": "UnitTranslator::translate_call"
       }
     },
     {
@@ -687,7 +761,7 @@
       "variants": ["Callable", "Type"],
       "production": {
         "path": "crates/bray-compilation/src/compilation/product/realization/defaults.rs",
-        "symbol": "concrete_codegen_default_value"
+        "item": "Compilation::concrete_codegen_default_value"
       }
     },
     {
@@ -695,7 +769,8 @@
       "variants": ["TaskCancellation", "LifecycleResolution"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Cleanup"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Cleanup"
       }
     },
     {
@@ -703,7 +778,7 @@
       "variants": ["Callable", "TaskObservation"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "translate_frame_creation"
+        "item": "UnitTranslator::translate_async_operation"
       }
     },
     {
@@ -711,7 +786,7 @@
       "variants": ["Boolean", "Unit", "EmptyPanicReport", "NullableAbsent"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/value.rs",
-        "symbol": "MirImmediateValue::"
+        "item": "UnitTranslator::operand"
       }
     },
     {
@@ -719,7 +794,7 @@
       "variants": ["Value", "Constant", "ConstantTerm", "Immediate", "Copy", "Move"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/value.rs",
-        "symbol": "pub(super) fn operand"
+        "item": "UnitTranslator::operand"
       }
     },
     {
@@ -727,7 +802,7 @@
       "variants": ["Message", "Assertion", "ExplicitTestFailure", "MemoryLayoutSizeOverflow", "MemoryLayoutUnsupportedAlignment"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "match cause"
+        "item": "UnitTranslator::translate_panic_report"
       }
     },
     {
@@ -735,7 +810,7 @@
       "variants": ["Dereference", "Field", "TupleField", "ElementFromStart", "ElementFromEnd", "Index", "Slice", "Variant", "ActiveUnionPayloadField", "ActiveUnionPayloadElement", "NullableValue", "OwnedStorage"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/place.rs",
-        "symbol": "match projection.kind()"
+        "item": "UnitTranslator::project_place"
       }
     },
     {
@@ -743,7 +818,8 @@
       "variants": ["Initialize", "Assign"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "symbol": "MirOperationKind::Store"
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::Store"
       }
     },
     {
@@ -751,7 +827,7 @@
       "variants": ["Completed", "Cancelled", "Panicked"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/host/core.rs",
-        "symbol": "translate_frame_terminal_state"
+        "item": "UnitTranslator::translate_frame_terminal_state"
       }
     },
     {
@@ -759,7 +835,7 @@
       "variants": ["Negate", "Not", "BitwiseNot"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/scalar.rs",
-        "symbol": "translate_unary"
+        "item": "UnitTranslator::translate_unary"
       }
     },
     {
@@ -767,7 +843,7 @@
       "variants": ["Observe", "SharedBorrow", "MutableBorrow", "Consume", "Copy", "Recovered"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/aggregate.rs",
-        "symbol": "match operation"
+        "item": "UnitTranslator::translate_pattern_projection"
       }
     },
     {
@@ -775,7 +851,7 @@
       "variants": ["Literal", "Constant", "NullableAbsent", "NullablePresent", "ActiveUnionVariant", "ProductShape", "TupleShape", "ArrayShape", "OwnedTarget"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "translate_pattern_predicate"
+        "item": "UnitTranslator::translate_pattern_predicate"
       }
     },
     {
@@ -783,7 +859,7 @@
       "variants": ["ProductField", "TupleElement", "ActiveUnionPayloadField", "ElementFromStart", "ElementFromEnd", "NullableValue", "OwnedTarget"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/aggregate.rs",
-        "symbol": "match projection"
+        "item": "UnitTranslator::translate_pattern_projection"
       }
     }
   ],
@@ -793,7 +869,8 @@
       "disposition": "serialized",
       "production": {
         "path": "crates/bray-codegen-llvm/src/serialization.rs",
-        "symbol": "BackendArtifactKind::RelocatableObject"
+        "item": "serialize_artifact",
+        "handles": "BackendArtifactKind::RelocatableObject"
       }
     },
     {
@@ -801,7 +878,8 @@
       "disposition": "serialized",
       "production": {
         "path": "crates/bray-codegen-llvm/src/serialization.rs",
-        "symbol": "BackendArtifactKind::Assembly"
+        "item": "serialize_artifact",
+        "handles": "BackendArtifactKind::Assembly"
       }
     },
     {
@@ -809,7 +887,8 @@
       "disposition": "serialized",
       "production": {
         "path": "crates/bray-codegen-llvm/src/serialization.rs",
-        "symbol": "BackendArtifactKind::BackendIr"
+        "item": "serialize_artifact",
+        "handles": "BackendArtifactKind::BackendIr"
       }
     },
     {
@@ -817,7 +896,8 @@
       "disposition": "serialized",
       "production": {
         "path": "crates/bray-codegen-llvm/src/serialization.rs",
-        "symbol": "BackendArtifactKind::UnoptimizedBackendIr"
+        "item": "serialize_artifact",
+        "handles": "BackendArtifactKind::UnoptimizedBackendIr"
       }
     },
     {
@@ -825,7 +905,8 @@
       "disposition": "serialized",
       "production": {
         "path": "crates/bray-codegen-llvm/src/serialization.rs",
-        "symbol": "BackendArtifactKind::BackendBitcode"
+        "item": "serialize_artifact",
+        "handles": "BackendArtifactKind::BackendBitcode"
       }
     },
     {
@@ -833,7 +914,8 @@
       "disposition": "capability_failure",
       "production": {
         "path": "crates/bray-codegen-llvm/src/serialization.rs",
-        "symbol": "BackendArtifactKind::ExecutableModule"
+        "item": "serialize_artifact",
+        "handles": "BackendArtifactKind::ExecutableModule"
       }
     },
     {
@@ -841,7 +923,8 @@
       "disposition": "capability_failure",
       "production": {
         "path": "crates/bray-codegen-llvm/src/serialization.rs",
-        "symbol": "BackendArtifactKind::DebugCompanion"
+        "item": "serialize_artifact",
+        "handles": "BackendArtifactKind::DebugCompanion"
       }
     }
   ],
@@ -850,7 +933,7 @@
       "name": "requested-artifact-only generation",
       "production": {
         "path": "crates/bray-codegen-llvm/src/backend.rs",
-        "symbol": "request.artifacts().entries()"
+        "item": "LlvmCodeGenerator::generate_artifacts"
       },
       "test": "generation_publishes_only_immutable_requested_contributions"
     },
@@ -858,7 +941,7 @@
       "name": "verified artifact serialization",
       "production": {
         "path": "crates/bray-codegen-llvm/src/backend.rs",
-        "symbol": "module.verify()"
+        "item": "verify_generated_module"
       },
       "test": "requested_llvm_artifact_formats_serialize_from_the_verified_module"
     },
@@ -866,7 +949,7 @@
       "name": "repeat determinism",
       "production": {
         "path": "crates/bray-codegen-llvm/src/backend.rs",
-        "symbol": "generate_artifacts"
+        "item": "LlvmCodeGenerator::generate_artifacts"
       },
       "test": "repeated_generation_is_byte_for_byte_deterministic"
     },
@@ -874,7 +957,7 @@
       "name": "parallel reversed-demand determinism",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/core.rs",
-        "symbol": "translate_instances"
+        "item": "translate_instances"
       },
       "test": "serial_and_parallel_reversed_demand_produce_identical_artifacts"
     },
@@ -882,7 +965,8 @@
       "name": "typed unsupported artifacts",
       "production": {
         "path": "crates/bray-codegen-llvm/src/serialization.rs",
-        "symbol": "CodegenFailure::UnsupportedArtifact"
+        "item": "serialize_artifact",
+        "handles": "CodegenFailure::UnsupportedArtifact"
       },
       "test": "unsupported_artifact_kinds_fail_with_typed_capability_errors"
     },
@@ -890,7 +974,7 @@
       "name": "translation cancellation",
       "production": {
         "path": "crates/bray-codegen-llvm/src/backend.rs",
-        "symbol": "CodegenStatus::Cancelled"
+        "item": "LlvmCodeGenerator::generate_artifacts"
       },
       "test": "cancellation_during_translation_is_not_reported_as_backend_failure"
     },
@@ -898,7 +982,7 @@
       "name": "serialization cancellation",
       "production": {
         "path": "crates/bray-codegen-llvm/src/backend.rs",
-        "symbol": "request.cancellation().is_cancelled()"
+        "item": "LlvmCodeGenerator::generate"
       },
       "test": "cancellation_during_serialization_discards_completed_contributions"
     },
@@ -906,7 +990,7 @@
       "name": "target capability coverage",
       "production": {
         "path": "crates/bray-codegen-llvm/src/backend.rs",
-        "symbol": "BackendTargetCapabilities::new(targets)"
+        "item": "capabilities"
       },
       "test": "every_advertised_platform_has_a_compiled_llvm_target"
     },
@@ -914,7 +998,8 @@
       "name": "exact runtime role mappings",
       "production": {
         "path": "crates/bray-codegen/src/mapping/model/core.rs",
-        "symbol": "CodegenSymbolKey::Runtime"
+        "item": "CodegenMappings::instance_symbol",
+        "handles": "CodegenSymbolKey::Runtime"
       },
       "test": "every_native_call_accepts_and_returns_logical_values_on_every_target"
     },
@@ -922,7 +1007,7 @@
       "name": "protected frame descriptors",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/frame/core.rs",
-        "symbol": "translate_protected_instance"
+        "item": "translate_protected_instance"
       },
       "test": "asynchronous_executable_hosts_emit_complete_deterministic_native_units"
     },
@@ -930,7 +1015,7 @@
       "name": "inactive frame and task boundaries",
       "production": {
         "path": "crates/bray-codegen/src/unit/instance.rs",
-        "symbol": "CodegenInstanceDependencyKind::StartedTask"
+        "item": "CodegenInstanceDependencyKind::StartedTask"
       },
       "test": "frame_dependencies_preserve_direct_await_and_started_task_roles"
     },
@@ -938,7 +1023,7 @@
       "name": "direct await frame dependency",
       "production": {
         "path": "crates/bray-codegen/src/unit/instance.rs",
-        "symbol": "CodegenInstanceDependencyKind::DirectAwaitedFrame"
+        "item": "CodegenInstanceDependencyKind::DirectAwaitedFrame"
       },
       "test": "frame_dependencies_preserve_direct_await_and_started_task_roles"
     },
@@ -946,7 +1031,8 @@
       "name": "panic transfer outcome",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "symbol": "MirTerminatorKind::Panic"
+        "item": "UnitTranslator::translate_terminator",
+        "handles": "MirTerminatorKind::Panic"
       },
       "test": "checked_assertion_lowers_to_explicit_failure_control"
     },
@@ -954,7 +1040,7 @@
       "name": "current run cancellation outcome",
       "production": {
         "path": "crates/bray-lowering/src/lowering/cleanup/control.rs",
-        "symbol": "finish_cancellation"
+        "item": "Lowerer::finish_cancellation"
       },
       "test": "async_callables_lower_to_protected_frames_and_explicit_suspension"
     },
@@ -962,7 +1048,7 @@
       "name": "async frame lowering",
       "production": {
         "path": "crates/bray-compilation/src/compilation/lowering/query.rs",
-        "symbol": "lowered_unit"
+        "item": "Compilation::lowered_unit"
       },
       "test": "async_callables_lower_to_protected_frames_and_explicit_suspension"
     },
@@ -970,7 +1056,7 @@
       "name": "main-thread executable host",
       "production": {
         "path": "crates/bray-lowering/src/host.rs",
-        "symbol": "lower_executable_host"
+        "item": "lower_executable_host"
       },
       "test": "asynchronous_host_retains_the_distinguished_main_thread_lane_contract"
     },
@@ -978,7 +1064,7 @@
       "name": "complete MIR cache identity",
       "production": {
         "path": "crates/bray-codegen/src/unit/model.rs",
-        "symbol": "content_identity"
+        "item": "CodegenUnitKey::content_identity"
       },
       "test": "unit_keys_distinguish_changed_mir_with_the_same_semantic_identity"
     },
@@ -986,7 +1072,7 @@
       "name": "cancelled compiler query",
       "production": {
         "path": "crates/bray-compilation/src/compilation/codegen.rs",
-        "symbol": "codegen_artifact_with_cancellation"
+        "item": "Compilation::codegen_artifact_with_cancellation"
       },
       "test": "cancelled_codegen_requests_do_not_invoke_or_publish_the_backend"
     },
@@ -994,7 +1080,7 @@
       "name": "single-flight compiler query",
       "production": {
         "path": "crates/bray-compilation/src/compilation/codegen.rs",
-        "symbol": "codegen_artifacts"
+        "item": "Compilation::codegen_artifact_with_cancellation"
       },
       "test": "concurrent_same_key_requests_share_one_backend_invocation"
     },
@@ -1002,7 +1088,7 @@
       "name": "composition-root backend selection",
       "production": {
         "path": "crates/bray-codegen/src/registry.rs",
-        "symbol": "CodegenConfiguration"
+        "item": "CodegenConfiguration"
       },
       "test": "configurations_reject_requests_for_unselected_backends"
     }

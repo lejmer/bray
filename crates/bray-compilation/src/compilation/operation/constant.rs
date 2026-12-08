@@ -1,14 +1,12 @@
 use bray_binder::BindingQueryContext;
-use bray_bound_tree::{
-    BoundExpressionId, BoundUnit, MemberTarget, SelectedImplementationWitness, SelectedOperation,
-};
+use bray_bound_tree::{MemberTarget, SelectedImplementationWitness, SelectedOperation};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    AnyConstantDefinitionId, AnySymbolId, ConstantDeclaredTypeQuery, ConstantInstanceKey,
-    GenericSubstitutionId, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
-    TraitConstantMemberDeclaredTypeQuery,
+    AnyConstantDefinitionId, AnySymbolId, ConstantDeclaredTypeQuery, ConstantInstanceKey, GenericSubstitutionId,
+    SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery,
 };
 
+use super::model::OperationSite;
 use super::model::SemanticResolution;
 use crate::compilation::Compilation;
 use crate::compilation::binder::CompilationBindingContext;
@@ -16,20 +14,18 @@ use crate::compilation::substitution::substitution_for_owner;
 use crate::fact::FactQueryError;
 
 impl Compilation {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "trait constant selection retains source, subject, application, member, and diagnostics"
-    )]
     pub(super) fn resolve_trait_constant_member_operation(
         &self,
-        context: &CompilationBindingContext<'_>,
-        unit: &BoundUnit,
-        expression: BoundExpressionId,
+        site: &OperationSite<'_, '_>,
         receiver: bray_symbols::TypeId,
         application: bray_symbols::TraitApplicationId,
         member: bray_symbols::TraitConstantMemberSymbolId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let context = site.binding_context;
+        let unit = site.unit;
+        let expression = site.expression;
+
         let values = context.semantic_values();
         let application_data = values.trait_application_data(application);
 
@@ -60,18 +56,13 @@ impl Compilation {
             .symbol_for_key(unit.key().declared_owner())
             .expect("trait member unit retains its declaration owner");
 
-        let constraints =
-            super::constraint::enclosing_generic_constraints(context, owner, diagnostics)?;
+        let constraints = super::constraint::enclosing_generic_constraints(context, owner, diagnostics)?;
 
         let requirements = Self::trait_constraint_requirements(&constraints, subject);
 
         if let Some(dispatch) = requirements.get(&application) {
-            let Some(target) = self.resolve_constant_member(
-                context,
-                member.into(),
-                application_data.substitution(),
-                diagnostics,
-            )?
+            let Some(target) =
+                self.resolve_constant_member(context, member.into(), application_data.substitution(), diagnostics)?
             else {
                 return Ok(None);
             };
@@ -85,10 +76,7 @@ impl Compilation {
                 .map_err(FactQueryError::SemanticValueStore)?;
 
             let term = values
-                .intern_constant_term(bray_symbols::ConstantTermData::TraitConstant {
-                    requirement,
-                    member,
-                })
+                .intern_constant_term(bray_symbols::ConstantTermData::TraitConstant { requirement, member })
                 .map_err(FactQueryError::SemanticValueStore)?;
 
             let target = MemberTarget::new(member.into(), ty, [])
@@ -103,8 +91,7 @@ impl Compilation {
             )));
         }
 
-        let Some(instance) =
-            self.selected_trait_constant_instance(context, requirement, member, None, diagnostics)?
+        let Some(instance) = self.selected_trait_constant_instance(context, requirement, member, None, diagnostics)?
         else {
             if !diagnostics.has_errors() {
                 diagnostics.add(super::query::member_selection_diagnostic(
@@ -209,13 +196,13 @@ impl Compilation {
 
         let term = context
             .semantic_values()
-            .intern_constant_term(bray_symbols::ConstantTermData::from(
-                ConstantInstanceKey::new(definition, substitution, None),
-            ))
+            .intern_constant_term(bray_symbols::ConstantTermData::from(ConstantInstanceKey::new(
+                definition,
+                substitution,
+                None,
+            )))
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        Ok(Some(
-            MemberTarget::new(member, ty, []).with_constant_reference(term),
-        ))
+        Ok(Some(MemberTarget::new(member, ty, []).with_constant_reference(term)))
     }
 }

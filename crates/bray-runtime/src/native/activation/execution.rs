@@ -1,7 +1,7 @@
 use bray_runtime_abi::{NativeActivationExecution, NativeFrameState, NativeLaneRequirements};
 use bray_runtime_model::{
-    ExecutionLaneRequirement, ProtectedAsyncFrameId, ProtectedFrameAffinity,
-    ProtectedFrameStateDescriptor, ProtectedFrameStateId,
+    ExecutionLaneRequirement, ProtectedAsyncFrameId, ProtectedFrameAffinity, ProtectedFrameStateDescriptor,
+    ProtectedFrameStateId,
 };
 
 use crate::FrameExecutionState;
@@ -21,35 +21,24 @@ pub(in crate::native) fn frame_state(
         return None;
     }
 
-    let lanes = ExecutionLaneRequirement::ALL
-        .into_iter()
-        .filter(|requirement| {
-            let flag = match requirement {
-                ExecutionLaneRequirement::Blocking => NativeLaneRequirements::BLOCKING,
-                ExecutionLaneRequirement::Compute => NativeLaneRequirements::COMPUTE,
-                ExecutionLaneRequirement::MainThread => NativeLaneRequirements::MAIN_THREAD,
-            };
+    let lanes = ExecutionLaneRequirement::ALL.into_iter().filter(|requirement| {
+        let flag = match requirement {
+            ExecutionLaneRequirement::Blocking => NativeLaneRequirements::BLOCKING,
+            ExecutionLaneRequirement::Compute => NativeLaneRequirements::COMPUTE,
+            ExecutionLaneRequirement::MainThread => NativeLaneRequirements::MAIN_THREAD,
+        };
 
-            requirements & flag.bits() != 0
-        });
+        requirements & flag.bits() != 0
+    });
 
-    Some(ProtectedFrameStateDescriptor::new(
-        state,
-        lanes,
-        [],
-        [],
-        affinity,
-    ))
+    Some(ProtectedFrameStateDescriptor::new(state, lanes, [], [], affinity))
 }
 
 // The Bray dispatcher supplies the checked immutable snapshot while retaining
 // its exact active owner. This conversion establishes no new dispatch authority.
 pub(in crate::native) fn execution(snapshot: &NativeActivationExecution) -> FrameExecutionState {
-    let state = frame_state(
-        snapshot.requirements,
-        ProtectedFrameStateId::new(snapshot.state),
-    )
-    .expect("Bray activation supplies checked execution requirements");
+    let state = frame_state(snapshot.requirements, ProtectedFrameStateId::new(snapshot.state))
+        .expect("Bray activation supplies checked execution requirements");
 
     let origin_affine = state.affinity() == ProtectedFrameAffinity::OriginThread;
     let execution = FrameExecutionState::new(ProtectedAsyncFrameId::new(snapshot.identity), state);
@@ -66,10 +55,7 @@ pub(in crate::native) fn execution(snapshot: &NativeActivationExecution) -> Fram
 
 // Admission already checked this snapshot against the selected lane. Installing
 // it changes only the active continuation, and the context guard restores reentry.
-pub(super) fn with_execution<T>(
-    snapshot: &NativeActivationExecution,
-    callback: impl FnOnce() -> T,
-) -> T {
+pub(super) fn with_execution<T>(snapshot: &NativeActivationExecution, callback: impl FnOnce() -> T) -> T {
     let lane = crate::context::current_task_execution_lane()
         .expect("admitted activation callback retains its selected native lane");
 

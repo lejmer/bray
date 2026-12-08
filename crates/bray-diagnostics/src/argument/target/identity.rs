@@ -19,10 +19,7 @@ impl DiagnosticArg {
 
     /// Creates an exact target-triple argument.
     pub const fn target_triple(target: DiagnosticName) -> Self {
-        Self::new(
-            DiagnosticArgName::TargetTriple,
-            DiagnosticArgValue::TargetTriple(target),
-        )
+        Self::new(DiagnosticArgName::TargetTriple, DiagnosticArgValue::TargetTriple(target))
     }
 
     /// Creates the target triple required by a diagnostic contract.
@@ -35,9 +32,6 @@ impl DiagnosticArg {
 
     /// Creates the target triple that conflicted with a diagnostic contract.
     pub const fn actual_target_triple(target: DiagnosticName) -> Self {
-        Self::new(
-            DiagnosticArgName::ActualTargetTriple,
-            DiagnosticArgValue::TargetTriple(target),
-        )
+        Self::new(DiagnosticArgName::ActualTargetTriple, DiagnosticArgValue::TargetTriple(target))
     }
 }

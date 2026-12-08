@@ -2,9 +2,7 @@ mod candidate;
 mod kind;
 mod native;
 
-pub(super) use candidate::{
-    format_english_selection_candidates, format_english_selection_rejections,
-};
+pub(super) use candidate::{format_english_selection_candidates, format_english_selection_rejections};
 pub(super) use kind::{
     format_english_alignment_kind, format_english_callable_abi, format_english_selection_kind,
     format_english_target_representation,

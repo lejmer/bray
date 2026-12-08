@@ -28,16 +28,10 @@ pub(crate) const fn validate_identities(groups: &[&[(&str, Option<&str>)]]) {
                 while previous < limit {
                     let (other_name, other_symbol) = groups[previous_group][previous];
 
-                    assert!(
-                        !equal(name, other_name),
-                        "duplicate role identity in runtime catalog"
-                    );
+                    assert!(!equal(name, other_name), "duplicate role identity in runtime catalog");
 
                     if let (Some(symbol), Some(other)) = (symbol, other_symbol) {
-                        assert!(
-                            !equal(symbol, other),
-                            "duplicate native symbol in runtime catalog"
-                        );
+                        assert!(!equal(symbol, other), "duplicate native symbol in runtime catalog");
                     }
 
                     previous += 1;

@@ -364,8 +364,7 @@ fn returned_assignments_follow_parameter_array_and_alias_storage() {
         assert!(
             flow.diagnostics()
                 .iter()
-                .any(|diagnostic| diagnostic.kind()
-                    == DiagnosticKind::CheckingEscapingStorageDependency),
+                .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingEscapingStorageDependency),
             "{source}\n{:?}",
             flow.diagnostics()
         );

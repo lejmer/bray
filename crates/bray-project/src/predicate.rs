@@ -56,9 +56,7 @@ impl TargetPredicateValue {
 
     pub(crate) fn matches(&self, value: TargetPropertyValue<'_>) -> bool {
         match (self, value) {
-            (Self::String(expected), TargetPropertyValue::String(actual)) => {
-                expected.as_ref() == actual
-            }
+            (Self::String(expected), TargetPropertyValue::String(actual)) => expected.as_ref() == actual,
             (Self::Usize(expected), TargetPropertyValue::Usize(actual)) => *expected == actual,
             (Self::Boolean(expected), TargetPropertyValue::Boolean(actual)) => *expected == actual,
             _ => false,

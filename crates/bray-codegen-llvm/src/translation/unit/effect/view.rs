@@ -29,16 +29,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
         }).collect::<Result<Vec<_>, CodegenFailure>>()?;
 
-        assert!(
-            helpers.next().is_none(),
-            "view table consumes each selected callable helper"
-        );
+        assert!(helpers.next().is_none(), "view table consumes each selected callable helper");
 
         let initializer = pointer.const_array(&entries);
 
-        let table = self
-            .module
-            .add_global(initializer.get_type(), None, "view.witness");
+        let table = self.module.add_global(initializer.get_type(), None, "view.witness");
 
         table.set_linkage(Linkage::Private);
         table.set_constant(true);
@@ -66,16 +61,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let view = self.operand(operand)?;
         let data = extract_value(&self.builder, view, 0)?;
 
-        let table = pointer_value(extract_value(&self.builder, view, 1)?)
-            .expect("view witness is a table pointer");
+        let table = pointer_value(extract_value(&self.builder, view, 1)?).expect("view witness is a table pointer");
 
         let pointer = self.types.context().ptr_type(AddressSpace::default());
 
-        let index = self
-            .types
-            .context()
-            .i64_type()
-            .const_int(u64::from(slot.raw()), false);
+        let index = self.types.context().i64_type().const_int(u64::from(slot.raw()), false);
 
         let stride = self.types.target_data().get_pointer_byte_size(None);
         let entry = self.dynamic_offset_pointer(table, index, u64::from(stride))?;

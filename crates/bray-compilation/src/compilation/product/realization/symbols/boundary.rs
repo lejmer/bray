@@ -1,8 +1,6 @@
 use crate::compilation::product::realization::names::native_entry_name;
 use crate::compilation::product::realization::support::native_boundary_mapping;
-use crate::compilation::product::specialization::{
-    ConcreteCodegenInstance, ConcreteCodegenReachability,
-};
+use crate::compilation::product::specialization::{ConcreteCodegenInstance, ConcreteCodegenReachability};
 use crate::compilation::product::visibility::symbol_is_publicly_reachable;
 use crate::compilation::{CodegenPreparationError, Compilation};
 use crate::fact::CancellationToken;
@@ -24,12 +22,10 @@ fn default_instance_linkage(
 ) -> CodegenLinkage {
     // Package-portable bodies may be emitted by their producer and consumers.
     match instance.key().template() {
-        MirUnitKey::ImportedExecutable(_)
-        | MirUnitKey::GeneratedLifecycle(_)
-        | MirUnitKey::Predicate(_) => CodegenLinkage::LinkOnce,
-        MirUnitKey::Bound(unit)
-            if unit.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault =>
-        {
+        MirUnitKey::ImportedExecutable(_) | MirUnitKey::GeneratedLifecycle(_) | MirUnitKey::Predicate(_) => {
+            CodegenLinkage::LinkOnce
+        }
+        MirUnitKey::Bound(unit) if unit.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault => {
             CodegenLinkage::LinkOnce
         }
         MirUnitKey::Bound(_)
@@ -70,7 +66,7 @@ impl NativeBoundaryMapping {
 impl Compilation {
     #[expect(
         clippy::too_many_arguments,
-        reason = "symbol boundaries require the existing product, target, and reachability contracts"
+        reason = "an instance's linkage depends on the product's roots, reachability and platform service overrides on its target"
     )]
     pub(in crate::compilation::product) fn codegen_emitted_symbol_boundary(
         &self,
@@ -81,25 +77,15 @@ impl Compilation {
         roots: &BTreeSet<bray_codegen::CodegenInstanceKey>,
         reachability: &ConcreteCodegenReachability,
         cancellation: &CancellationToken,
-    ) -> Result<
-        (
-            BinarySymbolName,
-            CodegenLinkage,
-            Option<CodegenNativeEntryMapping>,
-        ),
-        CodegenPreparationError,
-    > {
+    ) -> Result<(BinarySymbolName, CodegenLinkage, Option<CodegenNativeEntryMapping>), CodegenPreparationError> {
         match instance.mir().kind() {
-            MirUnitKind::ExecutableHost(host) => {
-                Ok((host.native_entry().clone(), CodegenLinkage::Export, None))
-            }
+            MirUnitKind::ExecutableHost(host) => Ok((host.native_entry().clone(), CodegenLinkage::Export, None)),
             MirUnitKind::Synchronous | MirUnitKind::ProtectedAsyncFrame(_) => {
                 let realization = reachability
                     .instance(instance.key())
                     .expect("retained codegen instance must have a concrete realization");
 
-                let boundary =
-                    self.codegen_native_boundary(realization, platform_overrides, cancellation)?;
+                let boundary = self.codegen_native_boundary(realization, platform_overrides, cancellation)?;
 
                 self.codegen_callable_symbol_boundary(
                     product,
@@ -121,20 +107,9 @@ impl Compilation {
         boundary: Option<NativeBoundaryMapping>,
         default_linkage: CodegenLinkage,
         cancellation: &CancellationToken,
-    ) -> Result<
-        (
-            BinarySymbolName,
-            CodegenLinkage,
-            Option<CodegenNativeEntryMapping>,
-        ),
-        CodegenPreparationError,
-    > {
+    ) -> Result<(BinarySymbolName, CodegenLinkage, Option<CodegenNativeEntryMapping>), CodegenPreparationError> {
         match boundary {
-            Some(NativeBoundaryMapping::Callback {
-                name,
-                linkage,
-                kind,
-            }) => {
+            Some(NativeBoundaryMapping::Callback { name, linkage, kind }) => {
                 let body_name = self.generated_callable_symbol_name(
                     product,
                     target,
@@ -153,13 +128,7 @@ impl Compilation {
             }
             Some(NativeBoundaryMapping::Direct { name, linkage }) => Ok((name, linkage, None)),
             None => self
-                .generated_callable_symbol_name(
-                    product,
-                    target,
-                    default_linkage,
-                    realization,
-                    cancellation,
-                )
+                .generated_callable_symbol_name(product, target, default_linkage, realization, cancellation)
                 .map(|name| (name, default_linkage, None)),
         }
     }
@@ -172,8 +141,7 @@ impl Compilation {
         roots: &BTreeSet<bray_codegen::CodegenInstanceKey>,
         cancellation: &CancellationToken,
     ) -> Result<CodegenPartitionCompatibility, CodegenPreparationError> {
-        let package =
-            self.codegen_instance_package(instance.key(), product.package(), cancellation)?;
+        let package = self.codegen_instance_package(instance.key(), product.package(), cancellation)?;
 
         let linkage = match instance.mir().kind() {
             MirUnitKind::ExecutableHost(_) => CodegenLinkage::Export,
@@ -203,10 +171,7 @@ impl Compilation {
             MirUnitKey::ImportedExecutable(_)
                 if realization.static_instance().is_none()
                     && !instance.mir().storages().iter().any(|storage| {
-                        matches!(
-                            storage.kind(),
-                            MirStorageKind::Static(_) | MirStorageKind::NativeStatic(_)
-                        )
+                        matches!(storage.kind(), MirStorageKind::Static(_) | MirStorageKind::NativeStatic(_))
                     }) =>
             {
                 [0; 32]
@@ -217,9 +182,8 @@ impl Compilation {
         let (independent, storage_dependencies) =
             self.codegen_native_publication_metadata(instance, realization, cancellation)?;
 
-        let mut compatibility =
-            CodegenPartitionCompatibility::new(package, source_namespace, linkage, visibility)
-                .with_native_storage_dependencies_identity(storage_dependencies);
+        let mut compatibility = CodegenPartitionCompatibility::new(package, source_namespace, linkage, visibility)
+            .with_native_storage_dependencies_identity(storage_dependencies);
 
         if independent {
             compatibility = compatibility.with_native_selection_boundary();
@@ -233,23 +197,11 @@ impl Compilation {
         selected: &crate::compilation::product::codegen::reuse::SelectedNativeUnit,
         realization: &ConcreteCodegenInstance,
         cancellation: &CancellationToken,
-    ) -> Result<
-        (
-            BinarySymbolName,
-            CodegenLinkage,
-            Option<CodegenNativeEntryMapping>,
-        ),
-        CodegenPreparationError,
-    > {
+    ) -> Result<(BinarySymbolName, CodegenLinkage, Option<CodegenNativeEntryMapping>), CodegenPreparationError> {
         let signature = self.codegen_instance_signature(realization, cancellation)?;
 
         let entry = (signature.abi() != CallableAbi::Bray && signature.has_panic_report_context())
-            .then(|| {
-                CodegenNativeEntryMapping::new(
-                    native_entry_name(&selected.symbol),
-                    CodegenLinkage::Import,
-                )
-            });
+            .then(|| CodegenNativeEntryMapping::new(native_entry_name(&selected.symbol), CodegenLinkage::Import));
 
         // Explicit native exports are selected through their published boundary instead.
         Ok((selected.symbol.clone(), CodegenLinkage::Import, entry))
@@ -268,13 +220,13 @@ impl Compilation {
                 panic!("anonymous callable realization must retain its callable type");
             };
 
-            return Ok((callable.abi() != CallableAbi::Bray).then_some(
-                NativeBoundaryMapping::Callback {
+            return Ok(
+                (callable.abi() != CallableAbi::Bray).then_some(NativeBoundaryMapping::Callback {
                     name: None,
                     linkage: CodegenLinkage::LinkOnce,
                     kind: self.source_callback_entry_kind(realization, None)?,
-                },
-            ));
+                }),
+            );
         }
 
         let instance = realization.key();
@@ -290,9 +242,7 @@ impl Compilation {
         }
 
         if match instance.template() {
-            MirUnitKey::Bound(key) => {
-                key.declared_owner().kind() == bray_symbols::SymbolKind::Static
-            }
+            MirUnitKey::Bound(key) => key.declared_owner().kind() == bray_symbols::SymbolKind::Static,
             MirUnitKey::ImportedExecutable(key) => {
                 matches!(key.owner(), AnySymbolId::Static(_))
             }
@@ -301,17 +251,13 @@ impl Compilation {
             return Ok(None);
         }
 
-        if self
-            .codegen_runtime_default_provider(instance, cancellation)?
-            .is_some()
-        {
+        if self.codegen_runtime_default_provider(instance, cancellation)?.is_some() {
             return Ok(None);
         }
 
         let definition = self.codegen_callable_definition(instance)?;
 
-        let bray_symbols::CallableSymbolId::Function(function) = definition.callable_symbol()
-        else {
+        let bray_symbols::CallableSymbolId::Function(function) = definition.callable_symbol() else {
             return Ok(None);
         };
 
@@ -333,16 +279,11 @@ impl Compilation {
                 }));
             }
 
-            return Ok(Some(NativeBoundaryMapping::Direct {
-                name,
-                linkage: CodegenLinkage::Export,
-            }));
+            return Ok(Some(NativeBoundaryMapping::Direct { name, linkage: CodegenLinkage::Export }));
         }
 
         let platform_service = match instance.template() {
-            MirUnitKey::Bound(_) => {
-                crate::compilation::foreign::platform::platform_service_role(self, function)?
-            }
+            MirUnitKey::Bound(_) => crate::compilation::foreign::platform::platform_service_role(self, function)?,
             MirUnitKey::ImportedExecutable(key) => key.platform_service(),
             MirUnitKey::GeneratedLifecycle(_)
             | MirUnitKey::ExecutableHost(_)
@@ -374,16 +315,10 @@ impl Compilation {
                 .name()
                 .unwrap_or_else(|| panic!("checked native InvalidSymbolName contract failed"));
 
-            return native_boundary_mapping(
-                name,
-                contract.direction(),
-                contract.symbol().binding(),
-            )
-            .map(Some);
+            return native_boundary_mapping(name, contract.direction(), contract.symbol().binding()).map(Some);
         }
 
-        let boundary =
-            self.imported_native_boundary_with_cancellation(function.into(), cancellation)?;
+        let boundary = self.imported_native_boundary_with_cancellation(function.into(), cancellation)?;
 
         if let Some(boundary) = boundary {
             let name = boundary
@@ -392,20 +327,15 @@ impl Compilation {
                 .name()
                 .unwrap_or_else(|| panic!("checked native InvalidSymbolName contract failed"));
 
-            return native_boundary_mapping(
-                name,
-                boundary.direction(),
-                boundary.symbol().binding(),
-            )
-            .map(Some);
+            return native_boundary_mapping(name, boundary.direction(), boundary.symbol().binding()).map(Some);
         }
 
         let binding_context = self.binding_context(cancellation)?;
 
         let signature = binding_context
-            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                bray_symbols::CallableSignatureQuery,
-            >::new(function.into()))
+            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(
+                function.into(),
+            ))
             .map_err(crate::compilation::binder::binding_query_error)?;
 
         let values = self.semantic_value_store()?;
@@ -425,8 +355,7 @@ impl Compilation {
         };
 
         Ok(
-            (signature.value().invocation() == bray_symbols::CallableInvocation::Bray
-                && abi != CallableAbi::Bray)
+            (signature.value().invocation() == bray_symbols::CallableInvocation::Bray && abi != CallableAbi::Bray)
                 .then_some(NativeBoundaryMapping::Callback {
                     name: None,
                     linkage: CodegenLinkage::LinkOnce,
@@ -447,9 +376,7 @@ impl Compilation {
     ) -> Result<bray_runtime_interface::NativeEntryKind, CodegenPreparationError> {
         use bray_runtime_interface::NativeEntryKind;
 
-        if !matches!(realization.key().template(), MirUnitKey::Bound(_))
-            || self.runtime_roles().is_empty()
-        {
+        if !matches!(realization.key().template(), MirUnitKey::Bound(_)) || self.runtime_roles().is_empty() {
             return Ok(NativeEntryKind::ForeignCallback);
         }
 
@@ -477,16 +404,13 @@ impl Compilation {
             return Ok(None);
         };
 
-        if self.runtime_roles().is_empty()
-            || unit.kind() != bray_bound_tree::BoundUnitKind::CallableBody
-        {
+        if self.runtime_roles().is_empty() || unit.kind() != bray_bound_tree::BoundUnitKind::CallableBody {
             return Ok(None);
         }
 
         let definition = self.codegen_callable_definition(instance)?;
 
-        let bray_symbols::CallableSymbolId::Function(function) = definition.callable_symbol()
-        else {
+        let bray_symbols::CallableSymbolId::Function(function) = definition.callable_symbol() else {
             return Ok(None);
         };
 
@@ -498,8 +422,8 @@ impl Compilation {
 mod tests {
     use bray_codegen::{CodegenInstance, CodegenInstanceKey, CodegenLinkage};
     use bray_ir::{
-        MirBlockKind, MirHelperReference, MirImmediateValue, MirOperand, MirPredicateReference,
-        MirSourceAnchor, MirTerminatorKind, MirUnitBuilder, MirUnitId, MirUnitKey, MirUnitKind,
+        MirBlockKind, MirHelperReference, MirImmediateValue, MirOperand, MirPredicateReference, MirSourceAnchor,
+        MirTerminatorKind, MirUnitBuilder, MirUnitId, MirUnitKey, MirUnitKind,
     };
     use bray_symbols::{ConstantTermData, ConstantValueData, ConstantValueKind};
     use std::collections::BTreeSet;
@@ -517,10 +441,7 @@ mod tests {
             .expect("fixture type must have a code-generation representation");
 
         let value = values
-            .intern_constant_value(ConstantValueData::new(
-                boolean,
-                ConstantValueKind::Boolean(true),
-            ))
+            .intern_constant_value(ConstantValueData::new(boolean, ConstantValueKind::Boolean(true)))
             .expect("fixture constant value must be interned");
 
         let condition = values
@@ -563,10 +484,7 @@ mod tests {
             .expect("fixture codegen instance must be valid");
 
         for roots in [BTreeSet::new(), BTreeSet::from([instance.key().clone()])] {
-            assert_eq!(
-                super::default_instance_linkage(&instance, &roots),
-                CodegenLinkage::LinkOnce
-            );
+            assert_eq!(super::default_instance_linkage(&instance, &roots), CodegenLinkage::LinkOnce);
         }
     }
 }

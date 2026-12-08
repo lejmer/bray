@@ -13,10 +13,7 @@ pub(crate) struct LlvmBackendSession {
 }
 
 impl LlvmBackendSession {
-    pub(crate) fn try_new(
-        target: &CodegenTarget,
-        optimization: OptimizationLevel,
-    ) -> Result<Self, CodegenFailure> {
+    pub(crate) fn try_new(target: &CodegenTarget, optimization: OptimizationLevel) -> Result<Self, CodegenFailure> {
         validate_target_configuration(target)?;
 
         let features = target

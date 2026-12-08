@@ -16,10 +16,7 @@ pub(super) fn audit_product_runtime(
     bray_units: &BTreeSet<NativeContentDigest>,
     output: &Path,
 ) -> Result<(), String> {
-    let Some(runtime) = native
-        .link()
-        .and_then(bray_emitter::ProductLinkInputs::runtime)
-    else {
+    let Some(runtime) = native.link().and_then(bray_emitter::ProductLinkInputs::runtime) else {
         return Ok(());
     };
 
@@ -27,20 +24,11 @@ pub(super) fn audit_product_runtime(
 
     for unit in runtime.native_units() {
         if unit.kind() == NativeUnitKind::OpaqueArchive || !bray_units.contains(&unit.digest()) {
-            return Err(format!(
-                "product selected non-Bray runtime unit {}",
-                unit.digest()
-            ));
+            return Err(format!("product selected non-Bray runtime unit {}", unit.digest()));
         }
 
-        writeln!(
-            receipt,
-            "{} {:?} {:?}",
-            unit.digest(),
-            unit.kind(),
-            unit.inclusion(),
-        )
-        .expect("writing runtime inclusion receipt to a string must succeed");
+        writeln!(receipt, "{} {:?} {:?}", unit.digest(), unit.kind(), unit.inclusion(),)
+            .expect("writing runtime inclusion receipt to a string must succeed");
     }
 
     fs::write(output.with_extension("runtime-units"), receipt)
@@ -49,17 +37,16 @@ pub(super) fn audit_product_runtime(
     Ok(())
 }
 
-fn bray_unit_digests(
-    output: &Path,
-    target: NativeTarget,
-) -> Result<BTreeSet<NativeContentDigest>, String> {
+fn bray_unit_digests(output: &Path, target: NativeTarget) -> Result<BTreeSet<NativeContentDigest>, String> {
     let mut units = BTreeSet::new();
 
     for component in BrayRuntimeComponent::ALL {
-        let implementation =
-            PackageArtifactInput::file(component.artifact_path(output, target, TargetOutputKind::PackageImplementation), None)
-                .load_implementation()
-                .map_err(|error| format!("runtime provenance could not load: {error:?}"))?;
+        let implementation = PackageArtifactInput::file(
+            component.artifact_path(output, target, TargetOutputKind::PackageImplementation),
+            None,
+        )
+        .load_implementation()
+        .map_err(|error| format!("runtime provenance could not load: {error:?}"))?;
 
         let index = implementation
             .native_artifact()
@@ -82,10 +69,7 @@ pub(super) fn load_runtime_provenance(
     runtime: &Package,
     target: NativeTarget,
 ) -> Result<(BTreeSet<NativeContentDigest>, Vec<NativeUnit>), CommandError> {
-    let output = runtime
-        .metadata
-        .parent()
-        .expect("runtime package has an artifact directory");
+    let output = runtime.metadata.parent().expect("runtime package has an artifact directory");
 
     let bray_units = bray_unit_digests(output, target).map_err(CommandError::EntrySmoke)?;
 
@@ -94,11 +78,7 @@ pub(super) fn load_runtime_provenance(
         &target.identity(),
         SelectedTarget::for_native(target).runtime_abi(),
     )
-    .map_err(|error| {
-        CommandError::EntrySmoke(format!(
-            "runtime provenance could not authenticate: {error:?}"
-        ))
-    })?;
+    .map_err(|error| CommandError::EntrySmoke(format!("runtime provenance could not authenticate: {error:?}")))?;
 
     Ok((bray_units, artifact.native_indexes()[0].index().units().to_vec()))
 }
@@ -111,13 +91,7 @@ pub(super) fn audit_runtime_units(
 ) -> Result<(), CommandError> {
     let contents = fs::read_to_string(map).map_err(|error| CommandError::read(map, error))?;
 
-    let retained = retained_runtime_units(
-        units,
-        bray_units,
-        target,
-        &contents,
-    )
-    .map_err(CommandError::EntrySmoke)?;
+    let retained = retained_runtime_units(units, bray_units, target, &contents).map_err(CommandError::EntrySmoke)?;
 
     fs::write(map.with_extension("runtime-members"), retained.join("\n"))
         .map_err(|error| CommandError::write(map, error))?;
@@ -139,8 +113,7 @@ fn retained_runtime_units(
         let name = unit.kind().file_name(unit.digest(), target);
 
         if contents.contains(&name) {
-            if unit.kind() == NativeUnitKind::OpaqueArchive || !bray_units.contains(&unit.digest())
-            {
+            if unit.kind() == NativeUnitKind::OpaqueArchive || !bray_units.contains(&unit.digest()) {
                 return Err(format!("retained non-Bray runtime unit {name}"));
             }
 
@@ -164,33 +137,23 @@ mod tests {
         let digest = NativeContentDigest::new([7; 32]);
         let target = NativeTarget::X86_64LinuxGnu;
 
-        let unit = NativeUnit::new(
-            digest,
-            NativeUnitKind::OpaqueArchive,
-            NativeUnitSummary::opaque([]),
-            [],
-        );
+        let unit = NativeUnit::new(digest, NativeUnitKind::OpaqueArchive, NativeUnitSummary::opaque([]), []);
 
         let name = unit.kind().file_name(digest, target);
         let map = format!("{name}(0001.o):(.text.renamed)");
 
         assert_eq!(
-            retained_runtime_units(&[unit.clone()], &BTreeSet::new(), target, &map),
+            retained_runtime_units(std::slice::from_ref(&unit), &BTreeSet::new(), target, &map),
             Err(format!("retained non-Bray runtime unit {name}"))
         );
 
         assert_eq!(
-            retained_runtime_units(&[unit.clone()], &BTreeSet::from([digest]), target, &map),
+            retained_runtime_units(std::slice::from_ref(&unit), &BTreeSet::from([digest]), target, &map),
             Err(format!("retained non-Bray runtime unit {name}"))
         );
 
         assert_eq!(
-            retained_runtime_units(
-                &[unit],
-                &BTreeSet::new(),
-                target,
-                "generated.o:(.text.main)"
-            ),
+            retained_runtime_units(&[unit], &BTreeSet::new(), target, "generated.o:(.text.main)"),
             Ok(Vec::new())
         );
     }

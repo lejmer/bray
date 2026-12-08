@@ -42,11 +42,7 @@ impl Description {
             targets.extend(source.targets);
         }
 
-        Self {
-            format,
-            groups,
-            targets,
-        }
+        Self { format, groups, targets }
     }
 
     pub(super) fn expand_groups(mut self) -> Result<Self, String> {
@@ -58,12 +54,7 @@ impl Description {
                     .targets
                     .iter_mut()
                     .find(|target| target.target == *target_name)
-                    .ok_or_else(|| {
-                        format!(
-                            "OS binding group {} selects unknown target {target_name}",
-                            group.name
-                        )
-                    })?;
+                    .ok_or_else(|| format!("OS binding group {} selects unknown target {target_name}", group.name))?;
 
                 target.usings.extend(group.usings.iter().cloned());
                 target.constants.extend(group.constants.iter().cloned());
@@ -72,13 +63,9 @@ impl Description {
         }
 
         for target in &mut self.targets {
-            target
-                .constants
-                .sort_by(|left, right| left.name.cmp(&right.name));
+            target.constants.sort_by(|left, right| left.name.cmp(&right.name));
 
-            target
-                .functions
-                .sort_by(|left, right| left.name.cmp(&right.name));
+            target.functions.sort_by(|left, right| left.name.cmp(&right.name));
         }
 
         Ok(self)
@@ -101,27 +88,17 @@ pub(super) struct Source {
     pub(super) targets: Vec<TargetDescription>,
 }
 
-fn validate_group_identities(
-    groups: &[BindingGroupDescription],
-    targets: &[TargetDescription],
-) -> Result<(), String> {
+fn validate_group_identities(groups: &[BindingGroupDescription], targets: &[TargetDescription]) -> Result<(), String> {
     let mut names = BTreeSet::new();
 
-    let target_names = targets
-        .iter()
-        .map(|target| target.target.as_str())
-        .collect::<BTreeSet<_>>();
+    let target_names = targets.iter().map(|target| target.target.as_str()).collect::<BTreeSet<_>>();
 
     for group in groups {
         if group.name.is_empty() || !names.insert(group.name.as_str()) {
             return Err("OS binding group names must be nonempty and unique".to_owned());
         }
 
-        let selected = group
-            .targets
-            .iter()
-            .map(String::as_str)
-            .collect::<BTreeSet<_>>();
+        let selected = group.targets.iter().map(String::as_str).collect::<BTreeSet<_>>();
 
         if selected.len() != group.targets.len() || selected.len() < 2 {
             return Err(format!(
@@ -131,10 +108,7 @@ fn validate_group_identities(
         }
 
         if let Some(target) = selected.difference(&target_names).next() {
-            return Err(format!(
-                "OS binding group {} selects unknown target {target}",
-                group.name
-            ));
+            return Err(format!("OS binding group {} selects unknown target {target}", group.name));
         }
     }
 
@@ -219,12 +193,9 @@ pub(super) enum SdkRevision {
 impl SdkRevision {
     pub(super) fn label(&self) -> String {
         match self {
-            Self::Linux {
-                distribution,
-                release,
-                kernel,
-                glibc,
-            } => format!("{distribution} {release}, Linux {kernel}, glibc {glibc}"),
+            Self::Linux { distribution, release, kernel, glibc } => {
+                format!("{distribution} {release}, Linux {kernel}, glibc {glibc}")
+            }
             Self::MacOs { version } => version.clone(),
             Self::Windows { version } => version.clone(),
         }

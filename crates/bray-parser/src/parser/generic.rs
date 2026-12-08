@@ -1,8 +1,7 @@
 use bray_syntax::{
-    GenericArgumentListSyntax, GenericArgumentListSyntaxBuilder, GenericArgumentSyntax,
-    GenericConstParameterSyntax, GenericParameterListSyntax, GenericParameterListSyntaxBuilder,
-    GenericTypeParameterSyntax, SyntaxKind, SyntaxToken, TypeFormArgumentListSyntax,
-    TypeFormArgumentListSyntaxBuilder, TypeFormArgumentSyntax,
+    GenericArgumentListSyntax, GenericArgumentListSyntaxBuilder, GenericArgumentSyntax, GenericConstParameterSyntax,
+    GenericParameterListSyntax, GenericParameterListSyntaxBuilder, GenericTypeParameterSyntax, SyntaxKind, SyntaxToken,
+    TypeFormArgumentListSyntax, TypeFormArgumentListSyntaxBuilder, TypeFormArgumentSyntax,
 };
 
 use super::delimiter::DelimiterDepth;
@@ -10,8 +9,7 @@ use super::expression::at_infix_operator;
 use super::separated::{SeparatedListSpec, SeparatedListSyntaxSink, separated_list_recovery_kinds};
 use super::state::Parser;
 
-const GENERIC_PARAMETER_START_KINDS: [SyntaxKind; 2] =
-    [SyntaxKind::ConstKeyword, SyntaxKind::IdentifierToken];
+const GENERIC_PARAMETER_START_KINDS: [SyntaxKind; 2] = [SyntaxKind::ConstKeyword, SyntaxKind::IdentifierToken];
 
 const GENERIC_PARAMETER_LIST_TERMINATORS: [SyntaxKind; 10] = [
     SyntaxKind::GreaterToken,
@@ -261,9 +259,7 @@ impl Parser {
     }
 
     fn at_generic_argument_boundary(&mut self) -> bool {
-        self.at_generic_close()
-            || self.at(SyntaxKind::CommaToken)
-            || self.at_any(&GENERIC_ARGUMENT_LIST_TERMINATORS)
+        self.at_generic_close() || self.at(SyntaxKind::CommaToken) || self.at_any(&GENERIC_ARGUMENT_LIST_TERMINATORS)
     }
 
     fn at_generic_argument_list_end(&mut self) -> bool {
@@ -282,10 +278,7 @@ impl Parser {
         self.scan_ahead(|scan| scan.scan_generic_argument_has_expression_operator(terminators))
     }
 
-    fn scan_generic_argument_has_expression_operator(
-        &mut self,
-        terminators: &[SyntaxKind],
-    ) -> bool {
+    fn scan_generic_argument_has_expression_operator(&mut self, terminators: &[SyntaxKind]) -> bool {
         let mut depth = DelimiterDepth::default();
         let mut groups = 0usize;
         let mut prefix = SyntaxKind::OpenParenToken;
@@ -337,10 +330,7 @@ impl Parser {
                 if kind != SyntaxKind::LessToken
                     && at_infix_operator(kind)
                     && !(expects_operand
-                        && matches!(
-                            kind,
-                            SyntaxKind::AmpersandToken | SyntaxKind::AmpersandAmpersandToken
-                        ))
+                        && matches!(kind, SyntaxKind::AmpersandToken | SyntaxKind::AmpersandAmpersandToken))
                 {
                     return true;
                 }
@@ -474,7 +464,12 @@ mod tests {
             };
 
             assert!(value.type_expressions().next().is_none());
-            assert_eq!(expression.operator_token().map(|token| token.kind()), Some(SyntaxKind::PlusToken));
+
+            assert_eq!(
+                expression.operator_token().map(|token| token.kind()),
+                Some(SyntaxKind::PlusToken)
+            );
+
             assert_eq!(expression.full_text().trim(), argument);
         }
     }
@@ -514,10 +509,7 @@ mod tests {
         assert_eq!(list.full_text(), "<T const N: Int>");
         assert!(separator.is_missing());
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]

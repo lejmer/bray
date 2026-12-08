@@ -455,12 +455,11 @@ mod tests {
     use bray_source::TextSize;
 
     use crate::test_support::{
-        identifier_path, identifier_path_with_trailing_space, keyword, snapshot as test_snapshot,
-        token,
+        identifier_path, identifier_path_with_trailing_space, keyword, snapshot as test_snapshot, token,
     };
     use crate::{
-        CasePatternEntrySyntax, CasePatternSyntax, IrrefutablePatternEntrySyntax,
-        IrrefutablePatternSyntax, SyntaxKind, SyntaxText,
+        CasePatternEntrySyntax, CasePatternSyntax, IrrefutablePatternEntrySyntax, IrrefutablePatternSyntax, SyntaxKind,
+        SyntaxText,
     };
 
     #[test]
@@ -471,8 +470,7 @@ mod tests {
         let mut field = IrrefutablePatternEntrySyntax::builder(snapshot.clone(), TextSize::new(8));
         let mut nested = IrrefutablePatternSyntax::builder(snapshot.clone(), TextSize::new(12));
 
-        let mut remaining =
-            IrrefutablePatternEntrySyntax::builder(snapshot.clone(), TextSize::new(23));
+        let mut remaining = IrrefutablePatternEntrySyntax::builder(snapshot.clone(), TextSize::new(23));
 
         nested.push_mut_keyword(keyword(SyntaxKind::MutKeyword, 12, 15, true));
         nested.push_identifier_token(token(SyntaxKind::IdentifierToken, 16, 21));
@@ -539,9 +537,6 @@ mod tests {
 
         let pattern = pattern.build();
 
-        assert_eq!(
-            pattern.literal_token().map(|token| token.kind()),
-            Some(SyntaxKind::TrueKeyword)
-        );
+        assert_eq!(pattern.literal_token().map(|token| token.kind()), Some(SyntaxKind::TrueKeyword));
     }
 }

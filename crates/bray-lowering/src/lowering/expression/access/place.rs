@@ -9,11 +9,17 @@ use bray_bound_tree::{
 use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection, MirStoreKind};
 use bray_symbols::{BorrowKind, TypeId};
 pub(in crate::lowering) enum LoweredPlace {
-    Continuing { block: MirBlockId, place: MirPlace },
+    Continuing {
+        block: MirBlockId,
+        place: MirPlace,
+    },
     Terminated(LoweredExpression),
 }
 pub(in crate::lowering::expression) enum RootInitialization {
-    Continuing { block: MirBlockId, place: MirPlace },
+    Continuing {
+        block: MirBlockId,
+        place: MirPlace,
+    },
     Terminated(LoweredExpression),
 }
 
@@ -24,9 +30,7 @@ impl Lowerer<'_> {
         accepts: impl Fn(StorageAccessPurpose) -> bool,
     ) -> bray_bound_tree::StorageOperationDecision {
         self.find_storage_decision_matching(occurrence, |plan| accepts(plan.purpose()))
-            .unwrap_or_else(|| {
-                panic!("lowering contract violation: MissingStorageAccess {occurrence:?}")
-            })
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingStorageAccess {occurrence:?}"))
     }
 
     pub(in crate::lowering) fn find_storage_decision_reaching(
@@ -71,11 +75,9 @@ impl Lowerer<'_> {
         ) {
             panic!(
                 "lowering contract violation: storage decision {decision:?} for {occurrence:?}, node: {:?}",
-                occurrence.expression().and_then(|expression| self
-                    .input
-                    .unit()
-                    .view()
-                    .expression(expression))
+                occurrence
+                    .expression()
+                    .and_then(|expression| self.input.unit().view().expression(expression))
             );
         }
 
@@ -88,18 +90,13 @@ impl Lowerer<'_> {
         id: StorageAccessId,
         current: MirBlockId,
     ) -> Result<LoweredPlace, LoweringError> {
-        let access = self.input.storage_plan().access(id).unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: MissingStorageAccessRecord {value:?}",
-                value = id
-            )
-        });
+        let access =
+            self.input.storage_plan().access(id).unwrap_or_else(|| {
+                panic!("lowering contract violation: MissingStorageAccessRecord {value:?}", value = id)
+            });
 
         if access.is_recovered() {
-            panic!(
-                "lowering contract violation: RecoveredBoundNode {value:?}",
-                value = expression
-            );
+            panic!("lowering contract violation: RecoveredBoundNode {value:?}", value = expression);
         }
 
         let reached_type = access.reached_type();
@@ -108,32 +105,21 @@ impl Lowerer<'_> {
             .input
             .storage_plan()
             .root_identity(id)
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingStorageIdentity {value:?}",
-                    value = id
-                )
-            });
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingStorageIdentity {value:?}", value = id));
 
         let projections = self
             .input
             .storage_plan()
             .resolved_projections(id)
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingStorageAccessRecord {value:?}",
-                    value = id
-                )
-            })
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingStorageAccessRecord {value:?}", value = id))
             .to_vec();
 
-        let (mut current, root) =
-            match self.initialize_access_root(identity, expression, current)? {
-                RootInitialization::Continuing { block, place } => (block, place),
-                RootInitialization::Terminated(completion) => {
-                    return Ok(LoweredPlace::Terminated(completion));
-                }
-            };
+        let (mut current, root) = match self.initialize_access_root(identity, expression, current)? {
+            RootInitialization::Continuing { block, place } => (block, place),
+            RootInitialization::Terminated(completion) => {
+                return Ok(LoweredPlace::Terminated(completion));
+            }
+        };
 
         let mut lowered = Vec::with_capacity(root.projections().len() + projections.len() + 2);
 
@@ -141,12 +127,8 @@ impl Lowerer<'_> {
 
         let mut storage = root.storage();
 
-        let mut source_type = self.append_entry_dereference(
-            identity,
-            reached_type,
-            projections.is_empty(),
-            &mut lowered,
-        );
+        let mut source_type =
+            self.append_entry_dereference(identity, reached_type, projections.is_empty(), &mut lowered);
 
         for (index, projection) in projections.iter().copied().enumerate() {
             source_type = self.append_projection_dereferences(source_type, &mut lowered);
@@ -154,15 +136,9 @@ impl Lowerer<'_> {
             let result_type = self.projection_result_type(identity, &projections[..=index]);
 
             if projection == StorageProjection::OwnedTarget {
-                let mutable = self
-                    .input
-                    .storage_flow()
-                    .operations()
-                    .iter()
-                    .any(|operation| {
-                        operation.access() == id
-                            && operation.purpose().projection_borrow_kind() == BorrowKind::Mutable
-                    });
+                let mutable = self.input.storage_flow().operations().iter().any(|operation| {
+                    operation.access() == id && operation.purpose().projection_borrow_kind() == BorrowKind::Mutable
+                });
 
                 let kind = if mutable && self.guard_bindings.is_empty() {
                     BorrowKind::Mutable
@@ -170,20 +146,14 @@ impl Lowerer<'_> {
                     BorrowKind::Shared
                 };
 
-                let call = self
-                    .owned_target_call(source_type, kind)
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "lowering contract violation: UnsupportedStorageAccess {value:?}",
-                            value = id
-                        )
-                    });
+                let call = self.owned_target_call(source_type, kind).unwrap_or_else(|| {
+                    panic!("lowering contract violation: UnsupportedStorageAccess {value:?}", value = id)
+                });
 
                 let owner = MirPlace::new(storage, lowered, source_type);
                 let source = self.expression_source(expression);
 
-                let target =
-                    self.project_owned_target(current, &source, &owner, call, result_type)?;
+                let target = self.project_owned_target(current, &source, &owner, call, result_type)?;
 
                 storage = target.storage();
                 lowered = target.projections().to_vec();
@@ -215,11 +185,7 @@ impl Lowerer<'_> {
         expression: BoundExpressionId,
         id: StorageAccessId,
         current: MirBlockId,
-        continuation: impl FnOnce(
-            &mut Self,
-            MirBlockId,
-            MirPlace,
-        ) -> Result<LoweredExpression, LoweringError>,
+        continuation: impl FnOnce(&mut Self, MirBlockId, MirPlace) -> Result<LoweredExpression, LoweringError>,
     ) -> Result<LoweredExpression, LoweringError> {
         match self.lower_access_place(expression, id, current)? {
             LoweredPlace::Continuing { block, place } => continuation(self, block, place),
@@ -232,11 +198,7 @@ impl Lowerer<'_> {
         expression: BoundExpressionId,
         id: StorageAccessId,
         current: MirBlockId,
-        continuation: impl FnOnce(
-            &mut Self,
-            MirBlockId,
-            MirPlace,
-        ) -> Result<LoweredExpression, LoweringError>,
+        continuation: impl FnOnce(&mut Self, MirBlockId, MirPlace) -> Result<LoweredExpression, LoweringError>,
     ) -> Result<LoweredExpression, LoweringError> {
         let temporary = self
             .input
@@ -244,14 +206,12 @@ impl Lowerer<'_> {
             .root_identity(id)
             .filter(|identity| !self.initialized_temporaries.contains(identity))
             .and_then(|identity| {
-                self.input
-                    .storage_plan()
-                    .identity(identity)
-                    .and_then(|model| match model {
-                        StorageIdentity::Temporary(owner) | StorageIdentity::Evaluated(owner)
-                            if owner == expression => Some(owner),
-                        _ => None,
-                    })
+                self.input.storage_plan().identity(identity).and_then(|model| match model {
+                    StorageIdentity::Temporary(owner) | StorageIdentity::Evaluated(owner) if owner == expression => {
+                        Some(owner)
+                    }
+                    _ => None,
+                })
             });
 
         let current = if let Some(temporary) = temporary {
@@ -277,22 +237,15 @@ impl Lowerer<'_> {
         current: MirBlockId,
     ) -> Result<RootInitialization, LoweringError> {
         if let Some(place) = self.guard_binding(identity) {
-            return Ok(RootInitialization::Continuing {
-                block: current,
-                place: Self::retained_place(place),
-            });
+            return Ok(RootInitialization::Continuing { block: current, place: Self::retained_place(place) });
         }
 
-        let model = self
-            .input
-            .storage_plan()
-            .identity(identity)
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingStorageIdentityRecord {value:?}",
-                    value = identity
-                )
-            });
+        let model = self.input.storage_plan().identity(identity).unwrap_or_else(|| {
+            panic!(
+                "lowering contract violation: MissingStorageIdentityRecord {value:?}",
+                value = identity
+            )
+        });
 
         let existing = self.storages.get(&identity).copied().filter(|_| {
             !matches!(model, StorageIdentity::Temporary(_) | StorageIdentity::Evaluated(_))
@@ -308,7 +261,9 @@ impl Lowerer<'_> {
 
         let (owner, custom_index) = match model {
             StorageIdentity::CustomIndexBorrow(owner) => (Some(owner), true),
-            StorageIdentity::Temporary(owner) | StorageIdentity::Evaluated(owner) | StorageIdentity::Allocation(owner)
+            StorageIdentity::Temporary(owner)
+            | StorageIdentity::Evaluated(owner)
+            | StorageIdentity::Allocation(owner)
                 if owner != expression =>
             {
                 (Some(owner), false)
@@ -331,10 +286,7 @@ impl Lowerer<'_> {
             };
 
             let Some(value) = lowered.value else {
-                panic!(
-                    "lowering contract violation: MissingOperationResult {value:?}",
-                    value = owner
-                );
+                panic!("lowering contract violation: MissingOperationResult {value:?}", value = owner);
             };
 
             current = continuation;
@@ -360,9 +312,7 @@ impl Lowerer<'_> {
                     .view()
                     .expression(*owner)
                     .map(|expression| expression.origin())
-                    .unwrap_or_else(|| {
-                        bray_bound_tree::BoundNodeOrigin::source(self.input.unit().key().source())
-                    })
+                    .unwrap_or_else(|| bray_bound_tree::BoundNodeOrigin::source(self.input.unit().key().source()))
             },
         );
 
@@ -385,10 +335,7 @@ impl Lowerer<'_> {
             self.initialized_temporaries.insert(identity);
         }
 
-        Ok(RootInitialization::Continuing {
-            block: current,
-            place,
-        })
+        Ok(RootInitialization::Continuing { block: current, place })
     }
 
     pub(in crate::lowering) fn place_for_access(
@@ -396,18 +343,13 @@ impl Lowerer<'_> {
         id: StorageAccessId,
         project_borrowed_root: bool,
     ) -> Result<MirPlace, LoweringError> {
-        let access = self.input.storage_plan().access(id).unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: MissingStorageAccessRecord {value:?}",
-                value = id
-            )
-        });
+        let access =
+            self.input.storage_plan().access(id).unwrap_or_else(|| {
+                panic!("lowering contract violation: MissingStorageAccessRecord {value:?}", value = id)
+            });
 
         if access.is_recovered() {
-            panic!(
-                "lowering contract violation: UnsupportedStorageAccess {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedStorageAccess {value:?}", value = id);
         }
 
         let reached_type = access.reached_type();
@@ -417,45 +359,24 @@ impl Lowerer<'_> {
             .input
             .storage_plan()
             .root_identity(id)
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingStorageIdentity {value:?}",
-                    value = id
-                )
-            });
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingStorageIdentity {value:?}", value = id));
 
-        let projections = self
-            .input
-            .storage_plan()
-            .resolved_projections(id)
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingStorageAccessRecord {value:?}",
-                    value = id
-                )
+        let projections =
+            self.input.storage_plan().resolved_projections(id).unwrap_or_else(|| {
+                panic!("lowering contract violation: MissingStorageAccessRecord {value:?}", value = id)
             });
 
         let root_type = self.storage_identity_type(identity);
 
-        let root = self.place_for_identity(
-            identity,
-            root_type,
-            bray_bound_tree::BoundNodeOrigin::source(source),
-        )?;
+        let root = self.place_for_identity(identity, root_type, bray_bound_tree::BoundNodeOrigin::source(source))?;
 
-        let mut lowered = Vec::with_capacity(
-            root.projections().len() + projections.len() + usize::from(project_borrowed_root) + 1,
-        );
+        let mut lowered =
+            Vec::with_capacity(root.projections().len() + projections.len() + usize::from(project_borrowed_root) + 1);
 
         lowered.extend(root.projections().iter().cloned());
 
         let mut source_type = if project_borrowed_root {
-            self.append_entry_dereference(
-                identity,
-                reached_type,
-                projections.is_empty(),
-                &mut lowered,
-            )
+            self.append_entry_dereference(identity, reached_type, projections.is_empty(), &mut lowered)
         } else {
             root_type
         };
@@ -464,10 +385,7 @@ impl Lowerer<'_> {
             source_type = self.append_projection_dereferences(source_type, &mut lowered);
 
             let Some(kind) = static_projection_kind(projection) else {
-                panic!(
-                    "lowering contract violation: UnsupportedStorageAccess {value:?}",
-                    value = id
-                );
+                panic!("lowering contract violation: UnsupportedStorageAccess {value:?}", value = id);
             };
 
             let result_type = self.projection_result_type(identity, &projections[..=index]);
@@ -484,14 +402,11 @@ impl Lowerer<'_> {
     }
 
     pub(in crate::lowering) fn storage_identity_type(&self, identity: StorageIdentityId) -> TypeId {
-        self.input
-            .storage_plan()
-            .storage_type(identity)
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingStorageIdentityRecord {value:?}",
-                    value = identity
-                )
-            })
+        self.input.storage_plan().storage_type(identity).unwrap_or_else(|| {
+            panic!(
+                "lowering contract violation: MissingStorageIdentityRecord {value:?}",
+                value = identity
+            )
+        })
     }
 }

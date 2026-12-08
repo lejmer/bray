@@ -5,8 +5,8 @@ use bray_runtime_interface::ExecutableHostContract;
 use bray_target::TargetIdentity;
 
 use crate::{
-    ArtifactKind, ArtifactRequirement, ManagedArtifactPath, OutputSinkId, ProductIdentity,
-    ProductKind, ReplacementPolicy,
+    ArtifactKind, ArtifactRequirement, ManagedArtifactPath, OutputSinkId, ProductIdentity, ProductKind,
+    ReplacementPolicy,
 };
 
 /// Canonical portable directory beneath a managed filesystem output root.
@@ -40,18 +40,12 @@ impl ManagedFilesystemDestination {
     /// Creates a managed destination whose private state belongs to `root` and whose artifacts
     /// are published directly beneath `directory`.
     pub fn new(root: impl Into<PathBuf>, directory: ManagedOutputDirectory) -> Self {
-        Self {
-            root: root.into(),
-            directory: Some(directory),
-        }
+        Self { root: root.into(), directory: Some(directory) }
     }
 
     /// Creates a managed destination that publishes artifacts directly beneath its state root.
     pub fn at_root(root: impl Into<PathBuf>) -> Self {
-        Self {
-            root: root.into(),
-            directory: None,
-        }
+        Self { root: root.into(), directory: None }
     }
 
     /// Returns the output root that owns all private managed-publication state.
@@ -61,10 +55,9 @@ impl ManagedFilesystemDestination {
 
     /// Returns the stable public directory for the selected product's artifacts.
     pub fn directory(&self) -> PathBuf {
-        self.directory.as_ref().map_or_else(
-            || self.root.clone(),
-            |directory| self.root.join(directory.to_path_buf()),
-        )
+        self.directory
+            .as_ref()
+            .map_or_else(|| self.root.clone(), |directory| self.root.join(directory.to_path_buf()))
     }
 
     /// Returns the canonical root-relative public directory, when artifacts are namespaced.
@@ -167,13 +160,8 @@ impl EmissionRequest {
             return Err(EmissionRequestBuildError::Empty);
         }
 
-        if let Some(pair) = artifacts
-            .windows(2)
-            .find(|pair| pair[0].kind() == pair[1].kind())
-        {
-            return Err(EmissionRequestBuildError::DuplicateArtifactKind(
-                pair[0].kind(),
-            ));
+        if let Some(pair) = artifacts.windows(2).find(|pair| pair[0].kind() == pair[1].kind()) {
+            return Err(EmissionRequestBuildError::DuplicateArtifactKind(pair[0].kind()));
         }
 
         if !artifacts
@@ -186,8 +174,7 @@ impl EmissionRequest {
         if artifacts.len() > 1
             && matches!(
                 destination,
-                RequestedArtifactDestination::FilesystemFile(_)
-                    | RequestedArtifactDestination::Stream(_)
+                RequestedArtifactDestination::FilesystemFile(_) | RequestedArtifactDestination::Stream(_)
             )
         {
             return Err(EmissionRequestBuildError::MultipleArtifactsForSingleSink);
@@ -290,16 +277,11 @@ pub enum EmissionRequestBuildError {
 #[cfg(test)]
 mod tests {
     use super::{
-        EmissionRequest, EmissionRequestBuildError, ManagedFilesystemDestination,
-        ManagedOutputDirectory, RequestedArtifact,
+        EmissionRequest, EmissionRequestBuildError, ManagedFilesystemDestination, ManagedOutputDirectory,
+        RequestedArtifact,
     };
-    use crate::test_support::{
-        emission_request, executable_host_contract, product_identity, target_identity,
-    };
-    use crate::{
-        ArtifactKind, ArtifactRequirement, ProductKind, ReplacementPolicy,
-        RequestedArtifactDestination,
-    };
+    use crate::test_support::{emission_request, executable_host_contract, product_identity, target_identity};
+    use crate::{ArtifactKind, ArtifactRequirement, ProductKind, ReplacementPolicy, RequestedArtifactDestination};
 
     #[test]
     fn managed_destinations_separate_public_namespace_from_private_root() {
@@ -322,32 +304,22 @@ mod tests {
 
     #[test]
     fn requests_require_at_least_one_required_artifact() {
-        let optional =
-            RequestedArtifact::new(ArtifactKind::Assembly, ArtifactRequirement::Optional);
+        let optional = RequestedArtifact::new(ArtifactKind::Assembly, ArtifactRequirement::Optional);
 
         assert_eq!(
-            try_request(
-                RequestedArtifactDestination::FilesystemDirectory("out".into()),
-                []
-            ),
+            try_request(RequestedArtifactDestination::FilesystemDirectory("out".into()), []),
             Err(EmissionRequestBuildError::Empty)
         );
 
         assert_eq!(
-            try_request(
-                RequestedArtifactDestination::FilesystemDirectory("out".into()),
-                [optional]
-            ),
+            try_request(RequestedArtifactDestination::FilesystemDirectory("out".into()), [optional]),
             Err(EmissionRequestBuildError::MissingRequiredArtifact)
         );
     }
 
     #[test]
     fn requests_require_unique_artifact_categories() {
-        let object = RequestedArtifact::new(
-            ArtifactKind::RelocatableObject,
-            ArtifactRequirement::Required,
-        );
+        let object = RequestedArtifact::new(ArtifactKind::RelocatableObject, ArtifactRequirement::Required);
 
         assert_eq!(
             try_request(
@@ -365,10 +337,7 @@ mod tests {
         let artifacts = requested_object_and_assembly();
 
         assert_eq!(
-            try_request(
-                RequestedArtifactDestination::FilesystemFile("output".into()),
-                artifacts
-            ),
+            try_request(RequestedArtifactDestination::FilesystemFile("output".into()), artifacts),
             Err(EmissionRequestBuildError::MultipleArtifactsForSingleSink)
         );
     }
@@ -381,10 +350,7 @@ mod tests {
             request.artifacts(),
             &[
                 RequestedArtifact::new(ArtifactKind::Assembly, ArtifactRequirement::Optional),
-                RequestedArtifact::new(
-                    ArtifactKind::RelocatableObject,
-                    ArtifactRequirement::Required
-                )
+                RequestedArtifact::new(ArtifactKind::RelocatableObject, ArtifactRequirement::Required)
             ]
         );
     }
@@ -406,10 +372,7 @@ mod tests {
 
     fn requested_object_and_assembly() -> [RequestedArtifact; 2] {
         [
-            RequestedArtifact::new(
-                ArtifactKind::RelocatableObject,
-                ArtifactRequirement::Required,
-            ),
+            RequestedArtifact::new(ArtifactKind::RelocatableObject, ArtifactRequirement::Required),
             RequestedArtifact::new(ArtifactKind::Assembly, ArtifactRequirement::Optional),
         ]
     }

@@ -31,10 +31,7 @@ impl RuntimeThread {
     pub fn from_native_identity(identity: u64) -> Option<Self> {
         NonZeroU64::new(identity)
             .map(RuntimeThreadId)
-            .map(|id| Self {
-                id,
-                thread_bound: PhantomData,
-            })
+            .map(|id| Self { id, thread_bound: PhantomData })
     }
 
     /// Returns this initialized thread's process-local identity.
@@ -96,10 +93,8 @@ impl<T: Send + 'static> NativeThread<T> {
 
         let join = builder
             .spawn(move || {
-                catch_unwind(AssertUnwindSafe(callback)).map_or(
-                    NativeThreadOutcome::Panicked,
-                    NativeThreadOutcome::Completed,
-                )
+                catch_unwind(AssertUnwindSafe(callback))
+                    .map_or(NativeThreadOutcome::Panicked, NativeThreadOutcome::Completed)
             })
             .map_err(|error| PlatformError::from_io(PlatformOperation::ThreadSpawn, &error))?;
 
@@ -121,12 +116,9 @@ impl<T: Send + 'static> NativeThread<T> {
 
     /// Joins the thread and returns its callback outcome.
     pub fn join(self) -> Result<NativeThreadOutcome<T>, PlatformError> {
-        self.join.join().map_err(|_| {
-            PlatformError::new(
-                PlatformOperation::ThreadJoin,
-                PlatformErrorKind::SynchronizationPoisoned,
-            )
-        })
+        self.join
+            .join()
+            .map_err(|_| PlatformError::new(PlatformOperation::ThreadJoin, PlatformErrorKind::SynchronizationPoisoned))
     }
 }
 
@@ -153,8 +145,7 @@ mod tests {
 
     #[test]
     fn native_thread_panics_do_not_cross_the_join_boundary() {
-        let worker =
-            NativeThread::spawn(None, || panic!("test panic")).expect("native thread must spawn");
+        let worker = NativeThread::spawn(None, || panic!("test panic")).expect("native thread must spawn");
 
         assert!(matches!(
             worker.join().expect("native thread must join"),

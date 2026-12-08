@@ -4,19 +4,18 @@ use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use bray_diagnostics::DiagnosticBag;
+use bray_diagnostics::{
+    DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
+};
 use bray_formatter::{FormatMode, FormatterConfiguration};
 use bray_tooling::{
-    OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text,
-    write_diagnostic_groups,
+    OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text, write_diagnostic_groups,
 };
 use clap::Parser;
 use clap::error::ErrorKind;
 
 use crate::configuration::load_configuration;
-use crate::diagnostic::{
-    DiagnosticGroup, configuration_error_diagnostic, format_files, format_standard_input,
-};
+use crate::diagnostic::{DiagnosticGroup, configuration_error_diagnostic, format_files, format_standard_input};
 
 pub(crate) fn run(arguments: impl IntoIterator<Item = OsString>) -> ExitCode {
     let mut stdout = io::stdout().lock();
@@ -63,8 +62,10 @@ fn run_with_io(
     let (diagnostics, formatted) = if cli.files.as_slice() == [PathBuf::from("-")] {
         let mut bytes = Vec::new();
 
-        if stdin.read_to_end(&mut bytes).is_err() {
-            return ExitCode::FAILURE;
+        if let Err(error) = stdin.read_to_end(&mut bytes) {
+            let diagnostics = stream_failure(DiagnosticProjectOperation::StandardInput, &error);
+
+            return write_result(&[(diagnostics, None)], "", output_format, stdout, stderr);
         }
 
         match format_standard_input(&bytes, mode, &configuration) {
@@ -72,10 +73,7 @@ fn run_with_io(
             Err(group) => (vec![group], String::new()),
         }
     } else {
-        (
-            format_files(&cli.files, mode, &configuration, worker_count),
-            String::new(),
-        )
+        (format_files(&cli.files, mode, &configuration, worker_count), String::new())
     };
 
     write_result(&diagnostics, &formatted, output_format, stdout, stderr)
@@ -88,14 +86,19 @@ fn write_result(
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> ExitCode {
-    let groups = diagnostics
-        .iter()
-        .map(|(diagnostics, sources)| (diagnostics, sources.as_ref()));
+    let groups = diagnostics.iter().map(|(diagnostics, sources)| (diagnostics, sources.as_ref()));
 
-    if stdout.write_all(formatted.as_bytes()).is_err()
-        || write_diagnostic_groups(groups, output_format, stdout, stderr).is_err()
-    {
-        return ExitCode::FAILURE;
+    if let Err(error) = stdout.write_all(formatted.as_bytes()) {
+        return report_standard_output_failure(&error, stderr);
+    }
+
+    if let Err(error) = write_diagnostic_groups(groups, output_format, stdout, stderr) {
+        return match output_format {
+            // JSON diagnostics go to standard output, so standard error can still report the failure.
+            OutputFormat::Json => report_standard_output_failure(&error, stderr),
+            // Text diagnostics go to standard error, which itself failed, so no stream remains to report on.
+            OutputFormat::Text => ExitCode::FAILURE,
+        };
     }
 
     exit_code_from_diagnostics(&DiagnosticBag::merged_all(
@@ -103,15 +106,18 @@ fn write_result(
     ))
 }
 
-fn write_clap_error(
-    error: clap::Error,
-    stdout: &mut impl Write,
-    stderr: &mut impl Write,
-) -> ExitCode {
-    let exit_code = if matches!(
-        error.kind(),
-        ErrorKind::DisplayHelp | ErrorKind::DisplayVersion
-    ) {
+fn stream_failure(operation: DiagnosticProjectOperation, error: &io::Error) -> DiagnosticBag {
+    DiagnosticBag::single(
+        DiagnosticProjectCommandFailure::HostIo {
+            operation,
+            error: DiagnosticIoErrorKind::from(error.kind()),
+        }
+        .diagnostic(DiagnosticId::new(0)),
+    )
+}
+
+fn write_clap_error(error: clap::Error, stdout: &mut impl Write, stderr: &mut impl Write) -> ExitCode {
+    let exit_code = if matches!(error.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
@@ -119,17 +125,28 @@ fn write_clap_error(
 
     let output = render_styled_text(&error.render());
 
-    let destination = if exit_code == ExitCode::SUCCESS {
-        stdout as &mut dyn Write
-    } else {
-        stderr as &mut dyn Write
-    };
+    if exit_code == ExitCode::SUCCESS {
+        return match stdout.write_all(output.as_bytes()) {
+            Ok(()) => exit_code,
+            Err(error) => report_standard_output_failure(&error, stderr),
+        };
+    }
 
-    if destination.write_all(output.as_bytes()).is_err() {
+    // rust-style: allow(discarded-failure-cause, reason = "standard error itself failed, so no stream remains to report the failure on")
+    if stderr.write_all(output.as_bytes()).is_err() {
         return ExitCode::FAILURE;
     }
 
     exit_code
+}
+
+/// Reports a failed standard-output write on standard error as text, because standard output is unusable.
+fn report_standard_output_failure(error: &io::Error, stderr: &mut impl Write) -> ExitCode {
+    let diagnostics = stream_failure(DiagnosticProjectOperation::StandardOutput, error);
+
+    write_diagnostic_groups([(&diagnostics, None)], OutputFormat::Text, &mut io::sink(), stderr).ok();
+
+    ExitCode::FAILURE
 }
 
 #[derive(Debug, Parser)]
@@ -203,12 +220,7 @@ mod tests {
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
 
-        let exit_code = run_with_io(
-            ["brayfmt".into(), "-".into()],
-            &mut input,
-            &mut stdout,
-            &mut stderr,
-        );
+        let exit_code = run_with_io(["brayfmt".into(), "-".into()], &mut input, &mut stdout, &mut stderr);
 
         assert_eq!(exit_code, ExitCode::SUCCESS);
         assert_eq!(stdout, b"module example;\n");
@@ -253,19 +265,13 @@ func main()
         let broken = TemporaryFile::write("broken.bray", SOURCE_WITH_SYNTAX_ERRORS);
         let unformatted = TemporaryFile::write("unformatted.bray", b"module unformatted;");
 
-        let (exit_code, _, stderr) = run(
-            &[Path::new("--check"), broken.path(), unformatted.path()],
-            b"",
-        );
+        let (exit_code, _, stderr) = run(&[Path::new("--check"), broken.path(), unformatted.path()], b"");
 
         assert_eq!(exit_code, ExitCode::FAILURE);
         assert_syntax_errors_reported(&stderr, broken.path());
 
         assert!(
-            stderr.contains(&format!(
-                "source needs formatting: {}",
-                unformatted.path().display()
-            )),
+            stderr.contains(&format!("source needs formatting: {}", unformatted.path().display())),
             "{stderr}"
         );
 
@@ -295,6 +301,80 @@ func main()
         assert!(kinds.len() > 1, "{stdout}");
     }
 
+    /// A stream whose every read and write is denied.
+    struct DeniedStream;
+
+    impl std::io::Read for DeniedStream {
+        fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        }
+    }
+
+    impl std::io::Write for DeniedStream {
+        fn write(&mut self, _buffer: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        }
+    }
+
+    #[test]
+    fn unreadable_standard_input_reports_its_cause() {
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+
+        let exit_code = run_with_io(
+            [OsString::from("brayfmt"), OsString::from("-")],
+            &mut DeniedStream,
+            &mut stdout,
+            &mut stderr,
+        );
+
+        let stderr = String::from_utf8_lossy(&stderr);
+
+        assert_eq!(exit_code, ExitCode::FAILURE);
+        assert!(stderr.contains("could not read standard input"), "{stderr}");
+        assert!(stderr.contains("permission denied"), "{stderr}");
+    }
+
+    #[test]
+    fn unwritable_standard_output_reports_its_cause_on_standard_error() {
+        let mut stderr = Vec::new();
+
+        let exit_code = run_with_io(
+            [OsString::from("brayfmt"), OsString::from("-")],
+            &mut Cursor::new(b"module example;\n".to_vec()),
+            &mut DeniedStream,
+            &mut stderr,
+        );
+
+        let stderr = String::from_utf8_lossy(&stderr);
+
+        assert_eq!(exit_code, ExitCode::FAILURE);
+        assert!(stderr.contains("could not write standard output"), "{stderr}");
+        assert!(stderr.contains("permission denied"), "{stderr}");
+    }
+
+    #[test]
+    fn unwritable_json_diagnostics_report_their_cause_on_standard_error() {
+        let mut stderr = Vec::new();
+
+        let exit_code = run_with_io(
+            ["brayfmt", "--format", "json", "-"].map(OsString::from),
+            &mut Cursor::new(SOURCE_WITH_SYNTAX_ERRORS.to_vec()),
+            &mut DeniedStream,
+            &mut stderr,
+        );
+
+        let stderr = String::from_utf8_lossy(&stderr);
+
+        assert_eq!(exit_code, ExitCode::FAILURE);
+        assert!(stderr.contains("could not write standard output"), "{stderr}");
+        assert!(stderr.contains("permission denied"), "{stderr}");
+    }
+
     fn run(arguments: &[impl AsRef<std::ffi::OsStr>], input: &[u8]) -> (ExitCode, String, String) {
         let arguments = std::iter::once(OsString::from("brayfmt"))
             .chain(arguments.iter().map(|argument| argument.as_ref().to_owned()));
@@ -314,21 +394,14 @@ func main()
 
     fn assert_syntax_errors_reported(stderr: &str, path: &Path) {
         assert!(
-            stderr.contains(&format!(
-                "has syntax errors and was not formatted: {}",
-                path.display()
-            )),
+            stderr.contains(&format!("has syntax errors and was not formatted: {}", path.display())),
             "{stderr}"
         );
 
-        assert!(
-            stderr.contains(&format!("{}:1:38", path.display())),
-            "{stderr}"
-        );
+        assert!(stderr.contains(&format!("{}:1:38", path.display())), "{stderr}");
     }
 
     fn read(path: &Path) -> Vec<u8> {
-        std::fs::read(path)
-            .unwrap_or_else(|error| panic!("test source {} must be readable: {error}", path.display()))
+        std::fs::read(path).unwrap_or_else(|error| panic!("test source {} must be readable: {error}", path.display()))
     }
 }

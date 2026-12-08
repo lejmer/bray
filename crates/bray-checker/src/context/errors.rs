@@ -18,5 +18,4 @@ impl CheckerQueryError {
 }
 
 /// The result of requesting one checker dependency.
-pub type CheckerQueryResult<T, Upstream = std::convert::Infallible> =
-    Result<T, CheckerQueryError<Upstream>>;
+pub type CheckerQueryResult<T, Upstream = std::convert::Infallible> = Result<T, CheckerQueryError<Upstream>>;

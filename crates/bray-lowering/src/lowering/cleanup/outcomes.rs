@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use bray_bound_tree::{AnyBoundNodeId, StorageExitDecision, BoundExecutionSite};
+use bray_bound_tree::{AnyBoundNodeId, BoundExecutionSite, StorageExitDecision};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirOperand,
-    MirSourceAnchor, MirStorageKind, MirSwitchCase, MirTerminatorKind,
+    MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirOperand, MirSourceAnchor, MirStorageKind,
+    MirSwitchCase, MirTerminatorKind,
 };
 use bray_symbols::ConstantValueId;
 
@@ -45,10 +45,7 @@ pub(in crate::lowering) struct AbnormalCleanupMachine {
 }
 
 impl AbnormalCleanupMachine {
-    pub(in crate::lowering) fn pending_successors(
-        &self,
-        block: MirBlockId,
-    ) -> impl Iterator<Item = MirBlockId> + '_ {
+    pub(in crate::lowering) fn pending_successors(&self, block: MirBlockId) -> impl Iterator<Item = MirBlockId> + '_ {
         let panicking = block == self.panic_dispatcher;
 
         let routes = if panicking || block == self.cancellation_dispatcher {
@@ -73,10 +70,7 @@ impl AbnormalCleanupMachine {
     /// Selects the kind-specific dispatcher for each failure kind that has a route.
     fn end_targets(&self) -> [Option<MirBlockId>; 2] {
         [
-            self.routes
-                .iter()
-                .any(|route| route.panicking)
-                .then_some(self.panic_dispatcher),
+            self.routes.iter().any(|route| route.panicking).then_some(self.panic_dispatcher),
             self.routes
                 .iter()
                 .any(|route| !route.panicking)
@@ -150,10 +144,9 @@ impl Lowerer<'_> {
     ) -> Result<MirCleanupEdge, LoweringError> {
         let plans = self.cleanup_plans(0, exit);
 
-        let entry = self.builder.push_block(
-            Self::retained_source(source),
-            MirBlockKind::CleanupBroadcast,
-        )?;
+        let entry = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
         let outcome = self
             .create_cleanup_outcome(entry, source)?
@@ -169,37 +162,17 @@ impl Lowerer<'_> {
 
         self.cleanup_outcome = Some(outcome);
 
-        let lifecycle = self.resolve_cleanup(
-            broadcast,
-            source,
-            &plans,
-            None,
-            None,
-            InputExit::All,
-        )?;
+        let lifecycle = self.resolve_cleanup(broadcast, source, &plans, None, None, InputExit::All)?;
 
-        let outcome = self
-            .cleanup_outcome
-            .take()
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering cleanup contract violated: cancellation exit {exit:?} lost its active cleanup outcome"
-                )
-            });
+        let outcome = self.cleanup_outcome.take().unwrap_or_else(|| {
+            panic!("lowering cleanup contract violated: cancellation exit {exit:?} lost its active cleanup outcome")
+        });
 
         let terminal = self.terminal_state_block(source, TerminalState::Cancelled)?;
 
-        self.finish_cancelled_cleanup(
-            lifecycle,
-            source,
-            outcome,
-            CleanupDestination::Goto(terminal),
-        )?;
+        self.finish_cancelled_cleanup(lifecycle, source, outcome, CleanupDestination::Goto(terminal))?;
 
-        Ok(MirCleanupEdge::new(
-            MirCleanupPhase::TaskCancellation,
-            MirEdge::new(entry, []),
-        ))
+        Ok(MirCleanupEdge::new(MirCleanupPhase::TaskCancellation, MirEdge::new(entry, [])))
     }
 
     #[expect(
@@ -229,8 +202,7 @@ impl Lowerer<'_> {
             None => self.create_abnormal_cleanup_machine(source)?,
         };
 
-        let selector =
-            self.register_abnormal_cleanup_route(&mut machine, source, panicking, destination)?;
+        let selector = self.register_abnormal_cleanup_route(&mut machine, source, panicking, destination)?;
 
         self.push_operation(
             current,
@@ -245,8 +217,7 @@ impl Lowerer<'_> {
 
         machine.outcome.reset(&mut self.builder, current, source)?;
 
-        let current =
-            self.seed_pending_failure(&machine.outcome, current, source, failure, destination)?;
+        let current = self.seed_pending_failure(&machine.outcome, current, source, failure, destination)?;
 
         // Seeding only moves reports, so the shield can start after the report reaches its slot.
         machine.outcome.enter_shield(&mut self.builder, current, source)?;
@@ -270,16 +241,22 @@ impl Lowerer<'_> {
                 steps.extend(remaining);
 
                 steps.extend(self.abnormal_cleanup_steps(
-                    source, MirCleanupPhase::LifecycleResolution, plans, &temporaries, None,
+                    source,
+                    MirCleanupPhase::LifecycleResolution,
+                    plans,
+                    &temporaries,
+                    None,
                 )?);
 
                 steps
             }
-            CleanupStart::Broadcast | CleanupStart::Lifecycle => {
-                self.abnormal_cleanup_steps(
-                    source, MirCleanupPhase::LifecycleResolution, plans, &temporaries, abandoned,
-                )?
-            }
+            CleanupStart::Broadcast | CleanupStart::Lifecycle => self.abnormal_cleanup_steps(
+                source,
+                MirCleanupPhase::LifecycleResolution,
+                plans,
+                &temporaries,
+                abandoned,
+            )?,
         };
 
         // Both failure kinds share one end, so equal cleanup steps share one suffix.
@@ -308,16 +285,10 @@ impl Lowerer<'_> {
             return Ok(());
         }
 
-        let cancellation_continuation =
-            self.abnormal_cancellation_continuation(&mut machine, source, lifecycle)?;
+        let cancellation_continuation = self.abnormal_cancellation_continuation(&mut machine, source, lifecycle)?;
 
-        let cancellation_steps = self.abnormal_cleanup_steps(
-            source,
-            MirCleanupPhase::TaskCancellation,
-            plans,
-            &temporaries,
-            abandoned,
-        )?;
+        let cancellation_steps =
+            self.abnormal_cleanup_steps(source, MirCleanupPhase::TaskCancellation, plans, &temporaries, abandoned)?;
 
         let broadcast = self.shared_abnormal_cleanup_suffix(
             &mut machine,
@@ -327,16 +298,10 @@ impl Lowerer<'_> {
             cancellation_continuation,
         )?;
 
-        let cleanup = MirCleanupEdge::new(
-            MirCleanupPhase::TaskCancellation,
-            MirEdge::new(broadcast, []),
-        );
+        let cleanup = MirCleanupEdge::new(MirCleanupPhase::TaskCancellation, MirEdge::new(broadcast, []));
 
         let terminator = if panicking {
-            MirTerminatorKind::Panic {
-                report: machine.outcome.report(),
-                cleanup,
-            }
+            MirTerminatorKind::Panic { report: machine.outcome.report(), cleanup }
         } else {
             MirTerminatorKind::CancelCurrentRun { cleanup }
         };
@@ -374,32 +339,27 @@ impl Lowerer<'_> {
             selector_type,
         )?;
 
-        let end = self.builder.push_block(
-            Self::retained_source(source),
-            MirBlockKind::LifecycleResolution,
-        )?;
+        let end = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let panic_dispatcher = self.builder.push_block(
-            Self::retained_source(source),
-            MirBlockKind::LifecycleResolution,
-        )?;
+        let panic_dispatcher = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         outcome.end_shield(&mut self.builder, panic_dispatcher, source)?;
 
-        let cancellation_end = self.builder.push_block(
-            Self::retained_source(source),
-            MirBlockKind::LifecycleResolution,
-        )?;
+        let cancellation_end = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let panicked = self.builder.push_block(
-            Self::retained_source(source),
-            MirBlockKind::LifecycleResolution,
-        )?;
+        let panicked = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let cancellation_dispatcher = self.builder.push_block(
-            Self::retained_source(source),
-            MirBlockKind::LifecycleResolution,
-        )?;
+        let cancellation_dispatcher = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         let completed = outcome.dispatch(
             &mut self.builder,
@@ -417,9 +377,7 @@ impl Lowerer<'_> {
         )?;
 
         let panic_destination = if self.input.unit_kind().protected_frame().is_some() {
-            CleanupDestination::Goto(
-                self.terminal_state_block(source, TerminalState::Panicked(report))?,
-            )
+            CleanupDestination::Goto(self.terminal_state_block(source, TerminalState::Panicked(report))?)
         } else {
             CleanupDestination::PropagatePanic
         };
@@ -452,10 +410,7 @@ impl Lowerer<'_> {
             .iter()
             .find(|route| route.panicking == panicking && route.destination == destination)
         {
-            return Ok(MirOperand::Constant {
-                value: route.value,
-                ty: machine.selector.ty(),
-            });
+            return Ok(MirOperand::Constant { value: route.value, ty: machine.selector.ty() });
         }
 
         machine.next_route = machine
@@ -463,34 +418,24 @@ impl Lowerer<'_> {
             .checked_add(1)
             .expect("lowering cleanup contract violated: abnormal cleanup route overflow");
 
-        let selector = crate::operand::integer_constant(
-            self.input.semantic_values(),
-            machine.selector.ty(),
-            machine.next_route,
-        )?;
+        let selector =
+            crate::operand::integer_constant(self.input.semantic_values(), machine.selector.ty(), machine.next_route)?;
 
         let MirOperand::Constant { value, .. } = selector else {
             unreachable!("integer cleanup selector must be a constant operand")
         };
 
-        let target = self.builder.push_block(
-            Self::retained_source(source),
-            MirBlockKind::LifecycleResolution,
-        )?;
+        let target = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         self.set_destination(target, source, destination, Some(machine.outcome.report()))?;
 
-        machine.routes.push(AbnormalCleanupRoute {
-            panicking,
-            destination,
-            value,
-            target,
-        });
+        machine
+            .routes
+            .push(AbnormalCleanupRoute { panicking, destination, value, target });
 
-        Ok(MirOperand::Constant {
-            value,
-            ty: machine.selector.ty(),
-        })
+        Ok(MirOperand::Constant { value, ty: machine.selector.ty() })
     }
 
     fn shared_abnormal_cleanup_suffix(
@@ -558,10 +503,9 @@ impl Lowerer<'_> {
             return Ok(block);
         }
 
-        let block = self.builder.push_block(
-            Self::retained_source(source),
-            MirBlockKind::CleanupBroadcast,
-        )?;
+        let block = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
         self.set_terminator(
             block,
@@ -609,20 +553,13 @@ impl Lowerer<'_> {
     ) -> Result<(), LoweringError> {
         let terminator = match machine.end_targets() {
             [None, None] => MirTerminatorKind::Unreachable,
-            [Some(target), None] | [None, Some(target)] => {
-                MirTerminatorKind::Goto(MirEdge::new(target, []))
-            }
+            [Some(target), None] | [None, Some(target)] => MirTerminatorKind::Goto(MirEdge::new(target, [])),
             [Some(_), Some(_)] => {
-                let invalid = self.builder.push_block(
-                    Self::retained_source(source),
-                    MirBlockKind::LifecycleResolution,
-                )?;
+                let invalid = self
+                    .builder
+                    .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-                self.set_terminator(
-                    invalid,
-                    Self::retained_source(source),
-                    MirTerminatorKind::Unreachable,
-                )?;
+                self.set_terminator(invalid, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
 
                 // Route selectors are unique, so each one names the failure kind it began with.
                 MirTerminatorKind::Switch {
@@ -662,24 +599,15 @@ impl Lowerer<'_> {
 
         if routes.is_empty() {
             return self
-                .set_terminator(
-                    block,
-                    Self::retained_source(source),
-                    MirTerminatorKind::Unreachable,
-                )
+                .set_terminator(block, Self::retained_source(source), MirTerminatorKind::Unreachable)
                 .map_err(Into::into);
         }
 
-        let invalid = self.builder.push_block(
-            Self::retained_source(source),
-            MirBlockKind::LifecycleResolution,
-        )?;
+        let invalid = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        self.set_terminator(
-            invalid,
-            Self::retained_source(source),
-            MirTerminatorKind::Unreachable,
-        )?;
+        self.set_terminator(invalid, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
 
         self.set_terminator(
             block,
@@ -689,9 +617,7 @@ impl Lowerer<'_> {
                 cases: Arc::from(
                     routes
                         .into_iter()
-                        .map(|route| {
-                            MirSwitchCase::new(route.value, MirEdge::new(route.target, []))
-                        })
+                        .map(|route| MirSwitchCase::new(route.value, MirEdge::new(route.target, [])))
                         .collect::<Vec<_>>(),
                 ),
                 otherwise: MirEdge::new(invalid, []),
@@ -703,10 +629,7 @@ impl Lowerer<'_> {
 
     pub(super) fn abnormal_input_exit(&self, destination: CleanupDestination) -> InputExit {
         if let CleanupDestination::Goto(block) = destination
-            && let Some(index) = self
-                .catch_targets
-                .iter()
-                .position(|target| target.block == block)
+            && let Some(index) = self.catch_targets.iter().position(|target| target.block == block)
         {
             return InputExit::Catch(index + 1);
         }
@@ -729,10 +652,9 @@ impl Lowerer<'_> {
             .as_ref()
             .map_or(super::ParameterScopeCleanup::Whole, |ordinary| ordinary.coverage);
 
-        let lifecycle = self.builder.push_block(
-            Self::retained_source(source),
-            MirBlockKind::LifecycleResolution,
-        )?;
+        let lifecycle = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         let broadcast = self.push_cleanup_operations(
             broadcast,
@@ -773,24 +695,15 @@ impl Lowerer<'_> {
         outcome: CleanupOutcome,
         destination: CleanupDestination,
     ) -> Result<(), LoweringError> {
-        let panicked = self.builder.push_block(
-            Self::retained_source(source),
-            MirBlockKind::LifecycleResolution,
-        )?;
+        let panicked = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let cancelled = self.builder.push_block(
-            Self::retained_source(source),
-            MirBlockKind::LifecycleResolution,
-        )?;
+        let cancelled = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let completed = outcome.dispatch(
-            &mut self.builder,
-            lifecycle,
-            source,
-            panicked,
-            cancelled,
-            &mut None,
-        )?;
+        let completed = outcome.dispatch(&mut self.builder, lifecycle, source, panicked, cancelled, &mut None)?;
 
         self.set_terminator(
             completed,
@@ -803,9 +716,7 @@ impl Lowerer<'_> {
         let panic_destination = if self.input.unit_kind().protected_frame().is_some() {
             let report = self.representation_type(RepresentationRole::PanicReport)?;
 
-            CleanupDestination::Goto(
-                self.terminal_state_block(source, TerminalState::Panicked(report))?,
-            )
+            CleanupDestination::Goto(self.terminal_state_block(source, TerminalState::Panicked(report))?)
         } else {
             CleanupDestination::PropagatePanic
         };

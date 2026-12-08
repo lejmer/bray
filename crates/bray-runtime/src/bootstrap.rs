@@ -3,10 +3,7 @@ use std::cell::Cell;
 use bray_platform::{RuntimeThread, RuntimeThreadId};
 use bray_runtime_abi::NativeRuntimeStatus;
 
-#[expect(
-    unsafe_code,
-    reason = "the resident Bray provider supplies primitive attachment ownership"
-)]
+#[expect(unsafe_code, reason = "the resident Bray provider supplies primitive attachment ownership")]
 unsafe extern "C" {
     safe fn bray_runtime_thread_attachment_enter() -> u32;
     safe fn bray_runtime_thread_attachment_leave() -> u32;
@@ -19,13 +16,11 @@ unsafe extern "C" {
 }
 
 pub(crate) fn current_runtime_thread() -> Option<RuntimeThread> {
-    RuntimeThread::from_native_identity(bray_runtime_current_native_thread_identity()).or_else(
-        || {
-            CLEANUP_THREAD
-                .get()
-                .and_then(|thread| RuntimeThread::from_native_identity(thread.raw()))
-        },
-    )
+    RuntimeThread::from_native_identity(bray_runtime_current_native_thread_identity()).or_else(|| {
+        CLEANUP_THREAD
+            .get()
+            .and_then(|thread| RuntimeThread::from_native_identity(thread.raw()))
+    })
 }
 
 #[cfg(test)]
@@ -107,13 +102,10 @@ impl RuntimeThreadScope {
             return Err(NativeRuntimeStatus::RUNTIME_FAILURE);
         }
 
-        let runtime = current_runtime_thread()
-            .expect("successful Bray attachment publishes a nonzero exact-thread identity");
+        let runtime =
+            current_runtime_thread().expect("successful Bray attachment publishes a nonzero exact-thread identity");
 
-        Ok(Self {
-            runtime,
-            active: true,
-        })
+        Ok(Self { runtime, active: true })
     }
 
     pub(crate) fn enter_or_reuse() -> Result<RuntimeThreadEntry, NativeRuntimeStatus> {
@@ -157,8 +149,8 @@ mod tests {
     use std::panic::catch_unwind;
 
     use super::{
-        RuntimeThreadEntry, RuntimeThreadScope, bray_runtime_current_native_thread_identity,
-        current_runtime_thread, register_thread_cleanup, with_thread_cleanup,
+        RuntimeThreadEntry, RuntimeThreadScope, bray_runtime_current_native_thread_identity, current_runtime_thread,
+        register_thread_cleanup, with_thread_cleanup,
     };
 
     #[test]
@@ -180,19 +172,14 @@ mod tests {
                 assert!(super::in_thread_cleanup());
                 assert_eq!(bray_runtime_current_native_thread_identity(), 0);
 
-                let mut outcome = bray_runtime_abi::NativeRunOutcome::new(
-                    bray_runtime_abi::NativeRunState::RUNTIME_FAILURE,
-                    17,
-                );
+                let mut outcome =
+                    bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::RUNTIME_FAILURE, 17);
 
                 let status = bray_runtime_foreign_callback_execution(rejected, 0, &mut outcome);
 
                 assert_ne!(status, 0);
 
-                assert_eq!(
-                    outcome.state(),
-                    bray_runtime_abi::NativeRunState::RUNTIME_FAILURE
-                );
+                assert_eq!(outcome.state(), bray_runtime_abi::NativeRunState::RUNTIME_FAILURE);
 
                 assert_eq!(outcome.payload(), 17);
             });
@@ -200,8 +187,7 @@ mod tests {
             0
         }
 
-        let attachment =
-            RuntimeThreadScope::enter().expect("fixture execution scope must admit entry");
+        let attachment = RuntimeThreadScope::enter().expect("fixture execution scope must admit entry");
 
         assert!(register_thread_cleanup(cleanup));
         assert_eq!(attachment.finish(), 0);
@@ -258,22 +244,24 @@ mod tests {
 
             let panic = result.expect_err("the retiring identity callback must unwind");
 
-            assert_eq!(bray_testing::panic_payload_text(panic.as_ref()), "exercise callback observation restoration");
+            assert_eq!(
+                bray_testing::panic_payload_text(panic.as_ref()),
+                "exercise callback observation restoration"
+            );
+
             assert!(current_runtime_thread().is_none());
 
             1
         }
 
         std::thread::spawn(|| {
-            let scope =
-                RuntimeThreadScope::enter().expect("fixture execution scope must admit entry");
+            let scope = RuntimeThreadScope::enter().expect("fixture execution scope must admit entry");
 
             assert!(register_thread_cleanup(cleanup));
             assert_eq!(scope.finish(), 1);
             assert!(current_runtime_thread().is_none());
 
-            let next =
-                RuntimeThreadScope::enter().expect("fixture execution scope must admit entry");
+            let next = RuntimeThreadScope::enter().expect("fixture execution scope must admit entry");
 
             assert_eq!(next.finish(), 0);
         })

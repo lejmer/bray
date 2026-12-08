@@ -15,10 +15,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlow<'_, '_, C> {
         &self,
         obligation: Option<crate::ExecutionObligation>,
         property: Option<crate::ExecutionProperty>,
-    ) -> (
-        crate::ExecutionCandidate,
-        BTreeMap<AnalysisOperationId, ReachedScopeCleanup>,
-    ) {
+    ) -> (crate::ExecutionCandidate, BTreeMap<AnalysisOperationId, ReachedScopeCleanup>) {
         let collect_cleanup = matches!(
             obligation,
             Some(
@@ -59,7 +56,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlow<'_, '_, C> {
             );
         }
 
-        for evidence in self.domain.candidate_evidence.lock().expect("candidate evidence lock is not poisoned").values() {
+        for evidence in self
+            .domain
+            .candidate_evidence
+            .lock()
+            .expect("candidate evidence lock is not poisoned")
+            .values()
+        {
             for (&operation, calls) in &evidence.calls {
                 let point = self
                     .domain
@@ -83,11 +86,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlow<'_, '_, C> {
                         .extend(calls.iter().cloned());
                 }
 
-                candidate
-                    .calls
-                    .entry(occurrence)
-                    .or_default()
-                    .extend(calls.iter().cloned());
+                candidate.calls.entry(occurrence).or_default().extend(calls.iter().cloned());
             }
 
             for (operation, cleanup) in &evidence.cleanup {
@@ -97,9 +96,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlow<'_, '_, C> {
                     .operation(*operation)
                     .expect("cleanup evidence belongs to a checked operation");
 
-                let scope_property = property.filter(|_| {
-                    matches!(operation.kind(), AnalysisOperationKind::ScopeExit { .. })
-                });
+                let scope_property =
+                    property.filter(|_| matches!(operation.kind(), AnalysisOperationKind::ScopeExit { .. }));
 
                 self.domain.observe_candidate_cleanup(
                     &mut candidate,
@@ -151,25 +149,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .implicit_input_plan(invocation)
             .expect("implicit invocation retains its input transfer");
 
-        let consumes = !matches!(
-            plan.purpose(),
-            bray_bound_tree::StorageAccessPurpose::Borrow(_)
-        );
+        let consumes = !matches!(plan.purpose(), bray_bound_tree::StorageAccessPurpose::Borrow(_));
 
-        assert_eq!(
-            contract.arguments.len(),
-            1,
-            "implicit invocation has one actual input"
-        );
+        assert_eq!(contract.arguments.len(), 1, "implicit invocation has one actual input");
 
         for (input, source) in &contract.arguments {
             let input = ValueName::from(*input);
             let ordinal = ValueName::argument(bray_symbols::SymbolOrdinal::new(0));
 
-            let value = if matches!(
-                invocation,
-                bray_bound_tree::BoundExecutionSite::ScopedExit(_)
-            ) {
+            let value = if matches!(invocation, bray_bound_tree::BoundExecutionSite::ScopedExit(_)) {
                 // Enter can return a fallible wrapper. Exit transfers the
                 // current capability reached by the checked exit access.
                 let place = self
@@ -193,9 +181,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 self.copied_access_value(
                     ExecutionCondition::post_state(
                         bray_bound_tree::StorageMutation::Operation(invocation),
-                        ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-                            ordinal.clone(),
-                        )),
+                        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ordinal.clone())),
                     ),
                     value,
                     plan,
@@ -212,8 +198,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             arguments.insert(ordinal, value);
         }
 
-        let trusted_assumptions =
-            self.call_trusted_assumptions(state, invocation, &arguments, &transferred);
+        let trusted_assumptions = self.call_trusted_assumptions(state, invocation, &arguments, &transferred);
 
         let pending_execution = matches!(selection,
             bray_bound_tree::SemanticSelection::ScopedUse(scoped)
@@ -221,9 +206,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         Some(crate::ExecutionCallEvidence {
             types: std::sync::Arc::clone(self.value_types),
-            owned_inputs: if self.storage.effective_purpose(plan)
-                == bray_bound_tree::StorageAccessPurpose::Move
-            {
+            owned_inputs: if self.storage.effective_purpose(plan) == bray_bound_tree::StorageAccessPurpose::Move {
                 [bray_symbols::SymbolOrdinal::new(0)].into()
             } else {
                 Default::default()
@@ -265,17 +248,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let mut arguments = contract
             .into_iter()
             .flat_map(|contract| &contract.arguments)
-            .map(|(input, expression)| {
-                (
-                    ValueName::from(*input),
-                    self.invocation_value(state, *expression),
-                )
-            })
+            .map(|(input, expression)| (ValueName::from(*input), self.invocation_value(state, *expression)))
             .collect::<BTreeMap<_, _>>();
 
-        for (root, input) in
-            crate::dependency::operation_inputs(self.request.view(), expression, operation)
-        {
+        for (root, input) in crate::dependency::operation_inputs(self.request.view(), expression, operation) {
             use crate::dependency::OperationInput;
 
             let Some(ordinal) = selection.input_ordinal(root) else {
@@ -284,9 +260,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let value = input
                 .site()
-                .map_or_else(ExecutionCondition::unknown, |site| {
-                    self.current_input(state, site)
-                });
+                .map_or_else(ExecutionCondition::unknown, |site| self.current_input(state, site));
 
             let value = match input {
                 OperationInput::Borrow(..) => value.borrowed(),
@@ -297,17 +271,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             arguments.insert(ValueName::argument(ordinal), value);
         }
 
-        if let bray_bound_tree::SemanticSelection::Operation(
-            bray_bound_tree::SelectedOperation::Construction(construction),
-        ) = selection
+        if let bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Construction(
+            construction,
+        )) = selection
         {
             for input in construction.inputs() {
-                if let bray_bound_tree::SelectedConstructionInput::Explicit {
-                    input,
-                    conversion,
-                    ..
-                } = input
-                {
+                if let bray_bound_tree::SelectedConstructionInput::Explicit { input, conversion, .. } = input {
                     let place = BoundReferenceTarget::Surface(input.symbol()).into();
 
                     if let Some(value) = arguments.get_mut(&place) {
@@ -349,8 +318,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         if !entry.pending_execution
             && let Some(call) = self.dependencies.calls().get(&invocation)
         {
-            entry.extracted_values =
-                self.extracted_input_values(call.storage(), call.captured_values(), &entry);
+            entry.extracted_values = self.extracted_input_values(call.storage(), call.captured_values(), &entry);
         }
 
         let protected_payload = self.protected_extraction_payload(invocation, &entry);
@@ -371,12 +339,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         entry.addresses = entry
             .arguments
             .iter()
-            .filter(|(input, _)| {
-                matches!(
-                    input.root,
-                    ValueOrigin::Argument(_)
-                )
-            })
+            .filter(|(input, _)| matches!(input.root, ValueOrigin::Argument(_)))
             .filter_map(|(input, value)| {
                 let addresses = state.address_dependencies(value);
 
@@ -397,16 +360,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return Some(key.clone());
         }
 
-        if !matches!(
-            call.target(),
-            bray_bound_tree::BoundCallableTarget::Indirect(_)
-        ) {
+        if !matches!(call.target(), bray_bound_tree::BoundCallableTarget::Indirect(_)) {
             return None;
         }
 
-        let Some(bray_bound_tree::BoundExpression::Call(source)) =
-            self.request.view().expression(expression)
-        else {
+        let Some(bray_bound_tree::BoundExpression::Call(source)) = self.request.view().expression(expression) else {
             return None;
         };
 
@@ -430,10 +388,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &ExecutionState,
         invocation: bray_bound_tree::BoundExecutionSite,
     ) -> Option<crate::ExecutionCallEvidence> {
-        if matches!(
-            invocation,
-            bray_bound_tree::BoundExecutionSite::CallInput { .. }
-        ) {
+        if matches!(invocation, bray_bound_tree::BoundExecutionSite::CallInput { .. }) {
             return Some(self.input_entry(state, invocation));
         }
 
@@ -445,8 +400,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         if matches!(
             selection,
-            bray_bound_tree::SemanticSelection::ScopedUse(_)
-                | bray_bound_tree::SemanticSelection::Iteration(_)
+            bray_bound_tree::SemanticSelection::ScopedUse(_) | bray_bound_tree::SemanticSelection::Iteration(_)
         ) {
             return self.implicit_call_entry(state, invocation, selection);
         }
@@ -466,13 +420,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let mut transferred = BTreeSet::new();
 
         for argument in call.arguments() {
-            if let bray_bound_tree::SelectedArgument::Explicit {
-                expression,
-                parameter,
-                ordinal,
-                conversion,
-                ..
-            } = argument
+            if let bray_bound_tree::SelectedArgument::Explicit { expression, parameter, ordinal, conversion, .. } =
+                argument
             {
                 let value = if staged {
                     arguments
@@ -488,10 +437,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 };
 
                 if let Some(parameter) = parameter {
-                    arguments.insert(
-                        BoundReferenceTarget::Surface((*parameter).into()).into(),
-                        value.clone(),
-                    );
+                    arguments.insert(BoundReferenceTarget::Surface((*parameter).into()).into(), value.clone());
                 }
 
                 let ordinal = ordinal
@@ -501,14 +447,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 let ordinal = ValueName::argument(bray_symbols::SymbolOrdinal::new(ordinal));
 
                 if !matches!(
-                    self.request
-                        .semantic_values()
-                        .type_data(conversion.target_type()),
+                    self.request.semantic_values().type_data(conversion.target_type()),
                     TypeData::Borrow { .. }
                 ) {
                     if let Some(parameter) = parameter {
-                        transferred
-                            .insert(BoundReferenceTarget::Surface((*parameter).into()).into());
+                        transferred.insert(BoundReferenceTarget::Surface((*parameter).into()).into());
                     }
 
                     transferred.insert(ordinal.clone());
@@ -519,24 +462,19 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         if let Some(receiver) = call.receiver() {
-            let reference =
-                ValueName::from(BoundReferenceTarget::Surface(receiver.parameter().into()));
+            let reference = ValueName::from(BoundReferenceTarget::Surface(receiver.parameter().into()));
 
             let ordinal = ValueName::argument(bray_symbols::SymbolOrdinal::new(0));
 
             let value = if staged {
-                arguments
-                    .get(&ordinal)
-                    .cloned()
-                    .expect("staged receiver has its value")
+                arguments.get(&ordinal).cloned().expect("staged receiver has its value")
             } else {
                 self.value(state, receiver.expression())
             };
 
             if matches!(
                 receiver.mode(),
-                bray_symbols::ReceiverMode::Consuming
-                    | bray_symbols::ReceiverMode::ConsumingMutable
+                bray_symbols::ReceiverMode::Consuming | bray_symbols::ReceiverMode::ConsumingMutable
             ) {
                 transferred.insert(reference.clone());
                 transferred.insert(ordinal.clone());
@@ -547,16 +485,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         for argument in call.arguments() {
-            if let bray_bound_tree::SelectedArgument::Default {
-                parameter,
-                ordinal,
-                ty,
-                ..
-            } = argument
-                && !matches!(
-                    self.request.semantic_values().type_data(*ty),
-                    TypeData::Borrow { .. }
-                )
+            if let bray_bound_tree::SelectedArgument::Default { parameter, ordinal, ty, .. } = argument
+                && !matches!(self.request.semantic_values().type_data(*ty), TypeData::Borrow { .. })
             {
                 transferred.insert(BoundReferenceTarget::Surface((*parameter).into()).into());
 
@@ -571,8 +501,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         // Call evidence retains the immutable entry conditions independently of subsequent mutation.
-        let trusted_assumptions =
-            self.call_trusted_assumptions(state, invocation, &arguments, &transferred);
+        let trusted_assumptions = self.call_trusted_assumptions(state, invocation, &arguments, &transferred);
 
         let owned_inputs = self.owned_input_ordinals(selection);
 
@@ -584,10 +513,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             input_ordinals: self.input_ordinals(selection),
             anonymous_target: self.anonymous_call_target(state, expression, call),
             trusted_boundary: !state.trust_boundaries.is_empty(),
-            pending_execution: matches!(
-                call.resolution().result(),
-                bray_bound_tree::BoundCallResult::LazyFuture(_)
-            ),
+            pending_execution: matches!(call.resolution().result(), bray_bound_tree::BoundCallResult::LazyFuture(_)),
             arguments,
             assumptions: state.assumptions.clone(),
             trusted_assumptions,
@@ -625,19 +551,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         result: &ExecutionCondition,
         post_state: &BTreeMap<ValueName, ExecutionCondition>,
     ) {
-        let Some(bray_bound_tree::SemanticSelection::Call(call)) =
-            self.semantics.selections().expression(expression)
+        let Some(bray_bound_tree::SemanticSelection::Call(call)) = self.semantics.selections().expression(expression)
         else {
             return;
         };
 
-        if matches!(
-            call.target(),
-            bray_bound_tree::BoundCallableTarget::Predicate(_)
-        ) || !matches!(
-            call.resolution().result(),
-            bray_bound_tree::BoundCallResult::Immediate(_)
-        ) {
+        if matches!(call.target(), bray_bound_tree::BoundCallableTarget::Predicate(_))
+            || !matches!(call.resolution().result(), bray_bound_tree::BoundCallResult::Immediate(_))
+        {
             return;
         }
 
@@ -646,11 +567,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .get(&expression)
             .into_iter()
             .flatten()
-            .filter(|contract| {
-                entry
-                    .prove_requirements_with_cache(&self.proofs, &contract.entry)
-                    .is_ok()
-            })
+            .filter(|contract| entry.prove_requirements_with_cache(&self.proofs, &contract.entry).is_ok())
             .collect::<Vec<_>>();
 
         if contracts.is_empty() {
@@ -660,11 +577,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         for contract in contracts {
             for (postcondition, source) in &contract.postconditions {
                 let condition = postcondition.substitute(
-                    &|input| {
-                        input
-                            .value_in(post_state)
-                            .unwrap_or_else(ExecutionCondition::unknown)
-                    },
+                    &|input| input.value_in(post_state).unwrap_or_else(ExecutionCondition::unknown),
                     result,
                 );
 
@@ -674,13 +587,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 condition.assume(true, &mut state.assumptions);
 
-                state
-                    .completion_dependencies
-                    .insert(crate::ExecutionCompletionDependency {
-                        target: call.target(),
-                        source: *source,
-                        node: expression.into(),
-                    });
+                state.completion_dependencies.insert(crate::ExecutionCompletionDependency {
+                    target: call.target(),
+                    source: *source,
+                    node: expression.into(),
+                });
             }
         }
     }
@@ -698,9 +609,7 @@ pub(super) fn converted_argument(
     }
 }
 
-pub(super) fn conversion_transports_value(
-    conversion: &bray_bound_tree::SelectedConversion,
-) -> bool {
+pub(super) fn conversion_transports_value(conversion: &bray_bound_tree::SelectedConversion) -> bool {
     matches!(
         conversion.target(),
         bray_bound_tree::ConversionTarget::Identity

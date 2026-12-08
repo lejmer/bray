@@ -1,8 +1,7 @@
 use crate::{
     ExternalSymbolKey, ImportedInterfaceId, ImportedLookupEdge, ImportedPackageIdentitySurface,
-    ImportedSymbolIdentityInput, ImportedSymbolRelationship, ImportedSymbolSkeletonInput,
-    InterfaceSymbolId, ModulePathKey, PackageIdentity, SymbolKind, SymbolName,
-    SymbolRelationshipKind,
+    ImportedSymbolIdentityInput, ImportedSymbolRelationship, ImportedSymbolSkeletonInput, InterfaceSymbolId,
+    ModulePathKey, PackageIdentity, SymbolKind, SymbolName, SymbolRelationshipKind,
 };
 
 #[cfg(test)]
@@ -24,6 +23,10 @@ pub(crate) struct LookupInputFixture {
 #[derive(Clone, Copy)]
 pub(crate) enum ModuleRouteShape {
     Exact,
+    #[cfg_attr(
+        not(feature = "test-support"),
+        expect(dead_code, reason = "only the test-support fixtures of dependent crates build declared prefixes")
+    )]
     DeclaredPrefixes,
 }
 
@@ -38,11 +41,7 @@ pub(crate) struct LookupInputSpec<'fixture> {
 }
 
 #[cfg(test)]
-pub(crate) fn interface_fixture(
-    interface: u32,
-    package_name: &str,
-    function_name: &str,
-) -> InterfaceFixture {
+pub(crate) fn interface_fixture(interface: u32, package_name: &str, function_name: &str) -> InterfaceFixture {
     interface_fixture_at_module(interface, package_name, ["api"], function_name)
 }
 
@@ -57,13 +56,7 @@ where
     I: IntoIterator<Item = S>,
     S: Into<std::sync::Arc<str>>,
 {
-    interface_fixture_with_lookup(
-        interface,
-        package_name,
-        module_path,
-        function_name,
-        function_name,
-    )
+    interface_fixture_with_lookup(interface, package_name, module_path, function_name, function_name)
 }
 
 #[cfg(test)]
@@ -125,10 +118,7 @@ pub(crate) fn lookup_input_fixture(
     )
 }
 
-pub(crate) fn lookup_input_fixture_with_routes(
-    interface: u32,
-    spec: LookupInputSpec<'_>,
-) -> LookupInputFixture {
+pub(crate) fn lookup_input_fixture_with_routes(interface: u32, spec: LookupInputSpec<'_>) -> LookupInputFixture {
     let package = package_identity(spec.package_name);
     let package_key = ExternalSymbolKey::package(package.clone());
 
@@ -142,10 +132,7 @@ pub(crate) fn lookup_input_fixture_with_routes(
         module_paths.push(spec.defining_module_path.to_vec());
     }
 
-    if !module_paths
-        .iter()
-        .any(|path| path.as_slice() == spec.exporting_module_path)
-    {
+    if !module_paths.iter().any(|path| path.as_slice() == spec.exporting_module_path) {
         module_paths.push(spec.exporting_module_path.to_vec());
     }
 
@@ -232,17 +219,9 @@ pub(crate) fn lookup_input_fixture_with_routes(
         crate::MemberVisibility::Public,
     )];
 
-    let input = ImportedSymbolSkeletonInput::new(
-        ImportedInterfaceId::new(interface),
-        symbols,
-        relationships,
-        lookups,
-    );
+    let input = ImportedSymbolSkeletonInput::new(ImportedInterfaceId::new(interface), symbols, relationships, lookups);
 
-    LookupInputFixture {
-        input,
-        declaration_key,
-    }
+    LookupInputFixture { input, declaration_key }
 }
 
 fn interface_symbol_id(index: usize) -> InterfaceSymbolId {
@@ -257,10 +236,7 @@ fn test_u32(value: usize) -> u32 {
     value
 }
 
-fn module_key(
-    package_key: &ExternalSymbolKey,
-    module_path: &[std::sync::Arc<str>],
-) -> ExternalSymbolKey {
+fn module_key(package_key: &ExternalSymbolKey, module_path: &[std::sync::Arc<str>]) -> ExternalSymbolKey {
     let Some(module_path) = ModulePathKey::try_new(module_path.iter().cloned()) else {
         panic!("test module path must be valid");
     };
@@ -287,9 +263,7 @@ pub(crate) fn symbol_name(value: &str) -> SymbolName {
 }
 
 #[cfg(test)]
-pub(crate) fn build_skeleton(
-    inputs: impl IntoIterator<Item = ImportedSymbolSkeletonInput>,
-) -> ImportedSymbolSkeleton {
+pub(crate) fn build_skeleton(inputs: impl IntoIterator<Item = ImportedSymbolSkeletonInput>) -> ImportedSymbolSkeleton {
     match ImportedSymbolSkeleton::try_new(SymbolId::new(10), inputs) {
         Ok(skeleton) => skeleton,
         Err(error) => panic!("test imported skeleton must build: {error:?}"),

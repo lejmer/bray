@@ -5,9 +5,7 @@ use crate::semantic::codec::traversal::encode_value;
 use crate::wire::WireEncoder;
 use crate::{InterfaceSectionTag, InterfaceSemantics};
 
-pub(super) fn encode_declaration_semantics(
-    semantics: &InterfaceSemantics,
-) -> EncodedSemanticSection {
+pub(super) fn encode_declaration_semantics(semantics: &InterfaceSemantics) -> EncodedSemanticSection {
     let mut encoder = WireEncoder::new();
 
     encoder.write_u32(super::super::DECLARATION_SEMANTICS_FORMAT_VERSION);

@@ -248,9 +248,7 @@ impl SymbolKind {
     pub const fn is_implementation(self) -> bool {
         matches!(
             self,
-            Self::InherentImplementation
-                | Self::UnnamedTraitImplementation
-                | Self::NamedTraitImplementation
+            Self::InherentImplementation | Self::UnnamedTraitImplementation | Self::NamedTraitImplementation
         )
     }
 
@@ -376,9 +374,7 @@ impl SymbolRelationshipKind {
 
     /// Classifies a supported owner-member pair.
     pub fn between(owner: SymbolKind, member: SymbolKind) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|relationship| relationship.supports(owner, member))
+        Self::ALL.into_iter().find(|relationship| relationship.supports(owner, member))
     }
 
     /// Returns whether the owner and member categories satisfy this relationship contract.
@@ -387,40 +383,25 @@ impl SymbolRelationshipKind {
             Self::PackageModule => owner == SymbolKind::Package && member == SymbolKind::Module,
             Self::ModuleMember => owner == SymbolKind::Module && is_module_member(member),
             Self::TypeMember => {
-                matches!(owner, SymbolKind::Struct | SymbolKind::Union)
-                    && is_type_or_implementation_member(member)
+                matches!(owner, SymbolKind::Struct | SymbolKind::Union) && is_type_or_implementation_member(member)
             }
             Self::TraitMember => owner == SymbolKind::Trait && is_trait_member(member),
             Self::ImplementationMember => {
-                owner == SymbolKind::InherentImplementation
-                    && is_type_or_implementation_member(member)
+                owner == SymbolKind::InherentImplementation && is_type_or_implementation_member(member)
             }
             Self::StructField => owner == SymbolKind::Struct && member == SymbolKind::StructField,
             Self::UnionVariant => owner == SymbolKind::Union && member == SymbolKind::UnionVariant,
-            Self::UnionPayloadField => {
-                owner == SymbolKind::UnionVariant && member == SymbolKind::UnionPayloadField
-            }
+            Self::UnionPayloadField => owner == SymbolKind::UnionVariant && member == SymbolKind::UnionPayloadField,
             Self::GenericParameter => {
                 owner.admits_generic_parameters()
-                    && matches!(
-                        member,
-                        SymbolKind::GenericTypeParameter | SymbolKind::GenericConstParameter
-                    )
+                    && matches!(member, SymbolKind::GenericTypeParameter | SymbolKind::GenericConstParameter)
             }
             Self::CallableParameter => {
                 is_interface_callable(owner)
-                    && matches!(
-                        member,
-                        SymbolKind::CallableParameter | SymbolKind::ReceiverParameter
-                    )
+                    && matches!(member, SymbolKind::CallableParameter | SymbolKind::ReceiverParameter)
             }
-            Self::PredicateParameter => {
-                owner == SymbolKind::Predicate && member == SymbolKind::PredicateParameter
-            }
-            Self::OverloadArm => matches!(
-                owner,
-                SymbolKind::CallableOverload | SymbolKind::ImplementationOverload
-            ),
+            Self::PredicateParameter => owner == SymbolKind::Predicate && member == SymbolKind::PredicateParameter,
+            Self::OverloadArm => matches!(owner, SymbolKind::CallableOverload | SymbolKind::ImplementationOverload),
             Self::ImplementationFulfillment => {
                 matches!(
                     owner,
@@ -516,16 +497,9 @@ const fn is_trait_fulfillment(kind: SymbolKind) -> bool {
 const fn is_default_provider_pair(owner: SymbolKind, member: SymbolKind) -> bool {
     matches!(
         (owner, member),
-        (
-            SymbolKind::CallableParameter,
-            SymbolKind::CallableParameterDefaultProvider
-        ) | (
-            SymbolKind::StructField,
-            SymbolKind::StructFieldDefaultProvider
-        ) | (
-            SymbolKind::UnionPayloadField,
-            SymbolKind::UnionPayloadDefaultProvider
-        )
+        (SymbolKind::CallableParameter, SymbolKind::CallableParameterDefaultProvider)
+            | (SymbolKind::StructField, SymbolKind::StructFieldDefaultProvider)
+            | (SymbolKind::UnionPayloadField, SymbolKind::UnionPayloadDefaultProvider)
     )
 }
 
@@ -579,15 +553,9 @@ mod tests {
 
     #[test]
     fn symbol_and_relationship_kinds_have_stable_names() {
-        assert_eq!(
-            SymbolKind::TraitTypeMember.as_str(),
-            "trait_type_valued_member"
-        );
+        assert_eq!(SymbolKind::TraitTypeMember.as_str(), "trait_type_valued_member");
 
-        assert_eq!(
-            SymbolRelationshipKind::GenericParameter.as_str(),
-            "generic_parameter"
-        );
+        assert_eq!(SymbolRelationshipKind::GenericParameter.as_str(), "generic_parameter");
     }
 
     #[test]
@@ -596,15 +564,9 @@ mod tests {
             SymbolKind::TraitCallableMember,
             SymbolKind::TraitCallableFulfillment,
         ] {
-            assert!(
-                SymbolRelationshipKind::GenericParameter
-                    .supports(owner, SymbolKind::GenericTypeParameter)
-            );
+            assert!(SymbolRelationshipKind::GenericParameter.supports(owner, SymbolKind::GenericTypeParameter));
 
-            assert!(
-                SymbolRelationshipKind::GenericParameter
-                    .supports(owner, SymbolKind::GenericConstParameter)
-            );
+            assert!(SymbolRelationshipKind::GenericParameter.supports(owner, SymbolKind::GenericConstParameter));
         }
 
         for owner in [
@@ -617,22 +579,13 @@ mod tests {
             SymbolKind::TraitScopeEnterRequirement,
             SymbolKind::TraitScopeExitRequirement,
         ] {
-            assert!(
-                SymbolRelationshipKind::CallableParameter
-                    .supports(owner, SymbolKind::CallableParameter)
-            );
+            assert!(SymbolRelationshipKind::CallableParameter.supports(owner, SymbolKind::CallableParameter));
 
-            assert!(
-                SymbolRelationshipKind::CallableParameter
-                    .supports(owner, SymbolKind::ReceiverParameter)
-            );
+            assert!(SymbolRelationshipKind::CallableParameter.supports(owner, SymbolKind::ReceiverParameter));
         }
     }
 
-    fn accepted_pairs(
-        relationship: SymbolRelationshipKind,
-        all_kinds: &[SymbolKind],
-    ) -> Vec<(SymbolKind, SymbolKind)> {
+    fn accepted_pairs(relationship: SymbolRelationshipKind, all_kinds: &[SymbolKind]) -> Vec<(SymbolKind, SymbolKind)> {
         match relationship {
             SymbolRelationshipKind::PackageModule => {
                 vec![(SymbolKind::Package, SymbolKind::Module)]
@@ -655,9 +608,7 @@ mod tests {
                     SymbolKind::NamedTraitImplementation,
                 ],
             ),
-            SymbolRelationshipKind::TypeMember => {
-                cross(&[SymbolKind::Struct, SymbolKind::Union], &type_members())
-            }
+            SymbolRelationshipKind::TypeMember => cross(&[SymbolKind::Struct, SymbolKind::Union], &type_members()),
             SymbolRelationshipKind::TraitMember => cross(
                 &[SymbolKind::Trait],
                 &[
@@ -719,18 +670,9 @@ mod tests {
                 ],
             ),
             SymbolRelationshipKind::DefaultProvider => vec![
-                (
-                    SymbolKind::CallableParameter,
-                    SymbolKind::CallableParameterDefaultProvider,
-                ),
-                (
-                    SymbolKind::StructField,
-                    SymbolKind::StructFieldDefaultProvider,
-                ),
-                (
-                    SymbolKind::UnionPayloadField,
-                    SymbolKind::UnionPayloadDefaultProvider,
-                ),
+                (SymbolKind::CallableParameter, SymbolKind::CallableParameterDefaultProvider),
+                (SymbolKind::StructField, SymbolKind::StructFieldDefaultProvider),
+                (SymbolKind::UnionPayloadField, SymbolKind::UnionPayloadDefaultProvider),
             ],
         }
     }

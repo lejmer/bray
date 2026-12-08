@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
 use crate::test_support::{compilation, source_function_body_key};
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn bootstrap_host_access_requires_owner_bound_acquisition_evidence() {
@@ -68,16 +68,24 @@ fn bootstrap_host_access_requires_owner_bound_acquisition_evidence() {
         let compilation = compilation(&source);
         let diagnostics = compilation.check_diagnostics();
 
-        bray_testing::assert_error_free(diagnostics, valid, &body);
+        bray_testing::assert_error_free(diagnostics, valid, body);
 
         if !valid {
-            let site = if body.contains("observe(&fake)") { "observe(&fake)" } else { "observe(&guard)" };
+            let site = if body.contains("observe(&fake)") {
+                "observe(&fake)"
+            } else {
+                "observe(&guard)"
+            };
+
             let caller = crate::test_support::source_function_body_key(&compilation, "caller");
             let source_id = caller.source().syntax().source_id();
 
-            assert!(diagnostics.by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).any(|diagnostic|
-                crate::test_support::diagnostic_at_call(diagnostic, source_id, &source, site)
-            ), "{body}: {diagnostics:#?}");
+            assert!(
+                diagnostics
+                    .by_kind(DiagnosticKind::CheckingTrustedObligationNotProven)
+                    .any(|diagnostic| crate::test_support::diagnostic_at_call(diagnostic, source_id, &source, site)),
+                "{body}: {diagnostics:#?}"
+            );
         }
     }
 }
@@ -176,17 +184,10 @@ fn whole_owner_guarantees_retain_the_result_dependencies() {
         );
 
         let checked = compilation
-            .lowered_unit(crate::test_support::source_function_body_key(
-                &compilation,
-                "caller",
-            ))
+            .lowered_unit(crate::test_support::source_function_body_key(&compilation, "caller"))
             .expect("fixture callable must lower successfully");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{arguments}: {checked:#?}"
-        );
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{arguments}: {checked:#?}");
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
@@ -461,7 +462,7 @@ fn ordinary_producer_requirements_guard_trusted_guarantees() {
         assert!(!diagnostics.has_errors(), "{value}: {diagnostics:?}");
 
         let caller = source_function_body_key(&compilation, "caller");
-        let flow = compilation.storage_flow(caller).unwrap();
+        let flow = compilation.storage_flow(caller).expect("caller storage flow");
 
         assert_eq!(flow.value().dependencies().normal_completion(), completes, "{value}");
     }

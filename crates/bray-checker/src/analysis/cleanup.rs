@@ -5,7 +5,9 @@ use crate::CheckerRequestContext;
 
 use super::build::ControlFlowGraphBuilder;
 use super::id::AnalysisBlockId;
-use super::model::{AnalysisEdgeKind, AnalysisExitKind, AnalysisRefinement, ScopedResultDestination, ScopedResultTransfer};
+use super::model::{
+    AnalysisEdgeKind, AnalysisExitKind, AnalysisRefinement, ScopedResultDestination, ScopedResultTransfer,
+};
 
 type FailureTails = std::collections::BTreeMap<(Option<AnalysisBlockId>, DependencyFailureKind), Vec<AnalysisBlockId>>;
 
@@ -25,25 +27,39 @@ pub(crate) fn exclude_infallible_cleanup_edges(
         let point = edge.cleanup_failure_point()?;
 
         let owners = fallible_owners.entry(point.scope()).or_insert_with(|| {
-            cleanup.fallible_scope_owners(storage, dependencies, point.scope()).collect::<Vec<_>>()
+            cleanup
+                .fallible_scope_owners(storage, dependencies, point.scope())
+                .collect::<Vec<_>>()
         });
 
-        if owners.is_empty() { return Some(edge.id()); }
+        if owners.is_empty() {
+            return Some(edge.id());
+        }
 
-        let AnyBoundNodeId::Expression(transfer) = point.exit() else { return None; };
+        let AnyBoundNodeId::Expression(transfer) = point.exit() else {
+            return None;
+        };
 
-        let Some(BoundExpression::ControlTransfer(transfer_kind)) = unit.expression(transfer) else { return None; };
+        let Some(BoundExpression::ControlTransfer(transfer_kind)) = unit.expression(transfer) else {
+            return None;
+        };
 
-        if !matches!(transfer_kind.kind(), BoundControlTransferKind::Return | BoundControlTransferKind::Yield | BoundControlTransferKind::Break) {
+        if !matches!(
+            transfer_kind.kind(),
+            BoundControlTransferKind::Return | BoundControlTransferKind::Yield | BoundControlTransferKind::Break
+        ) {
             return None;
         }
 
         // These lexical sources are retired by the transfer before cleanup.
         // A pending destination is a separate owner if cleanup later fails.
-        owners.iter().all(|owner| {
-            storage.value_retirements(transfer.into(), StorageValueConsumptionPhase::Completion)
-                .any(|path| path.root == *owner && path.projections.is_empty())
-        })
+        owners
+            .iter()
+            .all(|owner| {
+                storage
+                    .value_retirements(transfer.into(), StorageValueConsumptionPhase::Completion)
+                    .any(|path| path.root == *owner && path.projections.is_empty())
+            })
             .then_some(edge.id())
     }));
 }
@@ -59,11 +75,17 @@ pub(crate) fn scope_cleanup_failure(
             return Some((StorageExitPoint::new(scope, exit), kind));
         }
         AnalysisRefinement::InvocationFailure(ScopedExit(_), kind) => kind,
-        AnalysisRefinement::InvocationEntry { invocation: ScopedExit(_), admitted: false } => DependencyFailureKind::Panic,
+        AnalysisRefinement::InvocationEntry { invocation: ScopedExit(_), admitted: false } => {
+            DependencyFailureKind::Panic
+        }
         _ => return None,
     };
 
-    let point = graph.block(edge.source())?.operations().iter().filter_map(|id| graph.operation(*id))
+    let point = graph
+        .block(edge.source())?
+        .operations()
+        .iter()
+        .filter_map(|id| graph.operation(*id))
         .filter(|operation| operation.is_normal_cleanup())
         .find_map(|operation| operation.scoped_exit())?;
 
@@ -87,9 +109,8 @@ where
     )> {
         let expression = *self.scoped_uses.get(&scope)?;
 
-        let Some(bray_bound_tree::SemanticSelection::ScopedUse(scoped)) = self
-            .selections()
-            .and_then(|selections| selections.expression(expression))
+        let Some(bray_bound_tree::SemanticSelection::ScopedUse(scoped)) =
+            self.selections().and_then(|selections| selections.expression(expression))
         else {
             panic!("scoped cleanup inventory retains its selected exit");
         };
@@ -101,14 +122,22 @@ where
         let transfers = storage.invocation_result(invocation).map(|access| {
             let source = storage.root_identity(access).expect("scoped exit owns its raw result slot");
 
-            let (_, representation) = self.request().available_compiler_known_symbols()
+            let (_, representation) = self
+                .request()
+                .available_compiler_known_symbols()
                 .result_payloads(self.request().semantic_values(), result.completion_type())
                 .expect("scoped exit result has its checked representation");
 
-            let destination = if preserves_exit_value && bray_bound_tree::scoped_exit_completes_result(self.request().view(), expression, Some(exit)) {
-                let slot = storage.value_slot(expression).expect("with result replacement retains its private slot");
+            let destination = if preserves_exit_value
+                && bray_bound_tree::scoped_exit_completes_result(self.request().view(), expression, Some(exit))
+            {
+                let slot = storage
+                    .value_slot(expression)
+                    .expect("with result replacement retains its private slot");
 
-                let Some(bray_bound_tree::StorageBinding::Identity(displaced)) = storage.binding(bray_bound_tree::StorageBindingTarget::ScopedResultReplacement(expression)) else {
+                let Some(bray_bound_tree::StorageBinding::Identity(displaced)) =
+                    storage.binding(bray_bound_tree::StorageBindingTarget::ScopedResultReplacement(expression))
+                else {
                     panic!("fallible scoped exit retains its displaced owner");
                 };
 
@@ -119,15 +148,21 @@ where
 
             [
                 ScopedResultTransfer {
-                    invocation, source: Some(source), destination: ScopedResultDestination::Discard,
+                    invocation,
+                    source: Some(source),
+                    destination: ScopedResultDestination::Discard,
                     projection: bray_bound_tree::StorageProjection::ActiveUnionPayloadField {
-                        variant: representation.success_variant(), field: representation.success_field(),
+                        variant: representation.success_variant(),
+                        field: representation.success_field(),
                     },
                 },
                 ScopedResultTransfer {
-                    invocation, source: Some(source), destination,
+                    invocation,
+                    source: Some(source),
+                    destination,
                     projection: bray_bound_tree::StorageProjection::ActiveUnionPayloadField {
-                        variant: representation.error_variant(), field: representation.error_field(),
+                        variant: representation.error_variant(),
+                        field: representation.error_field(),
                     },
                 },
             ]
@@ -168,16 +203,16 @@ where
         resolved
     }
 
-    pub(super) fn push_exit(
-        &mut self,
-        block: AnalysisBlockId,
-        kind: AnalysisExitKind,
-        exit: AnyBoundNodeId,
-    ) {
+    pub(super) fn push_exit(&mut self, block: AnalysisBlockId, kind: AnalysisExitKind, exit: AnyBoundNodeId) {
         let block = if let Some(failure) = kind.failure_kind() {
             let cleanup = self.push_block();
 
-            self.push_edge(block, cleanup, AnalysisEdgeKind::Sequential, Some(AnalysisRefinement::BeginCleanup(failure)));
+            self.push_edge(
+                block,
+                cleanup,
+                AnalysisEdgeKind::Sequential,
+                Some(AnalysisRefinement::BeginCleanup(failure)),
+            );
 
             cleanup
         } else {
@@ -211,12 +246,14 @@ where
         }
 
         let value = match kind {
-            AnalysisExitKind::Return | AnalysisExitKind::ResultErrorPropagation | AnalysisExitKind::NormalFallthrough => {
-                self.checked_storage().and_then(|storage| match storage.binding(bray_bound_tree::StorageBindingTarget::Result) {
+            AnalysisExitKind::Return
+            | AnalysisExitKind::ResultErrorPropagation
+            | AnalysisExitKind::NormalFallthrough => self.checked_storage().and_then(|storage| {
+                match storage.binding(bray_bound_tree::StorageBindingTarget::Result) {
                     Some(bray_bound_tree::StorageBinding::Identity(result)) => Some(result),
                     _ => None,
-                })
-            }
+                }
+            }),
             _ => None,
         };
 
@@ -238,12 +275,7 @@ where
         let completed = self.push_block();
 
         // Rejection belongs to the caller before any later input transfer.
-        self.push_edge(
-            block,
-            rejected,
-            AnalysisEdgeKind::Panic,
-            failure,
-        );
+        self.push_edge(block, rejected, AnalysisEdgeKind::Panic, failure);
 
         self.push_edge(block, completed, AnalysisEdgeKind::Sequential, None);
         self.push_exit(rejected, AnalysisExitKind::Panic, exit);
@@ -288,15 +320,11 @@ where
     }
 
     fn invocation_may_cancel(&self, invocation: bray_bound_tree::BoundExecutionSite) -> bool {
-        let bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(expression)) =
-            invocation
-        else {
+        let bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(expression)) = invocation else {
             return true;
         };
 
-        let selection = self
-            .selections()
-            .and_then(|selections| selections.expression(expression));
+        let selection = self.selections().and_then(|selections| selections.expression(expression));
 
         let Some(bray_bound_tree::SemanticSelection::Call(call)) = selection else {
             // A constructed owner's admission fails only by panicking. A type form also invokes its constructor.
@@ -318,32 +346,51 @@ where
         kind: DependencyFailureKind,
         tails: &mut FailureTails,
     ) -> AnalysisBlockId {
-        let catch = (kind == DependencyFailureKind::Panic).then(|| {
-            self
-                .catches
-                .iter()
-                .rev()
-                .find(|catch| catch.scope_depth <= scope_index)
-                .copied()
-        }).flatten();
+        let catch = (kind == DependencyFailureKind::Panic)
+            .then(|| {
+                self.catches
+                    .iter()
+                    .rev()
+                    .find(|catch| catch.scope_depth <= scope_index)
+                    .copied()
+            })
+            .flatten();
 
         let depth = catch.map_or(0, |catch| catch.scope_depth);
         let entry = self.push_block();
         let active = self.push_block();
 
-        self.push_edge(entry, active, AnalysisEdgeKind::Sequential, Some(AnalysisRefinement::BeginCleanup(kind)));
+        self.push_edge(
+            entry,
+            active,
+            AnalysisEdgeKind::Sequential,
+            Some(AnalysisRefinement::BeginCleanup(kind)),
+        );
 
         let broadcast = abandoned.map_or(active, |scope| self.storage.push_scope_broadcast(active, scope, exit, false));
         let broadcast = self.resolve_scope_broadcasts(broadcast, depth..broadcast_depth, exit, false);
-        let lifecycle = abandoned.map_or(broadcast, |scope| self.storage.push_scope_lifecycle(broadcast, scope, exit, false, None, None));
-        let remaining = self.storage.push_scope_lifecycle(lifecycle, self.scopes[scope_index], exit, false, None, None);
+
+        let lifecycle = abandoned.map_or(broadcast, |scope| {
+            self.storage.push_scope_lifecycle(broadcast, scope, exit, false, None, None)
+        });
+
+        let remaining = self
+            .storage
+            .push_scope_lifecycle(lifecycle, self.scopes[scope_index], exit, false, None, None);
 
         let tails = tails.entry((catch.map(|catch| catch.target), kind)).or_insert_with(|| {
             let start = self.push_block();
 
             if let Some(catch) = catch {
-                self.push_edge(start, catch.target, AnalysisEdgeKind::Catch,
-                    Some(AnalysisRefinement::CaughtResult { expression: catch.expression, outcome: super::model::AnalysisCaughtResult::Panicked }));
+                self.push_edge(
+                    start,
+                    catch.target,
+                    AnalysisEdgeKind::Catch,
+                    Some(AnalysisRefinement::CaughtResult {
+                        expression: catch.expression,
+                        outcome: super::model::AnalysisCaughtResult::Panicked,
+                    }),
+                );
             } else {
                 let kind = match kind {
                     DependencyFailureKind::Panic => AnalysisExitKind::Panic,
@@ -379,7 +426,8 @@ where
         preserves_exit_value: bool,
         value: Option<StorageIdentityId>,
     ) -> AnalysisBlockId {
-        let current = self.resolve_scope_broadcasts(current, retained_depth..self.scopes.len(), exit, preserves_exit_value);
+        let current =
+            self.resolve_scope_broadcasts(current, retained_depth..self.scopes.len(), exit, preserves_exit_value);
 
         self.resolve_scope_lifecycles(current, retained_depth..self.scopes.len(), exit, preserves_exit_value, value)
     }
@@ -392,12 +440,9 @@ where
         preserves_exit_value: bool,
     ) -> AnalysisBlockId {
         for index in scopes.rev() {
-            current = self.storage.push_scope_broadcast(
-                current,
-                self.scopes[index],
-                exit,
-                preserves_exit_value,
-            );
+            current = self
+                .storage
+                .push_scope_broadcast(current, self.scopes[index], exit, preserves_exit_value);
         }
 
         current
@@ -419,28 +464,38 @@ where
             let scope = self.scopes[index];
             let scoped = self.scoped_exit(scope, exit, preserves_exit_value);
 
-            let local_cleanup = self.cleanup_requirements.as_ref()
+            let local_cleanup = self
+                .cleanup_requirements
+                .as_ref()
                 .is_some_and(|requirements| requirements.scope_candidates(scope).next().is_some());
 
             let failures = (preserves_exit_value && (scoped.is_some() || local_cleanup)).then(|| {
                 super::assembly::ScopeFailureTargets {
-                    panic: self.continue_scope_failure(index, broadcast_depth, exit, abandoned, DependencyFailureKind::Panic, &mut tails),
-                    cancellation: self.continue_scope_failure(index, broadcast_depth, exit, abandoned, DependencyFailureKind::Cancellation, &mut tails),
+                    panic: self.continue_scope_failure(
+                        index,
+                        broadcast_depth,
+                        exit,
+                        abandoned,
+                        DependencyFailureKind::Panic,
+                        &mut tails,
+                    ),
+                    cancellation: self.continue_scope_failure(
+                        index,
+                        broadcast_depth,
+                        exit,
+                        abandoned,
+                        DependencyFailureKind::Cancellation,
+                        &mut tails,
+                    ),
                     local_cleanup,
                 }
             });
 
-            current = self.storage.push_scope_lifecycle(
-                current,
-                scope,
-                exit,
-                preserves_exit_value,
-                scoped,
-                failures,
-            );
+            current = self
+                .storage
+                .push_scope_lifecycle(current, scope, exit, preserves_exit_value, scoped, failures);
         }
 
         current
     }
-
 }

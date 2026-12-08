@@ -1,12 +1,15 @@
-use std::sync::Arc;
-use super::super::model::{Origin, Place, AddressValue, State, Target};
 use super::super::Effect;
+use super::super::model::{AddressValue, Origin, Place, State, Target};
 use bray_bound_tree::{BoundExecutionSite, StorageInvalidation, StorageProjection};
 use bray_symbols::DependencyMutationKind;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, PartialEq)]
 enum BackingRetirement {
-    Possible { origin: BoundExecutionSite, bounded: bool },
+    Possible {
+        origin: BoundExecutionSite,
+        bounded: bool,
+    },
     Performed(BoundExecutionSite),
     DuringCleanup(BoundExecutionSite),
 }
@@ -14,20 +17,30 @@ enum BackingRetirement {
 impl BackingRetirement {
     fn unlocated(effect: &Effect, origin: BoundExecutionSite) -> Option<Self> {
         if effect.is_unlocated_deallocation() {
-            return Some(Self::Possible { origin, bounded: matches!(effect, Effect::Mutation { .. }) });
+            return Some(Self::Possible {
+                origin,
+                bounded: matches!(effect, Effect::Mutation { .. }),
+            });
         }
 
         match effect {
             Effect::CapturedCleanup { .. } => Some(Self::DuringCleanup(origin)),
-            Effect::UnboundedMutation { kind, .. } if kind.cleanup_type().is_some() => Some(Self::DuringCleanup(origin)),
+            Effect::UnboundedMutation { kind, .. } if kind.cleanup_type().is_some() => {
+                Some(Self::DuringCleanup(origin))
+            }
             _ => None,
         }
     }
 
-    fn possible_origin(self, target: &Target, contents: &bray_bound_tree::StorageContents) -> Option<BoundExecutionSite> {
+    fn possible_origin(
+        self,
+        target: &Target,
+        contents: &bray_bound_tree::StorageContents,
+    ) -> Option<BoundExecutionSite> {
         // A named footprint can reach a backing without an allocation site in
         // this body. An unlocated effect can only mark tracked backing as dead.
-        let tracked = !contents.allocations.is_empty() || target.projections().last() == Some(&StorageProjection::OwnedTarget);
+        let tracked =
+            !contents.allocations.is_empty() || target.projections().last() == Some(&StorageProjection::OwnedTarget);
 
         match self {
             Self::Possible { origin, bounded: true } => Some(origin),
@@ -42,15 +55,15 @@ impl State {
         target: &Target,
         invalidation: &StorageInvalidation,
     ) -> bool {
-        if invalidation.preserves_reference_slot(target) { return true; }
+        if invalidation.preserves_reference_slot(target) {
+            return true;
+        }
 
         let (descriptors, values) = match invalidation {
-            StorageInvalidation::All {
-                stable_descriptors, stable_values, ..
+            StorageInvalidation::All { stable_descriptors, stable_values, .. }
+            | StorageInvalidation::Observed { stable_descriptors, stable_values, .. } => {
+                (stable_descriptors, stable_values)
             }
-            | StorageInvalidation::Observed {
-                stable_descriptors, stable_values, ..
-            } => (stable_descriptors, stable_values),
             StorageInvalidation::Unchanged => return false,
         };
 
@@ -58,10 +71,9 @@ impl State {
         // not protect the storage reached through those references or owned backing.
         target.observation_path().is_some_and(|slot| {
             values.get(&slot) == Some(&bray_bound_tree::StorageObservationKind::Address)
-                || descriptors.contains(&slot) || !slot
-                .projections
-                .contains(&bray_bound_tree::StorageProjection::OwnedTarget)
-                && descriptors.contains(&Place::root(slot.root))
+                || descriptors.contains(&slot)
+                || !slot.projections.contains(&bray_bound_tree::StorageProjection::OwnedTarget)
+                    && descriptors.contains(&Place::root(slot.root))
         })
     }
 
@@ -78,17 +90,23 @@ impl State {
         };
 
         if !values.type_is_concrete(ty)
-            && let Some((sources, complete)) = self.values.get(receiver).and_then(super::super::model::ValueBinding::whole_sources)
+            && let Some((sources, complete)) = self
+                .values
+                .get(receiver)
+                .and_then(super::super::model::ValueBinding::whole_sources)
         {
             let uses_captured_value = if complete {
                 sources.iter().any(|source| source != receiver)
             } else {
                 match &receiver.origin {
-                    Origin::Storage(path) => usize::try_from(path.root.ordinal()).ok()
+                    Origin::Storage(path) => usize::try_from(path.root.ordinal())
+                        .ok()
                         .and_then(|index| self.storage_slots.get(index))
                         .is_some_and(bray_bound_tree::StorageIdentity::is_initialized_at_entry),
                     Origin::Allocation { .. } => false,
-                    Origin::Entry { .. } | Origin::Returned { .. } | Origin::Static { .. } | Origin::BackingRegion => true,
+                    Origin::Entry { .. } | Origin::Returned { .. } | Origin::Static { .. } | Origin::BackingRegion => {
+                        true
+                    }
                 }
             };
 
@@ -105,15 +123,22 @@ impl State {
     /// Normal ambient effects share external roots and this call's escaped inputs.
     /// A whole invocation escape has no finite reachability bound.
     pub(in crate::analysis::storage_flow) fn ambient_regions(
-        &self, effects: &[Effect], _occurrence: Option<BoundExecutionSite>,
+        &self,
+        effects: &[Effect],
+        _occurrence: Option<BoundExecutionSite>,
     ) -> Option<(std::collections::BTreeSet<Target>, bool)> {
-        if effects.contains(&Effect::Escape(None)) { return None; }
+        if effects.contains(&Effect::Escape(None)) {
+            return None;
+        }
 
-        let escaped = effects.iter().flat_map(Effect::escape_regions).cloned()
+        let escaped = effects
+            .iter()
+            .flat_map(Effect::escape_regions)
+            .cloned()
             .chain(Effect::borrowed_reach_regions(effects).cloned());
 
-        let (targets, unknown) = self.reachable_regions(escaped
-            .chain(Effect::captured_cleanup_regions(effects).cloned()));
+        let (targets, unknown) =
+            self.reachable_regions(escaped.chain(Effect::captured_cleanup_regions(effects).cloned()));
 
         Some((targets, unknown || Effect::incomplete_captured_cleanup(effects)))
     }
@@ -129,7 +154,10 @@ impl State {
             return;
         };
 
-        if effects.iter().any(|effect| matches!(effect, Effect::Unknown | Effect::Invocation { .. })) {
+        if effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Unknown | Effect::Invocation { .. }))
+        {
             self.invalidate(invalidation, DependencyMutationKind::Write);
         }
 
@@ -164,8 +192,14 @@ impl State {
 
             let bound = match effect {
                 Effect::Mutation { address: None, footprint, kind, .. }
-                    if !matches!(kind, DependencyMutationKind::Atomic | DependencyMutationKind::Dispose(_)
-                        | DependencyMutationKind::Cleanup(_) | DependencyMutationKind::Escape) => {
+                    if !matches!(
+                        kind,
+                        DependencyMutationKind::Atomic
+                            | DependencyMutationKind::Dispose(_)
+                            | DependencyMutationKind::Cleanup(_)
+                            | DependencyMutationKind::Escape
+                    ) =>
+                {
                     Some((footprint, kind.preserves_discharge(), *kind == DependencyMutationKind::Retire))
                 }
                 _ => None,
@@ -180,12 +214,20 @@ impl State {
             previous_bound = bound;
 
             match effect {
-                Effect::Escape(_) | Effect::BorrowedReach(_)
+                Effect::Escape(_)
+                | Effect::BorrowedReach(_)
                 | Effect::Mutation { kind: DependencyMutationKind::Escape, .. } => {}
-                Effect::Mutation { address, footprint: target, kind: kind @ (DependencyMutationKind::Dispose(_) | DependencyMutationKind::Cleanup(_)), .. } => {
+                Effect::Mutation {
+                    address,
+                    footprint: target,
+                    kind: kind @ (DependencyMutationKind::Dispose(_) | DependencyMutationKind::Cleanup(_)),
+                    ..
+                } => {
                     let backing = if matches!(kind, DependencyMutationKind::Dispose(_)) {
                         address.as_ref().and_then(|owner| self.owned_backing(owner)).cloned()
-                    } else { None };
+                    } else {
+                        None
+                    };
 
                     let (mut targets, unknown) = self.transitive_regions([target.clone()], |_, _| true);
 
@@ -196,24 +238,43 @@ impl State {
                     self.invalidate_cleanup_regions(&targets, invalidation);
 
                     if let Some(backing) = backing {
-                        self.invalidate_target(&backing, DependencyMutationKind::Retire, invalidation, true,
-                            Some(BackingRetirement::Performed(origin)));
+                        self.invalidate_target(
+                            &backing,
+                            DependencyMutationKind::Retire,
+                            invalidation,
+                            true,
+                            Some(BackingRetirement::Performed(origin)),
+                        );
                     }
                 }
                 Effect::Mutation { address, footprint: target, kind, access_type, .. } => {
                     let retiring = (*kind == DependencyMutationKind::Retire).then_some(address.as_ref()).flatten();
 
                     if let Some(address) = retiring.filter(|address| *address != target) {
-                        self.invalidate_target(address, *kind, invalidation, true, Some(BackingRetirement::Performed(origin)));
+                        self.invalidate_target(
+                            address,
+                            *kind,
+                            invalidation,
+                            true,
+                            Some(BackingRetirement::Performed(origin)),
+                        );
                     }
 
                     let retirement = (*kind == DependencyMutationKind::Retire).then(|| {
-                        if retiring == Some(target) { BackingRetirement::Performed(origin) }
-                        else { BackingRetirement::Possible { origin, bounded: true } }
+                        if retiring == Some(target) {
+                            BackingRetirement::Performed(origin)
+                        } else {
+                            BackingRetirement::Possible { origin, bounded: true }
+                        }
                     });
 
-                    self.invalidate_target(target, *kind, invalidation,
-                        access_type.is_none() && address.as_ref() == Some(target), retirement)
+                    self.invalidate_target(
+                        target,
+                        *kind,
+                        invalidation,
+                        access_type.is_none() && address.as_ref() == Some(target),
+                        retirement,
+                    )
                 }
                 effect if effect.is_ambient() => {
                     let kind = match effect {
@@ -233,28 +294,25 @@ impl State {
                         self.include_unknown_targets(&mut targets, unknown);
 
                         for target in targets {
-                            if matches!(retirement, Some(BackingRetirement::Possible { .. })) && !self.unlocated_deallocation_may_reach(&target) {
+                            if matches!(retirement, Some(BackingRetirement::Possible { .. }))
+                                && !self.unlocated_deallocation_may_reach(&target)
+                            {
                                 continue;
                             }
 
-                            self.invalidate_target(
-                                &target,
-                                kind,
-                                invalidation,
-                                false,
-                                retirement,
-                            );
+                            self.invalidate_target(&target, kind, invalidation, false, retirement);
                         }
                     } else {
                         self.invalidate_unknown_targets(invalidation, kind, retirement);
                     }
                 }
-                effect if effect.is_atomic() => self.invalidate(
-                    &StorageInvalidation::unknown(),
-                    DependencyMutationKind::Atomic,
-                ),
+                effect if effect.is_atomic() => {
+                    self.invalidate(&StorageInvalidation::unknown(), DependencyMutationKind::Atomic)
+                }
                 Effect::Unknown | Effect::Invocation { .. } => {}
-                Effect::Ambient | Effect::Atomic | Effect::UnboundedMutation { .. }
+                Effect::Ambient
+                | Effect::Atomic
+                | Effect::UnboundedMutation { .. }
                 | Effect::CapturedCleanup { .. } => {
                     unreachable!("classified effects handled above")
                 }
@@ -275,12 +333,18 @@ impl State {
             // retirement still ends the lifetime of the affected result regions.
             if let Some(retirement) = retirement {
                 let occurrence = match retirement {
-                    BackingRetirement::Performed(origin) | BackingRetirement::DuringCleanup(origin)
+                    BackingRetirement::Performed(origin)
+                    | BackingRetirement::DuringCleanup(origin)
                     | BackingRetirement::Possible { origin, .. } => origin,
                 };
 
                 let slots = &self.storage_slots;
-                let staged = &mut self.pending.get_mut(&occurrence).expect("private retirement retains its output").payloads;
+
+                let staged = &mut self
+                    .pending
+                    .get_mut(&occurrence)
+                    .expect("private retirement retains its output")
+                    .payloads;
 
                 if matches!(retirement, BackingRetirement::Performed(_)) {
                     staged.entry(target.clone()).or_default();
@@ -304,7 +368,9 @@ impl State {
         let references = AddressValue::one(target.clone());
 
         for affected in self.affected_targets(&references) {
-            if matches!(retirement, Some(BackingRetirement::Possible { .. })) && !self.unlocated_deallocation_may_reach(&affected) {
+            if matches!(retirement, Some(BackingRetirement::Possible { .. }))
+                && !self.unlocated_deallocation_may_reach(&affected)
+            {
                 continue;
             }
 
@@ -312,9 +378,10 @@ impl State {
             // reference slots that merely may alias the atomic's address.
             if kind != DependencyMutationKind::Atomic
                 && !Self::stable_reference_slot(&affected, invalidation)
-                && !self.values.get(&affected).is_some_and(|value| {
-                    value.is_no_payload() && stable_no_payload(&affected, invalidation)
-                })
+                && !self
+                    .values
+                    .get(&affected)
+                    .is_some_and(|value| value.is_no_payload() && stable_no_payload(&affected, invalidation))
             {
                 if complete_cell && target.is_exact() && *target == affected {
                     Arc::make_mut(&mut self.values).remove(&affected);
@@ -333,7 +400,9 @@ impl State {
                 contents.retain_initialization(kind.preserves_discharge(), |ty| {
                     storage_type == Some(ty)
                         && (kind == DependencyMutationKind::Atomic
-                            || complete_cell && target.is_exact() && *target == affected
+                            || complete_cell
+                                && target.is_exact()
+                                && *target == affected
                                 && match kind {
                                     DependencyMutationKind::Write | DependencyMutationKind::Clear => true,
                                     DependencyMutationKind::Replace(written) => written == ty,
@@ -341,7 +410,8 @@ impl State {
                                 })
                 });
 
-                if let Some(origin) = retirement.and_then(|retirement| retirement.possible_origin(&affected, contents)) {
+                if let Some(origin) = retirement.and_then(|retirement| retirement.possible_origin(&affected, contents))
+                {
                     contents.retire(origin);
                 }
             }
@@ -353,28 +423,38 @@ impl State {
         regions: &std::collections::BTreeSet<Target>,
         invalidation: &StorageInvalidation,
     ) {
-        let slots = self.values.keys().chain(self.contents.keys()).collect::<std::collections::BTreeSet<_>>();
+        let slots = self
+            .values
+            .keys()
+            .chain(self.contents.keys())
+            .collect::<std::collections::BTreeSet<_>>();
 
-        let affected = slots.into_iter().filter_map(|slot| {
-            if regions.contains(slot) {
-                return Some((slot.clone(), true));
-            }
+        let affected = slots
+            .into_iter()
+            .filter_map(|slot| {
+                if regions.contains(slot) {
+                    return Some((slot.clone(), true));
+                }
 
-            let mut overlapping = regions.iter().filter(|region| {
-                self.target_relationship(region, slot) != bray_bound_tree::StorageRelationship::Disjoint
-            });
+                let mut overlapping = regions.iter().filter(|region| {
+                    self.target_relationship(region, slot) != bray_bound_tree::StorageRelationship::Disjoint
+                });
 
-            let first = overlapping.next()?;
-            let replaces_backing = !slot.contains_storage(first) || overlapping.any(|region| !slot.contains_storage(region));
+                let first = overlapping.next()?;
 
-            Some((slot.clone(), replaces_backing))
-        }).collect::<Vec<_>>();
+                let replaces_backing =
+                    !slot.contains_storage(first) || overlapping.any(|region| !slot.contains_storage(region));
+
+                Some((slot.clone(), replaces_backing))
+            })
+            .collect::<Vec<_>>();
 
         for (slot, replaces_backing) in affected {
             if !Self::stable_reference_slot(&slot, invalidation)
-                && !self.values.get(&slot).is_some_and(|value| {
-                    value.is_no_payload() && stable_no_payload(&slot, invalidation)
-                })
+                && !self
+                    .values
+                    .get(&slot)
+                    .is_some_and(|value| value.is_no_payload() && stable_no_payload(&slot, invalidation))
                 && let Some(value) = Arc::make_mut(&mut self.values).get_mut(&slot)
             {
                 invalidate_value(value, replaces_backing);
@@ -406,13 +486,12 @@ impl State {
         let unaddressed = &self.unaddressed_storage;
         let owned = &self.owned_storage;
 
-        let unaffected = |target: &Target| matches!(retirement, Some(BackingRetirement::Possible { .. }))
-            && !Self::deallocation_may_reach(owned, target);
+        let unaffected = |target: &Target| {
+            matches!(retirement, Some(BackingRetirement::Possible { .. }))
+                && !Self::deallocation_may_reach(owned, target)
+        };
 
-        let unknown = matches!(
-            invalidation,
-            StorageInvalidation::All { .. }
-        );
+        let unknown = matches!(invalidation, StorageInvalidation::All { .. });
 
         Arc::make_mut(&mut self.values).retain(|target, value| {
             let retained = kind == DependencyMutationKind::Atomic
@@ -422,10 +501,7 @@ impl State {
                 || value.is_no_payload() && stable_no_payload(target, invalidation)
                 || match target.observation_path() {
                     Some(slot) => !invalidation.invalidates_path(&slot),
-                    None => !matches!(
-                        invalidation,
-                        StorageInvalidation::All { .. }
-                    ),
+                    None => !matches!(invalidation, StorageInvalidation::All { .. }),
                 };
 
             if !retained && (value.completeness.tracked() || value.owned_backing().is_some()) {
@@ -451,10 +527,7 @@ impl State {
                 | Origin::Allocation { .. }
                 | Origin::BackingRegion
                 | Origin::Static { .. } => {
-                    matches!(
-                        invalidation,
-                        StorageInvalidation::All { .. }
-                    )
+                    matches!(invalidation, StorageInvalidation::All { .. })
                 }
             };
 
@@ -473,7 +546,6 @@ impl State {
             }
         }
     }
-
 }
 
 fn invalidate_value(value: &mut super::super::model::ValueBinding, replaces_backing: bool) {
@@ -491,14 +563,24 @@ fn invalidate_value(value: &mut super::super::model::ValueBinding, replaces_back
 }
 
 fn stable_no_payload(target: &Target, invalidation: &StorageInvalidation) -> bool {
-    let Some(path) = target.storage_path() else { return false; };
+    let Some(path) = target.storage_path() else {
+        return false;
+    };
 
-    let Some(index) = path.projections.iter().rposition(|projection| matches!(projection,
-        bray_bound_tree::StorageProjection::NullableValue
-            | bray_bound_tree::StorageProjection::ActiveUnionPayloadField { .. }))
-    else { return false; };
+    let Some(index) = path.projections.iter().rposition(|projection| {
+        matches!(
+            projection,
+            bray_bound_tree::StorageProjection::NullableValue
+                | bray_bound_tree::StorageProjection::ActiveUnionPayloadField { .. }
+        )
+    }) else {
+        return false;
+    };
 
-    let tag = Place { root: path.root, projections: path.projections[..index].into() };
+    let tag = Place {
+        root: path.root,
+        projections: path.projections[..index].into(),
+    };
 
     !invalidation.invalidates_discriminant(&tag, true)
 }

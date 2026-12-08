@@ -2,26 +2,22 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_binder::malformed_directive_argument_diagnostic;
-use bray_checker::semantic_unit_context;
 use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey, BoundUnitKind};
-use bray_checker::{
-    ConstantEvaluationInput, ConstantEvaluator, ConstantReferenceResolution,
-    DefaultConstantEvaluator,
-};
+use bray_checker::semantic_unit_context;
+use bray_checker::{ConstantEvaluationInput, ConstantEvaluator, ConstantReferenceResolution, DefaultConstantEvaluator};
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::ModulePartId;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticLayoutMeasure, DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, DiagnosticResult, DiagnosticTargetFact, DiagnosticTargetValue,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticLayoutMeasure, DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind, DiagnosticResult, DiagnosticTargetFact, DiagnosticTargetValue, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnyConstantDefinitionId, AnySymbolId, ConstantValueData, ConstantValueId, ConstantValueKind,
-    DirectiveArgumentTemplate, DirectiveKind, DirectiveSurface, DirectiveTemplate, IntegerConstant,
-    IntegerSign, ModuleContributionGate, ModuleSymbol, NamedTypeSymbolId, ProductKind,
-    StructSymbolId, TargetDependency, TargetInput, TargetLayoutDependency, TargetPropertyDependency, TargetTrailingLayout, TypeId,
+    DirectiveArgumentTemplate, DirectiveKind, DirectiveSurface, DirectiveTemplate, IntegerConstant, IntegerSign,
+    ModuleContributionGate, ModuleSymbol, NamedTypeSymbolId, ProductKind, StructSymbolId, TargetDependency,
+    TargetInput, TargetLayoutDependency, TargetPropertyDependency, TargetTrailingLayout, TypeId,
 };
 use bray_target::{TargetPropertyKind, TargetPropertyValue};
 
@@ -31,9 +27,7 @@ use super::checker::checker_result;
 use super::constant::collect_constant_references;
 use super::diagnostics::source_diagnostic;
 use super::directive::{directive_source_snippet, first_directive};
-use super::semantic_error::{
-    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
-};
+use super::semantic_error::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use super::substitution::named_type;
 
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
@@ -61,10 +55,7 @@ impl Compilation {
             &self.state.fact_runtime,
             CompilationFactKey::ModuleContributionGate(part),
             cancellation,
-            || {
-                self.compute_module_contribution_gate(part, cancellation)
-                    .map(Arc::new)
-            },
+            || self.compute_module_contribution_gate(part, cancellation).map(Arc::new),
         )?;
 
         Ok(Arc::clone(result))
@@ -151,11 +142,15 @@ impl Compilation {
         };
 
         diagnostics.add(
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::BindingInterfaceTargetMismatch, SeverityKind::Error)
-                .with_arg(DiagnosticArg::declaration_name(name))
-                .with_arg(DiagnosticArg::target_fact(fact))
-                .with_arg(DiagnosticArg::expected_target_value(expected))
-                .with_arg(DiagnosticArg::actual_target_value(actual)),
+            Diagnostic::new(
+                DiagnosticId::new(0),
+                DiagnosticKind::BindingInterfaceTargetMismatch,
+                SeverityKind::Error,
+            )
+            .with_arg(DiagnosticArg::declaration_name(name))
+            .with_arg(DiagnosticArg::target_fact(fact))
+            .with_arg(DiagnosticArg::expected_target_value(expected))
+            .with_arg(DiagnosticArg::actual_target_value(actual)),
         );
 
         Ok(diagnostics)
@@ -169,9 +164,9 @@ impl Compilation {
                 bray_diagnostics::DiagnosticSnippet::of(&bray_checker::ConstantSpelling(kind)),
             ),
             ConstantValueKind::Boolean(value) => DiagnosticTargetValue::Boolean(*value),
-            ConstantValueKind::Integer(value) => DiagnosticTargetValue::Integer(
-                value.to_u64().expect("target properties hold unsigned 64-bit integers"),
-            ),
+            ConstantValueKind::Integer(value) => {
+                DiagnosticTargetValue::Integer(value.to_u64().expect("target properties hold unsigned 64-bit integers"))
+            }
             kind => panic!("target properties hold strings, Booleans or integers: {kind:?}"),
         })
     }
@@ -290,24 +285,16 @@ impl Compilation {
             let spelling = directive_source_snippet(self, directive)?;
 
             diagnostics.add(
-                source_diagnostic(
-                    directive.syntax(),
-                    DiagnosticKind::CheckingInvalidTestModuleDirective,
-                )
-                .with_arg(DiagnosticArg::actual_count(
-                    u64::try_from(directive.arguments().len()).unwrap_or(u64::MAX),
-                ))
-                .with_arg(DiagnosticArg::token_text(spelling))
-                .with_label(DiagnosticLabel::primary(
-                    DiagnosticLabelKind::InvalidProductConfiguration,
-                    SourceSpan::new(
-                        directive.syntax().source_id(),
-                        directive.syntax().range(),
-                    ),
-                ))
-                .with_note(DiagnosticNote::new(
-                    DiagnosticNoteKind::TestDirectiveRequirements,
-                )),
+                source_diagnostic(directive.syntax(), DiagnosticKind::CheckingInvalidTestModuleDirective)
+                    .with_arg(DiagnosticArg::actual_count(
+                        u64::try_from(directive.arguments().len()).unwrap_or(u64::MAX),
+                    ))
+                    .with_arg(DiagnosticArg::token_text(spelling))
+                    .with_label(DiagnosticLabel::primary(
+                        DiagnosticLabelKind::InvalidProductConfiguration,
+                        SourceSpan::new(directive.syntax().source_id(), directive.syntax().range()),
+                    ))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::TestDirectiveRequirements)),
             );
         }
 
@@ -385,19 +372,14 @@ impl Compilation {
             },
         )?;
 
-        let input = ConstantEvaluationInput::new(
-            semantics.result().value().types(),
-            semantics.result().value().selections(),
-        )
-        .with_patterns(patterns.result().value())
-        .with_references(references);
+        let input =
+            ConstantEvaluationInput::new(semantics.result().value().types(), semantics.result().value().selections())
+                .with_patterns(patterns.result().value())
+                .with_references(references);
 
-        let unit =
-            bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
+        let unit = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
 
-        let evaluated = checker_result(
-            DefaultConstantEvaluator.evaluate_constant_with_references(unit, &input),
-        )?;
+        let evaluated = checker_result(DefaultConstantEvaluator.evaluate_constant_with_references(unit, &input))?;
 
         let diagnostics = DiagnosticBag::merged_all([
             semantics.result().diagnostics(),
@@ -427,13 +409,7 @@ impl Compilation {
     fn target_gate_reference(
         &self,
         target: BoundReferenceTarget,
-    ) -> Result<
-        (
-            ConstantReferenceResolution,
-            Option<TargetPropertyDependency>,
-        ),
-        FactQueryError,
-    > {
+    ) -> Result<(ConstantReferenceResolution, Option<TargetPropertyDependency>), FactQueryError> {
         let BoundReferenceTarget::Surface(AnySymbolId::Constant(symbol)) = target else {
             return Ok((ConstantReferenceResolution::Invalid, None));
         };
@@ -478,9 +454,7 @@ impl Compilation {
 
         let value = match property_value {
             TargetPropertyValue::String(value) => ConstantValueKind::String(Arc::from(value)),
-            TargetPropertyValue::Usize(value) => {
-                ConstantValueKind::Integer(unsigned_integer(value))
-            }
+            TargetPropertyValue::Usize(value) => ConstantValueKind::Integer(unsigned_integer(value)),
             TargetPropertyValue::Boolean(value) => ConstantValueKind::Boolean(value),
         };
 
@@ -511,10 +485,7 @@ impl Compilation {
                 ))
             })?;
 
-        named_type(
-            self.semantic_value_store()?,
-            NamedTypeSymbolId::Struct(definition),
-        )
+        named_type(self.semantic_value_store()?, NamedTypeSymbolId::Struct(definition))
     }
 }
 
@@ -527,18 +498,12 @@ fn add_duplicate_gate_diagnostics(directives: &DirectiveSurface, diagnostics: &m
             .collect::<Vec<_>>();
 
         for (index, directive) in matching.iter().copied().enumerate().skip(1) {
-            diagnostics.add(duplicate_module_contribution_directive(
-                directive,
-                &matching[..index],
-            ));
+            diagnostics.add(duplicate_module_contribution_directive(directive, &matching[..index]));
         }
     }
 }
 
-fn duplicate_module_contribution_directive(
-    directive: &DirectiveTemplate,
-    prior: &[&DirectiveTemplate],
-) -> Diagnostic {
+fn duplicate_module_contribution_directive(directive: &DirectiveTemplate, prior: &[&DirectiveTemplate]) -> Diagnostic {
     let syntax = directive.syntax();
     let span = SourceSpan::new(syntax.source_id(), syntax.range());
 
@@ -549,10 +514,7 @@ fn duplicate_module_contribution_directive(
     )
     .with_arg(DiagnosticArg::actual_syntax_kind(syntax.syntax_kind()))
     .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::DuplicateModuleContribution,
-        span,
-    ));
+    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DuplicateModuleContribution, span));
 
     for prior in prior {
         let prior = prior.syntax();
@@ -569,10 +531,7 @@ fn duplicate_module_contribution_directive(
 fn unsigned_integer(value: u64) -> IntegerConstant {
     let bytes = value.to_be_bytes();
 
-    let first = bytes
-        .iter()
-        .position(|byte| *byte != 0)
-        .unwrap_or(bytes.len());
+    let first = bytes.iter().position(|byte| *byte != 0).unwrap_or(bytes.len());
 
     IntegerConstant::new(IntegerSign::NonNegative, bytes[first..].iter().copied())
 }
@@ -583,8 +542,7 @@ mod tests {
 
     use bray_diagnostics::{DiagnosticArg, DiagnosticKind};
     use bray_symbols::{
-        AnyConstantDefinitionId, ConstantInstanceKey, ConstantValueKind, SymbolOrigin,
-        TargetPropertyDependency,
+        AnyConstantDefinitionId, ConstantInstanceKey, ConstantValueKind, SymbolOrigin, TargetPropertyDependency,
     };
     use bray_target::TargetPropertyKind;
 
@@ -615,11 +573,7 @@ mod tests {
         let disabled = compilation("@target(target.atomic.U128) module app;");
         let disabled_gate = module_gate(&disabled);
 
-        assert!(
-            disabled_gate.diagnostics().is_empty(),
-            "{:?}",
-            disabled_gate.diagnostics()
-        );
+        assert!(disabled_gate.diagnostics().is_empty(), "{:?}", disabled_gate.diagnostics());
 
         assert!(!disabled_gate.value().is_enabled());
 
@@ -712,15 +666,11 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("mixed C registry target must be valid: {error:?}"));
 
-        let available = compilation_with_target_profile(
-            "@target(target.c.INT == \"i32\") module app;",
-            profile.clone(),
-        );
+        let available =
+            compilation_with_target_profile("@target(target.c.INT == \"i32\") module app;", profile.clone());
 
-        let unavailable = compilation_with_target_profile(
-            "@target(target.c.UNSIGNED_INT == \"u32\") module app;",
-            profile.clone(),
-        );
+        let unavailable =
+            compilation_with_target_profile("@target(target.c.UNSIGNED_INT == \"u32\") module app;", profile.clone());
 
         let explicitly_unavailable = compilation_with_target_profile(
             "@target(target.c.UNSIGNED_INT == \"unavailable\") module app;",
@@ -756,8 +706,7 @@ mod tests {
 
     #[test]
     fn target_gate_dependencies_exclude_short_circuited_references() {
-        let compilation =
-            compilation("@target(target.scalar.U64 || target.atomic.U64) module app;");
+        let compilation = compilation("@target(target.scalar.U64 || target.atomic.U64) module app;");
 
         let gate = module_gate(&compilation);
 
@@ -835,8 +784,9 @@ mod tests {
         let gate = module_gate(&compilation);
 
         assert!(
-            gate.diagnostics().iter().any(|diagnostic| diagnostic.kind()
-                == DiagnosticKind::CheckingInvalidTestModuleDirective)
+            gate.diagnostics()
+                .iter()
+                .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingInvalidTestModuleDirective)
         );
 
         bray_testing::assert_goal_state_diagnostic_kind(
@@ -850,10 +800,7 @@ mod tests {
             .next()
             .unwrap_or_else(|| panic!("invalid module test directive must be produced"));
 
-        assert_eq!(
-            diagnostic.args().first(),
-            Some(&DiagnosticArg::actual_count(1))
-        );
+        assert_eq!(diagnostic.args().first(), Some(&DiagnosticArg::actual_count(1)));
 
         assert_eq!(diagnostic.args().len(), 2);
     }
@@ -881,9 +828,7 @@ mod tests {
 
         let value = compilation
             .constant_instance(instance)
-            .unwrap_or_else(|error| {
-                panic!("target property instance must be available: {error:?}")
-            });
+            .unwrap_or_else(|error| panic!("target property instance must be available: {error:?}"));
 
         assert!(value.diagnostics().is_empty());
 
@@ -914,18 +859,13 @@ mod tests {
     ) {
         let provider = compilation.available_compiler_known_symbols().provider();
 
-        assert_eq!(
-            provider.symbol_target_property(dependency.property()),
-            Some(expected)
-        );
+        assert_eq!(provider.symbol_target_property(dependency.property()), Some(expected));
 
         assert_eq!(
             dependency.value(),
             compilation
                 .target_property_value(expected)
-                .unwrap_or_else(|error| panic!(
-                    "selected target property must be available: {error:?}"
-                ))
+                .unwrap_or_else(|error| panic!("selected target property must be available: {error:?}"))
         );
     }
 }

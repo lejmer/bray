@@ -17,7 +17,10 @@ pub enum CompilationProfileDescriptorKind {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CompilationProfileValidationError {
     /// The report uses a schema revision unsupported by this toolchain.
-    SchemaRevision { expected: u32, actual: u32 },
+    SchemaRevision {
+        expected: u32,
+        actual: u32,
+    },
     /// A descriptor catalog contains a duplicate numeric identity.
     DuplicateDescriptor {
         kind: CompilationProfileDescriptorKind,
@@ -34,21 +37,38 @@ pub enum CompilationProfileValidationError {
         id: u16,
     },
     /// A selected runtime artifact has no stable identity.
-    InvalidRuntimeArtifactIdentity { index: usize },
+    InvalidRuntimeArtifactIdentity {
+        index: usize,
+    },
     /// Selected runtime artifacts are duplicated or not in canonical identity order.
-    NonCanonicalRuntimeArtifacts { first: ProfileText, second: ProfileText },
+    NonCanonicalRuntimeArtifacts {
+        first: ProfileText,
+        second: ProfileText,
+    },
     /// One selected runtime role has no stable identity.
-    InvalidRuntimeRole { index: usize },
+    InvalidRuntimeRole {
+        index: usize,
+    },
     /// Selected runtime roles are duplicated or not in canonical identity order.
-    NonCanonicalRuntimeRoles { first: ProfileText, second: ProfileText },
+    NonCanonicalRuntimeRoles {
+        first: ProfileText,
+        second: ProfileText,
+    },
     /// One native callback entry has no stable symbol identity.
-    InvalidNativeCallbackEntry { index: usize },
+    InvalidNativeCallbackEntry {
+        index: usize,
+    },
     /// Native callback entries are duplicated or not in canonical symbol order.
-    NonCanonicalNativeCallbackEntries { first: ProfileText, second: ProfileText },
+    NonCanonicalNativeCallbackEntries {
+        first: ProfileText,
+        second: ProfileText,
+    },
     /// Scheduler aggregates contradict the configured worker budget or ready-work counts.
     InvalidSchedulerStatistics,
     /// Query aggregates contradict their request, evaluation, or distribution counts.
-    InvalidQueryStatistics { id: u16 },
+    InvalidQueryStatistics {
+        id: u16,
+    },
     /// Native reachability, unit, or selected-artifact inventory is internally inconsistent.
     InvalidNativeCodegenInventory,
 }
@@ -88,11 +108,7 @@ impl CompilationProfileReport {
             return Err(CompilationProfileValidationError::InvalidSchedulerStatistics);
         }
 
-        if let Some(query) = self
-            .queries
-            .iter()
-            .find(|query| !valid_query_statistics(query))
-        {
+        if let Some(query) = self.queries.iter().find(|query| !valid_query_statistics(query)) {
             return Err(CompilationProfileValidationError::InvalidQueryStatistics { id: query.id });
         }
 
@@ -113,9 +129,7 @@ impl CompilationProfileReport {
             .iter()
             .position(|artifact| artifact.identity.as_str().trim().is_empty())
         {
-            return Err(
-                CompilationProfileValidationError::InvalidRuntimeArtifactIdentity { index },
-            );
+            return Err(CompilationProfileValidationError::InvalidRuntimeArtifactIdentity { index });
         }
 
         if let Some(entries) = self
@@ -123,12 +137,10 @@ impl CompilationProfileReport {
             .windows(2)
             .find(|entries| entries[0].identity >= entries[1].identity)
         {
-            return Err(
-                CompilationProfileValidationError::NonCanonicalRuntimeArtifacts {
-                    first: entries[0].identity.clone(),
-                    second: entries[1].identity.clone(),
-                },
-            );
+            return Err(CompilationProfileValidationError::NonCanonicalRuntimeArtifacts {
+                first: entries[0].identity.clone(),
+                second: entries[1].identity.clone(),
+            });
         }
 
         validate_runtime_roles(&self.runtime_roles)?;
@@ -167,65 +179,41 @@ impl CompilationProfileReport {
 fn valid_native_codegen_inventory(inventory: &crate::CompilationProfileNativeCodegen) -> bool {
     let instance_count = inventory.instances.len();
 
-    if inventory
-        .instances
-        .iter()
-        .enumerate()
-        .any(|(index, instance)| {
-            usize::try_from(instance.id) != Ok(index)
-                || instance
-                    .symbol
-                    .as_ref()
-                    .is_some_and(|symbol| symbol.trim().is_empty())
-                || instance.external
-                    != (instance.pre_optimization_blocks == 0
-                        && instance.pre_optimization_operations == 0
-                        && instance.post_optimization_blocks == 0
-                        && instance.post_optimization_operations == 0)
-                || !valid_inclusion_path(inventory, instance.id, &instance.inclusion_path)
-        })
-    {
+    if inventory.instances.iter().enumerate().any(|(index, instance)| {
+        usize::try_from(instance.id) != Ok(index)
+            || instance.symbol.as_ref().is_some_and(|symbol| symbol.trim().is_empty())
+            || instance.external
+                != (instance.pre_optimization_blocks == 0
+                    && instance.pre_optimization_operations == 0
+                    && instance.post_optimization_blocks == 0
+                    && instance.post_optimization_operations == 0)
+            || !valid_inclusion_path(inventory, instance.id, &instance.inclusion_path)
+    }) {
         return false;
     }
 
     if inventory.demands.windows(2).any(|entries| {
-        (
-            &entries[0].predecessor,
-            &entries[0].target,
-            &entries[0].kind,
-        ) >= (
-            &entries[1].predecessor,
-            &entries[1].target,
-            &entries[1].kind,
-        )
+        (&entries[0].predecessor, &entries[0].target, &entries[0].kind)
+            >= (&entries[1].predecessor, &entries[1].target, &entries[1].kind)
     }) || inventory.demands.iter().any(|demand| {
         usize::try_from(demand.target).map_or(true, |id| id >= instance_count)
             || demand.predecessor.is_some_and(|predecessor| {
-                usize::try_from(predecessor).map_or(true, |id| {
-                    id >= instance_count || inventory.instances[id].external
-                })
+                usize::try_from(predecessor).map_or(true, |id| id >= instance_count || inventory.instances[id].external)
             })
             || demand.predecessor.is_none()
-                && inventory.instances[usize::try_from(demand.target).unwrap_or(usize::MAX)]
-                    .external
+                && inventory.instances[usize::try_from(demand.target).unwrap_or(usize::MAX)].external
     }) {
         return false;
     }
 
     if inventory.runtime_demands.windows(2).any(|entries| {
-        (
-            &entries[0].predecessor,
-            &entries[0].role,
-            &entries[0].provider,
-        ) >= (
-            &entries[1].predecessor,
-            &entries[1].role,
-            &entries[1].provider,
-        )
+        (&entries[0].predecessor, &entries[0].role, &entries[0].provider)
+            >= (&entries[1].predecessor, &entries[1].role, &entries[1].provider)
     }) || inventory.runtime_demands.iter().any(|demand| {
-        demand.predecessor.is_some_and(|predecessor| {
-            usize::try_from(predecessor).map_or(true, |id| id >= instance_count)
-        }) || demand.role.trim().is_empty()
+        demand
+            .predecessor
+            .is_some_and(|predecessor| usize::try_from(predecessor).map_or(true, |id| id >= instance_count))
+            || demand.role.trim().is_empty()
             || demand.provider.trim().is_empty()
     }) {
         return false;
@@ -234,11 +222,7 @@ fn valid_native_codegen_inventory(inventory: &crate::CompilationProfileNativeCod
     let demand_edges = inventory
         .demands
         .iter()
-        .filter_map(|demand| {
-            demand
-                .predecessor
-                .map(|predecessor| (predecessor, demand.target))
-        })
+        .filter_map(|demand| demand.predecessor.map(|predecessor| (predecessor, demand.target)))
         .collect::<BTreeSet<_>>();
 
     let dependency_edges = inventory
@@ -314,26 +298,18 @@ fn valid_native_codegen_inventory(inventory: &crate::CompilationProfileNativeCod
         return false;
     }
 
-    inventory.library_artifacts.iter().all(|artifact| {
-        !artifact.path.trim().is_empty() && (artifact.modules == 0) == (artifact.bytes == 0)
-    })
+    inventory
+        .library_artifacts
+        .iter()
+        .all(|artifact| !artifact.path.trim().is_empty() && (artifact.modules == 0) == (artifact.bytes == 0))
 }
 
-fn valid_inclusion_path(
-    inventory: &crate::CompilationProfileNativeCodegen,
-    target: u32,
-    path: &[u32],
-) -> bool {
+fn valid_inclusion_path(inventory: &crate::CompilationProfileNativeCodegen, target: u32, path: &[u32]) -> bool {
     demand_path_target(inventory, path) == Some(target)
 }
 
-fn demand_path_target(
-    inventory: &crate::CompilationProfileNativeCodegen,
-    path: &[u32],
-) -> Option<u32> {
-    let first = inventory
-        .demands
-        .get(usize::try_from(*path.first()?).ok()?)?;
+fn demand_path_target(inventory: &crate::CompilationProfileNativeCodegen, path: &[u32]) -> Option<u32> {
+    let first = inventory.demands.get(usize::try_from(*path.first()?).ok()?)?;
 
     if first.predecessor.is_some() {
         return None;
@@ -355,31 +331,22 @@ fn demand_path_target(
 }
 
 fn valid_canonical_strings(entries: &[String]) -> bool {
-    entries.iter().all(|entry| !entry.trim().is_empty())
-        && entries.windows(2).all(|entries| entries[0] < entries[1])
+    entries.iter().all(|entry| !entry.trim().is_empty()) && entries.windows(2).all(|entries| entries[0] < entries[1])
 }
 
 fn validate_runtime_roles(roles: &[ProfileText]) -> Result<(), CompilationProfileValidationError> {
     validate_canonical_strings(
         roles,
         |index| CompilationProfileValidationError::InvalidRuntimeRole { index },
-        |first, second| CompilationProfileValidationError::NonCanonicalRuntimeRoles {
-            first,
-            second,
-        },
+        |first, second| CompilationProfileValidationError::NonCanonicalRuntimeRoles { first, second },
     )
 }
 
-fn validate_native_callback_entries(
-    entries: &[ProfileText],
-) -> Result<(), CompilationProfileValidationError> {
+fn validate_native_callback_entries(entries: &[ProfileText]) -> Result<(), CompilationProfileValidationError> {
     validate_canonical_strings(
         entries,
         |index| CompilationProfileValidationError::InvalidNativeCallbackEntry { index },
-        |first, second| CompilationProfileValidationError::NonCanonicalNativeCallbackEntries {
-            first,
-            second,
-        },
+        |first, second| CompilationProfileValidationError::NonCanonicalNativeCallbackEntries { first, second },
     )
 }
 
@@ -409,9 +376,7 @@ fn valid_scheduler_statistics(report: &CompilationProfileReport) -> bool {
         return false;
     }
 
-    if scheduler.ready_waves == 0
-        && (scheduler.ready_items != 0 || scheduler.maximum_ready_width != 0)
-    {
+    if scheduler.ready_waves == 0 && (scheduler.ready_items != 0 || scheduler.maximum_ready_width != 0) {
         return false;
     }
 
@@ -420,10 +385,11 @@ fn valid_scheduler_statistics(report: &CompilationProfileReport) -> bool {
     let mut ready_items = 0_u64;
     let mut maximum_ready_width = 0_u64;
 
-    if scheduler.wave_classes.windows(2).any(|classes| {
-        (classes[0].operation_id, classes[0].query_id)
-            >= (classes[1].operation_id, classes[1].query_id)
-    }) {
+    if scheduler
+        .wave_classes
+        .windows(2)
+        .any(|classes| (classes[0].operation_id, classes[0].query_id) >= (classes[1].operation_id, classes[1].query_id))
+    {
         return false;
     }
 
@@ -436,12 +402,8 @@ fn valid_scheduler_statistics(report: &CompilationProfileReport) -> bool {
             || class.active_workers.maximum > scheduler.worker_budget
             || !valid_count_distribution(class.ready_width)
             || !valid_count_distribution(class.active_workers)
-            || class
-                .operation_id
-                .is_some_and(|id| report.operation_descriptor(id).is_none())
-            || class
-                .query_id
-                .is_some_and(|id| report.query_descriptor(id).is_none())
+            || class.operation_id.is_some_and(|id| report.operation_descriptor(id).is_none())
+            || class.query_id.is_some_and(|id| report.query_descriptor(id).is_none())
         {
             return false;
         }
@@ -485,9 +447,7 @@ fn valid_query_statistics(query: &crate::CompilationProfileQueryStatistics) -> b
         return false;
     }
 
-    if query.cache_hits == 0
-        && (query.ready_value_nanoseconds > 0 || query.ready_value_maximum_nanoseconds > 0)
-    {
+    if query.cache_hits == 0 && (query.ready_value_nanoseconds > 0 || query.ready_value_maximum_nanoseconds > 0) {
         return false;
     }
 
@@ -498,13 +458,11 @@ fn valid_query_statistics(query: &crate::CompilationProfileQueryStatistics) -> b
     if query.evaluations == 0 {
         return query.evaluation_nanoseconds == 0
             && query.evaluation_self_nanoseconds == 0
-            && query.evaluation_latency
-                == crate::CompilationProfileDurationDistribution::default();
+            && query.evaluation_latency == crate::CompilationProfileDurationDistribution::default();
     }
 
     query.evaluation_latency.minimum_nanoseconds <= query.evaluation_latency.maximum_nanoseconds
-        && query.evaluation_latency.minimum_nanoseconds
-            <= query.evaluation_latency.median_upper_bound_nanoseconds
+        && query.evaluation_latency.minimum_nanoseconds <= query.evaluation_latency.median_upper_bound_nanoseconds
         && query.evaluation_latency.median_upper_bound_nanoseconds
             <= query.evaluation_latency.p95_upper_bound_nanoseconds
         && query.evaluation_self_nanoseconds <= query.evaluation_nanoseconds
@@ -550,8 +508,7 @@ fn validate_observations(
 mod tests {
     use super::{CompilationProfileDescriptorKind, CompilationProfileValidationError};
     use crate::{
-        CompilationProfileCountDistribution, CompilationProfileSchedulingWaveStatistics,
-        test_support::report,
+        CompilationProfileCountDistribution, CompilationProfileSchedulingWaveStatistics, test_support::report,
     };
 
     #[test]
@@ -587,7 +544,7 @@ mod tests {
 
         invalid.runtime_artifacts = vec![crate::CompilationProfileRuntimeArtifact {
             identity: crate::test_support::text(" "),
-            bytes: 1,
+            bytes: Some(1),
         }];
 
         assert_eq!(
@@ -600,22 +557,20 @@ mod tests {
         duplicate.runtime_artifacts = vec![
             crate::CompilationProfileRuntimeArtifact {
                 identity: crate::test_support::text("runtime.host"),
-                bytes: 1,
+                bytes: Some(1),
             },
             crate::CompilationProfileRuntimeArtifact {
                 identity: crate::test_support::text("runtime.host"),
-                bytes: 1,
+                bytes: Some(1),
             },
         ];
 
         assert_eq!(
             duplicate.validate(),
-            Err(
-                CompilationProfileValidationError::NonCanonicalRuntimeArtifacts {
-                    first: crate::test_support::text("runtime.host"),
-                    second: crate::test_support::text("runtime.host"),
-                }
-            )
+            Err(CompilationProfileValidationError::NonCanonicalRuntimeArtifacts {
+                first: crate::test_support::text("runtime.host"),
+                second: crate::test_support::text("runtime.host"),
+            })
         );
     }
 
@@ -636,12 +591,10 @@ mod tests {
 
         assert_eq!(
             duplicate_role.validate(),
-            Err(
-                CompilationProfileValidationError::NonCanonicalRuntimeRoles {
-                    first: crate::test_support::text("panic_reporting"),
-                    second: crate::test_support::text("panic_reporting"),
-                }
-            )
+            Err(CompilationProfileValidationError::NonCanonicalRuntimeRoles {
+                first: crate::test_support::text("panic_reporting"),
+                second: crate::test_support::text("panic_reporting"),
+            })
         );
 
         let mut invalid_entry = report(1_000_000);
@@ -659,12 +612,10 @@ mod tests {
 
         assert_eq!(
             duplicate_entry.validate(),
-            Err(
-                CompilationProfileValidationError::NonCanonicalNativeCallbackEntries {
-                    first: crate::test_support::text("callback"),
-                    second: crate::test_support::text("callback"),
-                }
-            )
+            Err(CompilationProfileValidationError::NonCanonicalNativeCallbackEntries {
+                first: crate::test_support::text("callback"),
+                second: crate::test_support::text("callback"),
+            })
         );
     }
 
@@ -740,8 +691,7 @@ mod tests {
         let mut object = report(1_000_000);
         let mut object_inventory = inventory.clone();
 
-        object_inventory.library_artifacts[0].path =
-            "targets/test/native-object-index.json".to_owned();
+        object_inventory.library_artifacts[0].path = "targets/test/native-object-index.json".to_owned();
 
         object_inventory.library_artifacts[0].modules = 0;
         object_inventory.library_artifacts[0].bytes = 0;
@@ -860,11 +810,7 @@ mod tests {
 
         duplicate.native_codegen = Some(inventory);
 
-        duplicate
-            .native_codegen
-            .as_mut()
-            .expect("test inventory must exist")
-            .units[0]
+        duplicate.native_codegen.as_mut().expect("test inventory must exist").units[0]
             .instances
             .push(0);
 
@@ -927,9 +873,7 @@ mod tests {
 
         assert_eq!(
             invalid.validate(),
-            Err(CompilationProfileValidationError::InvalidQueryStatistics {
-                id: invalid.queries[0].id,
-            })
+            Err(CompilationProfileValidationError::InvalidQueryStatistics { id: invalid.queries[0].id })
         );
     }
 }

@@ -1,24 +1,16 @@
 use std::time::Duration;
 
 use bray_runtime_abi::{
-    NativeDeadlineReference, NativeEventCallback, NativePlatformStatus, NativeRuntimeStatus,
-    NativeSchedulerReference,
+    NativeDeadlineReference, NativeEventCallback, NativePlatformStatus, NativeRuntimeStatus, NativeSchedulerReference,
 };
 
 use super::contract::SchedulerError;
 
 // Every call borrows the actual Source allocation retained by SchedulerData.
-#[expect(
-    unsafe_code,
-    reason = "the Bray provider owns deadline storage and transitions"
-)]
+#[expect(unsafe_code, reason = "the Bray provider owns deadline storage and transitions")]
 unsafe extern "C" {
     #[link_name = "bray_runtime_deadline_creation"]
-    safe fn creation(
-        scheduler: &NativeSchedulerReference,
-        limit: usize,
-        output: &mut NativeDeadlineReference,
-    ) -> u32;
+    safe fn creation(scheduler: &NativeSchedulerReference, limit: usize, output: &mut NativeDeadlineReference) -> u32;
     #[link_name = "bray_runtime_deadline_destruction"]
     safe fn destruction(reference: &NativeDeadlineReference);
     #[link_name = "bray_runtime_deadline_registration"]
@@ -55,15 +47,10 @@ pub(super) struct BrayDeadlines {
 }
 
 impl BrayDeadlines {
-    pub(super) fn new(
-        scheduler: &NativeSchedulerReference,
-        limit: usize,
-    ) -> Result<Self, SchedulerError> {
+    pub(super) fn new(scheduler: &NativeSchedulerReference, limit: usize) -> Result<Self, SchedulerError> {
         let mut reference = NativeDeadlineReference::default();
 
-        let status = crate::context::with_independent_execution_context(|| {
-            creation(scheduler, limit, &mut reference)
-        });
+        let status = crate::context::with_independent_execution_context(|| creation(scheduler, limit, &mut reference));
 
         match status {
             0 => Ok(Self {
@@ -163,8 +150,7 @@ fn dispatch_elapsed(reference: &NativeDeadlineReference) -> Result<(), Scheduler
 fn next_deadline(reference: &NativeDeadlineReference) -> Option<u64> {
     let mut deadline = 0;
 
-    let status =
-        crate::context::with_independent_execution_context(|| next(reference, &mut deadline));
+    let status = crate::context::with_independent_execution_context(|| next(reference, &mut deadline));
 
     match status {
         0 => None,
@@ -173,9 +159,7 @@ fn next_deadline(reference: &NativeDeadlineReference) -> Option<u64> {
     }
 }
 
-fn remaining_duration(
-    reference: &NativeDeadlineReference,
-) -> Result<Option<Duration>, SchedulerError> {
+fn remaining_duration(reference: &NativeDeadlineReference) -> Result<Option<Duration>, SchedulerError> {
     next_deadline(reference)
         .map(|deadline| clock_now().map(|now| Duration::from_nanos(deadline.saturating_sub(now))))
         .transpose()
@@ -192,9 +176,7 @@ fn destroy_deadlines(reference: &NativeDeadlineReference) {
 pub(crate) fn deadline_after(duration: Duration) -> Result<u64, SchedulerError> {
     let nanos = u64::try_from(duration.as_nanos()).map_err(|_| SchedulerError::DeadlineOverflow)?;
 
-    clock_now()?
-        .checked_add(nanos)
-        .ok_or(SchedulerError::DeadlineOverflow)
+    clock_now()?.checked_add(nanos).ok_or(SchedulerError::DeadlineOverflow)
 }
 
 fn clock_now() -> Result<u64, SchedulerError> {

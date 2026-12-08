@@ -71,9 +71,7 @@ impl Options {
         let mut options = Self::default();
 
         while let Some(argument) = arguments.next() {
-            let value = arguments
-                .next()
-                .ok_or_else(|| format!("missing value for {argument}"))?;
+            let value = arguments.next().ok_or_else(|| format!("missing value for {argument}"))?;
 
             match argument.as_str() {
                 "--filter" => options.filter = Some(value),
@@ -82,7 +80,7 @@ impl Options {
                 "--timeout-seconds" => {
                     let seconds: u32 = value
                         .parse()
-                        .map_err(|_| "timeout must be a positive integer in seconds")?;
+                        .map_err(|error| format!("timeout must be a positive integer in seconds: {error}"))?;
 
                     if seconds == 0 {
                         return Err("timeout must be greater than zero".to_owned());
@@ -91,11 +89,10 @@ impl Options {
                     options.timeout = Duration::from_secs(u64::from(seconds));
                 }
                 "--shard" => {
-                    let (index, count) =
-                        value.split_once('/').ok_or("shard must be index/count")?;
+                    let (index, count) = value.split_once('/').ok_or("shard must be index/count")?;
 
-                    options.shard = index.parse().map_err(|_| "invalid shard index")?;
-                    options.shards = count.parse().map_err(|_| "invalid shard count")?;
+                    options.shard = index.parse().map_err(|error| format!("invalid shard index: {error}"))?;
+                    options.shards = count.parse().map_err(|error| format!("invalid shard count: {error}"))?;
 
                     if options.shard == 0 || options.shards == 0 || options.shard > options.shards {
                         return Err("shard must satisfy 1 <= index <= count".to_owned());
@@ -144,10 +141,7 @@ mod tests {
         )
         .expect("valid options");
 
-        assert_eq!(
-            (options.tier, options.shard, options.shards),
-            (Tier::Proof, 2, 4)
-        );
+        assert_eq!((options.tier, options.shard, options.shards), (Tier::Proof, 2, 4));
 
         assert_eq!(options.timeout, std::time::Duration::from_secs(90));
         assert_eq!(options.profile, "ci");

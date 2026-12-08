@@ -35,13 +35,9 @@ impl UnwindBehavior {
 
     /// Combines the outcomes of reachable operations or dependencies.
     pub const fn merge(self, other: Self) -> Self {
-        let cancellation = if matches!(
-            self.current_run_cancellation,
-            CurrentRunCancellation::MayEnter
-        ) || matches!(
-            other.current_run_cancellation,
-            CurrentRunCancellation::MayEnter
-        ) {
+        let cancellation = if matches!(self.current_run_cancellation, CurrentRunCancellation::MayEnter)
+            || matches!(other.current_run_cancellation, CurrentRunCancellation::MayEnter)
+        {
             CurrentRunCancellation::MayEnter
         } else {
             CurrentRunCancellation::NotEntered
@@ -66,11 +62,7 @@ impl CheckedUnwind {
         targets: std::collections::BTreeSet<crate::BoundCallableTarget>,
         non_cancelling_calls: std::collections::BTreeSet<crate::BoundExpressionId>,
     ) -> Self {
-        Self {
-            calls,
-            targets,
-            non_cancelling_calls,
-        }
+        Self { calls, targets, non_cancelling_calls }
     }
 
     /// Whether this invocation and its implicit argument conversions cannot unwind.

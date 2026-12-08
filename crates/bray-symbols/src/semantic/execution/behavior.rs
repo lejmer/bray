@@ -4,9 +4,8 @@ use bray_base::sorted_unique_shared_slice;
 use bray_symbols_derive::SemanticValue;
 
 use crate::{
-    AnySymbolId, CallableDependencyContracts, CallableExecution, CallableExecutionPromise,
-    LifecycleObligationKind, PredicateSemanticSummary, SemanticIds, SymbolIds,
-    TrustedCapabilityRequirement,
+    AnySymbolId, CallableDependencyContracts, CallableExecution, CallableExecutionPromise, LifecycleObligationKind,
+    PredicateSemanticSummary, SemanticIds, SymbolIds, TrustedCapabilityRequirement,
 };
 
 /// Whether checked execution can enter cancellation propagation for its current run.
@@ -146,10 +145,7 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
     }
 
     /// Attaches execution promises that supplied implementations must establish separately.
-    pub fn with_execution_properties(
-        mut self,
-        properties: impl IntoIterator<Item = crate::ExecutionProperty>,
-    ) -> Self {
+    pub fn with_execution_properties(mut self, properties: impl IntoIterator<Item = crate::ExecutionProperty>) -> Self {
         self.execution_properties = sorted_unique_shared_slice(properties);
 
         self
@@ -161,10 +157,7 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
     }
 
     /// Attaches execution promises whose additional entry predicates must be established by callers.
-    pub fn with_execution_promises(
-        mut self,
-        promises: impl IntoIterator<Item = CallableExecutionPromise<I>>,
-    ) -> Self {
+    pub fn with_execution_promises(mut self, promises: impl IntoIterator<Item = CallableExecutionPromise<I>>) -> Self {
         self.execution_promises = sorted_unique_shared_slice(promises);
 
         self
@@ -177,15 +170,7 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
 
     /// Creates behavior with no requirements other than its dependency template.
     pub fn empty(dependency_contract: I::DependencyContract) -> Self {
-        Self::new(
-            [],
-            [],
-            [],
-            [],
-            [],
-            dependency_contract,
-            CurrentRunCancellation::NotEntered,
-        )
+        Self::new([], [], [], [], [], dependency_contract, CurrentRunCancellation::NotEntered)
     }
 
     /// Returns checked effects in canonical semantic order.
@@ -259,10 +244,7 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
     }
 
     /// Returns this phase behavior with a replacement portable dependency template.
-    pub fn with_dependency_contract(
-        mut self,
-        dependency_contract: I::DependencyContract,
-    ) -> Self {
+    pub fn with_dependency_contract(mut self, dependency_contract: I::DependencyContract) -> Self {
         self.dependency_contract = dependency_contract;
 
         self
@@ -303,14 +285,8 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
     }
 
     /// Attaches promises to ordinary body execution, including deferred async execution.
-    pub fn with_execution_properties(
-        mut self,
-        properties: impl IntoIterator<Item = crate::ExecutionProperty>,
-    ) -> Self {
-        let body = self
-            .deferred_execution
-            .as_mut()
-            .unwrap_or(&mut self.invocation);
+    pub fn with_execution_properties(mut self, properties: impl IntoIterator<Item = crate::ExecutionProperty>) -> Self {
+        let body = self.deferred_execution.as_mut().unwrap_or(&mut self.invocation);
 
         Arc::make_mut(body).execution_properties = sorted_unique_shared_slice(properties);
 
@@ -318,14 +294,8 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
     }
 
     /// Attaches conditional promises to the phase that executes the callable body.
-    pub fn with_execution_promises(
-        mut self,
-        promises: impl IntoIterator<Item = CallableExecutionPromise<I>>,
-    ) -> Self {
-        let body = self
-            .deferred_execution
-            .as_mut()
-            .unwrap_or(&mut self.invocation);
+    pub fn with_execution_promises(mut self, promises: impl IntoIterator<Item = CallableExecutionPromise<I>>) -> Self {
+        let body = self.deferred_execution.as_mut().unwrap_or(&mut self.invocation);
 
         Arc::make_mut(body).execution_promises = sorted_unique_shared_slice(promises);
 
@@ -337,10 +307,7 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
         mut self,
         capabilities: impl IntoIterator<Item = TrustedCapabilityRequirement<I>>,
     ) -> Self {
-        let body = self
-            .deferred_execution
-            .as_mut()
-            .unwrap_or(&mut self.invocation);
+        let body = self.deferred_execution.as_mut().unwrap_or(&mut self.invocation);
 
         let behavior = Arc::make_mut(body);
 
@@ -358,10 +325,7 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
     }
 
     /// Creates behavior for lazy async invocation and deferred body execution.
-    pub fn asynchronous(
-        invocation: CallablePhaseBehavior<I>,
-        deferred_execution: CallablePhaseBehavior<I>,
-    ) -> Self {
+    pub fn asynchronous(invocation: CallablePhaseBehavior<I>, deferred_execution: CallablePhaseBehavior<I>) -> Self {
         Self {
             invocation: Arc::new(invocation),
             deferred_execution: Some(Arc::new(deferred_execution)),
@@ -373,9 +337,7 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
         let invocation = CallablePhaseBehavior::empty(dependencies.invocation());
 
         match dependencies.deferred_execution() {
-            Some(deferred) => {
-                Self::asynchronous(invocation, CallablePhaseBehavior::empty(deferred))
-            }
+            Some(deferred) => Self::asynchronous(invocation, CallablePhaseBehavior::empty(deferred)),
             None => Self::synchronous(invocation),
         }
     }
@@ -393,10 +355,7 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
     }
 
     /// Replaces the invocation's current-run cancellation while retaining its other contracts.
-    pub fn with_invocation_current_run_cancellation(
-        mut self,
-        cancellation: CurrentRunCancellation,
-    ) -> Self {
+    pub fn with_invocation_current_run_cancellation(mut self, cancellation: CurrentRunCancellation) -> Self {
         Arc::make_mut(&mut self.invocation).current_run_cancellation = cancellation;
 
         self
@@ -431,15 +390,13 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
 
     /// Whether any phase declares an execution property, with or without conditions.
     pub fn promises_execution(&self) -> bool {
-        self.phases().any(|phase| !phase.execution_properties.is_empty() || !phase.execution_promises.is_empty())
+        self.phases()
+            .any(|phase| !phase.execution_properties.is_empty() || !phase.execution_promises.is_empty())
     }
 
     /// Replaces implicit receiver cleanup on the phase that executes the callable body.
     pub fn with_receiver_cleanup(mut self, types: impl IntoIterator<Item = I::Ty>) -> Self {
-        let body = self
-            .deferred_execution
-            .as_mut()
-            .unwrap_or(&mut self.invocation);
+        let body = self.deferred_execution.as_mut().unwrap_or(&mut self.invocation);
 
         Arc::make_mut(body).receiver_cleanup = sorted_unique_shared_slice(types.into_iter().map(ReceiverCleanup));
 
@@ -461,29 +418,20 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
                 self.invocation().dependency_contract(),
                 deferred.dependency_contract(),
             ),
-            None => {
-                CallableDependencyContracts::synchronous(self.invocation().dependency_contract())
-            }
+            None => CallableDependencyContracts::synchronous(self.invocation().dependency_contract()),
         }
     }
 
     /// Replaces both phase dependency templates when the execution shape matches.
-    pub fn try_with_dependency_contracts(
-        &self,
-        dependencies: CallableDependencyContracts<I>,
-    ) -> Option<Self> {
+    pub fn try_with_dependency_contracts(&self, dependencies: CallableDependencyContracts<I>) -> Option<Self> {
         // The updated value owns its Arc-backed phase snapshots independently of `self`.
         match (self.deferred_execution(), dependencies.deferred_execution()) {
             (Some(deferred), Some(dependency)) => Some(Self::asynchronous(
-                self.invocation()
-                    .clone()
-                    .with_dependency_contract(dependencies.invocation()),
+                self.invocation().clone().with_dependency_contract(dependencies.invocation()),
                 deferred.clone().with_dependency_contract(dependency),
             )),
             (None, None) => Some(Self::synchronous(
-                self.invocation()
-                    .clone()
-                    .with_dependency_contract(dependencies.invocation()),
+                self.invocation().clone().with_dependency_contract(dependencies.invocation()),
             )),
             (Some(_), None) | (None, Some(_)) => None,
         }

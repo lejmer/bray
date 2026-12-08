@@ -1,7 +1,7 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticNote, DiagnosticNoteKind,
-    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticVisibility, SeverityKind,
+    DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind, DiagnosticVisibility, SeverityKind,
 };
 use bray_source::{SourceId, SourceSpan, TextRange, TextSize};
 use bray_syntax::SyntaxKind;
@@ -29,10 +29,7 @@ fn unused_using_warning_names_the_dependency_and_correction() {
 
 #[test]
 fn panic_argument_errors_identify_the_message_and_correction() {
-    let span = SourceSpan::new(
-        SourceId::new(0),
-        TextRange::new(TextSize::new(25), TextSize::new(27)),
-    );
+    let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(25), TextSize::new(27)));
 
     for (kind, argument, note, message, help) in [
         (
@@ -60,10 +57,7 @@ fn panic_argument_errors_identify_the_message_and_correction() {
         let diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
             .with_primary_span(span)
             .with_arg(argument)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::PanicArguments,
-                span,
-            ))
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PanicArguments, span))
             .with_note(DiagnosticNote::new(note));
 
         let rendered = DiagnosticRenderer::english().render(&diagnostic);
@@ -72,10 +66,7 @@ fn panic_argument_errors_identify_the_message_and_correction() {
         assert_eq!(rendered.primary_span(), Some(span));
         assert_eq!(rendered.labels()[0].message(), "panic arguments");
 
-        assert_eq!(
-            rendered.notes()[0].rendered_kind(),
-            RenderedDiagnosticNoteKind::Help
-        );
+        assert_eq!(rendered.notes()[0].rendered_kind(), RenderedDiagnosticNoteKind::Help);
 
         assert_eq!(rendered.notes()[0].message(), help);
         assert!(rendered.suggestions().is_empty());
@@ -84,10 +75,7 @@ fn panic_argument_errors_identify_the_message_and_correction() {
 
 #[test]
 fn generic_application_errors_identify_the_source_and_required_correction() {
-    let span = SourceSpan::new(
-        SourceId::new(0),
-        TextRange::new(TextSize::new(10), TextSize::new(16)),
-    );
+    let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(10), TextSize::new(16)));
 
     for (kind, args, note, message, help) in [
         (
@@ -110,7 +98,9 @@ fn generic_application_errors_identify_the_source_and_required_correction() {
         ),
         (
             DiagnosticKind::BindingGenericApplicationRequiresName,
-            vec![DiagnosticArg::token_text(crate::test_support::snippet("(bool)"))],
+            vec![DiagnosticArg::token_text(crate::test_support::snippet(
+                "(bool)",
+            ))],
             DiagnosticNoteKind::GenericApplicationRequiresDeclaredName,
             "generic arguments cannot be applied to '(bool)' because it is not a declaration name",
             "apply generic arguments directly to a generic type or trait name",
@@ -118,10 +108,7 @@ fn generic_application_errors_identify_the_source_and_required_correction() {
     ] {
         let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::GenericApplication,
-                span,
-            ))
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::GenericApplication, span))
             .with_note(DiagnosticNote::new(note));
 
         for arg in args {
@@ -134,10 +121,7 @@ fn generic_application_errors_identify_the_source_and_required_correction() {
         assert_eq!(rendered.primary_span(), Some(span));
         assert_eq!(rendered.notes().len(), 1);
 
-        assert_eq!(
-            rendered.notes()[0].rendered_kind(),
-            RenderedDiagnosticNoteKind::Help
-        );
+        assert_eq!(rendered.notes()[0].rendered_kind(), RenderedDiagnosticNoteKind::Help);
 
         assert_eq!(rendered.notes()[0].message(), help);
         assert_eq!(rendered.labels().len(), 1);
@@ -151,27 +135,17 @@ fn renderer_renders_syntax_diagnostics_from_catalog() {
     let span = SourceSpan::empty(SourceId::new(0), TextSize::new(5));
     let expected = DiagnosticArg::expected_syntax_kind(SyntaxKind::FuncKeyword);
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(5),
-        DiagnosticKind::SyntaxExpectedToken,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_arg(expected.clone())
-    .with_arg(DiagnosticArg::actual_syntax_kind(
-        SyntaxKind::EndOfFileToken,
-    ))
-    .with_label(
-        DiagnosticLabel::primary(DiagnosticLabelKind::ExpectedTokenInsertionPoint, span)
-            .with_arg(expected),
-    );
+    let diagnostic = Diagnostic::new(DiagnosticId::new(5), DiagnosticKind::SyntaxExpectedToken, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_arg(expected.clone())
+        .with_arg(DiagnosticArg::actual_syntax_kind(SyntaxKind::EndOfFileToken))
+        .with_label(
+            DiagnosticLabel::primary(DiagnosticLabelKind::ExpectedTokenInsertionPoint, span).with_arg(expected),
+        );
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
-    assert_eq!(
-        rendered.message(),
-        "expected func keyword but found end of file token"
-    );
+    assert_eq!(rendered.message(), "expected func keyword but found end of file token");
 
     let [label] = rendered.labels() else {
         panic!("expected one rendered label: {rendered:?}");
@@ -182,10 +156,7 @@ fn renderer_renders_syntax_diagnostics_from_catalog() {
 
 #[test]
 fn renderer_renders_declaration_diagnostics_from_catalog() {
-    let duplicate_span = SourceSpan::new(
-        SourceId::new(0),
-        TextRange::new(TextSize::new(6), TextSize::new(11)),
-    );
+    let duplicate_span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(6), TextSize::new(11)));
 
     let duplicate = Diagnostic::new(
         DiagnosticId::new(6),
@@ -199,10 +170,7 @@ fn renderer_renders_declaration_diagnostics_from_catalog() {
     ))
     .with_related_location(DiagnosticRelatedLocation::new(
         DiagnosticRelatedLocationKind::FirstDeclaration,
-        SourceSpan::new(
-            SourceId::new(0),
-            TextRange::new(TextSize::new(0), TextSize::new(5)),
-        ),
+        SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(0), TextSize::new(5))),
     ));
 
     let visibility = Diagnostic::new(
@@ -211,12 +179,8 @@ fn renderer_renders_declaration_diagnostics_from_catalog() {
         SeverityKind::Error,
     )
     .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("core")))
-    .with_arg(DiagnosticArg::expected_visibility(
-        DiagnosticVisibility::Public,
-    ))
-    .with_arg(DiagnosticArg::actual_visibility(
-        DiagnosticVisibility::Internal,
-    ));
+    .with_arg(DiagnosticArg::expected_visibility(DiagnosticVisibility::Public))
+    .with_arg(DiagnosticArg::actual_visibility(DiagnosticVisibility::Internal));
 
     let trust = Diagnostic::new(
         DiagnosticId::new(13),
@@ -224,12 +188,8 @@ fn renderer_renders_declaration_diagnostics_from_catalog() {
         SeverityKind::Error,
     )
     .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("core")))
-    .with_arg(DiagnosticArg::expected_module_trust(
-        DiagnosticModuleTrust::Trusted,
-    ))
-    .with_arg(DiagnosticArg::actual_module_trust(
-        DiagnosticModuleTrust::Ordinary,
-    ));
+    .with_arg(DiagnosticArg::expected_module_trust(DiagnosticModuleTrust::Trusted))
+    .with_arg(DiagnosticArg::actual_module_trust(DiagnosticModuleTrust::Ordinary));
 
     let modifier = Diagnostic::new(
         DiagnosticId::new(14),
@@ -243,12 +203,8 @@ fn renderer_renders_declaration_diagnostics_from_catalog() {
         DiagnosticKind::DeclarationIncompatibleDirectives,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::directive_kind(
-        SyntaxKind::EntrypointDirective,
-    ))
-    .with_arg(DiagnosticArg::conflicting_directive_kind(
-        SyntaxKind::TestDirective,
-    ));
+    .with_arg(DiagnosticArg::directive_kind(SyntaxKind::EntrypointDirective))
+    .with_arg(DiagnosticArg::conflicting_directive_kind(SyntaxKind::TestDirective));
 
     let renderer = DiagnosticRenderer::english();
     let duplicate = renderer.render(&duplicate);
@@ -290,10 +246,7 @@ fn renderer_renders_declaration_diagnostics_from_catalog() {
 
 #[test]
 fn renderer_renders_expected_expression_diagnostics_from_catalog() {
-    let span = SourceSpan::new(
-        SourceId::new(0),
-        TextRange::new(TextSize::ZERO, TextSize::new(1)),
-    );
+    let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::new(1)));
 
     let diagnostic = Diagnostic::new(
         DiagnosticId::new(0),
@@ -331,21 +284,14 @@ fn renderer_renders_syntax_nesting_limits_from_typed_counts() {
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
-    assert_eq!(
-        rendered.message(),
-        "syntax nesting exceeds the maximum depth of 128"
-    );
+    assert_eq!(rendered.message(), "syntax nesting exceeds the maximum depth of 128");
 }
 
 #[test]
 fn renderer_renders_binding_diagnostics_from_structured_arguments() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(14),
-        DiagnosticKind::BindingWrongNameKind,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("Size")))
-    .with_arg(DiagnosticArg::expected_name_kind(DiagnosticNameKind::Type));
+    let diagnostic = Diagnostic::new(DiagnosticId::new(14), DiagnosticKind::BindingWrongNameKind, SeverityKind::Error)
+        .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("Size")))
+        .with_arg(DiagnosticArg::expected_name_kind(DiagnosticNameKind::Type));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -385,28 +331,17 @@ fn renderer_identifies_an_undeclared_module_dependency_and_its_correction() {
         SeverityKind::Error,
     )
     .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::NameReference,
-        span,
-    ))
+    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
     .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("codec.decode")))
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::ModuleDependencyRequiresUsing,
-    ));
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::ModuleDependencyRequiresUsing));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
-    assert_eq!(
-        rendered.message(),
-        "path 'codec.decode' has no matching using declaration"
-    );
+    assert_eq!(rendered.message(), "path 'codec.decode' has no matching using declaration");
 
     assert_eq!(rendered.primary_span(), Some(span));
 
-    assert_eq!(
-        rendered.notes()[0].rendered_kind(),
-        RenderedDiagnosticNoteKind::Help
-    );
+    assert_eq!(rendered.notes()[0].rendered_kind(), RenderedDiagnosticNoteKind::Help);
 
     assert_eq!(
         rendered.notes()[0].message(),
@@ -417,8 +352,7 @@ fn renderer_identifies_an_undeclared_module_dependency_and_its_correction() {
 #[test]
 fn interface_target_mismatch_names_the_target_fact_and_both_values() {
     use bray_diagnostics::{
-        DiagnosticLayoutMeasure, DiagnosticNamedType, DiagnosticTargetFact, DiagnosticTargetValue,
-        DiagnosticType,
+        DiagnosticLayoutMeasure, DiagnosticNamedType, DiagnosticTargetFact, DiagnosticTargetValue, DiagnosticType,
     };
 
     let mismatch = |id, fact, expected, actual| {
@@ -444,7 +378,10 @@ fn interface_target_mismatch_names_the_target_fact_and_both_values() {
         1,
         DiagnosticTargetFact::Layout {
             ty: DiagnosticType::Named(DiagnosticNamedType::new(
-                [crate::test_support::name("geometry"), crate::test_support::name("Point")],
+                [
+                    crate::test_support::name("geometry"),
+                    crate::test_support::name("Point"),
+                ],
                 [],
             )),
             measure: DiagnosticLayoutMeasure::Size,

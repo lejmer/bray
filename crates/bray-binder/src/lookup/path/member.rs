@@ -36,17 +36,9 @@ where
             self.binding_context().imported_symbols()?
         };
 
-        let mut ordinary = lookup_surface_name_with_imports(
-            symbols,
-            imported_symbols,
-            owner,
-            reference.text(),
-            access,
-        );
+        let mut ordinary = lookup_surface_name_with_imports(symbols, imported_symbols, owner, reference.text(), access);
 
-        if let Some(compiler_known) =
-            compiler_known_module_for_owner(symbols, imported_symbols, owner)
-        {
+        if let Some(compiler_known) = compiler_known_module_for_owner(symbols, imported_symbols, owner) {
             ordinary = combine_name_lookups(
                 ordinary,
                 lookup_surface_name(symbols, compiler_known.into(), reference.text(), access),
@@ -71,13 +63,7 @@ where
                         .map_or(MemberLookupResult::NotFound, |(_, _, lookup)| lookup)
                 },
                 |module| {
-                    let local = source_module_prefix(
-                        symbols,
-                        module.owner(),
-                        Some(module.path()),
-                        &reference,
-                        access,
-                    );
+                    let local = source_module_prefix(symbols, module.owner(), Some(module.path()), &reference, access);
 
                     if !matches!(local, MemberLookupResult::NotFound) {
                         return local;

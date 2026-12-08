@@ -6,8 +6,8 @@ use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
 
 use super::model::{BuildProgressPackage, BuildProgressPlan, BuildProgressStatus};
 use super::presentation::{
-    ProgressVisualState, empty_count, empty_percentage, max_column_width, padded,
-    terminal_heading, terminal_line_style, terminal_progress,
+    ProgressVisualState, empty_count, empty_percentage, max_column_width, padded, terminal_heading,
+    terminal_line_style, terminal_progress,
 };
 use super::text::{message_action, message_configuration};
 
@@ -57,12 +57,7 @@ impl TerminalBuildProgress {
         let packages = plan
             .packages()
             .iter()
-            .map(|package| {
-                (
-                    package.identity().to_owned(),
-                    PackageTerminalProgress::new(package.clone()),
-                )
-            })
+            .map(|package| (package.identity().to_owned(), PackageTerminalProgress::new(package.clone())))
             .collect();
 
         Self {
@@ -215,10 +210,7 @@ struct PackageTerminalProgress {
 
 impl PackageTerminalProgress {
     fn new(plan: BuildProgressPackage) -> Self {
-        Self {
-            plan,
-            bar: std::sync::Mutex::new(None),
-        }
+        Self { plan, bar: std::sync::Mutex::new(None) }
     }
 
     fn start(&self, create: impl FnOnce() -> ProgressBar) -> bool {
@@ -234,10 +226,7 @@ impl PackageTerminalProgress {
     }
 
     fn bar(&self) -> Option<ProgressBar> {
-        self.bar
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .clone()
+        self.bar.lock().unwrap_or_else(|error| error.into_inner()).clone()
     }
 }
 
@@ -276,10 +265,7 @@ fn line_style(
     )
 }
 
-const fn status_operation(
-    status: BuildProgressStatus,
-    successful: BuildProgressOperation,
-) -> BuildProgressOperation {
+const fn status_operation(status: BuildProgressStatus, successful: BuildProgressOperation) -> BuildProgressOperation {
     match status {
         BuildProgressStatus::Complete => successful,
         BuildProgressStatus::Failed => BuildProgressOperation::Failed,

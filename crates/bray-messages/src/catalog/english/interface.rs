@@ -52,9 +52,7 @@ const DEPENDENCY_SYMBOL_MISSING: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::InterfaceSymbolIdentity),
 ];
 const COMPILER_DECLARATION_EXPORTED: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text(
-        "package interface attempts to export compiler-provided declaration ",
-    ),
+    MessageTemplatePart::Text("package interface attempts to export compiler-provided declaration "),
     MessageTemplatePart::Arg(DiagnosticArgName::InterfaceSymbolIdentity),
 ];
 const SYMBOL_GRAPH_INVALID: &[MessageTemplatePart] = &[
@@ -108,9 +106,7 @@ pub(super) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         | DiagnosticKind::InterfaceSemanticSymbolKindInvalid
         | DiagnosticKind::InterfaceSemanticValueGraphInvalid
         | DiagnosticKind::InterfaceSemanticValueInvalid => SEMANTIC_CONTENT_INVALID,
-        DiagnosticKind::InterfaceConstantCallableBodyUnavailable => {
-            CONSTANT_CALLABLE_BODY_UNAVAILABLE
-        }
+        DiagnosticKind::InterfaceConstantCallableBodyUnavailable => CONSTANT_CALLABLE_BODY_UNAVAILABLE,
         DiagnosticKind::InterfaceExecutableTemplateUnavailable => EXECUTABLE_TEMPLATE_UNAVAILABLE,
         _ => unreachable!(),
     };

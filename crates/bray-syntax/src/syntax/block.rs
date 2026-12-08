@@ -1,8 +1,8 @@
 use super::expression::first_expression;
 use crate::node::{child_nodes, define_source_syntax_node};
 use crate::{
-    ConstantDeclarationSyntax, ExpressionSyntax, GeneratorIterationExpressionSyntax,
-    IrrefutablePatternSyntax, SyntaxKind, TypeAnnotationSyntax,
+    ConstantDeclarationSyntax, ExpressionSyntax, GeneratorIterationExpressionSyntax, IrrefutablePatternSyntax,
+    SyntaxKind, TypeAnnotationSyntax,
 };
 
 define_source_syntax_node! {
@@ -152,10 +152,8 @@ impl BlockItemSyntax {
 
     /// Returns the expression represented directly or through a sequenced expression.
     pub fn expression(&self) -> Option<ExpressionSyntax> {
-        self.block_shaped_expression().or_else(|| {
-            self.sequenced_expression()
-                .and_then(|sequence| sequence.expression())
-        })
+        self.block_shaped_expression()
+            .or_else(|| self.sequenced_expression().and_then(|sequence| sequence.expression()))
     }
 
     /// Returns the generator iteration expression child when present.
@@ -308,13 +306,12 @@ mod tests {
     use bray_source::{SourceSnapshot, TextSize};
 
     use crate::test_support::{
-        identifier_path_with_trailing_space, keyword, snapshot as test_snapshot, token,
-        token_expression, typed_identifier,
+        identifier_path_with_trailing_space, keyword, snapshot as test_snapshot, token, token_expression,
+        typed_identifier,
     };
     use crate::{
         BlockExpressionSyntax, BlockItemSyntax, ConstantDeclarationSyntax, ConstantModifiersSyntax,
-        IrrefutablePatternSyntax, LocalBindingDeclarationSyntax, SequencedExpressionSyntax,
-        SyntaxKind, SyntaxText,
+        IrrefutablePatternSyntax, LocalBindingDeclarationSyntax, SequencedExpressionSyntax, SyntaxKind, SyntaxText,
     };
 
     #[test]
@@ -354,9 +351,7 @@ mod tests {
         assert_eq!(sequence.full_text(), "value;");
 
         assert_eq!(
-            sequence
-                .expression()
-                .map(|expression| expression.full_text()),
+            sequence.expression().map(|expression| expression.full_text()),
             Some(String::from("value"))
         );
     }
@@ -364,8 +359,7 @@ mod tests {
     fn local_binding_item(snapshot: SourceSnapshot) -> BlockItemSyntax {
         let mut pattern = IrrefutablePatternSyntax::builder(snapshot.clone(), TextSize::new(6));
 
-        let mut declaration =
-            LocalBindingDeclarationSyntax::builder(snapshot.clone(), TextSize::new(2));
+        let mut declaration = LocalBindingDeclarationSyntax::builder(snapshot.clone(), TextSize::new(2));
 
         let mut item = BlockItemSyntax::builder(snapshot.clone(), TextSize::new(2));
 
@@ -375,12 +369,7 @@ mod tests {
         declaration.push_irrefutable_pattern(pattern.build());
         declaration.push_equals_token(keyword(SyntaxKind::EqualsToken, 12, 13, true));
 
-        declaration.push_expression(token_expression(
-            snapshot,
-            SyntaxKind::DecimalIntegerLiteralToken,
-            14,
-            15,
-        ));
+        declaration.push_expression(token_expression(snapshot, SyntaxKind::DecimalIntegerLiteralToken, 14, 15));
 
         declaration.push_semicolon_token(keyword(SyntaxKind::SemicolonToken, 15, 16, true));
 
@@ -390,25 +379,18 @@ mod tests {
     }
 
     fn constant_item(snapshot: SourceSnapshot) -> BlockItemSyntax {
-        let mut declaration =
-            ConstantDeclarationSyntax::builder(snapshot.clone(), TextSize::new(17));
+        let mut declaration = ConstantDeclarationSyntax::builder(snapshot.clone(), TextSize::new(17));
 
         let mut item = BlockItemSyntax::builder(snapshot.clone(), TextSize::new(17));
 
-        declaration.push_constant_modifiers(
-            ConstantModifiersSyntax::builder(snapshot.clone(), TextSize::new(17)).build(),
-        );
+        declaration
+            .push_constant_modifiers(ConstantModifiersSyntax::builder(snapshot.clone(), TextSize::new(17)).build());
 
         declaration.push_const_keyword(keyword(SyntaxKind::ConstKeyword, 17, 22, true));
         declaration.push_typed_identifier(typed_identifier(snapshot.clone(), 23, 24, 26, 29, true));
         declaration.push_equals_token(keyword(SyntaxKind::EqualsToken, 30, 31, true));
 
-        declaration.push_expression(token_expression(
-            snapshot,
-            SyntaxKind::DecimalIntegerLiteralToken,
-            32,
-            33,
-        ));
+        declaration.push_expression(token_expression(snapshot, SyntaxKind::DecimalIntegerLiteralToken, 32, 33));
 
         declaration.push_semicolon_token(keyword(SyntaxKind::SemicolonToken, 33, 34, true));
 

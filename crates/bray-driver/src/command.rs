@@ -7,8 +7,7 @@ mod model;
 
 pub(crate) use build::CliBuildCommand;
 pub use build::{
-    DriverBackend, DriverInspectionArtifact, DriverProductConfiguration, DriverRuntimeProfile,
-    DriverRuntimeSelection,
+    DriverBackend, DriverInspectionArtifact, DriverProductConfiguration, DriverRuntimeProfile, DriverRuntimeSelection,
 };
 pub use cli::DriverCliError;
 pub(crate) use cli::expand_compiler_request;

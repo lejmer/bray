@@ -6,15 +6,12 @@ use bray_diagnostics::DiagnosticResult;
 use bray_source::SourceSpan;
 use bray_symbols::{FunctionSymbolId, ProductIdentity, ProductKind};
 use bray_test_protocol::{
-    TestCatalog, TestDeclarationPath, TestEntryMetadata, TestErrorTypeIdentity, TestIdentity,
-    TestSourceAnchor,
+    TestCatalog, TestDeclarationPath, TestEntryMetadata, TestErrorTypeIdentity, TestIdentity, TestSourceAnchor,
 };
 
 use crate::compilation::Compilation;
 use crate::compilation::product::structural_type_identity;
-use crate::compilation::{
-    ProductDataKind, ProductQueryContext, ProductQueryFailure, ProductTestCatalogFailureKind,
-};
+use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure, ProductTestCatalogFailureKind};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 /// Stable test metadata paired with compilation-local callable identities.
@@ -25,10 +22,7 @@ pub struct TestDiscovery {
 }
 
 impl TestDiscovery {
-    fn new(
-        catalog: TestCatalog,
-        functions: impl IntoIterator<Item = (TestIdentity, FunctionSymbolId)>,
-    ) -> Self {
+    fn new(catalog: TestCatalog, functions: impl IntoIterator<Item = (TestIdentity, FunctionSymbolId)>) -> Self {
         Self {
             catalog,
             functions: functions.into_iter().collect(),
@@ -66,10 +60,7 @@ impl Compilation {
             &self.state.fact_runtime,
             CompilationFactKey::TestDiscovery(product.clone()),
             cancellation,
-            || {
-                self.compute_test_discovery(product, cancellation)
-                    .map(Arc::new)
-            },
+            || self.compute_test_discovery(product, cancellation).map(Arc::new),
         )?;
 
         Ok(Arc::clone(result))
@@ -80,8 +71,7 @@ impl Compilation {
         product: ProductIdentity,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<TestDiscovery>, FactQueryError> {
-        if product.package() != self.package_identity() && self.product_kind() != ProductKind::Test
-        {
+        if product.package() != self.package_identity() && self.product_kind() != ProductKind::Test {
             return Err(ProductQueryFailure::TestProductMismatch {
                 requested: product,
                 compilation_package: self.package_identity().clone(),
@@ -100,14 +90,12 @@ impl Compilation {
             for test in semantic.value().test_entries() {
                 cancellation.check()?;
 
-                let anchor = symbols
-                    .declaration_syntax_anchor(test.function().into())
-                    .ok_or_else(|| {
-                        ProductQueryFailure::missing(
-                            ProductQueryContext::Function(test.function()),
-                            ProductDataKind::SourceAnchor,
-                        )
-                    })?;
+                let anchor = symbols.declaration_syntax_anchor(test.function().into()).ok_or_else(|| {
+                    ProductQueryFailure::missing(
+                        ProductQueryContext::Function(test.function()),
+                        ProductDataKind::SourceAnchor,
+                    )
+                })?;
 
                 let source = self.source(anchor.source_id()).ok_or_else(|| {
                     ProductQueryFailure::missing(
@@ -116,8 +104,7 @@ impl Compilation {
                     )
                 })?;
 
-                let declaration =
-                    TestDeclarationPath::new(test.module().clone(), test.name().clone());
+                let declaration = TestDeclarationPath::new(test.module().clone(), test.name().clone());
 
                 let identity = TestIdentity::new(product.clone(), declaration);
 
@@ -150,8 +137,8 @@ impl Compilation {
 
         let catalog_product = product.clone();
 
-        let catalog = TestCatalog::try_new(product, entries.iter().map(|(entry, _)| entry.clone()))
-            .unwrap_or_else(|cause| {
+        let catalog =
+            TestCatalog::try_new(product, entries.iter().map(|(entry, _)| entry.clone())).unwrap_or_else(|cause| {
                 let (identity, cause) = match cause {
                     bray_test_protocol::TestCatalogBuildError::ProductMismatch(identity) => {
                         (identity, ProductTestCatalogFailureKind::ProductMismatch)
@@ -159,13 +146,15 @@ impl Compilation {
                     bray_test_protocol::TestCatalogBuildError::DuplicateIdentity(identity) => {
                         (identity, ProductTestCatalogFailureKind::DuplicateIdentity)
                     }
-                    bray_test_protocol::TestCatalogBuildError::InvalidResultMetadata(identity) => (
-                        identity,
-                        ProductTestCatalogFailureKind::InvalidResultMetadata,
-                    ),
+                    bray_test_protocol::TestCatalogBuildError::InvalidResultMetadata(identity) => {
+                        (identity, ProductTestCatalogFailureKind::InvalidResultMetadata)
+                    }
                 };
 
-                panic!("product TestCatalog construction failed: product={:?}, identity={:?}, cause={:?}", catalog_product, identity, cause)
+                panic!(
+                    "product TestCatalog construction failed: product={:?}, identity={:?}, cause={:?}",
+                    catalog_product, identity, cause
+                )
             });
 
         let discovery = TestDiscovery::new(
@@ -175,20 +164,13 @@ impl Compilation {
                 .map(|(entry, function)| (entry.identity().clone(), function)),
         );
 
-        Ok(DiagnosticResult::new(
-            discovery,
-            semantic.diagnostics().clone(),
-        ))
+        Ok(DiagnosticResult::new(discovery, semantic.diagnostics().clone()))
     }
 }
 
 fn error_type_identity(digest: [u8; 32]) -> Result<TestErrorTypeIdentity, FactQueryError> {
-    TestErrorTypeIdentity::try_new(lowercase_hex(&digest)).ok_or_else(|| {
-        panic!(
-            "product InvalidTestErrorTypeIdentity construction failed: digest={:?}",
-            digest
-        )
-    })
+    TestErrorTypeIdentity::try_new(lowercase_hex(&digest))
+        .ok_or_else(|| panic!("product InvalidTestErrorTypeIdentity construction failed: digest={:?}", digest))
 }
 
 #[cfg(test)]
@@ -196,15 +178,11 @@ mod tests {
     use std::num::NonZeroU32;
     use std::sync::Arc;
 
-    use bray_symbols::{
-        CallableExecution, ProductIdentity, ProductKind, TestExecutionConstraint, TestResultShape,
-    };
+    use bray_symbols::{CallableExecution, ProductIdentity, ProductKind, TestExecutionConstraint, TestResultShape};
     use bray_test_protocol::{TestFilter, TestSelection, TestSelectionQuery, TestShard};
 
     use crate::WorkerBudget;
-    use crate::test_support::{
-        compilation_with_sources_product_and_worker_budget, package_identity,
-    };
+    use crate::test_support::{compilation_with_sources_product_and_worker_budget, package_identity};
 
     #[test]
     fn discovery_publishes_cached_canonical_test_metadata() {
@@ -257,21 +235,33 @@ mod tests {
         let catalog = discovery.value().catalog();
         let alpha = &catalog.entries()[0];
 
-        let name = TestFilter::name_contains("mm")
-            .unwrap_or_else(|| panic!("non-empty test name filter must be valid"));
+        let name =
+            TestFilter::name_contains("mm").unwrap_or_else(|| panic!("non-empty test name filter must be valid"));
 
         fn names(selection: &TestSelection) -> Vec<&str> {
-            selection.entries().iter().map(|entry| entry.identity().declaration().name().as_str()).collect()
+            selection
+                .entries()
+                .iter()
+                .map(|entry| entry.identity().declaration().name().as_str())
+                .collect()
         }
 
         let other_package = bray_symbols::PackageIdentity::try_new("other.package").expect("test package");
-        let other_product = ProductIdentity::try_new(catalog.product().package().clone(), "other").expect("test product");
+
+        let other_product =
+            ProductIdentity::try_new(catalog.product().package().clone(), "other").expect("test product");
 
         let exact_filters = [
             (name.clone(), &["gamma"][..]),
-            (TestFilter::Package(catalog.product().package().clone()), &["alpha", "beta", "gamma"][..]),
+            (
+                TestFilter::Package(catalog.product().package().clone()),
+                &["alpha", "beta", "gamma"][..],
+            ),
             (TestFilter::Product(catalog.product().clone()), &["alpha", "beta", "gamma"][..]),
-            (TestFilter::Module(alpha.identity().declaration().module().clone()), &["alpha", "beta"][..]),
+            (
+                TestFilter::Module(alpha.identity().declaration().module().clone()),
+                &["alpha", "beta"][..],
+            ),
             (TestFilter::Declaration(alpha.identity().declaration().clone()), &["alpha"][..]),
             (TestFilter::Identity(alpha.identity().clone()), &["alpha"][..]),
             (TestFilter::Package(other_package), &[][..]),
@@ -279,34 +269,36 @@ mod tests {
         ];
 
         for (filter, expected) in exact_filters {
-            let selected =
-                TestSelection::from_catalog(catalog, &TestSelectionQuery::new([filter], None));
+            let selected = TestSelection::from_catalog(catalog, &TestSelectionQuery::new([filter], None));
 
             assert_eq!(names(&selected), expected);
         }
 
-        let intersection = TestSelection::from_catalog(catalog, &TestSelectionQuery::new([
-            name,
-            TestFilter::Constraint(TestExecutionConstraint::Parallel),
-        ], None));
+        let intersection = TestSelection::from_catalog(
+            catalog,
+            &TestSelectionQuery::new(
+                [
+                    name,
+                    TestFilter::Constraint(TestExecutionConstraint::Parallel),
+                ],
+                None,
+            ),
+        );
 
         assert!(intersection.entries().is_empty());
         assert_eq!(catalog.entry(alpha.identity()), Some(alpha));
 
-        let shard_count =
-            NonZeroU32::new(2).unwrap_or_else(|| panic!("test shard count must be nonzero"));
+        let shard_count = NonZeroU32::new(2).unwrap_or_else(|| panic!("test shard count must be nonzero"));
 
-        let first_shard = TestShard::try_new(0, shard_count)
-            .unwrap_or_else(|| panic!("first test shard must be valid"));
+        let first_shard =
+            TestShard::try_new(0, shard_count).unwrap_or_else(|| panic!("first test shard must be valid"));
 
-        let second_shard = TestShard::try_new(1, shard_count)
-            .unwrap_or_else(|| panic!("second test shard must be valid"));
+        let second_shard =
+            TestShard::try_new(1, shard_count).unwrap_or_else(|| panic!("second test shard must be valid"));
 
-        let first =
-            TestSelection::from_catalog(catalog, &TestSelectionQuery::new([], Some(first_shard)));
+        let first = TestSelection::from_catalog(catalog, &TestSelectionQuery::new([], Some(first_shard)));
 
-        let second =
-            TestSelection::from_catalog(catalog, &TestSelectionQuery::new([], Some(second_shard)));
+        let second = TestSelection::from_catalog(catalog, &TestSelectionQuery::new([], Some(second_shard)));
 
         assert_eq!(names(&first), ["alpha", "gamma"]);
         assert_eq!(names(&second), ["beta"]);
@@ -333,19 +325,14 @@ mod tests {
         let package = bray_symbols::PackageIdentity::try_new("public.package")
             .unwrap_or_else(|| panic!("test package identity must be valid"));
 
-        let product = ProductIdentity::try_new(package, "tests")
-            .unwrap_or_else(|| panic!("test product identity must be valid"));
+        let product =
+            ProductIdentity::try_new(package, "tests").unwrap_or_else(|| panic!("test product identity must be valid"));
 
         let discovery = discovery(&compilation, product.clone());
 
         assert_eq!(discovery.value().catalog().product(), &product);
 
-        assert_eq!(
-            discovery.value().catalog().entries()[0]
-                .identity()
-                .product(),
-            &product,
-        );
+        assert_eq!(discovery.value().catalog().entries()[0].identity().product(), &product,);
 
         assert_eq!(
             discovery.value().catalog().entries()[0].source().package(),
@@ -362,10 +349,7 @@ mod tests {
         );
 
         let other_sources = compilation_with_sources_product_and_worker_budget(
-            &[
-                WORKING_TEST,
-                "module other;\n",
-            ],
+            &[WORKING_TEST, "module other;\n"],
             ProductKind::Test,
             parallel_worker_budget(),
         );
@@ -383,13 +367,9 @@ mod tests {
         let other_catalog = discovery(&other_sources, product.clone());
         let edited_catalog = discovery(&edited, product);
 
-        let source_namespace =
-            |catalog: &super::TestDiscovery| catalog.catalog().entries()[0].source().package();
+        let source_namespace = |catalog: &super::TestDiscovery| catalog.catalog().entries()[0].source().package();
 
-        assert_eq!(
-            source_namespace(first_catalog.value()),
-            source_namespace(other_catalog.value())
-        );
+        assert_eq!(source_namespace(first_catalog.value()), source_namespace(other_catalog.value()));
 
         assert_eq!(
             source_namespace(first_catalog.value()),
@@ -412,7 +392,6 @@ mod tests {
     }
 
     fn parallel_worker_budget() -> WorkerBudget {
-        WorkerBudget::new(2)
-            .unwrap_or_else(|error| panic!("parallel test worker budget must be valid: {error:?}"))
+        WorkerBudget::new(2).unwrap_or_else(|error| panic!("parallel test worker budget must be valid: {error:?}"))
     }
 }

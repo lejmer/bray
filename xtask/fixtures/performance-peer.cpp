@@ -226,7 +226,7 @@ struct Wide
 };
 
 constexpr Wide modulus{0x7fff'ffff'ffff'ffff, 0xffff'ffff'ffff'ffff};
-constexpr Wide initial{0, 14'695'981'039'346'656'037};
+constexpr Wide initial{0, 14'695'981'039'346'656'037ULL};
 constexpr std::uint64_t multiplier = 1'099'511'628'211;
 
 bool less(Wide left, Wide right)
@@ -972,12 +972,25 @@ bool workload();
 #if defined(BRAY_PEER_TIMING)
 void write_duration(std::chrono::nanoseconds duration)
 {
+#if defined(_WIN32)
+    // The Windows C runtime deprecates getenv in favor of _dupenv_s, which other C libraries lack.
+    char* path = nullptr;
+    std::size_t length = 0;
+
+    if (_dupenv_s(&path, &length, "BRAY_PERFORMANCE_OBSERVATION_PATH") != 0 || path == nullptr)
+        std::abort();
+
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+
+    std::free(path);
+#else
     const char* path = std::getenv("BRAY_PERFORMANCE_OBSERVATION_PATH");
 
     if (path == nullptr)
         std::abort();
 
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
+#endif
 
     if (!output)
         std::abort();

@@ -1,3 +1,4 @@
+// rust-style: allow(module-too-large, reason = "the runtime role catalog is one macro list that every consumer expands whole")
 /// Expands the complete execution-runtime role catalog for one representation.
 #[macro_export]
 macro_rules! runtime_role_catalog {

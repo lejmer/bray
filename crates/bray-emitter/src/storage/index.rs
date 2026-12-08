@@ -6,14 +6,11 @@ use std::time::SystemTime;
 use bray_base::{Cancellation, is_lowercase_hex};
 
 use super::error::{StorageError, StorageErrorKind, StorageOperation};
-use super::files::{
-    create_managed_path, managed_directory_exists, open_lock, read_owned_file, write_owned_json,
-};
+use super::files::{create_managed_path, managed_directory_exists, open_lock, read_owned_file, write_owned_json};
 use super::lease::StorageLease;
 use super::policy::{StoragePolicy, elapsed};
 use super::record::{
-    EntryKind, EntryState, INDEX_REVISION, PublicPathClaim, StorageIndex, StorageOwner,
-    StorageRecord,
+    EntryKind, EntryState, INDEX_REVISION, PublicPathClaim, StorageIndex, StorageOwner, StorageRecord,
 };
 use crate::{ManagedArtifactPath, OutputSink, PlannedArtifactDestination};
 
@@ -36,17 +33,10 @@ impl ManagedStore {
         let path = metadata.join("storage-index.json");
 
         let index = match read_owned_file(&path) {
-            Ok(bytes) => serde_json::from_slice::<StorageIndex>(&bytes)
-                .map_err(|error| StorageError::json(&path, error))?,
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    StorageErrorKind::Io {
-                        cause: std::io::ErrorKind::NotFound,
-                        ..
-                    }
-                ) =>
-            {
+            Ok(bytes) => {
+                serde_json::from_slice::<StorageIndex>(&bytes).map_err(|error| StorageError::json(&path, error))?
+            }
+            Err(error) if matches!(error.kind(), StorageErrorKind::Io { cause: std::io::ErrorKind::NotFound, .. }) => {
                 StorageIndex::default()
             }
             Err(error) => return Err(error),
@@ -55,20 +45,14 @@ impl ManagedStore {
         if index.revision != INDEX_REVISION {
             return Err(StorageError::new(
                 &path,
-                StorageErrorKind::Revision {
-                    expected: INDEX_REVISION,
-                    actual: index.revision,
-                },
+                StorageErrorKind::Revision { expected: INDEX_REVISION, actual: index.revision },
             ));
         }
 
         for (key, record) in &index.entries {
             validate_entry_key(&metadata, key, record.kind)?;
 
-            record
-                .owner
-                .context
-                .validate(&path, record.owner.product.as_ref())?;
+            record.owner.context.validate(&path, record.owner.product.as_ref())?;
 
             if record.kind == EntryKind::Product && record.owner.product.is_none() {
                 return Err(StorageError::new(
@@ -140,12 +124,7 @@ impl ManagedStore {
     }
 
     pub(crate) fn content_candidates(&self, key: &str) -> impl Iterator<Item = &str> {
-        self.index
-            .content
-            .get(key)
-            .into_iter()
-            .flatten()
-            .map(String::as_str)
+        self.index.content.get(key).into_iter().flatten().map(String::as_str)
     }
 
     pub(crate) fn record_content(&mut self, key: String, path: &Path) -> Result<(), StorageError> {
@@ -161,10 +140,7 @@ impl ManagedStore {
         Ok(())
     }
 
-    pub(crate) fn forget_content_directory(
-        &mut self,
-        directory: &Path,
-    ) -> Result<(), StorageError> {
+    pub(crate) fn forget_content_directory(&mut self, directory: &Path) -> Result<(), StorageError> {
         let relative = directory
             .strip_prefix(&self.root)
             .map_err(|_| StorageError::new(directory, StorageErrorKind::UnsafePath))?;
@@ -270,10 +246,7 @@ impl ManagedStore {
     ) -> Result<(), StorageError> {
         validate_entry_key(&self.metadata, key, EntryKind::Product)?;
 
-        let desired: BTreeMap<_, _> = paths
-            .into_iter()
-            .map(|path| (public_path_key(&path), path))
-            .collect();
+        let desired: BTreeMap<_, _> = paths.into_iter().map(|path| (public_path_key(&path), path)).collect();
 
         for (claim_key, relative) in &desired {
             if let Some(claim) = self.index.public_paths.get(claim_key)
@@ -287,9 +260,7 @@ impl ManagedStore {
             }
         }
 
-        self.index
-            .public_paths
-            .retain(|_, claim| claim.owner != key);
+        self.index.public_paths.retain(|_, claim| claim.owner != key);
 
         for (claim_key, relative) in desired {
             self.index.public_paths.insert(
@@ -325,12 +296,7 @@ impl ManagedStore {
             .ok()
             .and_then(|path| path.to_str())
             .map(|path| path.replace('\\', "/"))
-            .ok_or_else(|| {
-                StorageError::new(
-                    &self.root.join(relative_store),
-                    StorageErrorKind::UnsafePath,
-                )
-            })
+            .ok_or_else(|| StorageError::new(&self.root.join(relative_store), StorageErrorKind::UnsafePath))
     }
 
     pub(crate) fn pin_product(
@@ -418,10 +384,7 @@ fn validate_entry_key(metadata: &Path, key: &str, kind: EntryKind) -> Result<(),
     });
 
     if !valid {
-        return Err(StorageError::new(
-            &metadata.join(key),
-            StorageErrorKind::UnsafePath,
-        ));
+        return Err(StorageError::new(&metadata.join(key), StorageErrorKind::UnsafePath));
     }
 
     Ok(())
@@ -440,10 +403,7 @@ fn validate_content_path(root: &Path, relative: &str) -> Result<(), StorageError
         && crate::ManagedArtifactPath::try_new(relative).is_some();
 
     if !valid {
-        return Err(StorageError::new(
-            &root.join(relative),
-            StorageErrorKind::UnsafePath,
-        ));
+        return Err(StorageError::new(&root.join(relative), StorageErrorKind::UnsafePath));
     }
 
     Ok(())

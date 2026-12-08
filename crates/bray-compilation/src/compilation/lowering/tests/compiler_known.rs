@@ -1,12 +1,10 @@
 use std::collections::BTreeSet;
 
-use bray_bound_tree::{
-    BoundUnitKey, CheckedMemoryOperationKind, OperatorTarget, SelectedOperation, SemanticSelection,
-};
+use bray_bound_tree::{BoundUnitKey, CheckedMemoryOperationKind, OperatorTarget, SelectedOperation, SemanticSelection};
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{
-    MirBinaryOperator, MirCallIntrinsic, MirCallTarget, MirOperationKind, MirPanicCause,
-    MirTerminatorKind, MirTextOperationKind,
+    MirBinaryOperator, MirCallIntrinsic, MirCallTarget, MirOperationKind, MirPanicCause, MirTerminatorKind,
+    MirTextOperationKind,
 };
 use bray_symbols::BorrowKind;
 
@@ -71,17 +69,11 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
     );
 
     for name in ["exercise_text_operations", "exercise_character_operations"] {
-        assert!(
-            implementation_hooks(&compilation, name).is_empty(),
-            "{name}"
-        );
+        assert!(implementation_hooks(&compilation, name).is_empty(), "{name}");
     }
 
     let text_selections = compilation
-        .semantic_selections(source_function_body_key(
-            &compilation,
-            "exercise_text_operations",
-        ))
+        .semantic_selections(source_function_body_key(&compilation, "exercise_text_operations"))
         .unwrap_or_else(|error| panic!("text selections must be available: {error:?}"));
 
     let string_operator_targets = text_selections
@@ -89,9 +81,7 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
         .entries()
         .iter()
         .filter_map(|entry| match entry.selection() {
-            SemanticSelection::Operation(SelectedOperation::Operator { target, .. }) => {
-                Some(target)
-            }
+            SemanticSelection::Operation(SelectedOperation::Operator { target, .. }) => Some(target),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -105,10 +95,7 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
     );
 
     let text_operations = compilation
-        .lowered_unit(source_function_body_key(
-            &compilation,
-            "exercise_text_operations",
-        ))
+        .lowered_unit(source_function_body_key(&compilation, "exercise_text_operations"))
         .unwrap_or_else(|error| panic!("text operations must lower: {error:?}"));
 
     assert_eq!(
@@ -137,10 +124,7 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
 
     let character_hooks = [
         ("code_point", ImplementationHook::CharacterScalarValue),
-        (
-            "from_code_point",
-            ImplementationHook::CharacterFromScalarValue,
-        ),
+        ("from_code_point", ImplementationHook::CharacterFromScalarValue),
         ("is_alphabetic", ImplementationHook::CharacterIsAlphabetic),
         ("is_numeric", ImplementationHook::CharacterIsNumeric),
         ("is_whitespace", ImplementationHook::CharacterIsWhitespace),
@@ -232,11 +216,7 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
             .lowered_unit(key)
             .unwrap_or_else(|error| panic!("{name} must lower through its Bray body: {error:?}"));
 
-        assert!(
-            lowered.diagnostics().is_empty(),
-            "{:#?}",
-            lowered.diagnostics()
-        );
+        assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
         let operations = lowered_mir(&lowered)
             .operations()
@@ -301,43 +281,25 @@ fn trait_qualified_standard_text_calls_lower_to_direct_calls() {
         .lowered_unit(source_function_body_key(&compilation, "main"))
         .unwrap_or_else(|error| panic!("standard text cursor must lower: {error:?}"));
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
     let call_targets = lowered_mir(&lowered)
         .operations()
         .iter()
         .filter_map(|operation| match operation.kind() {
-            MirOperationKind::Call(call) if !matches!(call.target(), MirCallTarget::Runtime(_)) => {
-                Some(call.target())
-            }
+            MirOperationKind::Call(call) if !matches!(call.target(), MirCallTarget::Runtime(_)) => Some(call.target()),
             _ => None,
         })
         .collect::<Vec<_>>();
 
     assert_eq!(call_targets.len(), 5);
 
-    assert!(
-        call_targets
-            .iter()
-            .all(|target| matches!(target, MirCallTarget::Direct(_)))
-    );
+    assert!(call_targets.iter().all(|target| matches!(target, MirCallTarget::Direct(_))));
 
     let mutable_receiver_borrows = lowered_mir(&lowered)
         .operations()
         .iter()
-        .filter(|operation| {
-            matches!(
-                operation.kind(),
-                MirOperationKind::Borrow {
-                    kind: BorrowKind::Mutable,
-                    ..
-                }
-            )
-        })
+        .filter(|operation| matches!(operation.kind(), MirOperationKind::Borrow { kind: BorrowKind::Mutable, .. }))
         .count();
 
     assert_eq!(mutable_receiver_borrows, 4);
@@ -376,10 +338,7 @@ fn direct_compiler_known_trait_calls_retain_builtin_intrinsics() {
     assert_eq!(calls.len(), 1);
     assert!(calls[0].trait_dispatch().is_some());
 
-    assert_eq!(
-        calls[0].intrinsic(),
-        Some(MirCallIntrinsic::Binary(MirBinaryOperator::Equal))
-    );
+    assert_eq!(calls[0].intrinsic(), Some(MirCallIntrinsic::Binary(MirBinaryOperator::Equal)));
 }
 
 #[test]
@@ -419,27 +378,17 @@ fn standard_run_utilities_lower_to_current_run_operations() {
     );
 
     let observation = compilation
-        .lowered_unit(source_function_body_key(
-            &compilation,
-            "cancellation_requested",
-        ))
+        .lowered_unit(source_function_body_key(&compilation, "cancellation_requested"))
         .unwrap_or_else(|error| panic!("cancellation observation must lower: {error:?}"));
 
     assert!(observation.diagnostics().is_empty());
 
-    assert!(
-        lowered_mir(&observation)
-            .operations()
-            .iter()
-            .any(|operation| {
-                matches!(
-                    operation.kind(),
-                    MirOperationKind::Async(
-                        bray_ir::MirAsyncOperation::ObserveCurrentRunCancellation { .. }
-                    )
-                )
-            })
-    );
+    assert!(lowered_mir(&observation).operations().iter().any(|operation| {
+        matches!(
+            operation.kind(),
+            MirOperationKind::Async(bray_ir::MirAsyncOperation::ObserveCurrentRunCancellation { .. })
+        )
+    }));
 
     let checkpoint = compilation
         .lowered_unit(source_function_body_key(&compilation, "checkpoint"))
@@ -447,27 +396,23 @@ fn standard_run_utilities_lower_to_current_run_operations() {
 
     assert!(checkpoint.diagnostics().is_empty());
 
-    assert!(lowered_mir(&checkpoint).blocks().iter().any(|block| {
-        matches!(
-            block.terminator().kind(),
-            MirTerminatorKind::PropagateCancellation { .. }
-        )
-    }));
+    assert!(
+        lowered_mir(&checkpoint)
+            .blocks()
+            .iter()
+            .any(|block| { matches!(block.terminator().kind(), MirTerminatorKind::PropagateCancellation { .. }) })
+    );
 
     let caller = crate::test_support::source_function_lowering(&compilation, "caller");
 
-    assert!(
-        caller.diagnostics().is_empty(),
-        "{:?}",
-        caller.diagnostics()
-    );
+    assert!(caller.diagnostics().is_empty(), "{:?}", caller.diagnostics());
 
-    assert!(lowered_mir(&caller).blocks().iter().any(|block| {
-        matches!(
-            block.terminator().kind(),
-            MirTerminatorKind::PropagateCancellation { .. }
-        )
-    }));
+    assert!(
+        lowered_mir(&caller)
+            .blocks()
+            .iter()
+            .any(|block| { matches!(block.terminator().kind(), MirTerminatorKind::PropagateCancellation { .. }) })
+    );
 }
 
 #[test]
@@ -533,10 +478,12 @@ fn standard_testing_failure_lowers_to_structured_failure_control() {
         MirOperationKind::PanicReport(MirPanicCause::ExplicitTestFailure(_))
     )));
 
-    assert!(caught.blocks().iter().any(|block| matches!(
-        block.terminator().kind(),
-        MirTerminatorKind::Return { value: Some(_), .. }
-    )));
+    assert!(
+        caught
+            .blocks()
+            .iter()
+            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Return { value: Some(_), .. }))
+    );
 
     assert!(
         caught
@@ -570,18 +517,12 @@ fn standard_task_yield_is_an_asynchronous_computation() {
         bray_ir::MirUnitKind::ProtectedAsyncFrame(_)
     ));
 
-    assert_eq!(
-        implementation_hooks(&compilation, "yield_now"),
-        [ImplementationHook::TaskYield]
-    );
+    assert_eq!(implementation_hooks(&compilation, "yield_now"), [ImplementationHook::TaskYield]);
 
     assert!(lowered_mir(&lowered).blocks().iter().any(|block| {
         matches!(
             block.terminator().kind(),
-            MirTerminatorKind::Suspend {
-                kind: bray_ir::MirSuspensionKind::Yield,
-                ..
-            }
+            MirTerminatorKind::Suspend { kind: bray_ir::MirSuspensionKind::Yield, .. }
         )
     }));
 
@@ -658,22 +599,12 @@ fn implementation_hooks(compilation: &Compilation, name: &str) -> Vec<Implementa
     implementation_hooks_for_key(compilation, name, key)
 }
 
-fn implementation_hooks_for_key(
-    compilation: &Compilation,
-    name: &str,
-    key: BoundUnitKey,
-) -> Vec<ImplementationHook> {
+fn implementation_hooks_for_key(compilation: &Compilation, name: &str, key: BoundUnitKey) -> Vec<ImplementationHook> {
     let selections = compilation
         .semantic_selections(key)
-        .unwrap_or_else(|error| {
-            panic!("standard text selections for {name} must be available: {error:?}")
-        });
+        .unwrap_or_else(|error| panic!("standard text selections for {name} must be available: {error:?}"));
 
-    assert!(
-        selections.diagnostics().is_empty(),
-        "{name}: {:#?}",
-        selections.diagnostics()
-    );
+    assert!(selections.diagnostics().is_empty(), "{name}: {:#?}", selections.diagnostics());
 
     selections
         .value()

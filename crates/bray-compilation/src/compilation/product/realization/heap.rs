@@ -4,8 +4,7 @@ use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_ir::{MirUnit, MirUnitId};
 use bray_lowering::HeapStorageMethod;
 use bray_symbols::{
-    CallableDefinitionId, GenericArgument, GenericParameterSymbolId,
-    TraitCallableFulfillmentSymbolId, TraitSymbolId,
+    CallableDefinitionId, GenericArgument, GenericParameterSymbolId, TraitCallableFulfillmentSymbolId, TraitSymbolId,
 };
 
 use super::super::super::{CodegenPreparationError, Compilation};
@@ -47,9 +46,7 @@ impl Compilation {
     ) -> Result<MirUnit, CodegenPreparationError> {
         let definition = self.codegen_callable_definition(instance.key())?;
 
-        let missing = |data| {
-            ProductQueryFailure::missing(ProductQueryContext::CallableDefinition(definition), data)
-        };
+        let missing = |data| ProductQueryFailure::missing(ProductQueryContext::CallableDefinition(definition), data);
 
         let method = self
             .compiler_provided_heap_method(definition)
@@ -65,8 +62,8 @@ impl Compilation {
 
         let binding = self.binding_context(cancellation)?;
 
-        let storage_key = CompilerKnownDeclarationKey::try_new("Storage")
-            .expect("Storage has a valid compiler-known identity");
+        let storage_key =
+            CompilerKnownDeclarationKey::try_new("Storage").expect("Storage has a valid compiler-known identity");
 
         let storage_definition = self
             .available_compiler_known_symbols()
@@ -78,15 +75,12 @@ impl Compilation {
                 )
             })?;
 
-        let storage_trait = binding
-            .symbols()
-            .trait_symbol(storage_definition)
-            .ok_or_else(|| {
-                ProductQueryFailure::missing(
-                    ProductQueryContext::Symbol(storage_definition.into()),
-                    ProductDataKind::Symbol,
-                )
-            })?;
+        let storage_trait = binding.symbols().trait_symbol(storage_definition).ok_or_else(|| {
+            ProductQueryFailure::missing(
+                ProductQueryContext::Symbol(storage_definition.into()),
+                ProductDataKind::Symbol,
+            )
+        })?;
 
         let [parameter] = storage_trait.generic_type_parameters() else {
             return Err(ProductQueryFailure::count_mismatch(
@@ -118,12 +112,7 @@ impl Compilation {
 
         let signature = self.codegen_instance_signature(instance, cancellation)?;
 
-        let [
-            CodegenParameterMapping::Direct {
-                ty: parameter_type, ..
-            },
-        ] = signature.parameters()
-        else {
+        let [CodegenParameterMapping::Direct { ty: parameter_type, .. }] = signature.parameters() else {
             panic!(
                 "product Conflict construction failed: context={:?}, data={:?}",
                 ProductQueryContext::CallableData(callable),
@@ -143,8 +132,7 @@ impl Compilation {
             }
         };
 
-        let context =
-            super::synthetic::CompilationSyntheticLoweringContext::new(self, None, cancellation)?;
+        let context = super::synthetic::CompilationSyntheticLoweringContext::new(self, None, cancellation)?;
 
         bray_lowering::lower_heap_storage(
             &context,
@@ -164,9 +152,7 @@ impl Compilation {
 #[cfg(test)]
 mod tests {
     use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
-    use bray_ir::{
-        MirBlockKind, MirCleanupPhase, MirOperationKind, MirTerminatorKind, MirUnitId, MirUnitKey,
-    };
+    use bray_ir::{MirBlockKind, MirCleanupPhase, MirOperationKind, MirTerminatorKind, MirUnitId, MirUnitKey};
     use bray_symbols::{NamedTypeSymbolId, PackageIdentity, StructSymbolId};
 
     use crate::compilation::operation::selected_storage_callable;
@@ -180,16 +166,10 @@ mod tests {
         for (body, valid) in [
             ("func make() { let value = box(42); }", true),
             ("func make() { let value = box[Heap](42); }", true),
-            (
-                "func make() { let value: box Item = box({ value = 42 }); }",
-                true,
-            ),
+            ("func make() { let value: box Item = box({ value = 42 }); }", true),
             ("func make() -> box i32 { return box(42); }", true),
             ("func make() -> box i32 { return box[Heap](42); }", true),
-            (
-                "func make() -> box Item { return box({ value = 42 }); }",
-                true,
-            ),
+            ("func make() -> box Item { return box({ value = 42 }); }", true),
             ("func make() -> box box i32 { return box(box(42)); }", true),
             ("func make() -> box i32 { return box[Item](42); }", false),
             ("func make() { let value = box[Item](42); }", false),
@@ -198,10 +178,7 @@ mod tests {
             ("func make() { let value = box[Heap][Heap](42); }", false),
             ("func make() { let value = box[42](42); }", false),
             ("func make() -> box i32 { return box(true); }", false),
-            (
-                "func make() -> box i32 { return box(42, unknown = 7); }",
-                false,
-            ),
+            ("func make() -> box i32 { return box(42, unknown = 7); }", false),
         ] {
             let source = format!("module app; struct Item {{ value: i32; }} {body}");
             let compilation = crate::test_support::compilation(&source);
@@ -262,8 +239,7 @@ mod tests {
             if !valid {
                 assert!(
                     diagnostics.iter().any(|diagnostic| {
-                        diagnostic.kind()
-                            == bray_diagnostics::DiagnosticKind::CheckingIncompatibleCandidate
+                        diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingIncompatibleCandidate
                             && diagnostic.primary_span().is_some()
                     }),
                     "{source}: {diagnostics:?}"
@@ -274,9 +250,7 @@ mod tests {
 
     #[test]
     fn heap_policy_cannot_be_constructed_from_source_fields() {
-        let compilation = crate::test_support::compilation(
-            "module app; func forged() -> Heap { return Heap {}; }",
-        );
+        let compilation = crate::test_support::compilation("module app; func forged() -> Heap { return Heap {}; }");
 
         assert!(
             compilation.check_diagnostics().has_errors(),
@@ -302,8 +276,7 @@ mod tests {
                 let diagnostic = diagnostics
                     .iter()
                     .find(|diagnostic| {
-                        diagnostic.kind()
-                            == bray_diagnostics::DiagnosticKind::BindingInvalidBoxStoragePolicy
+                        diagnostic.kind() == bray_diagnostics::DiagnosticKind::BindingInvalidBoxStoragePolicy
                     })
                     .unwrap_or_else(|| panic!("{body}: {diagnostics:?}"));
 
@@ -351,8 +324,7 @@ mod tests {
             )
             .expect("fixture `declaration_symbol` call must succeed");
 
-        let heap = named_type(values, NamedTypeSymbolId::Struct(heap))
-            .expect("fixture `named_type` call must succeed");
+        let heap = named_type(values, NamedTypeSymbolId::Struct(heap)).expect("fixture `named_type` call must succeed");
 
         let element = compilation
             .codegen_representation_type(RepresentationRole::ScalarI32)
@@ -381,16 +353,9 @@ mod tests {
             )
             .expect("fixture `selected_storage_callable` call must succeed");
 
-            assert!(
-                !selected.diagnostics().has_errors(),
-                "{:#?}",
-                selected.diagnostics()
-            );
+            assert!(!selected.diagnostics().has_errors(), "{:#?}", selected.diagnostics());
 
-            let (_, _, callable, _) = selected
-                .value()
-                .as_ref()
-                .expect("fixture optional value must be present");
+            let (_, _, callable, _) = selected.value().as_ref().expect("fixture optional value must be present");
 
             let instance = compilation
                 .concrete_codegen_callable(*callable, [], &target, &cancellation)
@@ -417,20 +382,11 @@ mod tests {
                 if block.operations().iter().any(|id| {
                     matches!(
                         mir.operation(*id).map(|operation| operation.kind()),
-                        Some(
-                            MirOperationKind::Destroy { .. }
-                                | MirOperationKind::Cleanup {
-                                    collection: None,
-                                    ..
-                                }
-                        )
+                        Some(MirOperationKind::Destroy { .. } | MirOperationKind::Cleanup { collection: None, .. })
                     )
                 }) {
                     assert!(
-                        matches!(
-                            block.terminator().kind(),
-                            MirTerminatorKind::CheckCallOutcome { .. }
-                        ),
+                        matches!(block.terminator().kind(), MirTerminatorKind::CheckCallOutcome { .. }),
                         "{member} must check every cleanup operation before continuing: {block:?}"
                     );
                 }
@@ -439,27 +395,23 @@ mod tests {
             if member == "StorageCreate" {
                 assert!(mir.operations().iter().any(|operation| matches!(
                     operation.kind(),
-                    MirOperationKind::Cleanup {
-                        collection: Some(_),
-                        ..
-                    }
+                    MirOperationKind::Cleanup { collection: Some(_), .. }
                 )));
-
-                assert!(mir.blocks().iter().any(|block| matches!(
-                    block.terminator().kind(),
-                    MirTerminatorKind::CheckCallOutcome { .. }
-                )));
-
-                assert!(mir.operations().iter().any(
-                    |operation| matches!(operation.kind(), MirOperationKind::Cleanup {
-                    phase: MirCleanupPhase::LifecycleResolution, place, .. } if place.ty() == element)
-                ));
 
                 assert!(
                     mir.blocks()
                         .iter()
-                        .any(|block| block.kind() == MirBlockKind::CleanupBroadcast)
+                        .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::CheckCallOutcome { .. }))
                 );
+
+                assert!(
+                    mir.operations()
+                        .iter()
+                        .any(|operation| matches!(operation.kind(), MirOperationKind::Cleanup {
+                    phase: MirCleanupPhase::LifecycleResolution, place, .. } if place.ty() == element))
+                );
+
+                assert!(mir.blocks().iter().any(|block| block.kind() == MirBlockKind::CleanupBroadcast));
             }
         }
     }

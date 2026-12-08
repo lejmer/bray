@@ -43,24 +43,15 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             return self.error_type_template();
         };
 
-        if let (Some(subject), Some(application)) = (
-            subject.resolved_type(),
-            self.resolve_trait_application_template(&application)?,
-        ) {
+        if let (Some(subject), Some(application)) =
+            (subject.resolved_type(), self.resolve_trait_application_template(&application)?)
+        {
             return self
-                .intern_type(TypeData::TypeValuedMemberProjection {
-                    subject,
-                    application,
-                    member,
-                })
+                .intern_type(TypeData::TypeValuedMemberProjection { subject, application, member })
                 .map(TypeExpressionTemplate::Resolved);
         }
 
-        Ok(TypeExpressionTemplate::TypeValuedMemberProjection {
-            subject: Arc::new(subject),
-            application,
-            member,
-        })
+        Ok(TypeExpressionTemplate::TypeValuedMemberProjection { subject: Arc::new(subject), application, member })
     }
 
     pub(super) fn bind_box_type(
@@ -179,20 +170,17 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 
         let length = self.bind_array_length(&length)?;
 
-        Ok(TypeExpressionTemplate::Array {
-            element: Arc::new(element),
-            length,
-        })
+        Ok(TypeExpressionTemplate::Array { element: Arc::new(element), length })
     }
 
     fn bind_heap_storage_type(&mut self) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
-        let definition = self
-            .symbols
-            .compiler_known_provider()
-            .heap_storage_policy()
-            .ok_or(BindingQueryError::Binding(
-                BindingError::CompilerKnownHeapStoragePolicyUnavailable,
-            ))?;
+        let definition =
+            self.symbols
+                .compiler_known_provider()
+                .heap_storage_policy()
+                .ok_or(BindingQueryError::Binding(
+                    BindingError::CompilerKnownHeapStoragePolicyUnavailable,
+                ))?;
 
         self.bind_named_type(definition.into(), None)
     }

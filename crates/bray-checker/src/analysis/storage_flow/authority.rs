@@ -3,13 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_bound_tree::{StorageBinding, StorageBindingTarget, StorageIdentityId, StoragePlan};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableParameterMode, CallableSignatureQuery, ReceiverMode, SymbolQueryRequest, TypeData,
-    TypeExpressionTemplate,
+    CallableParameterMode, CallableSignatureQuery, ReceiverMode, SymbolQueryRequest, TypeData, TypeExpressionTemplate,
 };
 
-use crate::{
-    CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
-};
+use crate::{CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
 pub(super) fn immutable_field_accesses<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
@@ -109,19 +106,12 @@ where
         return Ok((BTreeSet::new(), DiagnosticBag::new()));
     }
 
-    if matches!(
-        request.unit().root(),
-        bray_bound_tree::BoundUnitRoot::AnonymousCallable { .. }
-    ) {
+    if matches!(request.unit().root(), bray_bound_tree::BoundUnitRoot::AnonymousCallable { .. }) {
         let mut mutable = BTreeSet::new();
 
         for parameter in request.unit().local_symbols().anonymous_parameters() {
             if parameter.mode() == CallableParameterMode::Mutable {
-                insert_identity(
-                    &mut mutable,
-                    storage,
-                    StorageBindingTarget::AnonymousParameter(parameter.id()),
-                );
+                insert_identity(&mut mutable, storage, StorageBindingTarget::AnonymousParameter(parameter.id()));
             }
         }
 
@@ -132,16 +122,11 @@ where
         return Ok((BTreeSet::new(), DiagnosticBag::new()));
     };
 
-    let signature = request
-        .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))?;
+    let signature = request.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))?;
 
     let mut mutable = BTreeSet::new();
 
-    let modes = parameter_modes(
-        request,
-        callable.into_any(),
-        signature.value().callable_type(),
-    )?;
+    let modes = parameter_modes(request, callable.into_any(), signature.value().callable_type())?;
 
     if modes.len() != signature.value().parameters().len() {
         panic!(
@@ -154,25 +139,14 @@ where
 
     for (parameter, mode) in signature.value().parameters().iter().copied().zip(modes) {
         if mode == CallableParameterMode::Mutable {
-            insert_identity(
-                &mut mutable,
-                storage,
-                StorageBindingTarget::Parameter(parameter),
-            );
+            insert_identity(&mut mutable, storage, StorageBindingTarget::Parameter(parameter));
         }
     }
 
     if let Some(receiver) = signature.value().receiver()
-        && matches!(
-            receiver.mode(),
-            ReceiverMode::Mutable | ReceiverMode::ConsumingMutable
-        )
+        && matches!(receiver.mode(), ReceiverMode::Mutable | ReceiverMode::ConsumingMutable)
     {
-        insert_identity(
-            &mut mutable,
-            storage,
-            StorageBindingTarget::Receiver(receiver.parameter()),
-        );
+        insert_identity(&mut mutable, storage, StorageBindingTarget::Receiver(receiver.parameter()));
     }
 
     // The storage analysis owns diagnostics independently of the shared symbol query result.
@@ -188,11 +162,9 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     match callable {
-        TypeExpressionTemplate::Callable(callable) => Ok(callable
-            .parameters()
-            .iter()
-            .map(|parameter| parameter.mode())
-            .collect()),
+        TypeExpressionTemplate::Callable(callable) => {
+            Ok(callable.parameters().iter().map(|parameter| parameter.mode()).collect())
+        }
         TypeExpressionTemplate::Resolved(ty) => {
             let data = request.semantic_values().type_data(*ty);
 
@@ -203,15 +175,9 @@ where
                 );
             };
 
-            Ok(callable
-                .parameters()
-                .iter()
-                .map(|parameter| parameter.mode())
-                .collect())
+            Ok(callable.parameters().iter().map(|parameter| parameter.mode()).collect())
         }
-        TypeExpressionTemplate::CallableContract { target, .. } => {
-            parameter_modes(request, callable_symbol, target)
-        }
+        TypeExpressionTemplate::CallableContract { target, .. } => parameter_modes(request, callable_symbol, target),
         TypeExpressionTemplate::Named { .. }
         | TypeExpressionTemplate::TypeValuedMemberProjection { .. }
         | TypeExpressionTemplate::Tuple(_)
@@ -228,11 +194,7 @@ where
     }
 }
 
-fn insert_identity(
-    mutable: &mut BTreeSet<StorageIdentityId>,
-    storage: &StoragePlan,
-    target: StorageBindingTarget,
-) {
+fn insert_identity(mutable: &mut BTreeSet<StorageIdentityId>, storage: &StoragePlan, target: StorageBindingTarget) {
     let identity = match storage.binding(target) {
         Some(StorageBinding::Identity(identity)) => Some(identity),
         Some(StorageBinding::Access(access)) => storage.root_identity(access),

@@ -10,12 +10,9 @@ pub(super) fn push_package_interface_export_failure(
 
     let reason = match error {
         Error::SourceDiagnostic(diagnostic) => {
-            fields.push(key_field(
-                "execution_evidence_diagnostic",
-                diagnostic.kind().as_str(),
-            ));
+            fields.push(key_field("source_diagnostic", diagnostic.kind().as_str()));
 
-            "execution_evidence"
+            "source_diagnostic"
         }
         Error::Cancelled => "cancelled",
         Error::Query(cause) => {
@@ -23,7 +20,6 @@ pub(super) fn push_package_interface_export_failure(
 
             "query"
         }
-        Error::InvalidCompilation => "invalid_compilation",
         Error::InvalidCompilationCause(cause) => {
             push_invalid_compilation_cause(fields, cause);
 
@@ -70,7 +66,7 @@ fn push_invalid_compilation_cause(
 
     match cause {
         Cause::Capacity { field, actual } => {
-            fields.push(key_field("capacity_field", *field));
+            fields.push(key_field("capacity_field", field));
 
             fields.push(DiagnosticFailureField::new(
                 "capacity_actual",
@@ -80,10 +76,7 @@ fn push_invalid_compilation_cause(
         Cause::RuntimeRequirements(cause) => {
             fields.push(key_field("runtime_requirements_cause", cause.as_str()));
 
-            if let bray_runtime_interface::RuntimeRequirementsMergeError::FrameAbiMismatch(
-                operation,
-            ) = cause
-            {
+            if let bray_runtime_interface::RuntimeRequirementsMergeError::FrameAbiMismatch(operation) = cause {
                 fields.push(key_field("frame_abi_operation", operation.as_str()));
             }
         }
@@ -93,15 +86,10 @@ fn push_invalid_compilation_cause(
     }
 }
 
-fn push_evaluation_failure(
-    fields: &mut Vec<DiagnosticFailureField>,
-    error: &crate::fact::FactQueryError,
-) {
+fn push_evaluation_failure(fields: &mut Vec<DiagnosticFailureField>, error: &crate::fact::FactQueryError) {
     fields.push(DiagnosticFailureField::new(
         "evaluation_cause",
-        DiagnosticFailureValue::Evaluation(Box::new(super::super::diagnostic_evaluation_failure(
-            error,
-        ))),
+        DiagnosticFailureValue::Evaluation(Box::new(super::super::diagnostic_evaluation_failure(error))),
     ));
 }
 

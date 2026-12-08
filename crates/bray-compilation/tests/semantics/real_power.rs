@@ -5,17 +5,11 @@ use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirBinaryOperator, MirOperationKind};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 use bray_symbols::{
-    ConstantValueKind, GenericOwnerId, GenericSubstitutionData, PackageIdentity, RealConstantBits,
-    SymbolOrigin,
+    ConstantValueKind, GenericOwnerId, GenericSubstitutionData, PackageIdentity, RealConstantBits, SymbolOrigin,
 };
 
 fn compilation(source: &str) -> Compilation {
-    let source = SourceInput::virtual_text(
-        SourceIdentity::new(1),
-        "real-power",
-        SourceVersion::new(1),
-        source,
-    );
+    let source = SourceInput::virtual_text(SourceIdentity::new(1), "real-power", SourceVersion::new(1), source);
 
     let request = CompilationRequest::with_options(
         PackageIdentity::try_new("real.power.test").expect("test package identity is valid"),
@@ -28,15 +22,9 @@ fn compilation(source: &str) -> Compilation {
 
 fn real_value(role: RepresentationRole, bits: u128) -> RealConstantBits {
     match role {
-        RepresentationRole::ScalarR16 => {
-            RealConstantBits::Binary16(u16::try_from(bits).expect("binary16 fits"))
-        }
-        RepresentationRole::ScalarR32 => {
-            RealConstantBits::Binary32(u32::try_from(bits).expect("binary32 fits"))
-        }
-        RepresentationRole::ScalarR64 => {
-            RealConstantBits::Binary64(u64::try_from(bits).expect("binary64 fits"))
-        }
+        RepresentationRole::ScalarR16 => RealConstantBits::Binary16(u16::try_from(bits).expect("binary16 fits")),
+        RepresentationRole::ScalarR32 => RealConstantBits::Binary32(u32::try_from(bits).expect("binary32 fits")),
+        RepresentationRole::ScalarR64 => RealConstantBits::Binary64(u64::try_from(bits).expect("binary64 fits")),
         RepresentationRole::ScalarR128 => RealConstantBits::Binary128(bits.to_be_bytes()),
         _ => panic!("fixture uses a real representation"),
     }
@@ -90,10 +78,7 @@ fn real_power_constants_preserve_selected_precision_and_ieee_boundaries() {
 
         let expected = [
             ("power", (one + (3_u128 << fraction)) | sign),
-            (
-                "root",
-                one + (1_u128 << fraction) + (1_u128 << (fraction - 1)),
-            ),
+            ("root", one + (1_u128 << fraction) + (1_u128 << (fraction - 1))),
             ("quarter", one + (1_u128 << fraction)),
             ("nan", infinity | (1_u128 << (fraction - 1))),
             ("infinity", infinity),
@@ -107,9 +92,7 @@ fn real_power_constants_preserve_selected_precision_and_ieee_boundaries() {
 
         let graph = compilation.symbol_graph().expect("source symbols publish");
 
-        let values = compilation
-            .semantic_value_store()
-            .expect("source values publish");
+        let values = compilation.semantic_value_store().expect("source values publish");
 
         let mut count = 0;
 
@@ -118,9 +101,7 @@ fn real_power_constants_preserve_selected_precision_and_ieee_boundaries() {
             .iter()
             .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
         {
-            let name = graph
-                .member_name(symbol.id().into())
-                .expect("constant has a name");
+            let name = graph.member_name(symbol.id().into()).expect("constant has a name");
 
             let expected = expected
                 .iter()
@@ -130,29 +111,17 @@ fn real_power_constants_preserve_selected_precision_and_ieee_boundaries() {
 
             let definition = bray_symbols::AnyConstantDefinitionId::Constant(symbol.id());
 
-            let owner =
-                GenericOwnerId::try_new(definition.into_any()).expect("constant owns substitution");
+            let owner = GenericOwnerId::try_new(definition.into_any()).expect("constant owns substitution");
 
-            let substitution =
-                GenericSubstitutionData::try_new(owner, [], []).expect("non-generic constant");
+            let substitution = GenericSubstitutionData::try_new(owner, [], []).expect("non-generic constant");
 
-            let substitution = values
-                .intern_generic_substitution(substitution)
-                .expect("substitution interns");
+            let substitution = values.intern_generic_substitution(substitution).expect("substitution interns");
 
             let result = compilation
-                .constant_instance(bray_symbols::ConstantInstanceKey::new(
-                    definition,
-                    substitution,
-                    None,
-                ))
+                .constant_instance(bray_symbols::ConstantInstanceKey::new(definition, substitution, None))
                 .expect("constant evaluates");
 
-            assert!(
-                result.diagnostics().is_empty(),
-                "{:?}",
-                result.diagnostics()
-            );
+            assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
 
             assert_eq!(
                 values.constant_value_data(result.value().value()).kind(),
@@ -208,15 +177,11 @@ fn ordinary_and_compound_real_powers_demand_the_selected_helper() {
 
         let lowered = crate::test_support::source_function_lowering(&compilation, "sample");
 
-        assert!(
-            lowered.diagnostics().is_empty(),
-            "{:?}",
-            lowered.diagnostics()
-        );
+        assert!(lowered.diagnostics().is_empty(), "{:?}", lowered.diagnostics());
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
-        assert!(mir.is_valid());
+        assert_eq!(mir.validate(), Ok(()));
 
         let expected_operator = if role == RepresentationRole::ScalarI64 {
             MirBinaryOperator::Exponentiate
@@ -235,18 +200,15 @@ fn ordinary_and_compound_real_powers_demand_the_selected_helper() {
 
         assert_eq!(operators, vec![expected_operator; 2]);
 
-        let roles: std::collections::BTreeSet<_> =
-            bray_codegen::demanded_runtime_references_for_mir(mir)
-                .into_iter()
-                .map(|reference| reference.role())
-                .collect();
+        let roles: std::collections::BTreeSet<_> = bray_codegen::demanded_runtime_references_for_mir(mir)
+            .into_iter()
+            .map(|reference| reference.role())
+            .collect();
 
         let expected = if role == RepresentationRole::ScalarI64 {
             std::collections::BTreeSet::new()
         } else {
-            [bray_runtime_interface::RuntimeAbiRole::RealPower]
-                .into_iter()
-                .collect()
+            [bray_runtime_interface::RuntimeAbiRole::RealPower].into_iter().collect()
         };
 
         assert_eq!(roles, expected);

@@ -58,8 +58,7 @@ pub use emission::{EmissionCodegenError, EmissionCodegenErrorKind};
 pub use export::{PackageInterfaceExportError, PackageInterfaceInvalidCompilationCause};
 pub use foreign::ForeignQueryError;
 pub(crate) use foreign::{
-    ForeignDataKind, ForeignIntegerWidth, ForeignQueryContext, ForeignQueryFailure,
-    ForeignSourceRole, ForeignTypeKind,
+    ForeignDataKind, ForeignIntegerWidth, ForeignQueryContext, ForeignQueryFailure, ForeignSourceRole, ForeignTypeKind,
 };
 pub use linking::LinkedProductEmissionError;
 pub use load::CompilationLoadError;
@@ -76,11 +75,10 @@ pub use state::Compilation;
 pub use testing::TestDiscovery;
 pub use tooling::{CompletionCandidate, SemanticAvailability};
 pub use unit::{
-    AsyncAnalysisView, DependencyContractsView, ExpressionTypesView, LiteralValuesView,
-    LivenessView, RefinementsView, SemanticSelectionsView, StorageFlowView,
+    AsyncAnalysisView, DependencyContractsView, ExpressionTypesView, LiteralValuesView, LivenessView, RefinementsView,
+    SemanticSelectionsView, StorageFlowView,
 };
 
 pub(crate) use semantic_error::{
-    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
-    SemanticSymbolCategory,
+    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory,
 };

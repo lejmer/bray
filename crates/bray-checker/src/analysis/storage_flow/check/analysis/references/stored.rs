@@ -26,7 +26,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let mut anchors = StorageAnchors::new();
 
         for (owner, backing) in exit.owned_backings() {
-            if self.formal_root(owner.root).is_none() { continue; }
+            if self.formal_root(owner.root).is_none() {
+                continue;
+            }
 
             let (producer, projections, allocated) = match &backing.origin {
                 Origin::Allocation { allocation, projections, .. } => (allocation, projections.to_vec(), true),
@@ -34,18 +36,28 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 _ => continue,
             };
 
-            anchors.entry((producer.clone(), allocated)).or_default()
+            anchors
+                .entry((producer.clone(), allocated))
+                .or_default()
                 .push((owner.clone(), projections, true));
         }
 
         for (slot, target, exact, bounds) in exit.targets() {
-            let Origin::Allocation { allocation, projections, .. } = &target.origin else { continue; };
+            let Origin::Allocation { allocation, projections, .. } = &target.origin else {
+                continue;
+            };
 
-            if !exact || bounds != ReferenceBounds::Known { continue; }
+            if !exact || bounds != ReferenceBounds::Known {
+                continue;
+            }
 
-            let Some(ty) = self.storage.identity_type(slot.root) else { continue; };
+            let Some(ty) = self.storage.identity_type(slot.root) else {
+                continue;
+            };
 
-            let Some(root) = self.formal_root(slot.root) else { continue; };
+            let Some(root) = self.formal_root(slot.root) else {
+                continue;
+            };
 
             let observable = root == DependencySubjectRoot::Result
                 || root.is_static()
@@ -65,14 +77,21 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 if let Some((owner_ty, _)) = crate::storage::reference_path(self.request, ty, owner.into(), None)? {
                     let owner_ty = self.request.semantic_values().unborrowed_type(owner_ty);
 
-                    if self.input.raw_buffers.get(&owner_ty).is_some_and(|fields| fields.pointer == pointer) {
+                    if self
+                        .input
+                        .raw_buffers
+                        .get(&owner_ty)
+                        .is_some_and(|fields| fields.pointer == pointer)
+                    {
                         anchor.projections = owner.into();
                         owned = true;
                     }
                 }
             }
 
-            anchors.entry((allocation.clone(), true)).or_default()
+            anchors
+                .entry((allocation.clone(), true))
+                .or_default()
                 .push((anchor, projections.to_vec(), owned));
         }
 
@@ -96,12 +115,18 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return state.memory.reference_locations(values, target, path, None);
         }
 
-        assert_eq!(root, DependencySubjectRoot::Result, "an operand's route starts at its admitted capture");
+        assert_eq!(
+            root,
+            DependencySubjectRoot::Result,
+            "an operand's route starts at its admitted capture"
+        );
 
         let result = Target::storage(self.invocation_result(occurrence)?);
 
         if output {
-            state.memory.staged_reference_locations(occurrence, values, &result, &result, path)
+            state
+                .memory
+                .staged_reference_locations(occurrence, values, &result, &result, path)
         } else {
             state.memory.reference_locations(values, result, path, None)
         }
@@ -115,7 +140,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         if root == DependencySubjectRoot::Result {
             self.invocation_result(occurrence).map(Target::storage)
         } else {
-            self.invocation_place(occurrence, root).map(Target::storage)
+            self.invocation_place(occurrence, root)
+                .map(Target::storage)
                 .or_else(|| self.static_location(&bray_symbols::DependencySubject::root(root)))
         }
     }

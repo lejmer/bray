@@ -174,9 +174,9 @@ impl BoundPatternEntry {
     pub const fn pattern(&self) -> Option<BoundPatternId> {
         match self.kind {
             BoundPatternEntryKind::Pattern(pattern) => Some(pattern),
-            BoundPatternEntryKind::Binding(_)
-            | BoundPatternEntryKind::Remaining
-            | BoundPatternEntryKind::Recovered => None,
+            BoundPatternEntryKind::Binding(_) | BoundPatternEntryKind::Remaining | BoundPatternEntryKind::Recovered => {
+                None
+            }
         }
     }
 
@@ -184,9 +184,9 @@ impl BoundPatternEntry {
     pub const fn binding(&self) -> Option<LocalBindingSymbolId> {
         match self.kind {
             BoundPatternEntryKind::Binding(binding) => Some(binding),
-            BoundPatternEntryKind::Pattern(_)
-            | BoundPatternEntryKind::Remaining
-            | BoundPatternEntryKind::Recovered => None,
+            BoundPatternEntryKind::Pattern(_) | BoundPatternEntryKind::Remaining | BoundPatternEntryKind::Recovered => {
+                None
+            }
         }
     }
 
@@ -364,10 +364,7 @@ impl BoundPattern {
 #[cfg(test)]
 mod tests {
     use crate::test_support::{error_type, source_anchor};
-    use crate::{
-        BoundNodeOrigin, BoundPattern, BoundPatternId, BoundPatternKind, BoundPatternMode,
-        BoundUnitId,
-    };
+    use crate::{BoundNodeOrigin, BoundPattern, BoundPatternId, BoundPatternKind, BoundPatternMode, BoundUnitId};
 
     #[test]
     fn patterns_retain_mode_shape_children_and_local_identities() {

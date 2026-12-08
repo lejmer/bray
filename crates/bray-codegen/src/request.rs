@@ -2,8 +2,8 @@ use bray_base::Cancellation;
 use bray_symbols::ProductKind;
 
 use crate::{
-    BackendArtifactRequest, BackendCapabilityRevision, BackendIdentity, CodegenMappings,
-    CodegenOptions, CodegenTarget, CodegenUnit,
+    BackendArtifactRequest, BackendCapabilityRevision, BackendIdentity, CodegenMappings, CodegenOptions, CodegenTarget,
+    CodegenUnit,
 };
 
 /// Borrowed immutable inputs for one complete backend operation.

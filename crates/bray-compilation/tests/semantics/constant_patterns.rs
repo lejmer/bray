@@ -33,11 +33,7 @@ fn patterns_use_constant_paths_for_boolean_coverage() {
     assert!(coverage.is_exhaustive(), "{analysis:?}");
     assert!(coverage.unreachable_arms().is_empty());
 
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 
     assert_eq!(
         analysis
@@ -98,10 +94,7 @@ fn patterns_report_subsumed_constant_alternatives() {
         1
     );
 
-    assert_goal_state_diagnostic_kind(
-        analysis.diagnostics(),
-        DiagnosticKind::CheckingUnreachablePatternAlternative,
-    );
+    assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingUnreachablePatternAlternative);
 }
 
 #[test]
@@ -143,10 +136,7 @@ fn patterns_use_constant_guard_truth_for_coverage() {
         [DiagnosticKind::CheckingUnreachableMatchArm]
     );
 
-    assert_goal_state_diagnostic_kind(
-        analysis.diagnostics(),
-        DiagnosticKind::CheckingUnreachableMatchArm,
-    );
+    assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingUnreachableMatchArm);
 }
 
 #[test]

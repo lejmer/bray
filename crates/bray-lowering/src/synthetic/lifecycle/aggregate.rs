@@ -31,9 +31,8 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .context
             .representation_type(bray_compiler_known::RepresentationRole::ScalarUsize)?;
 
-        let length =
-            crate::operand::integer_constant(self.context.semantic_values(), integer, length)
-                .map_err(SyntheticLoweringError::SemanticValue)?;
+        let length = crate::operand::integer_constant(self.context.semantic_values(), integer, length)
+            .map_err(SyntheticLoweringError::SemanticValue)?;
 
         self.push_sequence_lifecycle(builder, block, source, role, place, element, length, None)
     }
@@ -66,12 +65,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let phase = match role {
             bray_ir::MirGeneratedLifecycleRole::Destroy(
-                bray_ir::MirDestructionDisposition::Ordinary
-                | bray_ir::MirDestructionDisposition::Dynamic,
+                bray_ir::MirDestructionDisposition::Ordinary | bray_ir::MirDestructionDisposition::Dynamic,
             )
-            | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => {
-                bray_bound_tree::LifecyclePhase::Resolve
-            }
+            | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => bray_bound_tree::LifecyclePhase::Resolve,
             role => role.phase(),
         };
 
@@ -80,8 +76,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             bray_bound_tree::LifecycleAction::None
         ) {
             if let Some(buffer) = progress {
-                let retirement =
-                    super::storage::buffer_cleanup_progress(builder, buffer, constant(0)?);
+                let retirement = super::storage::buffer_cleanup_progress(builder, buffer, constant(0)?);
 
                 self.push_lifecycle_operation(builder, block, source, retirement)?;
             }
@@ -118,9 +113,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 builder,
                 broadcast,
                 source,
-                bray_ir::MirGeneratedLifecycleRole::Cleanup(
-                    bray_ir::MirCleanupPhase::TaskCancellation,
-                ),
+                bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::TaskCancellation),
                 place.clone(),
                 element,
                 bray_ir::MirOperand::Copy(cleanup.counter.clone()),
@@ -129,9 +122,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
             let collection = outcome.collection();
 
-            let retention = collection
-                .retention()
-                .expect("array cleanup retains its source contract");
+            let retention = collection.retention().expect("array cleanup retains its source contract");
 
             builder.set_terminator(
                 end,
@@ -139,9 +130,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(retention.broadcast(), [])),
             );
 
-            outcome.clone().with_retention(Some(std::sync::Arc::new(
-                retention.as_ref().clone().with_broadcast(broadcast),
-            )))
+            outcome
+                .clone()
+                .with_retention(Some(std::sync::Arc::new(retention.as_ref().clone().with_broadcast(broadcast))))
         } else {
             outcome.clone()
         };
@@ -153,22 +144,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         );
 
         let retirement = progress.map(|buffer| {
-            super::storage::buffer_cleanup_progress(
-                builder,
-                buffer,
-                bray_ir::MirOperand::Copy(cleanup.counter.clone()),
-            )
+            super::storage::buffer_cleanup_progress(builder, buffer, bray_ir::MirOperand::Copy(cleanup.counter.clone()))
         });
 
-        let completed = self.push_child_lifecycle_operation(
-            builder,
-            cleanup.body,
-            source,
-            role,
-            child,
-            &retained,
-            retirement,
-        )?;
+        let completed =
+            self.push_child_lifecycle_operation(builder, cleanup.body, source, role, child, &retained, retirement)?;
 
         cleanup
             .close(builder, completed, source, None)

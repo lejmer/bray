@@ -2,9 +2,9 @@ use bray_bound_tree::CheckedTemplateKind;
 use bray_checker::ConstantEvaluationLimits;
 use bray_ir::{MirOperationKind, MirProjectionKind};
 use bray_package_interface::{
-    InterfaceCheckedTemplateOperation, InterfaceLanguageRevision, InterfaceProductIdentity,
-    InterfaceValidationLimits, InterfaceValidationPolicy, PackageImplementationArtifact,
-    PackageInterfaceExportBundle, ValidatedPackageInterface, encode_package_interface,
+    InterfaceCheckedTemplateOperation, InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationLimits,
+    InterfaceValidationPolicy, PackageImplementationArtifact, PackageInterfaceExportBundle, ValidatedPackageInterface,
+    encode_package_interface,
 };
 use bray_symbols::{ConstantValueId, ConstantValueKind, PackageIdentity};
 
@@ -79,11 +79,7 @@ fn imported_static_initializer_keeps_forwarded_static_borrows() {
     "#,
     );
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:#?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
 
     let imported = consumer
         .imported_symbol_skeleton_result()
@@ -103,11 +99,7 @@ fn imported_static_initializer_keeps_forwarded_static_borrows() {
         .static_instance_template(copy.id())
         .unwrap_or_else(|error| panic!("imported static template must publish: {error:?}"));
 
-    assert!(
-        template.diagnostics().is_empty(),
-        "{:#?}",
-        template.diagnostics()
-    );
+    assert!(template.diagnostics().is_empty(), "{:#?}", template.diagnostics());
 
     assert_eq!(template.value().lifecycle_dependencies(), [root.id()]);
 }
@@ -184,11 +176,7 @@ fn imported_finalizers_use_verified_entry_conditions() {
                 ),
             );
 
-            assert!(
-                !consumer.check_diagnostics().has_errors(),
-                "{:?}",
-                consumer.check_diagnostics()
-            );
+            assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
             let selected = selected_cleanup(&consumer);
 
@@ -225,11 +213,7 @@ fn imported_finalizers_preserve_known_successful_results() {
             "#
             ));
 
-            assert!(
-                !provider.check_diagnostics().has_errors(),
-                "{:?}",
-                provider.check_diagnostics()
-            );
+            assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
             let consumer = execution_consumer(
                 &provider,
@@ -243,11 +227,7 @@ fn imported_finalizers_preserve_known_successful_results() {
             "#,
             );
 
-            assert!(
-                !consumer.check_diagnostics().has_errors(),
-                "{:?}",
-                consumer.check_diagnostics()
-            );
+            assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
             let selected = selected_cleanup(&consumer);
 
@@ -277,11 +257,7 @@ fn imported_finalizer_postcondition_proves_infallibility_without_total() {
     "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for (condition, valid) in [("value.ready", true), ("!value.ready", false)] {
         let consumer = execution_consumer(
@@ -298,16 +274,9 @@ fn imported_finalizer_postcondition_proves_infallibility_without_total() {
         );
 
         if valid {
-            assert!(
-                !consumer.check_diagnostics().has_errors(),
-                "{:?}",
-                consumer.check_diagnostics()
-            );
+            assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
-            assert!(
-                selected_cleanup(&consumer).is_empty(),
-                "infallible invocation still executes"
-            );
+            assert!(selected_cleanup(&consumer).is_empty(), "infallible invocation still executes");
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 consumer.check_diagnostics(),
@@ -340,11 +309,7 @@ fn imported_finalizer_success_requires_its_certified_guarded_domain() {
         "#
         ));
 
-        assert!(
-            !provider.check_diagnostics().has_errors(),
-            "{:?}",
-            provider.check_diagnostics()
-        );
+        assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
         for (condition, completed) in [("value.ready", true), ("!value.ready", false)] {
             let consumer = execution_consumer(
@@ -361,11 +326,7 @@ fn imported_finalizer_success_requires_its_certified_guarded_domain() {
             );
 
             if completed {
-                assert!(
-                    !consumer.check_diagnostics().has_errors(),
-                    "{:?}",
-                    consumer.check_diagnostics()
-                );
+                assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
             } else {
                 bray_testing::assert_goal_state_diagnostic_kind(
                     consumer.check_diagnostics(),
@@ -392,10 +353,7 @@ fn imported_finalizer_success_requires_its_certified_guarded_domain() {
                     .evidence
                     .iter()
                     .filter(|proof| {
-                        if matches!(
-                            proof.obligation,
-                            bray_symbols::CallableExecutionObligation::Postcondition(_)
-                        ) {
+                        if matches!(proof.obligation, bray_symbols::CallableExecutionObligation::Postcondition(_)) {
                             removed += 1;
 
                             false
@@ -412,15 +370,12 @@ fn imported_finalizer_success_requires_its_certified_guarded_domain() {
             })
             .collect::<Vec<_>>();
 
-        assert!(
-            removed > 0,
-            "provider must publish its checked result proof"
-        );
+        assert!(removed > 0, "provider must publish its checked result proof");
 
-        let semantics = original.semantics().clone().with_contracts(
-            original.semantics().constraints().iter().cloned(),
-            contracts,
-        );
+        let semantics = original
+            .semantics()
+            .clone()
+            .with_contracts(original.semantics().constraints().iter().cloned(), contracts);
 
         assert!(
             PackageInterfaceExportBundle::try_new(
@@ -461,24 +416,17 @@ fn imported_union_cleanup_retains_members_without_exported_field_identities() {
         "#,
     );
 
-    assert!(
-        provider.check_diagnostics().is_empty(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
 
     let original = export(&provider);
 
-    let baseline_artifact =
-        encode_package_interface(original).expect("fixture package interface must encode");
+    let baseline_artifact = encode_package_interface(original).expect("fixture package interface must encode");
 
     let baseline = crate::test_support::compilation_with_dependencies(
         PARTIAL_GUARD_CONSUMER,
         [DependencyInterfaceInput::new(
-            PackageIdentity::try_new("example.package")
-                .expect("fixture package identity must be valid"),
-            InterfaceProductIdentity::try_new("library")
-                .expect("fixture interface product identity must be valid"),
+            PackageIdentity::try_new("example.package").expect("fixture package identity must be valid"),
+            InterfaceProductIdentity::try_new("library").expect("fixture interface product identity must be valid"),
             "provider.brayi",
             baseline_artifact.shared_bytes(),
             InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
@@ -522,10 +470,7 @@ fn imported_union_cleanup_retains_members_without_exported_field_identities() {
         })
         .collect::<Vec<_>>();
 
-    let semantics = original
-        .semantics()
-        .clone()
-        .with_type_representations(representations);
+    let semantics = original.semantics().clone().with_type_representations(representations);
 
     let bundle = PackageInterfaceExportBundle::try_new(
         original.surface().clone(),
@@ -535,29 +480,19 @@ fn imported_union_cleanup_retains_members_without_exported_field_identities() {
     )
     .expect("fixture package interface export bundle must be valid");
 
-    let artifact =
-        encode_package_interface(&bundle).expect("fixture package interface must encode");
+    let artifact = encode_package_interface(&bundle).expect("fixture package interface must encode");
 
     let dependency = DependencyInterfaceInput::new(
-        PackageIdentity::try_new("example.package")
-            .expect("fixture package identity must be valid"),
-        InterfaceProductIdentity::try_new("library")
-            .expect("fixture interface product identity must be valid"),
+        PackageIdentity::try_new("example.package").expect("fixture package identity must be valid"),
+        InterfaceProductIdentity::try_new("library").expect("fixture interface product identity must be valid"),
         "provider.brayi",
         artifact.shared_bytes(),
         InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
     );
 
-    let consumer = crate::test_support::compilation_with_dependencies(
-        PARTIAL_GUARD_CONSUMER,
-        [dependency.clone()],
-    );
+    let consumer = crate::test_support::compilation_with_dependencies(PARTIAL_GUARD_CONSUMER, [dependency.clone()]);
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
 
     let key = source_function_body_key(&consumer, "partial");
 
@@ -569,9 +504,7 @@ fn imported_union_cleanup_retains_members_without_exported_field_identities() {
         part.projections().iter().any(|projection| matches!(projection.projection(), bray_bound_tree::StorageCleanupProjectionKind::UnionPayloadElement { ordinal, .. } if ordinal.raw() == 1))
     }), "{analysis:?}");
 
-    let lowered = consumer
-        .lowered_unit(key)
-        .expect("fixture callable must lower successfully");
+    let lowered = consumer.lowered_unit(key).expect("fixture callable must lower successfully");
 
     let mir = crate::test_support::lowered_mir(&lowered);
 
@@ -579,14 +512,16 @@ fn imported_union_cleanup_retains_members_without_exported_field_identities() {
 
     for (pattern, valid) in [("Choice.Empty", true), ("Choice.Pair(..)", false)] {
         let app = crate::test_support::compilation_with_dependencies(
-            &format!(r#"
+            &format!(
+                r#"
                 module app;
                 using example.package.types;
 
                 func drop_choice(pos value: example.package.types.Choice)
                     when(value matches example.package.types.{pattern}) {{ executes(total) }}
                 {{}}
-            "#),
+            "#
+            ),
             [dependency.clone()],
         );
 
@@ -630,15 +565,11 @@ fn public_static_initializers_round_trip_as_checked_source_templates() {
 
     let bundle = export(&compilation);
 
-    let artifact = encode_package_interface(bundle)
-        .unwrap_or_else(|error| panic!("static interface must encode: {error:?}"));
+    let artifact =
+        encode_package_interface(bundle).unwrap_or_else(|error| panic!("static interface must encode: {error:?}"));
 
-    PackageImplementationArtifact::try_from_export_bundle(
-        &artifact,
-        bundle,
-        InterfaceValidationLimits::default(),
-    )
-    .unwrap_or_else(|error| panic!("static implementation must encode: {error:?}"));
+    PackageImplementationArtifact::try_from_export_bundle(&artifact, bundle, InterfaceValidationLimits::default())
+        .unwrap_or_else(|error| panic!("static implementation must encode: {error:?}"));
 
     let validated = ValidatedPackageInterface::try_new(
         artifact.shared_bytes(),
@@ -664,26 +595,27 @@ fn public_static_initializers_round_trip_as_checked_source_templates() {
         4
     );
 
-    assert!(semantics.declaration_templates().iter().map(|declaration| declaration.template()).any(|template| {
-        template.nodes().iter().any(|node| {
-            matches!(
-                node.operation(),
-                InterfaceCheckedTemplateOperation::Declaration {
-                    substitution: Some(_),
-                    ..
-                }
-            )
-        })
-    }));
+    assert!(
+        semantics
+            .declaration_templates()
+            .iter()
+            .map(|declaration| declaration.template())
+            .any(|template| {
+                template.nodes().iter().any(|node| {
+                    matches!(
+                        node.operation(),
+                        InterfaceCheckedTemplateOperation::Declaration { substitution: Some(_), .. }
+                    )
+                })
+            })
+    );
 
     assert_eq!(
         semantics
             .declaration_templates()
             .iter()
             .map(|declaration| declaration.template())
-            .filter(|template| {
-                template.kind() == CheckedTemplateKind::ThreadLocalStaticInitializer
-            })
+            .filter(|template| { template.kind() == CheckedTemplateKind::ThreadLocalStaticInitializer })
             .count(),
         1
     );
@@ -781,11 +713,7 @@ fn aggregate_static_initializers_export_for_source_independent_consumers() {
     "#,
     );
 
-    assert!(
-        provider.check_diagnostics().is_empty(),
-        "{:#?}",
-        provider.check_diagnostics()
-    );
+    assert!(provider.check_diagnostics().is_empty(), "{:#?}", provider.check_diagnostics());
 
     let bundle = export(&provider);
 
@@ -796,10 +724,7 @@ fn aggregate_static_initializers_export_for_source_independent_consumers() {
             .iter()
             .map(|declaration| declaration.template())
             .flat_map(|template| template.nodes())
-            .any(|node| matches!(
-                node.operation(),
-                InterfaceCheckedTemplateOperation::Construct { .. }
-            ))
+            .any(|node| matches!(node.operation(), InterfaceCheckedTemplateOperation::Construct { .. }))
     );
 
     let consumer = execution_consumer(
@@ -826,11 +751,7 @@ fn aggregate_static_initializers_export_for_source_independent_consumers() {
     "#,
     );
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:#?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
 
     let values = [
         ("stored_value", vec![39, 38, 37]),
@@ -847,11 +768,7 @@ fn aggregate_static_initializers_export_for_source_independent_consumers() {
 
         assert!(lowered.value().is_some(), "{:#?}", lowered.diagnostics());
 
-        assert!(
-            lowered.diagnostics().is_empty(),
-            "{:#?}",
-            lowered.diagnostics()
-        );
+        assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
         let value = static_initializer_value(&consumer, function);
         let mut actual = Vec::new();
@@ -880,9 +797,7 @@ fn static_initializer_evaluation(
         .entries()
         .iter()
         .find_map(|entry| match entry.selection() {
-            bray_bound_tree::SemanticSelection::StaticReference(reference) => {
-                Some((entry.expression(), reference))
-            }
+            bray_bound_tree::SemanticSelection::StaticReference(reference) => Some((entry.expression(), reference)),
             _ => None,
         })
         .unwrap_or_else(|| panic!("{function} must select an static"));
@@ -917,20 +832,12 @@ fn static_initializer_evaluation(
 fn static_initializer_value(consumer: &Compilation, function: &str) -> ConstantValueId {
     let evaluated = static_initializer_evaluation(consumer, function);
 
-    assert!(
-        evaluated.diagnostics().is_empty(),
-        "{:#?}",
-        evaluated.diagnostics()
-    );
+    assert!(evaluated.diagnostics().is_empty(), "{:#?}", evaluated.diagnostics());
 
     evaluated.value().value()
 }
 
-fn collect_integer_constants(
-    compilation: &Compilation,
-    value: ConstantValueId,
-    integers: &mut Vec<u64>,
-) {
+fn collect_integer_constants(compilation: &Compilation, value: ConstantValueId, integers: &mut Vec<u64>) {
     let values = compilation
         .semantic_value_store()
         .unwrap_or_else(|error| panic!("semantic values must load: {error:?}"));
@@ -938,11 +845,9 @@ fn collect_integer_constants(
     let value = values.constant_value_data(value);
 
     match value.kind() {
-        ConstantValueKind::Integer(value) => integers.push(
-            value
-                .to_u64()
-                .unwrap_or_else(|| panic!("fixture integer must fit in u64")),
-        ),
+        ConstantValueKind::Integer(value) => {
+            integers.push(value.to_u64().unwrap_or_else(|| panic!("fixture integer must fit in u64")))
+        }
         ConstantValueKind::Product(fields) => {
             for field in fields.iter() {
                 collect_integer_constants(compilation, field.1, integers);
@@ -964,7 +869,11 @@ fn imported_inherent_constructor_self_resolves_with_its_generic_subject() {
             "Result<Value<bool>, bool>",
         ),
     ] {
-        let field = if subject == "Value" { "bool" } else { "T" };
+        let field = if subject == "Value" {
+            "bool"
+        } else {
+            "T"
+        };
 
         let result = if construct_result == "Self" {
             "value"
@@ -1032,11 +941,7 @@ fn source_and_imported_scope_lifecycle_self_matches_the_concrete_generic_subject
     "#,
     );
 
-    assert!(
-        provider.check_diagnostics().is_empty(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
 
     let consumer = execution_consumer(
         &provider,
@@ -1048,11 +953,7 @@ fn source_and_imported_scope_lifecycle_self_matches_the_concrete_generic_subject
     "#,
     );
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
 
     for compilation in [&provider, &consumer] {
         let key = source_function_body_key(compilation, "caller");
@@ -1090,26 +991,13 @@ fn source_and_imported_scope_lifecycle_self_matches_the_concrete_generic_subject
                 .selected_lifecycle_signature(ty, slot, &cancellation)
                 .expect("fixture `selected_lifecycle_signature` call must succeed");
 
-            assert!(
-                selected.diagnostics().is_empty(),
-                "{:?}",
-                selected.diagnostics()
-            );
+            assert!(selected.diagnostics().is_empty(), "{:?}", selected.diagnostics());
 
-            let (_, signature) = selected
-                .value()
-                .as_ref()
-                .expect("resource retains its scoped-use declarations");
+            let (_, signature) = selected.value().as_ref().expect("resource retains its scoped-use declarations");
 
             match slot {
                 bray_symbols::TypeAssociatedLifecycleSlot::ScopeEnter => {
-                    assert_eq!(
-                        signature
-                            .receiver()
-                            .expect("fixture `receiver` call must succeed")
-                            .ty(),
-                        ty
-                    );
+                    assert_eq!(signature.receiver().expect("fixture `receiver` call must succeed").ty(), ty);
 
                     assert_eq!(signature.result(), ty);
                 }
@@ -1167,9 +1055,7 @@ fn scoped_capability_annotations_do_not_select_enter_in_source_or_imported_inter
                 .expression_types(key.clone())
                 .expect("fixture callable must complete expression typing");
 
-            let patterns = compilation
-                .patterns(key.clone())
-                .expect("fixture `patterns` call must succeed");
+            let patterns = compilation.patterns(key.clone()).expect("fixture `patterns` call must succeed");
 
             let selections = compilation
                 .semantic_selections(key.clone())
@@ -1188,49 +1074,32 @@ fn scoped_capability_annotations_do_not_select_enter_in_source_or_imported_inter
             assert_ne!(scoped.source_type(), scoped.capability_type());
             assert_eq!(scoped.enter().1.result(), scoped.capability_type());
 
-            assert_eq!(
-                scoped.exit().1.parameters()[0].ty(),
-                scoped.capability_type()
-            );
+            assert_eq!(scoped.exit().1.parameters()[0].ty(), scoped.capability_type());
 
-            assert!(
-                matches!(bound.value().view().expression(scoped.expression()),
+            assert!(matches!(bound.value().view().expression(scoped.expression()),
                 Some(bray_bound_tree::BoundExpression::Structured(expression))
-                    if expression.kind() == bray_bound_tree::BoundStructuredExpressionKind::With)
-            );
+                    if expression.kind() == bray_bound_tree::BoundStructuredExpressionKind::With));
 
             if annotation == "bool" {
                 assert!(types.diagnostics().is_empty(), "{:?}", types.diagnostics());
 
-                assert!(
-                    patterns.diagnostics().is_empty(),
-                    "{:?}",
-                    patterns.diagnostics()
-                );
+                assert!(patterns.diagnostics().is_empty(), "{:?}", patterns.diagnostics());
 
                 let storage = compilation
                     .storage_plan(key.clone())
                     .expect("fixture callable must have a storage plan");
 
-                assert!(
-                    storage.diagnostics().is_empty(),
-                    "{:?}",
-                    storage.diagnostics()
-                );
+                assert!(storage.diagnostics().is_empty(), "{:?}", storage.diagnostics());
 
                 let (identity, provenance) = storage.value().identity_entries().find(|(_, identity)| matches!(identity,
                     bray_bound_tree::StorageIdentity::ScopedCapability { expression, .. } if *expression == scoped.expression()
                 )).expect("successful entry retains separate capability storage");
 
-                let bray_bound_tree::StorageIdentity::ScopedCapability { pattern, .. } = provenance
-                else {
+                let bray_bound_tree::StorageIdentity::ScopedCapability { pattern, .. } = provenance else {
                     unreachable!()
                 };
 
-                assert_eq!(
-                    storage.value().identity_type(identity),
-                    Some(scoped.capability_type())
-                );
+                assert_eq!(storage.value().identity_type(identity), Some(scoped.capability_type()));
 
                 assert_eq!(provenance.definition_node(), Some(pattern.into()));
 
@@ -1240,10 +1109,7 @@ fn scoped_capability_annotations_do_not_select_enter_in_source_or_imported_inter
                     .pattern(pattern)
                     .expect("fixture `pattern` call must succeed");
 
-                assert_eq!(
-                    pattern_node.mode(),
-                    bray_bound_tree::BoundPatternMode::Scoped
-                );
+                assert_eq!(pattern_node.mode(), bray_bound_tree::BoundPatternMode::Scoped);
 
                 assert_eq!(
                     patterns
@@ -1255,9 +1121,8 @@ fn scoped_capability_annotations_do_not_select_enter_in_source_or_imported_inter
                 );
 
                 for binding in pattern_node.bindings() {
-                    let Some(bray_bound_tree::StorageBinding::Access(access)) = storage
-                        .value()
-                        .binding(bray_bound_tree::StorageBindingTarget::Local(*binding))
+                    let Some(bray_bound_tree::StorageBinding::Access(access)) =
+                        storage.value().binding(bray_bound_tree::StorageBindingTarget::Local(*binding))
                     else {
                         panic!("scoped binding aliases its retained capability");
                     };
@@ -1271,9 +1136,8 @@ fn scoped_capability_annotations_do_not_select_enter_in_source_or_imported_inter
                     unreachable!()
                 };
 
-                let owners = bray_bound_tree::StorageScopeOwners::collect(bound.value()).expect(
-                    "fixture `bray_bound_tree::StorageScopeOwners::collect` call must succeed",
-                );
+                let owners = bray_bound_tree::StorageScopeOwners::collect(bound.value())
+                    .expect("fixture `bray_bound_tree::StorageScopeOwners::collect` call must succeed");
 
                 assert_eq!(
                     owners.identity_scope(storage.value(), identity),
@@ -1294,9 +1158,7 @@ fn scoped_capability_annotations_do_not_select_enter_in_source_or_imported_inter
     }
 }
 
-fn selected_cleanup(
-    consumer: &Compilation,
-) -> std::collections::BTreeSet<bray_bound_tree::CompletedFinalizer> {
+fn selected_cleanup(consumer: &Compilation) -> std::collections::BTreeSet<bray_bound_tree::CompletedFinalizer> {
     let key = source_function_body_key(consumer, "root");
     let cancellation = crate::CancellationToken::new();
 
@@ -1325,11 +1187,7 @@ fn imported_async_finalizers_compose_in_the_consuming_frame() {
     "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for body in ["return;", "panic(\"cleanup\");"] {
         let consumer = execution_consumer(
@@ -1346,17 +1204,13 @@ fn imported_async_finalizers_compose_in_the_consuming_frame() {
             ),
         );
 
-        assert!(
-            !consumer.check_diagnostics().has_errors(),
-            "{:?}",
-            consumer.check_diagnostics()
-        );
+        assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
         let lowered = crate::test_support::source_function_lowering(&consumer, "root");
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
-        assert!(mir.is_valid());
+        assert_eq!(mir.validate(), Ok(()));
 
         assert!(
             mir.operations().iter().any(|operation| matches!(
@@ -1396,23 +1250,15 @@ fn imported_inactive_futures_retain_capture_cleanup_suspensions() {
     "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     let bundle = export(&provider);
 
-    let interface =
-        encode_package_interface(bundle).expect("fixture package interface must encode");
+    let interface = encode_package_interface(bundle).expect("fixture package interface must encode");
 
-    let implementation = PackageImplementationArtifact::try_from_export_bundle(
-        &interface,
-        bundle,
-        InterfaceValidationLimits::default(),
-    )
-    .expect("fixture from export bundle must succeed");
+    let implementation =
+        PackageImplementationArtifact::try_from_export_bundle(&interface, bundle, InterfaceValidationLimits::default())
+            .expect("fixture from export bundle must succeed");
 
     let dependency = super::fixtures::execution_dependency(&provider)
         .with_implementation_artifact("provider.brayimpl", std::sync::Arc::new(implementation));
@@ -1430,17 +1276,13 @@ fn imported_inactive_futures_retain_capture_cleanup_suspensions() {
         [dependency],
     );
 
-    assert!(
-        !consumer.check_diagnostics().has_errors(),
-        "{:?}",
-        consumer.check_diagnostics()
-    );
+    assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
     let lowered = crate::test_support::source_function_lowering(&consumer, "root");
 
     let mir = crate::test_support::lowered_mir(&lowered);
 
-    assert!(mir.is_valid());
+    assert_eq!(mir.validate(), Ok(()));
 
     assert!(mir.operations().iter().any(|operation| matches!(
         operation.kind(),
@@ -1462,41 +1304,60 @@ fn imported_inactive_futures_retain_capture_cleanup_suspensions() {
         .imported_symbol_skeleton_result()
         .expect("fixture `imported_symbol_skeleton_result` call must succeed");
 
-    let skeleton = skeleton
-        .value()
-        .as_deref()
-        .expect("fixture optional referent must be present");
+    let skeleton = skeleton.value().as_deref().expect("fixture optional referent must be present");
 
-    let discard = skeleton.functions().iter().find(|function| {
-        skeleton.member_name(function.id().into()).is_some_and(|name| name.as_str() == "discard")
-    }).expect("the provider exports discard");
+    let discard = skeleton
+        .functions()
+        .iter()
+        .find(|function| {
+            skeleton
+                .member_name(function.id().into())
+                .is_some_and(|name| name.as_str() == "discard")
+        })
+        .expect("the provider exports discard");
 
-    let symbol = skeleton.imported_semantic_address(discard.id().into()).expect("discard has an import address");
+    let symbol = skeleton
+        .imported_semantic_address(discard.id().into())
+        .expect("discard has an import address");
 
-    let template = bundle.executable_templates().iter().find(|template| {
-        discard.imported_semantic_key().is_some_and(|key| key.symbol() == template.owner())
-    }).expect("discard has an executable template");
+    let template = bundle
+        .executable_templates()
+        .iter()
+        .find(|template| {
+            discard
+                .imported_semantic_key()
+                .is_some_and(|key| key.symbol() == template.owner())
+        })
+        .expect("discard has an executable template");
 
     let address = crate::fact::ImportedExecutableTemplateAddress::new(symbol, template.identity());
 
-    let decoded = consumer.imported_executable_template_with_cancellation(address, &crate::CancellationToken::new())
+    let decoded = consumer
+        .imported_executable_template_with_cancellation(address, &crate::CancellationToken::new())
         .expect("the discard template decodes");
 
     let imported = decoded.value().as_deref().expect("discard retains its executable body");
 
-    assert!(decoded.diagnostics().is_empty() && imported.is_valid(), "{decoded:?}");
+    assert!(decoded.diagnostics().is_empty(), "{decoded:?}");
+    assert_eq!(imported.validate(), Ok(()));
 
     assert!(imported.operations().iter().any(|operation| matches!(operation.kind(),
-        MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
-            initializer: bray_ir::MirFrameInitializer::Callable(call), ..
-        }) if matches!(call.arguments(), [bray_ir::MirCallArgument::Explicit {
-            ordinal: 0, value: bray_ir::MirOperand::Move(_), ..
-        }]))));
+    MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
+        initializer: bray_ir::MirFrameInitializer::Callable(call), ..
+    }) if matches!(call.arguments(), [bray_ir::MirCallArgument::Explicit {
+        ordinal: 0, value: bray_ir::MirOperand::Move(_), ..
+    }]))));
 
-    assert!(imported.operations().iter().any(|operation| matches!(operation.kind(),
-        MirOperationKind::Async(bray_ir::MirAsyncOperation::ComposeAwaitedFrame {
-            composition: bray_ir::MirFrameComposition::Abandon, ..
-        }))), "the imported discard body resolves its inactive owned capture");
+    assert!(
+        imported.operations().iter().any(|operation| matches!(
+            operation.kind(),
+            MirOperationKind::Async(bray_ir::MirAsyncOperation::ComposeAwaitedFrame {
+                composition: bray_ir::MirFrameComposition::Abandon,
+                ..
+            })
+        )),
+        "the imported discard body resolves its inactive owned capture"
+    );
 }
 
 #[test]
@@ -1519,23 +1380,15 @@ fn imported_incident_transfer_retains_its_selected_producer_and_payload() {
     "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     let bundle = export(&provider);
 
-    let interface =
-        encode_package_interface(bundle).expect("fixture package interface must encode");
+    let interface = encode_package_interface(bundle).expect("fixture package interface must encode");
 
-    let implementation = PackageImplementationArtifact::try_from_export_bundle(
-        &interface,
-        bundle,
-        InterfaceValidationLimits::default(),
-    )
-    .expect("fixture from export bundle must succeed");
+    let implementation =
+        PackageImplementationArtifact::try_from_export_bundle(&interface, bundle, InterfaceValidationLimits::default())
+            .expect("fixture from export bundle must succeed");
 
     let dependency = super::fixtures::execution_dependency(&provider)
         .with_implementation_artifact("provider.brayimpl", std::sync::Arc::new(implementation));
@@ -1552,20 +1405,13 @@ fn imported_incident_transfer_retains_its_selected_producer_and_payload() {
         [dependency],
     );
 
-    assert!(
-        !consumer.check_diagnostics().has_errors(),
-        "{:?}",
-        consumer.check_diagnostics()
-    );
+    assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
     let skeleton = consumer
         .imported_symbol_skeleton_result()
         .expect("fixture `imported_symbol_skeleton_result` call must succeed");
 
-    let skeleton = skeleton
-        .value()
-        .as_deref()
-        .expect("fixture optional referent must be present");
+    let skeleton = skeleton.value().as_deref().expect("fixture optional referent must be present");
 
     let function = skeleton
         .functions()
@@ -1597,26 +1443,16 @@ fn imported_incident_transfer_retains_its_selected_producer_and_payload() {
         .imported_executable_template_with_cancellation(address, &crate::CancellationToken::new())
         .expect("fixture `imported_executable_template_with_cancellation` call must succeed");
 
-    assert!(
-        !decoded.diagnostics().has_errors(),
-        "{:?}",
-        decoded.diagnostics()
-    );
+    assert!(!decoded.diagnostics().has_errors(), "{:?}", decoded.diagnostics());
 
-    let mir = decoded
-        .value()
-        .as_deref()
-        .expect("fixture optional referent must be present");
+    let mir = decoded.value().as_deref().expect("fixture optional referent must be present");
 
-    assert!(mir.is_valid());
+    assert_eq!(mir.validate(), Ok(()));
 
-    let (mir, _) = bray_ir::reconstruct_reachable(
-        bray_mir_construction::MirConstructionCapability::obtain(),
-        mir,
-    )
-    .expect("fixture `bray_ir::reconstruct_reachable` call must succeed");
+    let (mir, _) = bray_ir::reconstruct_reachable(bray_mir_construction::MirConstructionCapability::obtain(), mir)
+        .expect("fixture `bray_ir::reconstruct_reachable` call must succeed");
 
-    assert!(mir.is_valid());
+    assert_eq!(mir.validate(), Ok(()));
 
     let mut transferred = 0;
 
@@ -1645,10 +1481,7 @@ fn imported_incident_transfer_retains_its_selected_producer_and_payload() {
         transferred += 1;
     }
 
-    assert!(
-        transferred > 0,
-        "the exported cleanup retains its incident producer"
-    );
+    assert!(transferred > 0, "the exported cleanup retains its incident producer");
 }
 
 #[test]
@@ -1674,11 +1507,7 @@ fn imported_generic_destructor_tails_retain_their_execution_context() {
     "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for (execution, valid) in [("async ", true), ("", false)] {
         let consumer = execution_consumer(
@@ -1695,18 +1524,11 @@ fn imported_generic_destructor_tails_retain_their_execution_context() {
         );
 
         if valid {
-            assert!(
-                !consumer.check_diagnostics().has_errors(),
-                "{:?}",
-                consumer.check_diagnostics()
-            );
+            assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
             let lowered = crate::test_support::source_function_lowering(&consumer, "root");
 
-            assert!(
-                crate::test_support::lowered_mir(&lowered)
-                    .is_valid()
-            );
+            assert_eq!(crate::test_support::lowered_mir(&lowered).validate(), Ok(()));
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 consumer.check_diagnostics(),
@@ -1727,12 +1549,7 @@ fn imported_scoped_calls_enforce_requirements_on_the_entered_capability() {
             true,
         ),
         ("", "requires(trusted live(&lease))", "", false),
-        (
-            "ensures(trusted live(&result))",
-            "requires(trusted live(&lease))",
-            "",
-            true,
-        ),
+        ("ensures(trusted live(&result))", "requires(trusted live(&lease))", "", true),
     ] {
         let provider = compilation(&format!(
             r#"
@@ -1785,10 +1602,14 @@ fn imported_scoped_calls_enforce_requirements_on_the_entered_capability() {
                 bray_diagnostics::DiagnosticContractObligationKind::CleanupRequirement
             };
 
-            let obligation = diagnostics.iter().flat_map(|diagnostic| diagnostic.args()).find_map(|argument| match argument.value() {
-                bray_diagnostics::DiagnosticArgValue::ContractObligation(obligation) => Some(obligation),
-                _ => None,
-            }).expect("scoped calls retain the failed condition");
+            let obligation = diagnostics
+                .iter()
+                .flat_map(|diagnostic| diagnostic.args())
+                .find_map(|argument| match argument.value() {
+                    bray_diagnostics::DiagnosticArgValue::ContractObligation(obligation) => Some(obligation),
+                    _ => None,
+                })
+                .expect("scoped calls retain the failed condition");
 
             assert_eq!(obligation.kind, expected);
 
@@ -1799,7 +1620,6 @@ fn imported_scoped_calls_enforce_requirements_on_the_entered_capability() {
 
                 assert_eq!(arguments, &[bray_diagnostics::DiagnosticCondition::Argument(0)]);
             }
-
         }
     }
 }
@@ -1851,7 +1671,7 @@ fn imported_scoped_exit_must_explicitly_transfer_trusted_authority() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-            &exit_contract,
+            exit_contract,
         );
     }
 }
@@ -1899,9 +1719,7 @@ fn imported_scoped_exit_retains_its_owned_error_quiescence() {
 
         let key = source_function_body_key(&consumer, "caller");
 
-        let lowered = consumer
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let lowered = consumer.lowered_unit(key).expect("fixture callable must lower successfully");
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
@@ -1921,10 +1739,7 @@ fn imported_scoped_exit_retains_its_owned_error_quiescence() {
             }
         }
 
-        assert!(
-            retained > 0,
-            "imported scoped error retains its continuation"
-        );
+        assert!(retained > 0, "imported scoped error retains its continuation");
     }
 }
 
@@ -1980,14 +1795,8 @@ fn inactive_scoped_protocols_do_not_require_whole_value_cleanup() {
 #[test]
 fn static_initializers_cannot_read_runtime_values_through_helpers() {
     for (modifier, expected) in [
-        (
-            "const ",
-            bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-        ),
-        (
-            "",
-            bray_diagnostics::DiagnosticKind::CheckingInvalidConstantExpression,
-        ),
+        ("const ", bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+        ("", bray_diagnostics::DiagnosticKind::CheckingInvalidConstantExpression),
     ] {
         let source = format!(
             r#"
@@ -2045,9 +1854,7 @@ fn source_and_imported_static_callable_values_report_invalid_constant_expression
 
     let spelling = "example.package.api.STORED";
 
-    let reference = consumer_source
-        .find(spelling)
-        .expect("fixture references its static");
+    let reference = consumer_source.find(spelling).expect("fixture references its static");
 
     let reference = u32::try_from(reference).expect("fixture source fits its offset");
 
@@ -2055,17 +1862,13 @@ fn source_and_imported_static_callable_values_report_invalid_constant_expression
         bray_source::SourceId::new(0),
         bray_source::TextRange::new(
             bray_source::TextSize::new(reference),
-            bray_source::TextSize::new(
-                reference + u32::try_from(spelling.len()).expect("fixture spelling fits"),
-            ),
+            bray_source::TextSize::new(reference + u32::try_from(spelling.len()).expect("fixture spelling fits")),
         ),
     );
 
-    let dependency =
-        super::fixtures::implementation_dependency(export(&provider)).with_dependency_span(span);
+    let dependency = super::fixtures::implementation_dependency(export(&provider)).with_dependency_span(span);
 
-    let consumer =
-        crate::test_support::compilation_with_dependencies(consumer_source, [dependency]);
+    let consumer = crate::test_support::compilation_with_dependencies(consumer_source, [dependency]);
 
     for checked in [&provider, &consumer] {
         let evaluated = static_initializer_evaluation(checked, "observe");
@@ -2213,17 +2016,13 @@ fn generic_static_preconditions_remain_deferred_until_the_demanded_instance() {
         bray_source::SourceId::new(0),
         bray_source::TextRange::new(
             bray_source::TextSize::new(reference),
-            bray_source::TextSize::new(
-                reference + u32::try_from(spelling.len()).expect("fixture spelling fits"),
-            ),
+            bray_source::TextSize::new(reference + u32::try_from(spelling.len()).expect("fixture spelling fits")),
         ),
     );
 
-    let dependency =
-        super::fixtures::implementation_dependency(export(&provider)).with_dependency_span(span);
+    let dependency = super::fixtures::implementation_dependency(export(&provider)).with_dependency_span(span);
 
-    let rejected_import =
-        crate::test_support::compilation_with_dependencies(rejected_import_source, [dependency]);
+    let rejected_import = crate::test_support::compilation_with_dependencies(rejected_import_source, [dependency]);
 
     for checked in [&rejected_source, &rejected_import] {
         let evaluated = static_initializer_evaluation(checked, "observe");
@@ -2384,10 +2183,7 @@ fn imported_async_admission_retains_the_checked_trait_selection() {
         .imported_symbol_skeleton_result()
         .expect("fixture `imported_symbol_skeleton_result` call must succeed");
 
-    let skeleton = skeleton
-        .value()
-        .as_deref()
-        .expect("fixture optional referent must be present");
+    let skeleton = skeleton.value().as_deref().expect("fixture optional referent must be present");
 
     let function = skeleton
         .functions()
@@ -2420,16 +2216,9 @@ fn imported_async_admission_retains_the_checked_trait_selection() {
         .imported_executable_template_with_cancellation(address, &crate::CancellationToken::new())
         .expect("fixture `imported_executable_template_with_cancellation` call must succeed");
 
-    assert!(
-        !decoded.diagnostics().has_errors(),
-        "{:?}",
-        decoded.diagnostics()
-    );
+    assert!(!decoded.diagnostics().has_errors(), "{:?}", decoded.diagnostics());
 
-    let mir = decoded
-        .value()
-        .as_deref()
-        .expect("fixture optional referent must be present");
+    let mir = decoded.value().as_deref().expect("fixture optional referent must be present");
 
     let selections = mir
         .operations()
@@ -2466,13 +2255,7 @@ fn imported_async_admission_retains_the_checked_trait_selection() {
 
     let demands = bray_codegen::demanded_callable_instances_for_mir(mir);
 
-    assert_eq!(
-        demands
-            .iter()
-            .filter(|demand| demand.trait_dispatch().is_some())
-            .count(),
-        3
-    );
+    assert_eq!(demands.iter().filter(|demand| demand.trait_dispatch().is_some()).count(), 3);
 }
 
 #[test]
@@ -2525,14 +2308,8 @@ fn imported_owners_keep_their_admitted_cleanup_storage_identity() {
     assert_eq!(admitted.len(), 2);
 
     assert_eq!(
-        admitted
-            .iter()
-            .map(|requirement| requirement.identity())
-            .collect::<Vec<_>>(),
-        released
-            .iter()
-            .map(|requirement| requirement.identity())
-            .collect::<Vec<_>>()
+        admitted.iter().map(|requirement| requirement.identity()).collect::<Vec<_>>(),
+        released.iter().map(|requirement| requirement.identity()).collect::<Vec<_>>()
     );
 
     assert_ne!(
@@ -2560,11 +2337,7 @@ fn imported_generic_cleanup_preserves_its_synchronous_boundary() {
             "await example.package.api.discard<Owner>(Owner {})",
             false,
         ),
-        (
-            "func discard<T>(pos value: T) {}",
-            "example.package.api.discard<i32>(1)",
-            true,
-        ),
+        ("func discard<T>(pos value: T) {}", "example.package.api.discard<i32>(1)", true),
         (
             "func transfer<T>(pos value: T) -> T { return value; }",
             "let value = example.package.api.transfer<Owner>(Owner {})",
@@ -2608,12 +2381,7 @@ fn imported_generic_cleanup_preserves_its_synchronous_boundary() {
 fn imported_generic_trait_cleanup_keeps_selected_implementation_obligations() {
     for (result, implementation, invocation, valid) in [
         ("", "", "sink.dispose(value);", false),
-        (
-            "-> T",
-            "return value;",
-            "let retained = sink.dispose(value);",
-            true,
-        ),
+        ("-> T", "return value;", "let retained = sink.dispose(value);", true),
     ] {
         let provider = compilation(&format!(
             r#"
@@ -3091,11 +2859,7 @@ fn assert_consumer_static_depends_on_provider_static(provider: &str, consumer: &
     let provider = compilation(provider);
     let consumer = execution_consumer(&provider, consumer);
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:#?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
 
     let imported = consumer
         .imported_symbol_skeleton_result()
@@ -3118,11 +2882,7 @@ fn assert_consumer_static_depends_on_provider_static(provider: &str, consumer: &
         .static_instance_template(stored)
         .unwrap_or_else(|error| panic!("stored static template must publish: {error:?}"));
 
-    assert!(
-        template.diagnostics().is_empty(),
-        "{:#?}",
-        template.diagnostics()
-    );
+    assert!(template.diagnostics().is_empty(), "{:#?}", template.diagnostics());
 
     assert_eq!(template.value().lifecycle_dependencies(), [root]);
 }

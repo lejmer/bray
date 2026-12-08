@@ -18,24 +18,16 @@ pub(super) fn completion(
     let compilation = document.compilation.as_ref();
     let mut items = BTreeMap::<String, (u32, Option<String>)>::new();
 
-    for candidate in compilation.completion_candidates_at(
-        document.source_id,
-        offset,
-        cancellation,
-        QueryPriority::Interactive,
-    )? {
+    for candidate in
+        compilation.completion_candidates_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?
+    {
         items.entry(candidate.name().to_owned()).or_insert((
             symbol_completion_kind(candidate.kind()),
             Some(candidate.kind().as_str().to_owned()),
         ));
     }
 
-    let Some(unit) = compilation.bound_unit_at(
-        document.source_id,
-        offset,
-        cancellation,
-        QueryPriority::Interactive,
-    )?
+    let Some(unit) = compilation.bound_unit_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?
     else {
         return Ok(completion_items(items));
     };
@@ -82,10 +74,9 @@ pub(super) fn completion(
 
         let label = parameter.name().as_str().to_owned();
 
-        items.entry(label).or_insert((
-            5,
-            Some(SymbolKind::AnonymousCallableParameter.as_str().to_owned()),
-        ));
+        items
+            .entry(label)
+            .or_insert((5, Some(SymbolKind::AnonymousCallableParameter.as_str().to_owned())));
     }
 
     Ok(completion_items(items))
@@ -94,11 +85,7 @@ pub(super) fn completion(
 fn completion_items(items: BTreeMap<String, (u32, Option<String>)>) -> Vec<CompletionItem> {
     items
         .into_iter()
-        .map(|(label, (kind, detail))| CompletionItem {
-            label,
-            kind,
-            detail,
-        })
+        .map(|(label, (kind, detail))| CompletionItem { label, kind, detail })
         .collect()
 }
 

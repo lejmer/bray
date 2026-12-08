@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 use bray_symbols::{
     CallableContractTemplate, CallableDefinitionId, CallableParameterDefaultProviderSymbolId,
-    CallableParameterSymbolId, CallableSignatureTemplate, GenericArgumentTemplate,
-    GenericDeclarationTemplate, SymbolKey, UnevaluatedDefaultTemplate,
+    CallableParameterSymbolId, CallableSignatureTemplate, GenericArgumentTemplate, GenericDeclarationTemplate,
+    SymbolKey, UnevaluatedDefaultTemplate,
 };
 
 /// One declaration parameter and its unevaluated default surface.
@@ -22,11 +22,7 @@ impl CallableParameterDefaultTemplate {
         value: UnevaluatedDefaultTemplate,
         provider: Option<CallableParameterDefaultProviderSymbolId>,
     ) -> Self {
-        Self {
-            parameter,
-            value,
-            provider,
-        }
+        Self { parameter, value, provider }
     }
 
     /// Returns the declaration parameter.
@@ -86,10 +82,7 @@ impl CallableDeclarationTemplate {
     }
 
     /// Supplies declaration-owned parameter defaults in parameter order.
-    pub fn with_defaults(
-        mut self,
-        defaults: impl IntoIterator<Item = CallableParameterDefaultTemplate>,
-    ) -> Self {
+    pub fn with_defaults(mut self, defaults: impl IntoIterator<Item = CallableParameterDefaultTemplate>) -> Self {
         Arc::make_mut(&mut self.data).defaults = shared_slice(defaults);
 
         self

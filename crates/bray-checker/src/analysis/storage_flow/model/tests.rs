@@ -1,6 +1,5 @@
 use bray_bound_tree::{
-    BoundErrorExpression, BoundExpression, BoundUnitId, BoundUnitKind, StorageIdentity,
-    StoragePlanBuilder,
+    BoundErrorExpression, BoundExpression, BoundUnitId, BoundUnitKind, StorageIdentity, StoragePlanBuilder,
 };
 
 use super::StorageFlowState;
@@ -12,12 +11,7 @@ fn raw_expression_indexes_preserve_first_result_and_later_alias_order() {
 
     let (unit, expressions) = expression_unit(BoundUnitId::new(92), |tree, origin| {
         (0..2)
-            .map(|_| {
-                push_expression(
-                    tree,
-                    BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-                )
-            })
+            .map(|_| push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type()))))
             .collect()
     });
 
@@ -50,12 +44,7 @@ fn raw_expression_indexes_preserve_first_result_and_later_alias_order() {
             .expect("test access must build");
 
         builder
-            .plan_access(
-                expressions[1].into(),
-                expressions[1],
-                StorageAccessPurpose::Read,
-                access,
-            )
+            .plan_access(expressions[1].into(), expressions[1], StorageAccessPurpose::Read, access)
             .expect("test access plan must build");
     }
 
@@ -63,10 +52,7 @@ fn raw_expression_indexes_preserve_first_result_and_later_alias_order() {
 
     let mut input = super::StorageFlowInput::default();
 
-    input.prepare_locations(
-        &storage,
-        &crate::analysis::guarantee::CleanupPlan::default(),
-    );
+    input.prepare_locations(&storage, &crate::analysis::guarantee::CleanupPlan::default());
 
     assert_eq!(input.definitions(expressions[0].into()), &[first, second]);
 
@@ -80,9 +66,7 @@ fn raw_expression_indexes_preserve_first_result_and_later_alias_order() {
 
     let mut state = reachable_state();
 
-    state
-        .memory
-        .fresh(super::super::memory::Place::root(second), expressions[0]);
+    state.memory.fresh(super::super::memory::Place::root(second), expressions[0]);
 
     assert_eq!(
         input
@@ -128,10 +112,7 @@ fn input_write_joins_keep_the_narrower_subtree_written_on_both_paths() {
 
     let mut parent_write = reachable_state();
 
-    parent_write.record_written_input(
-        root_subject,
-        StorageObservedTarget::borrowed(root_target, error_type()),
-    );
+    parent_write.record_written_input(root_subject, StorageObservedTarget::borrowed(root_target, error_type()));
 
     let mut child_write = reachable_state();
 
@@ -144,12 +125,9 @@ fn input_write_joins_keep_the_narrower_subtree_written_on_both_paths() {
 
     assert_eq!(
         parent_write.written_inputs,
-        [(
-            child_subject,
-            StorageObservedTarget::borrowed(child_target, error_type()),
-        )]
-        .into_iter()
-        .collect()
+        [(child_subject, StorageObservedTarget::borrowed(child_target, error_type()),)]
+            .into_iter()
+            .collect()
     );
 
     assert!(parent_write.merge(&reachable_state(), None));
@@ -201,7 +179,11 @@ fn storage_without_a_lifetime_stays_absent_after_a_move() {
     let mut state = reachable_state();
 
     state.initialization.move_whole(identity);
-    state.initialization.record_move(place.clone(), expressions[0], error_type(), true);
+
+    state
+        .initialization
+        .record_move(place.clone(), expressions[0], error_type(), true);
+
     state.initialization.mark_no_payload(place);
 
     assert!(!state.initialization.is_live(identity));
@@ -227,12 +209,7 @@ fn absence_provenance_survives_mutation_and_joins_conservatively() {
 
     let (unit, expressions) = expression_unit(BoundUnitId::new(82), |tree, origin| {
         (0..2)
-            .map(|_| {
-                push_expression(
-                    tree,
-                    BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-                )
-            })
+            .map(|_| push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type()))))
             .collect::<Vec<_>>()
     });
 
@@ -286,18 +263,16 @@ fn absence_provenance_survives_mutation_and_joins_conservatively() {
 
     state.initialization.create(moved.root);
     state.initialization.create(observed.root);
-    state.initialization.record_move(moved.clone(), expressions[0], error_type(), true);
+
+    state
+        .initialization
+        .record_move(moved.clone(), expressions[0], error_type(), true);
+
     state.initialization.mark_no_payload(observed);
 
-    state.invalidate_observed_absence(
-        &StorageInvalidation::unknown(),
-        &Default::default(),
-    );
+    state.invalidate_observed_absence(&StorageInvalidation::unknown(), &Default::default());
 
-    assert_eq!(
-        state.initialization.absent(None).collect::<Vec<_>>(),
-        [&moved]
-    );
+    assert_eq!(state.initialization.absent(None).collect::<Vec<_>>(), [&moved]);
 
     let mut incoming = reachable_state();
 
@@ -307,10 +282,7 @@ fn absence_provenance_survives_mutation_and_joins_conservatively() {
     assert!(state.merge(&incoming, None));
     assert!(!state.merge(&incoming, None));
 
-    state.invalidate_observed_absence(
-        &StorageInvalidation::unknown(),
-        &Default::default(),
-    );
+    state.invalidate_observed_absence(&StorageInvalidation::unknown(), &Default::default());
 
     assert_eq!(state.initialization.absent(None).count(), 0);
 }
@@ -336,12 +308,9 @@ fn uncertain_writes_do_not_reconstruct_a_definitely_moved_component() {
 
     state.initialization.create(root);
 
-    state.initialization.record_move(
-        exact.clone(),
-        expressions[0],
-        crate::test_support::error_type(),
-        true,
-    );
+    state
+        .initialization
+        .record_move(exact.clone(), expressions[0], crate::test_support::error_type(), true);
 
     state.initialization.initialize(&dynamic);
     assert!(state.initialization.moves(None).any(|(path, _)| path == &exact));
@@ -371,10 +340,9 @@ fn completed_call_payload_absence_reaches_cleanup_and_is_replaced_by_a_later_out
 
     let mut state = reachable_state();
 
-    state.memory.stage_no_payload_alternative(
-        expressions[1].into(),
-        super::super::memory::Target::storage(payload.clone()),
-    );
+    state
+        .memory
+        .stage_no_payload_alternative(expressions[1].into(), super::super::memory::Target::storage(payload.clone()));
 
     state.memory.complete_transition(expressions[1].into());
 
@@ -389,16 +357,16 @@ fn completed_call_payload_absence_reaches_cleanup_and_is_replaced_by_a_later_out
         projections: [
             StorageProjection::NullableValue,
             StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0)),
-        ].into(),
+        ]
+        .into(),
     };
 
     assert!(state.is_path_absent(&field));
     assert!(!state.is_path_absent(&StoragePath::root(identity)));
 
-    state.memory.stage_unknown(
-        expressions[2].into(),
-        super::super::memory::Target::storage(payload.clone()),
-    );
+    state
+        .memory
+        .stage_unknown(expressions[2].into(), super::super::memory::Target::storage(payload.clone()));
 
     state.memory.complete_transition(expressions[2].into());
 
@@ -409,20 +377,12 @@ fn completed_call_payload_absence_reaches_cleanup_and_is_replaced_by_a_later_out
 
 fn storage_and_expressions(
     raw_unit: u32,
-) -> (
-    bray_bound_tree::StorageIdentityId,
-    Vec<bray_bound_tree::BoundExpressionId>,
-) {
+) -> (bray_bound_tree::StorageIdentityId, Vec<bray_bound_tree::BoundExpressionId>) {
     let unit = BoundUnitId::new(raw_unit);
 
     let (_, expressions) = expression_unit(unit, |tree, origin| {
         (0..3)
-            .map(|_| {
-                push_expression(
-                    tree,
-                    BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-                )
-            })
+            .map(|_| push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type()))))
             .collect::<Vec<_>>()
     });
 
@@ -437,9 +397,7 @@ fn storage_and_expressions(
 
 #[test]
 fn payload_absence_survives_contents_changes_but_not_discriminant_replacement() {
-    use bray_bound_tree::{
-        StorageAccess, StorageAccessRoot, StorageInvalidation, StoragePath, StorageProjection,
-    };
+    use bray_bound_tree::{StorageAccess, StorageAccessRoot, StorageInvalidation, StoragePath, StorageProjection};
 
     use std::collections::{BTreeMap, BTreeSet};
 
@@ -491,21 +449,27 @@ fn payload_absence_survives_contents_changes_but_not_discriminant_replacement() 
         referents: BTreeSet::new(),
         stable_descriptors: BTreeSet::new(),
         stable_values: BTreeMap::new(),
-        stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
+        stable_reference_slots: Default::default(),
+        normal_snapshots: Default::default(),
+        stable_pointees: Default::default(),
     };
 
     let opaque = StorageInvalidation::All {
         stable_descriptors: [parent.clone()].into(),
         stable_values: BTreeMap::new(),
         stable_allocation_addresses: Default::default(),
-        stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
+        stable_reference_slots: Default::default(),
+        normal_snapshots: Default::default(),
+        stable_pointees: Default::default(),
     };
 
     let opaque_value = |kind| StorageInvalidation::All {
         stable_descriptors: Default::default(),
         stable_values: [(parent.clone(), kind)].into(),
         stable_allocation_addresses: Default::default(),
-        stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
+        stable_reference_slots: Default::default(),
+        normal_snapshots: Default::default(),
+        stable_pointees: Default::default(),
     };
 
     for (invalidation, inline, retained) in [
@@ -554,7 +518,9 @@ fn abnormal_reports_retain_dependencies_without_requesting_pending_storage() {
     assert_eq!(empty.completed_report().as_deref(), Some(&[][..]));
 
     let requirement = bray_symbols::DependencyRequirement::direct(
-        bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0))),
+        bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Parameter(
+            bray_symbols::SymbolOrdinal::new(0),
+        )),
         bray_symbols::DependencyRequirementKind::ValueDependencies,
     );
 
@@ -574,16 +540,14 @@ fn abnormal_reports_retain_dependencies_without_requesting_pending_storage() {
     assert!(abnormal.merge(&normal, None));
     assert!(!abnormal.merge(&normal, None));
 
-    assert_eq!(
-        abnormal.pending_report_boundaries().collect::<Vec<_>>(),
-        [Some(boundary)]
-    );
+    assert_eq!(abnormal.pending_report_boundaries().collect::<Vec<_>>(), [Some(boundary)]);
 
     assert!(abnormal.retained_report_value_requires(subject));
 
     let mut caught = abnormal.clone();
 
-    let transferred = caught.transfer_report_boundary(boundary, None, true)
+    let transferred = caught
+        .transfer_report_boundary(boundary, None, true)
         .expect("catch owns the transferred report");
 
     assert!(transferred.subjects.contains(&subject));
@@ -594,10 +558,7 @@ fn abnormal_reports_retain_dependencies_without_requesting_pending_storage() {
 
     assert!(abnormal.transfer_report_boundary(boundary, None, false).is_none());
 
-    assert_eq!(
-        abnormal.pending_report_boundaries().collect::<Vec<_>>(),
-        [None]
-    );
+    assert_eq!(abnormal.pending_report_boundaries().collect::<Vec<_>>(), [None]);
 
     assert!(abnormal.retained_report_value_requires(subject));
     assert_eq!(abnormal.completed_report().as_deref(), Some(&[requirement][..]));
@@ -632,11 +593,7 @@ fn ownership_join_preserves_moves_when_other_paths_never_create_the_storage() {
             let live = first.is_some() || second.is_some();
             let owned = first == Some(false) || second == Some(false);
 
-            assert_eq!(
-                joined.initialization.is_live(identity),
-                live,
-                "{first:?}, {second:?}"
-            );
+            assert_eq!(joined.initialization.is_live(identity), live, "{first:?}, {second:?}");
 
             assert_eq!(
                 joined.initialization.is_fully_moved(identity),
@@ -644,10 +601,7 @@ fn ownership_join_preserves_moves_when_other_paths_never_create_the_storage() {
                 "{first:?}, {second:?}"
             );
 
-            assert!(
-                !joined.merge(&make(second), None),
-                "repeating a predecessor must be stable"
-            );
+            assert!(!joined.merge(&make(second), None), "repeating a predecessor must be stable");
 
             for third in states {
                 let mut left = joined.clone();
@@ -662,10 +616,7 @@ fn ownership_join_preserves_moves_when_other_paths_never_create_the_storage() {
 
                 right.merge(&tail, None);
 
-                assert_eq!(
-                    left.initialization, right.initialization,
-                    "{first:?}, {second:?}, {third:?}"
-                );
+                assert_eq!(left.initialization, right.initialization, "{first:?}, {second:?}, {third:?}");
             }
         }
     }

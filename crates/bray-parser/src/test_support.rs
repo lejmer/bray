@@ -15,10 +15,7 @@ pub(crate) fn token_kinds<Token>(tokens: impl IntoIterator<Item = Token>) -> Vec
 where
     Token: Borrow<SyntaxToken>,
 {
-    tokens
-        .into_iter()
-        .map(|token| token.borrow().kind())
-        .collect()
+    tokens.into_iter().map(|token| token.borrow().kind()).collect()
 }
 
 pub(crate) fn parse_diagnostic_kinds(result: &SyntaxTreeResult) -> Vec<DiagnosticKind> {
@@ -26,10 +23,7 @@ pub(crate) fn parse_diagnostic_kinds(result: &SyntaxTreeResult) -> Vec<Diagnosti
 }
 
 pub(crate) fn diagnostic_kinds(diagnostics: &DiagnosticBag) -> Vec<DiagnosticKind> {
-    diagnostics
-        .iter()
-        .map(|diagnostic| diagnostic.kind())
-        .collect()
+    diagnostics.iter().map(|diagnostic| diagnostic.kind()).collect()
 }
 
 pub(crate) fn marker_offset(source: &str, marker: &str) -> TextSize {

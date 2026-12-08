@@ -19,8 +19,7 @@ pub(super) fn declare<'context>(
 ) -> Result<GlobalValue<'context>, CodegenFailure> {
     let context = types.context();
 
-    let storage =
-        crate::mapping::cleanup::storage_descriptor(module, request.mappings(), instance.key());
+    let storage = crate::mapping::cleanup::storage_descriptor(module, request.mappings(), instance.key());
 
     let descriptor = instance
         .mir()
@@ -60,13 +59,9 @@ pub(super) fn declare<'context>(
             .expect("concrete storage layout is initialized before its activation descriptor"),
         word.const_int(offsets[0], false).into(),
         word.const_int(offsets[1], false).into(),
-        word.const_int(types.target_data().get_store_size(&completion), false)
+        word.const_int(types.target_data().get_store_size(&completion), false).into(),
+        word.const_int(u64::from(types.target_data().get_abi_alignment(&completion)), false)
             .into(),
-        word.const_int(
-            u64::from(types.target_data().get_abi_alignment(&completion)),
-            false,
-        )
-        .into(),
         context
             .i32_type()
             .const_int(
@@ -85,10 +80,7 @@ pub(super) fn declare<'context>(
 
     let name = format!(
         "{}.activation",
-        storage
-            .get_name()
-            .to_str()
-            .expect("generated storage symbol is UTF-8")
+        storage.get_name().to_str().expect("generated storage symbol is UTF-8")
     );
 
     let global = module.add_global(descriptor_type, None, &name);
@@ -107,12 +99,7 @@ pub(super) fn translate_state_callback<'context>(
     instance: &CodegenInstance,
     context_type: StructType<'context>,
 ) -> Result<(), CodegenFailure> {
-    let function = frame_operation_function(
-        module,
-        request,
-        instance,
-        ProtectedFrameOperation::StateDescription,
-    );
+    let function = frame_operation_function(module, request, instance, ProtectedFrameOperation::StateDescription);
 
     let descriptor = instance
         .mir()
@@ -150,18 +137,10 @@ pub(super) fn translate_state_callback<'context>(
         )
         .map_err(CodegenFailure::backend_library)?;
 
-    let operation = callback_entry(
-        context,
-        &builder,
-        function,
-        context_type,
-        storage,
-        operation,
-    )?;
+    let operation = callback_entry(context, &builder, function, context_type, storage, operation)?;
 
     // Capture resolution selects its own entry after ordinary cancellation routing.
-    let (state, operation) =
-        capture_entry(context, &builder, function, descriptor, state, operation)?;
+    let (state, operation) = capture_entry(context, &builder, function, descriptor, state, operation)?;
 
     for state in descriptor.states() {
         let block = context.append_basic_block(function, "frame.state.known");
@@ -180,21 +159,15 @@ pub(super) fn translate_state_callback<'context>(
 
             let lane_requirements = u64::from(crate::native::activation::lane_bits(lanes));
 
-            let affinity =
-                if lanes.contains(&bray_runtime_interface::ExecutionLaneRequirement::MainThread) {
-                    bray_runtime_interface::ProtectedFrameAffinity::MainThread.code()
-                } else {
-                    state.retention().affinity().code()
-                };
+            let affinity = if lanes.contains(&bray_runtime_interface::ExecutionLaneRequirement::MainThread) {
+                bray_runtime_interface::ProtectedFrameAffinity::MainThread.code()
+            } else {
+                state.retention().affinity().code()
+            };
 
             builder.position_at_end(selected);
 
-            crate::native::return_frame_state(
-                context,
-                &builder,
-                u64::from(affinity),
-                lane_requirements,
-            )?;
+            crate::native::return_frame_state(context, &builder, u64::from(affinity), lane_requirements)?;
 
             // Abandonment selects cancellation before this switch. Other resolution,
             // result movement and empty backing release execute no source cleanup.
@@ -219,12 +192,7 @@ pub(super) fn translate_state_callback<'context>(
             .build_switch(operation, invalid, &operations)
             .map_err(CodegenFailure::backend_library)?;
 
-        cases.push((
-            context
-                .i32_type()
-                .const_int(u64::from(state.state().raw()), false),
-            block,
-        ));
+        cases.push((context.i32_type().const_int(u64::from(state.state().raw()), false), block));
     }
 
     builder.position_at_end(dispatch);
@@ -237,9 +205,7 @@ pub(super) fn translate_state_callback<'context>(
 
     crate::native::call_void_intrinsic(module, context, &builder, "llvm.trap")?;
 
-    builder
-        .build_unreachable()
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_unreachable().map_err(CodegenFailure::backend_library)?;
 
     Ok(())
 }
@@ -252,8 +218,7 @@ fn callback_entry<'context>(
     storage: inkwell::values::PointerValue<'context>,
     operation: inkwell::values::IntValue<'context>,
 ) -> Result<inkwell::values::IntValue<'context>, CodegenFailure> {
-    let requested =
-        super::support::cancellation_requested(context, builder, context_type, storage)?;
+    let requested = super::support::cancellation_requested(context, builder, context_type, storage)?;
 
     let resume = builder
         .build_int_compare(
@@ -330,13 +295,7 @@ fn capture_entry<'context>(
     descriptor: &bray_ir::MirFrameDescriptor,
     state: inkwell::values::IntValue<'context>,
     operation: inkwell::values::IntValue<'context>,
-) -> Result<
-    (
-        inkwell::values::IntValue<'context>,
-        inkwell::values::IntValue<'context>,
-    ),
-    CodegenFailure,
-> {
+) -> Result<(inkwell::values::IntValue<'context>, inkwell::values::IntValue<'context>), CodegenFailure> {
     let Some((quiescence, destruction)) = descriptor.capture_cleanup() else {
         return Ok((state, operation));
     };

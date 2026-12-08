@@ -8,8 +8,7 @@ use bray_source::SourceSpan;
 use bray_syntax::SyntaxKind;
 
 use crate::diagnostic::{
-    DirectiveDiagnostics, PendingDiagnostic, declaration,
-    declaration_diagnostics_are_indeterminate, declaration_span,
+    DirectiveDiagnostics, PendingDiagnostic, declaration, declaration_diagnostics_are_indeterminate, declaration_span,
     module_part_diagnostics_are_indeterminate, module_part_span,
 };
 use crate::name::DeclarationName;
@@ -26,11 +25,7 @@ pub(crate) fn declaration_form_diagnostics(
     let container_owners = table
         .declarations()
         .iter()
-        .filter_map(|declaration| {
-            declaration
-                .child_container()
-                .map(|container| (container, declaration.kind()))
-        })
+        .filter_map(|declaration| declaration.child_container().map(|container| (container, declaration.kind())))
         .collect::<BTreeMap<_, _>>();
 
     for declaration in table.declarations() {
@@ -45,19 +40,11 @@ pub(crate) fn declaration_form_diagnostics(
             ));
         }
 
-        diagnostics.extend(context_modifier_diagnostics(
-            table,
-            declaration,
-            &container_owners,
-        ));
+        diagnostics.extend(context_modifier_diagnostics(table, declaration, &container_owners));
 
         diagnostics.extend(body_form_diagnostics(table, declaration));
 
-        diagnostics.extend(member_placement_diagnostics(
-            table,
-            declaration,
-            &container_owners,
-        ));
+        diagnostics.extend(member_placement_diagnostics(table, declaration, &container_owners));
 
         if directives.validates() {
             diagnostics.extend(directive_diagnostics(declaration));
@@ -81,10 +68,7 @@ pub(crate) fn declaration_form_diagnostics(
     diagnostics
 }
 
-fn modifier_occurrence_diagnostics(
-    span: SourceSpan,
-    modifiers: &[SyntaxKind],
-) -> Vec<PendingDiagnostic> {
+fn modifier_occurrence_diagnostics(span: SourceSpan, modifiers: &[SyntaxKind]) -> Vec<PendingDiagnostic> {
     let mut diagnostics = Vec::new();
     let mut seen = BTreeSet::new();
 
@@ -132,10 +116,7 @@ fn context_modifier_diagnostics(
     if container.kind() != ContainerKind::Implementation
         || !matches!(
             owner,
-            Some(
-                DeclarationKind::UnnamedTraitImplementation
-                    | DeclarationKind::NamedTraitImplementation
-            )
+            Some(DeclarationKind::UnnamedTraitImplementation | DeclarationKind::NamedTraitImplementation)
         )
     {
         return Vec::new();
@@ -157,28 +138,17 @@ fn context_modifier_diagnostics(
         .collect()
 }
 
-fn body_form_diagnostics(
-    table: &DeclarationTable,
-    declaration: &DeclarationRecord,
-) -> Vec<PendingDiagnostic> {
+fn body_form_diagnostics(table: &DeclarationTable, declaration: &DeclarationRecord) -> Vec<PendingDiagnostic> {
     let body = declaration.surface().body_kind();
 
-    let trusted = declaration
-        .surface()
-        .modifiers()
-        .contains(&SyntaxKind::TrustedKeyword);
+    let trusted = declaration.surface().modifiers().contains(&SyntaxKind::TrustedKeyword);
 
     let diagnostic_kind = match declaration.kind() {
         DeclarationKind::Function => {
-            let external = declaration
-                .surface()
-                .modifiers()
-                .contains(&SyntaxKind::ExternKeyword);
+            let external = declaration.surface().modifiers().contains(&SyntaxKind::ExternKeyword);
 
             match (external, body) {
-                (true, DeclarationBodyKind::Block) => {
-                    Some(DiagnosticKind::DeclarationBodyNotAllowed)
-                }
+                (true, DeclarationBodyKind::Block) => Some(DiagnosticKind::DeclarationBodyNotAllowed),
                 (false, DeclarationBodyKind::None) => Some(DiagnosticKind::DeclarationBodyRequired),
                 _ => None,
             }
@@ -191,19 +161,12 @@ fn body_form_diagnostics(
             Some(ContainerKind::Implementation) => predicate_body_diagnostic(trusted, body),
             _ => None,
         },
-        DeclarationKind::Constant if body == DeclarationBodyKind::None => {
-            Some(DiagnosticKind::DeclarationBodyRequired)
-        }
+        DeclarationKind::Constant if body == DeclarationBodyKind::None => Some(DiagnosticKind::DeclarationBodyRequired),
         DeclarationKind::Static => {
-            let external = declaration
-                .surface()
-                .modifiers()
-                .contains(&SyntaxKind::ExternKeyword);
+            let external = declaration.surface().modifiers().contains(&SyntaxKind::ExternKeyword);
 
             match (external, body) {
-                (true, DeclarationBodyKind::Expression) => {
-                    Some(DiagnosticKind::DeclarationBodyNotAllowed)
-                }
+                (true, DeclarationBodyKind::Expression) => Some(DiagnosticKind::DeclarationBodyNotAllowed),
                 (false, DeclarationBodyKind::None) => Some(DiagnosticKind::DeclarationBodyRequired),
                 _ => None,
             }
@@ -254,10 +217,7 @@ fn directive_diagnostics(declaration: &DeclarationRecord) -> Vec<PendingDiagnost
     let mut seen = BTreeSet::new();
     let mut diagnostics = Vec::new();
 
-    let external = declaration
-        .surface()
-        .modifiers()
-        .contains(&SyntaxKind::ExternKeyword);
+    let external = declaration.surface().modifiers().contains(&SyntaxKind::ExternKeyword);
 
     let has_abi = declaration
         .surface()
@@ -278,9 +238,7 @@ fn directive_diagnostics(declaration: &DeclarationRecord) -> Vec<PendingDiagnost
 
         let valid_target = match kind {
             SyntaxKind::LinkDirective => external,
-            SyntaxKind::SymbolDirective => {
-                external || has_abi || declaration.kind() == DeclarationKind::Static
-            }
+            SyntaxKind::SymbolDirective => external || has_abi || declaration.kind() == DeclarationKind::Static,
             SyntaxKind::EntrypointDirective | SyntaxKind::TestDirective => !external,
             SyntaxKind::ThreadLocalDirective => declaration.kind() == DeclarationKind::Static,
             _ => true,
@@ -295,8 +253,7 @@ fn directive_diagnostics(declaration: &DeclarationRecord) -> Vec<PendingDiagnost
         }
     }
 
-    if seen.contains(&SyntaxKind::EntrypointDirective) && seen.contains(&SyntaxKind::TestDirective)
-    {
+    if seen.contains(&SyntaxKind::EntrypointDirective) && seen.contains(&SyntaxKind::TestDirective) {
         diagnostics.push(declaration_diagnostic(
             declaration,
             DiagnosticKind::DeclarationIncompatibleDirectives,
@@ -408,10 +365,7 @@ fn type_member_is_valid(declaration: DeclarationKind, owner: Option<DeclarationK
         )
 }
 
-fn implementation_member_is_valid(
-    declaration: DeclarationKind,
-    owner: Option<DeclarationKind>,
-) -> bool {
+fn implementation_member_is_valid(declaration: DeclarationKind, owner: Option<DeclarationKind>) -> bool {
     let shared = matches!(
         declaration,
         DeclarationKind::Constant
@@ -434,12 +388,12 @@ fn implementation_member_is_valid(
                 | DeclarationKind::ScopeEnterMember
                 | DeclarationKind::ScopeExitMember
         ),
-        Some(
-            DeclarationKind::UnnamedTraitImplementation | DeclarationKind::NamedTraitImplementation,
-        ) => matches!(
-            declaration,
-            DeclarationKind::ScopeEnterMember | DeclarationKind::ScopeExitMember
-        ),
+        Some(DeclarationKind::UnnamedTraitImplementation | DeclarationKind::NamedTraitImplementation) => {
+            matches!(
+                declaration,
+                DeclarationKind::ScopeEnterMember | DeclarationKind::ScopeExitMember
+            )
+        }
         _ => false,
     }
 }
@@ -464,9 +418,7 @@ fn signature_child_is_valid(declaration: DeclarationKind, owner: Option<Declarat
                 | DeclarationKind::GenericConstParameter
                 | DeclarationKind::PredicateParameter
         ),
-        Some(DeclarationKind::TraitPredicateMember) => {
-            declaration == DeclarationKind::PredicateParameter
-        }
+        Some(DeclarationKind::TraitPredicateMember) => declaration == DeclarationKind::PredicateParameter,
         Some(
             DeclarationKind::TraitFinalizerRequirement
             | DeclarationKind::TraitDestructorRequirement
@@ -537,10 +489,7 @@ fn parameter_order_diagnostics(table: &DeclarationTable) -> Vec<PendingDiagnosti
                 continue;
             }
 
-            let positional = parameter
-                .surface()
-                .modifiers()
-                .contains(&SyntaxKind::PosKeyword);
+            let positional = parameter.surface().modifiers().contains(&SyntaxKind::PosKeyword);
 
             if positional && saw_named_only {
                 diagnostics.push(declaration_diagnostic(
@@ -560,10 +509,7 @@ fn parameter_order_diagnostics(table: &DeclarationTable) -> Vec<PendingDiagnosti
 pub(crate) fn lifecycle_slot(declaration: &DeclarationRecord) -> Option<SyntaxKind> {
     match declaration.kind() {
         DeclarationKind::TypeConstructorMember
-            if matches!(
-                declaration.name(),
-                Some(DeclarationName::Keyword(SyntaxKind::ConstructKeyword))
-            ) =>
+            if matches!(declaration.name(), Some(DeclarationName::Keyword(SyntaxKind::ConstructKeyword))) =>
         {
             Some(SyntaxKind::ConstructKeyword)
         }
@@ -576,18 +522,13 @@ pub(crate) fn lifecycle_slot(declaration: &DeclarationRecord) -> Option<SyntaxKi
         DeclarationKind::ScopeEnterMember | DeclarationKind::TraitScopeEnterRequirement => {
             Some(SyntaxKind::EnterKeyword)
         }
-        DeclarationKind::ScopeExitMember | DeclarationKind::TraitScopeExitRequirement => {
-            Some(SyntaxKind::ExitKeyword)
-        }
+        DeclarationKind::ScopeExitMember | DeclarationKind::TraitScopeExitRequirement => Some(SyntaxKind::ExitKeyword),
         _ => None,
     }
 }
 
 /// Creates the structured diagnostic for two declarations occupying one lifecycle slot.
-pub fn duplicate_lifecycle_slot_diagnostic(
-    first: &DeclarationRecord,
-    duplicate: &DeclarationRecord,
-) -> Diagnostic {
+pub fn duplicate_lifecycle_slot_diagnostic(first: &DeclarationRecord, duplicate: &DeclarationRecord) -> Diagnostic {
     let first_span = declaration_span(first);
     let duplicate_span = declaration_span(duplicate);
 
@@ -622,16 +563,9 @@ fn anchored_declaration_diagnostic<const ARG_COUNT: usize>(
     kind: DiagnosticKind,
     args: [DiagnosticArg; ARG_COUNT],
 ) -> PendingDiagnostic {
-    let mut diagnostic = Diagnostic::new(
-        DiagnosticId::new(span.start().bytes()),
-        kind,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::InvalidDeclaration,
-        span,
-    ));
+    let mut diagnostic = Diagnostic::new(DiagnosticId::new(span.start().bytes()), kind, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, span));
 
     for arg in args {
         diagnostic = diagnostic.with_arg(arg);
@@ -640,11 +574,6 @@ fn anchored_declaration_diagnostic<const ARG_COUNT: usize>(
     PendingDiagnostic::new(span, diagnostic)
 }
 
-fn container_kind(
-    table: &DeclarationTable,
-    declaration: &DeclarationRecord,
-) -> Option<ContainerKind> {
-    table
-        .container(declaration.owning_container())
-        .map(ContainerRecord::kind)
+fn container_kind(table: &DeclarationTable, declaration: &DeclarationRecord) -> Option<ContainerKind> {
+    table.container(declaration.owning_container()).map(ContainerRecord::kind)
 }

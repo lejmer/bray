@@ -1,6 +1,6 @@
 use bray_compiler_known::{
-    AvailabilityRule, CompilerKnownDeclarationId, CompilerKnownScopeId, CompilerKnownValueId,
-    ImplementationHook, RepresentationRole,
+    AvailabilityRule, CompilerKnownDeclarationId, CompilerKnownScopeId, CompilerKnownValueId, ImplementationHook,
+    RepresentationRole,
 };
 
 use crate::SymbolGraph;
@@ -132,80 +132,71 @@ pub enum CompilerKnownCatalogAuditError {
     },
     /// Compiler-known completion did not reach every declaration exactly once.
     IncompleteCompletion,
-    /// The compiler-known completion plan could not be constructed.
-    InvalidCompletionPlan,
 }
 
 impl std::fmt::Display for CompilerKnownCatalogAuditError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::StableScopeCount => {
-                formatter.write_str("compiler-known scope index has the wrong cardinality")
-            }
+            Self::StableScopeCount => formatter.write_str("compiler-known scope index has the wrong cardinality"),
             Self::StableDeclarationCount => {
                 formatter.write_str("compiler-known declaration index has the wrong cardinality")
             }
             Self::InvalidScope(scope) => {
                 write!(formatter, "compiler-known scope {scope:?} is inconsistent")
             }
-            Self::InvalidDeclaration(declaration) => write!(
-                formatter,
-                "compiler-known declaration {declaration:?} is inconsistent"
-            ),
-            Self::InvalidOwner(declaration) => write!(
-                formatter,
-                "compiler-known declaration {declaration:?} has the wrong semantic owner"
-            ),
-            Self::InvalidRepresentationRole(role) => write!(
-                formatter,
-                "compiler-known representation role {role:?} is inconsistent"
-            ),
+            Self::InvalidDeclaration(declaration) => {
+                write!(formatter, "compiler-known declaration {declaration:?} is inconsistent")
+            }
+            Self::InvalidOwner(declaration) => {
+                write!(
+                    formatter,
+                    "compiler-known declaration {declaration:?} has the wrong semantic owner"
+                )
+            }
+            Self::InvalidRepresentationRole(role) => {
+                write!(formatter, "compiler-known representation role {role:?} is inconsistent")
+            }
             Self::InvalidRepresentationRegistry => {
                 formatter.write_str("compiler-known representation-role registry is incomplete")
             }
             Self::MissingRepresentationRole(role) => {
-                write!(
-                    formatter,
-                    "compiler-known representation role {role:?} is missing"
-                )
+                write!(formatter, "compiler-known representation role {role:?} is missing")
             }
-            Self::InvalidImplementationRole(hook) => write!(
-                formatter,
-                "compiler-known implementation hook {hook:?} is inconsistent"
-            ),
+            Self::InvalidImplementationRole(hook) => {
+                write!(formatter, "compiler-known implementation hook {hook:?} is inconsistent")
+            }
             Self::InvalidImplementationRegistry => {
                 formatter.write_str("compiler-known implementation-role registry is incomplete")
             }
             Self::MissingImplementationHook(hook) => {
+                write!(formatter, "compiler implementation hook {hook:?} is missing")
+            }
+            Self::InvalidTargetDeclaration { profile, declaration } => {
                 write!(
                     formatter,
-                    "compiler implementation hook {hook:?} is missing"
+                    "target profile {profile:?} exposes the wrong state for declaration {declaration:?}"
                 )
             }
-            Self::InvalidTargetDeclaration {
-                profile,
-                declaration,
-            } => write!(
-                formatter,
-                "target profile {profile:?} exposes the wrong state for declaration {declaration:?}"
-            ),
-            Self::InvalidTargetValue { profile, value } => write!(
-                formatter,
-                "target profile {profile:?} exposes the wrong state for value {value:?}"
-            ),
-            Self::InvalidTargetRepresentationRole { profile, role } => write!(
-                formatter,
-                "target profile {profile:?} exposes the wrong representation target for {role:?}"
-            ),
-            Self::InvalidTargetImplementationRole { profile, hook } => write!(
-                formatter,
-                "target profile {profile:?} exposes the wrong implementation set for {hook:?}"
-            ),
+            Self::InvalidTargetValue { profile, value } => {
+                write!(
+                    formatter,
+                    "target profile {profile:?} exposes the wrong state for value {value:?}"
+                )
+            }
+            Self::InvalidTargetRepresentationRole { profile, role } => {
+                write!(
+                    formatter,
+                    "target profile {profile:?} exposes the wrong representation target for {role:?}"
+                )
+            }
+            Self::InvalidTargetImplementationRole { profile, hook } => {
+                write!(
+                    formatter,
+                    "target profile {profile:?} exposes the wrong implementation set for {hook:?}"
+                )
+            }
             Self::IncompleteCompletion => {
                 formatter.write_str("compiler-known completion does not reach every declaration")
-            }
-            Self::InvalidCompletionPlan => {
-                formatter.write_str("compiler-known completion plan is invalid")
             }
         }
     }

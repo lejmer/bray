@@ -1,13 +1,10 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm,
-    DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticRuntimeAbiVersion,
-    DiagnosticStandardLibraryManifestProblem, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticBag,
+    DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
+    DiagnosticRuntimeAbiVersion, DiagnosticStandardLibraryManifestProblem, SeverityKind,
 };
-use bray_package_interface::{InterfaceProductIdentity, InterfaceValidationError};
-use bray_standard_library::{
-    StandardLibraryArtifactDigest, StandardLibraryLoadError, StandardLibraryManifestError,
-};
+use bray_package_interface::{ExecutableTemplateDecodeError, InterfaceProductIdentity, InterfaceValidationError};
+use bray_standard_library::{StandardLibraryArtifactDigest, StandardLibraryLoadError, StandardLibraryManifestError};
 use bray_symbols::PackageIdentity;
 
 use crate::request::DependencyInterfaceInput;
@@ -16,10 +13,7 @@ pub(super) fn validation_diagnostics(
     error: InterfaceValidationError,
     input: &DependencyInterfaceInput,
 ) -> DiagnosticBag {
-    DiagnosticBag::single(with_dependency_context(
-        error.into_diagnostic(DiagnosticId::new(0)),
-        input,
-    ))
+    DiagnosticBag::single(with_dependency_context(error.into_diagnostic(DiagnosticId::new(0)), input))
 }
 
 pub(in crate::compilation) fn native_artifact_diagnostics(
@@ -31,16 +25,12 @@ pub(in crate::compilation) fn native_artifact_diagnostics(
         DiagnosticKind::InterfaceValidationFailed,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::interface_validation_failure(
-        error.into_diagnostic_failure(),
-    ));
+    .with_arg(DiagnosticArg::interface_validation_failure(error.into_diagnostic_failure()));
 
     DiagnosticBag::single(with_dependency_context_path(
         diagnostic,
         input,
-        input
-            .implementation_artifact_path()
-            .unwrap_or_else(|| input.artifact_path()),
+        input.implementation_artifact_path().unwrap_or_else(|| input.artifact_path()),
     ))
 }
 
@@ -51,9 +41,7 @@ pub(in crate::compilation) fn implementation_validation_diagnostics(
     let diagnostic = with_dependency_context_path(
         error.into_diagnostic(DiagnosticId::new(0)),
         input,
-        input
-            .implementation_artifact_path()
-            .unwrap_or_else(|| input.artifact_path()),
+        input.implementation_artifact_path().unwrap_or_else(|| input.artifact_path()),
     );
 
     DiagnosticBag::single(diagnostic)
@@ -71,13 +59,15 @@ pub(super) fn dependency_artifact_diagnostics(
     input: &DependencyInterfaceInput,
     path: &std::path::Path,
 ) -> DiagnosticBag {
-    DiagnosticBag::single(with_dependency_context_path(
-        error
+    let diagnostic = match error {
+        // A read failure names the path it could not read.
+        bray_package_interface::PackageArtifactLoadError::Read { .. } => error.into_diagnostic(DiagnosticId::new(0)),
+        bray_package_interface::PackageArtifactLoadError::Validation(_) => error
             .into_diagnostic(DiagnosticId::new(0))
             .with_arg(DiagnosticArg::file_path(path)),
-        input,
-        path,
-    ))
+    };
+
+    DiagnosticBag::single(with_dependency_context_path(diagnostic, input, path))
 }
 
 pub(in crate::compilation) fn standard_library_diagnostics(
@@ -88,32 +78,21 @@ pub(in crate::compilation) fn standard_library_diagnostics(
 
     let artifact_path = artifact_path.as_deref().unwrap_or(manifest_path);
 
-    let package = PackageIdentity::try_new(
-        bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY,
-    )
-    .expect("the public standard library package identity is valid");
+    let package = PackageIdentity::try_new(bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
+        .expect("the public standard library package identity is valid");
 
-    let product = InterfaceProductIdentity::try_new(
-        bray_standard_library::PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY,
-    )
-    .expect("the public standard library product identity is valid");
+    let product = InterfaceProductIdentity::try_new(bray_standard_library::PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY)
+        .expect("the public standard library product identity is valid");
 
-    DiagnosticBag::single(diagnostic.with_note(interface_dependency_context_note(
-        &package,
-        &product,
-        artifact_path,
-    )))
+    DiagnosticBag::single(diagnostic.with_note(interface_dependency_context_note(&package, &product, artifact_path)))
 }
 
-fn standard_library_failure_diagnostic(
-    error: StandardLibraryLoadError,
-) -> (Diagnostic, Option<std::path::PathBuf>) {
+fn standard_library_failure_diagnostic(error: StandardLibraryLoadError) -> (Diagnostic, Option<std::path::PathBuf>) {
     match error {
         StandardLibraryLoadError::Read { path, kind } => {
-            let diagnostic = bray_package_interface::PackageArtifactLoadError::Read(kind)
-                .into_diagnostic(DiagnosticId::new(0))
-                // The diagnostic argument and dependency context independently own the path.
-                .with_arg(DiagnosticArg::file_path(path.clone()));
+            // The diagnostic argument and dependency context independently own the path.
+            let diagnostic = bray_package_interface::PackageArtifactLoadError::Read { path: path.clone(), kind }
+                .into_diagnostic(DiagnosticId::new(0));
 
             (diagnostic, Some(path))
         }
@@ -124,17 +103,16 @@ fn standard_library_failure_diagnostic(
                 SeverityKind::Error,
             )
             .with_arg(DiagnosticArg::file_path(path.clone()))
-            .with_arg(DiagnosticArg::standard_library_manifest_problem(
-                manifest_problem(error),
-            ));
+            .with_arg(DiagnosticArg::standard_library_manifest_problem(manifest_problem(&error)));
+
+            let diagnostic = match error {
+                StandardLibraryManifestError::Malformed(failure) => diagnostic.with_json_decode_location(failure),
+                _ => diagnostic,
+            };
 
             (diagnostic, Some(path))
         }
-        StandardLibraryLoadError::ArtifactLengthMismatch {
-            path,
-            expected,
-            actual,
-        } => {
+        StandardLibraryLoadError::ArtifactLengthMismatch { path, expected, actual } => {
             let diagnostic = Diagnostic::new(
                 DiagnosticId::new(0),
                 DiagnosticKind::StandardLibraryArtifactLengthMismatch,
@@ -147,11 +125,7 @@ fn standard_library_failure_diagnostic(
 
             (diagnostic, Some(path))
         }
-        StandardLibraryLoadError::ArtifactDigestMismatch {
-            path,
-            expected,
-            actual,
-        } => {
+        StandardLibraryLoadError::ArtifactDigestMismatch { path, expected, actual } => {
             let diagnostic = Diagnostic::new(
                 DiagnosticId::new(0),
                 DiagnosticKind::StandardLibraryArtifactDigestMismatch,
@@ -159,12 +133,8 @@ fn standard_library_failure_diagnostic(
             )
             // The diagnostic argument and dependency context independently own the path.
             .with_arg(DiagnosticArg::file_path(path.clone()))
-            .with_arg(DiagnosticArg::expected_artifact_digest(diagnostic_digest(
-                expected,
-            )))
-            .with_arg(DiagnosticArg::actual_artifact_digest(diagnostic_digest(
-                actual,
-            )));
+            .with_arg(DiagnosticArg::expected_artifact_digest(diagnostic_digest(expected)))
+            .with_arg(DiagnosticArg::actual_artifact_digest(diagnostic_digest(actual)));
 
             (diagnostic, Some(path))
         }
@@ -177,37 +147,19 @@ fn standard_library_failure_diagnostic(
             .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&target))),
             None,
         ),
-        StandardLibraryLoadError::RuntimeAbiMismatch {
-            target,
-            expected,
-            actual,
-        } => (
+        StandardLibraryLoadError::RuntimeAbiMismatch { target, expected, actual } => (
             Diagnostic::new(
                 DiagnosticId::new(0),
                 DiagnosticKind::StandardLibraryRuntimeAbiMismatch,
                 SeverityKind::Error,
             )
             .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&target)))
-            .with_arg(DiagnosticArg::expected_runtime_abi(diagnostic_runtime_abi(
-                expected,
-            )))
-            .with_arg(DiagnosticArg::actual_runtime_abi(diagnostic_runtime_abi(
-                actual,
-            ))),
+            .with_arg(DiagnosticArg::expected_runtime_abi(diagnostic_runtime_abi(expected)))
+            .with_arg(DiagnosticArg::actual_runtime_abi(diagnostic_runtime_abi(actual))),
             None,
         ),
         StandardLibraryLoadError::Implementation { path, cause } => {
             (cause.into_diagnostic(DiagnosticId::new(0)), Some(path))
-        }
-        StandardLibraryLoadError::Infrastructure { path } => {
-            let diagnostic = Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::StandardLibraryInfrastructureFailure,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::artifact_path(path.clone()));
-
-            (diagnostic, Some(path))
         }
     }
 }
@@ -221,7 +173,9 @@ pub fn diagnostic_native_artifact_cause(
 
     match error {
         Error::SizeLimitExceeded => Cause::IndexSizeLimitExceeded,
-        Error::Malformed => Cause::IndexMalformed,
+        Error::Malformed(failure) => {
+            Cause::IndexMalformed(bray_diagnostics::DiagnosticDocumentParseKind::from(failure.kind()))
+        }
         Error::Wire(WireError::UnsupportedSchema) => Cause::IndexUnsupportedSchema,
         Error::Wire(WireError::InvalidTarget) => Cause::IndexInvalidTarget,
         Error::Wire(WireError::InvalidDigest) => Cause::IndexInvalidDigest,
@@ -243,19 +197,29 @@ pub fn diagnostic_native_artifact_cause(
     }
 }
 
-const fn manifest_problem(
-    error: StandardLibraryManifestError,
-) -> DiagnosticStandardLibraryManifestProblem {
+/// The artifact kind spelling that an invalid standard library manifest names.
+struct ManifestArtifactKind<'kind>(&'kind str);
+
+impl bray_diagnostics::DiagnosticSnippetSource for ManifestArtifactKind<'_> {
+    fn diagnostic_snippet(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.0)
+    }
+}
+
+fn manifest_problem(error: &StandardLibraryManifestError) -> DiagnosticStandardLibraryManifestProblem {
     match error {
-        StandardLibraryManifestError::Malformed => {
-            DiagnosticStandardLibraryManifestProblem::Malformed
+        StandardLibraryManifestError::Malformed(failure) => DiagnosticStandardLibraryManifestProblem::Malformed(
+            bray_diagnostics::DiagnosticDocumentParseKind::from(failure.kind()),
+        ),
+        StandardLibraryManifestError::UnknownArtifactKind(kind) => {
+            DiagnosticStandardLibraryManifestProblem::UnknownArtifactKind(bray_diagnostics::DiagnosticSnippet::of(
+                &ManifestArtifactKind(kind),
+            ))
         }
         StandardLibraryManifestError::NonCanonicalEncoding => {
             DiagnosticStandardLibraryManifestProblem::NonCanonicalEncoding
         }
-        StandardLibraryManifestError::InvalidDigest => {
-            DiagnosticStandardLibraryManifestProblem::InvalidDigest
-        }
+        StandardLibraryManifestError::InvalidDigest => DiagnosticStandardLibraryManifestProblem::InvalidDigest,
         StandardLibraryManifestError::InvalidInterfaceArtifact => {
             DiagnosticStandardLibraryManifestProblem::InvalidInterfaceArtifact
         }
@@ -268,27 +232,15 @@ const fn manifest_problem(
         StandardLibraryManifestError::InvalidArtifactPath => {
             DiagnosticStandardLibraryManifestProblem::InvalidArtifactPath
         }
-        StandardLibraryManifestError::MissingArtifact => {
-            DiagnosticStandardLibraryManifestProblem::MissingArtifact
-        }
-        StandardLibraryManifestError::DuplicateArtifact => {
-            DiagnosticStandardLibraryManifestProblem::DuplicateArtifact
-        }
+        StandardLibraryManifestError::MissingArtifact => DiagnosticStandardLibraryManifestProblem::MissingArtifact,
+        StandardLibraryManifestError::DuplicateArtifact => DiagnosticStandardLibraryManifestProblem::DuplicateArtifact,
         StandardLibraryManifestError::DuplicateArtifactPath => {
             DiagnosticStandardLibraryManifestProblem::DuplicateArtifactPath
         }
-        StandardLibraryManifestError::MissingTarget => {
-            DiagnosticStandardLibraryManifestProblem::MissingTarget
-        }
-        StandardLibraryManifestError::DuplicateTarget => {
-            DiagnosticStandardLibraryManifestProblem::DuplicateTarget
-        }
-        StandardLibraryManifestError::InvalidIdentity => {
-            DiagnosticStandardLibraryManifestProblem::InvalidIdentity
-        }
-        StandardLibraryManifestError::InvalidNativeLink => {
-            DiagnosticStandardLibraryManifestProblem::InvalidNativeLink
-        }
+        StandardLibraryManifestError::MissingTarget => DiagnosticStandardLibraryManifestProblem::MissingTarget,
+        StandardLibraryManifestError::DuplicateTarget => DiagnosticStandardLibraryManifestProblem::DuplicateTarget,
+        StandardLibraryManifestError::InvalidIdentity => DiagnosticStandardLibraryManifestProblem::InvalidIdentity,
+        StandardLibraryManifestError::InvalidNativeLink => DiagnosticStandardLibraryManifestProblem::InvalidNativeLink,
         StandardLibraryManifestError::InvalidPlatformServices => {
             DiagnosticStandardLibraryManifestProblem::InvalidPlatformServices
         }
@@ -298,9 +250,7 @@ const fn manifest_problem(
         StandardLibraryManifestError::BundleDigestMismatch => {
             DiagnosticStandardLibraryManifestProblem::BundleDigestMismatch
         }
-        StandardLibraryManifestError::LengthExceeded => {
-            DiagnosticStandardLibraryManifestProblem::LengthExceeded
-        }
+        StandardLibraryManifestError::LengthExceeded => DiagnosticStandardLibraryManifestProblem::LengthExceeded,
     }
 }
 
@@ -308,57 +258,47 @@ const fn diagnostic_digest(digest: StandardLibraryArtifactDigest) -> DiagnosticA
     DiagnosticArtifactDigest::new(DiagnosticArtifactDigestAlgorithm::Blake3, digest.bytes())
 }
 
-const fn diagnostic_runtime_abi(
-    version: bray_runtime_interface::RuntimeAbiVersion,
-) -> DiagnosticRuntimeAbiVersion {
+const fn diagnostic_runtime_abi(version: bray_runtime_interface::RuntimeAbiVersion) -> DiagnosticRuntimeAbiVersion {
     DiagnosticRuntimeAbiVersion::new(version.major(), version.minor())
 }
 
 pub(super) fn implementation_body_diagnostics(input: &DependencyInterfaceInput) -> DiagnosticBag {
-    implementation_artiquery_diagnostics(
-        input,
-        DiagnosticKind::InterfaceConstantCallableBodyUnavailable,
-    )
+    implementation_artiquery_diagnostics(input, DiagnosticKind::InterfaceConstantCallableBodyUnavailable)
 }
 
 pub(super) fn executable_template_diagnostics(input: &DependencyInterfaceInput) -> DiagnosticBag {
-    implementation_artiquery_diagnostics(
-        input,
-        DiagnosticKind::InterfaceExecutableTemplateUnavailable,
-    )
+    implementation_artiquery_diagnostics(input, DiagnosticKind::InterfaceExecutableTemplateUnavailable)
 }
 
 pub(super) fn executable_template_decode_diagnostics(
     input: &DependencyInterfaceInput,
-    error: bray_package_interface::ExecutableTemplateDecodeError,
+    error: ExecutableTemplateDecodeError,
 ) -> DiagnosticBag {
-    let bray_package_interface::ExecutableTemplateDecodeError::Validation(error) = error else {
-        return executable_template_diagnostics(input);
+    let diagnostic = match error {
+        ExecutableTemplateDecodeError::Validation(error) => error.into_diagnostic(DiagnosticId::new(0)),
+        ExecutableTemplateDecodeError::Semantic(error) => super::construction::semantic_content_diagnostic(error),
     };
-
-    let diagnostic = with_dependency_context_path(
-        error.into_diagnostic(DiagnosticId::new(0)),
-        input,
-        input
-            .implementation_artifact_path()
-            .unwrap_or_else(|| input.artifact_path()),
-    );
-
-    DiagnosticBag::single(diagnostic)
-}
-
-fn implementation_artiquery_diagnostics(
-    input: &DependencyInterfaceInput,
-    kind: DiagnosticKind,
-) -> DiagnosticBag {
-    let diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error);
 
     DiagnosticBag::single(with_dependency_context_path(
         diagnostic,
         input,
-        input
-            .implementation_artifact_path()
-            .unwrap_or_else(|| input.artifact_path()),
+        input.implementation_artifact_path().unwrap_or_else(|| input.artifact_path()),
+    ))
+}
+
+fn implementation_artiquery_diagnostics(input: &DependencyInterfaceInput, kind: DiagnosticKind) -> DiagnosticBag {
+    implementation_artifact_diagnostics(Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error), input)
+}
+
+/// Places a diagnostic about the dependency's implementation artifact in its dependency context.
+pub(super) fn implementation_artifact_diagnostics(
+    diagnostic: Diagnostic,
+    input: &DependencyInterfaceInput,
+) -> DiagnosticBag {
+    DiagnosticBag::single(with_dependency_context_path(
+        diagnostic,
+        input,
+        input.implementation_artifact_path().unwrap_or_else(|| input.artifact_path()),
     ))
 }
 
@@ -371,19 +311,12 @@ fn with_dependency_context_path(
     input: &DependencyInterfaceInput,
     artifact_path: &std::path::Path,
 ) -> Diagnostic {
-    let note = interface_dependency_context_note(
-        input.package(),
-        input.product(),
-        artifact_path,
-    );
+    let note = interface_dependency_context_note(input.package(), input.product(), artifact_path);
 
     if let Some(span) = input.dependency_span() {
         diagnostic = diagnostic
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::DependencySelection,
-                span,
-            ));
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DependencySelection, span));
     }
 
     diagnostic.with_note(note)
@@ -395,8 +328,12 @@ fn interface_dependency_context_note(
     artifact_path: &std::path::Path,
 ) -> DiagnosticNote {
     DiagnosticNote::new(DiagnosticNoteKind::InterfaceDependencyContext)
-        .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(package)))
-        .with_arg(DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::of(product)))
+        .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(
+            package,
+        )))
+        .with_arg(DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::of(
+            product,
+        )))
         .with_arg(DiagnosticArg::artifact_path(artifact_path))
 }
 
@@ -406,10 +343,10 @@ mod tests {
 
     use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticRuntimeAbiVersion};
     use bray_package_interface::{
-        InterfaceArtifactHash, InterfaceFormatRevision, InterfaceLanguageRevision, InterfaceLimit,
-        InterfaceMalformedCause, InterfaceProductIdentity, InterfaceSectionHash,
-        InterfaceSectionTag, InterfaceValidationContext, InterfaceValidationError,
-        InterfaceValidationField, InterfaceValidationPolicy,
+        ExecutableTemplateDecodeError, ExecutableTemplateField, InterfaceArtifactHash, InterfaceFormatRevision,
+        InterfaceLanguageRevision, InterfaceLimit, InterfaceMalformedCause, InterfaceProductIdentity,
+        InterfaceSectionHash, InterfaceSectionTag, InterfaceSemanticInternError, InterfaceSymbolReference,
+        InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField, InterfaceValidationPolicy,
     };
     use bray_runtime_interface::RuntimeAbiVersion;
     use bray_standard_library::{StandardLibraryArtifactDigest, StandardLibraryLoadError};
@@ -417,7 +354,8 @@ mod tests {
     use bray_target::TargetIdentity;
 
     use super::{
-        dependency_artifact_diagnostics, standard_library_diagnostics, validation_diagnostics,
+        dependency_artifact_diagnostics, executable_template_decode_diagnostics, standard_library_diagnostics,
+        validation_diagnostics,
     };
     use crate::request::DependencyInterfaceInput;
 
@@ -427,7 +365,10 @@ mod tests {
         let path = std::path::Path::new("interfaces/library.brayimpl");
 
         let diagnostics = dependency_artifact_diagnostics(
-            bray_package_interface::PackageArtifactLoadError::Read(ErrorKind::NotFound),
+            bray_package_interface::PackageArtifactLoadError::Read {
+                path: path.to_path_buf(),
+                kind: ErrorKind::NotFound,
+            },
             &input,
             path,
         );
@@ -436,15 +377,9 @@ mod tests {
 
         assert_eq!(diagnostic.args()[1], DiagnosticArg::file_path(path));
 
-        assert_eq!(
-            diagnostic.notes()[0].args()[2],
-            DiagnosticArg::artifact_path(path)
-        );
+        assert_eq!(diagnostic.notes()[0].args()[2], DiagnosticArg::artifact_path(path));
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &diagnostics,
-            DiagnosticKind::PackageArtifactReadFailed,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::PackageArtifactReadFailed);
     }
 
     #[test]
@@ -462,20 +397,11 @@ mod tests {
 
         let diagnostic = bray_testing::single_diagnostic(&read_bag);
 
-        assert_eq!(
-            diagnostic.args()[1],
-            DiagnosticArg::file_path(artifact_path.clone())
-        );
+        assert_eq!(diagnostic.args()[1], DiagnosticArg::file_path(artifact_path.clone()));
 
-        assert_eq!(
-            diagnostic.notes()[0].args()[2],
-            DiagnosticArg::artifact_path(artifact_path)
-        );
+        assert_eq!(diagnostic.notes()[0].args()[2], DiagnosticArg::artifact_path(artifact_path));
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &read_bag,
-            DiagnosticKind::PackageArtifactReadFailed,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&read_bag, DiagnosticKind::PackageArtifactReadFailed);
 
         let length_bag = standard_library_diagnostics(
             StandardLibraryLoadError::ArtifactLengthMismatch {
@@ -505,18 +431,13 @@ mod tests {
             DiagnosticKind::StandardLibraryArtifactDigestMismatch,
         );
 
-        let target = TargetIdentity::try_new("test-target")
-            .unwrap_or_else(|| panic!("test target identity must be valid"));
+        let target =
+            TargetIdentity::try_new("test-target").unwrap_or_else(|| panic!("test target identity must be valid"));
 
-        let target_bag = standard_library_diagnostics(
-            StandardLibraryLoadError::TargetUnavailable(target.clone()),
-            manifest_path,
-        );
+        let target_bag =
+            standard_library_diagnostics(StandardLibraryLoadError::TargetUnavailable(target.clone()), manifest_path);
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &target_bag,
-            DiagnosticKind::StandardLibraryTargetUnavailable,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&target_bag, DiagnosticKind::StandardLibraryTargetUnavailable);
 
         let abi_bag = standard_library_diagnostics(
             StandardLibraryLoadError::RuntimeAbiMismatch {
@@ -539,51 +460,19 @@ mod tests {
             DiagnosticArg::actual_runtime_abi(DiagnosticRuntimeAbiVersion::new(1, 4))
         );
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &abi_bag,
-            DiagnosticKind::StandardLibraryRuntimeAbiMismatch,
-        );
-
-        let infrastructure_path = std::path::PathBuf::from("interfaces/std-cache.brayi");
-
-        let infrastructure_bag = standard_library_diagnostics(
-            StandardLibraryLoadError::Infrastructure {
-                path: infrastructure_path.clone(),
-            },
-            manifest_path,
-        );
-
-        let diagnostic = bray_testing::single_diagnostic(&infrastructure_bag);
-
-        assert_eq!(
-            diagnostic.args(),
-            &[DiagnosticArg::artifact_path(infrastructure_path)]
-        );
-
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &infrastructure_bag,
-            DiagnosticKind::StandardLibraryInfrastructureFailure,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&abi_bag, DiagnosticKind::StandardLibraryRuntimeAbiMismatch);
     }
 
     #[test]
     fn interface_validation_diagnostics_preserve_context_for_every_failure_category() {
         let input = dependency_input();
 
-        let invalid_magic = validation_diagnostics(
-            InterfaceValidationError::InvalidMagic { actual: [0; 8] },
-            &input,
-        );
+        let invalid_magic = validation_diagnostics(InterfaceValidationError::InvalidMagic { actual: [0; 8] }, &input);
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &invalid_magic,
-            DiagnosticKind::InterfaceInvalidMagic,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&invalid_magic, DiagnosticKind::InterfaceInvalidMagic);
 
         let format_revision = validation_diagnostics(
-            InterfaceValidationError::UnsupportedFormatRevision {
-                actual: InterfaceFormatRevision::new(9),
-            },
+            InterfaceValidationError::UnsupportedFormatRevision { actual: InterfaceFormatRevision::new(9) },
             &input,
         );
 
@@ -606,17 +495,11 @@ mod tests {
         );
 
         let encoding = validation_diagnostics(
-            InterfaceValidationError::UnsupportedByteOrder {
-                expected: 1,
-                actual: 2,
-            },
+            InterfaceValidationError::UnsupportedByteOrder { expected: 1, actual: 2 },
             &input,
         );
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &encoding,
-            DiagnosticKind::InterfaceUnsupportedEncoding,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&encoding, DiagnosticKind::InterfaceUnsupportedEncoding);
 
         let truncated = validation_diagnostics(
             InterfaceValidationError::Truncated {
@@ -629,25 +512,17 @@ mod tests {
             &input,
         );
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &truncated,
-            DiagnosticKind::InterfaceValidationFailed,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&truncated, DiagnosticKind::InterfaceValidationFailed);
 
         let malformed = validation_diagnostics(
             InterfaceValidationError::Malformed {
                 context: InterfaceValidationContext::Header,
-                cause: InterfaceMalformedCause::InvalidValue {
-                    field: InterfaceValidationField::RequiredFlags,
-                },
+                cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::RequiredFlags },
             },
             &input,
         );
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &malformed,
-            DiagnosticKind::InterfaceValidationFailed,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&malformed, DiagnosticKind::InterfaceValidationFailed);
 
         let hash = validation_diagnostics(
             InterfaceValidationError::ArtifactHashMismatch {
@@ -657,10 +532,7 @@ mod tests {
             &input,
         );
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &hash,
-            DiagnosticKind::InterfaceHashMismatch,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&hash, DiagnosticKind::InterfaceHashMismatch);
 
         let checksum = validation_diagnostics(
             InterfaceValidationError::SectionChecksumMismatch {
@@ -671,10 +543,7 @@ mod tests {
             &input,
         );
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &checksum,
-            DiagnosticKind::InterfaceSectionChecksumMismatch,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&checksum, DiagnosticKind::InterfaceSectionChecksumMismatch);
 
         let limit = validation_diagnostics(
             InterfaceValidationError::ResourceLimitExceeded {
@@ -685,18 +554,58 @@ mod tests {
             &input,
         );
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &limit,
-            DiagnosticKind::InterfaceResourceLimitExceeded,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&limit, DiagnosticKind::InterfaceResourceLimitExceeded);
+    }
+
+    #[test]
+    fn executable_template_decode_failures_keep_their_exact_cause() {
+        let input = dependency_input();
+
+        let cases = [
+            (
+                ExecutableTemplateDecodeError::Validation(InterfaceValidationError::Malformed {
+                    context: InterfaceValidationContext::ExecutableTemplate,
+                    cause: InterfaceMalformedCause::InvalidDiscriminant {
+                        field: ExecutableTemplateField::BinaryOperator.into(),
+                        actual: 21,
+                    },
+                }),
+                DiagnosticKind::InterfaceValidationFailed,
+            ),
+            (
+                ExecutableTemplateDecodeError::Validation(InterfaceValidationError::ExecutableTemplateTargetMismatch {
+                    expected: [1; 32],
+                    actual: [2; 32],
+                }),
+                DiagnosticKind::InterfaceValidationFailed,
+            ),
+            (
+                ExecutableTemplateDecodeError::Semantic(InterfaceSemanticInternError::UnresolvedSymbol(
+                    InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(3)),
+                )),
+                DiagnosticKind::InterfaceSemanticSymbolUnresolved,
+            ),
+            (
+                ExecutableTemplateDecodeError::Semantic(InterfaceSemanticInternError::InvalidSymbolKind(
+                    InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(3)),
+                )),
+                DiagnosticKind::InterfaceSemanticSymbolKindInvalid,
+            ),
+        ];
+
+        for (error, kind) in cases {
+            bray_testing::assert_goal_state_diagnostic_kind(
+                &executable_template_decode_diagnostics(&input, error),
+                kind,
+            );
+        }
     }
 
     fn dependency_input() -> DependencyInterfaceInput {
-        let package = PackageIdentity::try_new("std")
-            .unwrap_or_else(|| panic!("package identity must be valid"));
+        let package = PackageIdentity::try_new("std").unwrap_or_else(|| panic!("package identity must be valid"));
 
-        let product = InterfaceProductIdentity::try_new("library")
-            .unwrap_or_else(|| panic!("product identity must be valid"));
+        let product =
+            InterfaceProductIdentity::try_new("library").unwrap_or_else(|| panic!("product identity must be valid"));
 
         DependencyInterfaceInput::new(
             package,

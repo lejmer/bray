@@ -5,8 +5,8 @@ use std::sync::Arc;
 use bray_target::{NativeTarget, ObjectFormat};
 
 use crate::model::{
-    NativeCoRetentionGroup, NativeContentDigest, NativeDefinitionSelection, NativeUnit,
-    NativeUnitKind, NativeUnitSummary,
+    NativeCoRetentionGroup, NativeContentDigest, NativeDefinitionSelection, NativeUnit, NativeUnitKind,
+    NativeUnitSummary,
 };
 use crate::wire::{IndexWire, WireError};
 
@@ -50,8 +50,7 @@ impl NativeArtifactIndex {
             previous = Some(unit.digest());
 
             for entry in unit.statics() {
-                if entry.order_key().is_empty() || entry.dependencies().contains(&entry.identity())
-                {
+                if entry.order_key().is_empty() || entry.dependencies().contains(&entry.identity()) {
                     return Err(NativeIndexError::InvalidSummary(unit.digest()));
                 }
 
@@ -75,8 +74,8 @@ impl NativeArtifactIndex {
                 return Err(NativeIndexError::NoncanonicalSummary(unit.digest()));
             }
 
-            if let NativeUnitSummary::Opaque { provided, .. }
-            | NativeUnitSummary::LazyArchive { provided, .. } = unit.summary()
+            if let NativeUnitSummary::Opaque { provided, .. } | NativeUnitSummary::LazyArchive { provided, .. } =
+                unit.summary()
                 && !strictly_sorted(provided)
             {
                 return Err(NativeIndexError::NoncanonicalSummary(unit.digest()));
@@ -88,17 +87,15 @@ impl NativeArtifactIndex {
                 return Err(NativeIndexError::InvalidSummary(unit.digest()));
             }
 
-            if let NativeUnitSummary::Exact {
-                definitions, roots, ..
-            } = unit.summary()
-            {
+            if let NativeUnitSummary::Exact { definitions, roots, .. } = unit.summary() {
                 if !strictly_sorted(definitions) || !strictly_sorted(roots) {
                     return Err(NativeIndexError::NoncanonicalSummary(unit.digest()));
                 }
 
-                if definitions.iter().any(|definition| {
-                    definition.symbol().presence() != bray_symbols::NativeSymbolPresence::Required
-                }) {
+                if definitions
+                    .iter()
+                    .any(|definition| definition.symbol().presence() != bray_symbols::NativeSymbolPresence::Required)
+                {
                     return Err(NativeIndexError::InvalidSummary(unit.digest()));
                 }
 
@@ -129,10 +126,7 @@ impl NativeArtifactIndex {
 
         for group in &co_retention_groups {
             for member in group.members().iter().copied() {
-                if units
-                    .binary_search_by_key(&member, NativeUnit::digest)
-                    .is_err()
-                {
+                if units.binary_search_by_key(&member, NativeUnit::digest).is_err() {
                     return Err(NativeIndexError::MissingCoRetentionMember(member));
                 }
             }
@@ -153,8 +147,7 @@ impl NativeArtifactIndex {
 
     /// Encodes the validated index in stable unit order.
     pub fn encode(&self) -> Result<Vec<u8>, NativeIndexError> {
-        let mut bytes = serde_json::to_vec(&IndexWire::from_index(self))
-            .map_err(|_| NativeIndexError::Malformed)?;
+        let mut bytes = serde_json::to_vec(&IndexWire::from_index(self)).expect("native indexes serialize to JSON");
 
         bytes.push(b'\n');
 
@@ -175,8 +168,7 @@ impl NativeArtifactIndex {
             return Err(NativeIndexError::SizeLimitExceeded);
         }
 
-        let digest = bray_base::sha256_reader(bytes)
-            .expect("reading an in-memory index byte slice cannot fail");
+        let digest = bray_base::sha256_reader(bytes).expect("reading an in-memory index byte slice cannot fail");
 
         if NativeContentDigest::new(digest) != expected_digest {
             return Err(NativeIndexError::IndexDigestMismatch {
@@ -190,24 +182,18 @@ impl NativeArtifactIndex {
 
     /// Decodes bounded index bytes already authenticated by their enclosing package container.
     /// The caller must verify the container commitment before supplying these bytes.
-    pub fn decode_authenticated(
-        bytes: &[u8],
-        expected_target: NativeTarget,
-    ) -> Result<Self, NativeIndexError> {
+    pub fn decode_authenticated(bytes: &[u8], expected_target: NativeTarget) -> Result<Self, NativeIndexError> {
         if bytes.len() > Self::MAXIMUM_BYTES {
             return Err(NativeIndexError::SizeLimitExceeded);
         }
 
         let wire: IndexWire =
-            serde_json::from_slice(bytes).map_err(|_| NativeIndexError::Malformed)?;
+            serde_json::from_slice(bytes).map_err(|error| NativeIndexError::Malformed((&error).into()))?;
 
         let index = wire.into_index()?;
 
         if index.target != expected_target {
-            return Err(NativeIndexError::WrongTarget {
-                expected: expected_target,
-                actual: index.target,
-            });
+            return Err(NativeIndexError::WrongTarget { expected: expected_target, actual: index.target });
         }
 
         Ok(index)
@@ -279,10 +265,8 @@ fn authenticate_payload(
 ) -> Result<PathBuf, NativeIndexError> {
     let path = payload_directory.join(unit.kind().file_name(unit.digest(), target));
 
-    let actual = bray_base::sha256_file(&path).map_err(|error| NativeIndexError::Read {
-        path: path.clone(),
-        kind: error.kind(),
-    })?;
+    let actual = bray_base::sha256_file(&path)
+        .map_err(|error| NativeIndexError::Read { path: path.clone(), kind: error.kind() })?;
 
     if NativeContentDigest::new(actual) != unit.digest() {
         return Err(NativeIndexError::PayloadDigestMismatch {
@@ -328,15 +312,8 @@ impl ValidatedNativeArtifact {
 
     /// Returns the authenticated path of the exact content-addressed unit, or why
     /// its payload cannot be used. Returns `None` for a unit absent from the index.
-    pub fn payload(
-        &self,
-        identity: NativeContentDigest,
-    ) -> Option<Result<&Path, NativeIndexError>> {
-        let index = self
-            .index
-            .units()
-            .binary_search_by_key(&identity, NativeUnit::digest)
-            .ok()?;
+    pub fn payload(&self, identity: NativeContentDigest) -> Option<Result<&Path, NativeIndexError>> {
+        let index = self.index.units().binary_search_by_key(&identity, NativeUnit::digest).ok()?;
 
         let payload = self.payloads[index].get_or_init(|| {
             authenticate_payload(&self.index.units()[index], self.index.target(), &self.payload_directory)
@@ -373,9 +350,7 @@ impl ValidatedNativeArtifact {
             // The scope alone does not wait for its threads to exit. On Windows, a process with LLVM loaded can hang if
             // it exits while another thread is still exiting.
             for worker in workers {
-                worker
-                    .join()
-                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+                worker.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));
             }
         });
     }
@@ -402,7 +377,7 @@ pub enum NativeIndexError {
     /// Index exceeds its bounded wire limit.
     SizeLimitExceeded,
     /// Invalid or truncated index encoding.
-    Malformed,
+    Malformed(bray_base::JsonDecodeFailure),
     /// Index wire value is unsupported or invalid.
     Wire(WireError),
     /// Index bytes do not match the external artifact commitment.
@@ -467,21 +442,19 @@ mod tests {
 
     use bray_base::NonEmptySharedStr;
     use bray_symbols::{
-        NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding, NativeSymbolContract,
-        NativeSymbolIdentity, NativeSymbolPresence,
+        NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity,
+        NativeSymbolPresence,
     };
     use bray_target::NativeTarget;
 
     use crate::{
-        NativeArtifactIndex, NativeCoRetentionGroup, NativeComdatSelection, NativeContentDigest,
-        NativeDefinition, NativeDefinitionSelection, NativeIndexError, NativeRoot, NativeUnit,
-        NativeUnitKind, NativeUnitSummary,
+        NativeArtifactIndex, NativeCoRetentionGroup, NativeComdatSelection, NativeContentDigest, NativeDefinition,
+        NativeDefinitionSelection, NativeIndexError, NativeRoot, NativeUnit, NativeUnitKind, NativeUnitSummary,
     };
 
     fn digest(bytes: &[u8]) -> NativeContentDigest {
         NativeContentDigest::new(
-            bray_base::sha256_reader(bytes)
-                .unwrap_or_else(|error| panic!("test content must hash: {error}")),
+            bray_base::sha256_reader(bytes).unwrap_or_else(|error| panic!("test content must hash: {error}")),
         )
     }
 
@@ -618,15 +591,13 @@ mod tests {
 
         let name = |value: &str| {
             NativeSymbolIdentity::Name(
-                NonEmptySharedStr::try_new(value)
-                    .expect("fixture non empty shared str must be valid"),
+                NonEmptySharedStr::try_new(value).expect("fixture non empty shared str must be valid"),
             )
         };
 
         let required = |value: &str| {
             NativeSymbolContract::required_name(
-                NonEmptySharedStr::try_new(value)
-                    .expect("fixture non empty shared str must be valid"),
+                NonEmptySharedStr::try_new(value).expect("fixture non empty shared str must be valid"),
             )
         };
 
@@ -648,12 +619,7 @@ mod tests {
             ],
         );
 
-        let unit = NativeUnit::new(
-            NativeContentDigest::new([1; 32]),
-            NativeUnitKind::OpaqueArchive,
-            summary,
-            [],
-        );
+        let unit = NativeUnit::new(NativeContentDigest::new([1; 32]), NativeUnitKind::OpaqueArchive, summary, []);
 
         let index = NativeArtifactIndex::try_new(
             bray_target::NativeTarget::X86_64WindowsMsvc,
@@ -665,11 +631,8 @@ mod tests {
 
         let encoded = index.encode().expect("fixture artifact must encode");
 
-        let decoded = NativeArtifactIndex::decode_authenticated(
-            &encoded,
-            bray_target::NativeTarget::X86_64WindowsMsvc,
-        )
-        .expect("fixture `NativeArtifactIndex::decode_authenticated` call must succeed");
+        let decoded = NativeArtifactIndex::decode_authenticated(&encoded, bray_target::NativeTarget::X86_64WindowsMsvc)
+            .expect("fixture `NativeArtifactIndex::decode_authenticated` call must succeed");
 
         assert_eq!(index, decoded);
 
@@ -679,18 +642,11 @@ mod tests {
         );
 
         assert_eq!(
-            decoded.units()[0]
-                .summary()
-                .defined_symbols()
-                .cloned()
-                .collect::<Vec<_>>(),
+            decoded.units()[0].summary().defined_symbols().cloned().collect::<Vec<_>>(),
             [name("internal")]
         );
 
-        assert!(matches!(
-            decoded.units()[0].summary(),
-            NativeUnitSummary::Opaque { .. }
-        ));
+        assert!(matches!(decoded.units()[0].summary(), NativeUnitSummary::Opaque { .. }));
     }
 
     #[test]
@@ -705,12 +661,7 @@ mod tests {
                 [reference.clone(), reference.clone()],
             ),
         ] {
-            let unit = NativeUnit::new(
-                NativeContentDigest::new([1; 32]),
-                NativeUnitKind::Object,
-                summary,
-                [],
-            );
+            let unit = NativeUnit::new(NativeContentDigest::new([1; 32]), NativeUnitKind::Object, summary, []);
 
             let index = NativeArtifactIndex::try_new(
                 NativeTarget::X86_64WindowsMsvc,
@@ -720,10 +671,7 @@ mod tests {
             )
             .expect("fixture native artifact index must be valid");
 
-            assert_eq!(
-                index.units()[0].summary().references(),
-                std::slice::from_ref(&reference)
-            );
+            assert_eq!(index.units()[0].summary().references(), std::slice::from_ref(&reference));
         }
     }
 
@@ -742,31 +690,18 @@ mod tests {
             ],
         );
 
-        let unit = NativeUnit::new(
-            digest(b"object"),
-            NativeUnitKind::Object,
-            NativeUnitSummary::opaque([]),
-            [],
-        )
-        .with_statics([contribution.clone()]);
+        let unit = NativeUnit::new(digest(b"object"), NativeUnitKind::Object, NativeUnitSummary::opaque([]), [])
+            .with_statics([contribution.clone()]);
 
-        let index = NativeArtifactIndex::try_new(
-            NativeTarget::X86_64LinuxGnu,
-            digest(b"producer"),
-            [unit.clone()],
-            [],
-        )
-        .expect("fixture native artifact index must be valid");
+        let index = NativeArtifactIndex::try_new(NativeTarget::X86_64LinuxGnu, digest(b"producer"), [unit.clone()], [])
+            .expect("fixture native artifact index must be valid");
 
         let bytes = index.encode().expect("fixture artifact must encode");
 
         let decoded = NativeArtifactIndex::decode(&bytes, digest(&bytes), index.target())
             .expect("fixture `NativeArtifactIndex::decode` call must succeed");
 
-        assert_eq!(
-            decoded.units()[0].statics(),
-            std::slice::from_ref(&contribution)
-        );
+        assert_eq!(decoded.units()[0].statics(), std::slice::from_ref(&contribution));
 
         let conflicting = crate::NativeStatic::new(
             name("different_host"),
@@ -778,13 +713,8 @@ mod tests {
             contribution.cleanup_lanes().iter().copied(),
         );
 
-        let second = NativeUnit::new(
-            digest(b"second"),
-            NativeUnitKind::Object,
-            NativeUnitSummary::opaque([]),
-            [],
-        )
-        .with_statics([conflicting]);
+        let second = NativeUnit::new(digest(b"second"), NativeUnitKind::Object, NativeUnitSummary::opaque([]), [])
+            .with_statics([conflicting]);
 
         assert!(matches!(
             NativeArtifactIndex::try_new(index.target(), index.producer(), [unit, second], []),
@@ -818,26 +748,19 @@ mod tests {
             )
         });
 
-        let index = NativeArtifactIndex::try_new(target, producer, units, [])
-            .expect("test index must validate");
+        let index = NativeArtifactIndex::try_new(target, producer, units, []).expect("test index must validate");
 
         let bytes = index.encode().expect("test index must encode");
         let index_digest = digest(&bytes);
         let directory = bray_testing::temporary_directory();
 
         for (digest, bytes) in &payloads {
-            std::fs::write(
-                directory
-                    .path()
-                    .join(NativeUnitKind::Object.file_name(*digest, target)),
-                bytes,
-            )
-            .expect("test payload must be written");
+            std::fs::write(directory.path().join(NativeUnitKind::Object.file_name(*digest, target)), bytes)
+                .expect("test payload must be written");
         }
 
-        let imported =
-            NativeArtifactIndex::import(&bytes, index_digest, target, producer, directory.path())
-                .expect("test index must import");
+        let imported = NativeArtifactIndex::import(&bytes, index_digest, target, producer, directory.path())
+            .expect("test index must import");
 
         assert_eq!(imported.index().units().len(), 20);
 
@@ -849,9 +772,7 @@ mod tests {
 
         for digest in [first, last] {
             std::fs::write(
-                directory
-                    .path()
-                    .join(NativeUnitKind::Object.file_name(digest, target)),
+                directory.path().join(NativeUnitKind::Object.file_name(digest, target)),
                 b"corrupted",
             )
             .expect("test payload must be changed");
@@ -859,11 +780,13 @@ mod tests {
 
         let clone = imported.clone();
 
-        assert!(matches!(clone.payload(first), Some(Ok(_))), "clones share an earlier authentication");
+        assert!(
+            matches!(clone.payload(first), Some(Ok(_))),
+            "clones share an earlier authentication"
+        );
 
-        let reimported =
-            NativeArtifactIndex::import(&bytes, index_digest, target, producer, directory.path())
-                .expect("corrupt payloads are not read at import");
+        let reimported = NativeArtifactIndex::import(&bytes, index_digest, target, producer, directory.path())
+            .expect("corrupt payloads are not read at import");
 
         assert!(matches!(reimported.payload(middle), Some(Ok(_))));
 
@@ -881,9 +804,7 @@ mod tests {
 
         let index = index.with_bitcode_toolchain("llvm-test-revision");
 
-        let bytes = index
-            .encode()
-            .unwrap_or_else(|error| panic!("index must encode: {error:?}"));
+        let bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
 
         let directory = bray_testing::temporary_directory();
 
@@ -895,23 +816,13 @@ mod tests {
                 .unwrap_or_else(|| panic!("test unit must exist"))
                 .kind();
 
-            std::fs::write(
-                directory
-                    .path()
-                    .join(kind.file_name(*digest, index.target())),
-                bytes,
-            )
-            .unwrap_or_else(|error| panic!("test payload must be written: {error}"));
+            std::fs::write(directory.path().join(kind.file_name(*digest, index.target())), bytes)
+                .unwrap_or_else(|error| panic!("test payload must be written: {error}"));
         }
 
-        let imported = NativeArtifactIndex::import(
-            &bytes,
-            digest(&bytes),
-            index.target(),
-            index.producer(),
-            directory.path(),
-        )
-        .unwrap_or_else(|error| panic!("test index must import: {error:?}"));
+        let imported =
+            NativeArtifactIndex::import(&bytes, digest(&bytes), index.target(), index.producer(), directory.path())
+                .unwrap_or_else(|error| panic!("test index must import: {error:?}"));
 
         assert_eq!(imported.index(), &index);
         assert_eq!(imported.index().units().len(), 3);
@@ -931,12 +842,7 @@ mod tests {
         assert_eq!(reversed.encode().ok().as_deref(), Some(bytes.as_slice()));
 
         let reordered = index.units().iter().map(|unit| {
-            let NativeUnitSummary::Exact {
-                definitions,
-                references,
-                roots,
-            } = unit.summary()
-            else {
+            let NativeUnitSummary::Exact { definitions, references, roots } = unit.summary() else {
                 return unit.clone();
             };
 
@@ -968,9 +874,7 @@ mod tests {
     fn import_rejects_index_failures_and_demanded_payload_mismatch() {
         let (index, _) = index();
 
-        let bytes = index
-            .encode()
-            .unwrap_or_else(|error| panic!("index must encode: {error:?}"));
+        let bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
 
         let directory = bray_testing::temporary_directory();
 
@@ -982,17 +886,11 @@ mod tests {
                 index.producer(),
                 directory.path(),
             ),
-            Err(NativeIndexError::Malformed)
+            Err(NativeIndexError::Malformed(_))
         ));
 
         assert!(matches!(
-            NativeArtifactIndex::import(
-                &bytes,
-                digest(b"wrong"),
-                index.target(),
-                index.producer(),
-                directory.path(),
-            ),
+            NativeArtifactIndex::import(&bytes, digest(b"wrong"), index.target(), index.producer(), directory.path(),),
             Err(NativeIndexError::IndexDigestMismatch { .. })
         ));
 
@@ -1018,14 +916,9 @@ mod tests {
             Err(NativeIndexError::WrongProducer { .. })
         ));
 
-        let missing = NativeArtifactIndex::import(
-            &bytes,
-            digest(&bytes),
-            index.target(),
-            index.producer(),
-            directory.path(),
-        )
-        .unwrap_or_else(|error| panic!("missing payloads are not read at import: {error:?}"));
+        let missing =
+            NativeArtifactIndex::import(&bytes, digest(&bytes), index.target(), index.producer(), directory.path())
+                .unwrap_or_else(|error| panic!("missing payloads are not read at import: {error:?}"));
 
         assert!(matches!(
             missing.payload(index.units()[0].digest()),
@@ -1036,22 +929,15 @@ mod tests {
 
         for unit in index.units() {
             std::fs::write(
-                directory
-                    .path()
-                    .join(unit.kind().file_name(unit.digest(), index.target())),
+                directory.path().join(unit.kind().file_name(unit.digest(), index.target())),
                 b"corrupt",
             )
             .unwrap_or_else(|error| panic!("test payload must be written: {error}"));
         }
 
-        let corrupt = NativeArtifactIndex::import(
-            &bytes,
-            digest(&bytes),
-            index.target(),
-            index.producer(),
-            directory.path(),
-        )
-        .unwrap_or_else(|error| panic!("corrupt payloads are not read at import: {error:?}"));
+        let corrupt =
+            NativeArtifactIndex::import(&bytes, digest(&bytes), index.target(), index.producer(), directory.path())
+                .unwrap_or_else(|error| panic!("corrupt payloads are not read at import: {error:?}"));
 
         assert!(matches!(
             corrupt.payload(index.units()[0].digest()),
@@ -1063,17 +949,14 @@ mod tests {
     fn import_rejects_malformed_ids_and_cross_unit_edges() {
         let (index, _) = index();
 
-        let bytes = index
-            .encode()
-            .unwrap_or_else(|error| panic!("index must encode: {error:?}"));
+        let bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
 
-        let mut wire: serde_json::Value = serde_json::from_slice(&bytes)
-            .unwrap_or_else(|error| panic!("index must be JSON: {error}"));
+        let mut wire: serde_json::Value =
+            serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("index must be JSON: {error}"));
 
         wire["units"][0]["digest"] = serde_json::Value::String("not-a-digest".to_owned());
 
-        let malformed = serde_json::to_vec(&wire)
-            .unwrap_or_else(|error| panic!("test JSON must encode: {error}"));
+        let malformed = serde_json::to_vec(&wire).unwrap_or_else(|error| panic!("test JSON must encode: {error}"));
 
         assert!(matches!(
             NativeArtifactIndex::import(
@@ -1081,21 +964,16 @@ mod tests {
                 digest(&malformed),
                 index.target(),
                 index.producer(),
-                bray_testing::temporary_directory()
-                    .path(),
+                bray_testing::temporary_directory().path(),
             ),
-            Err(NativeIndexError::Wire(
-                crate::wire::WireError::InvalidDigest
-            ))
+            Err(NativeIndexError::Wire(crate::wire::WireError::InvalidDigest))
         ));
 
-        wire["units"][0]["digest"] =
-            serde_json::Value::String(index.units()[0].digest().to_string());
+        wire["units"][0]["digest"] = serde_json::Value::String(index.units()[0].digest().to_string());
 
         wire["object_format"] = serde_json::Value::String("coff".to_owned());
 
-        let wrong_format = serde_json::to_vec(&wire)
-            .unwrap_or_else(|error| panic!("test JSON must encode: {error}"));
+        let wrong_format = serde_json::to_vec(&wire).unwrap_or_else(|error| panic!("test JSON must encode: {error}"));
 
         assert!(matches!(
             NativeArtifactIndex::import(
@@ -1103,12 +981,9 @@ mod tests {
                 digest(&wrong_format),
                 index.target(),
                 index.producer(),
-                bray_testing::temporary_directory()
-                    .path(),
+                bray_testing::temporary_directory().path(),
             ),
-            Err(NativeIndexError::Wire(
-                crate::wire::WireError::InvalidTarget
-            ))
+            Err(NativeIndexError::Wire(crate::wire::WireError::InvalidTarget))
         ));
 
         let absent = digest(b"absent unit");
@@ -1129,10 +1004,7 @@ mod tests {
             [],
         );
 
-        assert!(
-            NativeArtifactIndex::try_new(index.target(), index.producer(), [opaque_object], [])
-                .is_ok()
-        );
+        assert!(NativeArtifactIndex::try_new(index.target(), index.producer(), [opaque_object], []).is_ok());
 
         let orphan = exact(
             digest(b"orphan association"),
@@ -1166,12 +1038,7 @@ mod tests {
         let duplicate = index.units()[0].clone();
 
         assert!(matches!(
-            NativeArtifactIndex::try_new(
-                index.target(),
-                index.producer(),
-                [duplicate.clone(), duplicate],
-                [],
-            ),
+            NativeArtifactIndex::try_new(index.target(), index.producer(), [duplicate.clone(), duplicate], [],),
             Err(NativeIndexError::DuplicateUnit(_))
         ));
 
@@ -1194,17 +1061,14 @@ mod tests {
     fn import_rejects_unsupported_schema_without_loading_payloads() {
         let (index, _) = index();
 
-        let bytes = index
-            .encode()
-            .unwrap_or_else(|error| panic!("index must encode: {error:?}"));
+        let bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
 
-        let mut wire: serde_json::Value = serde_json::from_slice(&bytes)
-            .unwrap_or_else(|error| panic!("index must be JSON: {error}"));
+        let mut wire: serde_json::Value =
+            serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("index must be JSON: {error}"));
 
         wire["revision"] = serde_json::Value::from(2);
 
-        let bytes = serde_json::to_vec(&wire)
-            .unwrap_or_else(|error| panic!("test JSON must encode: {error}"));
+        let bytes = serde_json::to_vec(&wire).unwrap_or_else(|error| panic!("test JSON must encode: {error}"));
 
         assert!(matches!(
             NativeArtifactIndex::import(
@@ -1212,12 +1076,9 @@ mod tests {
                 digest(&bytes),
                 index.target(),
                 index.producer(),
-                bray_testing::temporary_directory()
-                    .path(),
+                bray_testing::temporary_directory().path(),
             ),
-            Err(NativeIndexError::Wire(
-                crate::wire::WireError::UnsupportedSchema
-            ))
+            Err(NativeIndexError::Wire(crate::wire::WireError::UnsupportedSchema))
         ));
     }
 
@@ -1254,34 +1115,20 @@ mod tests {
                 Vec::new(),
             );
 
-            let index = NativeArtifactIndex::try_new(
-                NativeTarget::X86_64LinuxGnu,
-                digest(b"producer"),
-                [unit],
-                [],
-            )
-            .unwrap_or_else(|error| panic!("COMDAT index must validate: {error:?}"));
+            let index = NativeArtifactIndex::try_new(NativeTarget::X86_64LinuxGnu, digest(b"producer"), [unit], [])
+                .unwrap_or_else(|error| panic!("COMDAT index must validate: {error:?}"));
 
             std::fs::write(
-                directory
-                    .path()
-                    .join(NativeUnitKind::Object.file_name(id, index.target())),
+                directory.path().join(NativeUnitKind::Object.file_name(id, index.target())),
                 payload,
             )
             .unwrap_or_else(|error| panic!("test payload must be written: {error}"));
 
-            let bytes = index
-                .encode()
-                .unwrap_or_else(|error| panic!("index must encode: {error:?}"));
+            let bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
 
-            let imported = NativeArtifactIndex::import(
-                &bytes,
-                digest(&bytes),
-                index.target(),
-                index.producer(),
-                directory.path(),
-            )
-            .unwrap_or_else(|error| panic!("COMDAT index must import: {error:?}"));
+            let imported =
+                NativeArtifactIndex::import(&bytes, digest(&bytes), index.target(), index.producer(), directory.path())
+                    .unwrap_or_else(|error| panic!("COMDAT index must import: {error:?}"));
 
             assert_eq!(imported.index(), &index);
         }
@@ -1294,9 +1141,7 @@ mod large_metadata_tests {
     use crate::{NativeContentDigest, NativeUnit, NativeUnitKind, NativeUnitSummary};
     use crate::{NativeDefinition, NativeDefinitionSelection};
     use bray_base::NonEmptySharedStr;
-    use bray_symbols::{
-        NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence,
-    };
+    use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence};
     use bray_target::NativeTarget;
 
     #[test]
@@ -1306,9 +1151,8 @@ mod large_metadata_tests {
 
             digest[..4].copy_from_slice(&number.to_be_bytes());
 
-            let symbol =
-                NonEmptySharedStr::try_new(format!("entry_{number:05}_{}", "x".repeat(1700)))
-                    .expect("fixture non empty shared str must be valid");
+            let symbol = NonEmptySharedStr::try_new(format!("entry_{number:05}_{}", "x".repeat(1700)))
+                .expect("fixture non empty shared str must be valid");
 
             NativeUnit::new(
                 NativeContentDigest::new(digest),
@@ -1344,8 +1188,7 @@ mod large_metadata_tests {
         assert!(bytes.len() > 16 * 1024 * 1024);
 
         let digest = NativeContentDigest::new(
-            bray_base::sha256_reader(bytes.as_slice())
-                .expect("fixture contents must have a complete SHA-256 digest"),
+            bray_base::sha256_reader(bytes.as_slice()).expect("fixture contents must have a complete SHA-256 digest"),
         );
 
         assert_eq!(

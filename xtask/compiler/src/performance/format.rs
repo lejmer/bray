@@ -29,13 +29,13 @@ pub(super) fn signed_milliseconds(nanoseconds: i128) -> String {
 }
 
 pub(super) fn kibibytes(bytes: u64) -> String {
-    let unit = if bytes == 1 { "byte" } else { "bytes" };
+    let unit = if bytes == 1 {
+        "byte"
+    } else {
+        "bytes"
+    };
 
-    format!(
-        "{:.2} KiB ({} {unit})",
-        bytes as f64 / 1024.0,
-        grouped(bytes)
-    )
+    format!("{:.2} KiB ({} {unit})", bytes as f64 / 1024.0, grouped(bytes))
 }
 
 pub(super) fn signed_kibibytes(bytes: i128) -> String {

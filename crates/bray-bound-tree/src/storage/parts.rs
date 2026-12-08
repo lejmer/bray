@@ -17,12 +17,7 @@ pub struct StorageProtocolCall {
 
 impl StorageProtocolCall {
     /// Creates the checked call used to project or release owned storage.
-    pub const fn new(
-        callable: CallableInstanceData,
-        callable_type: TypeId,
-        parameter: TypeId,
-        result: TypeId,
-    ) -> Self {
+    pub const fn new(callable: CallableInstanceData, callable_type: TypeId, parameter: TypeId, result: TypeId) -> Self {
         Self {
             callable,
             callable_type,
@@ -118,11 +113,7 @@ pub struct StorageCleanupProjection {
 
 impl StorageCleanupProjection {
     /// Creates a projection with its independently checked input and result types.
-    pub fn new(
-        projection: impl Into<StorageCleanupProjectionKind>,
-        source_type: TypeId,
-        result_type: TypeId,
-    ) -> Self {
+    pub fn new(projection: impl Into<StorageCleanupProjectionKind>, source_type: TypeId, result_type: TypeId) -> Self {
         Self {
             projection: projection.into(),
             source_type,
@@ -168,10 +159,7 @@ pub struct StorageCleanupPart {
 
 impl StorageCleanupPart {
     /// Creates one checked leaf of represented-part cleanup.
-    pub fn new(
-        projections: impl IntoIterator<Item = StorageCleanupProjection>,
-        phases: AsyncCleanupPhases,
-    ) -> Self {
+    pub fn new(projections: impl IntoIterator<Item = StorageCleanupProjection>, phases: AsyncCleanupPhases) -> Self {
         Self {
             projections: shared_slice(projections),
             phases,
@@ -215,18 +203,14 @@ impl StorageCleanupPart {
                 .zip(self.projections.iter())
                 .all(|(moved, part)| match part.projection() {
                     StorageCleanupProjectionKind::Component(component) => *moved == component,
-                    StorageCleanupProjectionKind::OwnedTarget(_) => {
-                        *moved == StorageProjection::OwnedTarget
-                    }
+                    StorageCleanupProjectionKind::OwnedTarget(_) => *moved == StorageProjection::OwnedTarget,
                     StorageCleanupProjectionKind::ArrayElements(_)
                     | StorageCleanupProjectionKind::UnionPayloadElement { .. } => false,
                 })
     }
 
     pub(crate) fn is_valid_for(&self, unit: crate::BoundUnitId) -> bool {
-        self.projections
-            .iter()
-            .all(|projection| projection.is_valid_for(unit))
+        self.projections.iter().all(|projection| projection.is_valid_for(unit))
     }
 }
 
@@ -243,10 +227,8 @@ mod tests {
         let first = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let second = StorageProjection::TupleElement(SymbolOrdinal::new(1));
 
-        let part = StorageCleanupPart::new(
-            [StorageCleanupProjection::new(first, ty, ty)],
-            AsyncCleanupPhases::Lifecycle,
-        );
+        let part =
+            StorageCleanupPart::new([StorageCleanupProjection::new(first, ty, ty)], AsyncCleanupPhases::Lifecycle);
 
         assert!(part.is_fully_moved_by(&[]));
         assert!(part.is_fully_moved_by(&[first]));
@@ -268,9 +250,6 @@ mod tests {
 
         assert!(array.is_fully_moved_by(&[]));
 
-        assert!(
-            !array
-                .is_fully_moved_by(&[StorageProjection::ElementFromStart(SymbolOrdinal::new(0),)])
-        );
+        assert!(!array.is_fully_moved_by(&[StorageProjection::ElementFromStart(SymbolOrdinal::new(0),)]));
     }
 }

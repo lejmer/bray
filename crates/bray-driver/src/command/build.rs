@@ -44,6 +44,12 @@ impl DriverRuntimeProfile {
     }
 }
 
+impl bray_diagnostics::DiagnosticSnippetSource for DriverRuntimeProfile {
+    fn diagnostic_snippet(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.as_str())
+    }
+}
+
 /// Optional backend inspection artifact requested beside a product.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DriverInspectionArtifact {
@@ -265,17 +271,14 @@ pub(crate) struct CliBuildCommand {
 
 impl CliBuildCommand {
     pub(crate) fn into_driver_command(self) -> DriverCommand {
-        let runtime = self
-            .runtime_artifact
-            .map(DriverRuntimeSelection::Artifact)
-            .or_else(|| {
-                self.runtime_profile.map(|profile| {
-                    let profile = DriverRuntimeProfile::try_new(profile)
-                        .unwrap_or_else(|| panic!("clap must reject empty runtime profile names"));
+        let runtime = self.runtime_artifact.map(DriverRuntimeSelection::Artifact).or_else(|| {
+            self.runtime_profile.map(|profile| {
+                let profile = DriverRuntimeProfile::try_new(profile)
+                    .unwrap_or_else(|| panic!("clap must reject empty runtime profile names"));
 
-                    DriverRuntimeSelection::Profile(profile)
-                })
-            });
+                DriverRuntimeSelection::Profile(profile)
+            })
+        });
 
         let mut configuration = DriverProductConfiguration::new(
             self.backend.into(),
@@ -285,20 +288,11 @@ impl CliBuildCommand {
                 bray_compilation::BuildConfiguration::Development
             },
             runtime,
-            self.required_capabilities
-                .into_iter()
-                .map(RuntimeCapability::from)
-                .collect(),
+            self.required_capabilities.into_iter().map(RuntimeCapability::from).collect(),
             self.output,
             self.test_catalog,
-            self.artifacts
-                .into_iter()
-                .map(TargetOutputKind::from)
-                .collect(),
-            self.inspections
-                .into_iter()
-                .map(DriverInspectionArtifact::from)
-                .collect(),
+            self.artifacts.into_iter().map(TargetOutputKind::from).collect(),
+            self.inspections.into_iter().map(DriverInspectionArtifact::from).collect(),
         );
 
         if let Some(directory) = self.managed_output_directory {
@@ -318,8 +312,7 @@ impl CliBuildCommand {
 }
 
 fn parse_managed_output_directory(value: &str) -> Result<ManagedOutputDirectory, String> {
-    ManagedOutputDirectory::try_new(value)
-        .ok_or_else(|| help::MANAGED_OUTPUT_DIRECTORY_INVALID.to_owned())
+    ManagedOutputDirectory::try_new(value).ok_or_else(|| help::MANAGED_OUTPUT_DIRECTORY_INVALID.to_owned())
 }
 
 fn parse_linker_map_output(value: &str) -> Result<SystemLinkerMapOutput, String> {
@@ -463,9 +456,7 @@ mod tests {
     use bray_runtime_interface::RuntimeCapability;
     use bray_target::TargetOutputKind;
 
-    use super::{
-        DriverBackend, DriverInspectionArtifact, DriverProductConfiguration, DriverRuntimeProfile,
-    };
+    use super::{DriverBackend, DriverInspectionArtifact, DriverProductConfiguration, DriverRuntimeProfile};
 
     #[test]
     fn runtime_profile_names_are_non_empty() {
@@ -511,14 +502,8 @@ mod tests {
             ]
         );
 
-        assert_eq!(
-            configuration.artifacts(),
-            &[TargetOutputKind::StaticLibrary]
-        );
+        assert_eq!(configuration.artifacts(), &[TargetOutputKind::StaticLibrary]);
 
-        assert_eq!(
-            configuration.inspections(),
-            &[DriverInspectionArtifact::BackendIr]
-        );
+        assert_eq!(configuration.inspections(), &[DriverInspectionArtifact::BackendIr]);
     }
 }

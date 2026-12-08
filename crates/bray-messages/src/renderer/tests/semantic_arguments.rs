@@ -1,17 +1,14 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticAlignmentKind, DiagnosticArg, DiagnosticArrayGeneratorCardinalityProblem,
     DiagnosticArrayLength, DiagnosticCallbackStateProblem, DiagnosticConstructionInputRejection,
-    DiagnosticDependencyRequirementKind, DiagnosticDependencySubjectKind,
-    DiagnosticExpressionCategory, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticLayoutOption, DiagnosticLayoutProblem,
-    DiagnosticMemoryOperation, DiagnosticNamedType, DiagnosticNote, DiagnosticNoteKind,
-    DiagnosticPatternCoverage, DiagnosticPatternMissingCase, DiagnosticPropagationProblem,
-    DiagnosticRefinementCapacity, DiagnosticRefinementCapacitySurface,
-    DiagnosticRejectedSelectionCandidate, DiagnosticSelectionCandidate,
-    DiagnosticSelectionCandidateIdentity, DiagnosticSelectionCandidateSignature,
-    DiagnosticSelectionCandidates, DiagnosticSelectionKind, DiagnosticSelectionRejectionReason,
-    DiagnosticSelectionRejections, DiagnosticSourceInput, DiagnosticSourceInputOrigin,
-    DiagnosticStorageAccess, DiagnosticStorageAccessPurpose, DiagnosticStorageProjection,
+    DiagnosticDependencyRequirementKind, DiagnosticDependencySubjectKind, DiagnosticExpressionCategory, DiagnosticId,
+    DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticLayoutOption, DiagnosticLayoutProblem,
+    DiagnosticMemoryOperation, DiagnosticNamedType, DiagnosticNote, DiagnosticNoteKind, DiagnosticPatternCoverage,
+    DiagnosticPatternMissingCase, DiagnosticPropagationProblem, DiagnosticRefinementCapacity,
+    DiagnosticRefinementCapacitySurface, DiagnosticRejectedSelectionCandidate, DiagnosticSelectionCandidate,
+    DiagnosticSelectionCandidateIdentity, DiagnosticSelectionCandidateSignature, DiagnosticSelectionCandidates,
+    DiagnosticSelectionKind, DiagnosticSelectionRejectionReason, DiagnosticSelectionRejections, DiagnosticSourceInput,
+    DiagnosticSourceInputOrigin, DiagnosticStorageAccess, DiagnosticStorageAccessPurpose, DiagnosticStorageProjection,
     DiagnosticStorageRoot, DiagnosticType, DiagnosticTypeArgument, DiagnosticUnionTagProblem,
     DiagnosticYieldCardinality, SeverityKind,
 };
@@ -28,7 +25,9 @@ fn layout_overflow_identifies_the_source_type_and_target() {
         SeverityKind::Error,
     )
     .with_arg(DiagnosticArg::actual_type(DiagnosticType::Array))
-    .with_arg(DiagnosticArg::target_triple(crate::test_support::name("x86_64-unknown-linux-gnu")));
+    .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+        "x86_64-unknown-linux-gnu",
+    )));
 
     assert_eq!(
         DiagnosticRenderer::english().render(&diagnostic).message(),
@@ -56,9 +55,7 @@ fn recursive_cleanup_limit_identifies_the_callable_and_recovery() {
         DiagnosticLabelKind::CleanupRecursionLimitExceeded,
         span,
     ))
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::SimplifyRecursiveCleanup,
-    ));
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::SimplifyRecursiveCleanup));
 
     let rendered = DiagnosticRenderer::new(DiagnosticLocale::English).render(&diagnostic);
 
@@ -74,10 +71,7 @@ fn recursive_cleanup_limit_identifies_the_callable_and_recovery() {
         "recursive cleanup exceeds the configured limit here"
     );
 
-    assert_eq!(
-        rendered.notes()[0].rendered_kind(),
-        RenderedDiagnosticNoteKind::Help
-    );
+    assert_eq!(rendered.notes()[0].rendered_kind(), RenderedDiagnosticNoteKind::Help);
 
     assert_eq!(
         rendered.notes()[0].message(),
@@ -90,14 +84,8 @@ fn scoped_selection_failures_identify_enter_and_exit() {
     let renderer = DiagnosticRenderer::english();
 
     for (kind, expected) in [
-        (
-            DiagnosticSelectionKind::ScopeEnter,
-            "no applicable scope enter candidate",
-        ),
-        (
-            DiagnosticSelectionKind::ScopeExit,
-            "no applicable scope exit candidate",
-        ),
+        (DiagnosticSelectionKind::ScopeEnter, "no applicable scope enter candidate"),
+        (DiagnosticSelectionKind::ScopeExit, "no applicable scope exit candidate"),
     ] {
         let diagnostic = Diagnostic::new(
             DiagnosticId::new(0),
@@ -131,45 +119,37 @@ fn renderer_localizes_checker_diagnostics() {
         DiagnosticKind::CheckingCannotInferExpressionType,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::expression_category(
-        DiagnosticExpressionCategory::NameReference,
-    ));
+    .with_arg(DiagnosticArg::expression_category(DiagnosticExpressionCategory::NameReference));
 
     let ambiguous = Diagnostic::new(
         DiagnosticId::new(4),
         DiagnosticKind::CheckingAmbiguousCandidate,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::selection_kind(
-        DiagnosticSelectionKind::Operator,
-    ))
-    .with_arg(DiagnosticArg::selection_candidates(
-        DiagnosticSelectionCandidates::new([
-            DiagnosticSelectionCandidate::new(
-                DiagnosticSelectionCandidateIdentity::BuiltIn,
-                DiagnosticSelectionCandidateSignature::Operation {
-                    operand_types: Box::new([DiagnosticType::I32, DiagnosticType::I32]),
-                    result_type: Some(DiagnosticType::I32),
-                },
-            ),
-            DiagnosticSelectionCandidate::new(
-                DiagnosticSelectionCandidateIdentity::ExpressionValue,
-                DiagnosticSelectionCandidateSignature::Callable {
-                    parameter_types: Box::new([DiagnosticType::I32, DiagnosticType::I32]),
-                    result_type: DiagnosticType::I32,
-                },
-            ),
-        ]),
-    ));
+    .with_arg(DiagnosticArg::selection_kind(DiagnosticSelectionKind::Operator))
+    .with_arg(DiagnosticArg::selection_candidates(DiagnosticSelectionCandidates::new([
+        DiagnosticSelectionCandidate::new(
+            DiagnosticSelectionCandidateIdentity::BuiltIn,
+            DiagnosticSelectionCandidateSignature::Operation {
+                operand_types: Box::new([DiagnosticType::I32, DiagnosticType::I32]),
+                result_type: Some(DiagnosticType::I32),
+            },
+        ),
+        DiagnosticSelectionCandidate::new(
+            DiagnosticSelectionCandidateIdentity::ExpressionValue,
+            DiagnosticSelectionCandidateSignature::Callable {
+                parameter_types: Box::new([DiagnosticType::I32, DiagnosticType::I32]),
+                result_type: DiagnosticType::I32,
+            },
+        ),
+    ])));
 
     let incompatible_candidate = Diagnostic::new(
         DiagnosticId::new(10),
         DiagnosticKind::CheckingIncompatibleCandidate,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::selection_kind(
-        DiagnosticSelectionKind::Construction,
-    ))
+    .with_arg(DiagnosticArg::selection_kind(DiagnosticSelectionKind::Construction))
     .with_arg(DiagnosticArg::selection_rejections(
         DiagnosticSelectionRejections::try_from_prefix(
             [DiagnosticRejectedSelectionCandidate::new(
@@ -197,63 +177,58 @@ fn renderer_localizes_checker_diagnostics() {
         DiagnosticKind::CheckingTargetAlignmentUnsupported,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::alignment_kind(
-        DiagnosticAlignmentKind::Storage,
-    ))
+    .with_arg(DiagnosticArg::alignment_kind(DiagnosticAlignmentKind::Storage))
     .with_arg(DiagnosticArg::required_alignment(64))
     .with_arg(DiagnosticArg::maximum_alignment(16));
 
-    let target_alignment =
-        target_alignment.with_arg(DiagnosticArg::target_triple(crate::test_support::name("x86_64-unknown-linux-gnu")));
+    let target_alignment = target_alignment.with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+        "x86_64-unknown-linux-gnu",
+    )));
 
     let incompatible_pattern = Diagnostic::new(
         DiagnosticId::new(6),
         DiagnosticKind::CheckingIncompatiblePattern,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::actual_type(
-        bray_diagnostics::DiagnosticType::Boolean,
-    ));
+    .with_arg(DiagnosticArg::actual_type(bray_diagnostics::DiagnosticType::Boolean));
 
     let non_exhaustive_match = Diagnostic::new(
         DiagnosticId::new(7),
         DiagnosticKind::CheckingNonExhaustiveMatch,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::pattern_coverage(
-        DiagnosticPatternCoverage::new(
-            DiagnosticType::Boolean,
-            [DiagnosticPatternMissingCase::Boolean(false)],
-            0,
-        ),
-    ));
+    .with_arg(DiagnosticArg::pattern_coverage(DiagnosticPatternCoverage::new(
+        DiagnosticType::Boolean,
+        [DiagnosticPatternMissingCase::Boolean(false)],
+        0,
+    )));
 
     let named_type_mismatch = Diagnostic::new(
         DiagnosticId::new(8),
         DiagnosticKind::CheckingIncompatibleExpressionType,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::expected_type(DiagnosticType::Named(
-        DiagnosticNamedType::new(
-            [crate::test_support::name("collection"), crate::test_support::name("MoveCursor")],
-            [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
-        ),
-    )))
-    .with_arg(DiagnosticArg::actual_type(DiagnosticType::Named(
-        DiagnosticNamedType::new(
-            [crate::test_support::name("collection"), crate::test_support::name("ReadCursor")],
-            [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
-        ),
-    )));
+    .with_arg(DiagnosticArg::expected_type(DiagnosticType::Named(DiagnosticNamedType::new(
+        [
+            crate::test_support::name("collection"),
+            crate::test_support::name("MoveCursor"),
+        ],
+        [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
+    ))))
+    .with_arg(DiagnosticArg::actual_type(DiagnosticType::Named(DiagnosticNamedType::new(
+        [
+            crate::test_support::name("collection"),
+            crate::test_support::name("ReadCursor"),
+        ],
+        [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
+    ))));
 
     let unavailable_await_dependency = Diagnostic::new(
         DiagnosticId::new(9),
         DiagnosticKind::CheckingUnavailableAwaitDependency,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::dependency_subject_kind(
-        DiagnosticDependencySubjectKind::Storage,
-    ))
+    .with_arg(DiagnosticArg::dependency_subject_kind(DiagnosticDependencySubjectKind::Storage))
     .with_arg(DiagnosticArg::dependency_requirement_kind(
         DiagnosticDependencyRequirementKind::StorageAlive,
     ));
@@ -280,9 +255,7 @@ fn renderer_localizes_checker_diagnostics() {
         DiagnosticKind::CheckingUnavailableAwaitDependency,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::dependency_subject_kind(
-        DiagnosticDependencySubjectKind::Storage,
-    ))
+    .with_arg(DiagnosticArg::dependency_subject_kind(DiagnosticDependencySubjectKind::Storage))
     .with_arg(DiagnosticArg::dependency_requirement_kind(
         DiagnosticDependencyRequirementKind::ValueDependencies,
     ));
@@ -347,18 +320,28 @@ fn task_start_diagnostic_identifies_the_missing_dependency() {
         SeverityKind::Error,
     )
     .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnavailableTaskStartDependency, span))
+    .with_label(DiagnosticLabel::primary(
+        DiagnosticLabelKind::UnavailableTaskStartDependency,
+        span,
+    ))
     .with_arg(subject.clone())
     .with_arg(requirement.clone())
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::DeferredDependencyUnavailable)
-        .with_arg(subject)
-        .with_arg(requirement));
+    .with_note(
+        DiagnosticNote::new(DiagnosticNoteKind::DeferredDependencyUnavailable)
+            .with_arg(subject)
+            .with_arg(requirement),
+    );
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
     assert_eq!(rendered.message(), "starting this task requires storage to remain alive");
     assert_eq!(rendered.primary_span(), Some(span));
-    assert_eq!(rendered.labels()[0].message(), "this task start cannot supply the required state");
+
+    assert_eq!(
+        rendered.labels()[0].message(),
+        "this task start cannot supply the required state"
+    );
+
     assert_eq!(rendered.notes()[0].message(), "storage must remain alive");
 }
 
@@ -369,12 +352,10 @@ fn renderer_localizes_type_representation_causes() {
         DiagnosticKind::CheckingInvalidLayoutDirective,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::layout_problem(
-        DiagnosticLayoutProblem::OptionNotPowerOfTwo {
-            option: DiagnosticLayoutOption::Alignment,
-            value: 6,
-        },
-    ));
+    .with_arg(DiagnosticArg::layout_problem(DiagnosticLayoutProblem::OptionNotPowerOfTwo {
+        option: DiagnosticLayoutOption::Alignment,
+        value: 6,
+    }));
 
     let invalid_tag = Diagnostic::new(
         DiagnosticId::new(1),
@@ -400,6 +381,48 @@ fn renderer_localizes_type_representation_causes() {
     assert_eq!(
         renderer.render(&invalid_tag).message(),
         "the nonnegative variant tag requires 9 magnitude bits, outside the selected unsigned 8-bit range 0 through 255"
+    );
+}
+
+#[test]
+fn type_representation_causes_quote_the_spelling_the_user_wrote() {
+    let renderer = DiagnosticRenderer::english();
+
+    let render = |kind, argument| {
+        renderer
+            .render(&Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error).with_arg(argument))
+            .message()
+            .to_owned()
+    };
+
+    assert_eq!(
+        render(
+            DiagnosticKind::CheckingInvalidLayoutDirective,
+            DiagnosticArg::layout_problem(DiagnosticLayoutProblem::UnsupportedMode(crate::test_support::snippet(
+                "packd"
+            ))),
+        ),
+        "layout mode 'packd' is not supported"
+    );
+
+    assert_eq!(
+        render(
+            DiagnosticKind::CheckingInvalidLayoutDirective,
+            DiagnosticArg::layout_problem(DiagnosticLayoutProblem::UnknownOption(crate::test_support::name(
+                "alignmnt"
+            ))),
+        ),
+        "layout option 'alignmnt' is not recognized"
+    );
+
+    assert_eq!(
+        render(
+            DiagnosticKind::CheckingInvalidUnionTag,
+            DiagnosticArg::union_tag_problem(DiagnosticUnionTagProblem::UnsupportedType(crate::test_support::snippet(
+                "U9"
+            ))),
+        ),
+        "tag type 'U9' is not a supported integer type"
     );
 }
 
@@ -437,7 +460,10 @@ fn renderer_localizes_propagation_and_array_cardinality_causes() {
     .with_arg(DiagnosticArg::array_generator_cardinality_problem(
         DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable {
             source: DiagnosticType::Named(DiagnosticNamedType::new(
-                [crate::test_support::name("app"), crate::test_support::name("Items")],
+                [
+                    crate::test_support::name("app"),
+                    crate::test_support::name("Items"),
+                ],
                 [],
             )),
             element: DiagnosticType::Boolean,
@@ -515,7 +541,9 @@ fn renderer_names_raw_buffer_prefix_operations() {
             DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
             SeverityKind::Error,
         )
-        .with_arg(DiagnosticArg::target_triple(crate::test_support::name("wasm32-unknown-unknown")))
+        .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+            "wasm32-unknown-unknown",
+        )))
         .with_arg(DiagnosticArg::memory_operation(operation));
 
         assert_eq!(
@@ -532,20 +560,20 @@ fn renderer_localizes_memory_operation_and_callback_causes() {
         DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::target_triple(crate::test_support::name("wasm32-unknown-unknown")))
-    .with_arg(DiagnosticArg::memory_operation(
-        DiagnosticMemoryOperation::PointerRead,
-    ));
+    .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+        "wasm32-unknown-unknown",
+    )))
+    .with_arg(DiagnosticArg::memory_operation(DiagnosticMemoryOperation::PointerRead));
 
     let invalid = Diagnostic::new(
         DiagnosticId::new(1),
         DiagnosticKind::CheckingInvalidTargetControlContract,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::target_triple(crate::test_support::name("x86_64-unknown-linux-gnu")))
-    .with_arg(DiagnosticArg::memory_operation(
-        DiagnosticMemoryOperation::InlineAssembly,
-    ));
+    .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+        "x86_64-unknown-linux-gnu",
+    )))
+    .with_arg(DiagnosticArg::memory_operation(DiagnosticMemoryOperation::InlineAssembly));
 
     let callback = Diagnostic::new(
         DiagnosticId::new(2),
@@ -555,9 +583,7 @@ fn renderer_localizes_memory_operation_and_callback_causes() {
     .with_arg(DiagnosticArg::callback_state_problem(
         DiagnosticCallbackStateProblem::ContextParameterNotFirst { actual_ordinal: 2 },
     ))
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::CallbackStateRequirements,
-    ));
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::CallbackStateRequirements));
 
     let renderer = DiagnosticRenderer::english();
 
@@ -611,18 +637,14 @@ fn renderer_localizes_exact_storage_access_path() {
 
 #[test]
 fn renderer_formats_typed_arguments_for_utf8_diagnostics() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(2),
-        DiagnosticKind::SourceInvalidUtf8,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::source_input(DiagnosticSourceInput::new(
-        0,
-        bray_source::SourceInputKind::VirtualText,
-        DiagnosticSourceInputOrigin::Name(crate::test_support::snippet("test source")),
-    )))
-    .with_arg(DiagnosticArg::text_offset(TextSize::new(4)))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8));
+    let diagnostic = Diagnostic::new(DiagnosticId::new(2), DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error)
+        .with_arg(DiagnosticArg::source_input(DiagnosticSourceInput::new(
+            0,
+            bray_source::SourceInputKind::VirtualText,
+            DiagnosticSourceInputOrigin::Name(crate::test_support::snippet("test source")),
+        )))
+        .with_arg(DiagnosticArg::text_offset(TextSize::new(4)))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8));
 
     let rendered = DiagnosticRenderer::new(DiagnosticLocale::English).render(&diagnostic);
 

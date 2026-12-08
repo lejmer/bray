@@ -1,15 +1,12 @@
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundLiteralKind, BoundStructuredExpressionKind,
-    CheckedExpressionTypes,
+    BoundExpression, BoundExpressionId, BoundLiteralKind, BoundStructuredExpressionKind, CheckedExpressionTypes,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticType, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticType, SeverityKind,
 };
-use bray_symbols::{
-    ConstantTermData, ConstantTermId, IntegerConstant, TargetSizedIntegerType, TypeData, TypeId,
-};
+use bray_symbols::{ConstantTermData, ConstantTermId, IntegerConstant, TargetSizedIntegerType, TypeData, TypeId};
 
 use crate::constant::{integer_to_usize, normalize_integer_literal};
 use crate::diagnostic::{diagnostic_id, expression_span};
@@ -58,14 +55,9 @@ where
             SeverityKind::Error,
         )
         .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::RepeatedArrayElement,
-            span,
-        ))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::RepeatedArrayElement, span))
         .with_arg(DiagnosticArg::actual_type(actual))
-        .with_note(DiagnosticNote::new(
-            DiagnosticNoteKind::ConstructArrayElementsIndividually,
-        )),
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ConstructArrayElementsIndividually)),
     );
 
     Ok(())
@@ -75,9 +67,8 @@ pub(super) fn array_length<C>(request: CheckerUnitView<'_, C>, length: usize) ->
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let length = u64::try_from(length).unwrap_or_else(|error| {
-        panic!("array_length must satisfy its checked construction contract: {error:?}")
-    });
+    let length = u64::try_from(length)
+        .unwrap_or_else(|error| panic!("array_length must satisfy its checked construction contract: {error:?}"));
 
     request
         .semantic_values()
@@ -85,9 +76,7 @@ where
             ty: TargetSizedIntegerType::Usize,
             value: IntegerConstant::from_u64(length),
         })
-        .unwrap_or_else(|error| {
-            panic!("array_length must satisfy its checked construction contract: {error:?}")
-        })
+        .unwrap_or_else(|error| panic!("array_length must satisfy its checked construction contract: {error:?}"))
 }
 
 pub(super) fn inferred_byte_array_type<C>(
@@ -109,10 +98,7 @@ where
     Some(ty)
 }
 
-fn inferred_byte_array_length<C>(
-    request: CheckerUnitView<'_, C>,
-    expression: BoundExpressionId,
-) -> Option<usize>
+fn inferred_byte_array_length<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> Option<usize>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -137,17 +123,9 @@ where
 
             let spelling = source
                 .text_for_range(literal.spelling_range())
-                .unwrap_or_else(|| {
-                    panic!(
-                        "array count literal {:?} has an invalid source range",
-                        count
-                    )
-                });
+                .unwrap_or_else(|| panic!("array count literal {:?} has an invalid source range", count));
 
-            normalize_integer_literal(spelling)
-                .ok()
-                .as_ref()
-                .and_then(integer_to_usize)
+            normalize_integer_literal(spelling).ok().as_ref().and_then(integer_to_usize)
         }
         _ => None,
     }
@@ -163,9 +141,9 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     for &initializer in initializers {
-        let result = types.expression(initializer).unwrap_or_else(|| {
-            panic!("inferred byte initializer {initializer:?} must have a checked type")
-        });
+        let result = types
+            .expression(initializer)
+            .unwrap_or_else(|| panic!("inferred byte initializer {initializer:?} must have a checked type"));
 
         if result.is_recovered() {
             continue;
@@ -179,13 +157,8 @@ where
             {
                 continue;
             }
-            TypeData::Array { element, .. } => {
-                (DiagnosticType::U8, diagnostic_type(request, *element)?)
-            }
-            _ => (
-                DiagnosticType::Array,
-                diagnostic_type(request, result.ty())?,
-            ),
+            TypeData::Array { element, .. } => (DiagnosticType::U8, diagnostic_type(request, *element)?),
+            _ => (DiagnosticType::Array, diagnostic_type(request, result.ty())?),
         };
 
         let span = expression_span(request, initializer);
@@ -197,10 +170,7 @@ where
                 SeverityKind::Error,
             )
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::IncompatibleExpressionType,
-                span,
-            ))
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatibleExpressionType, span))
             .with_arg(DiagnosticArg::expected_type(expected))
             .with_arg(DiagnosticArg::actual_type(actual)),
         );

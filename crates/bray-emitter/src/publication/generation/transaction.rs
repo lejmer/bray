@@ -13,18 +13,16 @@ use super::lock::ProductPublicationLock;
 use super::manifest::{GenerationManifest, ManifestArtifact, ManifestPermissions};
 use super::reference::{GenerationReference, GenerationReferenceEntry};
 use crate::storage::{
-    StorageContext, StorageLease, StorageProduct, create_managed_path, prepare_store,
-    require_directory,
+    StorageContext, StorageLease, StorageProduct, create_managed_path, prepare_store, require_directory,
 };
 
-use super::projection::{
-    commit_public_projections, prepare_public_projections, rollback_public_projections,
-};
+use super::projection::{commit_public_projections, prepare_public_projections, rollback_public_projections};
 
 use crate::artifact::content::validate_staged_content;
+use crate::publication::diagnostic::OutputFailure;
 use crate::publication::diagnostic::{PublicationError, PublicationErrorKind};
 use crate::publication::operation::{
-    ArtifactPublicationFailure, PreparedArtifact, artifact_failure, content_failure, copy_content,
+    ArtifactPublicationFailure, PreparedArtifact, artifact_failure, content_failure, copy_content, output_failure,
     planned_error,
 };
 use crate::publication::staging::{create_new_artifact_file, replacement_mode};
@@ -54,9 +52,8 @@ pub(in crate::publication) fn publish_managed_generation(
         return Err(ArtifactPublicationFailure::Cancelled);
     };
 
-    let root = managed_root(&prepared).ok_or_else(|| {
-        artifact_failure(first.planned, PublicationErrorKind::InvalidContribution)
-    })?;
+    let root = managed_root(&prepared)
+        .ok_or_else(|| artifact_failure(first.planned, PublicationErrorKind::InvalidContribution))?;
 
     if cancellation.is_cancelled() {
         return Err(ArtifactPublicationFailure::Cancelled);
@@ -85,11 +82,7 @@ pub(in crate::publication) fn publish_managed_generation(
     super::sharing::share_generation(root, private.path(), &manifest, cancellation)
         .map_err(|error| storage_failure(first.planned, error))?;
 
-    let manifest_bytes = encode_manifest(
-        &manifest,
-        &private.path().join(GENERATION_MANIFEST),
-        first.planned,
-    )?;
+    let manifest_bytes = encode_manifest(&manifest, &private.path().join(GENERATION_MANIFEST), first.planned)?;
 
     let manifest_digest = *blake3::hash(&manifest_bytes).as_bytes();
     let identity = ProductGenerationIdentity::new(manifest_digest);
@@ -131,28 +124,14 @@ pub(in crate::publication) fn publish_managed_generation(
 
     let committed = commit_public_projections(projections, cancellation)?;
 
-    let reference = GenerationReference::publish(
-        GenerationReferenceEntry::new(locator, identity),
-        prior_reference,
-    );
+    let reference = GenerationReference::publish(GenerationReferenceEntry::new(locator, identity), prior_reference);
 
-    let reference_bytes = serde_json::to_vec(&reference).map_err(|_| {
-        artifact_failure(
-            first.planned,
-            PublicationErrorKind::InvalidGenerationManifest,
-        )
-    })?;
+    let reference_bytes = serde_json::to_vec(&reference).expect("generation references serialize to JSON");
 
     let lease = StorageLease::acquire(&layout.metadata.join(locator.to_hex()).join("lease.lock"))
         .map_err(|error| storage_failure(first.planned, error))?;
 
-    if let Err(error) = commit_reference(
-        &layout,
-        replacement,
-        &reference_bytes,
-        first.planned,
-        cancellation,
-    ) {
+    if let Err(error) = commit_reference(&layout, replacement, &reference_bytes, first.planned, cancellation) {
         rollback_public_projections(committed, first.planned)?;
 
         return Err(error);
@@ -160,12 +139,7 @@ pub(in crate::publication) fn publish_managed_generation(
 
     let journal_warning = super::recovery::complete_publication(&layout.metadata)
         .err()
-        .map(|error| {
-            planned_error(
-                first.planned,
-                PublicationErrorKind::Storage(Box::new(error)),
-            )
-        });
+        .map(|error| planned_error(first.planned, PublicationErrorKind::Storage(Box::new(error))));
 
     drop(committed);
 
@@ -191,11 +165,7 @@ pub(in crate::publication) fn publish_managed_generation(
         entry_lease,
     );
 
-    Ok(ManagedGenerationPublication {
-        artifacts,
-        generation,
-        warning,
-    })
+    Ok(ManagedGenerationPublication { artifacts, generation, warning })
 }
 
 pub(super) struct ManagedLayout {
@@ -204,9 +174,7 @@ pub(super) struct ManagedLayout {
     pub(super) staging: PathBuf,
 }
 
-fn managed_root<'prepared>(
-    prepared: &'prepared [PreparedArtifact<'_, '_>],
-) -> Option<&'prepared Path> {
+fn managed_root<'prepared>(prepared: &'prepared [PreparedArtifact<'_, '_>]) -> Option<&'prepared Path> {
     let mut selected = None;
 
     for artifact in prepared {
@@ -232,28 +200,20 @@ fn create_layout(
     planned: &crate::PlannedArtifact,
     cancellation: &dyn Cancellation,
 ) -> Result<(ManagedLayout, StorageLease), ArtifactPublicationFailure> {
-    let PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem { published, .. }) =
-        planned.destination()
+    let PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem { published, .. }) = planned.destination()
     else {
-        return Err(artifact_failure(
-            planned,
-            PublicationErrorKind::InvalidContribution,
-        ));
+        return Err(artifact_failure(planned, PublicationErrorKind::InvalidContribution));
     };
 
     let Some(public_directory) = published.parent() else {
-        return Err(artifact_failure(
-            planned,
-            PublicationErrorKind::InvalidContribution,
-        ));
+        return Err(artifact_failure(planned, PublicationErrorKind::InvalidContribution));
     };
 
     let relative_public_directory = public_directory
         .strip_prefix(root)
         .map_err(|_| artifact_failure(planned, PublicationErrorKind::InvalidContribution))?;
 
-    let mut store =
-        prepare_store(root, cancellation).map_err(|error| storage_failure(planned, error))?;
+    let mut store = prepare_store(root, cancellation).map_err(|error| storage_failure(planned, error))?;
 
     let entry_lease = store
         .register_product(
@@ -265,14 +225,11 @@ fn create_layout(
 
     require_directory(root).map_err(|error| storage_failure(planned, error))?;
 
-    create_managed_path(root, relative_public_directory)
-        .map_err(|error| storage_failure(planned, error))?;
+    create_managed_path(root, relative_public_directory).map_err(|error| storage_failure(planned, error))?;
 
-    let metadata = create_managed_path(
-        root,
-        &product_store_relative(relative_public_directory, planned.id().product()),
-    )
-    .map_err(|error| storage_failure(planned, error))?;
+    let metadata =
+        create_managed_path(root, &product_store_relative(relative_public_directory, planned.id().product()))
+            .map_err(|error| storage_failure(planned, error))?;
 
     let staging = create_managed_path(&metadata, Path::new(STAGING_DIRECTORY))
         .map_err(|error| storage_failure(planned, error))?;
@@ -313,7 +270,7 @@ fn create_private_generation(
     Builder::new()
         .prefix(PRIVATE_GENERATION_PREFIX)
         .tempdir_in(&layout.metadata)
-        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Open(error.kind())))
+        .map_err(|error| output_failure(planned, OutputFailure::Open(error.kind())))
 }
 
 fn stage_generation(
@@ -331,53 +288,37 @@ fn stage_generation(
             return Err(ArtifactPublicationFailure::Cancelled);
         }
 
-        let PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem {
-            artifact: relative,
-            ..
-        }) = artifact.planned.destination()
+        let PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem { artifact: relative, .. }) =
+            artifact.planned.destination()
         else {
-            return Err(artifact_failure(
-                artifact.planned,
-                PublicationErrorKind::InvalidContribution,
-            ));
+            return Err(artifact_failure(artifact.planned, PublicationErrorKind::InvalidContribution));
         };
 
         let destination = private.path().join(relative.to_path_buf());
 
         let Some(parent) = destination.parent() else {
-            return Err(artifact_failure(
-                artifact.planned,
-                PublicationErrorKind::InvalidContribution,
-            ));
+            return Err(artifact_failure(artifact.planned, PublicationErrorKind::InvalidContribution));
         };
 
-        std::fs::create_dir_all(parent).map_err(|error| {
-            artifact_failure(artifact.planned, PublicationErrorKind::Open(error.kind()))
-        })?;
+        std::fs::create_dir_all(parent)
+            .map_err(|error| output_failure(artifact.planned, OutputFailure::Open(error.kind())))?;
 
         let (digest, permissions) = write_artifact(&destination, artifact, cancellation)?;
 
         let PlannedArtifactDestination::Publish(sink) = artifact.planned.destination() else {
-            return Err(artifact_failure(
-                artifact.planned,
-                PublicationErrorKind::InvalidContribution,
-            ));
+            return Err(artifact_failure(artifact.planned, PublicationErrorKind::InvalidContribution));
         };
 
         let OutputSink::ManagedFilesystem { published, .. } = sink else {
-            return Err(artifact_failure(
-                artifact.planned,
-                PublicationErrorKind::InvalidContribution,
-            ));
+            return Err(artifact_failure(artifact.planned, PublicationErrorKind::InvalidContribution));
         };
 
-        let published = published.strip_prefix(root).map_err(|_| {
-            artifact_failure(artifact.planned, PublicationErrorKind::InvalidContribution)
-        })?;
+        let published = published
+            .strip_prefix(root)
+            .map_err(|_| artifact_failure(artifact.planned, PublicationErrorKind::InvalidContribution))?;
 
-        let published = portable_path(published).ok_or_else(|| {
-            artifact_failure(artifact.planned, PublicationErrorKind::InvalidContribution)
-        })?;
+        let published = portable_path(published)
+            .ok_or_else(|| artifact_failure(artifact.planned, PublicationErrorKind::InvalidContribution))?;
 
         manifest_artifacts.push(ManifestArtifact::new(
             artifact,
@@ -430,16 +371,13 @@ fn write_artifact(
     artifact: &PreparedArtifact<'_, '_>,
     cancellation: &dyn Cancellation,
 ) -> Result<(ArtifactDigest, ManifestPermissions), ArtifactPublicationFailure> {
-    let mut file =
-        create_new_artifact_file(destination, artifact.planned.id().kind()).map_err(|error| {
-            artifact_failure(artifact.planned, PublicationErrorKind::Open(error.kind()))
-        })?;
+    let mut file = create_new_artifact_file(destination, artifact.planned.id().kind())
+        .map_err(|error| output_failure(artifact.planned, OutputFailure::Open(error.kind())))?;
 
     copy_content(cancellation, artifact.planned, &artifact.content, &mut file)?;
 
-    file.flush().map_err(|error| {
-        artifact_failure(artifact.planned, PublicationErrorKind::Flush(error.kind()))
-    })?;
+    file.flush()
+        .map_err(|error| output_failure(artifact.planned, OutputFailure::Flush(error.kind())))?;
 
     let digest = validate_staged_content(
         destination,
@@ -450,9 +388,7 @@ fn write_artifact(
     .map_err(|error| content_failure(artifact.planned, error))?;
 
     let permissions = ManifestPermissions::read(destination, artifact.planned.id().kind())
-        .map_err(|error| {
-            artifact_failure(artifact.planned, PublicationErrorKind::Read(error.kind()))
-        })?;
+        .map_err(|error| artifact_failure(artifact.planned, PublicationErrorKind::Read(error.kind())))?;
 
     Ok((digest, permissions))
 }
@@ -462,8 +398,7 @@ fn encode_manifest(
     path: &Path,
     planned: &crate::PlannedArtifact,
 ) -> Result<Vec<u8>, ArtifactPublicationFailure> {
-    serde_json::to_vec(manifest)
-        .map_err(|error| storage_failure(planned, crate::StorageError::json(path, error)))
+    serde_json::to_vec(manifest).map_err(|error| storage_failure(planned, crate::StorageError::json(path, error)))
 }
 
 fn write_manifest(
@@ -475,21 +410,18 @@ fn write_manifest(
     let mut file = create_new_file(&path, planned)?;
 
     file.write_all(bytes)
-        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Write(error.kind())))?;
+        .map_err(|error| output_failure(planned, OutputFailure::Write(error.kind())))?;
 
     file.flush()
-        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Flush(error.kind())))
+        .map_err(|error| output_failure(planned, OutputFailure::Flush(error.kind())))
 }
 
-fn create_new_file(
-    path: &Path,
-    planned: &crate::PlannedArtifact,
-) -> Result<File, ArtifactPublicationFailure> {
+fn create_new_file(path: &Path, planned: &crate::PlannedArtifact) -> Result<File, ArtifactPublicationFailure> {
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(path)
-        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Open(error.kind())))
+        .map_err(|error| output_failure(planned, OutputFailure::Open(error.kind())))
 }
 
 fn commit_generation(
@@ -507,12 +439,11 @@ fn commit_generation(
 
         return match atomic_rename_exclusive(private.path(), &destination) {
             Ok(()) => Ok(locator),
-            Err(_) if destination.exists() => {
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                 require_directory(&destination).map_err(|error| storage_failure(planned, error))?;
 
-                let existing_manifest =
-                    crate::storage::read_owned_file(&destination.join(GENERATION_MANIFEST))
-                        .map_err(|error| storage_failure(planned, error))?;
+                let existing_manifest = crate::storage::read_owned_file(&destination.join(GENERATION_MANIFEST))
+                    .map_err(|error| storage_failure(planned, error))?;
 
                 if existing_manifest != manifest_bytes {
                     continue;
@@ -522,22 +453,17 @@ fn commit_generation(
 
                 Ok(locator)
             }
-            Err(error) => Err(artifact_failure(
+            Err(error) => Err(output_failure(
                 planned,
                 match error.kind() {
-                    std::io::ErrorKind::Unsupported => {
-                        PublicationErrorKind::ManagedPublicationUnsupported
-                    }
-                    kind => PublicationErrorKind::Commit(kind),
+                    std::io::ErrorKind::Unsupported => OutputFailure::ManagedPublicationUnsupported,
+                    kind => OutputFailure::Commit(kind),
                 },
             )),
         };
     }
 
-    Err(artifact_failure(
-        planned,
-        PublicationErrorKind::GenerationCollision,
-    ))
+    Err(output_failure(planned, OutputFailure::GenerationCollision))
 }
 
 fn validate_existing_generation(
@@ -565,15 +491,15 @@ fn commit_reference(
     cancellation: &dyn Cancellation,
 ) -> Result<(), ArtifactPublicationFailure> {
     let mut staging = StagedFile::create(&layout.reference, replacement_mode(replacement), None)
-        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Open(error.kind())))?;
+        .map_err(|error| output_failure(planned, OutputFailure::Open(error.kind())))?;
 
     staging
         .write_all(bytes)
-        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Write(error.kind())))?;
+        .map_err(|error| output_failure(planned, OutputFailure::Write(error.kind())))?;
 
     let staging = staging
         .finish()
-        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Flush(error.kind())))?;
+        .map_err(|error| output_failure(planned, OutputFailure::Flush(error.kind())))?;
 
     if cancellation.is_cancelled() {
         return Err(ArtifactPublicationFailure::Cancelled);
@@ -581,5 +507,5 @@ fn commit_reference(
 
     staging
         .promote(&layout.reference)
-        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Commit(error.kind())))
+        .map_err(|error| output_failure(planned, OutputFailure::Commit(error.kind())))
 }

@@ -1,7 +1,6 @@
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockKind, MirCleanupPhase, MirHelperReference, MirOperationKind, MirProjectionKind,
-    MirTerminatorKind,
+    MirBlockKind, MirCleanupPhase, MirHelperReference, MirOperationKind, MirProjectionKind, MirTerminatorKind,
 };
 use bray_symbols::TypeData;
 
@@ -26,7 +25,7 @@ fn string_release_collects_deallocation_failure_before_returning() {
         79,
     );
 
-    assert!(generated.is_valid());
+    assert_eq!(generated.validate(), Ok(()));
 
     let release = generated
         .blocks()
@@ -81,8 +80,9 @@ fn inactive_frame_broadcast_and_destruction_keep_valid_outcome_checks() {
     ] {
         let generated = generated_lifecycle(&compilation, &target, reference, 130);
 
-        assert!(
-            generated.is_valid(),
+        assert_eq!(
+            generated.validate(),
+            Ok(()),
             "inactive frame cleanup preserves its checked failure continuation"
         );
     }
@@ -93,9 +93,7 @@ fn nullable_cancellation_branches_within_the_cleanup_phase() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("semantic values must resolve");
+    let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
     let unit = compilation
         .compiler_known_type(RepresentationRole::Unit)
@@ -121,16 +119,11 @@ fn nullable_cancellation_branches_within_the_cleanup_phase() {
         82,
     );
 
-    let branch = bray_testing::nullable_presence_branch(&generated)
-        .expect("nullable cleanup must branch on presence");
+    let branch = bray_testing::nullable_presence_branch(&generated).expect("nullable cleanup must branch on presence");
 
-    let present = generated
-        .block(branch.0)
-        .expect("present cleanup block must exist");
+    let present = generated.block(branch.0).expect("present cleanup block must exist");
 
-    let absent = generated
-        .block(branch.1)
-        .expect("absent cleanup block must exist");
+    let absent = generated.block(branch.1).expect("absent cleanup block must exist");
 
     assert_eq!(present.kind(), MirBlockKind::CleanupBroadcast);
 
@@ -155,9 +148,7 @@ fn generator_cleanup_broadcast_reaches_exact_element_cleanup() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("semantic values must resolve");
+    let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
     let unit = compilation
         .compiler_known_type(RepresentationRole::Unit)
@@ -187,23 +178,13 @@ fn generator_cleanup_broadcast_reaches_exact_element_cleanup() {
         83,
     );
 
-    assert!(
-        generated
-            .operations()
-            .iter()
-            .any(|operation| matches!(operation.kind(),
+    assert!(generated.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Memory(memory) if matches!(memory.kind(),
-            bray_bound_tree::CheckedMemoryOperationKind::RawBufferInitializedSliceMut)))
-    );
+            bray_bound_tree::CheckedMemoryOperationKind::RawBufferInitializedSliceMut))));
 
-    assert!(
-        generated
-            .operations()
-            .iter()
-            .any(|operation| matches!(operation.kind(),
+    assert!(generated.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Cleanup { phase: MirCleanupPhase::TaskCancellation, place, .. }
-            if place.ty() == element))
-    );
+            if place.ty() == element)));
 }
 
 #[test]
@@ -235,7 +216,7 @@ fn task_cleanup_checks_completed_payload_before_releasing_the_task() {
         97,
     );
 
-    assert!(generated.is_valid());
+    assert_eq!(generated.validate(), Ok(()));
 
     let operations = generated.operations();
 
@@ -289,25 +270,13 @@ fn source_standard_buffer_cleanup_uses_the_imported_structural_allowance() {
             bray_symbols::PackageIdentity::try_new("std").expect("standard package is valid"),
             crate::test_support::source_inputs(&[
                 include_str!("../../../../../../../../standard-library/std/src/std.bray"),
-                include_str!(
-                    "../../../../../../../../standard-library/std/src/memory/pointer.bray"
-                ),
-                include_str!(
-                    "../../../../../../../../standard-library/std/src/memory/storage.bray"
-                ),
-                include_str!(
-                    "../../../../../../../../standard-library/std/src/memory/allocation.bray"
-                ),
-                include_str!(
-                    "../../../../../../../../standard-library/std/src/numeric/policy.bray"
-                ),
-                include_str!(
-                    "../../../../../../../../standard-library/std/src/numeric/limits.bray"
-                ),
+                include_str!("../../../../../../../../standard-library/std/src/memory/pointer.bray"),
+                include_str!("../../../../../../../../standard-library/std/src/memory/storage.bray"),
+                include_str!("../../../../../../../../standard-library/std/src/memory/allocation.bray"),
+                include_str!("../../../../../../../../standard-library/std/src/numeric/policy.bray"),
+                include_str!("../../../../../../../../standard-library/std/src/numeric/limits.bray"),
                 include_str!("../../../../../../../../standard-library/std/src/memory/buffer.bray"),
-                include_str!(
-                    "../../../../../../../../standard-library/std/src/memory/function.bray"
-                ),
+                include_str!("../../../../../../../../standard-library/std/src/memory/function.bray"),
                 r#"module std.test;
 
 using std.memory;
@@ -323,11 +292,7 @@ using std.memory;
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "dispose");
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:?}", lowered.diagnostics());
 
     let ty = crate::test_support::lowered_mir(&lowered)
         .storages()
@@ -356,13 +321,8 @@ using std.memory;
         MirOperationKind::Memory(memory)
             if matches!(memory.kind(), bray_bound_tree::CheckedMemoryOperationKind::RawBufferRelease { .. }))));
 
-    assert!(
-        !cleanup
-            .operations()
-            .iter()
-            .any(|operation| matches!(operation.kind(),
-        MirOperationKind::Call(call) if call.is_cleanup()))
-    );
+    assert!(!cleanup.operations().iter().any(|operation| matches!(operation.kind(),
+        MirOperationKind::Call(call) if call.is_cleanup())));
 }
 
 #[test]
@@ -390,11 +350,7 @@ fn imported_standard_buffer_cleanup_uses_structural_allowance() {
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "dispose");
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:?}", lowered.diagnostics());
 
     let ty = crate::test_support::lowered_mir(&lowered)
         .storages()
@@ -442,11 +398,8 @@ using core.memory;
  using internal std.memory; func forge() -> std.memory.RawBuffer<u8> { return { pointer = core.memory.null<u8>(), capacity = 1, initialized = 0 }; }"#,
     ] {
         let compilation = Compilation::load(
-            CompilationRequest::new(
-                crate::test_support::package_identity(),
-                vec![source_input(source, 0)],
-            )
-            .with_dependency_interfaces([dependency.clone()]),
+            CompilationRequest::new(crate::test_support::package_identity(), vec![source_input(source, 0)])
+                .with_dependency_interfaces([dependency.clone()]),
         )
         .expect("imported storage consumer must load");
 
@@ -456,8 +409,11 @@ using core.memory;
         );
     }
 
-    let compilation = Compilation::load(CompilationRequest::new(
-        crate::test_support::package_identity(), vec![source_input(r#"
+    let compilation = Compilation::load(
+        CompilationRequest::new(
+            crate::test_support::package_identity(),
+            vec![source_input(
+                r#"
             trusted module app;
 
             using core.memory;
@@ -467,8 +423,13 @@ using core.memory;
             {
                 return { pointer = pointer, bytes = bytes, align = align };
             }
-        "#, 0)],
-    ).with_dependency_interfaces([dependency])).expect("imported storage consumer must load");
+        "#,
+                0,
+            )],
+        )
+        .with_dependency_interfaces([dependency]),
+    )
+    .expect("imported storage consumer must load");
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -545,11 +506,8 @@ fn imported_standard_buffer_requires_bounded_initialized_prefix() {
         );
 
         let compilation = Compilation::load(
-            CompilationRequest::new(
-                crate::test_support::package_identity(),
-                vec![source_input(&source, 0)],
-            )
-            .with_dependency_interfaces([dependency.clone()]),
+            CompilationRequest::new(crate::test_support::package_identity(), vec![source_input(&source, 0)])
+                .with_dependency_interfaces([dependency.clone()]),
         )
         .expect("imported storage consumer must load");
 
@@ -600,11 +558,8 @@ fn imported_raw_storage_cannot_adopt_an_allocation_twice() {
         );
 
         let compilation = Compilation::load(
-            CompilationRequest::new(
-                crate::test_support::package_identity(),
-                vec![source_input(&source, 0)],
-            )
-            .with_dependency_interfaces([dependency.clone()]),
+            CompilationRequest::new(crate::test_support::package_identity(), vec![source_input(&source, 0)])
+                .with_dependency_interfaces([dependency.clone()]),
         )
         .expect("imported storage consumer must load");
 
@@ -660,9 +615,7 @@ fn cancellation_and_quiescence_retain_terminal_task_ownership() {
 
         for operation in generated.operations() {
             operation.kind().for_each_operand(|operand| {
-                assert!(
-                    !matches!(operand, bray_ir::MirOperand::Move(place) if place == resolved[0])
-                );
+                assert!(!matches!(operand, bray_ir::MirOperand::Move(place) if place == resolved[0]));
             });
         }
 
@@ -672,7 +625,7 @@ fn cancellation_and_quiescence_retain_terminal_task_ownership() {
                 | MirOperationKind::DischargeOutgoing { .. }
         )));
 
-        assert!(generated.is_valid());
+        assert_eq!(generated.validate(), Ok(()));
     }
 }
 
@@ -735,7 +688,7 @@ fn resolved_task_results_receive_their_cancellation_broadcast_first() {
         ]
     );
 
-    assert!(generated.is_valid());
+    assert_eq!(generated.validate(), Ok(()));
 }
 
 #[test]
@@ -779,7 +732,7 @@ fn implicit_task_resolution_propagates_an_unobserved_child_panic() {
         94,
     );
 
-    assert!(generated.is_valid());
+    assert_eq!(generated.validate(), Ok(()));
 
     let branch = generated
         .blocks()
@@ -790,9 +743,7 @@ fn implicit_task_resolution_propagates_an_unobserved_child_panic() {
                 predicate: bray_ir::MirPatternPredicate::ActiveUnionVariant(variant),
                 matched,
                 ..
-            } if subject.ty() == result && *variant == representation.panicked_variant() => {
-                Some(matched.target())
-            }
+            } if subject.ty() == result && *variant == representation.panicked_variant() => Some(matched.target()),
             _ => None,
         })
         .expect("task resolution must select the panicked run result");
@@ -806,13 +757,9 @@ fn implicit_task_resolution_propagates_an_unobserved_child_panic() {
         .iter()
         .filter_map(|id| generated.operation(*id))
         .find_map(|operation| match operation.kind() {
-            MirOperationKind::Store {
-                value: bray_ir::MirOperand::Move(report),
-                ..
-            } => report
-                .projections()
-                .last()
-                .map(|projection| projection.kind().clone()),
+            MirOperationKind::Store { value: bray_ir::MirOperand::Move(report), .. } => {
+                report.projections().last().map(|projection| projection.kind().clone())
+            }
             _ => None,
         });
 
@@ -852,18 +799,14 @@ fn incident_quiescence_visits_children_without_parent_finalization_or_destructio
         .intern_type(TypeData::tuple([task, nullable]))
         .expect("fixture type must be interned");
 
-    let generated =
-        generated_lifecycle(&compilation, &target, MirHelperReference::Quiesce(pair), 93);
+    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Quiesce(pair), 93);
 
     let report = compilation
         .codegen_representation_type(RepresentationRole::PanicReport)
         .expect("fixture type must have a code-generation representation");
 
     assert!(
-        generated
-            .storages()
-            .iter()
-            .all(|storage| storage.ty() != report),
+        generated.storages().iter().all(|storage| storage.ty() != report),
         "structural traversal borrows report storage without a local report temporary"
     );
 
@@ -887,14 +830,11 @@ fn incident_quiescence_visits_children_without_parent_finalization_or_destructio
 
     assert!(
         !compilation
-            .codegen_lifecycle_is_trivial(
-                &MirHelperReference::Quiesce(pair),
-                &crate::CancellationToken::new()
-            )
+            .codegen_lifecycle_is_trivial(&MirHelperReference::Quiesce(pair), &crate::CancellationToken::new())
             .expect("fixture lifecycle triviality must resolve")
     );
 
-    assert!(generated.is_valid());
+    assert_eq!(generated.validate(), Ok(()));
 }
 
 #[test]
@@ -933,7 +873,7 @@ fn incident_quiescence_does_not_select_declared_graceful_or_destructive_calls() 
     let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Quiesce(ty), 94);
 
     assert!(generated.operations().is_empty());
-    assert!(generated.is_valid());
+    assert_eq!(generated.validate(), Ok(()));
 }
 
 #[test]
@@ -957,17 +897,15 @@ fn synchronous_incident_quiescence_retains_the_inactive_future() {
         .expect("fixture unary representation must resolve")
         .expect("successful fixture query must contain its expected result");
 
-    let generated =
-        generated_lifecycle(&compilation, &target, MirHelperReference::Quiesce(future), 95);
+    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Quiesce(future), 95);
 
     let quiescence = generated
         .operations()
         .iter()
         .filter_map(|operation| match operation.kind() {
-            MirOperationKind::Async(bray_ir::MirAsyncOperation::QuiesceInactiveFrame {
-                frame,
-                runtime,
-            }) => Some((frame, runtime)),
+            MirOperationKind::Async(bray_ir::MirAsyncOperation::QuiesceInactiveFrame { frame, runtime }) => {
+                Some((frame, runtime))
+            }
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -981,13 +919,10 @@ fn synchronous_incident_quiescence_retains_the_inactive_future() {
         "quiescence retains the future for its later destruction"
     );
 
-    assert_eq!(
-        runtime.role(),
-        bray_runtime_interface::RuntimeAbiRole::InactiveFrameQuiescence
-    );
+    assert_eq!(runtime.role(), bray_runtime_interface::RuntimeAbiRole::InactiveFrameQuiescence);
 
     assert!(generated.frame_descriptor().is_none());
-    assert!(generated.is_valid());
+    assert_eq!(generated.validate(), Ok(()));
 }
 
 #[test]
@@ -1019,10 +954,7 @@ fn incident_quiescence_keeps_erased_capture_work_nontrivial() {
     for ty in [future, nullable, pair] {
         assert!(
             !compilation
-                .codegen_lifecycle_is_trivial(
-                    &MirHelperReference::Quiesce(ty),
-                    &crate::CancellationToken::new()
-                )
+                .codegen_lifecycle_is_trivial(&MirHelperReference::Quiesce(ty), &crate::CancellationToken::new())
                 .expect("fixture lifecycle triviality must resolve")
         );
     }
@@ -1051,8 +983,7 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
     .with_dependency_interfaces([super::lifecycle_fixtures::standard_memory_dependency()]);
 
     let source_authority = CompilationRequest::new(
-        bray_symbols::PackageIdentity::try_new("std")
-            .expect("fixture package identity must be valid"),
+        bray_symbols::PackageIdentity::try_new("std").expect("fixture package identity must be valid"),
         crate::test_support::source_inputs(&[
             include_str!("../../../../../../../../standard-library/std/src/std.bray"),
             include_str!("../../../../../../../../standard-library/std/src/memory/pointer.bray"),
@@ -1072,11 +1003,7 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
 
         let lowered = crate::test_support::source_function_lowering(&compilation, "inspect");
 
-        assert!(
-            !lowered.diagnostics().has_errors(),
-            "{:?}",
-            lowered.diagnostics()
-        );
+        assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
@@ -1090,15 +1017,16 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
 
         let disposed = crate::test_support::source_function_lowering(&compilation, "dispose");
 
-        assert!(
-            !disposed.diagnostics().has_errors(),
-            "{:?}",
-            disposed.diagnostics()
-        );
+        assert!(!disposed.diagnostics().has_errors(), "{:?}", disposed.diagnostics());
 
-        assert!(crate::test_support::lowered_mir(&disposed).operations().iter().any(|operation| matches!(operation.kind(),
+        assert!(
+            crate::test_support::lowered_mir(&disposed)
+                .operations()
+                .iter()
+                .any(|operation| matches!(operation.kind(),
             MirOperationKind::Cleanup { phase: MirCleanupPhase::TaskCancellation, place, .. } if place.ty() == buffer)),
-            "scope broadcast must include task obligations stored in the buffer");
+            "scope broadcast must include task obligations stored in the buffer"
+        );
 
         let target = codegen_target(&compilation);
         let cancellation = crate::CancellationToken::new();
@@ -1119,7 +1047,7 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
 
             let generated = generated_lifecycle(&compilation, &target, reference.clone(), 97);
 
-            assert!(generated.is_valid(), "{generated:?}");
+            assert_eq!(generated.validate(), Ok(()), "{generated:?}");
 
             let memory = generated
                 .operations()
@@ -1153,19 +1081,14 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
 
                         Some(place)
                     }
-                    MirOperationKind::Destroy { .. }
-                    | MirOperationKind::DischargeOutgoing { .. } => {
+                    MirOperationKind::Destroy { .. } | MirOperationKind::DischargeOutgoing { .. } => {
                         panic!("prefix traversal must retain its owner and elements")
                     }
                     _ => None,
                 })
                 .collect::<Vec<_>>();
 
-            assert_eq!(
-                children.len(),
-                1,
-                "one indexed body serves every initialized element"
-            );
+            assert_eq!(children.len(), 1, "one indexed body serves every initialized element");
 
             assert!(matches!(
                 children[0]
@@ -1179,10 +1102,7 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
             assert!(
                 generated.operations().iter().any(|operation| matches!(
                     operation.kind(),
-                    MirOperationKind::Binary {
-                        operator: bray_ir::MirBinaryOperator::Subtract,
-                        ..
-                    }
+                    MirOperationKind::Binary { operator: bray_ir::MirBinaryOperator::Subtract, .. }
                 )),
                 "prefix traversal follows reverse destruction order"
             );
@@ -1216,10 +1136,17 @@ fn task_resolution_continues_the_region_that_requested_it() {
     let cancellation = crate::CancellationToken::new();
 
     let context = crate::compilation::product::realization::synthetic::CompilationSyntheticLoweringContext::new(
-        &compilation, None, &cancellation).expect("task lifecycle context must resolve");
+        &compilation,
+        None,
+        &cancellation,
+    )
+    .expect("task lifecycle context must resolve");
 
     let expanded = bray_lowering::expand_lifecycle_continuations(&context, mir)
         .expect("task cleanup must expand into its enclosing frame");
 
-    assert!(expanded.as_ref().is_none_or(bray_ir::MirUnit::is_valid));
+    assert_eq!(
+        expanded.as_ref().map(bray_ir::MirUnit::validate),
+        expanded.as_ref().map(|_| Ok(()))
+    );
 }

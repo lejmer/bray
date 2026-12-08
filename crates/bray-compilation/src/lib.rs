@@ -18,38 +18,33 @@ extern crate self as bray_compilation;
 mod test_support;
 
 pub use compilation::{
-    AsyncAnalysisView, BuildConfiguration, CodegenPreparationError, Compilation,
-    CompilationLoadError, CompletionCandidate, DependencyContractsView, EmissionCodegenError,
-    EmissionCodegenErrorKind, ExpressionTypesView, ForeignQueryError, LinkedProductEmissionError,
-    LiteralValuesView, LivenessView, NativeProductPlan, NativeProductPlanningError,
-    PackageInterfaceExportError, PackageInterfaceInvalidCompilationCause, ProductEmissionError,
-    ProductEmissionErrorKind, ProductEmissionInputs, ProductQueryError, ProductSourceGraph,
-    RefinementsView, SemanticAvailability, SemanticQueryError, SemanticSelectionsView,
-    StorageFlowView, TestDiscovery, diagnostic_native_artifact_cause,
+    AsyncAnalysisView, BuildConfiguration, CodegenPreparationError, Compilation, CompilationLoadError,
+    CompletionCandidate, DependencyContractsView, EmissionCodegenError, EmissionCodegenErrorKind, ExpressionTypesView,
+    ForeignQueryError, LinkedProductEmissionError, LiteralValuesView, LivenessView, NativeProductPlan,
+    NativeProductPlanningError, PackageInterfaceExportError, PackageInterfaceInvalidCompilationCause,
+    ProductEmissionError, ProductEmissionErrorKind, ProductEmissionInputs, ProductQueryError, ProductSourceGraph,
+    RefinementsView, SemanticAvailability, SemanticQueryError, SemanticSelectionsView, StorageFlowView, TestDiscovery,
+    diagnostic_native_artifact_cause,
 };
 pub use compiler_known::{
     CompilerKnownCatalogCheckError, CompilerKnownCatalogCheckReport, check_compiler_known_catalog,
 };
 pub use fact::{
-    CancellationToken, FactCycle, FactQueryError, FactRuntimeError, FactRuntimeErrorKind,
-    ImportedQueryFailure, ImportedSemanticRecordKey, QueryPriority, SymbolCompletionError,
-    diagnostic_semantic_value_failure,
+    CancellationToken, FactCycle, FactQueryError, FactRuntimeError, FactRuntimeErrorKind, ImportedQueryFailure,
+    ImportedSemanticRecordKey, QueryPriority, SymbolCompletionError, diagnostic_semantic_value_failure,
 };
 pub use profile::{
     CompilationProfileAggregation, CompilationProfileCategory, CompilationProfileConfiguration,
-    CompilationProfileContext, CompilationProfileDescriptorCatalog,
-    CompilationProfileDurationDistribution, CompilationProfileEvent, CompilationProfileMetric,
-    CompilationProfileMetricDescriptor, CompilationProfileMode,
-    CompilationProfileOperationDescriptor, CompilationProfileOperationStatistics,
-    CompilationProfileOutcome, CompilationProfileQueryDescriptor,
-    CompilationProfileQueryStatistics, CompilationProfileReport,
-    CompilationProfileSchedulerStatistics, CompilationProfileSubject,
-    CompilationProfileSubjectKind, CompilationProfileTimeBreakdown, CompilationProfileUnit,
+    CompilationProfileContext, CompilationProfileDescriptorCatalog, CompilationProfileDurationDistribution,
+    CompilationProfileEvent, CompilationProfileMetric, CompilationProfileMetricDescriptor, CompilationProfileMode,
+    CompilationProfileOperationDescriptor, CompilationProfileOperationStatistics, CompilationProfileOutcome,
+    CompilationProfileQueryDescriptor, CompilationProfileQueryStatistics, CompilationProfileReport,
+    CompilationProfileSchedulerStatistics, CompilationProfileSubject, CompilationProfileSubjectKind,
+    CompilationProfileTimeBreakdown, CompilationProfileUnit,
 };
 pub use request::{
-    CompilationOptions, CompilationRequest, DependencyInterfaceInput,
-    PackageInterfaceExportRequest, PackageSourceAuthority, SemanticAnalysisLimits,
-    source_input_digest,
+    CompilationOptions, CompilationRequest, DependencyInterfaceInput, PackageInterfaceExportRequest,
+    PackageSourceAuthority, SemanticAnalysisLimits, source_input_digest,
 };
 pub use target::{SelectedTarget, SelectedTargetContext};
 pub use worker::{WorkerBudget, WorkerBudgetError};

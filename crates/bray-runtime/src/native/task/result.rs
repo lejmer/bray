@@ -14,7 +14,9 @@ fn transfer_outcome(
     layout: NativeRunResultLayout,
 ) -> Result<(), NativeRuntimeStatus> {
     let status = crate::report_provider::bray_runtime_task_result_transfer(
-        &mut outcome, std::ptr::with_exposed_provenance_mut(destination), &layout,
+        &mut outcome,
+        std::ptr::with_exposed_provenance_mut(destination),
+        &layout,
     );
 
     if status.is_success() {
@@ -74,11 +76,7 @@ fn terminal_outcomes_form_their_selected_run_result_variants() {
             PANICKED_TAG,
             0,
         ),
-        (
-            NativeRunOutcome::new(NativeRunState::CANCELLED, 0),
-            CANCELLED_TAG,
-            0,
-        ),
+        (NativeRunOutcome::new(NativeRunState::CANCELLED, 0), CANCELLED_TAG, 0),
     ];
 
     for (outcome, expected_tag, expected_payload) in cases {
@@ -105,8 +103,7 @@ fn terminal_outcomes_form_their_selected_run_result_variants() {
 #[test]
 fn transferred_panic_header_owns_its_message_until_destination_disposal() {
     use bray_runtime_abi::{
-        NativePanicCause, NativePanicMessage, NativePanicPrimary, NativePanicReport,
-        NativeSourceAnchor,
+        NativePanicCause, NativePanicMessage, NativePanicPrimary, NativePanicReport, NativeSourceAnchor,
     };
 
     extern "C" fn release(_: usize, _: usize, _: &mut NativeRunOutcome) {
@@ -121,10 +118,7 @@ fn transferred_panic_header_owns_its_message_until_destination_disposal() {
         NativePanicMessage::new(1, 0, None, Some(release)),
     ));
 
-    let mut destination = PanicDestination {
-        tag: 0,
-        report: NativePanicReport::empty(),
-    };
+    let mut destination = PanicDestination { tag: 0, report: NativePanicReport::empty() };
 
     transfer_outcome(
         NativeRunOutcome::panicked(report),

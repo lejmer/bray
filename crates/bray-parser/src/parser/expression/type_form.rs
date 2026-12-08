@@ -8,8 +8,7 @@ impl Parser {
     ) -> TypeFormConstructionExpressionSyntax {
         let start = self.peek().full_range().start();
 
-        let mut builder =
-            TypeFormConstructionExpressionSyntax::builder(self.syntax_source(), start);
+        let mut builder = TypeFormConstructionExpressionSyntax::builder(self.syntax_source(), start);
 
         builder.push_box_keyword(self.expect(SyntaxKind::BoxKeyword));
 
@@ -62,10 +61,7 @@ mod tests {
         }
     }
 
-    fn assert_has_argument_list(
-        construction: &TypeFormConstructionExpressionSyntax,
-        source_text: &str,
-    ) {
+    fn assert_has_argument_list(construction: &TypeFormConstructionExpressionSyntax, source_text: &str) {
         assert_eq!(
             construction.argument_list().open_paren_token().kind(),
             SyntaxKind::OpenParenToken,

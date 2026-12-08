@@ -2,9 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableParameterData, CallableSignature, CallableTypeData, GenericArgument,
-    GenericSubstitutionData, GenericSubstitutionId, TraitApplicationData, TraitApplicationId,
-    TypeData, TypeId,
+    CallableParameterData, CallableSignature, CallableTypeData, GenericArgument, GenericSubstitutionData,
+    GenericSubstitutionId, TraitApplicationData, TraitApplicationId, TypeData, TypeId,
 };
 
 use crate::{CheckerQueryError, CheckerRequestContext};
@@ -64,8 +63,7 @@ where
     pub fn new(request: &'request C, substitution: Option<GenericSubstitutionId>) -> Self {
         let equalities = request.type_equalities();
 
-        let representatives =
-            equality_representatives(request.semantic_values(), equalities.value());
+        let representatives = equality_representatives(request.semantic_values(), equalities.value());
 
         Self {
             request,
@@ -84,10 +82,7 @@ where
     }
 
     /// Resolves type members and closed extents in an already substituted type.
-    pub fn normalize_type(
-        &mut self,
-        ty: TypeId,
-    ) -> Result<TypeId, CheckerQueryError<C::UpstreamError>> {
+    pub fn normalize_type(&mut self, ty: TypeId) -> Result<TypeId, CheckerQueryError<C::UpstreamError>> {
         if let Some(normalized) = self.normalized.get(&ty).copied() {
             return Ok(normalized);
         }
@@ -124,55 +119,33 @@ where
             let data = self.request.semantic_values().type_data(current);
 
             match data {
-                TypeData::Named { substitution, .. } => {
-                    self.append_type_arguments(*substitution, &mut pending)
-                }
-                TypeData::TypeValuedMemberProjection {
-                    subject,
-                    application,
-                    ..
-                } => {
-                    let application = self
-                        .request
-                        .semantic_values()
-                        .trait_application_data(*application);
+                TypeData::Named { substitution, .. } => self.append_type_arguments(*substitution, &mut pending),
+                TypeData::TypeValuedMemberProjection { subject, application, .. } => {
+                    let application = self.request.semantic_values().trait_application_data(*application);
 
                     self.append_type_arguments(application.substitution(), &mut pending);
                     pending.push((*subject, false));
                 }
-                TypeData::Tuple(elements) => {
-                    pending.extend(elements.iter().rev().map(|ty| (*ty, false)))
-                }
+                TypeData::Tuple(elements) => pending.extend(elements.iter().rev().map(|ty| (*ty, false))),
                 TypeData::Array { element, .. }
                 | TypeData::FlexibleArray(element)
                 | TypeData::Slice(element)
                 | TypeData::Generator(element)
                 | TypeData::Nullable(element)
-                | TypeData::Borrow {
-                    target: element, ..
-                } => pending.push((*element, false)),
+                | TypeData::Borrow { target: element, .. } => pending.push((*element, false)),
                 TypeData::OwnedIndirection { storage, target } => {
                     pending.push((*target, false));
                     pending.push((*storage, false));
                 }
                 TypeData::TraitView(application) => {
-                    let application = self
-                        .request
-                        .semantic_values()
-                        .trait_application_data(*application);
+                    let application = self.request.semantic_values().trait_application_data(*application);
 
                     self.append_type_arguments(application.substitution(), &mut pending);
                 }
                 TypeData::Callable(callable) => {
                     pending.push((callable.result(), false));
 
-                    pending.extend(
-                        callable
-                            .parameters()
-                            .iter()
-                            .rev()
-                            .map(|parameter| (parameter.ty(), false)),
-                    );
+                    pending.extend(callable.parameters().iter().rev().map(|parameter| (parameter.ty(), false)));
                 }
                 TypeData::Error
                 | TypeData::ExactInteger { .. }
@@ -187,32 +160,17 @@ where
             .expect("type normalization finishes its requested root"))
     }
 
-    fn append_type_arguments(
-        &self,
-        substitution: GenericSubstitutionId,
-        pending: &mut Vec<(TypeId, bool)>,
-    ) {
-        let data = self
-            .request
-            .semantic_values()
-            .generic_substitution_data(substitution);
+    fn append_type_arguments(&self, substitution: GenericSubstitutionId, pending: &mut Vec<(TypeId, bool)>) {
+        let data = self.request.semantic_values().generic_substitution_data(substitution);
 
-        pending.extend(data.bindings().iter().rev().filter_map(
-            |binding| match binding.argument() {
-                GenericArgument::Type(ty) => Some((ty, false)),
-                GenericArgument::Constant(_) => None,
-            },
-        ));
+        pending.extend(data.bindings().iter().rev().filter_map(|binding| match binding.argument() {
+            GenericArgument::Type(ty) => Some((ty, false)),
+            GenericArgument::Constant(_) => None,
+        }));
     }
 
-    fn normalize_type_node(
-        &mut self,
-        ty: TypeId,
-    ) -> Result<TypeId, CheckerQueryError<C::UpstreamError>> {
-        assert!(
-            self.active.insert(ty),
-            "staged type normalization enters one node at a time"
-        );
+    fn normalize_type_node(&mut self, ty: TypeId) -> Result<TypeId, CheckerQueryError<C::UpstreamError>> {
+        assert!(self.active.insert(ty), "staged type normalization enters one node at a time");
 
         if let Some(canonical) = self.equalities.get(&ty).copied()
             && canonical != ty
@@ -228,13 +186,10 @@ where
         let data = self.request.semantic_values().type_data(ty);
 
         let normalized = match data {
-            TypeData::ContextualSelf(bray_symbols::SelfTypeContext::Implementation(
-                implementation,
-            )) => {
+            TypeData::ContextualSelf(bray_symbols::SelfTypeContext::Implementation(implementation)) => {
                 let subject = self.request.implementation_subject_type(*implementation)?;
 
-                self.diagnostics
-                    .extend(subject.diagnostics().iter().cloned());
+                self.diagnostics.extend(subject.diagnostics().iter().cloned());
 
                 let subject = match self.substitution {
                     Some(substitution) => self
@@ -264,39 +219,24 @@ where
             | TypeData::Error
             | TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(_) => ty,
-            TypeData::Named {
-                definition,
-                substitution,
-            } => {
+            TypeData::Named { definition, substitution } => {
                 let substitution = self.normalize_substitution(*substitution)?;
 
-                self.intern(TypeData::Named {
-                    definition: *definition,
-                    substitution,
-                })?
+                self.intern(TypeData::Named { definition: *definition, substitution })?
             }
-            TypeData::TypeValuedMemberProjection {
-                subject,
-                application,
-                member,
-            } => {
+            TypeData::TypeValuedMemberProjection { subject, application, member } => {
                 let subject = self.normalize_type(*subject)?;
                 let application = self.normalize_trait_application(*application)?;
 
-                let result =
-                    self.request
-                        .selected_type_valued_member(subject, application, *member)?;
+                let result = self.request.selected_type_valued_member(subject, application, *member)?;
 
-                self.diagnostics
-                    .extend(result.diagnostics().iter().cloned());
+                self.diagnostics.extend(result.diagnostics().iter().cloned());
 
                 match *result.value() {
                     Some(selected) if selected != ty => self.normalize_type(selected)?,
-                    Some(_) | None => self.intern(TypeData::TypeValuedMemberProjection {
-                        subject,
-                        application,
-                        member: *member,
-                    })?,
+                    Some(_) | None => {
+                        self.intern(TypeData::TypeValuedMemberProjection { subject, application, member: *member })?
+                    }
                 }
             }
             TypeData::Tuple(elements) => {
@@ -315,16 +255,12 @@ where
                 let length = self.request.normalize_array_length(length)?;
                 let recovered = length.diagnostics().has_errors();
 
-                self.diagnostics
-                    .extend(length.diagnostics().iter().cloned());
+                self.diagnostics.extend(length.diagnostics().iter().cloned());
 
                 if recovered {
                     self.intern(TypeData::Error)?
                 } else {
-                    self.intern(TypeData::Array {
-                        element,
-                        length: *length.value(),
-                    })?
+                    self.intern(TypeData::Array { element, length: *length.value() })?
                 }
             }
             TypeData::FlexibleArray(element) => {
@@ -350,10 +286,7 @@ where
             TypeData::Borrow { kind, target } => {
                 let target = self.normalize_type(*target)?;
 
-                self.intern(TypeData::Borrow {
-                    kind: *kind,
-                    target,
-                })?
+                self.intern(TypeData::Borrow { kind: *kind, target })?
             }
             TypeData::TraitView(application) => {
                 let application = self.normalize_trait_application(*application)?;
@@ -390,12 +323,7 @@ where
             .iter()
             .map(|parameter| {
                 self.normalize_type(parameter.ty()).map(|ty| {
-                    CallableParameterData::new(
-                        parameter.name().clone(),
-                        parameter.position(),
-                        parameter.mode(),
-                        ty,
-                    )
+                    CallableParameterData::new(parameter.name().clone(), parameter.position(), parameter.mode(), ty)
                 })
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -455,19 +383,15 @@ where
         }
 
         Ok(match constraint.kind() {
-            bray_symbols::CheckedConstraintKind::TraitSatisfaction {
-                subject,
-                application,
-            } => bray_symbols::CheckedConstraint::trait_satisfaction(
-                constraint.ordinal(),
-                self.normalize_type(subject)?,
-                self.normalize_trait_application(application)?,
-            ),
-            bray_symbols::CheckedConstraintKind::Predicate(predicate) => {
-                bray_symbols::CheckedConstraint::new(
+            bray_symbols::CheckedConstraintKind::TraitSatisfaction { subject, application } => {
+                bray_symbols::CheckedConstraint::trait_satisfaction(
                     constraint.ordinal(),
-                    self.normalize_predicate(predicate)?,
+                    self.normalize_type(subject)?,
+                    self.normalize_trait_application(application)?,
                 )
+            }
+            bray_symbols::CheckedConstraintKind::Predicate(predicate) => {
+                bray_symbols::CheckedConstraint::new(constraint.ordinal(), self.normalize_predicate(predicate)?)
             }
             bray_symbols::CheckedConstraintKind::TypeEquality { .. } => constraint,
         })
@@ -506,16 +430,17 @@ where
         &mut self,
         application: TraitApplicationId,
     ) -> Result<TraitApplicationId, CheckerQueryError<C::UpstreamError>> {
-        let data = self
-            .request
-            .semantic_values()
-            .trait_application_data(application);
+        let data = self.request.semantic_values().trait_application_data(application);
 
         let substitution = self.normalize_substitution(data.substitution())?;
 
-        Ok(self.request
+        Ok(self
+            .request
             .semantic_values()
-            .intern_trait_application(TraitApplicationData::new(data.definition(), substitution)).unwrap_or_else(|error| panic!("normalize_application must satisfy its checked construction contract: {error:?}")))
+            .intern_trait_application(TraitApplicationData::new(data.definition(), substitution))
+            .unwrap_or_else(|error| {
+                panic!("normalize_application must satisfy its checked construction contract: {error:?}")
+            }))
     }
 
     /// Normalizes type and constant arguments while retaining the substitution's owner.
@@ -523,10 +448,7 @@ where
         &mut self,
         substitution: GenericSubstitutionId,
     ) -> Result<GenericSubstitutionId, CheckerQueryError<C::UpstreamError>> {
-        let data = self
-            .request
-            .semantic_values()
-            .generic_substitution_data(substitution);
+        let data = self.request.semantic_values().generic_substitution_data(substitution);
 
         let parameters = data.bindings().iter().map(|binding| binding.parameter());
 
@@ -538,32 +460,31 @@ where
                 GenericArgument::Constant(term) => {
                     let term = self.normalize_term(term)?;
 
-                    let bray_symbols::GenericParameterSymbolId::Const(parameter) =
-                        binding.parameter()
-                    else {
+                    let bray_symbols::GenericParameterSymbolId::Const(parameter) = binding.parameter() else {
                         panic!("constant type binding retains its parameter kind");
                     };
 
-                    let normalized = self.request.normalize_constant_argument(
-                        parameter,
-                        substitution,
-                        None,
-                        term,
-                    )?;
+                    let normalized = self.request.normalize_constant_argument(parameter, substitution, None, term)?;
 
-                    self.diagnostics
-                        .extend(normalized.diagnostics().iter().cloned());
+                    self.diagnostics.extend(normalized.diagnostics().iter().cloned());
 
                     Ok(GenericArgument::Constant(*normalized.value()))
                 }
             })
             .collect::<Result<Vec<_>, _>>()?;
 
-        let normalized = GenericSubstitutionData::try_new(data.owner(), parameters, arguments).unwrap_or_else(|error| panic!("normalize_substitution must satisfy its checked construction contract: {error:?}"));
+        let normalized =
+            GenericSubstitutionData::try_new(data.owner(), parameters, arguments).unwrap_or_else(|error| {
+                panic!("normalize_substitution must satisfy its checked construction contract: {error:?}")
+            });
 
-        Ok(self.request
+        Ok(self
+            .request
             .semantic_values()
-            .intern_generic_substitution(normalized).unwrap_or_else(|error| panic!("normalize_substitution must satisfy its checked construction contract: {error:?}")))
+            .intern_generic_substitution(normalized)
+            .unwrap_or_else(|error| {
+                panic!("normalize_substitution must satisfy its checked construction contract: {error:?}")
+            }))
     }
 
     fn intern(&self, data: TypeData) -> Result<TypeId, CheckerQueryError<C::UpstreamError>> {
@@ -571,9 +492,7 @@ where
             .request
             .semantic_values()
             .intern_type(data)
-            .unwrap_or_else(|error| {
-                panic!("intern must satisfy its checked construction contract: {error:?}")
-            }))
+            .unwrap_or_else(|error| panic!("intern must satisfy its checked construction contract: {error:?}")))
     }
 }
 

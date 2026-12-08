@@ -18,13 +18,9 @@ pub(super) struct ProfileConcurrency {
 
 impl ProfileConcurrency {
     pub(super) fn new() -> Self {
-        let operation_active_workers = (0..ProfileOperation::COUNT)
-            .map(|_| AtomicU64::new(0))
-            .collect();
+        let operation_active_workers = (0..ProfileOperation::COUNT).map(|_| AtomicU64::new(0)).collect();
 
-        let operation_maximum_workers = (0..ProfileOperation::COUNT)
-            .map(|_| AtomicU64::new(0))
-            .collect();
+        let operation_maximum_workers = (0..ProfileOperation::COUNT).map(|_| AtomicU64::new(0)).collect();
 
         Self {
             operation_active_workers,
@@ -60,10 +56,7 @@ impl ProfileConcurrency {
 
     /// Counts a scheduler slot that the current thread holds.
     pub(super) fn begin_worker(&self) {
-        let active = self
-            .active_workers
-            .fetch_add(1, Ordering::Relaxed)
-            .saturating_add(1);
+        let active = self.active_workers.fetch_add(1, Ordering::Relaxed).saturating_add(1);
 
         self.maximum_workers.fetch_max(active, Ordering::Relaxed);
 
@@ -113,10 +106,7 @@ impl ProfileConcurrency {
 
     pub(super) fn finish_wave_item(&self, wave: &Arc<ProfileWaveWorkers>) {
         self.with_thread_state(|state| {
-            let entered = state
-                .waves
-                .pop()
-                .expect("a wave item must finish on the thread that began it");
+            let entered = state.waves.pop().expect("a wave item must finish on the thread that began it");
 
             assert!(
                 Arc::ptr_eq(&entered, wave),
@@ -133,19 +123,16 @@ impl ProfileConcurrency {
         let session = std::ptr::from_ref(self).addr();
 
         THREAD_STATES.with_borrow_mut(|states| {
-            let index = states
-                .iter()
-                .position(|state| state.session == session)
-                .unwrap_or_else(|| {
-                    states.push(SessionThreadState {
-                        session,
-                        depths: [0; ProfileOperation::COUNT],
-                        slots: 0,
-                        waves: Vec::new(),
-                    });
-
-                    states.len() - 1
+            let index = states.iter().position(|state| state.session == session).unwrap_or_else(|| {
+                states.push(SessionThreadState {
+                    session,
+                    depths: [0; ProfileOperation::COUNT],
+                    slots: 0,
+                    waves: Vec::new(),
                 });
+
+                states.len() - 1
+            });
 
             let result = change(&mut states[index]);
 
@@ -239,10 +226,7 @@ mod tests {
         concurrency.begin_operation(ProfileOperation::QueryEvaluation);
         concurrency.begin_operation(ProfileOperation::QueryEvaluation);
 
-        assert_eq!(
-            concurrency.operation_maximum_workers(ProfileOperation::QueryEvaluation),
-            1
-        );
+        assert_eq!(concurrency.operation_maximum_workers(ProfileOperation::QueryEvaluation), 1);
 
         concurrency.finish_operation(ProfileOperation::QueryEvaluation);
         concurrency.finish_operation(ProfileOperation::QueryEvaluation);
@@ -269,17 +253,12 @@ mod tests {
 
         barrier.wait();
 
-        assert_eq!(
-            concurrency.operation_maximum_workers(ProfileOperation::QueryEvaluation),
-            2
-        );
+        assert_eq!(concurrency.operation_maximum_workers(ProfileOperation::QueryEvaluation), 2);
 
         barrier.wait();
 
         for thread in threads {
-            thread
-                .join()
-                .unwrap_or_else(|_| panic!("profile worker must finish"));
+            thread.join().unwrap_or_else(|_| panic!("profile worker must finish"));
         }
     }
 }

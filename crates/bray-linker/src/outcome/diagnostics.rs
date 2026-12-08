@@ -1,14 +1,12 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
-    DiagnosticLinkOptimizationReportProblem, DiagnosticLinkerDriverIdentity,
-    DiagnosticLinkerDriverKind, DiagnosticName, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
+    DiagnosticLinkOptimizationReportProblem, DiagnosticLinkerDriverIdentity, DiagnosticLinkerDriverKind,
+    DiagnosticName, SeverityKind,
 };
 
 use crate::{LinkOptimizationReportProblem, LinkerDriverIdentity};
 
-pub(super) fn diagnostic_driver_identity(
-    driver: &LinkerDriverIdentity,
-) -> DiagnosticLinkerDriverIdentity {
+pub(super) fn diagnostic_driver_identity(driver: &LinkerDriverIdentity) -> DiagnosticLinkerDriverIdentity {
     let kind = match driver.kind() {
         crate::LinkerDriverKind::EmbeddedLld => DiagnosticLinkerDriverKind::EmbeddedLld,
         crate::LinkerDriverKind::ExternalLld => DiagnosticLinkerDriverKind::ExternalLld,
@@ -27,9 +25,7 @@ pub(super) fn diagnostic_driver_identity(
     )
 }
 
-pub(super) fn optimization_report_diagnostic(
-    problem: &LinkOptimizationReportProblem,
-) -> Diagnostic {
+pub(super) fn optimization_report_diagnostic(problem: &LinkOptimizationReportProblem) -> Diagnostic {
     let diagnostic = Diagnostic::new(
         DiagnosticId::new(0),
         DiagnosticKind::LinkerOptimizationReportInvalid,
@@ -40,11 +36,11 @@ pub(super) fn optimization_report_diagnostic(
     ));
 
     match problem {
-        LinkOptimizationReportProblem::Inaccessible(kind) => diagnostic.with_arg(
-            DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(*kind)),
-        ),
+        LinkOptimizationReportProblem::Inaccessible(kind) => {
+            diagnostic.with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(*kind)))
+        }
+        LinkOptimizationReportProblem::Malformed(failure) => diagnostic.with_json_decode_location(*failure),
         LinkOptimizationReportProblem::Missing
-        | LinkOptimizationReportProblem::Malformed
         | LinkOptimizationReportProblem::UnsupportedFormat(_)
         | LinkOptimizationReportProblem::ToolchainMismatch(_)
         | LinkOptimizationReportProblem::DriverMismatch(_)
@@ -53,16 +49,14 @@ pub(super) fn optimization_report_diagnostic(
     }
 }
 
-const fn diagnostic_optimization_report_problem(
+fn diagnostic_optimization_report_problem(
     problem: &LinkOptimizationReportProblem,
 ) -> DiagnosticLinkOptimizationReportProblem {
     match problem {
         LinkOptimizationReportProblem::Missing => DiagnosticLinkOptimizationReportProblem::Missing,
-        LinkOptimizationReportProblem::Inaccessible(_) => {
-            DiagnosticLinkOptimizationReportProblem::Inaccessible
-        }
-        LinkOptimizationReportProblem::Malformed => {
-            DiagnosticLinkOptimizationReportProblem::Malformed
+        LinkOptimizationReportProblem::Inaccessible(_) => DiagnosticLinkOptimizationReportProblem::Inaccessible,
+        LinkOptimizationReportProblem::Malformed(failure) => {
+            DiagnosticLinkOptimizationReportProblem::Malformed(DiagnosticDocumentParseKind::from(failure.kind()))
         }
         LinkOptimizationReportProblem::UnsupportedFormat(_) => {
             DiagnosticLinkOptimizationReportProblem::UnsupportedFormat
@@ -70,9 +64,7 @@ const fn diagnostic_optimization_report_problem(
         LinkOptimizationReportProblem::ToolchainMismatch(_) => {
             DiagnosticLinkOptimizationReportProblem::ToolchainMismatch
         }
-        LinkOptimizationReportProblem::DriverMismatch(_) => {
-            DiagnosticLinkOptimizationReportProblem::DriverMismatch
-        }
+        LinkOptimizationReportProblem::DriverMismatch(_) => DiagnosticLinkOptimizationReportProblem::DriverMismatch,
         LinkOptimizationReportProblem::InconsistentCacheOutcomes => {
             DiagnosticLinkOptimizationReportProblem::InconsistentCacheOutcomes
         }

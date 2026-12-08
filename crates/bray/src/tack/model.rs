@@ -78,10 +78,7 @@ pub(crate) struct TackProfileConfiguration {
 
 impl TackProfileConfiguration {
     pub(crate) const fn new(mode: TackProfileMode, output_directory: Option<PathBuf>) -> Self {
-        Self {
-            mode,
-            output_directory,
-        }
+        Self { mode, output_directory }
     }
 
     pub(crate) const fn mode(&self) -> TackProfileMode {
@@ -128,9 +125,7 @@ impl TackTestOptions {
         show_output: bool,
     ) -> Self {
         let timeout = timeout_milliseconds.map_or(TestTimeoutPolicy::Unlimited, |milliseconds| {
-            TestTimeoutPolicy::Limit(TestDuration::from_nanoseconds(
-                milliseconds.saturating_mul(1_000_000),
-            ))
+            TestTimeoutPolicy::Limit(TestDuration::from_nanoseconds(milliseconds.saturating_mul(1_000_000)))
         });
 
         Self {
@@ -226,9 +221,7 @@ impl TackCommand {
         match self {
             Self::Storage { action, .. } => match action {
                 TackStorageAction::Report => TackCommandKind::Storage,
-                TackStorageAction::PreviewClean | TackStorageAction::Clean => {
-                    TackCommandKind::Clean
-                }
+                TackStorageAction::PreviewClean | TackStorageAction::Clean => TackCommandKind::Clean,
             },
             Self::Init { .. } => TackCommandKind::Init,
             Self::Check(_) => TackCommandKind::Check,
@@ -246,9 +239,7 @@ impl TackCommand {
     pub(crate) const fn invokes_compiler(&self) -> bool {
         match self {
             Self::Check(_) | Self::Build { .. } | Self::Run { .. } => true,
-            Self::Test {
-                no_build: false, ..
-            } => true,
+            Self::Test { no_build: false, .. } => true,
             Self::Test { no_build: true, .. } => false,
             Self::Inspect { inspection, .. } => !matches!(inspection, TackInspection::Project),
             Self::Storage { .. }

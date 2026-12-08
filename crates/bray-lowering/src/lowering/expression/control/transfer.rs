@@ -1,9 +1,7 @@
-use bray_bound_tree::{
-    BoundControlTransferExpression, BoundControlTransferKind, BoundExpressionId,
-};
+use bray_bound_tree::{BoundControlTransferExpression, BoundControlTransferKind, BoundExpressionId};
 use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection,
-    MirProjectionKind, MirSourceAnchor, MirStoreKind,
+    MirBinaryOperator, MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
+    MirSourceAnchor, MirStoreKind,
 };
 
 use super::super::super::LoweringError;
@@ -28,10 +26,7 @@ impl Lowerer<'_> {
                 };
 
                 let Some(value) = lowered.value else {
-                    panic!(
-                        "lowering contract violation: MissingOperationResult {value:?}",
-                        value = operand
-                    );
+                    panic!("lowering contract violation: MissingOperationResult {value:?}", value = operand);
                 };
 
                 return self.finish_control_transfer(id, expression, current, source, Some(value));
@@ -75,10 +70,7 @@ impl Lowerer<'_> {
                         Some(value)
                     }
                     (None, None) => None,
-                    _ => panic!(
-                        "lowering contract violation: UnsupportedExpression {value:?}",
-                        value = id
-                    ),
+                    _ => panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id),
                 };
 
                 self.finish_normal_completion(current, &source, value, id.into())?;
@@ -90,13 +82,7 @@ impl Lowerer<'_> {
                     (target.break_block, target.result_type, target.scope_depth)
                 };
 
-                let value = self.adapt_control_transfer_value(
-                    expression,
-                    current,
-                    &source,
-                    value,
-                    result_type,
-                )?;
+                let value = self.adapt_control_transfer_value(expression, current, &source, value, result_type)?;
 
                 self.finish_exit_to_block(
                     current,
@@ -117,10 +103,7 @@ impl Lowerer<'_> {
                 self.finish_exit_to_block(current, &source, scope_depth, target, None, id.into())?;
             }
             BoundControlTransferKind::Yield => {
-                panic!(
-                    "lowering contract violation: UnsupportedExpression {value:?}",
-                    value = id
-                );
+                panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
             }
         }
 
@@ -136,30 +119,15 @@ impl Lowerer<'_> {
         value: Option<MirOperand>,
     ) -> Result<LoweredExpression, LoweringError> {
         let target = match expression.target() {
-            Some(syntax) => self
-                .yield_targets
-                .iter()
-                .rev()
-                .find(|target| target.syntax() == syntax),
+            Some(syntax) => self.yield_targets.iter().rev().find(|target| target.syntax() == syntax),
             None => self.yield_targets.last(),
         }
         // Lowering mutates the MIR builder after releasing the target-stack borrow.
         .cloned()
-        .unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            )
-        });
+        .unwrap_or_else(|| panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id));
 
         match target {
-            YieldTarget::Result {
-                block,
-                result_type,
-                success_type,
-                scope_depth,
-                ..
-            } => {
+            YieldTarget::Result { block, result_type, success_type, scope_depth, .. } => {
                 let value = self.adapt_control_transfer_value(
                     expression,
                     current,
@@ -174,22 +142,14 @@ impl Lowerer<'_> {
                     value
                 };
 
-                self.finish_exit_to_block(
-                    current,
-                    &source,
-                    scope_depth,
-                    block,
-                    Some((value, result_type)),
-                    id.into(),
-                )?;
+                self.finish_exit_to_block(current, &source, scope_depth, block, Some((value, result_type)), id.into())?;
 
                 Ok(LoweredExpression::terminated(source))
             }
             YieldTarget::GeneratorObservation { folds, .. } => {
                 let boolean = folds[0].ty();
 
-                let value = self
-                    .adapt_control_transfer_value(expression, current, &source, value, boolean)?;
+                let value = self.adapt_control_transfer_value(expression, current, &source, value, boolean)?;
 
                 self.push_generator_observation(id, current, &source, folds, value)?;
 
@@ -199,27 +159,14 @@ impl Lowerer<'_> {
                     source,
                 ))
             }
-            YieldTarget::Generator {
-                destination,
-                element_type,
-                array_count,
-                ..
-            } => {
-                let value = self.adapt_control_transfer_value(
-                    expression,
-                    current,
-                    &source,
-                    value,
-                    element_type,
-                )?;
+            YieldTarget::Generator { destination, element_type, array_count, .. } => {
+                let value = self.adapt_control_transfer_value(expression, current, &source, value, element_type)?;
 
                 if let Some(count) = array_count {
                     let element = MirPlace::new(
                         destination.storage(),
                         [MirProjection::new(
-                            MirProjectionKind::Index(MirOperand::Copy(Self::retained_place(
-                                &count,
-                            ))),
+                            MirProjectionKind::Index(MirOperand::Copy(Self::retained_place(&count))),
                             destination.ty(),
                             element_type,
                         )],
@@ -237,11 +184,7 @@ impl Lowerer<'_> {
                         None,
                     )?;
 
-                    let one = crate::operand::integer_constant(
-                        self.input.semantic_values(),
-                        count.ty(),
-                        1,
-                    )?;
+                    let one = crate::operand::integer_constant(self.input.semantic_values(), count.ty(), 1)?;
 
                     let next = self.push_typed_value_operation(
                         id,
@@ -266,14 +209,7 @@ impl Lowerer<'_> {
                         None,
                     )?;
                 } else {
-                    current = self.push_generator_element(
-                        id,
-                        current,
-                        &source,
-                        destination,
-                        element_type,
-                        value,
-                    )?;
+                    current = self.push_generator_element(id, current, &source, destination, element_type, value)?;
                 }
 
                 let result = self.unit_operand(self.expression_type(id));
@@ -289,19 +225,10 @@ impl Lowerer<'_> {
         expression: &BoundControlTransferExpression,
     ) -> &super::super::super::lowerer::LoopTarget {
         match expression.target() {
-            Some(syntax) => self
-                .loop_targets
-                .iter()
-                .rev()
-                .find(|target| target.syntax == syntax),
+            Some(syntax) => self.loop_targets.iter().rev().find(|target| target.syntax == syntax),
             None => self.loop_targets.last(),
         }
-        .unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            )
-        })
+        .unwrap_or_else(|| panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id))
     }
 
     fn adapt_control_transfer_value(

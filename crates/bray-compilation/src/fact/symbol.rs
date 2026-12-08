@@ -3,18 +3,14 @@ use std::sync::Arc;
 
 use bray_symbols::{SymbolQueryContract, SymbolQueryRequest};
 
-use super::{
-    CancellationToken, CompilationFactKey, FactCellMap, FactQueryError, FactRuntime, SymbolQueryKey,
-};
+use super::{CancellationToken, CompilationFactKey, FactCellMap, FactQueryError, FactRuntime, SymbolQueryKey};
 
 pub(crate) struct SymbolQueryCache<C>
 where
     C: SymbolQueryContract,
 {
-    cells: FactCellMap<
-        C::Owner,
-        Arc<bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>>,
-    >,
+    cells:
+        FactCellMap<C::Owner, Arc<bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>>>,
     marker: PhantomData<fn() -> C>,
 }
 
@@ -23,16 +19,10 @@ where
     C: SymbolQueryContract,
 {
     pub(crate) fn new() -> Self {
-        Self {
-            cells: FactCellMap::new(),
-            marker: PhantomData,
-        }
+        Self { cells: FactCellMap::new(), marker: PhantomData }
     }
 
-    pub(crate) fn updated(
-        &self,
-        reusable: &std::collections::BTreeSet<CompilationFactKey>,
-    ) -> Self {
+    pub(crate) fn updated(&self, reusable: &std::collections::BTreeSet<CompilationFactKey>) -> Self {
         Self {
             cells: self.cells.updated(reusable, |owner| {
                 CompilationFactKey::from(SymbolQueryKey::new(C::erase_owner(*owner), C::KIND))
@@ -50,10 +40,8 @@ where
             bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>,
             FactQueryError,
         > + Send,
-    ) -> Result<
-        Arc<bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>>,
-        FactQueryError,
-    > {
+    ) -> Result<Arc<bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>>, FactQueryError>
+    {
         let key = CompilationFactKey::from(SymbolQueryKey::new(request.symbol(), request.kind()));
 
         let profile = runtime
@@ -70,9 +58,7 @@ where
             Ok(Arc::new(result))
         })?;
 
-        crate::profile::record_query_result_reference::<bray_diagnostics::DiagnosticResult<C::Value>>(
-            profile,
-        );
+        crate::profile::record_query_result_reference::<bray_diagnostics::DiagnosticResult<C::Value>>(profile);
 
         // The returned value must outlive the short-lived cache-cell borrow.
         Ok(Arc::clone(published))
@@ -85,8 +71,8 @@ mod tests {
 
     use bray_diagnostics::DiagnosticResult;
     use bray_symbols::{
-        CallableSignatureQuery, CallableSignatureTemplate, CallableSymbolId, FunctionSymbolId,
-        SemanticValueStore, SymbolId, SymbolQueryRequest, TypeData, TypeExpressionTemplate,
+        CallableSignatureQuery, CallableSignatureTemplate, CallableSymbolId, FunctionSymbolId, SemanticValueStore,
+        SymbolId, SymbolQueryRequest, TypeData, TypeExpressionTemplate,
     };
 
     use super::SymbolQueryCache;

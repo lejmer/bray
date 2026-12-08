@@ -1,11 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundPattern, BoundPatternEntryKind,
-    BoundPatternId, BoundPatternKind, BoundPatternTarget, BoundStructuredExpressionKind,
-    BoundWalkControl, BoundWalkEvent, CheckedExpressionTypes, CheckedPatterns, MatchCoverageEntry,
-    PatternBindingTypeEntry, PatternCheckEntry, PatternProjection, PatternRefutability,
-    walk_bound_unit_view,
+    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundPattern, BoundPatternEntryKind, BoundPatternId,
+    BoundPatternKind, BoundPatternTarget, BoundStructuredExpressionKind, BoundWalkControl, BoundWalkEvent,
+    CheckedExpressionTypes, CheckedPatterns, MatchCoverageEntry, PatternBindingTypeEntry, PatternCheckEntry,
+    PatternProjection, PatternRefutability, walk_bound_unit_view,
 };
 use bray_diagnostics::{Diagnostic, DiagnosticBag};
 use bray_symbols::{
@@ -13,15 +12,13 @@ use bray_symbols::{
     UnionPayloadFieldTypeQuery, UnionVariantSymbolId,
 };
 
-use super::result::{
-    effective_pattern_kind, pattern_mode_accepts_refutable, pattern_operation, pattern_refutability,
-};
+use super::result::{effective_pattern_kind, pattern_mode_accepts_refutable, pattern_operation, pattern_refutability};
 use crate::expression::{TemplateResolution, resolve_type_template};
 use crate::pattern::input::{PatternCheckInput, PatternConstantEvidence};
 use crate::unit::assert_unit_inputs;
 use crate::{
-    CheckerOutcome, CheckerQueryError, CheckerQueryResult, CheckerRequestContext,
-    CheckerSemanticQueryProvider, CheckerUnitView,
+    CheckerOutcome, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,
+    CheckerUnitView,
 };
 
 pub(crate) fn check_patterns<C>(
@@ -113,10 +110,8 @@ where
     expression_types: &'view CheckedExpressionTypes,
     subject_types: BTreeMap<BoundPatternId, PatternSubject>,
     declared_patterns: BTreeMap<BoundPatternId, TypeId>,
-    pub(in crate::pattern) constant_patterns:
-        &'input BTreeMap<BoundPatternId, PatternConstantEvidence>,
-    pub(in crate::pattern) constant_guards:
-        &'input BTreeMap<BoundExpressionId, bray_symbols::ConstantValueId>,
+    pub(in crate::pattern) constant_patterns: &'input BTreeMap<BoundPatternId, PatternConstantEvidence>,
+    pub(in crate::pattern) constant_guards: &'input BTreeMap<BoundExpressionId, bray_symbols::ConstantValueId>,
     subjects: BTreeMap<BoundPatternId, PatternSubject>,
     non_binding_roots: BTreeSet<BoundPatternId>,
     pub(in crate::pattern) patterns: BTreeMap<BoundPatternId, PatternCheckEntry>,
@@ -141,15 +136,12 @@ where
     ) -> Result<Self, CheckerQueryError<C::UpstreamError>> {
         assert_unit_inputs(
             request,
-            [(
-                "expression types",
-                (expression_types.unit(), expression_types.kind()),
-            )],
+            [("expression types", (expression_types.unit(), expression_types.kind()))],
         );
 
-        let error_type = request
-            .semantic_values()
-            .intern_type(TypeData::Error).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in new: {error:?}"));
+        let error_type = request.semantic_values().intern_type(TypeData::Error).unwrap_or_else(|error| {
+            panic!("The canonical semantic value store rejected a construction or lookup operation. in new: {error:?}")
+        });
 
         let subject_types = input
             .subject_types()
@@ -170,9 +162,7 @@ where
         let mut declared_patterns = BTreeMap::new();
 
         for (&pattern, template) in input.declared_patterns() {
-            if let TemplateResolution::Resolved(ty) =
-                resolve_type_template(request, template, &mut diagnostics)?
-            {
+            if let TemplateResolution::Resolved(ty) = resolve_type_template(request, template, &mut diagnostics)? {
                 declared_patterns.insert(pattern, ty);
             }
         }
@@ -196,61 +186,50 @@ where
     }
 
     fn collect_subjects(&mut self) {
-        let outcome = walk_bound_unit_view(
-            self.request.view(),
-            self.request.unit().root(),
-            |event| {
-                if self.request.is_cancelled() {
-                    return BoundWalkControl::Stop;
-                }
+        let outcome = walk_bound_unit_view(self.request.view(), self.request.unit().root(), |event| {
+            if self.request.is_cancelled() {
+                return BoundWalkControl::Stop;
+            }
 
-                match event {
-                    BoundWalkEvent::Enter(AnyBoundNodeId::Block(block)) => {
-                        let Some(block) = self.request.view().block(block) else {
-                            panic!(
-                                "bound node {:?} must belong to the committed tree and checked inputs",
-                                block
-                            );
+            match event {
+                BoundWalkEvent::Enter(AnyBoundNodeId::Block(block)) => {
+                    let Some(block) = self.request.view().block(block) else {
+                        panic!("bound node {:?} must belong to the committed tree and checked inputs", block);
+                    };
+
+                    for item in block.items() {
+                        let bray_bound_tree::BoundBlockItem::LocalBinding(binding) = item else {
+                            continue;
                         };
 
-                        for item in block.items() {
-                            let bray_bound_tree::BoundBlockItem::LocalBinding(binding) = item
-                            else {
-                                continue;
-                            };
+                        let mut subject = self.expression_type(binding.initializer());
 
-                            let mut subject = self.expression_type(binding.initializer());
+                        if let Some(declared) = self.declared_patterns.get(&binding.pattern()).copied() {
+                            let data = self.request.semantic_values().type_data(declared);
 
-                            if let Some(declared) =
-                                self.declared_patterns.get(&binding.pattern()).copied()
-                            {
-                                let data = self.request.semantic_values().type_data(declared);
-
-                                if matches!(data, TypeData::Nullable(contained) if *contained == subject.ty)
-                                {
-                                    subject.ty = declared;
-                                }
+                            if matches!(data, TypeData::Nullable(contained) if *contained == subject.ty) {
+                                subject.ty = declared;
                             }
-
-                            self.subjects.insert(binding.pattern(), subject);
                         }
-                    }
-                    BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) => {
-                        let Some(bound) = self.request.view().expression(expression) else {
-                            panic!(
-                                "bound node {:?} must belong to the committed tree and checked inputs",
-                                expression
-                            );
-                        };
 
-                        self.collect_expression_subjects(bound);
+                        self.subjects.insert(binding.pattern(), subject);
                     }
-                    BoundWalkEvent::Enter(_) | BoundWalkEvent::Exit(_) => {}
                 }
+                BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) => {
+                    let Some(bound) = self.request.view().expression(expression) else {
+                        panic!(
+                            "bound node {:?} must belong to the committed tree and checked inputs",
+                            expression
+                        );
+                    };
 
-                BoundWalkControl::Continue
-            },
-        );
+                    self.collect_expression_subjects(bound);
+                }
+                BoundWalkEvent::Enter(_) | BoundWalkEvent::Exit(_) => {}
+            }
+
+            BoundWalkControl::Continue
+        });
 
         assert!(
             self.request.is_cancelled() || outcome == bray_bound_tree::BoundWalkOutcome::Completed,
@@ -273,9 +252,7 @@ where
             BoundExpression::Generator(expression) => {
                 self.collect_protocol_subject(expression.pattern());
             }
-            BoundExpression::Structured(expression)
-                if expression.kind() == BoundStructuredExpressionKind::With =>
-            {
+            BoundExpression::Structured(expression) if expression.kind() == BoundStructuredExpressionKind::With => {
                 for pattern in expression.patterns() {
                     self.collect_protocol_subject(*pattern);
                 }
@@ -283,8 +260,7 @@ where
             BoundExpression::Structured(expression)
                 if matches!(
                     expression.kind(),
-                    BoundStructuredExpressionKind::PatternTest
-                        | BoundStructuredExpressionKind::PatternBinding
+                    BoundStructuredExpressionKind::PatternTest | BoundStructuredExpressionKind::PatternBinding
                 ) =>
             {
                 let Some(operand) = expression.operands().first().copied() else {
@@ -306,23 +282,16 @@ where
     }
 
     fn collect_protocol_subject(&mut self, pattern: BoundPatternId) {
-        let subject = self
-            .subject_types
-            .get(&pattern)
-            .copied()
-            .unwrap_or(PatternSubject {
-                ty: self.error_type,
-                is_recovered: true,
-                trusted_variant: false,
-            });
+        let subject = self.subject_types.get(&pattern).copied().unwrap_or(PatternSubject {
+            ty: self.error_type,
+            is_recovered: true,
+            trusted_variant: false,
+        });
 
         self.subjects.insert(pattern, subject);
     }
 
-    pub(in crate::pattern) fn expression_type(
-        &self,
-        expression: BoundExpressionId,
-    ) -> PatternSubject {
+    pub(in crate::pattern) fn expression_type(&self, expression: BoundExpressionId) -> PatternSubject {
         let Some(result) = self.expression_types.expression(expression) else {
             panic!("pattern subject {expression:?} must have a checked expression type");
         };
@@ -350,12 +319,7 @@ where
                 break;
             }
 
-            self.check_pattern(
-                pattern,
-                subject,
-                None,
-                self.non_binding_roots.contains(&pattern),
-            )?;
+            self.check_pattern(pattern, subject, None, self.non_binding_roots.contains(&pattern))?;
         }
 
         Ok(())
@@ -373,10 +337,7 @@ where
         }
 
         let Some(pattern) = self.request.view().pattern(id) else {
-            panic!(
-                "bound node {:?} must belong to the committed tree and checked inputs",
-                id
-            );
+            panic!("bound node {:?} must belong to the committed tree and checked inputs", id);
         };
 
         let (matched_subject, type_data) = self.matched_subject(subject);
@@ -395,29 +356,16 @@ where
         let kind = effective_pattern_kind(pattern, target);
         let only_union_variant = self.only_union_variant(type_data, target)?;
 
-        let predicate = self.pattern_predicate(
-            id,
-            pattern,
-            kind,
-            target,
-            matched_subject.ty,
-            type_data,
-        )?;
+        let (predicate, literal_error) =
+            match self.pattern_predicate(id, pattern, kind, target, matched_subject.ty, type_data)? {
+                Ok(predicate) => (predicate, None),
+                Err(error) => (None, Some(error)),
+            };
 
-        let mut compatible = self.pattern_is_compatible(
-            id,
-            pattern,
-            kind,
-            target,
-            matched_subject.ty,
-            type_data,
-        )?;
+        let mut compatible = self.pattern_is_compatible(id, pattern, kind, target, matched_subject.ty, type_data)?;
 
         if pattern.mode() == bray_bound_tree::BoundPatternMode::Scoped {
-            compatible &= self
-                .declared_patterns
-                .get(&id)
-                .is_none_or(|declared| *declared == subject.ty);
+            compatible &= self.declared_patterns.get(&id).is_none_or(|declared| *declared == subject.ty);
         }
 
         if kind == BoundPatternKind::Literal {
@@ -433,17 +381,13 @@ where
             compatible = false;
         }
 
-        let child_parent = if matches!(
-            kind,
-            BoundPatternKind::Grouped | BoundPatternKind::Alternative
-        ) {
+        let child_parent = if matches!(kind, BoundPatternKind::Grouped | BoundPatternKind::Alternative) {
             subject
         } else {
             matched_subject
         };
 
-        let children =
-            self.child_subjects(id, pattern, child_parent, target, type_data)?;
+        let children = self.child_subjects(id, pattern, child_parent, target, type_data)?;
 
         let mut child_refutability = Vec::with_capacity(pattern.children().len());
         let mut child_recovered = false;
@@ -462,11 +406,7 @@ where
         }
 
         let forbidden_binding = non_binding
-            && (kind == BoundPatternKind::Binding
-                || pattern
-                    .entries()
-                    .iter()
-                    .any(|entry| entry.binding().is_some()));
+            && (kind == BoundPatternKind::Binding || pattern.entries().iter().any(|entry| entry.binding().is_some()));
 
         if forbidden_binding {
             if kind == BoundPatternKind::Binding {
@@ -478,9 +418,8 @@ where
             }
         }
 
-        let coherent = kind != BoundPatternKind::Alternative
-            || child_recovered
-            || self.check_alternative_bindings(id, pattern)?;
+        let coherent =
+            kind != BoundPatternKind::Alternative || child_recovered || self.check_alternative_bindings(id, pattern)?;
 
         let is_recovered = !coherent
             || forbidden_binding
@@ -514,23 +453,17 @@ where
             only_union_variant,
         )?;
 
-        let refutability = pattern_refutability(
-            kind,
-            &child_refutability,
-            compatible,
-            shape_is_total,
-            is_recovered,
-        );
+        let refutability = pattern_refutability(kind, &child_refutability, compatible, shape_is_total, is_recovered);
 
         if is_ambiguous {
             self.report_ambiguous_name(id, pattern)?;
         } else if tagless_variant_requires_fact {
             self.report_tagless_union_pattern(id)?;
+        } else if let Some(error) = literal_error {
+            self.report_literal(id, error, subject.ty)?;
         } else if !compatible && !matches!(type_data, TypeData::Error) {
             self.report_incompatible(id, subject.ty)?;
-        } else if !pattern_mode_accepts_refutable(pattern.mode())
-            && refutability == PatternRefutability::Refutable
-        {
+        } else if !pattern_mode_accepts_refutable(pattern.mode()) && refutability == PatternRefutability::Refutable {
             self.report_refutable(id, subject.ty)?;
         }
 
@@ -544,10 +477,7 @@ where
         Ok(entry)
     }
 
-    fn matched_subject(
-        &self,
-        subject: PatternSubject,
-    ) -> (PatternSubject, &'view TypeData) {
+    fn matched_subject(&self, subject: PatternSubject) -> (PatternSubject, &'view TypeData) {
         let mut matched = subject;
 
         matched.ty = self.request.semantic_values().unborrowed_type(matched.ty);
@@ -569,9 +499,7 @@ where
         if pattern.is_contextual_name() {
             return Ok(match (pattern.target(), expected) {
                 (Some(first), Some(second)) if first != second => (None, true),
-                (Some(target), Some(_)) | (Some(target), None) | (None, Some(target)) => {
-                    (Some(target), false)
-                }
+                (Some(target), Some(_)) | (Some(target), None) | (None, Some(target)) => (Some(target), false),
                 (None, None) => (None, false),
             });
         }
@@ -594,20 +522,14 @@ where
         pattern: &BoundPattern,
         subject: &TypeData,
     ) -> Result<Option<UnionVariantSymbolId>, CheckerQueryError<C::UpstreamError>> {
-        let (
-            TypeData::Named {
-                definition: NamedTypeSymbolId::Union(union),
-                ..
-            },
-            Some(name),
-        ) = (subject, pattern.name())
+        let (TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. }, Some(name)) =
+            (subject, pattern.name())
         else {
             return Ok(None);
         };
 
-        let lookup =
-            available_dependency(self.request.lookup_member((*union).into(), name.as_str()))?
-                .unwrap_or(MemberLookupResult::NotFound);
+        let lookup = available_dependency(self.request.lookup_member((*union).into(), name.as_str()))?
+            .unwrap_or(MemberLookupResult::NotFound);
 
         let MemberLookupResult::Found(AnySymbolId::UnionVariant(variant)) = lookup else {
             return Ok(None);
@@ -623,10 +545,7 @@ where
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
         let (
             BoundPatternTarget::Surface(AnySymbolId::UnionVariant(variant)),
-            TypeData::Named {
-                definition: NamedTypeSymbolId::Union(union),
-                ..
-            },
+            TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. },
         ) = (target, subject)
         else {
             return Ok(false);

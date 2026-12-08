@@ -4,8 +4,8 @@ use std::sync::Arc;
 use bray_bound_tree::{CheckedMemoryOperationKind, StorageAccessId, StorageCleanupProjectionKind};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirCleanupPhase, MirMemoryOperation, MirOperand, MirOperationKind, MirPlace,
-    MirProjection, MirProjectionKind, MirSourceAnchor, MirValueId,
+    MirBlockId, MirCleanupPhase, MirMemoryOperation, MirOperand, MirOperationKind, MirPlace, MirProjection,
+    MirProjectionKind, MirSourceAnchor, MirValueId,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -39,7 +39,14 @@ impl CleanupPartCursor {
     }
 
     fn select(&self, place: MirPlace, range: Range<usize>, depth: usize) -> Self {
-        Self { access: self.access, place, parts: Arc::clone(&self.parts), range, depth, end: None }
+        Self {
+            access: self.access,
+            place,
+            parts: Arc::clone(&self.parts),
+            range,
+            depth,
+            end: None,
+        }
     }
 }
 
@@ -69,35 +76,52 @@ impl Lowerer<'_> {
                 if active {
                     let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
 
-                    let (guard, _) = part_guard_for_place(
-                        part,
-                        boolean,
-                        &self.ownership_place(place),
-                    )
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "lowering contract violation: UnsupportedStorageAccess {value:?}",
-                            value = access
-                        )
-                    });
+                    let (guard, _) =
+                        part_guard_for_place(part, boolean, &self.ownership_place(place)).unwrap_or_else(|| {
+                            panic!(
+                                "lowering contract violation: UnsupportedStorageAccess {value:?}",
+                                value = access
+                            )
+                        });
 
                     (block, value) = if let Some(present) = present {
-                        self.guarded_cleanup_region(block, source, Self::retained_place(place), Some(guard), value,
+                        self.guarded_cleanup_region(
+                            block,
+                            source,
+                            Self::retained_place(place),
+                            Some(guard),
+                            value,
                             |lowerer, reached, _, value| {
                                 lowerer.set_boolean_guard(reached, source, present, true)?;
 
                                 Ok((reached, value))
-                            })?
+                            },
+                        )?
                     } else {
                         let tail = cursor.range.start + 1..cursor.range.end;
 
                         self.with_cleanup_remainder(
-                            || (!tail.is_empty()).then(|| CleanupStep::parts(occurrence,
-                                cursor.select(Self::retained_place(place), tail, depth), source)),
-                            |lowerer| lowerer.push_guarded_cleanup(
-                                block, source, phase, Self::retained_place(place), Some(guard),
-                                part.plan.release(), false, value,
-                            ),
+                            || {
+                                (!tail.is_empty()).then(|| {
+                                    CleanupStep::parts(
+                                        occurrence,
+                                        cursor.select(Self::retained_place(place), tail, depth),
+                                        source,
+                                    )
+                                })
+                            },
+                            |lowerer| {
+                                lowerer.push_guarded_cleanup(
+                                    block,
+                                    source,
+                                    phase,
+                                    Self::retained_place(place),
+                                    Some(guard),
+                                    part.plan.release(),
+                                    false,
+                                    value,
+                                )
+                            },
                         )?
                     };
                 }
@@ -126,11 +150,15 @@ impl Lowerer<'_> {
             let next = group.end;
 
             (block, value) = self.with_cleanup_remainder(
-                || (!tail.is_empty() && present.is_none()).then(|| CleanupStep::parts(occurrence,
-                    cursor.select(Self::retained_place(place), tail, depth), source)),
-                |lowerer| lowerer.push_part_cleanup_group(
-                    block, source, phase, &cursor, group, projection, value, present, end,
-                ),
+                || {
+                    (!tail.is_empty() && present.is_none()).then(|| {
+                        CleanupStep::parts(occurrence, cursor.select(Self::retained_place(place), tail, depth), source)
+                    })
+                },
+                |lowerer| {
+                    lowerer
+                        .push_part_cleanup_group(block, source, phase, &cursor, group, projection, value, present, end)
+                },
             )?;
 
             cursor.range.start = next;
@@ -157,26 +185,10 @@ impl Lowerer<'_> {
         let depth = cursor.depth;
 
         match projection.projection() {
-                StorageCleanupProjectionKind::OwnedTarget(call) => {
-                    let release = cursor.parts[group.end..cursor.range.end]
-                        .first()
-                        .filter(|part| {
-                            part.plan.release().is_some() && part.plan.projections().len() == depth
-                        })
-                        .unwrap_or_else(|| {
-                            panic!(
-                                "lowering contract violation: UnsupportedStorageAccess {value:?}",
-                                value = access
-                            )
-                        });
-
-                    let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
-
-                    let (guard, _) = part_guard_for_place(
-                        release,
-                        boolean,
-                        &self.ownership_place(place),
-                    )
+            StorageCleanupProjectionKind::OwnedTarget(call) => {
+                let release = cursor.parts[group.end..cursor.range.end]
+                    .first()
+                    .filter(|part| part.plan.release().is_some() && part.plan.projections().len() == depth)
                     .unwrap_or_else(|| {
                         panic!(
                             "lowering contract violation: UnsupportedStorageAccess {value:?}",
@@ -184,75 +196,67 @@ impl Lowerer<'_> {
                         )
                     });
 
-                    self.guarded_cleanup_region(
-                        block,
-                        source,
-                        Self::retained_place(place),
-                        Some(guard),
-                        value,
-                        |lowerer, block, place, value| {
-                            let target = lowerer.project_owned_target(
-                                block,
-                                source,
-                                &place,
-                                call,
-                                projection.result_type(),
-                            )?;
+                let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
 
-                            lowerer.push_part_cleanup(
-                                block,
-                                source,
-                                phase,
-                                cursor.select(target, group, depth + 1),
-                                value,
-                                present,
-                            )
-                        },
-                    )
-                }
-                StorageCleanupProjectionKind::Component(_)
-                | StorageCleanupProjectionKind::UnionPayloadElement { .. } => {
-                    let kind = static_cleanup_projection_kind(projection.projection())
-                        .unwrap_or_else(|| {
-                            panic!(
-                                "lowering contract violation: UnsupportedStorageAccess {value:?}",
-                                value = access
-                            )
-                        });
+                let (guard, _) =
+                    part_guard_for_place(release, boolean, &self.ownership_place(place)).unwrap_or_else(|| {
+                        panic!(
+                            "lowering contract violation: UnsupportedStorageAccess {value:?}",
+                            value = access
+                        )
+                    });
 
-                    let projected = MirPlace::new(
-                        place.storage(),
-                        place
-                            .projections()
-                            .iter()
-                            .cloned()
-                            .chain([MirProjection::new(
-                                kind,
-                                projection.source_type(),
-                                projection.result_type(),
-                            )]),
-                        projection.result_type(),
-                    );
-
-                    self.push_part_cleanup(
-                        block,
-                        source,
-                        phase,
-                        cursor.select(projected, group, depth + 1),
-                        value,
-                        present,
-                    )
-                }
-                StorageCleanupProjectionKind::ArrayElements(_) => self.push_array_part_cleanup(
+                self.guarded_cleanup_region(
                     block,
                     source,
-                    phase,
-                    cursor.select(Self::retained_place(place), group, depth),
-                    projection.result_type(),
+                    Self::retained_place(place),
+                    Some(guard),
                     value,
-                    present,
-                    end,
-                ),
+                    |lowerer, block, place, value| {
+                        let target =
+                            lowerer.project_owned_target(block, source, &place, call, projection.result_type())?;
+
+                        lowerer.push_part_cleanup(
+                            block,
+                            source,
+                            phase,
+                            cursor.select(target, group, depth + 1),
+                            value,
+                            present,
+                        )
+                    },
+                )
+            }
+            StorageCleanupProjectionKind::Component(_) | StorageCleanupProjectionKind::UnionPayloadElement { .. } => {
+                let kind = static_cleanup_projection_kind(projection.projection()).unwrap_or_else(|| {
+                    panic!(
+                        "lowering contract violation: UnsupportedStorageAccess {value:?}",
+                        value = access
+                    )
+                });
+
+                let projected = MirPlace::new(
+                    place.storage(),
+                    place.projections().iter().cloned().chain([MirProjection::new(
+                        kind,
+                        projection.source_type(),
+                        projection.result_type(),
+                    )]),
+                    projection.result_type(),
+                );
+
+                self.push_part_cleanup(block, source, phase, cursor.select(projected, group, depth + 1), value, present)
+            }
+            StorageCleanupProjectionKind::ArrayElements(_) => self.push_array_part_cleanup(
+                block,
+                source,
+                phase,
+                cursor.select(Self::retained_place(place), group, depth),
+                projection.result_type(),
+                value,
+                present,
+                end,
+            ),
         }
     }
 
@@ -297,15 +301,11 @@ impl Lowerer<'_> {
         // The indexed child shares the loop's counter storage and the parent's projection path.
         let element_place = MirPlace::new(
             place.storage(),
-            place
-                .projections()
-                .iter()
-                .cloned()
-                .chain([MirProjection::new(
-                    MirProjectionKind::Index(MirOperand::Copy(cleanup.counter.clone())),
-                    place.ty(),
-                    element,
-                )]),
+            place.projections().iter().cloned().chain([MirProjection::new(
+                MirProjectionKind::Index(MirOperand::Copy(cleanup.counter.clone())),
+                place.ty(),
+                element,
+            )]),
             element,
         );
 
@@ -313,7 +313,9 @@ impl Lowerer<'_> {
 
         let (completed, completed_value) = self.with_cleanup_remainder(
             || {
-                if present.is_some() { return None; }
+                if present.is_some() {
+                    return None;
+                }
 
                 let mut remaining = cursor.clone();
 
@@ -321,11 +323,16 @@ impl Lowerer<'_> {
 
                 Some(CleanupStep::parts(occurrence, remaining, source))
             },
-            |lowerer| lowerer.push_part_cleanup(
-                cleanup.body, source, phase,
-                cursor.select(element_place, cursor.range.clone(), cursor.depth + 1),
-                cleanup.body_value.zip(value.map(|(_, ty)| ty)), present,
-            ),
+            |lowerer| {
+                lowerer.push_part_cleanup(
+                    cleanup.body,
+                    source,
+                    phase,
+                    cursor.select(element_place, cursor.range.clone(), cursor.depth + 1),
+                    cleanup.body_value.zip(value.map(|(_, ty)| ty)),
+                    present,
+                )
+            },
         )?;
 
         cleanup.close(
@@ -335,10 +342,7 @@ impl Lowerer<'_> {
             completed_value.map(|(value, _)| MirOperand::Value(value)),
         )?;
 
-        Ok((
-            cleanup.continuation,
-            cleanup.continuation_value.zip(value.map(|(_, ty)| ty)),
-        ))
+        Ok((cleanup.continuation, cleanup.continuation_value.zip(value.map(|(_, ty)| ty))))
     }
     pub(super) fn sequence_length(
         &mut self,
@@ -348,10 +352,10 @@ impl Lowerer<'_> {
     ) -> Result<MirOperand, LoweringError> {
         let usize_type = self.representation_type(RepresentationRole::ScalarUsize)?;
 
-        let borrow_type = self.input.semantic_values().intern_type(TypeData::Borrow {
-            kind: BorrowKind::Shared,
-            target: place.ty(),
-        })?;
+        let borrow_type = self
+            .input
+            .semantic_values()
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: place.ty() })?;
 
         let borrowed = self.push_cleanup_value(
             block,
@@ -385,8 +389,8 @@ impl Lowerer<'_> {
     ) -> Result<MirOperand, LoweringError> {
         let commit = self.push_operation(block, Self::retained_source(source), kind, Some(ty))?;
 
-        Ok(MirOperand::Value(commit.result().expect(
-            "value-producing MIR operation must publish a result",
-        )))
+        Ok(MirOperand::Value(
+            commit.result().expect("value-producing MIR operation must publish a result"),
+        ))
     }
 }

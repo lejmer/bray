@@ -5,8 +5,8 @@ use crate::parser::state::Parser;
 
 use super::grammar::at_primary_hard_boundary;
 use super::grammar::{
-    ARGUMENT_LIST_TERMINATORS, ARRAY_EXPRESSION_TERMINATORS, EXPRESSION_START_KINDS,
-    SLICE_END_TERMINATORS, SLICE_SELECTOR_TERMINATORS, STRUCT_CONSTRUCTION_BODY_TERMINATORS,
+    ARGUMENT_LIST_TERMINATORS, ARRAY_EXPRESSION_TERMINATORS, EXPRESSION_START_KINDS, SLICE_END_TERMINATORS,
+    SLICE_SELECTOR_TERMINATORS, STRUCT_CONSTRUCTION_BODY_TERMINATORS,
 };
 use super::operator::at_infix_operator;
 use super::postfix::postfix_operation_start;
@@ -24,16 +24,13 @@ impl Parser {
         })
     }
 
-    pub(in crate::parser::expression) fn should_parse_explicit_generic_application(
-        &mut self,
-    ) -> bool {
+    pub(in crate::parser::expression) fn should_parse_explicit_generic_application(&mut self) -> bool {
         if !self.at(SyntaxKind::LessToken) {
             return false;
         }
 
         self.scan_ahead(|scan| {
-            !scan.parse_generic_argument_list().is_recovered()
-                && scan.at_explicit_generic_application_continuation()
+            !scan.parse_generic_argument_list().is_recovered() && scan.at_explicit_generic_application_continuation()
         })
     }
 
@@ -41,8 +38,7 @@ impl Parser {
         let kind = self.peek().kind();
         let mut no_outer_boundary = |_parser: &mut Parser| false;
 
-        postfix_operation_start(kind).is_some()
-            || self.at_primary_tail_boundary(&mut no_outer_boundary)
+        postfix_operation_start(kind).is_some() || self.at_primary_tail_boundary(&mut no_outer_boundary)
     }
 
     pub(in crate::parser::expression) fn should_parse_slice_index_operation(&mut self) -> bool {
@@ -87,9 +83,7 @@ impl Parser {
         false
     }
 
-    pub(in crate::parser::expression) fn should_parse_expected_type_struct_construction(
-        &mut self,
-    ) -> bool {
+    pub(in crate::parser::expression) fn should_parse_expected_type_struct_construction(&mut self) -> bool {
         self.at(SyntaxKind::OpenBraceToken)
             && self.lookahead(1).kind() == SyntaxKind::IdentifierToken
             && self.lookahead(2).kind() == SyntaxKind::EqualsToken
@@ -102,9 +96,7 @@ impl Parser {
             })
     }
 
-    pub(in crate::parser::expression) fn should_parse_general_generator_expression(
-        &mut self,
-    ) -> bool {
+    pub(in crate::parser::expression) fn should_parse_general_generator_expression(&mut self) -> bool {
         self.at(SyntaxKind::OpenBraceToken) && self.lookahead(1).kind() == SyntaxKind::EachKeyword
     }
 
@@ -112,16 +104,12 @@ impl Parser {
         self.at(SyntaxKind::IdentifierToken) && self.lookahead(1).kind() == SyntaxKind::EqualsToken
     }
 
-    pub(in crate::parser::expression) fn at_parenthesized_tuple_missing_separator(
-        &mut self,
-    ) -> bool {
+    pub(in crate::parser::expression) fn at_parenthesized_tuple_missing_separator(&mut self) -> bool {
         EXPRESSION_START_KINDS.contains(&self.peek().kind())
     }
 
     pub(in crate::parser::expression) fn at_tuple_expression_element_boundary(&mut self) -> bool {
-        self.at(SyntaxKind::CommaToken)
-            || self.at(SyntaxKind::CloseParenToken)
-            || self.at(SyntaxKind::EndOfFileToken)
+        self.at(SyntaxKind::CommaToken) || self.at(SyntaxKind::CloseParenToken) || self.at(SyntaxKind::EndOfFileToken)
     }
 
     pub(in crate::parser::expression) fn at_array_expression_element_boundary(
@@ -205,9 +193,7 @@ impl Parser {
         })
     }
 
-    pub(in crate::parser::expression) fn at_expression_before_block_recovery_boundary(
-        &mut self,
-    ) -> bool {
+    pub(in crate::parser::expression) fn at_expression_before_block_recovery_boundary(&mut self) -> bool {
         let kind = self.peek().kind();
 
         kind == SyntaxKind::OpenBraceToken
@@ -237,15 +223,11 @@ impl Parser {
     }
 
     pub(in crate::parser::expression) fn at_match_arm_boundary(&mut self) -> bool {
-        self.at(SyntaxKind::CaseKeyword)
-            || self.at(SyntaxKind::CloseBraceToken)
-            || self.at(SyntaxKind::EndOfFileToken)
+        self.at(SyntaxKind::CaseKeyword) || self.at(SyntaxKind::CloseBraceToken) || self.at(SyntaxKind::EndOfFileToken)
     }
 
     pub(in crate::parser::expression) fn at_match_arm_pattern_boundary(&mut self) -> bool {
-        self.at(SyntaxKind::WhenKeyword)
-            || self.at(SyntaxKind::OpenBraceToken)
-            || self.at_match_arm_boundary()
+        self.at(SyntaxKind::WhenKeyword) || self.at(SyntaxKind::OpenBraceToken) || self.at_match_arm_boundary()
     }
 
     pub(in crate::parser::expression) fn at_match_arm_guard_boundary(&mut self) -> bool {
@@ -253,9 +235,7 @@ impl Parser {
     }
 
     pub(in crate::parser::expression) fn at_iteration_pattern_boundary(&mut self) -> bool {
-        self.at(SyntaxKind::InKeyword)
-            || self.at(SyntaxKind::OpenBraceToken)
-            || self.at(SyntaxKind::EndOfFileToken)
+        self.at(SyntaxKind::InKeyword) || self.at(SyntaxKind::OpenBraceToken) || self.at(SyntaxKind::EndOfFileToken)
     }
 
     pub(in crate::parser::expression) fn at_primary_tail_boundary(

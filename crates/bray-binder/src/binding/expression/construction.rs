@@ -1,6 +1,5 @@
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundStructConstructionExpression,
-    BoundStructFieldInitializer,
+    BoundExpression, BoundExpressionId, BoundStructConstructionExpression, BoundStructFieldInitializer,
 };
 use bray_symbols::LocalScopeId;
 use bray_syntax::{SourceSyntaxNode, StructConstructionBodySyntax};
@@ -24,18 +23,15 @@ impl ExpressionBinder {
         let arguments = self.bind_arguments(binder, scope, &syntax.argument_list())?;
 
         let mut recovered = syntax.is_recovered()
-            || arguments.iter().any(|argument| {
-                argument.is_recovered() || binder.expression_is_recovered(argument.expression())
-            });
+            || arguments
+                .iter()
+                .any(|argument| argument.is_recovered() || binder.expression_is_recovered(argument.expression()));
 
         let mut policies = syntax.type_form_argument_lists();
 
         let policy = match crate::binding::type_expression::box_storage_policy(policies.next()) {
             Ok(policy) => policy.map(|policy| {
-                bray_bound_tree::BoundTypeReference::new(
-                    bray_declarations::SyntaxAnchor::from_node(&policy),
-                    None,
-                )
+                bray_bound_tree::BoundTypeReference::new(bray_declarations::SyntaxAnchor::from_node(&policy), None)
             }),
             Err(diagnostic) => {
                 binder.add_diagnostic(*diagnostic);
@@ -75,28 +71,17 @@ impl ExpressionBinder {
             let token = field.identifier_token();
             let name = symbol_name(field.source(), &token);
 
-            let is_recovered = field.is_recovered()
-                || name.is_none()
-                || binder.expression_is_recovered(expression);
+            let is_recovered = field.is_recovered() || name.is_none() || binder.expression_is_recovered(expression);
 
-            fields.push(BoundStructFieldInitializer::new(
-                name,
-                expression,
-                is_recovered,
-            ));
+            fields.push(BoundStructFieldInitializer::new(name, expression, is_recovered));
         }
 
         let is_recovered = syntax.is_recovered()
             || head.is_some_and(|head| binder.expression_is_recovered(head))
             || fields.iter().any(BoundStructFieldInitializer::is_recovered);
 
-        let expression = BoundStructConstructionExpression::new(
-            binder.source_origin(syntax),
-            head,
-            fields,
-            None,
-            is_recovered,
-        );
+        let expression =
+            BoundStructConstructionExpression::new(binder.source_origin(syntax), head, fields, None, is_recovered);
 
         self.push(binder, BoundExpression::StructConstruction(expression))
     }

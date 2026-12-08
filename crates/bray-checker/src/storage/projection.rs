@@ -22,16 +22,26 @@ pub(crate) fn buffer_backings_disjoint(
     }
 
     let exclusive_input = |target: &bray_bound_tree::StorageTarget| {
-        let StorageOrigin::Entry { reference, layer: 1, kind: DependencyReferenceKind::Borrow, projections } = &target.origin
-        else { return None; };
+        let StorageOrigin::Entry {
+            reference,
+            layer: 1,
+            kind: DependencyReferenceKind::Borrow,
+            projections,
+        } = &target.origin
+        else {
+            return None;
+        };
 
-        let (StorageProjection::OwnedTarget, owner_path) = projections.split_last()? else { return None; };
+        let (StorageProjection::OwnedTarget, owner_path) = projections.split_last()? else {
+            return None;
+        };
 
         let ty = storage.storage_type(reference.root)?;
 
-        (reference.projections.is_empty() && StoragePath::inline_projections(owner_path)
+        (reference.projections.is_empty()
+            && StoragePath::inline_projections(owner_path)
             && matches!(values.type_data(ty), TypeData::Borrow { kind: BorrowKind::Mutable, .. }))
-            .then_some(reference.root)
+        .then_some(reference.root)
     };
 
     // Entry permissions separate the inline owners. The selected backings belong
@@ -56,7 +66,8 @@ pub(crate) fn static_subject_type<C: CheckerRequestContext + ?Sized>(
     if let (Some(ty), bray_symbols::DependencySubjectRoot::StaticInstance(reference, _)) = (ty, root) {
         let selected = values.static_reference(reference);
 
-        let ty = values.substitute_type(ty, selected.substitution())
+        let ty = values
+            .substitute_type(ty, selected.substitution())
             .expect("selected static type retains its checked specialization");
 
         return Ok(Some(ty));
@@ -71,11 +82,13 @@ pub(crate) fn expression_storage_projections(
     expression: bray_bound_tree::BoundExpressionId,
     access: bray_bound_tree::StorageAccessId,
 ) -> Option<&[StorageProjection]> {
-    let source = storage.node_plans(expression.into())
+    let source = storage
+        .node_plans(expression.into())
         .filter(|source| storage.access_contains(source.access(), access))
         .max_by_key(|source| storage.resolved_projections(source.access()).map_or(0, <[_]>::len));
 
-    let source_path = source.and_then(|source| storage.resolved_projections(source.access()))
+    let source_path = source
+        .and_then(|source| storage.resolved_projections(source.access()))
         .unwrap_or_default();
 
     storage.resolved_projections(access)?.strip_prefix(source_path)
@@ -110,9 +123,11 @@ pub(crate) fn unadapted_projections<'p>(
     conversion: Option<&bray_bound_tree::SelectedConversion>,
     mut projections: &'p [DependencyProjection],
 ) -> Option<&'p [DependencyProjection]> {
-    let Some(conversion) = conversion.filter(|conversion| {
-        matches!(conversion.target(), bray_bound_tree::ConversionTarget::NullablePresent)
-    }) else { return Some(projections); };
+    let Some(conversion) = conversion
+        .filter(|conversion| matches!(conversion.target(), bray_bound_tree::ConversionTarget::NullablePresent))
+    else {
+        return Some(projections);
+    };
 
     let mut target = conversion.target_type();
 
@@ -121,7 +136,9 @@ pub(crate) fn unadapted_projections<'p>(
             panic!("checked nullable adaptation retains its introduced layers: {conversion:?}");
         };
 
-        if projections.is_empty() { return Some(projections); }
+        if projections.is_empty() {
+            return Some(projections);
+        }
 
         projections = projections.strip_prefix(&[DependencyProjection::NullableValue])?;
         target = inner;
@@ -144,64 +161,51 @@ pub(crate) fn projected_value_type<C: CheckerRequestContext + ?Sized>(
 
     let ty = match (data, projection) {
         (TypeData::Error, _) => Some(owner),
-        (_, DependencyProjection::UninitPayload) => request
-            .available_compiler_known_symbols()
-            .unary_representation_argument(
-                request.semantic_values(), bray_compiler_known::RepresentationRole::Uninit, owner,
-            ),
-        (TypeData::OwnedIndirection { target, .. }, DependencyProjection::OwnedTarget) => {
-            Some(*target)
+        (_, DependencyProjection::UninitPayload) => {
+            request.available_compiler_known_symbols().unary_representation_argument(
+                request.semantic_values(),
+                bray_compiler_known::RepresentationRole::Uninit,
+                owner,
+            )
         }
-        (
-            TypeData::Named {
-                definition,
-                substitution,
-            },
-            DependencyProjection::OwnedTarget,
-        ) => request
-            .context()
-            .raw_buffer_element(*definition, *substitution)?
-            .map(|element| {
-                // This is the allocation's storage shape, not proof of an initialized slice.
-                request
-                    .semantic_values()
-                    .intern_type(TypeData::Slice(element))
-                    .expect("recognized buffer element has a slice storage type")
-            }),
+        (TypeData::OwnedIndirection { target, .. }, DependencyProjection::OwnedTarget) => Some(*target),
+        (TypeData::Named { definition, substitution }, DependencyProjection::OwnedTarget) => {
+            request
+                .context()
+                .raw_buffer_element(*definition, *substitution)?
+                .map(|element| {
+                    // This is the allocation's storage shape, not proof of an initialized slice.
+                    request
+                        .semantic_values()
+                        .intern_type(TypeData::Slice(element))
+                        .expect("recognized buffer element has a slice storage type")
+                })
+        }
         (TypeData::Generator(element), DependencyProjection::OwnedTarget) => Some(
             request
                 .semantic_values()
                 .intern_type(TypeData::Slice(*element))
                 .expect("generator owns contiguous element storage"),
         ),
-        (_, DependencyProjection::AddressTarget) =>
-            (crate::representation::reference_kind(request, owner) == Some(bray_symbols::DependencyReferenceKind::Address))
-                .then(|| crate::representation::reference_target_type(request, owner)).flatten(),
+        (_, DependencyProjection::AddressTarget) => (crate::representation::reference_kind(request, owner)
+            == Some(bray_symbols::DependencyReferenceKind::Address))
+        .then(|| crate::representation::reference_target_type(request, owner))
+        .flatten(),
         (TypeData::Nullable(target), DependencyProjection::NullableValue) => Some(*target),
-        (TypeData::Array { .. } | TypeData::Slice(_), DependencyProjection::Element(_) | DependencyProjection::AnyElement) => {
-            sequence_element_type(request, owner)
-        }
-        (TypeData::Tuple(elements), DependencyProjection::TupleElement(index)) => {
-            usize::try_from(index.raw())
-                .ok()
-                .and_then(|index| elements.get(index))
-                .copied()
-        }
         (
-            TypeData::Named {
-                definition,
-                substitution,
-            },
-            projection,
-        ) => {
+            TypeData::Array { .. } | TypeData::Slice(_),
+            DependencyProjection::Element(_) | DependencyProjection::AnyElement,
+        ) => sequence_element_type(request, owner),
+        (TypeData::Tuple(elements), DependencyProjection::TupleElement(index)) => {
+            usize::try_from(index.raw()).ok().and_then(|index| elements.get(index)).copied()
+        }
+        (TypeData::Named { definition, substitution }, projection) => {
             let member = match (*definition, projection) {
-                (
-                    bray_symbols::NamedTypeSymbolId::Struct(structure),
-                    DependencyProjection::ProductField(field),
-                ) if request
-                    .context()
-                    .struct_field(field)?
-                    .is_some_and(|field| field.containing_symbol() == structure.into()) =>
+                (bray_symbols::NamedTypeSymbolId::Struct(structure), DependencyProjection::ProductField(field))
+                    if request
+                        .context()
+                        .struct_field(field)?
+                        .is_some_and(|field| field.containing_symbol() == structure.into()) =>
                 {
                     Some(field.into())
                 }
@@ -229,8 +233,7 @@ pub(crate) fn projected_value_type<C: CheckerRequestContext + ?Sized>(
             });
 
             if let Some(template) = template {
-                let checked =
-                    crate::constant::checked_substituted_type(request, template, *substitution)?;
+                let checked = crate::constant::checked_substituted_type(request, template, *substitution)?;
 
                 let (ty, type_diagnostics) = checked.into_parts();
 
@@ -254,10 +257,7 @@ pub(crate) fn reference_path<C: CheckerRequestContext + ?Sized>(
     ty: TypeId,
     projections: std::sync::Arc<[StorageProjection]>,
     reached: Option<TypeId>,
-) -> Result<
-    Option<(TypeId, bray_bound_tree::StorageReferencePath)>,
-    CheckerQueryError<C::UpstreamError>,
-> {
+) -> Result<Option<(TypeId, bray_bound_tree::StorageReferencePath)>, CheckerQueryError<C::UpstreamError>> {
     prepare_reference_path(request, ty, projections, reached, None)
 }
 
@@ -293,7 +293,9 @@ fn prepare_reference_path<C: CheckerRequestContext + ?Sized>(
                     ty = target;
                     steps.push(StorageReferenceStep::ReadBorrow { index: offset, target, mode: kind });
                 } else {
-                    let Some(target) = address_target_type(request, ty) else { return Ok(None); };
+                    let Some(target) = address_target_type(request, ty) else {
+                        return Ok(None);
+                    };
 
                     ty = target;
                     address_reads.push(index);
@@ -302,7 +304,9 @@ fn prepare_reference_path<C: CheckerRequestContext + ?Sized>(
             }
         } else {
             while let TypeData::Borrow { kind, target } = *request.semantic_values().type_data(ty) {
-                if index == projections.len() && reached.is_none_or(|reached| reached == ty) { break; }
+                if index == projections.len() && reached.is_none_or(|reached| reached == ty) {
+                    break;
+                }
 
                 ty = target;
                 steps.push(StorageReferenceStep::ReadBorrow { index, target, mode: kind });
@@ -313,7 +317,9 @@ fn prepare_reference_path<C: CheckerRequestContext + ?Sized>(
             let index = index + address_reads.len();
 
             if *projection == StorageProjection::AddressTarget {
-                let Some(target) = address_target_type(request, ty) else { return Ok(None); };
+                let Some(target) = address_target_type(request, ty) else {
+                    return Ok(None);
+                };
 
                 ty = target;
                 steps.push(StorageReferenceStep::ReadAddress { index, target: ty });
@@ -336,18 +342,23 @@ fn prepare_reference_path<C: CheckerRequestContext + ?Sized>(
         }
     }
 
-    assert!(reads.as_mut().is_none_or(|reads| reads.peek().is_none()), "effect reads lie within the checked route");
+    assert!(
+        reads.as_mut().is_none_or(|reads| reads.peek().is_none()),
+        "effect reads lie within the checked route"
+    );
 
     let projections = if address_reads.is_empty() {
         projections
     } else {
         let mut reads = address_reads.into_iter().peekable();
 
-        (0..=projections.len()).flat_map(|index| {
-            let count = std::iter::from_fn(|| reads.next_if_eq(&index)).count();
+        (0..=projections.len())
+            .flat_map(|index| {
+                let count = std::iter::from_fn(|| reads.next_if_eq(&index)).count();
 
-            std::iter::repeat_n(StorageProjection::AddressTarget, count).chain(projections.get(index).copied())
-        }).collect()
+                std::iter::repeat_n(StorageProjection::AddressTarget, count).chain(projections.get(index).copied())
+            })
+            .collect()
     };
 
     Ok(Some((
@@ -356,38 +367,47 @@ fn prepare_reference_path<C: CheckerRequestContext + ?Sized>(
     )))
 }
 
-fn address_target_type<C: CheckerRequestContext + ?Sized>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Option<TypeId> {
-    if crate::representation::reference_kind(request, ty) != Some(bray_symbols::DependencyReferenceKind::Address) { return None; }
+fn address_target_type<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    ty: TypeId,
+) -> Option<TypeId> {
+    if crate::representation::reference_kind(request, ty) != Some(bray_symbols::DependencyReferenceKind::Address) {
+        return None;
+    }
 
     crate::representation::reference_target_type(request, ty)
 }
 
 /// Selects the storage components that a path through an owned value names.
-pub(crate) fn owned_storage_projections(projections: &[bray_symbols::ConstantProjectionKind]) -> Vec<StorageProjection> {
+pub(crate) fn owned_storage_projections(
+    projections: &[bray_symbols::ConstantProjectionKind],
+) -> Vec<StorageProjection> {
     projections.iter().map(owned_storage_projection).collect()
 }
 
 pub(crate) fn owned_storage_preservation(
     preservation: &bray_symbols::DependencyValuePreservation<bray_symbols::ConstantProjectionKind>,
 ) -> bray_symbols::DependencyValuePreservation<StorageProjection> {
-    preservation.try_map_projections(&mut |projection| {
-        Ok::<_, std::convert::Infallible>(owned_storage_projection(projection))
-    }).unwrap_or_else(|error| match error {})
+    preservation
+        .try_map_projections(&mut |projection| Ok::<_, std::convert::Infallible>(owned_storage_projection(projection)))
+        .unwrap_or_else(|error| match error {})
 }
 
 fn owned_storage_projection(projection: &bray_symbols::ConstantProjectionKind) -> StorageProjection {
-    constant_storage_projection(*projection)
-        .expect("checked transfer contains only owning projections")
+    constant_storage_projection(*projection).expect("checked transfer contains only owning projections")
 }
 
 /// Selects the storage component that a component of a constant term names.
-pub(crate) fn constant_storage_projection(projection: bray_symbols::ConstantProjectionKind) -> Option<StorageProjection> {
+pub(crate) fn constant_storage_projection(
+    projection: bray_symbols::ConstantProjectionKind,
+) -> Option<StorageProjection> {
     use bray_symbols::ConstantProjectionKind;
 
     Some(match projection {
         ConstantProjectionKind::ProductField(field) => StorageProjection::ProductField(field),
-        ConstantProjectionKind::UnionPayloadField { variant, field } =>
-            StorageProjection::ActiveUnionPayloadField { variant, field },
+        ConstantProjectionKind::UnionPayloadField { variant, field } => {
+            StorageProjection::ActiveUnionPayloadField { variant, field }
+        }
         ConstantProjectionKind::NullableValue => StorageProjection::NullableValue,
         ConstantProjectionKind::TupleElement(index) => StorageProjection::TupleElement(index),
         ConstantProjectionKind::ArrayElementOrdinal(index) => StorageProjection::ElementFromStart(index),
@@ -401,8 +421,9 @@ pub(crate) fn constant_projection(projection: StorageProjection) -> Option<bray_
 
     Some(match projection {
         StorageProjection::ProductField(field) => ConstantProjectionKind::ProductField(field),
-        StorageProjection::ActiveUnionPayloadField { variant, field } =>
-            ConstantProjectionKind::UnionPayloadField { variant, field },
+        StorageProjection::ActiveUnionPayloadField { variant, field } => {
+            ConstantProjectionKind::UnionPayloadField { variant, field }
+        }
         StorageProjection::NullableValue => ConstantProjectionKind::NullableValue,
         StorageProjection::TupleElement(index) => ConstantProjectionKind::TupleElement(index),
         StorageProjection::ElementFromStart(index) => ConstantProjectionKind::ArrayElementOrdinal(index),
@@ -416,7 +437,10 @@ pub(crate) fn storage_projections(
     values: &bray_symbols::SemanticValueStore,
     projections: &[DependencyProjection],
 ) -> Option<Vec<StorageProjection>> {
-    projections.iter().map(|projection| storage_projection(values, *projection)).collect()
+    projections
+        .iter()
+        .map(|projection| storage_projection(values, *projection))
+        .collect()
 }
 
 /// Selects storage components like [`storage_projections`], and keeps an element that a call input selects.
@@ -424,12 +448,17 @@ pub(crate) fn effect_projections(
     values: &bray_symbols::SemanticValueStore,
     projections: &[DependencyProjection],
 ) -> Option<Vec<StorageProjection>> {
-    projections.iter().map(|projection| match *projection {
-        DependencyProjection::Element(term)
-            if let bray_symbols::ConstantTermData::CallableArgument(ordinal) = *values.constant_term_data(term) =>
-                Some(StorageProjection::ElementFromInput(ordinal)),
-        projection => storage_projection(values, projection),
-    }).collect()
+    projections
+        .iter()
+        .map(|projection| match *projection {
+            DependencyProjection::Element(term)
+                if let bray_symbols::ConstantTermData::CallableArgument(ordinal) = *values.constant_term_data(term) =>
+            {
+                Some(StorageProjection::ElementFromInput(ordinal))
+            }
+            projection => storage_projection(values, projection),
+        })
+        .collect()
 }
 
 pub(crate) fn storage_projection(
@@ -444,8 +473,9 @@ pub(crate) fn storage_projection(
         DependencyProjection::UninitPayload => StorageProjection::UninitPayload,
         DependencyProjection::AnyElement => StorageProjection::AnyElement,
         DependencyProjection::AddressTarget => StorageProjection::AddressTarget,
-        DependencyProjection::UnionPayloadField { variant, field } =>
-            StorageProjection::ActiveUnionPayloadField { variant, field },
+        DependencyProjection::UnionPayloadField { variant, field } => {
+            StorageProjection::ActiveUnionPayloadField { variant, field }
+        }
         DependencyProjection::Element(term) => StorageProjection::ElementFromStart(constant_index(values, term)?),
     })
 }
@@ -463,7 +493,10 @@ fn constant_index(
         return None;
     };
 
-    index.to_u64().and_then(|index| u32::try_from(index).ok()).map(bray_symbols::SymbolOrdinal::new)
+    index
+        .to_u64()
+        .and_then(|index| u32::try_from(index).ok())
+        .map(bray_symbols::SymbolOrdinal::new)
 }
 
 /// Resolves a checked storage component using its established declaration and substitution.
@@ -570,12 +603,18 @@ pub(crate) fn dependency_projection<C: CheckerRequestContext + ?Sized>(
 
             let value = values
                 .intern_constant_value(bray_symbols::ConstantValueData::new(
-                    crate::representation::representation_type(request, bray_compiler_known::RepresentationRole::ScalarUsize),
-                    bray_symbols::ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(u64::from(index.raw()))),
+                    crate::representation::representation_type(
+                        request,
+                        bray_compiler_known::RepresentationRole::ScalarUsize,
+                    ),
+                    bray_symbols::ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(u64::from(
+                        index.raw(),
+                    ))),
                 ))
                 .expect("checked array index belongs to the same semantic store");
 
-            let term = values.intern_constant_term(bray_symbols::ConstantTermData::Value(value))
+            let term = values
+                .intern_constant_term(bray_symbols::ConstantTermData::Value(value))
                 .expect("checked array selector belongs to the same semantic store");
 
             Some(DependencyProjection::Element(term))

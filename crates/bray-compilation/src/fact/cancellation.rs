@@ -5,10 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
 use bray_base::Cancellation;
 
-use super::{
-    CancellationStateKind, CapacityResource, FactQueryError, FactRuntimeFailure,
-    SynchronizationComponent,
-};
+use super::{CancellationStateKind, CapacityResource, FactQueryError, FactRuntimeFailure, SynchronizationComponent};
 
 /// Advances whenever a request is cancelled or a shared interest ends. Only
 /// those events can cancel a shared evaluation, so a shared evaluation found
@@ -16,8 +13,7 @@ use super::{
 static CANCELLATION_EPOCH: AtomicU64 = AtomicU64::new(0);
 
 /// Blocked fact waits, woken whenever a request is cancelled so that no wait polls.
-static CANCELLATION_WAKERS: Mutex<BTreeMap<u64, Arc<dyn Fn() + Send + Sync>>> =
-    Mutex::new(BTreeMap::new());
+static CANCELLATION_WAKERS: Mutex<BTreeMap<u64, Arc<dyn Fn() + Send + Sync>>> = Mutex::new(BTreeMap::new());
 
 static NEXT_CANCELLATION_WAKER: AtomicU64 = AtomicU64::new(0);
 
@@ -71,12 +67,9 @@ impl Drop for CancellationWaker {
     }
 }
 
-fn cancellation_wakers() -> MutexGuard<'static, BTreeMap<u64, Arc<dyn Fn() + Send + Sync>>>
-{
+fn cancellation_wakers() -> MutexGuard<'static, BTreeMap<u64, Arc<dyn Fn() + Send + Sync>>> {
     // No code runs under this lock that can panic, so poison carries no broken state.
-    CANCELLATION_WAKERS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+    CANCELLATION_WAKERS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[derive(Debug)]
@@ -143,11 +136,7 @@ impl CancellationToken {
         result
     }
 
-    fn shared_is_cancelled(
-        &self,
-        shared: &SharedCancellationState,
-        active: &mut Vec<usize>,
-    ) -> bool {
+    fn shared_is_cancelled(&self, shared: &SharedCancellationState, active: &mut Vec<usize>) -> bool {
         let epoch = CANCELLATION_EPOCH.load(Ordering::Acquire);
 
         if shared.live_epoch.load(Ordering::Acquire) == epoch.wrapping_add(1) {
@@ -163,11 +152,7 @@ impl CancellationToken {
         cancelled
     }
 
-    fn interests_cancelled(
-        &self,
-        shared: &SharedCancellationState,
-        active: &mut Vec<usize>,
-    ) -> bool {
+    fn interests_cancelled(&self, shared: &SharedCancellationState, active: &mut Vec<usize>) -> bool {
         // One live interest proves the evaluation is still wanted, so the
         // common path clones a single token instead of the whole interest set.
         let mut checked = Bound::Unbounded;
@@ -243,10 +228,7 @@ impl SharedCancellation {
         &self.token
     }
 
-    pub(crate) fn register(
-        &self,
-        cancellation: &CancellationToken,
-    ) -> Result<CancellationInterest, FactQueryError> {
+    pub(crate) fn register(&self, cancellation: &CancellationToken) -> Result<CancellationInterest, FactQueryError> {
         if Arc::ptr_eq(&self.token.state, &cancellation.state) {
             panic!("query runtime RecursiveCancellationInterest contract failed");
         }
@@ -261,9 +243,7 @@ impl SharedCancellation {
 
         let identity = state
             .next_interest
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
-                current.checked_add(1)
-            })
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| current.checked_add(1))
             .map_err(|_| FactRuntimeFailure::CapacityExhausted {
                 resource: CapacityResource::CancellationInterestIdentity,
                 fact: None,
@@ -280,10 +260,7 @@ impl SharedCancellation {
         // Shared demand retains the caller's Arc-backed request signal until interest ends.
         interests.insert(identity, cancellation.clone());
 
-        Ok(CancellationInterest {
-            state: Arc::clone(&self.token.state),
-            identity,
-        })
+        Ok(CancellationInterest { state: Arc::clone(&self.token.state), identity })
     }
 }
 
@@ -364,10 +341,8 @@ mod tests {
     fn recursive_shared_interest_retains_the_exact_state_failure() {
         let shared = SharedCancellation::new();
 
-        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            shared.register(shared.token())
-        }))
-        .expect_err("compiler invariant must panic");
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| shared.register(shared.token())))
+            .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -389,17 +364,13 @@ mod tests {
                     let _ = shared.token().is_cancelled();
                 }
                 _ => {
-                    let _ = FactRuntime::default().complete_batch([1_u32], shared.token(), |_| {
-                        Ok::<_, ()>(BatchWork::leaf(()))
-                    });
+                    let _ = FactRuntime::default()
+                        .complete_batch([1_u32], shared.token(), |_| Ok::<_, ()>(BatchWork::leaf(())));
                 }
             }))
             .expect_err("compiler invariant must panic");
 
-            assert!(
-                bray_testing::panic_payload_text(panic.as_ref())
-                    .contains("shared cancellation interests")
-            );
+            assert!(bray_testing::panic_payload_text(panic.as_ref()).contains("shared cancellation interests"));
         }
     }
 
@@ -416,20 +387,16 @@ mod tests {
             .register(first.token())
             .unwrap_or_else(|error| panic!("second shared interest must register: {error:?}"));
 
-        let panic =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| first.token().check()))
-                .expect_err("compiler invariant must panic");
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| first.token().check()))
+            .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
         assert!(message.contains("RecursiveCancellationInterest"));
 
-        let panic = catch_unwind(AssertUnwindSafe(|| first.token().is_cancelled()))
-            .expect_err("compiler invariant must panic");
+        let panic =
+            catch_unwind(AssertUnwindSafe(|| first.token().is_cancelled())).expect_err("compiler invariant must panic");
 
-        assert!(
-            bray_testing::panic_payload_text(panic.as_ref())
-                .contains("RecursiveCancellationInterest")
-        );
+        assert!(bray_testing::panic_payload_text(panic.as_ref()).contains("RecursiveCancellationInterest"));
     }
 }

@@ -22,18 +22,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MemoryLayoutQueryKind::Size | MemoryLayoutQueryKind::Stride => {
                 self.layout_integer_result(operation, layout.size())
             }
-            MemoryLayoutQueryKind::Alignment => {
-                self.layout_integer_result(operation, layout.alignment().get())
-            }
-            MemoryLayoutQueryKind::Layout => {
-                self.translate_allocation_layout(operation, memory, layout, false)
-            }
-            MemoryLayoutQueryKind::LayoutStatus => {
-                self.translate_allocation_layout(operation, memory, layout, true)
-            }
-            MemoryLayoutQueryKind::Trailing => {
-                self.translate_trailing_layout(operation, memory, ty, layout)
-            }
+            MemoryLayoutQueryKind::Alignment => self.layout_integer_result(operation, layout.alignment().get()),
+            MemoryLayoutQueryKind::Layout => self.translate_allocation_layout(operation, memory, layout, false),
+            MemoryLayoutQueryKind::LayoutStatus => self.translate_allocation_layout(operation, memory, layout, true),
+            MemoryLayoutQueryKind::Trailing => self.translate_trailing_layout(operation, memory, ty, layout),
         }
     }
 
@@ -58,14 +50,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         layout: bray_target::TargetValueLayout,
         status_only: bool,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        self.translate_layout_components(
-            operation,
-            memory,
-            0,
-            layout.size(),
-            layout.alignment().get(),
-            status_only,
-        )
+        self.translate_layout_components(operation, memory, 0, layout.size(), layout.alignment().get(), status_only)
     }
 
     fn translate_trailing_layout(
@@ -83,20 +68,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let stride = self.memory_layout(element).size();
 
-        self.translate_layout_components(
-            operation,
-            memory,
-            offset,
-            stride,
-            layout.alignment().get(),
-            false,
-        )
+        self.translate_layout_components(operation, memory, offset, stride, layout.alignment().get(), false)
     }
 
-    #[expect(
-        clippy::manual_checked_ops,
-        reason = "LLVM IR emits runtime multiplication and addition overflow guards"
-    )]
     fn translate_layout_components(
         &mut self,
         operation: &MirOperation,
@@ -111,22 +85,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         };
 
         let count = self.operand(count).map(|value| {
-            int_value(value)
-                .expect("checked MIR memory translation requires an established mapping or value")
+            int_value(value).expect("checked MIR memory translation requires an established mapping or value")
         })?;
 
         let count = self.pointer_sized_integer(count.into())?;
         let integer = self.pointer_integer_type();
         let result = self.operation_result_type(operation);
 
-        let maximum_alignment = self
-            .request
-            .target()
-            .profile()
-            .properties()
-            .alignments()
-            .max_allocation()
-            .get();
+        let maximum_alignment = self.request.target().profile().properties().alignments().max_allocation().get();
 
         if alignment > maximum_alignment {
             if status_only {
@@ -136,11 +102,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return self.allocation_layout_error(result, 1);
         }
 
-        let tail = llvm(self.builder.build_int_mul(
-            count,
-            integer.const_int(stride, false),
-            "memory.layout.tail",
-        ))?;
+        let tail = llvm(
+            self.builder
+                .build_int_mul(count, integer.const_int(stride, false), "memory.layout.tail"),
+        )?;
 
         if integer.get_bit_width() > 64 {
             return Err(CodegenFailure::UnsupportedTarget);
@@ -148,23 +113,21 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let maximum = self.request.target().profile().machine().size_limit();
 
-        let overflow =
-            if let Some(limit) = bray_target::allocation_count_limit(base, stride, maximum) {
-                llvm(self.builder.build_int_compare(
-                    IntPredicate::UGT,
-                    count,
-                    integer.const_int(limit, false),
-                    "memory.layout.overflow",
-                ))?
-            } else {
-                self.types.context().bool_type().const_int(1, false)
-            };
+        let overflow = if let Some(limit) = bray_target::allocation_count_limit(base, stride, maximum) {
+            llvm(self.builder.build_int_compare(
+                IntPredicate::UGT,
+                count,
+                integer.const_int(limit, false),
+                "memory.layout.overflow",
+            ))?
+        } else {
+            self.types.context().bool_type().const_int(1, false)
+        };
 
-        let bytes = llvm(self.builder.build_int_add(
-            tail,
-            integer.const_int(base, false),
-            "memory.layout.bytes",
-        ))?;
+        let bytes = llvm(
+            self.builder
+                .build_int_add(tail, integer.const_int(base, false), "memory.layout.bytes"),
+        )?;
 
         if status_only {
             let BasicTypeEnum::IntType(status_type) = self.types.map(result)? else {
@@ -181,18 +144,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let layout_type = self.union_payload_type(result, 0)?;
 
-        let layout_value = self.construct_positional_product(
-            layout_type,
-            &[bytes.into(), integer.const_int(alignment, false).into()],
-        )?;
+        let layout_value = self
+            .construct_positional_product(layout_type, &[bytes.into(), integer.const_int(alignment, false).into()])?;
 
         let success = self.construct_positional_union(result, 0, &[layout_value])?;
         let error = self.allocation_layout_error(result, 0)?;
 
-        llvm(
-            self.builder
-                .build_select(overflow, error, success, "memory.layout.result"),
-        )
+        llvm(self.builder.build_select(overflow, error, success, "memory.layout.result"))
     }
 
     fn allocation_layout_error(
@@ -239,10 +197,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let (tag, variant) = self
             .type_mapping(ty)
             .and_then(|mapping| match mapping.kind() {
-                CodegenTypeKind::Union { tag, variants } => variants
-                    .get(ordinal)
-                    .cloned()
-                    .map(|variant| (*tag, variant)),
+                CodegenTypeKind::Union { tag, variants } => {
+                    variants.get(ordinal).cloned().map(|variant| (*tag, variant))
+                }
                 _ => None,
             })
             .expect("checked MIR memory translation requires an established mapping or value");

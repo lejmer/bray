@@ -133,9 +133,7 @@ fn growing_raw_buffer_cleanup_shapes_report_the_analysis_limit() {
         }
     "#;
 
-    let application = super::fixtures::memory_library_compilation([
-        source,
-    ]);
+    let application = super::fixtures::memory_library_compilation([source]);
 
     bray_testing::assert_goal_state_diagnostic_kind(
         application.check_diagnostics(),

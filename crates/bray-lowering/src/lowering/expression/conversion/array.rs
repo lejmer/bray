@@ -1,9 +1,8 @@
 use bray_bound_tree::{BoundExpressionId, SelectedConversion};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace,
-    MirProjection, MirProjectionKind, MirSourceAnchor, MirStorageKind, MirStoreKind,
-    MirTerminatorKind,
+    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirProjection,
+    MirProjectionKind, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind,
 };
 
 use crate::lowering::{LoweringError, lowerer::Lowerer};
@@ -31,12 +30,7 @@ impl Lowerer<'_> {
         let zero = crate::operand::integer_constant(self.input.semantic_values(), integer, 0)?;
         let one = crate::operand::integer_constant(self.input.semantic_values(), integer, 1)?;
 
-        let length = self.materialize_synthetic_place(
-            current,
-            Self::retained_source(source),
-            length,
-            integer,
-        )?;
+        let length = self.materialize_synthetic_place(current, Self::retained_source(source), length, integer)?;
 
         let next = self.materialize_synthetic_place(
             current,
@@ -87,17 +81,11 @@ impl Lowerer<'_> {
             )?;
         }
 
-        let condition = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let condition = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let body = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let body = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let completed = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let completed = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         self.set_terminator(
             current,
@@ -137,12 +125,7 @@ impl Lowerer<'_> {
             child.source_type(),
         );
 
-        let element = self.materialize_owned_input(
-            body,
-            source,
-            MirOperand::Move(element),
-            child.source_type(),
-        )?;
+        let element = self.materialize_owned_input(body, source, MirOperand::Move(element), child.source_type())?;
 
         if checked {
             let advanced = self.push_typed_value_operation(
@@ -169,13 +152,8 @@ impl Lowerer<'_> {
             )?;
         }
 
-        let (continued, converted) = self.convert_operand(
-            expression,
-            body,
-            Self::retained_source(source),
-            element,
-            child,
-        )?;
+        let (continued, converted) =
+            self.convert_operand(expression, body, Self::retained_source(source), element, child)?;
 
         let destination = MirPlace::new(
             output.storage(),

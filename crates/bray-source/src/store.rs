@@ -17,10 +17,7 @@ pub struct SourceStore {
 impl SourceStore {
     /// Creates an empty source store.
     pub const fn new() -> Self {
-        Self {
-            loader: SourceLoader::new(),
-            snapshots: Vec::new(),
-        }
+        Self { loader: SourceLoader::new(), snapshots: Vec::new() }
     }
 
     /// Creates an empty source store with space for at least `capacity` items.
@@ -90,19 +87,13 @@ impl SourceStore {
     }
 
     /// Returns snapshots for the same logical source in insertion order.
-    pub fn snapshots_for_identity(
-        &self,
-        identity: SourceIdentity,
-    ) -> impl Iterator<Item = &SourceSnapshot> + '_ {
-        self.snapshots
-            .iter()
-            .filter(move |snapshot| snapshot.identity() == identity)
+    pub fn snapshots_for_identity(&self, identity: SourceIdentity) -> impl Iterator<Item = &SourceSnapshot> + '_ {
+        self.snapshots.iter().filter(move |snapshot| snapshot.identity() == identity)
     }
 
     /// Returns the highest-version snapshot for a logical source.
     pub fn latest_for_identity(&self, identity: SourceIdentity) -> Option<&SourceSnapshot> {
-        self.snapshots_for_identity(identity)
-            .max_by_key(|snapshot| snapshot.version())
+        self.snapshots_for_identity(identity).max_by_key(|snapshot| snapshot.version())
     }
 
     /// Returns the number of source snapshots in the store.
@@ -151,8 +142,7 @@ impl<'a> IntoIterator for &'a SourceStore {
 mod tests {
     use super::SourceStore;
     use crate::{
-        SourceId, SourceIdentity, SourceInput, SourceOrigin, SourceOriginKind, SourceVersion,
-        TextRange, TextSize,
+        SourceId, SourceIdentity, SourceInput, SourceOrigin, SourceOriginKind, SourceVersion, TextRange, TextSize,
     };
 
     #[test]
@@ -207,10 +197,7 @@ mod tests {
             "b",
         );
 
-        let texts = store
-            .iter()
-            .map(|snapshot| snapshot.text())
-            .collect::<Vec<_>>();
+        let texts = store.iter().map(|snapshot| snapshot.text()).collect::<Vec<_>>();
 
         assert_eq!(texts, vec!["a", "b"]);
     }
@@ -233,17 +220,11 @@ mod tests {
             panic!("ordered snapshots must form a source store");
         };
 
-        let Some(original_text) = original
-            .get(SourceId::new(0))
-            .map(|source| source.shared_text())
-        else {
+        let Some(original_text) = original.get(SourceId::new(0)).map(|source| source.shared_text()) else {
             panic!("original source must exist");
         };
 
-        let Some(rebuilt_text) = rebuilt
-            .get(SourceId::new(0))
-            .map(|source| source.shared_text())
-        else {
+        let Some(rebuilt_text) = rebuilt.get(SourceId::new(0)).map(|source| source.shared_text()) else {
             panic!("rebuilt source must exist");
         };
 
@@ -279,18 +260,12 @@ mod tests {
         );
 
         assert_eq!(
-            store.text_slice(
-                source_id,
-                TextRange::new(TextSize::new(1), TextSize::new(3))
-            ),
+            store.text_slice(source_id, TextRange::new(TextSize::new(1), TextSize::new(3))),
             Some("é")
         );
 
         assert_eq!(
-            store.byte_slice(
-                source_id,
-                TextRange::new(TextSize::new(2), TextSize::new(4))
-            ),
+            store.byte_slice(source_id, TextRange::new(TextSize::new(2), TextSize::new(4))),
             Some(&"aébc".as_bytes()[2..4])
         );
     }
@@ -368,9 +343,7 @@ mod tests {
         );
 
         assert_eq!(
-            store
-                .latest_for_identity(identity)
-                .map(|snapshot| snapshot.source_id()),
+            store.latest_for_identity(identity).map(|snapshot| snapshot.source_id()),
             Some(new)
         );
     }
@@ -391,11 +364,7 @@ mod tests {
 
     impl<'source> SourceSnapshotView<'source> {
         fn new(source_id: SourceId, version: SourceVersion, text: &'source str) -> Self {
-            Self {
-                source_id,
-                version,
-                text,
-            }
+            Self { source_id, version, text }
         }
     }
 

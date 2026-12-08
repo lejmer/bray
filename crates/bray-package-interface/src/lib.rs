@@ -41,15 +41,14 @@ pub use construction::{
     construct_imported_symbol_skeletons,
 };
 pub use diagnostic::{
-    InterfaceCompressionFailure, InterfaceIntegerTarget, InterfaceMalformedCause,
-    InterfaceUtf8Failure, InterfaceValidationContext, InterfaceValidationError,
-    InterfaceValidationField,
+    InterfaceCompressionFailure, InterfaceIntegerTarget, InterfaceMalformedCause, InterfaceUtf8Failure,
+    InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
 };
 pub use encoding::InterfaceSectionEncoding;
 pub use export::{
     ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput,
-    PackageInterfaceExportBuildError, PackageInterfaceExportBundle,
-    PackageInterfaceExportSurfaceError, build_package_interface_surface, encode_package_interface,
+    PackageInterfaceExportBuildError, PackageInterfaceExportBundle, PackageInterfaceExportSurfaceError,
+    build_package_interface_surface, encode_package_interface,
 };
 pub use hash::{InterfaceArtifactHash, InterfaceContentHash, InterfaceSectionHash};
 pub use header::{
@@ -58,61 +57,52 @@ pub use header::{
 };
 pub use implementation::{
     CURRENT_MIR_SCHEMA_REVISION, CURRENT_TEMPLATE_SCHEMA_REVISION, ExecutableTemplateDecodeError,
-    ExecutableTemplateEncodeContext, ExecutableTemplateEncodeError, ImplementationAccessStatistics,
-    ImplementationExternalSymbolIdentity, ImplementationMirSchemaRevision,
-    ImplementationSpecializationArgument, ImplementationSpecializationArgumentKind,
-    ImplementationSpecializationWitness, ImplementationTemplateSchemaRevision,
-    InterfaceConstantCallableBody, InterfaceExecutableTemplate, InterfaceNativeBinding,
-    InterfaceNativeBoundary, InterfaceNativeBoundaryKind, InterfacePreSpecializedMir,
-    PackageImplementationArtifact, PackageImplementationArtifactBuildError,
-    PackageImplementationConfiguration, PackageImplementationIdentity,
-    PackageImplementationSpecializationKey, PackageImplementationTargetProperties,
-    PackageImplementationTargetProperty, PackageImplementationTargetPropertyValue,
-    PackageNativeArtifactError, PreSpecializedMirDecodeError, ExecutableTemplateReferences,
-    ExecutableTemplateSlots, decode_executable_template, encode_codegen_mir,
-    encode_executable_template, encode_pre_specialized_mir, executable_template_references,
+    ExecutableTemplateEncodeContext, ExecutableTemplateEncodeError, ExecutableTemplateField,
+    ExecutableTemplateReferences, ExecutableTemplateSlots, ImplementationAccessStatistics,
+    ImplementationExternalSymbolIdentity, ImplementationMirSchemaRevision, ImplementationSpecializationArgument,
+    ImplementationSpecializationArgumentKind, ImplementationSpecializationWitness,
+    ImplementationTemplateSchemaRevision, InterfaceConstantCallableBody, InterfaceExecutableTemplate,
+    InterfaceNativeBinding, InterfaceNativeBoundary, InterfaceNativeBoundaryKind, InterfacePreSpecializedMir,
+    PackageImplementationArtifact, PackageImplementationArtifactBuildError, PackageImplementationConfiguration,
+    PackageImplementationIdentity, PackageImplementationSpecializationKey, PackageImplementationTargetProperties,
+    PackageImplementationTargetProperty, PackageImplementationTargetPropertyValue, PackageNativeArtifactError,
+    PreSpecializedMirDecodeError, decode_executable_template, encode_codegen_mir, encode_executable_template,
+    encode_pre_specialized_mir, executable_template_references,
 };
 pub use input::{PackageArtifactInput, PackageArtifactLoadError};
 pub use inspection::{
-    InterfaceInspectionRecord, InterfaceInspectionRecordKind, InterfaceInspectionSection,
-    InterfaceSectionIndexEntry, PackageInterfaceInspection,
+    InterfaceInspectionRecord, InterfaceInspectionRecordKind, InterfaceInspectionSection, InterfaceSectionIndexEntry,
+    PackageInterfaceInspection,
 };
 pub use limits::{InterfaceLimit, InterfaceValidationLimits, InterfaceValidationPolicy};
 pub use section::{
-    InterfaceSectionCompatibility, InterfaceSectionRevision, InterfaceSectionTag,
-    ValidatedInterfaceSection,
+    InterfaceSectionCompatibility, InterfaceSectionRevision, InterfaceSectionTag, ValidatedInterfaceSection,
 };
 pub use semantic::{
-    EncodedSemanticSection, ImportedAbiDependency, ImportedCallableContract,
-    ImportedCallableParameterDefault, ImportedCallableSignature, ImportedConstraint,
-    ImportedDeclarationTemplate, ImportedDeclaredType, ImportedGenericDeclaration,
-    ImportedImplementation, ImportedPredicateDefinition, ImportedRuntimeRequirement,
+    EncodedSemanticSection, ImportedAbiDependency, ImportedCallableContract, ImportedCallableParameterDefault,
+    ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate, ImportedDeclaredType,
+    ImportedGenericDeclaration, ImportedImplementation, ImportedPredicateDefinition, ImportedRuntimeRequirement,
     ImportedSemanticRecord, ImportedSemantics, ImportedSourceProvenance, ImportedTargetProperty,
-    InterfaceAbiDependency, InterfaceCallableContract, InterfaceCallableInstance,
-    InterfaceCallableInstanceId, InterfaceCallableParameterDefault, InterfaceCallableSignature,
-    InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateDispatch,
-    InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode,
-    InterfaceCheckedTemplateOperation, InterfaceCoherenceRecord, InterfaceConstantProjection,
-    InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValue,
-    InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceConstraint,
-    InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceDependencyContract,
-    InterfaceDependencyContractId, InterfaceFailureOutcome, InterfaceNormalOutcome,
-    InterfaceStorageEffect, InterfaceGenericArgument, InterfaceGenericDeclaration,
-    InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceIds,
-    InterfaceImplementationInstance, InterfaceStaticReference, InterfaceImplementationInstanceId,
-    InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceRuntimeRequirement,
-    InterfaceSemanticCommitError, InterfaceSemanticIdRemap, InterfaceSemanticInternError,
-    InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemanticTableKind,
-    InterfaceSemantics, InterfaceSourceProvenance, InterfaceSymbolResolver,
-    InterfaceTargetPropertyDependency, InterfaceTraitApplication, InterfaceTraitApplicationId,
-    InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
-    commit_interface_semantic_fragments, decode_semantics, encode_semantics,
+    InterfaceAbiDependency, InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableInstanceId,
+    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCheckedTemplate,
+    InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateDispatch, InterfaceCheckedTemplateInputKind,
+    InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceCoherenceRecord,
+    InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValue,
+    InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceConstraint, InterfaceDeclarationTemplate,
+    InterfaceDeclaredType, InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceFailureOutcome,
+    InterfaceGenericArgument, InterfaceGenericDeclaration, InterfaceGenericSubstitution,
+    InterfaceGenericSubstitutionId, InterfaceIds, InterfaceImplementationInstance, InterfaceImplementationInstanceId,
+    InterfaceImplementationRecord, InterfaceNormalOutcome, InterfacePredicateDefinition, InterfaceRuntimeRequirement,
+    InterfaceSemanticCommitError, InterfaceSemanticIdRemap, InterfaceSemanticInternError, InterfaceSemanticRecord,
+    InterfaceSemanticRecordKind, InterfaceSemanticTableKind, InterfaceSemantics, InterfaceSourceProvenance,
+    InterfaceStaticReference, InterfaceStorageEffect, InterfaceSymbolResolver, InterfaceTargetPropertyDependency,
+    InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId,
+    InterfaceTypeRepresentation, commit_interface_semantic_fragments, decode_semantics, encode_semantics,
 };
 pub use surface::{
-    CompilerKnownSymbolReference, DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind,
-    InterfaceDependency, InterfaceProductIdentity, InterfaceProductKind, InterfacePublicSurface,
-    InterfaceSymbolReference,
-    PackageInterfaceIdentity, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError,
-    SymbolRelationship, SymbolRelationshipKind, diagnostic_surface_problem,
+    CompilerKnownSymbolReference, DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceDependency,
+    InterfaceProductIdentity, InterfaceProductKind, InterfacePublicSurface, InterfaceSymbolReference,
+    PackageInterfaceIdentity, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError, SymbolRelationship,
+    SymbolRelationshipKind, diagnostic_surface_problem,
 };
 pub use validation::ValidatedPackageInterface;

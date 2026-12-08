@@ -14,16 +14,11 @@ fn renderer_explains_valid_project_initialization_identities() {
         SeverityKind::Error,
     )
     .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("Invalid Package")))
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::PackageIdentityMustBeValid,
-    ));
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::PackageIdentityMustBeValid));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
-    assert_eq!(
-        rendered.message(),
-        "cannot use 'Invalid Package' as a Bray package identity"
-    );
+    assert_eq!(rendered.message(), "cannot use 'Invalid Package' as a Bray package identity");
 
     let [note] = rendered.notes() else {
         panic!("expected package identity help: {rendered:?}");
@@ -103,9 +98,7 @@ fn test_host_file_failures_preserve_the_path_and_specific_cause() {
             "test 'sample/tests::checks.works' has a result type that disagrees with its recoverable error type in the test product data at tests.braytest",
         ),
         (
-            Failure::MalformedTestCatalog {
-                path: "tests.braytest".into(),
-            },
+            Failure::MalformedTestCatalog { path: "tests.braytest".into() },
             "the test catalog at tests.braytest has malformed contents",
         ),
         (
@@ -117,15 +110,11 @@ fn test_host_file_failures_preserve_the_path_and_specific_cause() {
             "the test catalog at tests.braytest uses format version 2, but this compiler supports version 1",
         ),
         (
-            Failure::TestCatalogCapacityExceeded {
-                path: "tests.braytest".into(),
-            },
+            Failure::TestCatalogCapacityExceeded { path: "tests.braytest".into() },
             "the test catalog at tests.braytest exceeds the supported size limits",
         ),
         (
-            Failure::TestHostChanged {
-                path: "tests.exe".into(),
-            },
+            Failure::TestHostChanged { path: "tests.exe".into() },
             "the test host file at tests.exe changed before execution",
         ),
     ] {
@@ -170,15 +159,11 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
             "the compiler host cannot execute tool target 'other'",
         ),
         (
-            Failure::InvalidEnvironment {
-                name: crate::test_support::snippet("BAD=NAME"),
-            },
+            Failure::InvalidEnvironment { name: crate::test_support::snippet("BAD=NAME") },
             "environment variable 'BAD=NAME' has a name or value that cannot be passed to a process",
         ),
         (
-            Failure::OutputCollision {
-                path: crate::test_support::snippet("types.bray"),
-            },
+            Failure::OutputCollision { path: crate::test_support::snippet("types.bray") },
             "output 'types.bray' collides with another declared or written output",
         ),
         (
@@ -188,27 +173,22 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
             "output '../types.bray' must be a portable relative file path with the exact .bray extension",
         ),
         (
-            Failure::UndeclaredOutput {
-                path: crate::test_support::snippet("extra.bray"),
-            },
+            Failure::UndeclaredOutput { path: crate::test_support::snippet("extra.bray") },
             "output 'extra.bray' is not declared",
         ),
         (
-            Failure::MissingOutput {
-                path: crate::test_support::snippet("types.bray"),
-            },
+            Failure::MissingOutput { path: crate::test_support::snippet("types.bray") },
             "declared output 'types.bray' was not produced",
         ),
         (
             Failure::NonUtf8Output {
                 path: crate::test_support::snippet("types.bray"),
+                byte_offset: 3,
             },
-            "output 'types.bray' is not UTF-8 source text",
+            "output 'types.bray' is not UTF-8 source text: invalid byte at offset 3",
         ),
         (
-            Failure::InputNotRegular {
-                path: crate::test_support::snippet("schema.json"),
-            },
+            Failure::InputNotRegular { path: crate::test_support::snippet("schema.json") },
             "input 'schema.json' must be a regular file beneath its package with no symbolic links",
         ),
         (
@@ -222,42 +202,29 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
             Failure::DependencyCycle,
             "product, host-tool, and generated-source dependencies form a cycle",
         ),
-        (
-            Failure::ExecutorUnavailable,
-            "the host has not supplied a sandbox executor",
-        ),
+        (Failure::ExecutorUnavailable, "the host has not supplied a sandbox executor"),
         (
             Failure::ToolUnavailable {
                 tool: crate::test_support::name("sample/tool/native"),
             },
             "the host has not supplied the exact tool artifact 'sample/tool/native'",
         ),
-        (
-            Failure::Cancelled,
-            "generation was cancelled before publication",
-        ),
+        (Failure::Cancelled, "generation was cancelled before publication"),
         (
             Failure::SandboxUnavailable,
             "the executor cannot enforce the required filesystem and network isolation",
         ),
         (
-            Failure::AccessDenied {
-                resource: crate::test_support::snippet("network"),
-            },
+            Failure::AccessDenied { resource: crate::test_support::snippet("network") },
             "the sandbox denied access to 'network'",
         ),
-        (
-            Failure::ExecutionFailed { code: Some(7) },
-            "the generator exited with code 7",
-        ),
+        (Failure::ExecutionFailed { code: Some(7) }, "the generator exited with code 7"),
         (
             Failure::ExecutionFailed { code: None },
             "the generator was terminated without an exit code",
         ),
         (
-            Failure::ExecutorIo {
-                kind: DiagnosticIoErrorKind::NotFound,
-            },
+            Failure::ExecutorIo { kind: DiagnosticIoErrorKind::NotFound },
             "the sandbox executor failed: not found",
         ),
     ] {

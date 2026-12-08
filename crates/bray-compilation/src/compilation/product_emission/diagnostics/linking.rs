@@ -1,8 +1,7 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionArtifactOperation,
-    DiagnosticEmissionFailure, DiagnosticEmissionLinkPlanFailure, DiagnosticEmissionStagingFailure,
-    DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticLinkInputKind,
-    DiagnosticLinkedArtifactKind, DiagnosticLinkedProductKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionArtifactOperation, DiagnosticEmissionFailure,
+    DiagnosticEmissionLinkPlanFailure, DiagnosticEmissionStagingFailure, DiagnosticId, DiagnosticIoErrorKind,
+    DiagnosticKind, DiagnosticLinkInputKind, DiagnosticLinkedArtifactKind, DiagnosticLinkedProductKind, SeverityKind,
 };
 use bray_emitter::{LinkPlanConstructionError, LinkStagingError};
 use bray_linker::{
@@ -12,9 +11,7 @@ use bray_linker::{
 use bray_symbols::ProductIdentity;
 use bray_target::TargetIdentity;
 
-use super::common::{
-    diagnostic_artifact, emission_artifact_diagnostic, emission_failure_diagnostics,
-};
+use super::common::{diagnostic_artifact, emission_artifact_diagnostic, emission_failure_diagnostics};
 
 fn link_plan_failure(failure: DiagnosticEmissionLinkPlanFailure) -> DiagnosticEmissionFailure {
     DiagnosticEmissionFailure::LinkPlan(failure)
@@ -26,9 +23,7 @@ pub(super) fn link_plan_failure_diagnostics(
     target: &TargetIdentity,
 ) -> DiagnosticBag {
     let failure = match error {
-        LinkPlanConstructionError::MissingLinkedProduct => {
-            DiagnosticEmissionLinkPlanFailure::MissingLinkedProduct
-        }
+        LinkPlanConstructionError::MissingLinkedProduct => DiagnosticEmissionLinkPlanFailure::MissingLinkedProduct,
         LinkPlanConstructionError::TargetMismatch { planned, selected } => {
             return DiagnosticBag::single(
                 Diagnostic::new(
@@ -36,28 +31,28 @@ pub(super) fn link_plan_failure_diagnostics(
                     DiagnosticKind::EmissionTargetMismatch,
                     SeverityKind::Error,
                 )
-                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
-                .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(&planned)))
-                .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(&selected))),
+                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+                    &product,
+                )))
+                .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(
+                    &planned,
+                )))
+                .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(
+                    &selected,
+                ))),
             );
         }
         LinkPlanConstructionError::DuplicateStagedArtifact(artifact) => {
-            DiagnosticEmissionLinkPlanFailure::DuplicateStagedArtifact(diagnostic_artifact(
-                artifact,
-            ))
+            DiagnosticEmissionLinkPlanFailure::DuplicateStagedArtifact(diagnostic_artifact(artifact))
         }
         LinkPlanConstructionError::MissingStagedArtifact(artifact) => {
             DiagnosticEmissionLinkPlanFailure::MissingStagedArtifact(diagnostic_artifact(artifact))
         }
         LinkPlanConstructionError::UnexpectedStagedArtifact(artifact) => {
-            DiagnosticEmissionLinkPlanFailure::UnexpectedStagedArtifact(diagnostic_artifact(
-                artifact,
-            ))
+            DiagnosticEmissionLinkPlanFailure::UnexpectedStagedArtifact(diagnostic_artifact(artifact))
         }
         LinkPlanConstructionError::UnsupportedStagedArtifact(artifact) => {
-            DiagnosticEmissionLinkPlanFailure::UnsupportedStagedArtifact(diagnostic_artifact(
-                artifact,
-            ))
+            DiagnosticEmissionLinkPlanFailure::UnsupportedStagedArtifact(diagnostic_artifact(artifact))
         }
         LinkPlanConstructionError::DuplicateOutputStaging(artifact) => {
             DiagnosticEmissionLinkPlanFailure::DuplicateOutputStaging(diagnostic_artifact(artifact))
@@ -66,9 +61,7 @@ pub(super) fn link_plan_failure_diagnostics(
             DiagnosticEmissionLinkPlanFailure::MissingOutputStaging(diagnostic_artifact(artifact))
         }
         LinkPlanConstructionError::UnexpectedOutputStaging(artifact) => {
-            DiagnosticEmissionLinkPlanFailure::UnexpectedOutputStaging(diagnostic_artifact(
-                artifact,
-            ))
+            DiagnosticEmissionLinkPlanFailure::UnexpectedOutputStaging(diagnostic_artifact(artifact))
         }
         LinkPlanConstructionError::OutputKindMismatch { artifact, kind } => {
             DiagnosticEmissionLinkPlanFailure::OutputKindMismatch {
@@ -77,35 +70,25 @@ pub(super) fn link_plan_failure_diagnostics(
             }
         }
         LinkPlanConstructionError::InvalidStartupInputKind(kind) => {
-            DiagnosticEmissionLinkPlanFailure::InvalidStartupInputKind(diagnostic_link_input_kind(
-                *kind,
-            ))
+            DiagnosticEmissionLinkPlanFailure::InvalidStartupInputKind(diagnostic_link_input_kind(*kind))
         }
         LinkPlanConstructionError::InvalidNativeInputKind(kind) => {
-            DiagnosticEmissionLinkPlanFailure::InvalidNativeInputKind(diagnostic_link_input_kind(
-                *kind,
-            ))
+            DiagnosticEmissionLinkPlanFailure::InvalidNativeInputKind(diagnostic_link_input_kind(*kind))
         }
         LinkPlanConstructionError::InvalidTerminationInputKind(kind) => {
-            DiagnosticEmissionLinkPlanFailure::InvalidTerminationInputKind(
-                diagnostic_link_input_kind(*kind),
-            )
+            DiagnosticEmissionLinkPlanFailure::InvalidTerminationInputKind(diagnostic_link_input_kind(*kind))
         }
-        LinkPlanConstructionError::InputOrdinalOverflow => {
-            DiagnosticEmissionLinkPlanFailure::InputOrdinalOverflow
-        }
-        LinkPlanConstructionError::OutputOrdinalOverflow => {
-            DiagnosticEmissionLinkPlanFailure::OutputOrdinalOverflow
-        }
+        LinkPlanConstructionError::InputOrdinalOverflow => DiagnosticEmissionLinkPlanFailure::InputOrdinalOverflow,
+        LinkPlanConstructionError::OutputOrdinalOverflow => DiagnosticEmissionLinkPlanFailure::OutputOrdinalOverflow,
         LinkPlanConstructionError::InvalidInput(error) => link_input_failure_kind(*error),
-        LinkPlanConstructionError::InvalidOutputStaging(
-            StagingDestinationBuildError::EmptyPath,
-        ) => DiagnosticEmissionLinkPlanFailure::OutputEmptyPath,
+        LinkPlanConstructionError::InvalidOutputStaging(StagingDestinationBuildError::EmptyPath) => {
+            DiagnosticEmissionLinkPlanFailure::OutputEmptyPath
+        }
         LinkPlanConstructionError::InvalidLinkPlan(error) => {
             return link_plan_contract_failure_diagnostics(error, product, target);
         }
         LinkPlanConstructionError::Linker(failure) => {
-            return bray_linker::link_failure_diagnostics(failure);
+            return bray_linker::link_selection_failure_diagnostics(failure);
         }
     };
 
@@ -117,19 +100,13 @@ fn link_plan_contract_failure_diagnostics(
     product: &ProductIdentity,
     target: &TargetIdentity,
 ) -> DiagnosticBag {
-    emission_failure_diagnostics(
-        link_plan_failure(link_plan_contract_failure(error)),
-        product,
-        target,
-    )
+    emission_failure_diagnostics(link_plan_failure(link_plan_contract_failure(error)), product, target)
 }
 
 const fn link_input_failure_kind(error: LinkInputBuildError) -> DiagnosticEmissionLinkPlanFailure {
     match error {
         LinkInputBuildError::EmptyFilePath => DiagnosticEmissionLinkPlanFailure::InputEmptyPath,
-        LinkInputBuildError::SourceKindMismatch => {
-            DiagnosticEmissionLinkPlanFailure::InputSourceKindMismatch
-        }
+        LinkInputBuildError::SourceKindMismatch => DiagnosticEmissionLinkPlanFailure::InputSourceKindMismatch,
         LinkInputBuildError::WholeArchiveRequiresArchive => {
             DiagnosticEmissionLinkPlanFailure::WholeArchiveRequiresArchive
         }
@@ -139,57 +116,28 @@ const fn link_input_failure_kind(error: LinkInputBuildError) -> DiagnosticEmissi
 fn link_plan_contract_failure(error: &LinkPlanBuildError) -> DiagnosticEmissionLinkPlanFailure {
     match error {
         LinkPlanBuildError::MissingInputs => DiagnosticEmissionLinkPlanFailure::MissingInputs,
-        LinkPlanBuildError::DuplicateInput(input) => {
-            DiagnosticEmissionLinkPlanFailure::DuplicateInput(input.ordinal())
-        }
-        LinkPlanBuildError::DuplicateSearchPath => {
-            DiagnosticEmissionLinkPlanFailure::DuplicateSearchPath
-        }
-        LinkPlanBuildError::MissingRuntimeComponent => {
-            DiagnosticEmissionLinkPlanFailure::MissingRuntimeComponent
-        }
-        LinkPlanBuildError::UnexpectedRuntimeComponent => {
-            DiagnosticEmissionLinkPlanFailure::UnexpectedRuntimeComponent
-        }
-        LinkPlanBuildError::RuntimeArtifactMismatch => {
-            DiagnosticEmissionLinkPlanFailure::RuntimeArtifactMismatch
-        }
-        LinkPlanBuildError::MissingPrimaryOutput => {
-            DiagnosticEmissionLinkPlanFailure::MissingPrimaryOutput
-        }
-        LinkPlanBuildError::MultiplePrimaryOutputs => {
-            DiagnosticEmissionLinkPlanFailure::MultiplePrimaryOutputs
-        }
-        LinkPlanBuildError::OptionalPrimaryOutput => {
-            DiagnosticEmissionLinkPlanFailure::OptionalPrimaryOutput
-        }
+        LinkPlanBuildError::DuplicateInput(input) => DiagnosticEmissionLinkPlanFailure::DuplicateInput(input.ordinal()),
+        LinkPlanBuildError::DuplicateSearchPath => DiagnosticEmissionLinkPlanFailure::DuplicateSearchPath,
+        LinkPlanBuildError::MissingRuntimeComponent => DiagnosticEmissionLinkPlanFailure::MissingRuntimeComponent,
+        LinkPlanBuildError::UnexpectedRuntimeComponent => DiagnosticEmissionLinkPlanFailure::UnexpectedRuntimeComponent,
+        LinkPlanBuildError::RuntimeArtifactMismatch => DiagnosticEmissionLinkPlanFailure::RuntimeArtifactMismatch,
+        LinkPlanBuildError::MissingPrimaryOutput => DiagnosticEmissionLinkPlanFailure::MissingPrimaryOutput,
+        LinkPlanBuildError::MultiplePrimaryOutputs => DiagnosticEmissionLinkPlanFailure::MultiplePrimaryOutputs,
+        LinkPlanBuildError::OptionalPrimaryOutput => DiagnosticEmissionLinkPlanFailure::OptionalPrimaryOutput,
         LinkPlanBuildError::DuplicateOutput(output) => {
             DiagnosticEmissionLinkPlanFailure::DuplicateOutput(output.ordinal())
         }
         LinkPlanBuildError::OutputPathCollision { first, second } => {
-            DiagnosticEmissionLinkPlanFailure::OutputPathCollision {
-                first: first.ordinal(),
-                second: second.ordinal(),
-            }
+            DiagnosticEmissionLinkPlanFailure::OutputPathCollision { first: first.ordinal(), second: second.ordinal() }
         }
-        LinkPlanBuildError::MissingStartupMode => {
-            DiagnosticEmissionLinkPlanFailure::MissingStartupMode
-        }
-        LinkPlanBuildError::UnexpectedStartupMode => {
-            DiagnosticEmissionLinkPlanFailure::UnexpectedStartupMode
-        }
-        LinkPlanBuildError::MissingStartupInput => {
-            DiagnosticEmissionLinkPlanFailure::MissingStartupInput
-        }
+        LinkPlanBuildError::MissingStartupMode => DiagnosticEmissionLinkPlanFailure::MissingStartupMode,
+        LinkPlanBuildError::UnexpectedStartupMode => DiagnosticEmissionLinkPlanFailure::UnexpectedStartupMode,
+        LinkPlanBuildError::MissingStartupInput => DiagnosticEmissionLinkPlanFailure::MissingStartupInput,
         LinkPlanBuildError::UnexpectedStartupInput(input) => {
             DiagnosticEmissionLinkPlanFailure::UnexpectedStartupInput(input.ordinal())
         }
-        LinkPlanBuildError::MissingDebugCompanion => {
-            DiagnosticEmissionLinkPlanFailure::MissingDebugCompanion
-        }
-        LinkPlanBuildError::UnexpectedDebugCompanion => {
-            DiagnosticEmissionLinkPlanFailure::UnexpectedDebugCompanion
-        }
+        LinkPlanBuildError::MissingDebugCompanion => DiagnosticEmissionLinkPlanFailure::MissingDebugCompanion,
+        LinkPlanBuildError::UnexpectedDebugCompanion => DiagnosticEmissionLinkPlanFailure::UnexpectedDebugCompanion,
         LinkPlanBuildError::IncompatibleOutputKind { product, artifact } => {
             DiagnosticEmissionLinkPlanFailure::IncompatibleOutputKind {
                 product: diagnostic_linked_product_kind(*product),
@@ -263,7 +211,7 @@ pub(super) fn staging_failure_diagnostics(
         LinkStagingError::InvalidStagingPath(artifact) => {
             DiagnosticEmissionStagingFailure::InvalidPath(diagnostic_artifact(artifact))
         }
-        LinkStagingError::MissingArtifacts => DiagnosticEmissionStagingFailure::Incomplete,
+        LinkStagingError::MissingArtifacts => DiagnosticEmissionStagingFailure::MissingArtifacts,
         LinkStagingError::Create { artifact, kind } => {
             return staging_io_failure_diagnostics(
                 artifact,
@@ -314,15 +262,8 @@ fn staging_io_failure_diagnostics(
     target: &TargetIdentity,
 ) -> DiagnosticBag {
     DiagnosticBag::single(
-        emission_artifact_diagnostic(
-            DiagnosticKind::EmissionArtifactIoFailed,
-            artifact,
-            product,
-            target,
-        )
-        .with_arg(DiagnosticArg::emission_artifact_operation(operation))
-        .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(
-            kind,
-        ))),
+        emission_artifact_diagnostic(DiagnosticKind::EmissionArtifactIoFailed, artifact, product, target)
+            .with_arg(DiagnosticArg::emission_artifact_operation(operation))
+            .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind))),
     )
 }

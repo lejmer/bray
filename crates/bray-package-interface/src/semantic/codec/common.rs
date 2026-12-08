@@ -2,30 +2,23 @@ use std::str;
 use std::sync::Arc;
 
 use bray_symbols::{
-    ExternalSymbolKey, SymbolKey, SymbolKeyData, SymbolKind, SymbolOrdinal, SynthesizedSymbolKey,
-    SynthesizedSymbolRole,
+    ExternalSymbolKey, SymbolKey, SymbolKeyData, SymbolKind, SymbolOrdinal, SynthesizedSymbolKey, SynthesizedSymbolRole,
 };
 
-use crate::decode::{
-    DecodeBudget, read_optional_u32 as decode_optional_u32, read_u32 as decode_u32, wire_error,
-};
+use crate::decode::{DecodeBudget, read_optional_u32 as decode_optional_u32, read_u32 as decode_u32, wire_error};
 pub(super) use crate::external_key::write_external_key;
 use crate::tag::WireTag;
 use crate::wire::{WireEncoder, WireReader};
 use crate::{
-    DependencyInterfaceId, InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause,
-    InterfaceSectionTag, InterfaceSymbolReference, InterfaceUtf8Failure,
-    InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
-    InterfaceValidationLimits,
+    DependencyInterfaceId, InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceSectionTag,
+    InterfaceSymbolReference, InterfaceUtf8Failure, InterfaceValidationContext, InterfaceValidationError,
+    InterfaceValidationField, InterfaceValidationLimits,
 };
 
 pub(in crate::semantic) const DECLARATION_SEMANTICS_FORMAT_VERSION: u32 = 1;
 pub(in crate::semantic) const DECLARATION_TEMPLATE_FORMAT_VERSION: u32 = 1;
 
-pub(crate) fn write_symbol_reference(
-    encoder: &mut WireEncoder,
-    reference: &InterfaceSymbolReference,
-) {
+pub(crate) fn write_symbol_reference(encoder: &mut WireEncoder, reference: &InterfaceSymbolReference) {
     match reference {
         InterfaceSymbolReference::Local(id) => {
             encoder.write_u32(1);
@@ -51,9 +44,9 @@ pub(crate) fn read_symbol_reference(
     let shape = read_u32(reader)?;
 
     match shape {
-        1 => Ok(InterfaceSymbolReference::Local(
-            bray_symbols::InterfaceSymbolId::new(read_u32(reader)?),
-        )),
+        1 => Ok(InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(read_u32(
+            reader,
+        )?))),
         2 => Ok(InterfaceSymbolReference::Dependency {
             dependency: DependencyInterfaceId::new(read_u32(reader)?),
             key: read_external_key(reader, context)?,
@@ -66,10 +59,7 @@ pub(crate) fn read_symbol_reference(
 
             Ok(InterfaceSymbolReference::CompilerKnown(reference))
         }
-        _ => Err(invalid_discriminant(
-            InterfaceValidationField::Discriminant,
-            shape,
-        )),
+        _ => Err(invalid_discriminant(InterfaceValidationField::SymbolReferenceShape, shape)),
     }
 }
 
@@ -111,11 +101,7 @@ fn read_compiler_known_key(
     reader: &mut WireReader<'_>,
     context: &mut SemanticDecodeContext,
 ) -> Result<SymbolKey, InterfaceValidationError> {
-    let count = read_count(
-        reader,
-        context.limits(),
-        InterfaceLimit::ExternalReferenceCount,
-    )?;
+    let count = read_count(reader, context.limits(), InterfaceLimit::ExternalReferenceCount)?;
 
     context.charge_external_reference(count)?;
 
@@ -132,32 +118,27 @@ fn read_compiler_known_key(
 
         key = Some(match shape {
             1 if index == 0 => {
-                let declaration = bray_compiler_known::CompilerKnownDeclarationKey::try_new(
-                    read_string(reader, context)?,
-                )
-                .ok_or_else(|| invalid_value(InterfaceValidationField::Declaration))?;
+                let declaration =
+                    bray_compiler_known::CompilerKnownDeclarationKey::try_new(read_string(reader, context)?)
+                        .ok_or_else(|| invalid_value(InterfaceValidationField::Declaration))?;
 
                 let kind_raw = read_u32(reader)?;
 
-                let kind = SymbolKind::from_wire(kind_raw).ok_or_else(|| {
-                    invalid_discriminant(InterfaceValidationField::SymbolKind, kind_raw)
-                })?;
+                let kind = SymbolKind::from_wire(kind_raw)
+                    .ok_or_else(|| invalid_discriminant(InterfaceValidationField::SymbolKind, kind_raw))?;
 
                 SymbolKey::compiler_known_declaration(declaration, kind)
                     .ok_or_else(|| invalid_value(InterfaceValidationField::Identity))?
             }
             2 if index > 0 => {
                 let subject = key.ok_or_else(|| {
-                    malformed(InterfaceMalformedCause::Missing {
-                        field: InterfaceValidationField::Subject,
-                    })
+                    malformed(InterfaceMalformedCause::Missing { field: InterfaceValidationField::Subject })
                 })?;
 
                 let role_raw = read_u32(reader)?;
 
-                let role = SynthesizedSymbolRole::from_wire(role_raw).ok_or_else(|| {
-                    invalid_discriminant(InterfaceValidationField::Role, role_raw)
-                })?;
+                let role = SynthesizedSymbolRole::from_wire(role_raw)
+                    .ok_or_else(|| invalid_discriminant(InterfaceValidationField::Role, role_raw))?;
 
                 let ordinal = read_optional_u32(reader)?.map(SymbolOrdinal::new);
 
@@ -167,19 +148,12 @@ fn read_compiler_known_key(
                 SymbolKey::synthesized(synthesized)
             }
             _ => {
-                return Err(invalid_discriminant(
-                    InterfaceValidationField::Discriminant,
-                    shape,
-                ));
+                return Err(invalid_discriminant(InterfaceValidationField::Discriminant, shape));
             }
         });
     }
 
-    key.ok_or_else(|| {
-        malformed(InterfaceMalformedCause::Missing {
-            field: InterfaceValidationField::Identity,
-        })
-    })
+    key.ok_or_else(|| malformed(InterfaceMalformedCause::Missing { field: InterfaceValidationField::Identity }))
 }
 
 pub(super) fn read_external_key(
@@ -204,10 +178,16 @@ impl SemanticDecodeContext {
         }
     }
 
-    pub(crate) fn with_index(
-        limits: InterfaceValidationLimits,
-        index: Arc<super::index::SemanticRecordIndex>,
-    ) -> Self {
+    /// Creates a context whose own failures name `validation`, the container being decoded.
+    pub(crate) const fn in_context(limits: InterfaceValidationLimits, validation: InterfaceValidationContext) -> Self {
+        Self {
+            budget: DecodeBudget::new(limits),
+            validation,
+            index: None,
+        }
+    }
+
+    pub(crate) fn with_index(limits: InterfaceValidationLimits, index: Arc<super::index::SemanticRecordIndex>) -> Self {
         Self {
             budget: DecodeBudget::new(limits),
             validation: InterfaceValidationContext::Artifact,
@@ -223,10 +203,7 @@ impl SemanticDecodeContext {
         self.budget
     }
 
-    pub(super) fn include_budget(
-        &mut self,
-        budget: &DecodeBudget,
-    ) -> Result<(), InterfaceValidationError> {
+    pub(super) fn include_budget(&mut self, budget: &DecodeBudget) -> Result<(), InterfaceValidationError> {
         self.budget.include(budget)
     }
 
@@ -239,18 +216,11 @@ impl SemanticDecodeContext {
         reader: &WireReader<'_>,
         count: usize,
     ) -> Result<Vec<T>, InterfaceValidationError> {
-        self.budget.allocate_items(
-            reader,
-            self.validation,
-            InterfaceValidationField::Value,
-            count,
-        )
+        self.budget
+            .allocate_items(reader, self.validation, InterfaceValidationField::Value, count)
     }
 
-    pub(crate) fn allocate_derived_items<T>(
-        &mut self,
-        count: usize,
-    ) -> Result<Vec<T>, InterfaceValidationError> {
+    pub(crate) fn allocate_derived_items<T>(&mut self, count: usize) -> Result<Vec<T>, InterfaceValidationError> {
         self.budget
             .allocate_derived_items(self.validation, InterfaceValidationField::Value, count)
     }
@@ -259,10 +229,7 @@ impl SemanticDecodeContext {
         self.budget.charge_items::<T>(count)
     }
 
-    fn charge_external_reference(
-        &mut self,
-        component_count: usize,
-    ) -> Result<(), InterfaceValidationError> {
+    fn charge_external_reference(&mut self, component_count: usize) -> Result<(), InterfaceValidationError> {
         self.budget.charge_external_reference(component_count)
     }
 
@@ -274,10 +241,7 @@ impl SemanticDecodeContext {
         self.validation
     }
 
-    pub(crate) fn replace_validation(
-        &mut self,
-        validation: InterfaceValidationContext,
-    ) -> InterfaceValidationContext {
+    pub(crate) fn replace_validation(&mut self, validation: InterfaceValidationContext) -> InterfaceValidationContext {
         std::mem::replace(&mut self.validation, validation)
     }
 }
@@ -297,10 +261,9 @@ pub(super) fn read_string(
 
     let offset = reader.position();
 
-    let bytes = reader.read_bytes(length).map_err(wire_error(
-        context.validation(),
-        InterfaceValidationField::String,
-    ))?;
+    let bytes = reader
+        .read_bytes(length)
+        .map_err(wire_error(context.validation(), InterfaceValidationField::String))?;
 
     let value = str::from_utf8(bytes).map_err(|cause| InterfaceValidationError::InvalidUtf8 {
         context: context.validation(),
@@ -310,9 +273,7 @@ pub(super) fn read_string(
         cause: cause
             .error_len()
             .map_or(InterfaceUtf8Failure::IncompleteSequence, |error_length| {
-                InterfaceUtf8Failure::InvalidSequence {
-                    error_length: Some(error_length as u64),
-                }
+                InterfaceUtf8Failure::InvalidSequence { error_length: Some(error_length as u64) }
             }),
     })?;
 
@@ -359,9 +320,7 @@ pub(super) fn read_u32(reader: &mut WireReader<'_>) -> Result<u32, InterfaceVali
     )
 }
 
-pub(super) fn read_optional_u32(
-    reader: &mut WireReader<'_>,
-) -> Result<Option<u32>, InterfaceValidationError> {
+pub(super) fn read_optional_u32(reader: &mut WireReader<'_>) -> Result<Option<u32>, InterfaceValidationError> {
     decode_optional_u32(
         reader,
         InterfaceValidationContext::Section(InterfaceSectionTag::SemanticRecordDirectory),
@@ -377,25 +336,27 @@ pub(super) fn map_wire_error(error: crate::wire::WireDecodeError) -> InterfaceVa
     )
 }
 
-pub(super) const fn malformed(cause: InterfaceMalformedCause) -> InterfaceValidationError {
+pub(in crate::semantic) const fn malformed(cause: InterfaceMalformedCause) -> InterfaceValidationError {
     InterfaceValidationError::Malformed {
         context: InterfaceValidationContext::Section(InterfaceSectionTag::SemanticRecordDirectory),
         cause,
     }
 }
 
-pub(in crate::semantic) const fn invalid_value(
-    field: InterfaceValidationField,
-) -> InterfaceValidationError {
+pub(in crate::semantic) const fn invalid_value(field: InterfaceValidationField) -> InterfaceValidationError {
     malformed(InterfaceMalformedCause::InvalidValue { field })
+}
+
+pub(in crate::semantic) const fn invalid_semantic_value(
+    field: InterfaceValidationField,
+    defect: bray_diagnostics::DiagnosticSemanticValueDefect,
+) -> InterfaceValidationError {
+    malformed(InterfaceMalformedCause::InvalidSemanticValue { field, defect })
 }
 
 pub(in crate::semantic) const fn invalid_discriminant(
     field: InterfaceValidationField,
     actual: u32,
 ) -> InterfaceValidationError {
-    malformed(InterfaceMalformedCause::InvalidDiscriminant {
-        field,
-        actual: actual as u64,
-    })
+    malformed(InterfaceMalformedCause::InvalidDiscriminant { field, actual: actual as u64 })
 }

@@ -133,9 +133,9 @@ impl DeclarationKind {
         match self {
             Self::Struct | Self::Union => Some(ContainerKind::Type),
             Self::Trait => Some(ContainerKind::Trait),
-            Self::InherentImplementation
-            | Self::UnnamedTraitImplementation
-            | Self::NamedTraitImplementation => Some(ContainerKind::Implementation),
+            Self::InherentImplementation | Self::UnnamedTraitImplementation | Self::NamedTraitImplementation => {
+                Some(ContainerKind::Implementation)
+            }
             Self::CallableContract
             | Self::Static
             | Self::Function
@@ -461,10 +461,7 @@ mod tests {
 
     #[test]
     fn declaration_and_container_kinds_have_stable_names() {
-        assert_eq!(
-            DeclarationKind::TraitTypeMember.as_str(),
-            "trait_type_valued_member"
-        );
+        assert_eq!(DeclarationKind::TraitTypeMember.as_str(), "trait_type_valued_member");
 
         assert_eq!(ContainerKind::Signature.as_str(), "signature");
     }

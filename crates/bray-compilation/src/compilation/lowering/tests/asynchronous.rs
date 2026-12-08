@@ -26,21 +26,9 @@ async func child() -> i32
 #[test]
 fn construction_inputs_survive_a_later_await() {
     for (input_type, initializer, result_type) in [
-        (
-            "i32",
-            "Value { first = 17, second = await pending }",
-            "Value",
-        ),
-        (
-            "Guard",
-            "Value { first = Guard {}, second = await pending }",
-            "Value",
-        ),
-        (
-            "Guard?",
-            "Value { first = Guard {}, second = await pending }",
-            "Value",
-        ),
+        ("i32", "Value { first = 17, second = await pending }", "Value"),
+        ("Guard", "Value { first = Guard {}, second = await pending }", "Value"),
+        ("Guard?", "Value { first = Guard {}, second = await pending }", "Value"),
         ("i32", "(17, await pending)", "(i32, i32)"),
         ("Guard", "(Guard {}, await pending)", "(Guard, i32)"),
         ("i32", "[17, await pending]", "[i32; 2]"),
@@ -67,9 +55,7 @@ fn construction_inputs_survive_a_later_await() {
             .iter()
             .find_map(|operation| {
                 let first = match operation.kind() {
-                    MirOperationKind::Construct(construction)
-                        if construction.inputs().len() == 2 =>
-                    {
+                    MirOperationKind::Construct(construction) if construction.inputs().len() == 2 => {
                         construction.inputs()[0].value()
                     }
                     MirOperationKind::Aggregate(aggregate) if aggregate.operands().len() == 2 => {
@@ -86,9 +72,7 @@ fn construction_inputs_survive_a_later_await() {
             })
             .expect("the final construction must consume its retained input");
 
-        let frame = mir
-            .frame_descriptor()
-            .expect("async construction has a frame");
+        let frame = mir.frame_descriptor().expect("async construction has a frame");
 
         assert!(
             frame
@@ -112,10 +96,7 @@ fn async_callables_lower_to_protected_frames_and_explicit_suspension() {
 
     let mir = lowered_mir(&result);
 
-    assert!(matches!(
-        mir.kind(),
-        bray_ir::MirUnitKind::ProtectedAsyncFrame(_)
-    ));
+    assert!(matches!(mir.kind(), bray_ir::MirUnitKind::ProtectedAsyncFrame(_)));
 
     let Some(frame) = mir.frame_descriptor() else {
         panic!("async callable MIR must carry a protected-frame descriptor");
@@ -124,12 +105,7 @@ fn async_callables_lower_to_protected_frames_and_explicit_suspension() {
     assert_eq!(frame.states().len(), 2);
     assert!(frame.completion_state().is_none());
 
-    assert!(
-        !frame.states()[1]
-            .retention()
-            .initialized_storages()
-            .is_empty()
-    );
+    assert!(!frame.states()[1].retention().initialized_storages().is_empty());
 
     assert!(mir.operations().iter().any(|operation| matches!(
         operation.kind(),
@@ -147,10 +123,7 @@ fn async_callables_lower_to_protected_frames_and_explicit_suspension() {
             if let MirOperationKind::Async(bray_ir::MirAsyncOperation::ComposeAwaitedFrame {
                 resume_state: admitted,
                 ..
-            }) = mir
-                .operation(*operation)
-                .expect("fixture MIR operation must exist")
-                .kind()
+            }) = mir.operation(*operation).expect("fixture MIR operation must exist").kind()
             {
                 compositions.push((admitted, resume_state));
             }
@@ -196,9 +169,7 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
 
     let mir = lowered_mir(&result);
 
-    let frame = mir
-        .frame_descriptor()
-        .expect("fixture `frame_descriptor` call must succeed");
+    let frame = mir.frame_descriptor().expect("fixture `frame_descriptor` call must succeed");
 
     let values = compilation
         .semantic_value_store()
@@ -206,9 +177,7 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
 
     let boolean = compilation
         .available_compiler_known_symbols()
-        .representation_symbol::<bray_symbols::StructSymbolId>(
-            bray_compiler_known::RepresentationRole::ScalarBool,
-        )
+        .representation_symbol::<bray_symbols::StructSymbolId>(bray_compiler_known::RepresentationRole::ScalarBool)
         .expect("fixture `representation_symbol` call must succeed");
 
     let initialized_at_entry = mir
@@ -216,28 +185,22 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
         .expect("fixture MIR block must exist")
         .operations()
         .iter()
-        .filter_map(|id| {
-            match mir
-                .operation(*id)
-                .expect("fixture MIR operation must exist")
-                .kind()
-            {
+        .filter_map(
+            |id| match mir.operation(*id).expect("fixture MIR operation must exist").kind() {
                 MirOperationKind::Store {
                     kind: bray_ir::MirStoreKind::Initialize,
                     destination,
                     ..
                 } => Some(destination.storage()),
                 _ => None,
-            }
-        })
+            },
+        )
         .collect::<std::collections::BTreeSet<_>>();
 
     let guards = mir
         .storages_with_ids()
         .filter_map(|(id, storage)| {
-            if storage.kind() != &bray_ir::MirStorageKind::Local
-                || !initialized_at_entry.contains(&id)
-            {
+            if storage.kind() != &bray_ir::MirStorageKind::Local || !initialized_at_entry.contains(&id) {
                 return None;
             }
 
@@ -278,11 +241,7 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
 
     assert!(!resumptions.is_empty());
 
-    for state in frame
-        .states()
-        .iter()
-        .filter(|state| resumptions.contains(&state.state()))
-    {
+    for state in frame.states().iter().filter(|state| resumptions.contains(&state.state())) {
         assert!(
             guards
                 .iter()
@@ -315,9 +274,12 @@ fn async_callable_frames_retain_declared_execution_lanes() {
         .frame_descriptor()
         .unwrap_or_else(|| panic!("async callable must publish a frame descriptor"));
 
-    assert!(frame.states().iter().all(|state| {
-        state.retention().lane_requirements() == [ExecutionLaneRequirement::Blocking]
-    }));
+    assert!(
+        frame
+            .states()
+            .iter()
+            .all(|state| { state.retention().lane_requirements() == [ExecutionLaneRequirement::Blocking] })
+    );
 }
 
 #[test]
@@ -355,29 +317,48 @@ fn task_operations_retain_normal_completion_before_await() {
             MirOperationKind::Async(bray_ir::MirAsyncOperation::StartTask { .. })
         )));
 
-        let admissions = mir.blocks().iter().filter(|block| {
-            block.operations().iter().any(|id| {
-                mir.operation(*id).expect("task operation belongs to its block")
-                    .kind().input_preserved_on_rejection().is_some()
+        let admissions = mir
+            .blocks()
+            .iter()
+            .filter(|block| {
+                block.operations().iter().any(|id| {
+                    mir.operation(*id)
+                        .expect("task operation belongs to its block")
+                        .kind()
+                        .input_preserved_on_rejection()
+                        .is_some()
+                })
             })
-        }).collect::<Vec<_>>();
+            .collect::<Vec<_>>();
 
         assert_eq!(admissions.len(), 2, "start and observation both admit owned inputs");
 
-        assert!(admissions.iter().all(|block| matches!(
-            block.terminator().kind(), MirTerminatorKind::CheckCallOutcome { .. }
-        )), "rejected admission must enter typed input cleanup: {mir:?}");
+        assert!(
+            admissions
+                .iter()
+                .all(|block| matches!(block.terminator().kind(), MirTerminatorKind::CheckCallOutcome { .. })),
+            "rejected admission must enter typed input cleanup: {mir:?}"
+        );
 
-        let observed_operation = mir.operations().iter().find(|operation| matches!(
-            operation.kind(), MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
-                initializer: bray_ir::MirFrameInitializer::TaskObservation { .. }, ..
+        let observed_operation = mir
+            .operations()
+            .iter()
+            .find(|operation| {
+                matches!(
+                    operation.kind(),
+                    MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
+                        initializer: bray_ir::MirFrameInitializer::TaskObservation { .. },
+                        ..
+                    })
+                )
             })
-        )).expect("join and cancel construct lazy observations");
+            .expect("join and cancel construct lazy observations");
 
         let MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
             initializer: bray_ir::MirFrameInitializer::TaskObservation { request_cancellation, .. },
             ..
-        }) = observed_operation.kind() else {
+        }) = observed_operation.kind()
+        else {
             unreachable!("the selected operation constructs a task observation");
         };
 
@@ -385,13 +366,24 @@ fn task_operations_retain_normal_completion_before_await() {
 
         let helpers = observed_operation.kind().helper_references();
 
-        assert!(helpers.iter().any(|helper| matches!(helper,
-            bray_ir::MirHelperReference::LifecycleFrame { role: bray_ir::MirGeneratedLifecycleRole::Quiesce, .. }
-        )), "retained observation quiesces its represented result");
+        assert!(
+            helpers.iter().any(|helper| matches!(
+                helper,
+                bray_ir::MirHelperReference::LifecycleFrame {
+                    role: bray_ir::MirGeneratedLifecycleRole::Quiesce,
+                    ..
+                }
+            )),
+            "retained observation quiesces its represented result"
+        );
 
-        assert!(helpers.iter().any(|helper| matches!(helper,
-            bray_ir::MirHelperReference::Destroy(_, bray_ir::MirDestructionDisposition::Abandoned)
-        )), "later retained disposal destroys its already quiescent result");
+        assert!(
+            helpers.iter().any(|helper| matches!(
+                helper,
+                bray_ir::MirHelperReference::Destroy(_, bray_ir::MirDestructionDisposition::Abandoned)
+            )),
+            "later retained disposal destroys its already quiescent result"
+        );
 
         assert!(
             mir.operations().iter().any(|operation| matches!(
@@ -419,7 +411,8 @@ fn run_result_retains_implicit_panic_report_cleanup() {
         ("Result<unit, PanicReport>", true),
     ] {
         for body in ["_ = await pending();", "let result = await pending();"] {
-            let application = compilation(&format!(r#"
+            let application = compilation(&format!(
+                r#"
                 module app;
 
                 extern async func pending() -> {result_type};
@@ -428,29 +421,46 @@ fn run_result_retains_implicit_panic_report_cleanup() {
                 {{
                     {body}
                 }}
-            "#));
+            "#
+            ));
 
-            assert!(!application.check_diagnostics().has_errors(), "{:?}", application.check_diagnostics());
+            assert!(
+                !application.check_diagnostics().has_errors(),
+                "{:?}",
+                application.check_diagnostics()
+            );
 
             let lowered = crate::test_support::source_function_lowering(&application, "caller");
 
             let mir = lowered_mir(&lowered);
 
-            let completion = mir.operations().iter().find(|operation| matches!(operation.kind(),
-                MirOperationKind::Async(bray_ir::MirAsyncOperation::CommitAwaitedCompletion { .. })
-            )).expect("await commits its completed value");
+            let completion = mir
+                .operations()
+                .iter()
+                .find(|operation| {
+                    matches!(
+                        operation.kind(),
+                        MirOperationKind::Async(bray_ir::MirAsyncOperation::CommitAwaitedCompletion { .. })
+                    )
+                })
+                .expect("await commits its completed value");
 
-            let completed_type = completion.result()
+            let completed_type = completion
+                .result()
                 .map(|value| mir.value(value).expect("completed value belongs to the MIR").ty());
 
             for (phase, required) in [
                 (bray_ir::MirCleanupPhase::LifecycleResolution, lifecycle),
                 (bray_ir::MirCleanupPhase::TaskCancellation, false),
             ] {
-                assert_eq!(mir.operations().iter().any(|operation| matches!(operation.kind(),
-                    MirOperationKind::Cleanup { phase: actual, place, .. }
-                        if *actual == phase && Some(place.ty()) == completed_type
-                )), required, "{result_type}: {body}, {phase:?}");
+                assert_eq!(
+                    mir.operations().iter().any(|operation| matches!(operation.kind(),
+                        MirOperationKind::Cleanup { phase: actual, place, .. }
+                            if *actual == phase && Some(place.ty()) == completed_type
+                    )),
+                    required,
+                    "{result_type}: {body}, {phase:?}"
+                );
             }
         }
     }
@@ -489,12 +499,19 @@ fn await_takes_the_child_outcome_before_cancellation_and_cleans_its_result() {
         )
         .expect("fixture MIR block must exist");
 
-    let committed = resumed.operations().iter().find_map(|id| {
-        let operation = mir.operation(*id).expect("fixture MIR operation must exist");
+    let committed = resumed
+        .operations()
+        .iter()
+        .find_map(|id| {
+            let operation = mir.operation(*id).expect("fixture MIR operation must exist");
 
-        matches!(operation.kind(), MirOperationKind::Async(bray_ir::MirAsyncOperation::CommitAwaitedCompletion { .. }))
+            matches!(
+                operation.kind(),
+                MirOperationKind::Async(bray_ir::MirAsyncOperation::CommitAwaitedCompletion { .. })
+            )
             .then(|| operation.result().expect("child completion produces its value"))
-    }).expect("resume must take the child outcome");
+        })
+        .expect("resume must take the child outcome");
 
     assert!(!resumed.operations().iter().any(|id| matches!(
         mir.operation(*id).expect("fixture MIR operation must exist").kind(),
@@ -507,9 +524,7 @@ fn await_takes_the_child_outcome_before_cancellation_and_cleans_its_result() {
 
     assert_eq!(completed.arguments(), [MirOperand::Value(committed)]);
 
-    let completed = mir
-        .block(completed.target())
-        .expect("fixture MIR block must exist");
+    let completed = mir.block(completed.target()).expect("fixture MIR block must exist");
 
     let [child_result] = completed.parameters() else {
         panic!("normal resumption receives the committed child value");
@@ -519,28 +534,33 @@ fn await_takes_the_child_outcome_before_cancellation_and_cleans_its_result() {
         .operations()
         .iter()
         .enumerate()
-        .find_map(|(index, id)| {
-            match mir
-                .operation(*id)
-                .expect("fixture MIR operation must exist")
-                .kind()
-            {
-                MirOperationKind::Store {
-                    destination,
-                    value: MirOperand::Value(value),
-                    ..
-                } if value == child_result => Some((index, destination.storage())),
+        .find_map(
+            |(index, id)| match mir.operation(*id).expect("fixture MIR operation must exist").kind() {
+                MirOperationKind::Store { destination, value: MirOperand::Value(value), .. }
+                    if value == child_result =>
+                {
+                    Some((index, destination.storage()))
+                }
                 _ => None,
-            }
-        })
+            },
+        )
         .expect("the completed result must become an initialized cleanup owner");
 
-    let cancellation_index = completed.operations().iter().position(|id| matches!(
-        mir.operation(*id).expect("fixture MIR operation must exist").kind(),
-        MirOperationKind::Async(bray_ir::MirAsyncOperation::ObserveFrameCancellation)
-    )).expect("normal resumption observes cancellation");
+    let cancellation_index = completed
+        .operations()
+        .iter()
+        .position(|id| {
+            matches!(
+                mir.operation(*id).expect("fixture MIR operation must exist").kind(),
+                MirOperationKind::Async(bray_ir::MirAsyncOperation::ObserveFrameCancellation)
+            )
+        })
+        .expect("normal resumption observes cancellation");
 
-    assert!(store_index < cancellation_index, "the actual completed value owns cleanup before a new request");
+    assert!(
+        store_index < cancellation_index,
+        "the actual completed value owns cleanup before a new request"
+    );
 
     let MirTerminatorKind::Branch { then_edge, .. } = completed.terminator().kind() else {
         panic!("completed await observes cancellation before source continuation");
@@ -557,22 +577,18 @@ fn await_takes_the_child_outcome_before_cancellation_and_cleans_its_result() {
 
         let block = mir.block(id).expect("fixture MIR block must exist");
 
-        disposes_result |= block.operations().iter().any(|id| matches!(
-            mir.operation(*id).expect("fixture `iter` call must succeed").kind(),
-            MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, .. }
-                if place.storage() == result
-        ));
+        disposes_result |= block.operations().iter().any(|id| {
+            matches!(
+                mir.operation(*id).expect("fixture `iter` call must succeed").kind(),
+                MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, .. }
+                    if place.storage() == result
+            )
+        });
 
-        block
-            .terminator()
-            .kind()
-            .for_each_successor(|target| pending.push(target));
+        block.terminator().kind().for_each_successor(|target| pending.push(target));
     }
 
-    assert!(
-        disposes_result,
-        "cancelled await must dispose its transferred result"
-    );
+    assert!(disposes_result, "cancelled await must dispose its transferred result");
 }
 
 #[test]
@@ -603,13 +619,9 @@ fn completed_frame_result_has_its_own_cleanup_state() {
 
     let mir = lowered_mir(&result);
 
-    let frame = mir
-        .frame_descriptor()
-        .expect("producer has a protected frame");
+    let frame = mir.frame_descriptor().expect("producer has a protected frame");
 
-    let state = frame
-        .completion_state()
-        .expect("owned result needs abandonment cleanup");
+    let state = frame.completion_state().expect("owned result needs abandonment cleanup");
 
     let completion = frame
         .states()
@@ -622,31 +634,20 @@ fn completed_frame_result_has_its_own_cleanup_state() {
     };
 
     assert!(matches!(
-        mir.storage(*storage)
-            .expect("fixture `storage` call must succeed")
-            .kind(),
+        mir.storage(*storage).expect("fixture `storage` call must succeed").kind(),
         bray_ir::MirStorageKind::FrameCompletion
     ));
 
-    assert!(
-        !frame.states()[0]
-            .retention()
-            .initialized_storages()
-            .contains(storage)
-    );
+    assert!(!frame.states()[0].retention().initialized_storages().contains(storage));
 
     assert!(
         matches!(mir.block(completion.entry()).expect("fixture MIR block must exist").terminator().kind(),
         MirTerminatorKind::ContinueCleanup(edge) if edge.phase() == bray_ir::MirCleanupPhase::LifecycleResolution)
     );
 
-    assert!(
-        mir.operations()
-            .iter()
-            .any(|operation| matches!(operation.kind(),
+    assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, .. }
-            if place.storage() == *storage))
-    );
+            if place.storage() == *storage)));
 }
 
 #[test]
@@ -682,9 +683,7 @@ fn completed_result_cleanup_retains_its_separate_execution_phase() {
         .frame_descriptor()
         .expect("fixture `frame_descriptor` call must succeed");
 
-    let completion = frame
-        .completion_state()
-        .expect("fixture `completion_state` call must succeed");
+    let completion = frame.completion_state().expect("fixture `completion_state` call must succeed");
 
     assert!(frame.states()[0].retention().lane_requirements().is_empty());
 

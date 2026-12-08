@@ -2,20 +2,14 @@ use bray_diagnostics::{DiagnosticFailureField, DiagnosticForeignQueryFailure};
 
 use crate::compilation::{ForeignQueryContext, ForeignQueryError, ForeignQueryFailure};
 use crate::fact::diagnostic_context::{
-    boolean_field, count_field, identity_field, natural_field, push_symbol, key_field,
+    boolean_field, count_field, identity_field, key_field, natural_field, push_symbol,
 };
 
-pub(super) fn diagnostic_foreign_query_failure(
-    error: &ForeignQueryError,
-) -> DiagnosticForeignQueryFailure {
+pub(super) fn diagnostic_foreign_query_failure(error: &ForeignQueryError) -> DiagnosticForeignQueryFailure {
     use ForeignQueryFailure as Failure;
 
     let (reason, context) = match error.cause() {
-        Failure::NumericOverflow {
-            context,
-            value,
-            target,
-        } => {
+        Failure::NumericOverflow { context, value, target } => {
             let mut fields = foreign_query_context(context);
 
             fields.extend([
@@ -25,11 +19,7 @@ pub(super) fn diagnostic_foreign_query_failure(
 
             ("foreign_query_numeric_overflow", fields)
         }
-        Failure::ConflictingSourceRoles {
-            function,
-            runtime,
-            platform,
-        } => (
+        Failure::ConflictingSourceRoles { function, runtime, platform } => (
             "foreign_query_conflicting_source_roles",
             vec![
                 identity_field("function", function),
@@ -37,11 +27,7 @@ pub(super) fn diagnostic_foreign_query_failure(
                 key_field("platform_role", platform.as_str()),
             ],
         ),
-        Failure::DuplicateSourceRole {
-            function,
-            first,
-            duplicate,
-        } => (
+        Failure::DuplicateSourceRole { function, first, duplicate } => (
             "foreign_query_duplicate_source_role",
             vec![
                 identity_field("function", function),
@@ -91,10 +77,7 @@ fn foreign_query_context(context: &ForeignQueryContext) -> Vec<DiagnosticFailure
         Context::Directive(anchor) => {
             fields.extend([
                 count_field("source", u64::from(anchor.source_id().raw())),
-                count_field(
-                    "source_start",
-                    u64::from(anchor.full_range().start().bytes()),
-                ),
+                count_field("source_start", u64::from(anchor.full_range().start().bytes())),
                 count_field("source_end", u64::from(anchor.full_range().end().bytes())),
                 boolean_field("source_recovered", anchor.is_recovered()),
             ]);
@@ -151,35 +134,19 @@ mod tests {
 
         assert_eq!(failure.as_str(), "foreign_query_conflicting_source_roles");
 
-        assert!(
-            failure
-                .context()
-                .iter()
-                .any(|field| field.name() == "function")
-        );
+        assert!(failure.context().iter().any(|field| field.name() == "function"));
 
-        assert!(
-            failure
-                .context()
-                .iter()
-                .any(|field| field.name() == "runtime_role")
-        );
+        assert!(failure.context().iter().any(|field| field.name() == "runtime_role"));
 
-        assert!(
-            failure
-                .context()
-                .iter()
-                .any(|field| field.name() == "platform_role")
-        );
+        assert!(failure.context().iter().any(|field| field.name() == "platform_role"));
     }
 
     #[test]
     fn foreign_context_preserves_compiler_known_and_platform_roles() {
-        let representation =
-            foreign_query_context(&ForeignQueryContext::CompilerKnownRepresentation {
-                role: bray_compiler_known::RepresentationRole::ScalarBool,
-                ty: None,
-            });
+        let representation = foreign_query_context(&ForeignQueryContext::CompilerKnownRepresentation {
+            role: bray_compiler_known::RepresentationRole::ScalarBool,
+            ty: None,
+        });
 
         let platform = foreign_query_context(&ForeignQueryContext::PlatformService(
             bray_runtime_interface::PlatformServiceRole::StandardOutputWrite,

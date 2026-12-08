@@ -17,10 +17,7 @@ pub mod test_support;
 pub use control::{InlineAssemblyOptions, TargetControlSupport};
 pub use identity::TargetIdentity;
 pub use layout::{TargetLayoutContract, TargetValueLayout, allocation_count_limit};
-pub use machine::{
-    CodeModel, Endianness, ObjectFormat, RelocationModel, TargetArchitecture,
-    TargetMachineProperties,
-};
+pub use machine::{CodeModel, Endianness, ObjectFormat, RelocationModel, TargetArchitecture, TargetMachineProperties};
 pub use native::NativeTarget;
 pub use output::{
     TargetOutputDescription, TargetOutputDescriptionBuildError, TargetOutputKind, TargetOutputName,
@@ -28,9 +25,9 @@ pub use output::{
 };
 pub use profile::{TargetProfile, TargetProfileBuildError};
 pub use properties::{
-    TargetAbiScalars, TargetAbiSupport, TargetAddressSpaces, TargetAlignmentLimits,
-    TargetAtomicOperations, TargetAtomicRepresentation, TargetAtomicRepresentationSupport,
-    TargetAtomicSupport, TargetCDataModel, TargetCScalarKind, TargetForeignAbiContract,
-    TargetNativeSymbolSupport, TargetOperationSupport, TargetPlatformIdentity, TargetProperties,
-    TargetPropertyKind, TargetPropertyValue, TargetScalarKind, TargetScalarSupport,
+    TargetAbiScalars, TargetAbiSupport, TargetAddressSpaces, TargetAlignmentLimits, TargetAtomicOperations,
+    TargetAtomicRepresentation, TargetAtomicRepresentationSupport, TargetAtomicSupport, TargetCDataModel,
+    TargetCScalarKind, TargetForeignAbiContract, TargetNativeSymbolSupport, TargetOperationSupport,
+    TargetPlatformIdentity, TargetProperties, TargetPropertyKind, TargetPropertyValue, TargetScalarKind,
+    TargetScalarSupport,
 };

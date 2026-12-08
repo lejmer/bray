@@ -22,10 +22,7 @@ pub(in crate::performance) struct CompilerRun {
     invocation: ToolInvocationReport,
 }
 
-pub(in crate::performance) fn report(
-    process: ProcessRun,
-    compiler: CompilerRun,
-) -> WorkloadCompilationReport {
+pub(in crate::performance) fn report(process: ProcessRun, compiler: CompilerRun) -> WorkloadCompilationReport {
     WorkloadCompilationReport {
         process_scope: COMPILER_PROCESS_SCOPE.to_owned(),
         process_elapsed_nanoseconds: process.elapsed_nanoseconds,
@@ -42,20 +39,16 @@ pub(in crate::performance) fn process(
     configuration: &PeerCompilerConfiguration,
     description: &str,
 ) -> Result<ProcessRun, String> {
-    let (elapsed_nanoseconds, _) = run(
-        program,
-        &configuration.arguments,
-        &configuration.environment,
-        description,
-    )?;
+    let (elapsed_nanoseconds, output) =
+        run(program, &configuration.arguments, &configuration.environment, description)?;
+
+    // This is the peer's real build, so its warnings belong in the log. The profiled runs write timing reports to
+    // standard error instead, so they stay quiet.
+    xtask::command::print_compiler_warnings(description, &output);
 
     Ok(ProcessRun {
         elapsed_nanoseconds,
-        invocation: invocation(
-            program,
-            &configuration.arguments,
-            &configuration.environment,
-        ),
+        invocation: invocation(program, &configuration.arguments, &configuration.environment),
     })
 }
 
@@ -64,23 +57,14 @@ pub(in crate::performance) fn rust(
     configuration: &PeerCompilerConfiguration,
     description: &str,
 ) -> Result<CompilerRun, String> {
-    let (_, output) = run(
-        program,
-        &configuration.arguments,
-        &configuration.environment,
-        description,
-    )?;
+    let (_, output) = run(program, &configuration.arguments, &configuration.environment, description)?;
 
     let elapsed_nanoseconds = rust_total_nanoseconds(&output.stderr)?;
 
     Ok(CompilerRun {
         elapsed_nanoseconds,
         components_nanoseconds: BTreeMap::from([("rustc".to_owned(), elapsed_nanoseconds)]),
-        invocation: invocation(
-            program,
-            &configuration.arguments,
-            &configuration.environment,
-        ),
+        invocation: invocation(program, &configuration.arguments, &configuration.environment),
     })
 }
 
@@ -91,12 +75,7 @@ pub(in crate::performance) fn cpp(
     linker_trace: &Path,
     description: &str,
 ) -> Result<CompilerRun, String> {
-    run(
-        program,
-        &configuration.arguments,
-        &configuration.environment,
-        description,
-    )?;
+    run(program, &configuration.arguments, &configuration.environment, description)?;
 
     let compiler_nanoseconds = llvm_trace_nanoseconds(compiler_trace, "Total ExecuteCompiler")?;
     let linker_nanoseconds = llvm_linker_trace_nanoseconds(linker_trace)?;
@@ -111,11 +90,7 @@ pub(in crate::performance) fn cpp(
             ("clang".to_owned(), compiler_nanoseconds),
             ("lld".to_owned(), linker_nanoseconds),
         ]),
-        invocation: invocation(
-            program,
-            &configuration.arguments,
-            &configuration.environment,
-        ),
+        invocation: invocation(program, &configuration.arguments, &configuration.environment),
     })
 }
 
@@ -131,12 +106,11 @@ pub(in crate::performance) fn bray(
 
     run(&program_identity, arguments, &environment, description)?;
 
-    let profile_bytes = std::fs::read(profile)
-        .map_err(|error| format!("could not read {}: {error}", profile.display()))?;
+    let profile_bytes =
+        std::fs::read(profile).map_err(|error| format!("could not read {}: {error}", profile.display()))?;
 
-    let profile: bray_compilation::CompilationProfileReport =
-        serde_json::from_slice(&profile_bytes)
-            .map_err(|error| format!("could not decode compiler profile: {error}"))?;
+    let profile: bray_compilation::CompilationProfileReport = serde_json::from_slice(&profile_bytes)
+        .map_err(|error| format!("could not decode compiler profile: {error}"))?;
 
     profile
         .validate()
@@ -185,11 +159,7 @@ fn run(
     Ok((elapsed_nanoseconds, output))
 }
 
-fn invocation(
-    program: &str,
-    arguments: &[String],
-    environment: &BTreeMap<String, String>,
-) -> ToolInvocationReport {
+fn invocation(program: &str, arguments: &[String], environment: &BTreeMap<String, String>) -> ToolInvocationReport {
     external_invocation(program.to_owned(), arguments.to_vec(), environment.clone())
 }
 
@@ -292,15 +262,10 @@ fn llvm_linker_trace_nanoseconds(path: &Path) -> Result<u64, String> {
 }
 
 fn read_llvm_trace(path: &Path) -> Result<LlvmTrace, String> {
-    let bytes = std::fs::read(path)
-        .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+    let bytes = std::fs::read(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
 
-    serde_json::from_slice(&bytes).map_err(|error| {
-        format!(
-            "could not decode LLVM timing trace {}: {error}",
-            path.display()
-        )
-    })
+    serde_json::from_slice(&bytes)
+        .map_err(|error| format!("could not decode LLVM timing trace {}: {error}", path.display()))
 }
 
 #[cfg(test)]
@@ -322,11 +287,9 @@ mod tests {
         for name in ["COFF", "ELF", "Mach-O"] {
             let path = directory.path().join(format!("{name}.json"));
 
-            let contents =
-                format!("{{\"traceEvents\":[{{\"name\":\"Total {name} link\",\"dur\":123}}]}}");
+            let contents = format!("{{\"traceEvents\":[{{\"name\":\"Total {name} link\",\"dur\":123}}]}}");
 
-            std::fs::write(&path, contents)
-                .unwrap_or_else(|error| panic!("timing trace must be writable: {error}"));
+            std::fs::write(&path, contents).unwrap_or_else(|error| panic!("timing trace must be writable: {error}"));
 
             assert_eq!(llvm_linker_trace_nanoseconds(&path), Ok(123_000));
         }

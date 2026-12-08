@@ -1,14 +1,12 @@
 use std::sync::Arc;
 
 use crate::{
-    AvailabilityRule, CompilerKnownIterationRole, CompilerKnownOperationRole, ImplementationHook,
-    RepresentationRole,
+    AvailabilityRule, CompilerKnownIterationRole, CompilerKnownOperationRole, ImplementationHook, RepresentationRole,
 };
 
 use super::super::{
-    CatalogDeclarationKind, CatalogDeclarationSurface, CatalogKind, CatalogScopeLocation,
-    CatalogSourceAnchor, CatalogTokenSpelling, CatalogTypeSurface,
-    RecognizedStandardLibraryDeclarationIdentity,
+    CatalogDeclarationKind, CatalogDeclarationSurface, CatalogKind, CatalogScopeLocation, CatalogSourceAnchor,
+    CatalogTokenSpelling, CatalogTypeSurface, RecognizedStandardLibraryDeclarationIdentity,
 };
 
 #[derive(Clone, Debug)]

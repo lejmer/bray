@@ -138,20 +138,14 @@ mod tests {
     #[test]
     fn every_catalog_role_round_trips_through_diagnostics() {
         for role in DiagnosticPlatformServiceRole::ALL {
-            assert_eq!(
-                DiagnosticPlatformServiceRole::try_new(role.id()),
-                Some(*role)
-            );
+            assert_eq!(DiagnosticPlatformServiceRole::try_new(role.id()), Some(*role));
         }
     }
 
     #[test]
     fn diagnostic_roles_cover_bootstrap_thread_storage() {
         for id in 0x0331..=0x0334 {
-            assert_eq!(
-                DiagnosticPlatformServiceRole::try_new(id).map(|role| role.id()),
-                Some(id)
-            );
+            assert_eq!(DiagnosticPlatformServiceRole::try_new(id).map(|role| role.id()), Some(id));
         }
 
         assert_eq!(DiagnosticPlatformServiceRole::try_new(0x0330), None);

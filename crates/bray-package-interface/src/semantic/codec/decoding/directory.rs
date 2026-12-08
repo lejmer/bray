@@ -1,6 +1,4 @@
-use crate::semantic::codec::common::{
-    SemanticDecodeContext, map_wire_error, read_symbol_reference, read_u32,
-};
+use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read_symbol_reference, read_u32};
 use crate::tag::WireTag;
 use crate::validation::is_strictly_sorted;
 use crate::wire::WireReader;
@@ -25,22 +23,36 @@ pub(crate) fn decode_semantic_directory(
         let mut context = SemanticDecodeContext::new(limits);
         let records = read_semantic_directory(section, limits, &mut context)?;
 
-        Ok(SemanticDirectory {
-            records,
-            budget: context.into_budget(),
-        })
+        Ok(SemanticDirectory { records, budget: context.into_budget() })
     });
 
-    // Replay failed reads with the query budget to preserve the first typed failure.
-    let Ok(directory) = directory else {
-        return read_semantic_directory(section, limits, context);
+    let directory = match directory {
+        Ok(directory) => directory,
+        Err(failure) => return replay_failure(section, limits, context, failure),
     };
 
-    if context.include_budget(&directory.budget).is_err() {
-        return read_semantic_directory(section, limits, context);
+    if let Err(exceeded) = context.include_budget(&directory.budget) {
+        return replay_failure(section, limits, context, &exceeded);
     }
 
     Ok(Arc::clone(&directory.records))
+}
+
+/// Replays a failed read with the query's budget, which reports the first typed failure that this query reaches.
+fn replay_failure(
+    section: ValidatedInterfaceSection<'_>,
+    limits: InterfaceValidationLimits,
+    context: &mut SemanticDecodeContext,
+    failure: &InterfaceValidationError,
+) -> Result<Arc<[InterfaceSemanticRecord]>, InterfaceValidationError> {
+    let replayed = read_semantic_directory(section, limits, context);
+
+    assert!(
+        replayed.is_err(),
+        "a semantic directory read that failed with {failure:?} must fail again when replayed with the query budget"
+    );
+
+    replayed
 }
 
 pub(super) fn records_for_owner<'records>(
@@ -51,8 +63,7 @@ pub(super) fn records_for_owner<'records>(
     let key = (owner, kind);
     let start = directory.partition_point(|entry| (entry.owner(), entry.kind()) < key);
 
-    let end =
-        start + directory[start..].partition_point(|entry| (entry.owner(), entry.kind()) == key);
+    let end = start + directory[start..].partition_point(|entry| (entry.owner(), entry.kind()) == key);
 
     &directory[start..end]
 }
@@ -62,9 +73,8 @@ fn read_semantic_directory(
     limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<Arc<[InterfaceSemanticRecord]>, InterfaceValidationError> {
-    let count = usize::try_from(section.record_count()).map_err(|_| {
-        crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference)
-    })?;
+    let count = usize::try_from(section.record_count())
+        .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference))?;
 
     limits.check(InterfaceLimit::RecordCount, section.record_count())?;
 
@@ -77,29 +87,18 @@ fn read_semantic_directory(
         let kind_raw = read_u32(&mut reader)?;
 
         let kind = InterfaceSemanticRecordKind::from_wire(kind_raw).ok_or(
-            crate::semantic::codec::invalid_discriminant(
-                crate::InterfaceValidationField::Discriminant,
-                kind_raw,
-            ),
+            crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::Discriminant, kind_raw),
         )?;
 
         let section_raw = read_u32(&mut reader)?;
 
         let section = InterfaceSectionTag::from_wire_value(section_raw).ok_or(
-            crate::semantic::codec::invalid_discriminant(
-                crate::InterfaceValidationField::SectionTag,
-                section_raw,
-            ),
+            crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::SectionTag, section_raw),
         )?;
 
         let record = read_u32(&mut reader)?;
 
-        entries.push(InterfaceSemanticRecord {
-            owner,
-            kind,
-            section,
-            record,
-        });
+        entries.push(InterfaceSemanticRecord { owner, kind, section, record });
     }
 
     reader.finish().map_err(map_wire_error)?;
@@ -119,14 +118,12 @@ mod tests {
 
     use super::decode_semantic_directory;
     use crate::semantic::SemanticRecordIndex;
-    use crate::semantic::codec::common::{
-        SemanticDecodeContext, read_symbol_reference, write_symbol_reference,
-    };
+    use crate::semantic::codec::common::{SemanticDecodeContext, read_symbol_reference, write_symbol_reference};
     use crate::tag::WireTag;
     use crate::wire::{WireEncoder, WireReader};
     use crate::{
-        InterfaceSectionTag, InterfaceSemanticRecordKind, InterfaceSymbolReference,
-        InterfaceValidationLimits, ValidatedInterfaceSection,
+        InterfaceSectionTag, InterfaceSemanticRecordKind, InterfaceSymbolReference, InterfaceValidationLimits,
+        ValidatedInterfaceSection,
     };
 
     #[test]
@@ -134,8 +131,7 @@ mod tests {
         let owner = InterfaceSymbolReference::Dependency {
             dependency: crate::DependencyInterfaceId::new(0),
             key: crate::test_support::module_key(
-                bray_symbols::PackageIdentity::try_new("example.dependency")
-                    .expect("test package must be valid"),
+                bray_symbols::PackageIdentity::try_new("example.dependency").expect("test package must be valid"),
                 "module",
             ),
         };
@@ -150,11 +146,8 @@ mod tests {
         encoder.write_u32(InterfaceSectionTag::DeclarationSemantics.wire_value());
         encoder.write_u32(0);
 
-        let section = ValidatedInterfaceSection::for_test(
-            InterfaceSectionTag::SemanticRecordDirectory,
-            1,
-            encoder.bytes(),
-        );
+        let section =
+            ValidatedInterfaceSection::for_test(InterfaceSectionTag::SemanticRecordDirectory, 1, encoder.bytes());
 
         for limits in [
             InterfaceValidationLimits::default().with_decoded_allocation(4_096),
@@ -178,9 +171,7 @@ mod tests {
 
             for context in [&mut raw, &mut cached] {
                 if limits.maximum(crate::InterfaceLimit::DecodedAllocation) == 4_096 {
-                    context
-                        .charge_items::<u8>(4_090)
-                        .expect("prior allocation must fit");
+                    context.charge_items::<u8>(4_090).expect("prior allocation must fit");
                 } else {
                     let mut reader = WireReader::new(&encoder.bytes()[..reference_length]);
 
@@ -193,10 +184,7 @@ mod tests {
 
             assert!(expected.is_err());
 
-            assert_eq!(
-                decode_semantic_directory(section, limits, &mut cached),
-                expected
-            );
+            assert_eq!(decode_semantic_directory(section, limits, &mut cached), expected);
         }
     }
 
@@ -215,11 +203,8 @@ mod tests {
             encoder.write_u32(0);
         }
 
-        let section = ValidatedInterfaceSection::for_test(
-            InterfaceSectionTag::SemanticRecordDirectory,
-            2,
-            encoder.bytes(),
-        );
+        let section =
+            ValidatedInterfaceSection::for_test(InterfaceSectionTag::SemanticRecordDirectory, 2, encoder.bytes());
 
         let limits = InterfaceValidationLimits::default();
         let mut context = SemanticDecodeContext::new(limits);
@@ -232,10 +217,7 @@ mod tests {
         for _ in 0..2 {
             let mut context = SemanticDecodeContext::with_index(limits, Arc::clone(&index));
 
-            assert_eq!(
-                decode_semantic_directory(section, limits, &mut context),
-                expected
-            );
+            assert_eq!(decode_semantic_directory(section, limits, &mut context), expected);
         }
     }
 }

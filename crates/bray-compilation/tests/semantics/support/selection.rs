@@ -2,9 +2,7 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticSelectionRejections,
 };
 
-pub(crate) fn selection_rejections(
-    diagnostic: &Diagnostic,
-) -> &DiagnosticSelectionRejections {
+pub(crate) fn selection_rejections(diagnostic: &Diagnostic) -> &DiagnosticSelectionRejections {
     let Some(DiagnosticArgValue::SelectionRejections(rejections)) = diagnostic
         .args()
         .iter()

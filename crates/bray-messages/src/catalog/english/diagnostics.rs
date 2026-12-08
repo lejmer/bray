@@ -29,7 +29,7 @@ const CODEGEN_UNSUPPORTED_TARGET: &[MessageTemplatePart] = &[
 const CODEGEN_UNSUPPORTED_ARTIFACT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("native-code generator "),
     MessageTemplatePart::Arg(DiagnosticArgName::CodegenBackendIdentity),
-    MessageTemplatePart::Text(" cannot produce required "),
+    MessageTemplatePart::Text(" cannot produce "),
     MessageTemplatePart::Arg(DiagnosticArgName::ArtifactKind),
     MessageTemplatePart::Text(" output for target "),
     MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
@@ -201,6 +201,30 @@ const LINKER_RESPONSE_FILE_FAILED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(": "),
     MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
 ];
+const LINKER_INPUT_READ_FAILED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not read native link input "),
+    MessageTemplatePart::Arg(DiagnosticArgName::InputIndex),
+    MessageTemplatePart::Text(" of category "),
+    MessageTemplatePart::Arg(DiagnosticArgName::LinkRequirement),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
+];
+const LINKER_OUTPUT_READ_FAILED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not read native linker output "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ArtifactOrdinal),
+    MessageTemplatePart::Text(" of category "),
+    MessageTemplatePart::Arg(DiagnosticArgName::LinkRequirement),
+    MessageTemplatePart::Text(" at "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
+];
+const LINKER_STALE_OUTPUT_REMOVAL_FAILED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not remove the stale archive output at "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
+];
 const LINKER_INVOCATION_FAILED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "the native linker process did not complete successfully",
 )];
@@ -236,6 +260,11 @@ const LINKER_OUTPUT_INVALID: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" at "),
     MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
     MessageTemplatePart::Text(" does not satisfy its staging contract"),
+];
+const LINKER_ARGUMENT_NOT_UNICODE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("native link argument "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(" is not valid Unicode, which the selected compiler driver requires"),
 ];
 const LINKER_RESOURCE_EXHAUSTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "the native linker could not acquire an external-process slot",
@@ -370,14 +399,8 @@ const PROJECT_MANIFEST_MISSING_ROOT_PACKAGE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" has no root package in "),
     MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
 ];
-project_manifest_selection_message!(
-    PROJECT_MANIFEST_UNDECLARED_FEATURE,
-    "undeclared package feature "
-);
-project_manifest_selection_message!(
-    PROJECT_MANIFEST_UNKNOWN_SOURCE_ROOT,
-    "unknown package source root "
-);
+project_manifest_selection_message!(PROJECT_MANIFEST_UNDECLARED_FEATURE, "undeclared package feature ");
+project_manifest_selection_message!(PROJECT_MANIFEST_UNKNOWN_SOURCE_ROOT, "unknown package source root ");
 const PROJECT_MANIFEST_UNKNOWN_TARGET: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("target "),
     MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
@@ -437,6 +460,28 @@ const PROJECT_MANIFEST_DUPLICATE_SELECTION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
     MessageTemplatePart::Text(" in "),
     MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+];
+
+const PROJECT_SOURCE_ROOT_READ_FAILED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not read project-owned source root "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ProjectPath),
+    MessageTemplatePart::Text(" from "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ProjectManifestField),
+    MessageTemplatePart::Text(" in "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
+];
+
+const PROJECT_WORKSPACE_PACKAGE_PATH_READ_FAILED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not read workspace package path "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ProjectPath),
+    MessageTemplatePart::Text(" from "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ProjectManifestField),
+    MessageTemplatePart::Text(" in "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
 ];
 
 const PROJECT_SOURCE_ROOT_INVALID: &[MessageTemplatePart] = &[
@@ -545,9 +590,7 @@ const PROJECT_INITIALIZATION_IDENTITY_INVALID: &[MessageTemplatePart] = &[
 ];
 
 const PROJECT_INITIALIZATION_PATH_CONFLICT: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text(
-        "cannot initialize a Bray project because this path already exists: ",
-    ),
+    MessageTemplatePart::Text("cannot initialize a Bray project because this path already exists: "),
     MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
 ];
 
@@ -558,10 +601,9 @@ const PROJECT_INITIALIZATION_WRITE_FAILED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
 ];
 
-const PROJECT_INITIALIZATION_TARGET_UNSUPPORTED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "cannot initialize a Bray project for the current host target",
-    )];
+const PROJECT_INITIALIZATION_TARGET_UNSUPPORTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "cannot initialize a Bray project for the current host target",
+)];
 
 const FORMATTER_SOURCE_NOT_FORMATTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("source needs formatting: "),
@@ -683,18 +725,20 @@ const PACKAGE_ARTIFACT_READ_FAILED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
 ];
 
+const PACKAGE_ARTIFACT_WRITE_FAILED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not write "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ArtifactKind),
+    MessageTemplatePart::Text(" artifact "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
+];
+
 const STANDARD_LIBRARY_MANIFEST_INVALID: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("standard library manifest "),
     MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
     MessageTemplatePart::Text(" contains "),
     MessageTemplatePart::Arg(DiagnosticArgName::StandardLibraryManifestProblem),
-];
-const STANDARD_LIBRARY_INFRASTRUCTURE_FAILURE: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("standard library artifact "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ArtifactPath),
-    MessageTemplatePart::Text(
-        " could not be resolved because Bray could not publish the selected artifact",
-    ),
 ];
 
 const STANDARD_LIBRARY_ARTIFACT_LENGTH_MISMATCH: &[MessageTemplatePart] = &[
@@ -827,22 +871,18 @@ const CHECKING_THREAD_LOCAL_STATIC_UNAVAILABLE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
 ];
 const CHECKING_STATIC_DEPENDENCY_OUTLIVES_OWNER: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text(
-        "product-static storage requires a product-rooted dependency, found ",
-    ),
+    MessageTemplatePart::Text("product-static storage requires a product-rooted dependency, found "),
     MessageTemplatePart::Arg(DiagnosticArgName::DependencySubjectKind),
 ];
 const CHECKING_STATIC_LIFECYCLE_CYCLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "static initialization and cleanup dependencies must form an ordered graph",
 )];
-const CHECKING_STATIC_SPECIALIZATION_DIVERGENCE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "generic static recursion must converge on an already selected specialization",
-    )];
-const CHECKING_STATIC_CONSTRAINT_UNSATISFIED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "static generic arguments must satisfy every declared constraint",
-    )];
+const CHECKING_STATIC_SPECIALIZATION_DIVERGENCE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "generic static recursion must converge on an already selected specialization",
+)];
+const CHECKING_STATIC_CONSTRAINT_UNSATISFIED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "static generic arguments must satisfy every declared constraint",
+)];
 
 const CHECKING_INVALID_TARGET_CONTROL_CONTRACT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("the "),
@@ -856,10 +896,9 @@ const CHECKING_INVALID_ATOMIC_MEMORY_ORDER: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::MemoryOperation),
 ];
 
-const CHECKING_INVALID_CALLBACK_STATE_CONTEXT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(
-        DiagnosticArgName::CallbackStateProblem,
-    )];
+const CHECKING_INVALID_CALLBACK_STATE_CONTEXT: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::CallbackStateProblem,
+)];
 
 const CHECKING_MISSING_TRUSTED_MEMORY_GUARANTEES: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::MemoryOperation),
@@ -957,10 +996,9 @@ const NOTE_PANIC_REQUIRES_ONE_MESSAGE: &[MessageTemplatePart] = &[MessageTemplat
     "provide exactly one message expression compatible with string",
 )];
 
-const NOTE_PANIC_MESSAGE_REQUIRES_POSITIONAL_ARGUMENT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "pass the message as a positional argument",
-    )];
+const NOTE_PANIC_MESSAGE_REQUIRES_POSITIONAL_ARGUMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "pass the message as a positional argument",
+)];
 
 const BINDING_GENERIC_APPLICATION_REQUIRES_NAME: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("generic arguments cannot be applied to "),
@@ -968,10 +1006,9 @@ const BINDING_GENERIC_APPLICATION_REQUIRES_NAME: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" because it is not a declaration name"),
 ];
 
-const NOTE_GENERIC_APPLICATION_REQUIRES_DECLARED_NAME: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "apply generic arguments directly to a generic type or trait name",
-    )];
+const NOTE_GENERIC_APPLICATION_REQUIRES_DECLARED_NAME: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "apply generic arguments directly to a generic type or trait name",
+)];
 
 const BINDING_GENERIC_ARGUMENT_MUST_BE_TYPE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("generic argument "),
@@ -979,10 +1016,9 @@ const BINDING_GENERIC_ARGUMENT_MUST_BE_TYPE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" must be a type"),
 ];
 
-const NOTE_GENERIC_ARGUMENT_COUNT_MUST_MATCH: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "supply one generic argument for each declared generic parameter",
-    )];
+const NOTE_GENERIC_ARGUMENT_COUNT_MUST_MATCH: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "supply one generic argument for each declared generic parameter",
+)];
 
 const NOTE_GENERIC_ARGUMENT_REQUIRES_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "replace this argument with a type, such as bool or a declared type name",
@@ -1187,53 +1223,43 @@ const CHECKING_FOREIGN_CALLABLE_EXECUTION_UNSUPPORTED: &[MessageTemplatePart] = 
     MessageTemplatePart::Text(" ABI boundary"),
 ];
 
-const CHECKING_VARIADIC_CALLABLE_CONTRACT_UNSUPPORTED: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text(
-        "variadic calls require one or more fixed parameters and a synchronous foreign ABI contract",
-    ),
-];
+const CHECKING_VARIADIC_CALLABLE_CONTRACT_UNSUPPORTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "variadic calls require one or more fixed parameters and a synchronous foreign ABI contract",
+)];
 
-const CHECKING_CALLABLE_ADDRESS_TYPE_UNSUPPORTED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "callable address operations require an ABI-qualified callable type",
-    )];
+const CHECKING_CALLABLE_ADDRESS_TYPE_UNSUPPORTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "callable address operations require an ABI-qualified callable type",
+)];
 
-const CHECKING_EXTERN_STATIC_SURFACE_UNSUPPORTED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "extern static declarations use trusted concrete storage with a type and no initializer",
-    )];
+const CHECKING_EXTERN_STATIC_SURFACE_UNSUPPORTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "extern static declarations use trusted concrete storage with a type and no initializer",
+)];
 
-const CHECKING_EXPORTED_STATIC_SURFACE_UNSUPPORTED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "exported static declarations use one concrete Bray-owned storage definition",
-    )];
+const CHECKING_EXPORTED_STATIC_SURFACE_UNSUPPORTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "exported static declarations use one concrete Bray-owned storage definition",
+)];
 
-const CHECKING_NATIVE_STATIC_TYPE_UNSUPPORTED: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text(
-        "native static storage uses a complete foreign data representation or an incomplete pointee type",
-    ),
-];
+const CHECKING_NATIVE_STATIC_TYPE_UNSUPPORTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "native static storage uses a complete foreign data representation or an incomplete pointee type",
+)];
 
 const CHECKING_FIXED_LAYOUT_QUERY_TYPE_UNSUPPORTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::MemoryOperation),
     MessageTemplatePart::Text(" requires a complete fixed-size type"),
 ];
 
-const CHECKING_TRAILING_LAYOUT_QUERY_TYPE_UNSUPPORTED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "trailing layout determination requires a C-layout product with one final flexible field",
-    )];
+const CHECKING_TRAILING_LAYOUT_QUERY_TYPE_UNSUPPORTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "trailing layout determination requires a C-layout product with one final flexible field",
+)];
 
 const CHECKING_MEMORY_POINTEE_TYPE_UNSUPPORTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::MemoryOperation),
     MessageTemplatePart::Text(" requires a complete fixed-size pointee type"),
 ];
 
-const CHECKING_TAGLESS_UNION_PATTERN_REQUIRES_VARIANT: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text(
-        "tagless union patterns require the subject's exact active variant to be known or explicitly trusted",
-    ),
-];
+const CHECKING_TAGLESS_UNION_PATTERN_REQUIRES_VARIANT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "tagless union patterns require the subject's exact active variant to be known or explicitly trusted",
+)];
 
 const CHECKING_FOREIGN_ABI_TYPE_UNSUPPORTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -1242,19 +1268,17 @@ const CHECKING_FOREIGN_ABI_TYPE_UNSUPPORTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" ABI boundary"),
 ];
 
-const CHECKING_PLATFORM_SERVICE_SIGNATURE_MISMATCH: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(
-        DiagnosticArgName::PlatformServiceSignatureProblem,
-    )];
+const CHECKING_PLATFORM_SERVICE_SIGNATURE_MISMATCH: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::PlatformServiceSignatureProblem,
+)];
 
 const CHECKING_INVALID_NATIVE_LINK_DIRECTIVE: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
     DiagnosticArgName::NativeLinkDirectiveProblem,
 )];
 
-const CHECKING_INVALID_NATIVE_SYMBOL_DIRECTIVE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(
-        DiagnosticArgName::NativeSymbolDirectiveProblem,
-    )];
+const CHECKING_INVALID_NATIVE_SYMBOL_DIRECTIVE: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::NativeSymbolDirectiveProblem,
+)];
 
 const CHECKING_DUPLICATE_NATIVE_SYMBOL: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("native symbol is declared more than once: "),
@@ -1285,10 +1309,9 @@ const CHECKING_AWAIT_OUTSIDE_ASYNC_CALLABLE: &[MessageTemplatePart] = &[MessageT
     "await is used in a synchronous callable body",
 )];
 
-const CHECKING_TASK_START_OUTSIDE_ASYNC_CALLABLE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "a future is started in a synchronous callable body",
-    )];
+const CHECKING_TASK_START_OUTSIDE_ASYNC_CALLABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a future is started in a synchronous callable body",
+)];
 
 const CHECKING_UNAVAILABLE_AWAIT_DEPENDENCY: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("await requires "),
@@ -1447,7 +1470,7 @@ const EMISSION_MANAGED_PUBLICATION_UNSUPPORTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ArtifactOrdinal),
     MessageTemplatePart::Text(" targets filesystem output "),
     MessageTemplatePart::Arg(DiagnosticArgName::OutputSink),
-    MessageTemplatePart::Text(" does not support atomic managed product publication"),
+    MessageTemplatePart::Text(", which does not support atomic managed product publication"),
 ];
 
 const EMISSION_GENERATION_COLLISION: &[MessageTemplatePart] = &[
@@ -1497,34 +1520,30 @@ const LEXICAL_MISPLACED_BOM: &[MessageTemplatePart] = &[MessageTemplatePart::Tex
     "byte order mark is not at the start of the source",
 )];
 
-const LEXICAL_LONE_CARRIAGE_RETURN: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("lone carriage return")];
+const LEXICAL_LONE_CARRIAGE_RETURN: &[MessageTemplatePart] = &[MessageTemplatePart::Text("lone carriage return")];
 
 const LEXICAL_NON_ASCII_IDENTIFIER: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("non-ASCII identifier character "),
     MessageTemplatePart::Arg(DiagnosticArgName::Character),
 ];
 
-const LEXICAL_INVALID_IDENTIFIER: &[MessageTemplatePart] =
-    &[
-        MessageTemplatePart::Text("invalid identifier "),
-        MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
-    ];
+const LEXICAL_INVALID_IDENTIFIER: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("invalid identifier "),
+    MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+];
 
-const LEXICAL_INVALID_OPERATOR_OR_PUNCTUATION: &[MessageTemplatePart] =
-    &[
-        MessageTemplatePart::Text("invalid operator or punctuation "),
-        MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
-    ];
+const LEXICAL_INVALID_OPERATOR_OR_PUNCTUATION: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("invalid operator or punctuation "),
+    MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+];
 
 const LEXICAL_MALFORMED_NUMERIC_LITERAL: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("malformed numeric literal")];
 
-const LEXICAL_INVALID_NUMERIC_SUFFIX: &[MessageTemplatePart] =
-    &[
-        MessageTemplatePart::Text("invalid numeric literal suffix in "),
-        MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
-    ];
+const LEXICAL_INVALID_NUMERIC_SUFFIX: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("invalid numeric literal suffix in "),
+    MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+];
 
 const LEXICAL_MALFORMED_CHARACTER_LITERAL: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("malformed character literal")];
@@ -1535,14 +1554,12 @@ const LEXICAL_UNTERMINATED_CHARACTER_LITERAL: &[MessageTemplatePart] =
 const LEXICAL_UNTERMINATED_STRING_LITERAL: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("unterminated string literal")];
 
-const LEXICAL_UNKNOWN_ESCAPE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("unknown escape sequence")];
+const LEXICAL_UNKNOWN_ESCAPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("unknown escape sequence")];
 
-const LEXICAL_INVALID_UNICODE_ESCAPE: &[MessageTemplatePart] =
-    &[
-        MessageTemplatePart::Text("invalid Unicode escape "),
-        MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
-    ];
+const LEXICAL_INVALID_UNICODE_ESCAPE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("invalid Unicode escape "),
+    MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+];
 
 const LEXICAL_UNTERMINATED_BLOCK_COMMENT: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("unterminated block comment")];
@@ -1666,10 +1683,9 @@ const BINDING_NAME_ALREADY_DEFINED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
 ];
 
-const BINDING_INCOHERENT_ALTERNATIVE_PATTERN: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "alternative patterns must bind the same names",
-    )];
+const BINDING_INCOHERENT_ALTERNATIVE_PATTERN: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "alternative patterns must bind the same names",
+)];
 
 const CHECKING_INCOMPATIBLE_EXPRESSION_TYPE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("expected "),
@@ -1721,10 +1737,9 @@ const CHECKING_RANGE_ELEMENT_TYPE_MUST_BE_INTEGER: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
 ];
 
-const CHECKING_NO_COMPATIBLE_PROPAGATION_BOUNDARY: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(
-        DiagnosticArgName::PropagationProblem,
-    )];
+const CHECKING_NO_COMPATIBLE_PROPAGATION_BOUNDARY: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::PropagationProblem,
+)];
 
 const CHECKING_INVALID_CONSTANT_EXPRESSION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("this "),
@@ -1744,10 +1759,9 @@ const CHECKING_INVALID_CONSTANT_OPERATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" is not defined for these operands"),
 ];
 
-const CHECKING_ARRAY_GENERATOR_CARDINALITY_NOT_PROVABLE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(
-        DiagnosticArgName::ArrayGeneratorCardinalityProblem,
-    )];
+const CHECKING_ARRAY_GENERATOR_CARDINALITY_NOT_PROVABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::ArrayGeneratorCardinalityProblem,
+)];
 
 const CHECKING_CONSTANT_LITERAL_NOT_REPRESENTABLE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("literal value cannot be represented by "),
@@ -1826,9 +1840,7 @@ const BINDING_UNUSED_USING: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" is unused"),
 ];
 
-const NOTE_REMOVE_UNUSED_USING: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("remove this using declaration"),
-];
+const NOTE_REMOVE_UNUSED_USING: &[MessageTemplatePart] = &[MessageTemplatePart::Text("remove this using declaration")];
 
 const NOTE_MODULE_DEPENDENCY_REQUIRES_USING: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "declare the referenced package, module or declaration with using in this module",
@@ -1861,10 +1873,9 @@ const NOTE_SOURCE_MUST_BE_UTF8: &[MessageTemplatePart] = &[MessageTemplatePart::
     "source inputs must be valid UTF-8",
 )];
 
-const NOTE_SOURCE_MUST_MATCH_FORMATTER_OUTPUT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "format checks require the source to match `bray fmt` output",
-    )];
+const NOTE_SOURCE_MUST_MATCH_FORMATTER_OUTPUT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "format checks require the source to match `bray fmt` output",
+)];
 
 const NOTE_SOURCE_IDS_ARE_COMPACT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "source IDs use compact 32-bit storage",
@@ -1878,10 +1889,9 @@ const NOTE_SOURCE_INPUT_REQUIRED: &[MessageTemplatePart] = &[MessageTemplatePart
     "provide at least one source input",
 )];
 
-const NOTE_SOURCE_INPUT_NEEDS_STABLE_IDENTITY: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "source input order must fit in a stable source identity",
-    )];
+const NOTE_SOURCE_INPUT_NEEDS_STABLE_IDENTITY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "source input order must fit in a stable source identity",
+)];
 
 const NOTE_WORKER_BUDGET_MUST_BE_POSITIVE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "use a worker count greater than zero",
@@ -1911,25 +1921,21 @@ const NOTE_IDENTIFIERS_MUST_BE_ASCII: &[MessageTemplatePart] = &[MessageTemplate
     "identifiers use ASCII characters",
 )];
 
-const NOTE_IDENTIFIER_SPELLING_MUST_BE_VALID: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text(
-        "identifiers must start with an ASCII letter and continue with ASCII letters, digits, or underscores",
-    ),
-];
+const NOTE_IDENTIFIER_SPELLING_MUST_BE_VALID: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "identifiers must start with an ASCII letter and continue with ASCII letters, digits, or underscores",
+)];
 
 const NOTE_ONLY_IMAGINARY_NUMERIC_SUFFIX: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "numeric suffixes are not supported except imaginary i",
 )];
 
-const NOTE_CHARACTER_LITERAL_MUST_CONTAIN_ONE_SCALAR: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "character literals must contain exactly one Unicode scalar value",
-    )];
+const NOTE_CHARACTER_LITERAL_MUST_CONTAIN_ONE_SCALAR: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "character literals must contain exactly one Unicode scalar value",
+)];
 
-const NOTE_CHARACTER_LITERAL_NEEDS_TERMINATOR: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "character literals must be closed",
-    )];
+const NOTE_CHARACTER_LITERAL_NEEDS_TERMINATOR: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "character literals must be closed",
+)];
 
 const NOTE_STRING_LITERAL_NEEDS_TERMINATOR: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("string literals must be closed")];
@@ -1945,15 +1951,13 @@ const NOTE_UNICODE_ESCAPE_MUST_BE_SCALAR: &[MessageTemplatePart] = &[MessageTemp
 const NOTE_BLOCK_COMMENT_NEEDS_TERMINATOR: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("block comments must be closed")];
 
-const NOTE_CALLABLE_ABI_DIRECTIVE_MUST_NAME_SUPPORTED_ABI: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "callable ABI directives accept exactly one positional ABI name: c or system",
-    )];
+const NOTE_CALLABLE_ABI_DIRECTIVE_MUST_NAME_SUPPORTED_ABI: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "callable ABI directives accept exactly one positional ABI name: c or system",
+)];
 
-const NOTE_DIRECTIVE_ARGUMENT_MUST_HAVE_COMPLETE_FORM: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "directive arguments must be a complete positional expression or name = expression pair",
-    )];
+const NOTE_DIRECTIVE_ARGUMENT_MUST_HAVE_COMPLETE_FORM: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "directive arguments must be a complete positional expression or name = expression pair",
+)];
 
 const NOTE_INTERFACE_DEPENDENCY_CONTEXT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("while loading package "),
@@ -1974,21 +1978,17 @@ const NOTE_LINK_PLAN_CONTEXT: &[MessageTemplatePart] = &[
 const NOTE_RUNTIME_ARTIFACT_MUST_BE_USABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "select a readable runtime artifact built for the selected target and runtime ABI",
 )];
-const NOTE_STANDARD_LIBRARY_DEPENDENCY_REQUIRED: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text(
-        "configure a standard-library bundle for the selected target, or supply its compiled 'std' dependency",
-    ),
-];
+const NOTE_STANDARD_LIBRARY_DEPENDENCY_REQUIRED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "configure a standard-library bundle for the selected target, or supply its compiled 'std' dependency",
+)];
 const NOTE_DEFERRED_DEPENDENCY_UNAVAILABLE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::DependencySubjectKind),
     MessageTemplatePart::Text(" must "),
     MessageTemplatePart::Arg(DiagnosticArgName::DependencyRequirementKind),
 ];
-const NOTE_ESCAPING_STORAGE_DEPENDENCY_RESOLUTION: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text(
-        "resolve the dependent value before leaving the scope, or move the referenced storage to an enclosing scope",
-    ),
-];
+const NOTE_ESCAPING_STORAGE_DEPENDENCY_RESOLUTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "resolve the dependent value before leaving the scope, or move the referenced storage to an enclosing scope",
+)];
 
 const NOTE_ASYNCHRONOUS_CALLABLE_REQUIRED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "make the enclosing callable asynchronous or perform this operation from an asynchronous callable",
@@ -1998,10 +1998,9 @@ const NOTE_EXECUTABLE_ENTRYPOINT_REQUIRED: &[MessageTemplatePart] = &[MessageTem
     "declare one valid module-level main function or mark one function with @entrypoint",
 )];
 
-const NOTE_ENTRYPOINT_DIRECTIVE_REQUIRES_EXECUTABLE_PRODUCT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "remove @entrypoint or declare this package product as an executable",
-    )];
+const NOTE_ENTRYPOINT_DIRECTIVE_REQUIRES_EXECUTABLE_PRODUCT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "remove @entrypoint or declare this package product as an executable",
+)];
 
 const NOTE_PRODUCT_ENTRY_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "use a non-generic, non-constant function without parameters or trusted caller requirements and with a supported result type",
@@ -2019,24 +2018,21 @@ const NOTE_PUBLIC_DEPENDENCY_REQUIRED: &[MessageTemplatePart] = &[MessageTemplat
     "make the exposed declaration public or remove it from the public declaration's signature or contract",
 )];
 
-const NOTE_EXTERNAL_TOOL_EXIT_REQUIRES_CORRECTION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "correct the errors reported by the native linker, then build again",
-    )];
+const NOTE_EXTERNAL_TOOL_EXIT_REQUIRES_CORRECTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "correct the errors reported by the native linker, then build again",
+)];
 
 const NOTE_TYPE_INFERENCE_NEEDS_CONSTRAINT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "provide a type annotation or use the expression where an expected type is known",
 )];
 
-const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "use only operations and values that can be evaluated at compile time",
-    )];
+const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "use only operations and values that can be evaluated at compile time",
+)];
 
-const NOTE_CONSTANT_EVALUATION_MUST_FIT_LIMITS: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "reduce the compile-time work or select larger constant-evaluation limits",
-    )];
+const NOTE_CONSTANT_EVALUATION_MUST_FIT_LIMITS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "reduce the compile-time work or select larger constant-evaluation limits",
+)];
 
 const NOTE_SIMPLIFY_RECURSIVE_CLEANUP: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "reduce recursive generic nesting in these types or calls",
@@ -2065,20 +2061,17 @@ const NOTE_PROPAGATION_BOUNDARY_MUST_MATCH: &[MessageTemplatePart] = &[MessageTe
     "return or yield a compatible nullable or result type at an enclosing boundary",
 )];
 
-const NOTE_ARRAY_GENERATOR_MUST_YIELD_ONCE_PER_ELEMENT: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text(
-        "use a source with an exact count and yield exactly once on every continuing iteration path",
-    ),
-];
+const NOTE_ARRAY_GENERATOR_MUST_YIELD_ONCE_PER_ELEMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "use a source with an exact count and yield exactly once on every continuing iteration path",
+)];
 
 const NOTE_CALLBACK_STATE_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "use the first context parameter of a trusted C or system ABI callable with a native symbol directive",
 )];
 
-const NOTE_REFUTABLE_PATTERN_REQUIRES_CONDITIONAL_CONTEXT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "use this pattern in a match or another conditional pattern context",
-    )];
+const NOTE_REFUTABLE_PATTERN_REQUIRES_CONDITIONAL_CONTEXT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "use this pattern in a match or another conditional pattern context",
+)];
 
 pub(crate) const fn severity_label(severity: SeverityKind) -> &'static str {
     match severity {
@@ -2181,96 +2174,48 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::SourceInvalidUtf8 => MessageTemplate::new(SOURCE_INVALID_UTF8),
         DiagnosticKind::SourceTooManyInputs => MessageTemplate::new(SOURCE_TOO_MANY_INPUTS),
         DiagnosticKind::SourceTextTooLarge => MessageTemplate::new(SOURCE_TEXT_TOO_LARGE),
-        DiagnosticKind::RequestMissingSourceInput => {
-            MessageTemplate::new(REQUEST_MISSING_SOURCE_INPUT)
-        }
-        DiagnosticKind::RequestInvalidSourceInput => {
-            MessageTemplate::new(REQUEST_INVALID_SOURCE_INPUT)
-        }
-        DiagnosticKind::RequestReservedPackageIdentity => {
-            MessageTemplate::new(REQUEST_RESERVED_PACKAGE_IDENTITY)
-        }
+        DiagnosticKind::RequestMissingSourceInput => MessageTemplate::new(REQUEST_MISSING_SOURCE_INPUT),
+        DiagnosticKind::RequestInvalidSourceInput => MessageTemplate::new(REQUEST_INVALID_SOURCE_INPUT),
+        DiagnosticKind::RequestReservedPackageIdentity => MessageTemplate::new(REQUEST_RESERVED_PACKAGE_IDENTITY),
         DiagnosticKind::RequestStandardLibraryPackageIdentityRequired => {
             MessageTemplate::new(REQUEST_STANDARD_LIBRARY_PACKAGE_IDENTITY_REQUIRED)
         }
-        DiagnosticKind::PackageArtifactReadFailed => {
-            MessageTemplate::new(PACKAGE_ARTIFACT_READ_FAILED)
-        }
-        DiagnosticKind::StandardLibraryManifestInvalid => {
-            MessageTemplate::new(STANDARD_LIBRARY_MANIFEST_INVALID)
-        }
-        DiagnosticKind::StandardLibraryInfrastructureFailure => {
-            MessageTemplate::new(STANDARD_LIBRARY_INFRASTRUCTURE_FAILURE)
-        }
+        DiagnosticKind::PackageArtifactReadFailed => MessageTemplate::new(PACKAGE_ARTIFACT_READ_FAILED),
+        DiagnosticKind::PackageArtifactWriteFailed => MessageTemplate::new(PACKAGE_ARTIFACT_WRITE_FAILED),
+        DiagnosticKind::StandardLibraryManifestInvalid => MessageTemplate::new(STANDARD_LIBRARY_MANIFEST_INVALID),
         DiagnosticKind::StandardLibraryArtifactLengthMismatch => {
             MessageTemplate::new(STANDARD_LIBRARY_ARTIFACT_LENGTH_MISMATCH)
         }
         DiagnosticKind::StandardLibraryArtifactDigestMismatch => {
             MessageTemplate::new(STANDARD_LIBRARY_ARTIFACT_DIGEST_MISMATCH)
         }
-        DiagnosticKind::StandardLibraryTargetUnavailable => {
-            MessageTemplate::new(STANDARD_LIBRARY_TARGET_UNAVAILABLE)
-        }
+        DiagnosticKind::StandardLibraryTargetUnavailable => MessageTemplate::new(STANDARD_LIBRARY_TARGET_UNAVAILABLE),
         DiagnosticKind::StandardLibraryRuntimeAbiMismatch => {
             MessageTemplate::new(STANDARD_LIBRARY_RUNTIME_ABI_MISMATCH)
         }
-        DiagnosticKind::RequestDuplicateSourceInput => {
-            MessageTemplate::new(REQUEST_DUPLICATE_SOURCE_INPUT)
-        }
-        DiagnosticKind::RequestInvalidWorkerBudget => {
-            MessageTemplate::new(REQUEST_INVALID_WORKER_BUDGET)
-        }
-        DiagnosticKind::RequestUnsupportedProductEmission => {
-            MessageTemplate::new(REQUEST_UNSUPPORTED_PRODUCT_EMISSION)
-        }
-        DiagnosticKind::InspectionReportWriteFailed => {
-            MessageTemplate::new(INSPECTION_REPORT_WRITE_FAILED)
-        }
-        DiagnosticKind::CompilerProfileWriteFailed => {
-            MessageTemplate::new(COMPILER_PROFILE_WRITE_FAILED)
-        }
+        DiagnosticKind::RequestDuplicateSourceInput => MessageTemplate::new(REQUEST_DUPLICATE_SOURCE_INPUT),
+        DiagnosticKind::RequestInvalidWorkerBudget => MessageTemplate::new(REQUEST_INVALID_WORKER_BUDGET),
+        DiagnosticKind::RequestUnsupportedProductEmission => MessageTemplate::new(REQUEST_UNSUPPORTED_PRODUCT_EMISSION),
+        DiagnosticKind::InspectionReportWriteFailed => MessageTemplate::new(INSPECTION_REPORT_WRITE_FAILED),
+        DiagnosticKind::CompilerProfileWriteFailed => MessageTemplate::new(COMPILER_PROFILE_WRITE_FAILED),
         DiagnosticKind::RuntimeArtifactMetadataReadFailed => {
             MessageTemplate::new(RUNTIME_ARTIFACT_METADATA_READ_FAILED)
         }
-        DiagnosticKind::RuntimeArtifactMetadataInvalid => {
-            MessageTemplate::new(RUNTIME_ARTIFACT_METADATA_INVALID)
-        }
-        DiagnosticKind::RuntimeArtifactTargetMismatch => {
-            MessageTemplate::new(RUNTIME_ARTIFACT_TARGET_MISMATCH)
-        }
-        DiagnosticKind::RuntimeArtifactAbiMismatch => {
-            MessageTemplate::new(RUNTIME_ARTIFACT_ABI_MISMATCH)
-        }
-        DiagnosticKind::ProjectManifestReadFailed => {
-            MessageTemplate::new(PROJECT_MANIFEST_READ_FAILED)
-        }
-        DiagnosticKind::ProjectManifestParseFailed => {
-            MessageTemplate::new(PROJECT_MANIFEST_PARSE_FAILED)
-        }
-        DiagnosticKind::ProjectManifestUnsupportedFormat => {
-            MessageTemplate::new(PROJECT_MANIFEST_UNSUPPORTED_FORMAT)
-        }
-        DiagnosticKind::ProjectManifestInvalidPath => {
-            MessageTemplate::new(PROJECT_MANIFEST_INVALID_PATH)
-        }
-        DiagnosticKind::ProjectManifestInvalidName => {
-            MessageTemplate::new(PROJECT_MANIFEST_INVALID_NAME)
-        }
-        DiagnosticKind::ProjectManifestMissingSelection => {
-            MessageTemplate::new(PROJECT_MANIFEST_MISSING_SELECTION)
-        }
+        DiagnosticKind::RuntimeArtifactMetadataInvalid => MessageTemplate::new(RUNTIME_ARTIFACT_METADATA_INVALID),
+        DiagnosticKind::RuntimeArtifactTargetMismatch => MessageTemplate::new(RUNTIME_ARTIFACT_TARGET_MISMATCH),
+        DiagnosticKind::RuntimeArtifactAbiMismatch => MessageTemplate::new(RUNTIME_ARTIFACT_ABI_MISMATCH),
+        DiagnosticKind::ProjectManifestReadFailed => MessageTemplate::new(PROJECT_MANIFEST_READ_FAILED),
+        DiagnosticKind::ProjectManifestParseFailed => MessageTemplate::new(PROJECT_MANIFEST_PARSE_FAILED),
+        DiagnosticKind::ProjectManifestUnsupportedFormat => MessageTemplate::new(PROJECT_MANIFEST_UNSUPPORTED_FORMAT),
+        DiagnosticKind::ProjectManifestInvalidPath => MessageTemplate::new(PROJECT_MANIFEST_INVALID_PATH),
+        DiagnosticKind::ProjectManifestInvalidName => MessageTemplate::new(PROJECT_MANIFEST_INVALID_NAME),
+        DiagnosticKind::ProjectManifestMissingSelection => MessageTemplate::new(PROJECT_MANIFEST_MISSING_SELECTION),
         DiagnosticKind::ProjectManifestMissingRootPackage => {
             MessageTemplate::new(PROJECT_MANIFEST_MISSING_ROOT_PACKAGE)
         }
-        DiagnosticKind::ProjectManifestUndeclaredFeature => {
-            MessageTemplate::new(PROJECT_MANIFEST_UNDECLARED_FEATURE)
-        }
-        DiagnosticKind::ProjectManifestUnknownSourceRoot => {
-            MessageTemplate::new(PROJECT_MANIFEST_UNKNOWN_SOURCE_ROOT)
-        }
-        DiagnosticKind::ProjectManifestUnknownTarget => {
-            MessageTemplate::new(PROJECT_MANIFEST_UNKNOWN_TARGET)
-        }
+        DiagnosticKind::ProjectManifestUndeclaredFeature => MessageTemplate::new(PROJECT_MANIFEST_UNDECLARED_FEATURE),
+        DiagnosticKind::ProjectManifestUnknownSourceRoot => MessageTemplate::new(PROJECT_MANIFEST_UNKNOWN_SOURCE_ROOT),
+        DiagnosticKind::ProjectManifestUnknownTarget => MessageTemplate::new(PROJECT_MANIFEST_UNKNOWN_TARGET),
         DiagnosticKind::ProjectManifestUnknownTargetPredicateProperty => {
             MessageTemplate::new(PROJECT_MANIFEST_UNKNOWN_TARGET_PREDICATE_PROPERTY)
         }
@@ -2280,39 +2225,29 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::ProjectManifestUnexpectedTestedLibrary => {
             MessageTemplate::new(PROJECT_MANIFEST_UNEXPECTED_TESTED_LIBRARY)
         }
-        DiagnosticKind::ProjectPackageVersionInvalid => {
-            MessageTemplate::new(PROJECT_PACKAGE_VERSION_INVALID)
-        }
+        DiagnosticKind::ProjectPackageVersionInvalid => MessageTemplate::new(PROJECT_PACKAGE_VERSION_INVALID),
         DiagnosticKind::ProjectPackageVersionMissingWorkspace => {
             MessageTemplate::new(PROJECT_PACKAGE_VERSION_MISSING_WORKSPACE)
         }
-        DiagnosticKind::ProjectPackageIdentityReserved => {
-            MessageTemplate::new(PROJECT_PACKAGE_IDENTITY_RESERVED)
-        }
+        DiagnosticKind::ProjectPackageIdentityReserved => MessageTemplate::new(PROJECT_PACKAGE_IDENTITY_RESERVED),
         DiagnosticKind::ProjectStandardLibraryPackageIdentityRequired => {
             MessageTemplate::new(PROJECT_STANDARD_LIBRARY_PACKAGE_IDENTITY_REQUIRED)
         }
         DiagnosticKind::ProjectStandardLibraryRootPackageRequired => {
             MessageTemplate::new(PROJECT_STANDARD_LIBRARY_ROOT_PACKAGE_REQUIRED)
         }
-        DiagnosticKind::ProjectManifestDuplicateSelection => {
-            MessageTemplate::new(PROJECT_MANIFEST_DUPLICATE_SELECTION)
+        DiagnosticKind::ProjectManifestDuplicateSelection => MessageTemplate::new(PROJECT_MANIFEST_DUPLICATE_SELECTION),
+        DiagnosticKind::ProjectSourceRootInvalid => MessageTemplate::new(PROJECT_SOURCE_ROOT_INVALID),
+        DiagnosticKind::ProjectSourceRootReadFailed => MessageTemplate::new(PROJECT_SOURCE_ROOT_READ_FAILED),
+        DiagnosticKind::ProjectWorkspacePackagePathReadFailed => {
+            MessageTemplate::new(PROJECT_WORKSPACE_PACKAGE_PATH_READ_FAILED)
         }
-        DiagnosticKind::ProjectSourceRootInvalid => {
-            MessageTemplate::new(PROJECT_SOURCE_ROOT_INVALID)
-        }
-        DiagnosticKind::ProjectSourceRootContainsSymlink => {
-            MessageTemplate::new(PROJECT_SOURCE_ROOT_CONTAINS_SYMLINK)
-        }
+        DiagnosticKind::ProjectSourceRootContainsSymlink => MessageTemplate::new(PROJECT_SOURCE_ROOT_CONTAINS_SYMLINK),
         DiagnosticKind::ProjectSourceRootContainsNonUtf8Path => {
             MessageTemplate::new(PROJECT_SOURCE_ROOT_CONTAINS_NON_UTF8_PATH)
         }
-        DiagnosticKind::ProjectDependencyPackageUnknown => {
-            MessageTemplate::new(PROJECT_DEPENDENCY_PACKAGE_UNKNOWN)
-        }
-        DiagnosticKind::ProjectDependencyProductUnknown => {
-            MessageTemplate::new(PROJECT_DEPENDENCY_PRODUCT_UNKNOWN)
-        }
+        DiagnosticKind::ProjectDependencyPackageUnknown => MessageTemplate::new(PROJECT_DEPENDENCY_PACKAGE_UNKNOWN),
+        DiagnosticKind::ProjectDependencyProductUnknown => MessageTemplate::new(PROJECT_DEPENDENCY_PRODUCT_UNKNOWN),
         DiagnosticKind::ProjectDependencyProductNotLibrary => {
             MessageTemplate::new(PROJECT_DEPENDENCY_PRODUCT_NOT_LIBRARY)
         }
@@ -2320,172 +2255,88 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplate::new(PROJECT_DEPENDENCY_PRODUCT_TARGET_UNAVAILABLE)
         }
         DiagnosticKind::ProjectDependencyCycle => MessageTemplate::new(PROJECT_DEPENDENCY_CYCLE),
-        DiagnosticKind::ProjectCommandSelectionInvalid => {
-            MessageTemplate::new(PROJECT_COMMAND_SELECTION_INVALID)
-        }
+        DiagnosticKind::ProjectCommandSelectionInvalid => MessageTemplate::new(PROJECT_COMMAND_SELECTION_INVALID),
         DiagnosticKind::ProjectGeneratorFailed => MessageTemplate::new(PROJECT_GENERATOR_FAILED),
         DiagnosticKind::ProjectCommandFailed => MessageTemplate::new(PROJECT_COMMAND_FAILED),
         DiagnosticKind::ProjectInitializationIdentityInvalid => {
             MessageTemplate::new(PROJECT_INITIALIZATION_IDENTITY_INVALID)
         }
-        DiagnosticKind::ProjectInitializationPathConflict => {
-            MessageTemplate::new(PROJECT_INITIALIZATION_PATH_CONFLICT)
-        }
-        DiagnosticKind::ProjectInitializationWriteFailed => {
-            MessageTemplate::new(PROJECT_INITIALIZATION_WRITE_FAILED)
-        }
+        DiagnosticKind::ProjectInitializationPathConflict => MessageTemplate::new(PROJECT_INITIALIZATION_PATH_CONFLICT),
+        DiagnosticKind::ProjectInitializationWriteFailed => MessageTemplate::new(PROJECT_INITIALIZATION_WRITE_FAILED),
         DiagnosticKind::ProjectInitializationTargetUnsupported => {
             MessageTemplate::new(PROJECT_INITIALIZATION_TARGET_UNSUPPORTED)
         }
-        DiagnosticKind::FormatterSourceNotFormatted => {
-            MessageTemplate::new(FORMATTER_SOURCE_NOT_FORMATTED)
-        }
-        DiagnosticKind::FormatterSourceInvalidUtf8 => {
-            MessageTemplate::new(FORMATTER_SOURCE_INVALID_UTF8)
-        }
+        DiagnosticKind::FormatterSourceNotFormatted => MessageTemplate::new(FORMATTER_SOURCE_NOT_FORMATTED),
+        DiagnosticKind::FormatterSourceInvalidUtf8 => MessageTemplate::new(FORMATTER_SOURCE_INVALID_UTF8),
         DiagnosticKind::FormatterSourceTooLarge => MessageTemplate::new(FORMATTER_SOURCE_TOO_LARGE),
-        DiagnosticKind::FormatterSourceHasSyntaxErrors => {
-            MessageTemplate::new(FORMATTER_SOURCE_HAS_SYNTAX_ERRORS)
-        }
-        DiagnosticKind::FormatterSourceWriteFailed => {
-            MessageTemplate::new(FORMATTER_SOURCE_WRITE_FAILED)
-        }
-        DiagnosticKind::FormatterConfigurationReadFailed => {
-            MessageTemplate::new(FORMATTER_CONFIGURATION_READ_FAILED)
-        }
-        DiagnosticKind::FormatterConfigurationMalformed => {
-            MessageTemplate::new(FORMATTER_CONFIGURATION_MALFORMED)
-        }
-        DiagnosticKind::FormatterConfigurationUnknownRule => {
-            MessageTemplate::new(FORMATTER_CONFIGURATION_UNKNOWN_RULE)
-        }
+        DiagnosticKind::FormatterSourceHasSyntaxErrors => MessageTemplate::new(FORMATTER_SOURCE_HAS_SYNTAX_ERRORS),
+        DiagnosticKind::FormatterSourceWriteFailed => MessageTemplate::new(FORMATTER_SOURCE_WRITE_FAILED),
+        DiagnosticKind::FormatterConfigurationReadFailed => MessageTemplate::new(FORMATTER_CONFIGURATION_READ_FAILED),
+        DiagnosticKind::FormatterConfigurationMalformed => MessageTemplate::new(FORMATTER_CONFIGURATION_MALFORMED),
+        DiagnosticKind::FormatterConfigurationUnknownRule => MessageTemplate::new(FORMATTER_CONFIGURATION_UNKNOWN_RULE),
         DiagnosticKind::FormatterConfigurationInvalidMaximumWidth => {
             MessageTemplate::new(FORMATTER_CONFIGURATION_INVALID_MAXIMUM_WIDTH)
         }
         DiagnosticKind::LexicalInvalidCharacter => MessageTemplate::new(LEXICAL_INVALID_CHARACTER),
         DiagnosticKind::LexicalMisplacedBom => MessageTemplate::new(LEXICAL_MISPLACED_BOM),
-        DiagnosticKind::LexicalLoneCarriageReturn => {
-            MessageTemplate::new(LEXICAL_LONE_CARRIAGE_RETURN)
-        }
-        DiagnosticKind::LexicalNonAsciiIdentifier => {
-            MessageTemplate::new(LEXICAL_NON_ASCII_IDENTIFIER)
-        }
-        DiagnosticKind::LexicalInvalidIdentifier => {
-            MessageTemplate::new(LEXICAL_INVALID_IDENTIFIER)
-        }
+        DiagnosticKind::LexicalLoneCarriageReturn => MessageTemplate::new(LEXICAL_LONE_CARRIAGE_RETURN),
+        DiagnosticKind::LexicalNonAsciiIdentifier => MessageTemplate::new(LEXICAL_NON_ASCII_IDENTIFIER),
+        DiagnosticKind::LexicalInvalidIdentifier => MessageTemplate::new(LEXICAL_INVALID_IDENTIFIER),
         DiagnosticKind::LexicalInvalidOperatorOrPunctuation => {
             MessageTemplate::new(LEXICAL_INVALID_OPERATOR_OR_PUNCTUATION)
         }
-        DiagnosticKind::LexicalMalformedNumericLiteral => {
-            MessageTemplate::new(LEXICAL_MALFORMED_NUMERIC_LITERAL)
-        }
-        DiagnosticKind::LexicalInvalidNumericSuffix => {
-            MessageTemplate::new(LEXICAL_INVALID_NUMERIC_SUFFIX)
-        }
-        DiagnosticKind::LexicalMalformedCharacterLiteral => {
-            MessageTemplate::new(LEXICAL_MALFORMED_CHARACTER_LITERAL)
-        }
+        DiagnosticKind::LexicalMalformedNumericLiteral => MessageTemplate::new(LEXICAL_MALFORMED_NUMERIC_LITERAL),
+        DiagnosticKind::LexicalInvalidNumericSuffix => MessageTemplate::new(LEXICAL_INVALID_NUMERIC_SUFFIX),
+        DiagnosticKind::LexicalMalformedCharacterLiteral => MessageTemplate::new(LEXICAL_MALFORMED_CHARACTER_LITERAL),
         DiagnosticKind::LexicalUnterminatedCharacterLiteral => {
             MessageTemplate::new(LEXICAL_UNTERMINATED_CHARACTER_LITERAL)
         }
-        DiagnosticKind::LexicalUnterminatedStringLiteral => {
-            MessageTemplate::new(LEXICAL_UNTERMINATED_STRING_LITERAL)
-        }
+        DiagnosticKind::LexicalUnterminatedStringLiteral => MessageTemplate::new(LEXICAL_UNTERMINATED_STRING_LITERAL),
         DiagnosticKind::LexicalUnknownEscape => MessageTemplate::new(LEXICAL_UNKNOWN_ESCAPE),
-        DiagnosticKind::LexicalInvalidUnicodeEscape => {
-            MessageTemplate::new(LEXICAL_INVALID_UNICODE_ESCAPE)
-        }
-        DiagnosticKind::LexicalUnterminatedBlockComment => {
-            MessageTemplate::new(LEXICAL_UNTERMINATED_BLOCK_COMMENT)
-        }
+        DiagnosticKind::LexicalInvalidUnicodeEscape => MessageTemplate::new(LEXICAL_INVALID_UNICODE_ESCAPE),
+        DiagnosticKind::LexicalUnterminatedBlockComment => MessageTemplate::new(LEXICAL_UNTERMINATED_BLOCK_COMMENT),
         DiagnosticKind::SyntaxExpectedToken => MessageTemplate::new(SYNTAX_EXPECTED_TOKEN),
-        DiagnosticKind::SyntaxExpectedExpression => {
-            MessageTemplate::new(SYNTAX_EXPECTED_EXPRESSION)
-        }
+        DiagnosticKind::SyntaxExpectedExpression => MessageTemplate::new(SYNTAX_EXPECTED_EXPRESSION),
         DiagnosticKind::SyntaxUnexpectedToken => MessageTemplate::new(SYNTAX_UNEXPECTED_TOKEN),
         DiagnosticKind::SyntaxUnexpectedEof => MessageTemplate::new(SYNTAX_UNEXPECTED_EOF),
-        DiagnosticKind::SyntaxNestingLimitExceeded => {
-            MessageTemplate::new(SYNTAX_NESTING_LIMIT_EXCEEDED)
-        }
-        DiagnosticKind::SyntaxInvalidDirectiveTarget => {
-            MessageTemplate::new(SYNTAX_INVALID_DIRECTIVE_TARGET)
-        }
-        DiagnosticKind::DeclarationDuplicateName => {
-            MessageTemplate::new(DECLARATION_DUPLICATE_NAME)
-        }
+        DiagnosticKind::SyntaxNestingLimitExceeded => MessageTemplate::new(SYNTAX_NESTING_LIMIT_EXCEEDED),
+        DiagnosticKind::SyntaxInvalidDirectiveTarget => MessageTemplate::new(SYNTAX_INVALID_DIRECTIVE_TARGET),
+        DiagnosticKind::DeclarationDuplicateName => MessageTemplate::new(DECLARATION_DUPLICATE_NAME),
         DiagnosticKind::DeclarationConflictingModuleVisibility => {
             MessageTemplate::new(DECLARATION_CONFLICTING_MODULE_VISIBILITY)
         }
-        DiagnosticKind::DeclarationConflictingModuleTrust => {
-            MessageTemplate::new(DECLARATION_CONFLICTING_MODULE_TRUST)
-        }
-        DiagnosticKind::DeclarationDuplicateModifier => {
-            MessageTemplate::new(DECLARATION_DUPLICATE_MODIFIER)
-        }
-        DiagnosticKind::DeclarationIncompatibleModifiers => {
-            MessageTemplate::new(DECLARATION_INCOMPATIBLE_MODIFIERS)
-        }
-        DiagnosticKind::DeclarationInvalidModifier => {
-            MessageTemplate::new(DECLARATION_INVALID_MODIFIER)
-        }
+        DiagnosticKind::DeclarationConflictingModuleTrust => MessageTemplate::new(DECLARATION_CONFLICTING_MODULE_TRUST),
+        DiagnosticKind::DeclarationDuplicateModifier => MessageTemplate::new(DECLARATION_DUPLICATE_MODIFIER),
+        DiagnosticKind::DeclarationIncompatibleModifiers => MessageTemplate::new(DECLARATION_INCOMPATIBLE_MODIFIERS),
+        DiagnosticKind::DeclarationInvalidModifier => MessageTemplate::new(DECLARATION_INVALID_MODIFIER),
         DiagnosticKind::DeclarationBodyRequired => MessageTemplate::new(DECLARATION_BODY_REQUIRED),
-        DiagnosticKind::DeclarationBodyNotAllowed => {
-            MessageTemplate::new(DECLARATION_BODY_NOT_ALLOWED)
-        }
-        DiagnosticKind::DeclarationDuplicateDirective => {
-            MessageTemplate::new(DECLARATION_DUPLICATE_DIRECTIVE)
-        }
-        DiagnosticKind::DeclarationIncompatibleDirectives => {
-            MessageTemplate::new(DECLARATION_INCOMPATIBLE_DIRECTIVES)
-        }
-        DiagnosticKind::DeclarationInvalidDirectiveTarget => {
-            MessageTemplate::new(DECLARATION_INVALID_DIRECTIVE_TARGET)
-        }
-        DiagnosticKind::DeclarationInvalidParameterOrder => {
-            MessageTemplate::new(DECLARATION_INVALID_PARAMETER_ORDER)
-        }
-        DiagnosticKind::DeclarationInvalidMemberPlacement => {
-            MessageTemplate::new(DECLARATION_INVALID_MEMBER_PLACEMENT)
-        }
-        DiagnosticKind::DeclarationDuplicateLifecycleSlot => {
-            MessageTemplate::new(DECLARATION_DUPLICATE_LIFECYCLE_SLOT)
-        }
+        DiagnosticKind::DeclarationBodyNotAllowed => MessageTemplate::new(DECLARATION_BODY_NOT_ALLOWED),
+        DiagnosticKind::DeclarationDuplicateDirective => MessageTemplate::new(DECLARATION_DUPLICATE_DIRECTIVE),
+        DiagnosticKind::DeclarationIncompatibleDirectives => MessageTemplate::new(DECLARATION_INCOMPATIBLE_DIRECTIVES),
+        DiagnosticKind::DeclarationInvalidDirectiveTarget => MessageTemplate::new(DECLARATION_INVALID_DIRECTIVE_TARGET),
+        DiagnosticKind::DeclarationInvalidParameterOrder => MessageTemplate::new(DECLARATION_INVALID_PARAMETER_ORDER),
+        DiagnosticKind::DeclarationInvalidMemberPlacement => MessageTemplate::new(DECLARATION_INVALID_MEMBER_PLACEMENT),
+        DiagnosticKind::DeclarationDuplicateLifecycleSlot => MessageTemplate::new(DECLARATION_DUPLICATE_LIFECYCLE_SLOT),
         DiagnosticKind::BindingUnresolvedName => MessageTemplate::new(BINDING_UNRESOLVED_NAME),
         DiagnosticKind::BindingAmbiguousName => MessageTemplate::new(BINDING_AMBIGUOUS_NAME),
         DiagnosticKind::BindingInaccessibleName => MessageTemplate::new(BINDING_INACCESSIBLE_NAME),
-        DiagnosticKind::BindingUndeclaredDependency => {
-            MessageTemplate::new(BINDING_UNDECLARED_DEPENDENCY)
-        }
+        DiagnosticKind::BindingUndeclaredDependency => MessageTemplate::new(BINDING_UNDECLARED_DEPENDENCY),
         DiagnosticKind::BindingUnusedUsing => MessageTemplate::new(BINDING_UNUSED_USING),
         DiagnosticKind::BindingWrongNameKind => MessageTemplate::new(BINDING_WRONG_NAME_KIND),
         DiagnosticKind::BindingMalformedName => MessageTemplate::new(BINDING_MALFORMED_NAME),
-        DiagnosticKind::BindingNameAlreadyDefined => {
-            MessageTemplate::new(BINDING_NAME_ALREADY_DEFINED)
-        }
+        DiagnosticKind::BindingNameAlreadyDefined => MessageTemplate::new(BINDING_NAME_ALREADY_DEFINED),
         DiagnosticKind::BindingIncoherentAlternativePattern => {
             MessageTemplate::new(BINDING_INCOHERENT_ALTERNATIVE_PATTERN)
         }
         DiagnosticKind::CheckingIncompatibleExpressionType => {
             MessageTemplate::new(CHECKING_INCOMPATIBLE_EXPRESSION_TYPE)
         }
-        DiagnosticKind::CheckingCapacityExceeded => {
-            MessageTemplate::new(CHECKING_CAPACITY_EXCEEDED)
-        }
-        DiagnosticKind::CheckingIncompatiblePattern => {
-            MessageTemplate::new(CHECKING_INCOMPATIBLE_PATTERN)
-        }
-        DiagnosticKind::CheckingRefutablePattern => {
-            MessageTemplate::new(CHECKING_REFUTABLE_PATTERN)
-        }
-        DiagnosticKind::CheckingBindingInPatternTest => {
-            MessageTemplate::new(CHECKING_BINDING_IN_PATTERN_TEST)
-        }
-        DiagnosticKind::CheckingNonExhaustiveMatch => {
-            MessageTemplate::new(CHECKING_NON_EXHAUSTIVE_MATCH)
-        }
-        DiagnosticKind::CheckingUnreachableMatchArm => {
-            MessageTemplate::new(CHECKING_UNREACHABLE_MATCH_ARM)
-        }
+        DiagnosticKind::CheckingCapacityExceeded => MessageTemplate::new(CHECKING_CAPACITY_EXCEEDED),
+        DiagnosticKind::CheckingIncompatiblePattern => MessageTemplate::new(CHECKING_INCOMPATIBLE_PATTERN),
+        DiagnosticKind::CheckingRefutablePattern => MessageTemplate::new(CHECKING_REFUTABLE_PATTERN),
+        DiagnosticKind::CheckingBindingInPatternTest => MessageTemplate::new(CHECKING_BINDING_IN_PATTERN_TEST),
+        DiagnosticKind::CheckingNonExhaustiveMatch => MessageTemplate::new(CHECKING_NON_EXHAUSTIVE_MATCH),
+        DiagnosticKind::CheckingUnreachableMatchArm => MessageTemplate::new(CHECKING_UNREACHABLE_MATCH_ARM),
         DiagnosticKind::CheckingUnreachablePatternAlternative => {
             MessageTemplate::new(CHECKING_UNREACHABLE_PATTERN_ALTERNATIVE)
         }
@@ -2503,21 +2354,13 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingNoCompatiblePropagationBoundary => {
             MessageTemplate::new(CHECKING_NO_COMPATIBLE_PROPAGATION_BOUNDARY)
         }
-        DiagnosticKind::CheckingInvalidConstantExpression => {
-            MessageTemplate::new(CHECKING_INVALID_CONSTANT_EXPRESSION)
-        }
-        DiagnosticKind::CheckingNonMaterializableConstant => {
-            MessageTemplate::new(CHECKING_NON_MATERIALIZABLE_CONSTANT)
-        }
-        DiagnosticKind::CheckingInvalidConstantOperation => {
-            MessageTemplate::new(CHECKING_INVALID_CONSTANT_OPERATION)
-        }
+        DiagnosticKind::CheckingInvalidConstantExpression => MessageTemplate::new(CHECKING_INVALID_CONSTANT_EXPRESSION),
+        DiagnosticKind::CheckingNonMaterializableConstant => MessageTemplate::new(CHECKING_NON_MATERIALIZABLE_CONSTANT),
+        DiagnosticKind::CheckingInvalidConstantOperation => MessageTemplate::new(CHECKING_INVALID_CONSTANT_OPERATION),
         DiagnosticKind::CheckingArrayGeneratorCardinalityNotProvable => {
             MessageTemplate::new(CHECKING_ARRAY_GENERATOR_CARDINALITY_NOT_PROVABLE)
         }
-        DiagnosticKind::CheckingInvalidStoredType => {
-            MessageTemplate::new(CHECKING_INVALID_STORED_TYPE)
-        }
+        DiagnosticKind::CheckingInvalidStoredType => MessageTemplate::new(CHECKING_INVALID_STORED_TYPE),
         DiagnosticKind::CheckingRecursiveTypeRepresentation => {
             MessageTemplate::new(CHECKING_RECURSIVE_TYPE_REPRESENTATION)
         }
@@ -2535,12 +2378,8 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingCleanupRecursionLimitExceeded => {
             MessageTemplate::new(CHECKING_CLEANUP_RECURSION_LIMIT_EXCEEDED)
         }
-        DiagnosticKind::CheckingInvalidLayoutDirective => {
-            MessageTemplate::new(CHECKING_INVALID_LAYOUT_DIRECTIVE)
-        }
-        DiagnosticKind::CheckingInvalidCopyContract => {
-            MessageTemplate::new(CHECKING_INVALID_COPY_CONTRACT)
-        }
+        DiagnosticKind::CheckingInvalidLayoutDirective => MessageTemplate::new(CHECKING_INVALID_LAYOUT_DIRECTIVE),
+        DiagnosticKind::CheckingInvalidCopyContract => MessageTemplate::new(CHECKING_INVALID_COPY_CONTRACT),
         DiagnosticKind::CheckingRepeatedArrayElementNotCopyable => MessageTemplate::new(&[
             MessageTemplatePart::Text("repeated-array syntax requires a copyable element type, but "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -2550,9 +2389,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingRefinementCapacityExceeded => {
             MessageTemplate::new(CHECKING_REFINEMENT_CAPACITY_EXCEEDED)
         }
-        DiagnosticKind::CheckingUseOfMovedStorage => {
-            MessageTemplate::new(CHECKING_USE_OF_MOVED_STORAGE)
-        }
+        DiagnosticKind::CheckingUseOfMovedStorage => MessageTemplate::new(CHECKING_USE_OF_MOVED_STORAGE),
         DiagnosticKind::CheckingDestructorOwnershipIntroduction => MessageTemplate::new(&[
             MessageTemplatePart::Text("this operation may install a value of type "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -2560,44 +2397,24 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
                 " through the destructor receiver, introducing graceful cleanup after destruction has begun",
             ),
         ]),
-        DiagnosticKind::CheckingUnprovedDestructorEffects => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "this operation may change the destructor receiver or its dependencies without preserving terminal ownership on every outcome",
-            )])
-        }
+        DiagnosticKind::CheckingUnprovedDestructorEffects => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this operation may change the destructor receiver or its dependencies without preserving terminal ownership on every outcome",
+        )]),
         DiagnosticKind::CheckingIncompleteLifecycleStorage => {
             MessageTemplate::new(CHECKING_INCOMPLETE_LIFECYCLE_STORAGE)
         }
-        DiagnosticKind::CheckingConflictingBorrow => {
-            MessageTemplate::new(CHECKING_CONFLICTING_BORROW)
-        }
-        DiagnosticKind::CheckingMissingMutationAuthority => {
-            MessageTemplate::new(CHECKING_MISSING_MUTATION_AUTHORITY)
-        }
-        DiagnosticKind::CheckingMissingStorageOwnership => {
-            MessageTemplate::new(CHECKING_MISSING_STORAGE_OWNERSHIP)
-        }
-        DiagnosticKind::CheckingInactiveUnionPayload => {
-            MessageTemplate::new(CHECKING_INACTIVE_UNION_PAYLOAD)
-        }
-        DiagnosticKind::CheckingEscapingStorageDependency => {
-            MessageTemplate::new(CHECKING_ESCAPING_STORAGE_DEPENDENCY)
-        }
-        DiagnosticKind::CheckingMissingTraitFulfillment => {
-            MessageTemplate::new(CHECKING_MISSING_TRAIT_FULFILLMENT)
-        }
-        DiagnosticKind::CheckingExtraTraitFulfillment => {
-            MessageTemplate::new(CHECKING_EXTRA_TRAIT_FULFILLMENT)
-        }
+        DiagnosticKind::CheckingConflictingBorrow => MessageTemplate::new(CHECKING_CONFLICTING_BORROW),
+        DiagnosticKind::CheckingMissingMutationAuthority => MessageTemplate::new(CHECKING_MISSING_MUTATION_AUTHORITY),
+        DiagnosticKind::CheckingMissingStorageOwnership => MessageTemplate::new(CHECKING_MISSING_STORAGE_OWNERSHIP),
+        DiagnosticKind::CheckingInactiveUnionPayload => MessageTemplate::new(CHECKING_INACTIVE_UNION_PAYLOAD),
+        DiagnosticKind::CheckingEscapingStorageDependency => MessageTemplate::new(CHECKING_ESCAPING_STORAGE_DEPENDENCY),
+        DiagnosticKind::CheckingMissingTraitFulfillment => MessageTemplate::new(CHECKING_MISSING_TRAIT_FULFILLMENT),
+        DiagnosticKind::CheckingExtraTraitFulfillment => MessageTemplate::new(CHECKING_EXTRA_TRAIT_FULFILLMENT),
         DiagnosticKind::CheckingIncompatibleTraitFulfillment => {
             MessageTemplate::new(CHECKING_INCOMPATIBLE_TRAIT_FULFILLMENT)
         }
-        DiagnosticKind::CheckingDuplicateTraitFulfillment => {
-            MessageTemplate::new(CHECKING_DUPLICATE_TRAIT_FULFILLMENT)
-        }
-        DiagnosticKind::CheckingOverlappingImplementation => {
-            MessageTemplate::new(CHECKING_OVERLAPPING_IMPLEMENTATION)
-        }
+        DiagnosticKind::CheckingDuplicateTraitFulfillment => MessageTemplate::new(CHECKING_DUPLICATE_TRAIT_FULFILLMENT),
+        DiagnosticKind::CheckingOverlappingImplementation => MessageTemplate::new(CHECKING_OVERLAPPING_IMPLEMENTATION),
         DiagnosticKind::CheckingUngroupedImplementationOverloads => {
             MessageTemplate::new(CHECKING_UNGROUPED_IMPLEMENTATION_OVERLOADS)
         }
@@ -2667,11 +2484,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text(" can reach the end of its body without returning "),
             MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
         ]),
-        DiagnosticKind::CheckingCircularExecutionGuarantee => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "this callable's execution guarantee depends on a recursive call or cleanup cycle",
-            )])
-        }
+        DiagnosticKind::CheckingCircularExecutionGuarantee => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this callable's execution guarantee depends on a recursive call or cleanup cycle",
+        )]),
         DiagnosticKind::CheckingCallableAddressTypeUnsupported => {
             MessageTemplate::new(CHECKING_CALLABLE_ADDRESS_TYPE_UNSUPPORTED)
         }
@@ -2705,18 +2520,14 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingInvalidNativeSymbolDirective => {
             MessageTemplate::new(CHECKING_INVALID_NATIVE_SYMBOL_DIRECTIVE)
         }
-        DiagnosticKind::CheckingDuplicateNativeSymbol => {
-            MessageTemplate::new(CHECKING_DUPLICATE_NATIVE_SYMBOL)
-        }
+        DiagnosticKind::CheckingDuplicateNativeSymbol => MessageTemplate::new(CHECKING_DUPLICATE_NATIVE_SYMBOL),
         DiagnosticKind::CheckingUnavailableNativeLinkInput => {
             MessageTemplate::new(CHECKING_UNAVAILABLE_NATIVE_LINK_INPUT)
         }
         DiagnosticKind::CheckingUndeclaredTrustedCapability => {
             MessageTemplate::new(CHECKING_UNDECLARED_TRUSTED_CAPABILITY)
         }
-        DiagnosticKind::CheckingUnusedTrustedCapability => {
-            MessageTemplate::new(CHECKING_UNUSED_TRUSTED_CAPABILITY)
-        }
+        DiagnosticKind::CheckingUnusedTrustedCapability => MessageTemplate::new(CHECKING_UNUSED_TRUSTED_CAPABILITY),
         DiagnosticKind::CheckingTrustedCapabilityRequiresTrustedCallable => {
             MessageTemplate::new(CHECKING_TRUSTED_CAPABILITY_REQUIRES_TRUSTED_CALLABLE)
         }
@@ -2732,42 +2543,24 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingUnavailableTaskStartDependency => {
             MessageTemplate::new(CHECKING_UNAVAILABLE_TASK_START_DEPENDENCY)
         }
-        DiagnosticKind::CheckingEntrypointNotAllowed => {
-            MessageTemplate::new(CHECKING_ENTRYPOINT_NOT_ALLOWED)
-        }
-        DiagnosticKind::CheckingMissingEntrypoint => {
-            MessageTemplate::new(CHECKING_MISSING_ENTRYPOINT)
-        }
-        DiagnosticKind::CheckingDuplicateEntrypoint => {
-            MessageTemplate::new(CHECKING_DUPLICATE_ENTRYPOINT)
-        }
-        DiagnosticKind::CheckingEntryCannotBeGeneric => {
-            MessageTemplate::new(CHECKING_ENTRY_CANNOT_BE_GENERIC)
-        }
+        DiagnosticKind::CheckingEntrypointNotAllowed => MessageTemplate::new(CHECKING_ENTRYPOINT_NOT_ALLOWED),
+        DiagnosticKind::CheckingMissingEntrypoint => MessageTemplate::new(CHECKING_MISSING_ENTRYPOINT),
+        DiagnosticKind::CheckingDuplicateEntrypoint => MessageTemplate::new(CHECKING_DUPLICATE_ENTRYPOINT),
+        DiagnosticKind::CheckingEntryCannotBeGeneric => MessageTemplate::new(CHECKING_ENTRY_CANNOT_BE_GENERIC),
         DiagnosticKind::CheckingEntryCannotTakeParameters => {
             MessageTemplate::new(CHECKING_ENTRY_CANNOT_TAKE_PARAMETERS)
         }
-        DiagnosticKind::CheckingInvalidEntrypointResult => {
-            MessageTemplate::new(CHECKING_INVALID_ENTRYPOINT_RESULT)
-        }
-        DiagnosticKind::CheckingInvalidTestResult => {
-            MessageTemplate::new(CHECKING_INVALID_TEST_RESULT)
-        }
+        DiagnosticKind::CheckingInvalidEntrypointResult => MessageTemplate::new(CHECKING_INVALID_ENTRYPOINT_RESULT),
+        DiagnosticKind::CheckingInvalidTestResult => MessageTemplate::new(CHECKING_INVALID_TEST_RESULT),
         DiagnosticKind::CheckingInvalidTestEntryDirective => {
             MessageTemplate::new(CHECKING_INVALID_TEST_ENTRY_DIRECTIVE)
         }
         DiagnosticKind::CheckingInvalidTestModuleDirective => {
             MessageTemplate::new(CHECKING_INVALID_TEST_MODULE_DIRECTIVE)
         }
-        DiagnosticKind::CheckingDuplicateTestIdentity => {
-            MessageTemplate::new(CHECKING_DUPLICATE_TEST_IDENTITY)
-        }
-        DiagnosticKind::CheckingEntryCannotBeConstant => {
-            MessageTemplate::new(CHECKING_ENTRY_CANNOT_BE_CONSTANT)
-        }
-        DiagnosticKind::CheckingEntryCannotRequireTrust => {
-            MessageTemplate::new(CHECKING_ENTRY_CANNOT_REQUIRE_TRUST)
-        }
+        DiagnosticKind::CheckingDuplicateTestIdentity => MessageTemplate::new(CHECKING_DUPLICATE_TEST_IDENTITY),
+        DiagnosticKind::CheckingEntryCannotBeConstant => MessageTemplate::new(CHECKING_ENTRY_CANNOT_BE_CONSTANT),
+        DiagnosticKind::CheckingEntryCannotRequireTrust => MessageTemplate::new(CHECKING_ENTRY_CANNOT_REQUIRE_TRUST),
         DiagnosticKind::CheckingExportDependsOnInternalDeclaration => {
             MessageTemplate::new(CHECKING_EXPORT_DEPENDS_ON_INTERNAL_DECLARATION)
         }
@@ -2789,30 +2582,18 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingConstantIntegerSizeLimitExceeded => {
             MessageTemplate::new(CHECKING_CONSTANT_INTEGER_SIZE_LIMIT_EXCEEDED)
         }
-        DiagnosticKind::CheckingCyclicConstantDefinition => {
-            MessageTemplate::new(CHECKING_CYCLIC_CONSTANT_DEFINITION)
-        }
-        DiagnosticKind::CheckingConstantDivisionByZero => {
-            MessageTemplate::new(CHECKING_CONSTANT_DIVISION_BY_ZERO)
-        }
+        DiagnosticKind::CheckingCyclicConstantDefinition => MessageTemplate::new(CHECKING_CYCLIC_CONSTANT_DEFINITION),
+        DiagnosticKind::CheckingConstantDivisionByZero => MessageTemplate::new(CHECKING_CONSTANT_DIVISION_BY_ZERO),
         DiagnosticKind::CheckingConstantValueNotRepresentable => {
             MessageTemplate::new(CHECKING_CONSTANT_VALUE_NOT_REPRESENTABLE)
         }
-        DiagnosticKind::CheckingNoApplicableCandidate => {
-            MessageTemplate::new(CHECKING_NO_APPLICABLE_CANDIDATE)
-        }
+        DiagnosticKind::CheckingNoApplicableCandidate => MessageTemplate::new(CHECKING_NO_APPLICABLE_CANDIDATE),
         DiagnosticKind::CheckingMutableIndexContractRequired => {
             MessageTemplate::new(CHECKING_MUTABLE_INDEX_CONTRACT_REQUIRED)
         }
-        DiagnosticKind::CheckingUnknownUnionVariant => {
-            MessageTemplate::new(CHECKING_UNKNOWN_UNION_VARIANT)
-        }
-        DiagnosticKind::CheckingAmbiguousCandidate => {
-            MessageTemplate::new(CHECKING_AMBIGUOUS_CANDIDATE)
-        }
-        DiagnosticKind::CheckingIncompatibleCandidate => {
-            MessageTemplate::new(CHECKING_INCOMPATIBLE_CANDIDATE)
-        }
+        DiagnosticKind::CheckingUnknownUnionVariant => MessageTemplate::new(CHECKING_UNKNOWN_UNION_VARIANT),
+        DiagnosticKind::CheckingAmbiguousCandidate => MessageTemplate::new(CHECKING_AMBIGUOUS_CANDIDATE),
+        DiagnosticKind::CheckingIncompatibleCandidate => MessageTemplate::new(CHECKING_INCOMPATIBLE_CANDIDATE),
         DiagnosticKind::CheckingTargetRepresentationUnavailable => {
             MessageTemplate::new(CHECKING_TARGET_REPRESENTATION_UNAVAILABLE)
         }
@@ -2834,9 +2615,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingStaticDependencyOutlivesOwner => {
             MessageTemplate::new(CHECKING_STATIC_DEPENDENCY_OUTLIVES_OWNER)
         }
-        DiagnosticKind::CheckingStaticLifecycleCycle => {
-            MessageTemplate::new(CHECKING_STATIC_LIFECYCLE_CYCLE)
-        }
+        DiagnosticKind::CheckingStaticLifecycleCycle => MessageTemplate::new(CHECKING_STATIC_LIFECYCLE_CYCLE),
         DiagnosticKind::CheckingStaticSpecializationDivergence => {
             MessageTemplate::new(CHECKING_STATIC_SPECIALIZATION_DIVERGENCE)
         }
@@ -2855,24 +2634,20 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingInvalidTargetControlContract => {
             MessageTemplate::new(CHECKING_INVALID_TARGET_CONTROL_CONTRACT)
         }
-        DiagnosticKind::CheckingInvalidAtomicMemoryOrder => {
-            MessageTemplate::new(CHECKING_INVALID_ATOMIC_MEMORY_ORDER)
-        }
+        DiagnosticKind::CheckingInvalidAtomicMemoryOrder => MessageTemplate::new(CHECKING_INVALID_ATOMIC_MEMORY_ORDER),
         DiagnosticKind::CheckingInvalidCallbackStateContext => {
             MessageTemplate::new(CHECKING_INVALID_CALLBACK_STATE_CONTEXT)
         }
         DiagnosticKind::CheckingMissingTrustedMemoryGuarantees => {
             MessageTemplate::new(CHECKING_MISSING_TRUSTED_MEMORY_GUARANTEES)
         }
-        DiagnosticKind::CheckingTrustedWitnessTransferNotProven => MessageTemplate::new(&[
-            MessageTemplatePart::Arg(DiagnosticArgName::WitnessTransfer),
-        ]),
+        DiagnosticKind::CheckingTrustedWitnessTransferNotProven => {
+            MessageTemplate::new(&[MessageTemplatePart::Arg(DiagnosticArgName::WitnessTransfer)])
+        }
         DiagnosticKind::CheckingConstantCallRequirementNotProven => MessageTemplate::new(&[
             MessageTemplatePart::Text("this "),
             MessageTemplatePart::Arg(DiagnosticArgName::ExpressionCategory),
-            MessageTemplatePart::Text(
-                " has constant arguments that do not establish its requires clauses",
-            ),
+            MessageTemplatePart::Text(" has constant arguments that do not establish its requires clauses"),
         ]),
         DiagnosticKind::CheckingConstantCallPostconditionFailed => MessageTemplate::new(&[
             MessageTemplatePart::Text("this "),
@@ -2894,17 +2669,25 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Arg(DiagnosticArgName::OwnedInputChange),
             MessageTemplatePart::Text(" it"),
         ]),
-        DiagnosticKind::CheckingContractAssertionMessageNotLiteral => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "the message of a contract assertion must be a string literal or none",
-        )]),
+        DiagnosticKind::CheckingContractAssertionMessageNotLiteral => {
+            MessageTemplate::new(&[MessageTemplatePart::Text(
+                "the message of a contract assertion must be a string literal or none",
+            )])
+        }
         DiagnosticKind::CheckingContractAssertionNotCheckable => MessageTemplate::new(&[
             MessageTemplatePart::Text("a runtime check cannot establish "),
             MessageTemplatePart::Arg(DiagnosticArgName::UncheckableCondition),
             MessageTemplatePart::Text(", so it cannot be asserted"),
         ]),
-        DiagnosticKind::CheckingContractConditionNotPortable => MessageTemplate::new(&[MessageTemplatePart::Text("cannot represent this contract condition in a package interface")]),
-        DiagnosticKind::CheckingPostconditionNotProven => MessageTemplate::new(&[MessageTemplatePart::Text("cannot verify this postcondition")]),
-        DiagnosticKind::CheckingCircularPostcondition => MessageTemplate::new(&[MessageTemplatePart::Text("this postcondition depends on its own unverified completion")]),
+        DiagnosticKind::CheckingContractConditionNotPortable => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "cannot represent this contract condition in a package interface",
+        )]),
+        DiagnosticKind::CheckingPostconditionNotProven => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "cannot verify this postcondition",
+        )]),
+        DiagnosticKind::CheckingCircularPostcondition => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this postcondition depends on its own unverified completion",
+        )]),
         DiagnosticKind::CheckingExecutionProofDepthExceeded => MessageTemplate::new(&[
             MessageTemplatePart::Text("cannot verify this contract: "),
             MessageTemplatePart::Arg(DiagnosticArgName::ExecutionProofFailure),
@@ -2916,93 +2699,47 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingMemoryOperationAfterDeallocation => {
             MessageTemplate::new(CHECKING_MEMORY_OPERATION_AFTER_DEALLOCATION)
         }
-        DiagnosticKind::CheckingUninitializedRawStorage => {
-            MessageTemplate::new(CHECKING_UNINITIALIZED_RAW_STORAGE)
-        }
+        DiagnosticKind::CheckingUninitializedRawStorage => MessageTemplate::new(CHECKING_UNINITIALIZED_RAW_STORAGE),
         DiagnosticKind::CheckingDeallocationWithOutstandingObligations => {
             MessageTemplate::new(CHECKING_DEALLOCATION_WITH_OUTSTANDING_OBLIGATIONS)
         }
-        DiagnosticKind::BindingInvalidCallableAbi => {
-            MessageTemplate::new(BINDING_INVALID_CALLABLE_ABI)
-        }
-        DiagnosticKind::BindingDuplicateCallableAbi => {
-            MessageTemplate::new(BINDING_DUPLICATE_CALLABLE_ABI)
-        }
-        DiagnosticKind::BindingCyclicModuleExport => {
-            MessageTemplate::new(BINDING_CYCLIC_MODULE_EXPORT)
-        }
-        DiagnosticKind::BindingCyclicTypeDefinition => {
-            MessageTemplate::new(BINDING_CYCLIC_TYPE_DEFINITION)
-        }
-        DiagnosticKind::BindingInterfaceTargetMismatch => {
-            MessageTemplate::new(BINDING_INTERFACE_TARGET_MISMATCH)
-        }
-        DiagnosticKind::BindingConflictingModuleExport => {
-            MessageTemplate::new(BINDING_CONFLICTING_MODULE_EXPORT)
-        }
-        DiagnosticKind::BindingInvalidModuleExportTarget => {
-            MessageTemplate::new(BINDING_INVALID_MODULE_EXPORT_TARGET)
-        }
-        DiagnosticKind::BindingInvalidBoxStoragePolicy => {
-            MessageTemplate::new(BINDING_INVALID_BOX_STORAGE_POLICY)
-        }
+        DiagnosticKind::BindingInvalidCallableAbi => MessageTemplate::new(BINDING_INVALID_CALLABLE_ABI),
+        DiagnosticKind::BindingDuplicateCallableAbi => MessageTemplate::new(BINDING_DUPLICATE_CALLABLE_ABI),
+        DiagnosticKind::BindingCyclicModuleExport => MessageTemplate::new(BINDING_CYCLIC_MODULE_EXPORT),
+        DiagnosticKind::BindingCyclicTypeDefinition => MessageTemplate::new(BINDING_CYCLIC_TYPE_DEFINITION),
+        DiagnosticKind::BindingInterfaceTargetMismatch => MessageTemplate::new(BINDING_INTERFACE_TARGET_MISMATCH),
+        DiagnosticKind::BindingConflictingModuleExport => MessageTemplate::new(BINDING_CONFLICTING_MODULE_EXPORT),
+        DiagnosticKind::BindingInvalidModuleExportTarget => MessageTemplate::new(BINDING_INVALID_MODULE_EXPORT_TARGET),
+        DiagnosticKind::BindingInvalidBoxStoragePolicy => MessageTemplate::new(BINDING_INVALID_BOX_STORAGE_POLICY),
         DiagnosticKind::BindingGenericArgumentCountMismatch => {
             MessageTemplate::new(BINDING_GENERIC_ARGUMENT_COUNT_MISMATCH)
         }
         DiagnosticKind::BindingPanicArgumentCountMismatch => {
             MessageTemplate::new(BINDING_PANIC_ARGUMENT_COUNT_MISMATCH)
         }
-        DiagnosticKind::BindingNamedPanicArgument => {
-            MessageTemplate::new(BINDING_NAMED_PANIC_ARGUMENT)
-        }
+        DiagnosticKind::BindingNamedPanicArgument => MessageTemplate::new(BINDING_NAMED_PANIC_ARGUMENT),
         DiagnosticKind::BindingGenericApplicationRequiresName => {
             MessageTemplate::new(BINDING_GENERIC_APPLICATION_REQUIRES_NAME)
         }
-        DiagnosticKind::BindingGenericArgumentMustBeType => {
-            MessageTemplate::new(BINDING_GENERIC_ARGUMENT_MUST_BE_TYPE)
-        }
-        DiagnosticKind::BindingMalformedDirectiveArgument => {
-            MessageTemplate::new(BINDING_MALFORMED_DIRECTIVE_ARGUMENT)
-        }
+        DiagnosticKind::BindingGenericArgumentMustBeType => MessageTemplate::new(BINDING_GENERIC_ARGUMENT_MUST_BE_TYPE),
+        DiagnosticKind::BindingMalformedDirectiveArgument => MessageTemplate::new(BINDING_MALFORMED_DIRECTIVE_ARGUMENT),
         DiagnosticKind::CheckingDuplicateModuleContributionDirective => {
             MessageTemplate::new(CHECKING_DUPLICATE_MODULE_CONTRIBUTION_DIRECTIVE)
         }
-        DiagnosticKind::EmissionMissingContribution => {
-            MessageTemplate::new(EMISSION_MISSING_CONTRIBUTION)
-        }
-        DiagnosticKind::EmissionInvalidContribution => {
-            MessageTemplate::new(EMISSION_INVALID_CONTRIBUTION)
-        }
-        DiagnosticKind::EmissionArtifactReadFailed => {
-            MessageTemplate::new(EMISSION_ARTIFACT_READ_FAILED)
-        }
-        DiagnosticKind::EmissionArtifactOpenFailed => {
-            MessageTemplate::new(EMISSION_ARTIFACT_OPEN_FAILED)
-        }
-        DiagnosticKind::EmissionArtifactWriteFailed => {
-            MessageTemplate::new(EMISSION_ARTIFACT_WRITE_FAILED)
-        }
-        DiagnosticKind::EmissionArtifactFlushFailed => {
-            MessageTemplate::new(EMISSION_ARTIFACT_FLUSH_FAILED)
-        }
-        DiagnosticKind::EmissionArtifactDigestMismatch => {
-            MessageTemplate::new(EMISSION_ARTIFACT_DIGEST_MISMATCH)
-        }
-        DiagnosticKind::EmissionArtifactLengthMismatch => {
-            MessageTemplate::new(EMISSION_ARTIFACT_LENGTH_MISMATCH)
-        }
-        DiagnosticKind::EmissionArtifactCommitFailed => {
-            MessageTemplate::new(EMISSION_ARTIFACT_COMMIT_FAILED)
-        }
+        DiagnosticKind::EmissionMissingContribution => MessageTemplate::new(EMISSION_MISSING_CONTRIBUTION),
+        DiagnosticKind::EmissionInvalidContribution => MessageTemplate::new(EMISSION_INVALID_CONTRIBUTION),
+        DiagnosticKind::EmissionArtifactReadFailed => MessageTemplate::new(EMISSION_ARTIFACT_READ_FAILED),
+        DiagnosticKind::EmissionArtifactOpenFailed => MessageTemplate::new(EMISSION_ARTIFACT_OPEN_FAILED),
+        DiagnosticKind::EmissionArtifactWriteFailed => MessageTemplate::new(EMISSION_ARTIFACT_WRITE_FAILED),
+        DiagnosticKind::EmissionArtifactFlushFailed => MessageTemplate::new(EMISSION_ARTIFACT_FLUSH_FAILED),
+        DiagnosticKind::EmissionArtifactDigestMismatch => MessageTemplate::new(EMISSION_ARTIFACT_DIGEST_MISMATCH),
+        DiagnosticKind::EmissionArtifactLengthMismatch => MessageTemplate::new(EMISSION_ARTIFACT_LENGTH_MISMATCH),
+        DiagnosticKind::EmissionArtifactCommitFailed => MessageTemplate::new(EMISSION_ARTIFACT_COMMIT_FAILED),
         DiagnosticKind::EmissionManagedPublicationUnsupported => {
             MessageTemplate::new(EMISSION_MANAGED_PUBLICATION_UNSUPPORTED)
         }
-        DiagnosticKind::EmissionGenerationCollision => {
-            MessageTemplate::new(EMISSION_GENERATION_COLLISION)
-        }
-        DiagnosticKind::EmissionGenerationManifestInvalid => {
-            MessageTemplate::new(EMISSION_GENERATION_MANIFEST_INVALID)
-        }
+        DiagnosticKind::EmissionGenerationCollision => MessageTemplate::new(EMISSION_GENERATION_COLLISION),
+        DiagnosticKind::EmissionGenerationManifestInvalid => MessageTemplate::new(EMISSION_GENERATION_MANIFEST_INVALID),
         DiagnosticKind::RetainedArtifactLengthMismatch => MessageTemplate::new(&[
             MessageTemplatePart::Text("Retained build file "),
             MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
@@ -3059,9 +2796,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::RetainedBuildStateUnavailable => MessageTemplate::new(&[
             MessageTemplatePart::Text("Retained build state at "),
             MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
-            MessageTemplatePart::Text(
-                " is unavailable because its retained files no longer exist.",
-            ),
+            MessageTemplatePart::Text(" is unavailable because its retained files no longer exist."),
         ]),
         DiagnosticKind::BuildStorageCancelled => MessageTemplate::new(&[
             MessageTemplatePart::Text("Build-storage maintenance at "),
@@ -3071,30 +2806,14 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::EmissionFailed => MessageTemplate::new(EMISSION_FAILED),
         DiagnosticKind::EmissionTargetMismatch => MessageTemplate::new(EMISSION_TARGET_MISMATCH),
         DiagnosticKind::EmissionProductMismatch => MessageTemplate::new(EMISSION_PRODUCT_MISMATCH),
-        DiagnosticKind::EmissionArtifactIoFailed => {
-            MessageTemplate::new(EMISSION_ARTIFACT_IO_FAILED)
-        }
-        DiagnosticKind::CodegenUnsupportedTarget => {
-            MessageTemplate::new(CODEGEN_UNSUPPORTED_TARGET)
-        }
-        DiagnosticKind::CodegenUnsupportedArtifact => {
-            MessageTemplate::new(CODEGEN_UNSUPPORTED_ARTIFACT)
-        }
-        DiagnosticKind::CodegenInvalidConfiguration => {
-            MessageTemplate::new(CODEGEN_INVALID_CONFIGURATION)
-        }
-        DiagnosticKind::CodegenResourceExhausted => {
-            MessageTemplate::new(CODEGEN_RESOURCE_EXHAUSTED)
-        }
-        DiagnosticKind::CodegenBackendLibraryFailed => {
-            MessageTemplate::new(CODEGEN_BACKEND_LIBRARY_FAILED)
-        }
-        DiagnosticKind::CodegenBackendToolExited => {
-            MessageTemplate::new(CODEGEN_BACKEND_TOOL_EXITED)
-        }
-        DiagnosticKind::CodegenArtifactConstructionFailed => {
-            MessageTemplate::new(CODEGEN_ARTIFACT_CONSTRUCTION_FAILED)
-        }
+        DiagnosticKind::EmissionArtifactIoFailed => MessageTemplate::new(EMISSION_ARTIFACT_IO_FAILED),
+        DiagnosticKind::CodegenUnsupportedTarget => MessageTemplate::new(CODEGEN_UNSUPPORTED_TARGET),
+        DiagnosticKind::CodegenUnsupportedArtifact => MessageTemplate::new(CODEGEN_UNSUPPORTED_ARTIFACT),
+        DiagnosticKind::CodegenInvalidConfiguration => MessageTemplate::new(CODEGEN_INVALID_CONFIGURATION),
+        DiagnosticKind::CodegenResourceExhausted => MessageTemplate::new(CODEGEN_RESOURCE_EXHAUSTED),
+        DiagnosticKind::CodegenBackendLibraryFailed => MessageTemplate::new(CODEGEN_BACKEND_LIBRARY_FAILED),
+        DiagnosticKind::CodegenBackendToolExited => MessageTemplate::new(CODEGEN_BACKEND_TOOL_EXITED),
+        DiagnosticKind::CodegenArtifactConstructionFailed => MessageTemplate::new(CODEGEN_ARTIFACT_CONSTRUCTION_FAILED),
         DiagnosticKind::CodegenArtifactReadFailed => MessageTemplate::new(&[
             MessageTemplatePart::Text("native-code generator "),
             MessageTemplatePart::Arg(DiagnosticArgName::CodegenBackendIdentity),
@@ -3105,68 +2824,42 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text(": "),
             MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
         ]),
-        DiagnosticKind::NativeProductPreparationFailed => {
-            MessageTemplate::new(NATIVE_PRODUCT_PREPARATION_FAILED)
-        }
+        DiagnosticKind::NativeProductPreparationFailed => MessageTemplate::new(NATIVE_PRODUCT_PREPARATION_FAILED),
         DiagnosticKind::LinkerUnsupportedTarget => MessageTemplate::new(LINKER_UNSUPPORTED_TARGET),
-        DiagnosticKind::LinkerUnsupportedProduct => {
-            MessageTemplate::new(LINKER_UNSUPPORTED_PRODUCT)
-        }
+        DiagnosticKind::LinkerUnsupportedProduct => MessageTemplate::new(LINKER_UNSUPPORTED_PRODUCT),
         DiagnosticKind::LinkerUnsupportedInput => MessageTemplate::new(LINKER_UNSUPPORTED_INPUT),
-        DiagnosticKind::LinkerUnsupportedInputMode => {
-            MessageTemplate::new(LINKER_UNSUPPORTED_INPUT_MODE)
-        }
+        DiagnosticKind::LinkerUnsupportedInputMode => MessageTemplate::new(LINKER_UNSUPPORTED_INPUT_MODE),
         DiagnosticKind::LinkerUnsupportedOutput => MessageTemplate::new(LINKER_UNSUPPORTED_OUTPUT),
-        DiagnosticKind::LinkerUnsupportedSearchPath => {
-            MessageTemplate::new(LINKER_UNSUPPORTED_SEARCH_PATH)
-        }
-        DiagnosticKind::LinkerUnsupportedLinkModel => {
-            MessageTemplate::new(LINKER_UNSUPPORTED_LINK_MODEL)
-        }
-        DiagnosticKind::LinkerUnsupportedDeadStrip => {
-            MessageTemplate::new(LINKER_UNSUPPORTED_DEAD_STRIP)
-        }
+        DiagnosticKind::LinkerUnsupportedSearchPath => MessageTemplate::new(LINKER_UNSUPPORTED_SEARCH_PATH),
+        DiagnosticKind::LinkerUnsupportedLinkModel => MessageTemplate::new(LINKER_UNSUPPORTED_LINK_MODEL),
+        DiagnosticKind::LinkerUnsupportedDeadStrip => MessageTemplate::new(LINKER_UNSUPPORTED_DEAD_STRIP),
         DiagnosticKind::LinkerUnsupportedSectionGarbageCollection => {
             MessageTemplate::new(LINKER_UNSUPPORTED_SECTION_GARBAGE_COLLECTION)
         }
         DiagnosticKind::LinkerUnsupportedDebug => MessageTemplate::new(LINKER_UNSUPPORTED_DEBUG),
-        DiagnosticKind::LinkerUnsupportedSubsystem => {
-            MessageTemplate::new(LINKER_UNSUPPORTED_SUBSYSTEM)
-        }
+        DiagnosticKind::LinkerUnsupportedSubsystem => MessageTemplate::new(LINKER_UNSUPPORTED_SUBSYSTEM),
         DiagnosticKind::LinkerUnsupportedSymbol => MessageTemplate::new(LINKER_UNSUPPORTED_SYMBOL),
-        DiagnosticKind::LinkerUnsupportedStartup => {
-            MessageTemplate::new(LINKER_UNSUPPORTED_STARTUP)
-        }
-        DiagnosticKind::LinkerUnsupportedRuntime => {
-            MessageTemplate::new(LINKER_UNSUPPORTED_RUNTIME)
-        }
-        DiagnosticKind::LinkerUnsupportedOptimization => {
-            MessageTemplate::new(LINKER_UNSUPPORTED_OPTIMIZATION)
-        }
+        DiagnosticKind::LinkerUnsupportedStartup => MessageTemplate::new(LINKER_UNSUPPORTED_STARTUP),
+        DiagnosticKind::LinkerUnsupportedRuntime => MessageTemplate::new(LINKER_UNSUPPORTED_RUNTIME),
+        DiagnosticKind::LinkerUnsupportedOptimization => MessageTemplate::new(LINKER_UNSUPPORTED_OPTIMIZATION),
         DiagnosticKind::LinkerDriverUnavailable => MessageTemplate::new(LINKER_DRIVER_UNAVAILABLE),
-        DiagnosticKind::LinkerDriverIncompatible => {
-            MessageTemplate::new(LINKER_DRIVER_INCOMPATIBLE)
-        }
+        DiagnosticKind::LinkerDriverIncompatible => MessageTemplate::new(LINKER_DRIVER_INCOMPATIBLE),
         DiagnosticKind::LinkerInputMissing => MessageTemplate::new(LINKER_INPUT_MISSING),
-        DiagnosticKind::LinkerResponseFileFailed => {
-            MessageTemplate::new(LINKER_RESPONSE_FILE_FAILED)
-        }
+        DiagnosticKind::LinkerInputReadFailed => MessageTemplate::new(LINKER_INPUT_READ_FAILED),
+        DiagnosticKind::LinkerOutputReadFailed => MessageTemplate::new(LINKER_OUTPUT_READ_FAILED),
+        DiagnosticKind::LinkerStaleOutputRemovalFailed => MessageTemplate::new(LINKER_STALE_OUTPUT_REMOVAL_FAILED),
+        DiagnosticKind::LinkerResponseFileFailed => MessageTemplate::new(LINKER_RESPONSE_FILE_FAILED),
         DiagnosticKind::LinkerInvocationFailed => MessageTemplate::new(LINKER_INVOCATION_FAILED),
-        DiagnosticKind::LinkerExternalToolIoFailed => {
-            MessageTemplate::new(LINKER_EXTERNAL_TOOL_IO_FAILED)
-        }
-        DiagnosticKind::LinkerExternalToolContractFailed => {
-            MessageTemplate::new(LINKER_EXTERNAL_TOOL_CONTRACT_FAILED)
-        }
+        DiagnosticKind::LinkerExternalToolIoFailed => MessageTemplate::new(LINKER_EXTERNAL_TOOL_IO_FAILED),
+        DiagnosticKind::LinkerExternalToolContractFailed => MessageTemplate::new(LINKER_EXTERNAL_TOOL_CONTRACT_FAILED),
         DiagnosticKind::LinkerExternalToolExitedUnsuccessfully => {
             MessageTemplate::new(LINKER_EXTERNAL_TOOL_EXITED_UNSUCCESSFULLY)
         }
         DiagnosticKind::LinkerOutputMissing => MessageTemplate::new(LINKER_OUTPUT_MISSING),
         DiagnosticKind::LinkerOutputInvalid => MessageTemplate::new(LINKER_OUTPUT_INVALID),
         DiagnosticKind::LinkerResourceExhausted => MessageTemplate::new(LINKER_RESOURCE_EXHAUSTED),
-        DiagnosticKind::LinkerOptimizationReportInvalid => {
-            MessageTemplate::new(LINKER_OPTIMIZATION_REPORT_INVALID)
-        }
+        DiagnosticKind::LinkerArgumentNotUnicode => MessageTemplate::new(LINKER_ARGUMENT_NOT_UNICODE),
+        DiagnosticKind::LinkerOptimizationReportInvalid => MessageTemplate::new(LINKER_OPTIMIZATION_REPORT_INVALID),
         DiagnosticKind::InterfaceInvalidMagic
         | DiagnosticKind::InterfaceUnsupportedFormatRevision
         | DiagnosticKind::InterfaceUnsupportedLanguageRevision
@@ -3192,74 +2885,44 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         | DiagnosticKind::InterfaceSemanticValueGraphInvalid
         | DiagnosticKind::InterfaceSemanticValueInvalid
         | DiagnosticKind::InterfaceConstantCallableBodyUnavailable
-        | DiagnosticKind::InterfaceExecutableTemplateUnavailable => {
-            interface_diagnostic_template(kind)
-        }
+        | DiagnosticKind::InterfaceExecutableTemplateUnavailable => interface_diagnostic_template(kind),
     }
 }
 
 pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     match kind {
-        DiagnosticNoteKind::SourceFileMustBeReadable => {
-            MessageTemplate::new(NOTE_SOURCE_FILE_MUST_BE_READABLE)
-        }
+        DiagnosticNoteKind::SourceFileMustBeReadable => MessageTemplate::new(NOTE_SOURCE_FILE_MUST_BE_READABLE),
         DiagnosticNoteKind::SourceMustBeUtf8 => MessageTemplate::new(NOTE_SOURCE_MUST_BE_UTF8),
         DiagnosticNoteKind::SourceMustMatchFormatterOutput => {
             MessageTemplate::new(NOTE_SOURCE_MUST_MATCH_FORMATTER_OUTPUT)
         }
-        DiagnosticNoteKind::SourceIdsAreCompact => {
-            MessageTemplate::new(NOTE_SOURCE_IDS_ARE_COMPACT)
-        }
-        DiagnosticNoteKind::SourceTextOffsetsAreCompact => {
-            MessageTemplate::new(NOTE_SOURCE_TEXT_OFFSETS_ARE_COMPACT)
-        }
+        DiagnosticNoteKind::SourceIdsAreCompact => MessageTemplate::new(NOTE_SOURCE_IDS_ARE_COMPACT),
+        DiagnosticNoteKind::SourceTextOffsetsAreCompact => MessageTemplate::new(NOTE_SOURCE_TEXT_OFFSETS_ARE_COMPACT),
         DiagnosticNoteKind::SourceInputRequired => MessageTemplate::new(NOTE_SOURCE_INPUT_REQUIRED),
         DiagnosticNoteKind::SourceInputNeedsStableIdentity => {
             MessageTemplate::new(NOTE_SOURCE_INPUT_NEEDS_STABLE_IDENTITY)
         }
-        DiagnosticNoteKind::WorkerBudgetMustBePositive => {
-            MessageTemplate::new(NOTE_WORKER_BUDGET_MUST_BE_POSITIVE)
-        }
-        DiagnosticNoteKind::PackageIdentityMustBeValid => {
-            MessageTemplate::new(NOTE_PACKAGE_IDENTITY_MUST_BE_VALID)
-        }
-        DiagnosticNoteKind::PackageVersionMustBeValid => {
-            MessageTemplate::new(NOTE_PACKAGE_VERSION_MUST_BE_VALID)
-        }
-        DiagnosticNoteKind::CharacterNotAccepted => {
-            MessageTemplate::new(NOTE_CHARACTER_NOT_ACCEPTED)
-        }
-        DiagnosticNoteKind::BomOnlyAllowedAtStart => {
-            MessageTemplate::new(NOTE_BOM_ONLY_ALLOWED_AT_START)
-        }
-        DiagnosticNoteKind::LineBreaksMustBeLfOrCrlf => {
-            MessageTemplate::new(NOTE_LINE_BREAKS_MUST_BE_LF_OR_CRLF)
-        }
-        DiagnosticNoteKind::IdentifiersMustBeAscii => {
-            MessageTemplate::new(NOTE_IDENTIFIERS_MUST_BE_ASCII)
-        }
+        DiagnosticNoteKind::WorkerBudgetMustBePositive => MessageTemplate::new(NOTE_WORKER_BUDGET_MUST_BE_POSITIVE),
+        DiagnosticNoteKind::PackageIdentityMustBeValid => MessageTemplate::new(NOTE_PACKAGE_IDENTITY_MUST_BE_VALID),
+        DiagnosticNoteKind::PackageVersionMustBeValid => MessageTemplate::new(NOTE_PACKAGE_VERSION_MUST_BE_VALID),
+        DiagnosticNoteKind::CharacterNotAccepted => MessageTemplate::new(NOTE_CHARACTER_NOT_ACCEPTED),
+        DiagnosticNoteKind::BomOnlyAllowedAtStart => MessageTemplate::new(NOTE_BOM_ONLY_ALLOWED_AT_START),
+        DiagnosticNoteKind::LineBreaksMustBeLfOrCrlf => MessageTemplate::new(NOTE_LINE_BREAKS_MUST_BE_LF_OR_CRLF),
+        DiagnosticNoteKind::IdentifiersMustBeAscii => MessageTemplate::new(NOTE_IDENTIFIERS_MUST_BE_ASCII),
         DiagnosticNoteKind::IdentifierSpellingMustBeValid => {
             MessageTemplate::new(NOTE_IDENTIFIER_SPELLING_MUST_BE_VALID)
         }
-        DiagnosticNoteKind::OnlyImaginaryNumericSuffix => {
-            MessageTemplate::new(NOTE_ONLY_IMAGINARY_NUMERIC_SUFFIX)
-        }
+        DiagnosticNoteKind::OnlyImaginaryNumericSuffix => MessageTemplate::new(NOTE_ONLY_IMAGINARY_NUMERIC_SUFFIX),
         DiagnosticNoteKind::CharacterLiteralMustContainOneScalar => {
             MessageTemplate::new(NOTE_CHARACTER_LITERAL_MUST_CONTAIN_ONE_SCALAR)
         }
         DiagnosticNoteKind::CharacterLiteralNeedsTerminator => {
             MessageTemplate::new(NOTE_CHARACTER_LITERAL_NEEDS_TERMINATOR)
         }
-        DiagnosticNoteKind::StringLiteralNeedsTerminator => {
-            MessageTemplate::new(NOTE_STRING_LITERAL_NEEDS_TERMINATOR)
-        }
+        DiagnosticNoteKind::StringLiteralNeedsTerminator => MessageTemplate::new(NOTE_STRING_LITERAL_NEEDS_TERMINATOR),
         DiagnosticNoteKind::EscapeMustBeKnown => MessageTemplate::new(NOTE_ESCAPE_MUST_BE_KNOWN),
-        DiagnosticNoteKind::UnicodeEscapeMustBeScalar => {
-            MessageTemplate::new(NOTE_UNICODE_ESCAPE_MUST_BE_SCALAR)
-        }
-        DiagnosticNoteKind::BlockCommentNeedsTerminator => {
-            MessageTemplate::new(NOTE_BLOCK_COMMENT_NEEDS_TERMINATOR)
-        }
+        DiagnosticNoteKind::UnicodeEscapeMustBeScalar => MessageTemplate::new(NOTE_UNICODE_ESCAPE_MUST_BE_SCALAR),
+        DiagnosticNoteKind::BlockCommentNeedsTerminator => MessageTemplate::new(NOTE_BLOCK_COMMENT_NEEDS_TERMINATOR),
         DiagnosticNoteKind::CallableAbiDirectiveMustNameSupportedAbi => {
             MessageTemplate::new(NOTE_CALLABLE_ABI_DIRECTIVE_MUST_NAME_SUPPORTED_ABI)
         }
@@ -3270,76 +2933,56 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::GenericArgumentCountMustMatch => {
             MessageTemplate::new(NOTE_GENERIC_ARGUMENT_COUNT_MUST_MATCH)
         }
-        DiagnosticNoteKind::PanicRequiresOneMessage => {
-            MessageTemplate::new(NOTE_PANIC_REQUIRES_ONE_MESSAGE)
-        }
+        DiagnosticNoteKind::PanicRequiresOneMessage => MessageTemplate::new(NOTE_PANIC_REQUIRES_ONE_MESSAGE),
         DiagnosticNoteKind::PanicMessageRequiresPositionalArgument => {
             MessageTemplate::new(NOTE_PANIC_MESSAGE_REQUIRES_POSITIONAL_ARGUMENT)
         }
         DiagnosticNoteKind::GenericApplicationRequiresDeclaredName => {
             MessageTemplate::new(NOTE_GENERIC_APPLICATION_REQUIRES_DECLARED_NAME)
         }
-        DiagnosticNoteKind::GenericArgumentRequiresType => {
-            MessageTemplate::new(NOTE_GENERIC_ARGUMENT_REQUIRES_TYPE)
-        }
+        DiagnosticNoteKind::GenericArgumentRequiresType => MessageTemplate::new(NOTE_GENERIC_ARGUMENT_REQUIRES_TYPE),
         DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm => {
             MessageTemplate::new(NOTE_DIRECTIVE_ARGUMENT_MUST_HAVE_COMPLETE_FORM)
         }
-        DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "use `_ = expression;` to acknowledge an intentionally unused result",
-            )])
-        }
-        DiagnosticNoteKind::TypeInferenceNeedsConstraint => {
-            MessageTemplate::new(NOTE_TYPE_INFERENCE_NEEDS_CONSTRAINT)
-        }
+        DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "use `_ = expression;` to acknowledge an intentionally unused result",
+        )]),
+        DiagnosticNoteKind::TypeInferenceNeedsConstraint => MessageTemplate::new(NOTE_TYPE_INFERENCE_NEEDS_CONSTRAINT),
         DiagnosticNoteKind::ConstantExpressionMustBeEvaluable => {
             MessageTemplate::new(NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE)
         }
         DiagnosticNoteKind::ConstantEvaluationMustFitLimits => {
             MessageTemplate::new(NOTE_CONSTANT_EVALUATION_MUST_FIT_LIMITS)
         }
-        DiagnosticNoteKind::SimplifyRecursiveCleanup => {
-            MessageTemplate::new(NOTE_SIMPLIFY_RECURSIVE_CLEANUP)
+        DiagnosticNoteKind::SimplifyRecursiveCleanup => MessageTemplate::new(NOTE_SIMPLIFY_RECURSIVE_CLEANUP),
+        DiagnosticNoteKind::TypeLayoutDirectiveForms => MessageTemplate::new(NOTE_TYPE_LAYOUT_DIRECTIVE_FORMS),
+        DiagnosticNoteKind::UnionTagDirectiveForms => MessageTemplate::new(NOTE_UNION_TAG_DIRECTIVE_FORMS),
+        DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper => {
+            MessageTemplate::new(&[MessageTemplatePart::Text(
+                "move this control flow into a const function and call it from the predicate",
+            )])
         }
-        DiagnosticNoteKind::TypeLayoutDirectiveForms => {
-            MessageTemplate::new(NOTE_TYPE_LAYOUT_DIRECTIVE_FORMS)
-        }
-        DiagnosticNoteKind::UnionTagDirectiveForms => {
-            MessageTemplate::new(NOTE_UNION_TAG_DIRECTIVE_FORMS)
-        }
-        DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper => MessageTemplate::new(&[
-            MessageTemplatePart::Text("move this control flow into a const function and call it from the predicate"),
-        ]),
-        DiagnosticNoteKind::ConstructArrayElementsIndividually => MessageTemplate::new(&[
-            MessageTemplatePart::Text("use an element-list array or an array generator to construct each non-copyable element separately"),
-        ]),
-        DiagnosticNoteKind::CopyContractRequirements => {
-            MessageTemplate::new(NOTE_COPY_CONTRACT_REQUIREMENTS)
-        }
+        DiagnosticNoteKind::ConstructArrayElementsIndividually => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "use an element-list array or an array generator to construct each non-copyable element separately",
+        )]),
+        DiagnosticNoteKind::CopyContractRequirements => MessageTemplate::new(NOTE_COPY_CONTRACT_REQUIREMENTS),
         DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements => {
             MessageTemplate::new(&[MessageTemplatePart::Text(
                 "supply constant arguments that satisfy the selected callable's requires(...) clauses",
             )])
         }
-        DiagnosticNoteKind::ExecutionRequirementEvidenceRequired => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "expose the execution condition in the enclosing callable's requirements, or prove a value branch that satisfies the condition",
-            )])
-        }
+        DiagnosticNoteKind::ExecutionRequirementEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "expose the execution condition in the enclosing callable's requirements, or prove a value branch that satisfies the condition",
+        )]),
         DiagnosticNoteKind::StartOnCompatibleLane => MessageTemplate::new(&[MessageTemplatePart::Text(
             "an async execution root runs on its cooperative main-thread lane, which establishes only `main_thread_execution()`. Start the computation with `start()` so the runtime selects a compatible lane",
         )]),
-        DiagnosticNoteKind::TrustedObligationEvidenceRequired => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "establish the condition with a live trusted producer, or expose the matching requirement in the enclosing declaration",
-            )])
-        }
-        DiagnosticNoteKind::TrustedWitnessTransferRequired => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "borrow the value, or move its complete owner together with its dependencies",
-            )])
-        }
+        DiagnosticNoteKind::TrustedObligationEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "establish the condition with a live trusted producer, or expose the matching requirement in the enclosing declaration",
+        )]),
+        DiagnosticNoteKind::TrustedWitnessTransferRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "borrow the value, or move its complete owner together with its dependencies",
+        )]),
         DiagnosticNoteKind::FalseAssertedCondition => MessageTemplate::new(&[
             MessageTemplatePart::Text("the asserted condition "),
             MessageTemplatePart::Arg(DiagnosticArgName::AssertedCondition),
@@ -3348,85 +2991,53 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::StoredTypeRequiresIndirection => {
             MessageTemplate::new(NOTE_STORED_TYPE_REQUIRES_INDIRECTION)
         }
-        DiagnosticNoteKind::SelectionMustBeDisambiguated => {
-            MessageTemplate::new(NOTE_SELECTION_MUST_BE_DISAMBIGUATED)
-        }
-        DiagnosticNoteKind::PropagationBoundaryMustMatch => {
-            MessageTemplate::new(NOTE_PROPAGATION_BOUNDARY_MUST_MATCH)
-        }
+        DiagnosticNoteKind::SelectionMustBeDisambiguated => MessageTemplate::new(NOTE_SELECTION_MUST_BE_DISAMBIGUATED),
+        DiagnosticNoteKind::PropagationBoundaryMustMatch => MessageTemplate::new(NOTE_PROPAGATION_BOUNDARY_MUST_MATCH),
         DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement => {
             MessageTemplate::new(NOTE_ARRAY_GENERATOR_MUST_YIELD_ONCE_PER_ELEMENT)
         }
-        DiagnosticNoteKind::CallbackStateRequirements => {
-            MessageTemplate::new(NOTE_CALLBACK_STATE_REQUIREMENTS)
-        }
+        DiagnosticNoteKind::CallbackStateRequirements => MessageTemplate::new(NOTE_CALLBACK_STATE_REQUIREMENTS),
         DiagnosticNoteKind::RefutablePatternRequiresConditionalContext => {
             MessageTemplate::new(NOTE_REFUTABLE_PATTERN_REQUIRES_CONDITIONAL_CONTEXT)
         }
-        DiagnosticNoteKind::PatternTestMustNotBind => {
-            MessageTemplate::new(NOTE_PATTERN_TEST_MUST_NOT_BIND)
-        }
-        DiagnosticNoteKind::InterfaceDependencyContext => {
-            MessageTemplate::new(NOTE_INTERFACE_DEPENDENCY_CONTEXT)
-        }
+        DiagnosticNoteKind::PatternTestMustNotBind => MessageTemplate::new(NOTE_PATTERN_TEST_MUST_NOT_BIND),
+        DiagnosticNoteKind::InterfaceDependencyContext => MessageTemplate::new(NOTE_INTERFACE_DEPENDENCY_CONTEXT),
         DiagnosticNoteKind::LinkPlanContext => MessageTemplate::new(NOTE_LINK_PLAN_CONTEXT),
         DiagnosticNoteKind::ExternalToolExitRequiresCorrection => {
             MessageTemplate::new(NOTE_EXTERNAL_TOOL_EXIT_REQUIRES_CORRECTION)
         }
-        DiagnosticNoteKind::RuntimeArtifactMustBeUsable => {
-            MessageTemplate::new(NOTE_RUNTIME_ARTIFACT_MUST_BE_USABLE)
-        }
+        DiagnosticNoteKind::RuntimeArtifactMustBeUsable => MessageTemplate::new(NOTE_RUNTIME_ARTIFACT_MUST_BE_USABLE),
         DiagnosticNoteKind::StandardLibraryDependencyRequired => {
             MessageTemplate::new(NOTE_STANDARD_LIBRARY_DEPENDENCY_REQUIRED)
         }
-        DiagnosticNoteKind::DeferredDependencyUnavailable => {
-            MessageTemplate::new(NOTE_DEFERRED_DEPENDENCY_UNAVAILABLE)
-        }
+        DiagnosticNoteKind::DeferredDependencyUnavailable => MessageTemplate::new(NOTE_DEFERRED_DEPENDENCY_UNAVAILABLE),
         DiagnosticNoteKind::EscapingStorageDependencyResolution => {
             MessageTemplate::new(NOTE_ESCAPING_STORAGE_DEPENDENCY_RESOLUTION)
         }
-        DiagnosticNoteKind::AsynchronousCallableRequired => {
-            MessageTemplate::new(NOTE_ASYNCHRONOUS_CALLABLE_REQUIRED)
-        }
-        DiagnosticNoteKind::ExecutableEntrypointRequired => {
-            MessageTemplate::new(NOTE_EXECUTABLE_ENTRYPOINT_REQUIRED)
-        }
+        DiagnosticNoteKind::AsynchronousCallableRequired => MessageTemplate::new(NOTE_ASYNCHRONOUS_CALLABLE_REQUIRED),
+        DiagnosticNoteKind::ExecutableEntrypointRequired => MessageTemplate::new(NOTE_EXECUTABLE_ENTRYPOINT_REQUIRED),
         DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct => {
             MessageTemplate::new(NOTE_ENTRYPOINT_DIRECTIVE_REQUIRES_EXECUTABLE_PRODUCT)
         }
-        DiagnosticNoteKind::ProductEntryRequirements => {
-            MessageTemplate::new(NOTE_PRODUCT_ENTRY_REQUIREMENTS)
-        }
-        DiagnosticNoteKind::TestDirectiveRequirements => {
-            MessageTemplate::new(NOTE_TEST_DIRECTIVE_REQUIREMENTS)
-        }
-        DiagnosticNoteKind::UniqueTestIdentityRequired => {
-            MessageTemplate::new(NOTE_UNIQUE_TEST_IDENTITY_REQUIRED)
-        }
-        DiagnosticNoteKind::PublicDependencyRequired => {
-            MessageTemplate::new(NOTE_PUBLIC_DEPENDENCY_REQUIRED)
-        }
+        DiagnosticNoteKind::ProductEntryRequirements => MessageTemplate::new(NOTE_PRODUCT_ENTRY_REQUIREMENTS),
+        DiagnosticNoteKind::TestDirectiveRequirements => MessageTemplate::new(NOTE_TEST_DIRECTIVE_REQUIREMENTS),
+        DiagnosticNoteKind::UniqueTestIdentityRequired => MessageTemplate::new(NOTE_UNIQUE_TEST_IDENTITY_REQUIRED),
+        DiagnosticNoteKind::PublicDependencyRequired => MessageTemplate::new(NOTE_PUBLIC_DEPENDENCY_REQUIRED),
         DiagnosticNoteKind::DocumentFailureLocation => MessageTemplate::new(&[
             MessageTemplatePart::Text("the document parser reported line "),
             MessageTemplatePart::Arg(DiagnosticArgName::DocumentLine),
             MessageTemplatePart::Text(", column "),
             MessageTemplatePart::Arg(DiagnosticArgName::DocumentColumn),
         ]),
-        DiagnosticNoteKind::RebuildRetainedProduct => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "build the selected product again before requesting a no-build run",
-            )])
-        }
-        DiagnosticNoteKind::ResolveFinalization => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "Complete or transfer this finalization obligation before ownership ends.",
-            )])
-        }
-        DiagnosticNoteKind::ReturnRequiredResult => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "Return the declared result on every path that completes normally.",
-            )])
-        }
+        DiagnosticNoteKind::RebuildRetainedProduct => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "build the selected product again before requesting a no-build run",
+        )]),
+        DiagnosticNoteKind::ResolveFinalization => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Complete or transfer this finalization obligation before ownership ends.",
+        )]),
+        DiagnosticNoteKind::ReturnRequiredResult => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Return the declared result on every path that completes normally.",
+        )]),
     }
 }
 

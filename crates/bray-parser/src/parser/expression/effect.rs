@@ -92,25 +92,15 @@ impl Parser {
 mod tests {
     use bray_syntax::{SyntaxKind, SyntaxText};
 
-    use super::super::test_support::{
-        parse_expression_until_semicolon_for_test, primary_contains_child_kind_for_test,
-    };
+    use super::super::test_support::{parse_expression_until_semicolon_for_test, primary_contains_child_kind_for_test};
 
     #[test]
     fn parser_parses_prefix_effect_primary_roots() {
         let cases = [
             ("&value;", "&value", SyntaxKind::BorrowExpression),
             ("& mut value;", "& mut value", SyntaxKind::BorrowExpression),
-            (
-                "trusted value;",
-                "trusted value",
-                SyntaxKind::TrustBoundaryExpression,
-            ),
-            (
-                "try value;",
-                "try value",
-                SyntaxKind::ResultPropagationExpression,
-            ),
+            ("trusted value;", "trusted value", SyntaxKind::TrustBoundaryExpression),
+            ("try value;", "try value", SyntaxKind::ResultPropagationExpression),
             ("catch task;", "catch task", SyntaxKind::CatchExpression),
             ("await task;", "await task", SyntaxKind::AwaitExpression),
         ];
@@ -121,9 +111,9 @@ mod tests {
             assert_eq!(expression.full_text(), expected_text, "{source_text}");
 
             assert!(
-                expression.primary_expression().is_some_and(|primary| {
-                    primary_contains_child_kind_for_test(&primary, expected_kind)
-                }),
+                expression
+                    .primary_expression()
+                    .is_some_and(|primary| { primary_contains_child_kind_for_test(&primary, expected_kind) }),
                 "{source_text}"
             );
 

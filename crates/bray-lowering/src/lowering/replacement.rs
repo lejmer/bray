@@ -1,8 +1,8 @@
 use bray_bound_tree::{AsyncStorageCleanupRequirement, BoundExpressionId, StorageReplacementDecision};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirOperand,
-    MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind,
+    MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirOperand, MirOperationKind, MirPlace,
+    MirProjection, MirProjectionKind, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind,
 };
 use bray_symbols::{BorrowKind, TypeData};
 
@@ -17,7 +17,11 @@ impl Lowerer<'_> {
         block: MirBlockId,
         place: MirPlace,
     ) -> Result<MirPlace, LoweringError> {
-        if !place.projections().iter().any(|projection| projection.kind() == &MirProjectionKind::Dereference) {
+        if !place
+            .projections()
+            .iter()
+            .any(|projection| projection.kind() == &MirProjectionKind::Dereference)
+        {
             return Ok(place);
         }
 
@@ -25,17 +29,34 @@ impl Lowerer<'_> {
         let ty = place.ty();
         let source = self.expression_source(expression);
         let kind = BorrowKind::Mutable;
-        let address_type = self.input.semantic_values().intern_type(TypeData::Borrow { kind, target: ty })?;
 
-        let address = self.push_typed_value_operation(expression, block, Self::retained_source(&source),
-            MirOperationKind::Borrow { kind, place }, address_type)?;
+        let address_type = self
+            .input
+            .semantic_values()
+            .intern_type(TypeData::Borrow { kind, target: ty })?;
+
+        let address = self.push_typed_value_operation(
+            expression,
+            block,
+            Self::retained_source(&source),
+            MirOperationKind::Borrow { kind, place },
+            address_type,
+        )?;
 
         let address = self.materialize_synthetic_place(block, source, address, address_type)?;
         let storage = address.storage();
 
         self.owned_targets.insert(storage, original);
 
-        Ok(MirPlace::new(storage, [MirProjection::new(MirProjectionKind::Dereference, address_type, ty)], ty))
+        Ok(MirPlace::new(
+            storage,
+            [MirProjection::new(
+                MirProjectionKind::Dereference,
+                address_type,
+                ty,
+            )],
+            ty,
+        ))
     }
 
     pub(super) fn replace_value(
@@ -61,15 +82,9 @@ impl Lowerer<'_> {
             let storage = self.input.storage_plan();
 
             if storage.resolved_projections(plan.access()) == Some(&[])
-                && storage
-                    .root_identity(plan.access())
-                    .is_some_and(|identity| {
-                        bray_bound_tree::storage_identity_is_destructor_receiver(
-                            self.input.unit(),
-                            storage,
-                            identity,
-                        )
-                    })
+                && storage.root_identity(plan.access()).is_some_and(|identity| {
+                    bray_bound_tree::storage_identity_is_destructor_receiver(self.input.unit(), storage, identity)
+                })
             {
                 // Reinitializing an already moved receiver does not start another destructor.
                 // Its executing destructor retains the original allowance until it returns.
@@ -79,17 +94,13 @@ impl Lowerer<'_> {
             return Ok(block);
         };
 
-        let previous_occurrence =
-            self.cleanup_occurrence
-                .replace(bray_bound_tree::BoundExecutionSite::Cleanup(
-                    expression.into(),
-                ));
+        let previous_occurrence = self
+            .cleanup_occurrence
+            .replace(bray_bound_tree::BoundExecutionSite::Cleanup(expression.into()));
 
-        let storage = self.builder.push_storage(
-            Self::retained_source(source),
-            MirStorageKind::Temporary,
-            destination.ty(),
-        )?;
+        let storage =
+            self.builder
+                .push_storage(Self::retained_source(source), MirStorageKind::Temporary, destination.ty())?;
 
         let replacement = MirPlace::new(storage, [], destination.ty());
 
@@ -109,19 +120,12 @@ impl Lowerer<'_> {
 
         let broadcast = self.begin_cleanup_broadcast(block, source)?;
 
-        let lifecycle = self.builder.push_block(
-            Self::retained_source(source),
-            MirBlockKind::LifecycleResolution,
-        )?;
+        let lifecycle = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         let broadcast = if phases.includes_cancellation() {
-            self.replacement_cleanup(
-                broadcast,
-                source,
-                MirCleanupPhase::TaskCancellation,
-                &destination,
-                plan,
-            )?
+            self.replacement_cleanup(broadcast, source, MirCleanupPhase::TaskCancellation, &destination, plan)?
         } else {
             broadcast
         };
@@ -136,23 +140,12 @@ impl Lowerer<'_> {
         )?;
 
         let lifecycle = if phases.includes_lifecycle() {
-            self.replacement_cleanup(
-                lifecycle,
-                source,
-                MirCleanupPhase::LifecycleResolution,
-                &destination,
-                plan,
-            )?
+            self.replacement_cleanup(lifecycle, source, MirCleanupPhase::LifecycleResolution, &destination, plan)?
         } else {
             lifecycle
         };
 
-        self.install_replacement(
-            lifecycle,
-            source,
-            destination,
-            MirOperand::Move(replacement),
-        )?;
+        self.install_replacement(lifecycle, source, destination, MirOperand::Move(replacement))?;
 
         let outcome = self.cleanup_outcome.take().unwrap_or_else(|| {
             panic!(
@@ -184,9 +177,7 @@ impl Lowerer<'_> {
     ) -> Result<MirBlockId, LoweringError> {
         let report = self.representation_type(RepresentationRole::PanicReport)?;
 
-        let installed = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let installed = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         self.set_terminator(
             lifecycle,
@@ -194,22 +185,11 @@ impl Lowerer<'_> {
             MirTerminatorKind::Goto(MirEdge::new(installed, [])),
         )?;
 
-        let panicked = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let panicked = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let cancelled = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let cancelled = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let completed = outcome.dispatch(
-            &mut self.builder,
-            installed,
-            source,
-            panicked,
-            cancelled,
-            &mut None,
-        )?;
+        let completed = outcome.dispatch(&mut self.builder, installed, source, panicked, cancelled, &mut None)?;
 
         self.finish_panic_to_active_catch(expression, panicked, source, outcome.report(), report)?;
 
@@ -232,11 +212,7 @@ impl Lowerer<'_> {
         self.push_operation(
             block,
             Self::retained_source(source),
-            MirOperationKind::Store {
-                kind: MirStoreKind::Assign,
-                destination,
-                value,
-            },
+            MirOperationKind::Store { kind: MirStoreKind::Assign, destination, value },
             None,
         )?;
 
@@ -258,10 +234,16 @@ impl Lowerer<'_> {
             let state = state.expect("represented replacement retains its prepared guard partition");
 
             let cursor = super::arrays::CleanupPartCursor::new(
-                plan.access(), Self::retained_place(place), std::sync::Arc::clone(&state.parts), owned.projections().len(),
-            ).with_range(range);
+                plan.access(),
+                Self::retained_place(place),
+                std::sync::Arc::clone(&state.parts),
+                owned.projections().len(),
+            )
+            .with_range(range);
 
-            return self.push_part_cleanup(block, source, phase, cursor, None, None).map(|(block, _)| block);
+            return self
+                .push_part_cleanup(block, source, phase, cursor, None, None)
+                .map(|(block, _)| block);
         }
 
         let guard = state.map(|state| {

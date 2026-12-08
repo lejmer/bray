@@ -11,8 +11,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &ExecutionState,
         invocation: bray_bound_tree::BoundExecutionSite,
     ) -> bool {
-        if !invocation.expression().and_then(|expression| self.memory.operation(expression))
-            .is_some_and(|operation| matches!(operation.kind(), bray_bound_tree::CheckedMemoryOperationKind::Copy { .. })) {
+        if !invocation
+            .expression()
+            .and_then(|expression| self.memory.operation(expression))
+            .is_some_and(|operation| {
+                matches!(operation.kind(), bray_bound_tree::CheckedMemoryOperationKind::Copy { .. })
+            })
+        {
             return false;
         }
 
@@ -20,7 +25,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return false;
         };
 
-        let Some(count) = crate::ValueName::argument(bray_symbols::SymbolOrdinal::new(2)).value_in(&entry.arguments) else {
+        let Some(count) = crate::ValueName::argument(bray_symbols::SymbolOrdinal::new(2)).value_in(&entry.arguments)
+        else {
             return false;
         };
 
@@ -97,30 +103,41 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return Ok(());
         }
 
-        let normalize = |condition: &ExecutionCondition| condition
-            .with_reference_origins(self.request.semantic_values(), self.dependencies, &entry.assumptions)
-            .pointer_observations(&self.pointer_predicates);
+        let normalize = |condition: &ExecutionCondition| {
+            condition
+                .with_reference_origins(self.request.semantic_values(), self.dependencies, &entry.assumptions)
+                .pointer_observations(&self.pointer_predicates)
+        };
 
-        let facts = self.proofs.rewritten(&entry.trusted_assumptions, &entry.assumptions,
-            |condition| normalize(&condition.without_captured_storage()));
+        let facts = self
+            .proofs
+            .rewritten(&entry.trusted_assumptions, &entry.assumptions, |condition| {
+                normalize(&condition.without_captured_storage())
+            });
 
         let [known, ordinary] = facts.as_ref();
 
         let proof = self.proofs.proof(known, ordinary);
         let ordinary = self.proofs.ordinary_proof(ordinary);
 
-        let storage_initialized = (entry.memory_access == Some(crate::execution_guarantees::MemoryAccessProof::ProtectedCellInitialized))
-            .then(|| self.initialization_requirement(["UninitInitialized"]));
+        let storage_initialized = (entry.memory_access
+            == Some(crate::execution_guarantees::MemoryAccessProof::ProtectedCellInitialized))
+        .then(|| self.initialization_requirement(["UninitInitialized"]));
 
         let instantiated = requirements
             .iter()
             .filter(|required| !storage_initialized.as_ref().is_some_and(|initialized| initialized(required)))
             .map(|requirement| {
-                (requirement, normalize(&entry.bind_condition(requirement, &ExecutionCondition::unknown())))
+                (
+                    requirement,
+                    normalize(&entry.bind_condition(requirement, &ExecutionCondition::unknown())),
+                )
             });
 
         let mut prove_condition = |condition: &ExecutionCondition| {
-            if proof.proves(condition) { return true; }
+            if proof.proves(condition) {
+                return true;
+            }
 
             let crate::ExecutionConditionKind::Trusted(condition) = condition.kind() else {
                 return false;
@@ -142,27 +159,38 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             // Evidence about a range also covers a shorter range.
             known.iter().filter(|(_, holds)| *holds).any(|(known, _)| {
-                let crate::ExecutionConditionKind::Trusted(known) = known.kind() else { return false; };
+                let crate::ExecutionConditionKind::Trusted(known) = known.kind() else {
+                    return false;
+                };
 
-                let crate::ExecutionConditionKind::Predicate(other, arguments, operands) = known.kind() else { return false; };
+                let crate::ExecutionConditionKind::Predicate(other, arguments, operands) = known.kind() else {
+                    return false;
+                };
 
-                let [start, extent] = operands.as_ref() else { return false; };
+                let [start, extent] = operands.as_ref() else {
+                    return false;
+                };
 
                 (predicate, substitution, pointer) == (other, arguments, start)
                     && ordinary.proves(&ExecutionCondition::operation(
-                        bray_bound_tree::BoundOperator::LessEqual, vec![count.clone(), extent.clone()]))
+                        bray_bound_tree::BoundOperator::LessEqual,
+                        vec![count.clone(), extent.clone()],
+                    ))
             })
         };
 
         for (required, actual) in instantiated {
             if let Err(failed) = prove_requirement(&actual, known, &mut prove_condition, &mut HashMap::new()) {
-                return Err(crate::UnprovenExecutionCondition::new(required.clone(), failed, entry.arguments.values()));
+                return Err(crate::UnprovenExecutionCondition::new(
+                    required.clone(),
+                    failed,
+                    entry.arguments.values(),
+                ));
             }
         }
 
         Ok(())
     }
-
 }
 
 // Share one lazy range index across every Boolean clause in the caller's contract.
@@ -182,14 +210,19 @@ fn prove_requirement<'a>(
     }
 
     let result = match condition.kind() {
-        crate::ExecutionConditionKind::Operation(bray_bound_tree::BoundOperator::LogicalAnd, operands) => {
-            operands.iter().try_for_each(|operand| prove_requirement(operand, known, prove_condition, answers))
-        }
+        crate::ExecutionConditionKind::Operation(bray_bound_tree::BoundOperator::LogicalAnd, operands) => operands
+            .iter()
+            .try_for_each(|operand| prove_requirement(operand, known, prove_condition, answers)),
         crate::ExecutionConditionKind::Operation(bray_bound_tree::BoundOperator::LogicalOr, operands) => {
             if prove_condition(condition)
-                || operands.iter().any(|operand| prove_requirement(operand, known, prove_condition, answers).is_ok()) {
+                || operands
+                    .iter()
+                    .any(|operand| prove_requirement(operand, known, prove_condition, answers).is_ok())
+            {
                 Ok(())
-            } else { Err(condition) }
+            } else {
+                Err(condition)
+            }
         }
         _ => prove_condition(condition).then_some(()).ok_or(condition),
     };
@@ -209,39 +242,55 @@ mod tests {
 
     #[test]
     fn disjunction_requirements_use_whole_clause_proof_before_selecting_alternatives() {
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
+        let input = |ordinal| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+                ordinal,
+            ))))
+        };
+
         let promised = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(input(2))));
         let extra = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(input(1))));
         let established = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![input(0), promised]);
         let required = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![established.clone(), extra]);
         let known = BTreeSet::from([(established, true)]);
 
-        let mut prove = |condition: &ExecutionCondition| condition.prove_trusted(&known, &BTreeSet::new()) == Some(true);
+        let mut prove =
+            |condition: &ExecutionCondition| condition.prove_trusted(&known, &BTreeSet::new()) == Some(true);
 
-        assert_eq!(prove_requirement(&required, &known, &mut prove,
-            &mut HashMap::new()), Ok(()));
+        assert_eq!(prove_requirement(&required, &known, &mut prove, &mut HashMap::new()), Ok(()));
     }
 
     #[test]
     fn failed_conjunction_reports_the_unproven_leaf() {
-        let first = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
-        let second = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
+        let first =
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
+
+        let second =
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
+
         let known = BTreeSet::from([(first.clone(), true)]);
 
-        let condition = ExecutionCondition::operation(BoundOperator::LogicalAnd,
-            vec![first, second.clone()]);
+        let condition = ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![first, second.clone()]);
 
-        assert_eq!(prove_requirement(&condition, &known, &mut |_| false,
-            &mut HashMap::new()), Err(&second));
+        assert_eq!(
+            prove_requirement(&condition, &known, &mut |_| false, &mut HashMap::new()),
+            Err(&second)
+        );
     }
 
     #[test]
     fn failed_disjunction_retains_all_alternatives() {
-        let first = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
-        let second = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
+        let first =
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
+
+        let second =
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
+
         let condition = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![first, second]);
 
-        assert_eq!(prove_requirement(&condition, &BTreeSet::new(), &mut |_| false,
-            &mut HashMap::new()), Err(&condition));
+        assert_eq!(
+            prove_requirement(&condition, &BTreeSet::new(), &mut |_| false, &mut HashMap::new()),
+            Err(&condition)
+        );
     }
 }

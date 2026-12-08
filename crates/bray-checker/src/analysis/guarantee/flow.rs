@@ -1,7 +1,6 @@
-mod completion;
 mod captured;
+mod completion;
 mod deferred;
-mod deferred_reports;
 mod inputs;
 mod invalidation;
 mod joins;
@@ -18,9 +17,9 @@ mod snapshots;
 mod value;
 mod witnesses;
 
-pub(super) use joins::{merge_returned, return_substitution};
 pub(in crate::analysis) use completion::TaskSelection;
+pub(super) use joins::{merge_returned, return_substitution};
 pub(in crate::analysis) use merge::{ExecutionJoin, merge as merge_execution};
-pub(super) use model::{ExecutionFlow, OperationDomainEvidence};
 pub(crate) use model::ExecutionFlowDomain;
+pub(super) use model::{ExecutionFlow, OperationDomainEvidence};
 pub(crate) use prepare::prepare_execution_flow;

@@ -1,8 +1,5 @@
 use crate::node::define_source_syntax_node;
-use crate::{
-    ExpressionSyntax, PathSyntax, SyntaxKind, SyntaxToken, TraitApplicationSyntax,
-    TypeExpressionSyntax,
-};
+use crate::{ExpressionSyntax, PathSyntax, SyntaxKind, SyntaxToken, TraitApplicationSyntax, TypeExpressionSyntax};
 
 /// A trait-satisfaction constraint retained inside a static predicate expression.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -73,18 +70,11 @@ impl ExpressionSyntax {
         let application = applications.next()?;
         let colon_token = self.operator_token()?;
 
-        if subjects.next().is_some()
-            || applications.next().is_some()
-            || colon_token.kind() != SyntaxKind::ColonToken
-        {
+        if subjects.next().is_some() || applications.next().is_some() || colon_token.kind() != SyntaxKind::ColonToken {
             return None;
         }
 
-        Some(TraitSatisfactionConstraintSyntax {
-            subject,
-            colon_token,
-            application,
-        })
+        Some(TraitSatisfactionConstraintSyntax { subject, colon_token, application })
     }
 
     /// Returns this expression as a possible static type-equality constraint.
@@ -110,11 +100,7 @@ impl ExpressionSyntax {
             _ => return None,
         };
 
-        Some(TypeEqualityConstraintSyntax {
-            left,
-            equals_token,
-            right,
-        })
+        Some(TypeEqualityConstraintSyntax { left, equals_token, right })
     }
 }
 
@@ -332,9 +318,7 @@ mod tests {
     use crate::SeparatedSyntaxNode;
     use bray_source::TextSize;
 
-    use crate::test_support::{
-        identifier_path, snapshot as test_snapshot, token, token_expression,
-    };
+    use crate::test_support::{identifier_path, snapshot as test_snapshot, token, token_expression};
     use crate::{RequiresClauseSyntax, SyntaxKind, SyntaxText, UsesClauseSyntax};
 
     #[test]
@@ -345,21 +329,11 @@ mod tests {
         builder.push_requires_keyword(token(SyntaxKind::RequiresKeyword, 0, 8));
         builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, 8, 9));
 
-        builder.push_expression(token_expression(
-            snapshot.clone(),
-            SyntaxKind::IdentifierToken,
-            9,
-            14,
-        ));
+        builder.push_expression(token_expression(snapshot.clone(), SyntaxKind::IdentifierToken, 9, 14));
 
         builder.push_separator_token(token(SyntaxKind::CommaToken, 14, 15));
 
-        builder.push_expression(token_expression(
-            snapshot,
-            SyntaxKind::IdentifierToken,
-            15,
-            20,
-        ));
+        builder.push_expression(token_expression(snapshot, SyntaxKind::IdentifierToken, 15, 20));
 
         builder.push_separator_token(token(SyntaxKind::CommaToken, 20, 21));
 

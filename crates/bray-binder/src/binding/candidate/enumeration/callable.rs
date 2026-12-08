@@ -1,36 +1,27 @@
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, BoundUnitView,
-    BoundUnresolvedReferenceKind, DeclaredValueTypeTerm,
+    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, BoundUnitView, BoundUnresolvedReferenceKind,
+    DeclaredValueTypeTerm,
 };
 use bray_bound_tree::{
     CallableCandidateTemplate, CallableCandidateTemplateState, CallableCandidateTemplates,
-    CallableDeclarationCandidateTemplate, CallableValueCandidateTemplate, CandidateAbsence,
-    ExpressionCandidateSet, PredicateCandidateTemplate,
+    CallableDeclarationCandidateTemplate, CallableValueCandidateTemplate, CandidateAbsence, ExpressionCandidateSet,
+    PredicateCandidateTemplate,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, CallableContractTemplateQuery, CallableOverloadSymbolId,
-    CallableOverloadTemplateQuery, CallableParameterDefaultTemplateQuery, CallableSignatureQuery,
-    GenericArgumentTemplate, GenericDeclarationTemplate, GenericDeclarationTemplateQuery,
-    GenericOwnerId, MemberLookupResult, NamedTypeSymbolId, OverloadArmTemplate,
-    PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery, SymbolQueryContract,
-    SymbolQueryRequest,
+    AnySymbolId, CallableContractTemplateQuery, CallableOverloadSymbolId, CallableOverloadTemplateQuery,
+    CallableParameterDefaultTemplateQuery, CallableSignatureQuery, GenericArgumentTemplate, GenericDeclarationTemplate,
+    GenericDeclarationTemplateQuery, GenericOwnerId, MemberLookupResult, NamedTypeSymbolId, OverloadArmTemplate,
+    PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery, SymbolQueryContract, SymbolQueryRequest,
 };
 use bray_syntax::{GenericArgumentSyntax, PathSyntax};
 
-use super::template::{
-    bind_generic_arguments, callable_declaration_template, combined_generic_declaration,
-};
+use super::template::{bind_generic_arguments, callable_declaration_template, combined_generic_declaration};
 
 use crate::lookup::{NameAccess, ResolvedName, bind_module_path, bind_owner_path};
-use crate::{
-    BindingQueryContext, BindingQueryError, BindingQueryResult, SymbolQueryProvider,
-    TypeExpressionScope,
-};
+use crate::{BindingQueryContext, BindingQueryError, BindingQueryResult, SymbolQueryProvider, TypeExpressionScope};
 
-use super::constructor::{
-    bind_primary_constructor_candidates, bind_type_member_candidates, type_member_subject,
-};
+use super::constructor::{bind_primary_constructor_candidates, bind_type_member_candidates, type_member_subject};
 
 #[derive(Clone, Copy)]
 pub(super) struct CallGenericContext<'syntax> {
@@ -61,9 +52,7 @@ impl DeclarationCandidateOutcome {
 
     pub(super) const fn merge(self, other: Self) -> Self {
         match (self, other) {
-            (Self::UnavailableSemantics, _) | (_, Self::UnavailableSemantics) => {
-                Self::UnavailableSemantics
-            }
+            (Self::UnavailableSemantics, _) | (_, Self::UnavailableSemantics) => Self::UnavailableSemantics,
             (Self::Added, _) | (_, Self::Added) => Self::Added,
             (Self::Ignored, Self::Ignored) => Self::Ignored,
         }
@@ -94,10 +83,7 @@ where
     let mut candidates = Vec::new();
     let mut diagnostics = DiagnosticBag::new();
 
-    let generic = CallGenericContext {
-        arguments: generic_arguments,
-        scope: type_scope,
-    };
+    let generic = CallGenericContext { arguments: generic_arguments, scope: type_scope };
 
     let absence = match callee_expression {
         BoundExpression::Name(name) => bind_reference_target(
@@ -130,17 +116,15 @@ where
 
             absence
         }
-        BoundExpression::MemberAccess(_) if type_member_subject(unit, callee).is_some() => {
-            bind_type_member_candidates(
-                context,
-                unit,
-                callee,
-                state_for_recovery(callee_expression.is_recovered()),
-                generic,
-                &mut diagnostics,
-                &mut candidates,
-            )?
-        }
+        BoundExpression::MemberAccess(_) if type_member_subject(unit, callee).is_some() => bind_type_member_candidates(
+            context,
+            unit,
+            callee,
+            state_for_recovery(callee_expression.is_recovered()),
+            generic,
+            &mut diagnostics,
+            &mut candidates,
+        )?,
         _ => {
             bind_callable_value(
                 DeclaredValueTypeTerm::Expression(callee),
@@ -185,48 +169,16 @@ where
 {
     match target {
         BoundReferenceTarget::Surface(AnySymbolId::CallableOverload(overload)) => {
-            bind_overload_candidates(
-                context,
-                overload,
-                state,
-                generic,
-                None,
-                diagnostics,
-                candidates,
-            )
+            bind_overload_candidates(context, overload, state, generic, None, diagnostics, candidates)
         }
-        BoundReferenceTarget::Surface(symbol)
-            if let Some(subject) = NamedTypeSymbolId::try_from_any(symbol) =>
-        {
-            bind_primary_constructor_candidates(
-                context,
-                subject,
-                site,
-                state,
-                generic,
-                diagnostics,
-                candidates,
-            )
+        BoundReferenceTarget::Surface(symbol) if let Some(subject) = NamedTypeSymbolId::try_from_any(symbol) => {
+            bind_primary_constructor_candidates(context, subject, site, state, generic, diagnostics, candidates)
         }
         BoundReferenceTarget::Surface(symbol) if symbol.kind().is_callable() => {
-            Ok(bind_declaration_candidate(
-                context,
-                symbol,
-                state,
-                generic,
-                None,
-                diagnostics,
-                candidates,
-            )?
-            .absence())
+            Ok(bind_declaration_candidate(context, symbol, state, generic, None, diagnostics, candidates)?.absence())
         }
-        BoundReferenceTarget::Surface(symbol)
-            if PredicateDefinitionSymbolId::try_from_any(symbol).is_some() =>
-        {
-            Ok(
-                bind_predicate_candidate(context, symbol, state, generic, diagnostics, candidates)?
-                    .absence(),
-            )
+        BoundReferenceTarget::Surface(symbol) if PredicateDefinitionSymbolId::try_from_any(symbol).is_some() => {
+            Ok(bind_predicate_candidate(context, symbol, state, generic, diagnostics, candidates)?.absence())
         }
         BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(_) => {
             bind_callable_value(DeclaredValueTypeTerm::Value(target), state, candidates);
@@ -297,12 +249,8 @@ where
     }
 
     Ok(match outcome {
-        DeclarationCandidateOutcome::UnavailableSemantics => {
-            CandidateAbsence::UnavailableDeclarationSemantics
-        }
-        DeclarationCandidateOutcome::Added | DeclarationCandidateOutcome::Ignored => {
-            CandidateAbsence::EmptyOverload
-        }
+        DeclarationCandidateOutcome::UnavailableSemantics => CandidateAbsence::UnavailableDeclarationSemantics,
+        DeclarationCandidateOutcome::Added | DeclarationCandidateOutcome::Ignored => CandidateAbsence::EmptyOverload,
     })
 }
 
@@ -343,15 +291,9 @@ where
     };
 
     let outcome = match lookup {
-        MemberLookupResult::Found(name) => bind_resolved_name_candidate(
-            context,
-            name,
-            state,
-            generic,
-            inherited_generic,
-            diagnostics,
-            candidates,
-        )?,
+        MemberLookupResult::Found(name) => {
+            bind_resolved_name_candidate(context, name, state, generic, inherited_generic, diagnostics, candidates)?
+        }
         MemberLookupResult::Inaccessible(names) => {
             let mut outcome = DeclarationCandidateOutcome::Ignored;
 
@@ -434,15 +376,8 @@ where
         let candidate_count = candidates.len();
 
         return Ok(
-            if bind_overload_candidates(
-                context,
-                overload,
-                state,
-                generic,
-                inherited_generic,
-                diagnostics,
-                candidates,
-            )? == CandidateAbsence::UnavailableDeclarationSemantics
+            if bind_overload_candidates(context, overload, state, generic, inherited_generic, diagnostics, candidates)?
+                == CandidateAbsence::UnavailableDeclarationSemantics
             {
                 DeclarationCandidateOutcome::UnavailableSemantics
             } else if candidates.len() == candidate_count {
@@ -467,14 +402,7 @@ where
         }
 
         if PredicateDefinitionSymbolId::try_from_any(symbol).is_some() {
-            return bind_predicate_candidate(
-                context,
-                symbol,
-                state,
-                generic,
-                diagnostics,
-                candidates,
-            );
+            return bind_predicate_candidate(context, symbol, state, generic, diagnostics, candidates);
         }
     }
 
@@ -501,13 +429,8 @@ where
         return Ok(DeclarationCandidateOutcome::Ignored);
     };
 
-    let Some(generics) = bind_declaration_generics(
-        context,
-        generic_owner,
-        call_generic,
-        inherited_generic,
-        diagnostics,
-    )?
+    let Some(generics) =
+        bind_declaration_generics(context, generic_owner, call_generic, inherited_generic, diagnostics)?
     else {
         return Ok(DeclarationCandidateOutcome::Ignored);
     };
@@ -520,10 +443,7 @@ where
 
     let is_recovered = context.symbol_is_recovered(symbol)?.unwrap_or(true);
 
-    let state = combine_recovery(
-        state,
-        is_recovered || generics.has_diagnostics || declaration_diagnostics,
-    );
+    let state = combine_recovery(state, is_recovered || generics.has_diagnostics || declaration_diagnostics);
 
     candidates.push(CallableCandidateTemplate::Declaration(
         CallableDeclarationCandidateTemplate::from_declaration(declaration, state),
@@ -562,8 +482,7 @@ where
             scope: call.scope,
         };
 
-        let Some(arguments) = bind_generic_arguments(context, call, &declaration, diagnostics)?
-        else {
+        let Some(arguments) = bind_generic_arguments(context, call, &declaration, diagnostics)? else {
             return Ok(None);
         };
 
@@ -574,8 +493,8 @@ where
         }));
     };
 
-    let inherited_owner = GenericOwnerId::try_new(inherited.owner.into_any())
-        .ok_or(BindingQueryError::DependencyUnavailable)?;
+    let inherited_owner =
+        GenericOwnerId::try_new(inherited.owner.into_any()).ok_or(BindingQueryError::DependencyUnavailable)?;
 
     let (inherited_declaration, inherited_diagnostics) =
         resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, inherited_owner)?;
@@ -583,24 +502,13 @@ where
     let (direct_declaration, direct_diagnostics) =
         resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, owner)?;
 
-    let declaration =
-        combined_generic_declaration(owner, &inherited_declaration, &direct_declaration);
+    let declaration = combined_generic_declaration(owner, &inherited_declaration, &direct_declaration);
 
-    let argument_syntax = inherited
-        .arguments
-        .iter()
-        .chain(call.arguments)
-        .cloned()
-        .collect::<Vec<_>>();
+    let argument_syntax = inherited.arguments.iter().chain(call.arguments).cloned().collect::<Vec<_>>();
 
-    let combined_call = CallGenericContext {
-        arguments: &argument_syntax,
-        scope: call.scope,
-    };
+    let combined_call = CallGenericContext { arguments: &argument_syntax, scope: call.scope };
 
-    let Some(arguments) =
-        bind_generic_arguments(context, combined_call, &declaration, diagnostics)?
-    else {
+    let Some(arguments) = bind_generic_arguments(context, combined_call, &declaration, diagnostics)? else {
         return Ok(None);
     };
 
@@ -621,8 +529,8 @@ fn bind_predicate_candidate<C>(
 ) -> BindingQueryResult<DeclarationCandidateOutcome, C::UpstreamError>
 where
     C: BindingQueryContext,
-    C::SymbolSemantics: SymbolQueryProvider<PredicateSignatureTemplateQuery>
-        + SymbolQueryProvider<GenericDeclarationTemplateQuery>,
+    C::SymbolSemantics:
+        SymbolQueryProvider<PredicateSignatureTemplateQuery> + SymbolQueryProvider<GenericDeclarationTemplateQuery>,
 {
     let Some(definition) = PredicateDefinitionSymbolId::try_from_any(symbol) else {
         return Ok(DeclarationCandidateOutcome::Ignored);
@@ -642,9 +550,7 @@ where
     let (generic, generic_diagnostics) =
         resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, generic_owner)?;
 
-    let Some(generic_arguments) =
-        bind_generic_arguments(context, call_generic, &generic, diagnostics)?
-    else {
+    let Some(generic_arguments) = bind_generic_arguments(context, call_generic, &generic, diagnostics)? else {
         return Ok(DeclarationCandidateOutcome::Ignored);
     };
 
@@ -652,22 +558,17 @@ where
 
     let state = combine_recovery(
         state,
-        is_recovered
-            || signature_diagnostics
-            || generic_diagnostics
-            || generic_arguments.has_diagnostics,
+        is_recovered || signature_diagnostics || generic_diagnostics || generic_arguments.has_diagnostics,
     );
 
-    candidates.push(CallableCandidateTemplate::Predicate(
-        PredicateCandidateTemplate::new(
-            key,
-            definition,
-            signature,
-            generic,
-            generic_arguments.arguments,
-            state,
-        ),
-    ));
+    candidates.push(CallableCandidateTemplate::Predicate(PredicateCandidateTemplate::new(
+        key,
+        definition,
+        signature,
+        generic,
+        generic_arguments.arguments,
+        state,
+    )));
 
     Ok(DeclarationCandidateOutcome::Added)
 }
@@ -700,9 +601,7 @@ const fn state_for_recovery(is_recovered: bool) -> CallableCandidateTemplateStat
     }
 }
 
-const fn state_for_unresolved_reference(
-    kind: BoundUnresolvedReferenceKind,
-) -> CallableCandidateTemplateState {
+const fn state_for_unresolved_reference(kind: BoundUnresolvedReferenceKind) -> CallableCandidateTemplateState {
     match kind {
         BoundUnresolvedReferenceKind::Inaccessible => CallableCandidateTemplateState::Inaccessible,
         BoundUnresolvedReferenceKind::NotFound
@@ -718,31 +617,18 @@ pub(super) const fn combine_recovery(
     is_recovered: bool,
 ) -> CallableCandidateTemplateState {
     match state {
-        CallableCandidateTemplateState::Inaccessible => {
-            CallableCandidateTemplateState::Inaccessible
-        }
-        CallableCandidateTemplateState::Visible | CallableCandidateTemplateState::Recovered
-            if is_recovered =>
-        {
+        CallableCandidateTemplateState::Inaccessible => CallableCandidateTemplateState::Inaccessible,
+        CallableCandidateTemplateState::Visible | CallableCandidateTemplateState::Recovered if is_recovered => {
             CallableCandidateTemplateState::Recovered
         }
-        CallableCandidateTemplateState::Visible | CallableCandidateTemplateState::Recovered => {
-            state
-        }
+        CallableCandidateTemplateState::Visible | CallableCandidateTemplateState::Recovered => state,
     }
 }
 
-const fn preferred_absence(
-    current: CandidateAbsence,
-    candidate: CandidateAbsence,
-) -> CandidateAbsence {
+const fn preferred_absence(current: CandidateAbsence, candidate: CandidateAbsence) -> CandidateAbsence {
     match (current, candidate) {
-        (_, CandidateAbsence::UnavailableDeclarationSemantics) => {
-            CandidateAbsence::UnavailableDeclarationSemantics
-        }
-        (CandidateAbsence::UnavailableDeclarationSemantics, _) => {
-            CandidateAbsence::UnavailableDeclarationSemantics
-        }
+        (_, CandidateAbsence::UnavailableDeclarationSemantics) => CandidateAbsence::UnavailableDeclarationSemantics,
+        (CandidateAbsence::UnavailableDeclarationSemantics, _) => CandidateAbsence::UnavailableDeclarationSemantics,
         (_, CandidateAbsence::EmptyOverload) => CandidateAbsence::EmptyOverload,
         (CandidateAbsence::EmptyOverload, _) => CandidateAbsence::EmptyOverload,
         (CandidateAbsence::UnresolvedReference, CandidateAbsence::UnresolvedReference) => {
@@ -771,10 +657,7 @@ mod tests {
             BoundUnresolvedReferenceKind::Ambiguous,
             BoundUnresolvedReferenceKind::Malformed,
         ] {
-            assert_eq!(
-                state_for_unresolved_reference(kind),
-                CallableCandidateTemplateState::Recovered
-            );
+            assert_eq!(state_for_unresolved_reference(kind), CallableCandidateTemplateState::Recovered);
         }
     }
 }

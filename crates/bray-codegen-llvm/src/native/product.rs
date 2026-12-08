@@ -60,19 +60,10 @@ pub(crate) fn invoke_product_control<'context>(
         .build_ptr_to_int(descriptor, usize, "product.key")
         .map_err(CodegenFailure::backend_library)?;
 
-    let runtime = super::declare_runtime_function(
-        module,
-        context,
-        target,
-        RuntimeAbiRole::ProductHostControl,
-    )?;
+    let runtime = super::declare_runtime_function(module, context, target, RuntimeAbiRole::ProductHostControl)?;
 
     let status = builder
-        .build_call(
-            runtime,
-            &[key.into(), operation.into(), destination.into()],
-            "product.status",
-        )
+        .build_call(runtime, &[key.into(), operation.into(), destination.into()], "product.status")
         .map_err(CodegenFailure::backend_library)?
         .try_as_basic_value()
         .basic()
@@ -102,10 +93,9 @@ pub(crate) fn invoke_product_control<'context>(
 
     builder.position_at_end(failed);
 
-    let mut failure_status = context.i32_type().const_int(
-        u64::from(NativeProductHostStatus::RUNTIME_FAILURE.code()),
-        false,
-    );
+    let mut failure_status = context
+        .i32_type()
+        .const_int(u64::from(NativeProductHostStatus::RUNTIME_FAILURE.code()), false);
 
     for (native, host) in [
         (
@@ -121,9 +111,7 @@ pub(crate) fn invoke_product_control<'context>(
             .build_int_compare(
                 inkwell::IntPredicate::EQ,
                 status,
-                context
-                    .i32_type()
-                    .const_int(u64::from(native.code()), false),
+                context.i32_type().const_int(u64::from(native.code()), false),
                 "product.failure.kind",
             )
             .map_err(CodegenFailure::backend_library)?;

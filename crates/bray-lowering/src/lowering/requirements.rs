@@ -1,17 +1,13 @@
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundCallableTarget, BoundExecutionSite, BoundExpressionId, BoundNodeOrigin,
-    SelectedCall, SelectedImplementationWitness, StorageIdentity,
+    AnyBoundNodeId, BoundCallableTarget, BoundExecutionSite, BoundExpressionId, BoundNodeOrigin, SelectedCall,
+    SelectedImplementationWitness, StorageIdentity,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirCallableReference, MirEdge,
-    MirOperand, MirOperationKind, MirPlace, MirPredicateReference, MirProjectionKind,
-    MirSourceAnchor,
-    MirTerminatorKind,
+    MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirCallableReference, MirEdge, MirOperand, MirOperationKind,
+    MirPlace, MirPredicateReference, MirProjectionKind, MirSourceAnchor, MirTerminatorKind,
 };
-use bray_symbols::{
-    BorrowKind, CallablePhaseBehavior, CallablePhaseBehaviors, ReceiverMode, TypeId,
-};
+use bray_symbols::{BorrowKind, CallablePhaseBehavior, CallablePhaseBehaviors, ReceiverMode, TypeId};
 
 use super::LoweringError;
 use super::lowerer::Lowerer;
@@ -26,10 +22,7 @@ impl Lowerer<'_> {
         selection: &SelectedCall,
         values: &[MirOperand],
     ) -> Result<MirBlockId, LoweringError> {
-        if self
-            .input
-            .storage_flow()
-            .preconditions_proven(expression.into())
+        if self.input.storage_flow().preconditions_proven(expression.into())
             || selection
                 .phase_behaviors()
                 .invocation()
@@ -62,19 +55,13 @@ impl Lowerer<'_> {
                 let argument = &selection.arguments()[index - offset];
 
                 let (parameter, ordinal) = match argument {
-                    bray_bound_tree::SelectedArgument::Explicit {
-                        parameter, ordinal, ..
-                    } => (*parameter, *ordinal),
-                    bray_bound_tree::SelectedArgument::Default {
-                        parameter, ordinal, ..
-                    } => (Some(*parameter), *ordinal),
+                    bray_bound_tree::SelectedArgument::Explicit { parameter, ordinal, .. } => (*parameter, *ordinal),
+                    bray_bound_tree::SelectedArgument::Default { parameter, ordinal, .. } => {
+                        (Some(*parameter), *ordinal)
+                    }
                 };
 
-                MirCallArgument::Explicit {
-                    parameter,
-                    ordinal,
-                    value: value.clone(),
-                }
+                MirCallArgument::Explicit { parameter, ordinal, value: value.clone() }
             };
 
             arguments.push(argument);
@@ -91,11 +78,7 @@ impl Lowerer<'_> {
         selection: &SelectedCall,
         arguments: &[MirCallArgument],
     ) -> Result<MirBlockId, LoweringError> {
-        if self
-            .input
-            .storage_flow()
-            .preconditions_proven(expression.into())
-        {
+        if self.input.storage_flow().preconditions_proven(expression.into()) {
             return Ok(block);
         }
 
@@ -141,10 +124,7 @@ impl Lowerer<'_> {
             return Ok((block, call));
         };
 
-        let Some(preconditions) = self
-            .input
-            .declaration_preconditions(callable.instance().definition())
-        else {
+        let Some(preconditions) = self.input.declaration_preconditions(callable.instance().definition()) else {
             return Ok((block, call));
         };
 
@@ -164,15 +144,8 @@ impl Lowerer<'_> {
             self.materialize_owned_input(block, source, value.clone(), ty)
         })?;
 
-        let block = self.lower_requirement_checks(
-            site,
-            block,
-            source,
-            &checks,
-            call.arguments(),
-            receiver,
-            call.witnesses(),
-        )?;
+        let block =
+            self.lower_requirement_checks(site, block, source, &checks, call.arguments(), receiver, call.witnesses())?;
 
         Ok((block, call))
     }
@@ -195,9 +168,7 @@ impl Lowerer<'_> {
             return Ok(block);
         }
 
-        let expression = site
-            .expression()
-            .expect("source requirement retains its invocation expression");
+        let expression = site.expression().expect("source requirement retains its invocation expression");
 
         let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
 
@@ -207,9 +178,7 @@ impl Lowerer<'_> {
             .enumerate()
             .map(|(index, argument)| match argument {
                 MirCallArgument::Receiver { value, .. } => (None, value),
-                MirCallArgument::Explicit { value, .. } if receiver.is_some() && index == 0 => {
-                    (None, value)
-                }
+                MirCallArgument::Explicit { value, .. } if receiver.is_some() && index == 0 => (None, value),
                 MirCallArgument::Explicit { ordinal, value, .. } => (Some(*ordinal), value),
             })
             .collect::<Vec<_>>();
@@ -227,14 +196,7 @@ impl Lowerer<'_> {
                 check.inputs.iter().map(|position| staged[*position]),
             )?;
 
-            let condition = self.requirement_value(
-                expression,
-                block,
-                source,
-                &check.predicate,
-                &inputs,
-                witnesses,
-            )?;
+            let condition = self.requirement_value(expression, block, source, &check.predicate, &inputs, witnesses)?;
 
             let (continued, condition) = self.finish_typed_call_panic_check(
                 site,
@@ -327,18 +289,10 @@ impl Lowerer<'_> {
                 check.inputs.iter().map(|position| staged[*position]),
             )?;
 
-            let condition =
-                self.requirement_value(expression, block, source, &check.predicate, &inputs, &[])?;
+            let condition = self.requirement_value(expression, block, source, &check.predicate, &inputs, &[])?;
 
-            let (continued, condition) = self.check_scoped_exit_call(
-                expression,
-                block,
-                source,
-                shielded,
-                continuations,
-                false,
-                condition,
-            )?;
+            let (continued, condition) =
+                self.check_scoped_exit_call(expression, block, source, shielded, continuations, false, condition)?;
 
             let (success, failure) = self.branch_on_boolean(continued, source, condition)?;
 
@@ -355,10 +309,9 @@ impl Lowerer<'_> {
             )?;
 
             if let Some(outcome) = &self.cleanup_outcome {
-                let continuation = self.builder.push_block(
-                    Self::retained_source(source),
-                    self.builder.block_kind(failure),
-                )?;
+                let continuation = self
+                    .builder
+                    .push_block(Self::retained_source(source), self.builder.block_kind(failure))?;
 
                 outcome.retain_report(
                     &mut self.builder,
@@ -387,11 +340,7 @@ impl Lowerer<'_> {
                 )?;
 
                 if shielded {
-                    self.cleanup_shield(
-                        failure,
-                        source,
-                        bray_runtime_interface::RuntimeAbiRole::CleanupShieldLeave,
-                    )?;
+                    self.cleanup_shield(failure, source, bray_runtime_interface::RuntimeAbiRole::CleanupShieldLeave)?;
                 }
 
                 self.set_terminator(
@@ -433,12 +382,8 @@ impl Lowerer<'_> {
                 let place = match evaluated.iter().find(|(guards, _)| *guards == chain) {
                     Some((_, place)) => Self::retained_place(place),
                     None => {
-                        let (continued, place) = self.lower_postcondition_guard(
-                            block,
-                            source,
-                            &chain[depth - 1],
-                            enclosing.as_ref(),
-                        )?;
+                        let (continued, place) =
+                            self.lower_postcondition_guard(block, source, &chain[depth - 1], enclosing.as_ref())?;
 
                         evaluated.push((chain, Self::retained_place(&place)));
                         block = continued;
@@ -471,8 +416,7 @@ impl Lowerer<'_> {
         let Some(enclosing) = enclosing else {
             let value = self.postcondition_value(block, source, guard, None)?;
 
-            let place =
-                self.materialize_synthetic_place(block, Self::retained_source(source), value, boolean)?;
+            let place = self.materialize_synthetic_place(block, Self::retained_source(source), value, boolean)?;
 
             return Ok((block, place));
         };
@@ -500,12 +444,8 @@ impl Lowerer<'_> {
             )?;
         }
 
-        let place = self.materialize_synthetic_place(
-            joined,
-            Self::retained_source(source),
-            MirOperand::Value(value),
-            boolean,
-        )?;
+        let place =
+            self.materialize_synthetic_place(joined, Self::retained_source(source), MirOperand::Value(value), boolean)?;
 
         Ok((joined, place))
     }
@@ -547,12 +487,7 @@ impl Lowerer<'_> {
 
                     let unit = self.unit_operand(ty);
 
-                    let place = self.materialize_synthetic_place(
-                        block,
-                        Self::retained_source(source),
-                        unit,
-                        ty,
-                    )?;
+                    let place = self.materialize_synthetic_place(block, Self::retained_source(source), unit, ty)?;
 
                     (None, Some(MirOperand::Move(place)))
                 }
@@ -601,8 +536,7 @@ impl Lowerer<'_> {
                 .builder
                 .push_block(Self::retained_source(source), self.builder.block_kind(block))?;
 
-            let (success, failure) =
-                self.branch_on_boolean(block, source, MirOperand::Copy(guards))?;
+            let (success, failure) = self.branch_on_boolean(block, source, MirOperand::Copy(guards))?;
 
             self.goto(failure, source, join)?;
             checked = success;
@@ -626,12 +560,7 @@ impl Lowerer<'_> {
         Ok(joined)
     }
 
-    fn goto(
-        &mut self,
-        block: MirBlockId,
-        source: &MirSourceAnchor,
-        target: MirBlockId,
-    ) -> Result<(), LoweringError> {
+    fn goto(&mut self, block: MirBlockId, source: &MirSourceAnchor, target: MirBlockId) -> Result<(), LoweringError> {
         self.set_terminator(
             block,
             Self::retained_source(source),
@@ -678,16 +607,10 @@ impl Lowerer<'_> {
             let mut place = self.place_for_identity(identity, ty, origin)?;
 
             // A borrowed receiver is observed through its reference, as at a call.
-            if matches!(
-                self.input.storage_plan().identity(identity),
-                Some(StorageIdentity::Receiver(_))
-            ) && matches!(
-                postconditions.receiver(),
-                Some(ReceiverMode::Shared | ReceiverMode::Mutable)
-            ) {
-                let bray_symbols::TypeData::Borrow { target, .. } =
-                    self.input.semantic_values().type_data(ty)
-                else {
+            if matches!(self.input.storage_plan().identity(identity), Some(StorageIdentity::Receiver(_)))
+                && matches!(postconditions.receiver(), Some(ReceiverMode::Shared | ReceiverMode::Mutable))
+            {
+                let bray_symbols::TypeData::Borrow { target, .. } = self.input.semantic_values().type_data(ty) else {
                     panic!("checked receiver parameter retains its selected borrow");
                 };
 
@@ -711,18 +634,12 @@ impl Lowerer<'_> {
             let ty = self
                 .input
                 .semantic_values()
-                .intern_type(bray_symbols::TypeData::Borrow {
-                    kind: BorrowKind::Shared,
-                    target: place.ty(),
-                })?;
+                .intern_type(bray_symbols::TypeData::Borrow { kind: BorrowKind::Shared, target: place.ty() })?;
 
             let borrow = self.push_operation(
                 block,
                 Self::retained_source(source),
-                MirOperationKind::Borrow {
-                    kind: BorrowKind::Shared,
-                    place,
-                },
+                MirOperationKind::Borrow { kind: BorrowKind::Shared, place },
                 Some(ty),
             )?;
 
@@ -766,10 +683,7 @@ impl Lowerer<'_> {
             .into_iter()
             .flat_map(|preconditions| preconditions.clauses())
             .map(|clause| EntryCheck {
-                predicate: MirPredicateReference::Clause {
-                    callable,
-                    ordinal: clause.ordinal,
-                },
+                predicate: MirPredicateReference::Clause { callable, ordinal: clause.ordinal },
                 inputs: std::sync::Arc::clone(&clause.inputs),
                 reads_result: false,
                 message: clause.message,
@@ -777,16 +691,9 @@ impl Lowerer<'_> {
             .collect()
     }
 
-    fn requirement_checks(
-        &self,
-        selection: &SelectedCall,
-        arguments: &[MirCallArgument],
-    ) -> Vec<EntryCheck> {
+    fn requirement_checks(&self, selection: &SelectedCall, arguments: &[MirCallArgument]) -> Vec<EntryCheck> {
         if let BoundCallableTarget::Declaration(instance) = selection.target() {
-            return self.declaration_requirement_checks(MirCallableReference::new(
-                instance,
-                selection.abi(),
-            ));
+            return self.declaration_requirement_checks(MirCallableReference::new(instance, selection.abi()));
         }
 
         let mut inputs = arguments
@@ -822,16 +729,12 @@ impl Lowerer<'_> {
                     .expect("erased callable requirement retains its checked executable condition");
 
                 EntryCheck {
-                    predicate: MirPredicateReference::condition(
-                        condition,
-                        inputs.iter().map(|(_, ty)| *ty),
-                    ),
+                    predicate: MirPredicateReference::condition(condition, inputs.iter().map(|(_, ty)| *ty)),
                     inputs: std::sync::Arc::clone(&positions),
                     reads_result: false,
                     message: requirement.assertion().map(|message| {
                         message.unwrap_or_else(|| {
-                            self.input
-                                .erased_requirement_report(selection.callable_type(), condition)
+                            self.input.erased_requirement_report(selection.callable_type(), condition)
                         })
                     }),
                 }

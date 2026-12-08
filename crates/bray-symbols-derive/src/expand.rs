@@ -80,15 +80,24 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
                 let fields = fields(&variant.fields, ids.as_ref(), instance.as_ref())?;
                 let pattern = pattern(&variant.fields, quote!(Self::#variant_name));
 
-                let mapped = construct(&variant.fields, &target, fields.iter().map(|(binding, shape)| {
-                    map_expression(shape, &quote!(#binding), &space, &mut fresh)
-                }));
+                let mapped = construct(
+                    &variant.fields,
+                    &target,
+                    fields
+                        .iter()
+                        .map(|(binding, shape)| map_expression(shape, &quote!(#binding), &space, &mut fresh)),
+                );
 
-                let visits = fields.iter().map(|(binding, shape)| visit_statement(shape, &quote!(#binding), &space, &mut fresh))
+                let visits = fields
+                    .iter()
+                    .map(|(binding, shape)| visit_statement(shape, &quote!(#binding), &space, &mut fresh))
                     .collect::<Vec<_>>();
 
-                let decoded = construct(&variant.fields, &quote!(Self::#variant_name),
-                    fields.iter().map(|(_, shape)| decode_expression(shape)));
+                let decoded = construct(
+                    &variant.fields,
+                    &quote!(Self::#variant_name),
+                    fields.iter().map(|(_, shape)| decode_expression(shape)),
+                );
 
                 map.push(quote!(#pattern => #mapped,));
                 visit.push(quote!(#pattern => { visitor.variant(#tag)?; #(#visits)* }));
@@ -108,14 +117,24 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
             let fields = fields(&data.fields, ids.as_ref(), instance.as_ref())?;
             let pattern = pattern(&data.fields, quote!(Self));
 
-            let mapped = construct(&data.fields, &target_type, fields.iter().map(|(binding, shape)| {
-                map_expression(shape, &quote!(#binding), &space, &mut fresh)
-            }));
+            let mapped = construct(
+                &data.fields,
+                &target_type,
+                fields
+                    .iter()
+                    .map(|(binding, shape)| map_expression(shape, &quote!(#binding), &space, &mut fresh)),
+            );
 
-            let visits = fields.iter().map(|(binding, shape)| visit_statement(shape, &quote!(#binding), &space, &mut fresh))
+            let visits = fields
+                .iter()
+                .map(|(binding, shape)| visit_statement(shape, &quote!(#binding), &space, &mut fresh))
                 .collect::<Vec<_>>();
 
-            let decoded = construct(&data.fields, &quote!(Self), fields.iter().map(|(_, shape)| decode_expression(shape)));
+            let decoded = construct(
+                &data.fields,
+                &quote!(Self),
+                fields.iter().map(|(_, shape)| decode_expression(shape)),
+            );
 
             (
                 quote!({ let #pattern = self; ::core::result::Result::Ok(#mapped) }),
@@ -131,14 +150,19 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
             let arguments = instance.iter().map(|(_, argument)| argument).collect::<Vec<_>>();
             let target = Ident::new("J", Span::call_site());
 
-            let mapped = arguments.iter()
+            let mapped = arguments
+                .iter()
                 .map(|argument| substitute((*argument).clone(), &[(space.clone(), quote!(#target))]))
                 .collect::<Vec<_>>();
 
             (quote!(#name<#(#arguments),*>), quote!(#name<#(#mapped),*>), map)
         }
         (None, Some(ids)) => (quote!(#name<#ids>), quote!(#name<J>), map),
-        (None, None) => (quote!(#name), quote!(#name), quote!(::core::result::Result::Ok(::core::clone::Clone::clone(self)))),
+        (None, None) => (
+            quote!(#name),
+            quote!(#name),
+            quote!(::core::result::Result::Ok(::core::clone::Clone::clone(self))),
+        ),
     };
 
     let finish = finish.map(|method| quote!(.#method()));
@@ -221,7 +245,10 @@ fn id_space(input: &DeriveInput) -> syn::Result<Option<Ident>> {
     };
 
     if let Some(parameter) = parameters.next() {
-        return Err(syn::Error::new(parameter.span(), "a semantic value has at most one ID-space parameter"));
+        return Err(syn::Error::new(
+            parameter.span(),
+            "a semantic value has at most one ID-space parameter",
+        ));
     }
 
     Ok(space)
@@ -268,8 +295,8 @@ fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
                 let method: Ident = meta.value()?.parse()?;
 
                 options.check = quote! {
-                    if !value.#method() {
-                        return ::core::result::Result::Err(decoder.invalid());
+                    if let ::core::result::Result::Err(defect) = value.#method() {
+                        return ::core::result::Result::Err(decoder.invalid(defect));
                     }
                 };
             } else if meta.path.is_ident("finish") {
@@ -278,7 +305,12 @@ fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
                 let mut instance = Instance::new();
 
                 meta.parse_nested_meta(|argument| {
-                    let name = argument.path.get_ident().cloned().ok_or_else(|| argument.error("expected a parameter name"))?;
+                    let name = argument
+                        .path
+                        .get_ident()
+                        .cloned()
+                        .ok_or_else(|| argument.error("expected a parameter name"))?;
+
                     let ty: Type = argument.value()?.parse()?;
 
                     instance.push((name, quote!(#ty)));
@@ -296,13 +328,29 @@ fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
     }
 
     if let Some(arguments) = &options.instance {
-        let parameters = input.generics.params.iter().map(|parameter| match parameter {
-            GenericParam::Type(parameter) => Ok(&parameter.ident),
-            parameter => Err(syn::Error::new(parameter.span(), "an instantiated semantic value has only type parameters")),
-        }).collect::<syn::Result<Vec<_>>>()?;
+        let parameters = input
+            .generics
+            .params
+            .iter()
+            .map(|parameter| match parameter {
+                GenericParam::Type(parameter) => Ok(&parameter.ident),
+                parameter => Err(syn::Error::new(
+                    parameter.span(),
+                    "an instantiated semantic value has only type parameters",
+                )),
+            })
+            .collect::<syn::Result<Vec<_>>>()?;
 
-        if parameters.len() != arguments.len() || parameters.iter().zip(arguments).any(|(parameter, (name, _))| *parameter != name) {
-            return Err(syn::Error::new(input.generics.span(), "`instance` names every type parameter in declaration order"));
+        if parameters.len() != arguments.len()
+            || parameters
+                .iter()
+                .zip(arguments)
+                .any(|(parameter, (name, _))| *parameter != name)
+        {
+            return Err(syn::Error::new(
+                input.generics.span(),
+                "`instance` names every type parameter in declaration order",
+            ));
         }
     }
 
@@ -311,35 +359,41 @@ fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
 
 /// Replaces every identifier named in `replacements` throughout `tokens`.
 fn substitute(tokens: TokenStream, replacements: &[(Ident, TokenStream)]) -> TokenStream {
-    tokens.into_iter().flat_map(|tree| match tree {
-        TokenTree::Ident(ident) => match replacements.iter().find(|(name, _)| *name == ident) {
-            Some((_, replacement)) => replacement.clone(),
-            None => TokenTree::Ident(ident).into(),
-        },
-        TokenTree::Group(group) => {
-            let mut replaced = Group::new(group.delimiter(), substitute(group.stream(), replacements));
+    tokens
+        .into_iter()
+        .flat_map(|tree| match tree {
+            TokenTree::Ident(ident) => match replacements.iter().find(|(name, _)| *name == ident) {
+                Some((_, replacement)) => replacement.clone(),
+                None => TokenTree::Ident(ident).into(),
+            },
+            TokenTree::Group(group) => {
+                let mut replaced = Group::new(group.delimiter(), substitute(group.stream(), replacements));
 
-            replaced.set_span(group.span());
+                replaced.set_span(group.span());
 
-            TokenTree::Group(replaced).into()
-        }
-        tree => tree.into(),
-    }).collect()
+                TokenTree::Group(replaced).into()
+            }
+            tree => tree.into(),
+        })
+        .collect()
 }
 
 fn fields(fields: &Fields, ids: Option<&Ident>, instance: Option<&Instance>) -> syn::Result<Vec<(Ident, Shape)>> {
-    (0..).zip(fields).map(|(index, field)| {
-        let binding = field.ident.clone().unwrap_or_else(|| format_ident!("field_{index}"));
+    (0..)
+        .zip(fields)
+        .map(|(index, field)| {
+            let binding = field.ident.clone().unwrap_or_else(|| format_ident!("field_{index}"));
 
-        let original = &field.ty;
+            let original = &field.ty;
 
-        let ty = match instance {
-            Some(instance) => syn::parse2(substitute(quote!(#original), instance))?,
-            None => field.ty.clone(),
-        };
+            let ty = match instance {
+                Some(instance) => syn::parse2(substitute(quote!(#original), instance))?,
+                None => field.ty.clone(),
+            };
 
-        Ok((binding, shape(&ty, ids, is_set(field)?)?))
-    }).collect()
+            Ok((binding, shape(&ty, ids, is_set(field)?)?))
+        })
+        .collect()
 }
 
 fn is_set(field: &syn::Field) -> syn::Result<bool> {
@@ -363,9 +417,13 @@ fn is_set(field: &syn::Field) -> syn::Result<bool> {
 fn shape(ty: &Type, ids: Option<&Ident>, set: bool) -> syn::Result<Shape> {
     match ty {
         Type::Paren(inner) => shape(&inner.elem, ids, set),
-        Type::Tuple(tuple) if !tuple.elems.is_empty() => {
-            Ok(Shape::Tuple(tuple.elems.iter().map(|element| shape(element, ids, set)).collect::<syn::Result<_>>()?))
-        }
+        Type::Tuple(tuple) if !tuple.elems.is_empty() => Ok(Shape::Tuple(
+            tuple
+                .elems
+                .iter()
+                .map(|element| shape(element, ids, set))
+                .collect::<syn::Result<_>>()?,
+        )),
         Type::Path(path) if path.qself.is_none() => {
             let segments = &path.path.segments;
 
@@ -472,7 +530,6 @@ fn fresh_binding(fresh: &mut usize) -> Ident {
 /// An expression mapping the borrowed field value `value` into the target ID space.
 fn map_expression(shape: &Shape, value: &TokenStream, space: &Ident, fresh: &mut usize) -> TokenStream {
     match shape {
-        Shape::Id(kind) => quote!(map.#kind(#value)?),
         Shape::Option(inner) => {
             let binding = fresh_binding(fresh);
             let inner = map_expression(inner, &quote!(#binding), space, fresh);
@@ -485,17 +542,13 @@ fn map_expression(shape: &Shape, value: &TokenStream, space: &Ident, fresh: &mut
         Shape::Tuple(elements) => {
             let bindings = elements.iter().map(|_| fresh_binding(fresh)).collect::<Vec<_>>();
 
-            let mapped = elements.iter().zip(&bindings)
-                .map(|(element, binding)| map_expression(element, &quote!(#binding), space, fresh)).collect::<Vec<_>>();
+            let mapped = elements
+                .iter()
+                .zip(&bindings)
+                .map(|(element, binding)| map_expression(element, &quote!(#binding), space, fresh))
+                .collect::<Vec<_>>();
 
             quote!({ let (#(#bindings),*) = #value; (#(#mapped),*) })
-        }
-        Shape::Sequence(inner) => {
-            let binding = fresh_binding(fresh);
-            let inner = map_expression(inner, &quote!(#binding), space, fresh);
-
-            quote!(#value.iter().map(|#binding| ::core::result::Result::Ok(#inner))
-                .collect::<::core::result::Result<::std::sync::Arc<[_]>, M::Error>>()?)
         }
         Shape::Shared(inner, pointer) => {
             let inner = map_expression(inner, &quote!(&**#value), space, fresh);
@@ -503,8 +556,32 @@ fn map_expression(shape: &Shape, value: &TokenStream, space: &Ident, fresh: &mut
 
             quote!(#pointer::new(#inner))
         }
-        Shape::Set => quote!(map.set(&#value[..])?),
-        Shape::Value => quote!(::bray_symbols::SemanticValue::<#space>::map_ids(#value, map)?),
+        Shape::Id(_) | Shape::Sequence(_) | Shape::Set | Shape::Value => {
+            let mapped = try_map_expression(shape, value, space, fresh);
+
+            quote!(#mapped?)
+        }
+    }
+}
+
+/// An expression of type `Result<_, M::Error>` mapping the borrowed field value `value` into the target ID space.
+fn try_map_expression(shape: &Shape, value: &TokenStream, space: &Ident, fresh: &mut usize) -> TokenStream {
+    match shape {
+        Shape::Id(kind) => quote!(map.#kind(#value)),
+        Shape::Sequence(inner) => {
+            let binding = fresh_binding(fresh);
+            let inner = try_map_expression(inner, &quote!(#binding), space, fresh);
+
+            quote!(#value.iter().map(|#binding| #inner)
+                .collect::<::core::result::Result<::std::sync::Arc<[_]>, M::Error>>())
+        }
+        Shape::Set => quote!(map.set(&#value[..])),
+        Shape::Value => quote!(::bray_symbols::SemanticValue::<#space>::map_ids(#value, map)),
+        Shape::Option(_) | Shape::Tuple(_) | Shape::Shared(..) => {
+            let mapped = map_expression(shape, value, space, fresh);
+
+            quote!(::core::result::Result::Ok(#mapped))
+        }
     }
 }
 
@@ -524,8 +601,11 @@ fn visit_statement(shape: &Shape, value: &TokenStream, space: &Ident, fresh: &mu
         Shape::Tuple(elements) => {
             let bindings = elements.iter().map(|_| fresh_binding(fresh)).collect::<Vec<_>>();
 
-            let visits = elements.iter().zip(&bindings)
-                .map(|(element, binding)| visit_statement(element, &quote!(#binding), space, fresh)).collect::<Vec<_>>();
+            let visits = elements
+                .iter()
+                .zip(&bindings)
+                .map(|(element, binding)| visit_statement(element, &quote!(#binding), space, fresh))
+                .collect::<Vec<_>>();
 
             quote!({ let (#(#bindings),*) = #value; #(#visits)* })
         }
@@ -548,14 +628,18 @@ fn visit_statement(shape: &Shape, value: &TokenStream, space: &Ident, fresh: &mu
 /// An expression decoding one field value in encoding order.
 fn decode_expression(shape: &Shape) -> TokenStream {
     match shape {
-        Shape::Id(kind) => quote!(decoder.#kind()?),
+        Shape::Id(_) | Shape::Set | Shape::Value => {
+            let decoded = try_decode_expression(shape);
+
+            quote!(#decoded?)
+        }
         Shape::Option(inner) => {
             let inner = decode_expression(inner);
 
             quote!(match decoder.word()? {
                 0 => ::core::option::Option::None,
                 1 => ::core::option::Option::Some(#inner),
-                _ => return ::core::result::Result::Err(decoder.invalid()),
+                tag => return ::core::result::Result::Err(decoder.unknown_variant(tag)),
             })
         }
         Shape::Tuple(elements) => {
@@ -564,9 +648,9 @@ fn decode_expression(shape: &Shape) -> TokenStream {
             quote!((#(#elements),*))
         }
         Shape::Sequence(inner) => {
-            let inner = decode_expression(inner);
+            let inner = try_decode_expression(inner);
 
-            quote!(::std::sync::Arc::<[_]>::from(decoder.sequence(|decoder| ::core::result::Result::Ok(#inner))?))
+            quote!(::std::sync::Arc::<[_]>::from(decoder.sequence(|decoder| #inner)?))
         }
         Shape::Shared(inner, pointer) => {
             let inner = decode_expression(inner);
@@ -580,8 +664,20 @@ fn decode_expression(shape: &Shape) -> TokenStream {
                 #pointer::new(value)
             })
         }
-        Shape::Set => quote!(decoder.set()?),
-        Shape::Value => quote!(decoder.value()?),
+    }
+}
+
+/// An expression of type `Result<_, D::Error>` decoding one value of `shape`.
+fn try_decode_expression(shape: &Shape) -> TokenStream {
+    match shape {
+        Shape::Id(kind) => quote!(decoder.#kind()),
+        Shape::Set => quote!(decoder.set()),
+        Shape::Value => quote!(decoder.value()),
+        Shape::Option(_) | Shape::Tuple(_) | Shape::Sequence(_) | Shape::Shared(..) => {
+            let decoded = decode_expression(shape);
+
+            quote!(::core::result::Result::Ok(#decoded))
+        }
     }
 }
 

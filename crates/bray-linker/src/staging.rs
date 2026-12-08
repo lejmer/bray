@@ -3,9 +3,7 @@ use std::num::NonZeroU64;
 use bray_diagnostics::DiagnosticBag;
 
 use crate::outcome::failed_outcome;
-use crate::{
-    LinkFailure, LinkInputSource, LinkOutcome, LinkPlan, LinkedArtifact, LinkedArtifactRequirement,
-};
+use crate::{LinkFailure, LinkInputSource, LinkOutcome, LinkPlan, LinkedArtifact, LinkedArtifactRequirement};
 
 pub(crate) fn validate_file_inputs(plan: &LinkPlan) -> Result<(), LinkFailure> {
     for input in plan.inputs() {
@@ -13,8 +11,12 @@ pub(crate) fn validate_file_inputs(plan: &LinkPlan) -> Result<(), LinkFailure> {
             continue;
         };
 
-        let Ok(metadata) = std::fs::metadata(path) else {
-            return Err(LinkFailure::MissingInput(input.id()));
+        let metadata = match std::fs::metadata(path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Err(LinkFailure::MissingInput(input.id()));
+            }
+            Err(error) => return Err(LinkFailure::InputInaccessible { input: input.id(), kind: error.kind() }),
         };
 
         if !metadata.is_file() {
@@ -33,11 +35,18 @@ pub(crate) fn complete_linked_outputs(plan: &LinkPlan) -> LinkOutcome {
 
         let metadata = match std::fs::metadata(destination.path()) {
             Ok(metadata) => metadata,
-            Err(_) if output.requirement() == LinkedArtifactRequirement::Optional => {
-                continue;
-            }
-            Err(_) => {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                if output.requirement() == LinkedArtifactRequirement::Optional {
+                    continue;
+                }
+
                 return failed_outcome(plan, LinkFailure::MissingOutput(destination.id()));
+            }
+            Err(error) => {
+                return failed_outcome(
+                    plan,
+                    LinkFailure::OutputInaccessible { output: destination.id(), kind: error.kind() },
+                );
             }
         };
 
@@ -49,11 +58,7 @@ pub(crate) fn complete_linked_outputs(plan: &LinkPlan) -> LinkOutcome {
             return failed_outcome(plan, LinkFailure::InvalidOutput(destination.id()));
         }
 
-        artifacts.push(LinkedArtifact::new(
-            output.kind(),
-            destination.id(),
-            byte_len,
-        ));
+        artifacts.push(LinkedArtifact::new(output.kind(), destination.id(), byte_len));
     }
 
     LinkOutcome::complete(artifacts, DiagnosticBag::new())

@@ -187,11 +187,8 @@ mod tests {
         let template = TypeExpressionTemplate::Resolved(error_type());
         let evidence = DeclaredValueTypeEvidence::new(pattern, template.clone());
 
-        let constraint = DeclaredValueTypeConstraint::new(
-            DeclaredValueTypeConstraintKind::Initializer,
-            expression,
-            pattern,
-        );
+        let constraint =
+            DeclaredValueTypeConstraint::new(DeclaredValueTypeConstraintKind::Initializer, expression, pattern);
 
         let templates = DeclaredValueTypeTemplates::new(
             unit,

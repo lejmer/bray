@@ -38,10 +38,7 @@ impl ExternalToolProcessBudget {
         self.state.limit
     }
 
-    pub(super) fn acquire(
-        &self,
-        cancellation: &dyn Cancellation,
-    ) -> Result<ProcessPermit<'_>, ExternalToolFailure> {
+    pub(super) fn acquire(&self, cancellation: &dyn Cancellation) -> Result<ProcessPermit<'_>, ExternalToolFailure> {
         let mut active = self.active();
 
         loop {
@@ -81,9 +78,7 @@ impl Drop for ProcessPermit<'_> {
     fn drop(&mut self) {
         let mut active = self.budget.active();
 
-        *active = active
-            .checked_sub(1)
-            .expect("a native process permit must own an active slot");
+        *active = active.checked_sub(1).expect("a native process permit must own an active slot");
 
         self.budget.state.available.notify_one();
     }
@@ -105,11 +100,7 @@ mod tests {
         let budget = ExternalToolProcessBudget::new(NonZeroUsize::MIN);
 
         let _ = std::panic::catch_unwind(|| {
-            let _active = budget
-                .state
-                .active
-                .lock()
-                .expect("fixture mutex must not be poisoned");
+            let _active = budget.state.active.lock().expect("fixture mutex must not be poisoned");
 
             panic!("poison the test budget");
         });
@@ -122,9 +113,7 @@ mod tests {
     fn permit_retirement_requires_its_owned_slot() {
         let budget = ExternalToolProcessBudget::new(NonZeroUsize::MIN);
 
-        let permit = budget
-            .acquire(&|| false)
-            .expect("fixture `acquire` call must succeed");
+        let permit = budget.acquire(&|| false).expect("fixture `acquire` call must succeed");
 
         *budget.active() = 0;
         drop(permit);

@@ -2,9 +2,8 @@ use std::fmt::Write;
 
 use super::super::model::{InspectionMirSource, InspectionMirTerminator};
 use super::support::{
-    attribute_text, cleanup_edge_text_for, edge_for, edge_text, edge_text_for, operand_for,
-    operand_text, optional_operand, place_for, semantic_for, semantic_text, source_annotation,
-    symbol_for, type_for,
+    attribute_text, cleanup_edge_text_for, edge_for, edge_text, edge_text_for, operand_for, operand_text,
+    optional_operand, place_for, semantic_for, semantic_text, source_annotation, symbol_for, type_for,
 };
 
 pub(super) fn render(
@@ -30,26 +29,14 @@ fn render_switch(
     block_source: &InspectionMirSource,
     include_source: bool,
 ) {
-    let _ = writeln!(
-        output,
-        "        switch {} {{",
-        operand_for(terminator, "discriminant")
-    );
+    let _ = writeln!(output, "        switch {} {{", operand_for(terminator, "discriminant"));
 
-    for edge in terminator
-        .edges
-        .iter()
-        .filter(|edge| edge.role.starts_with("case["))
-    {
+    for edge in terminator.edges.iter().filter(|edge| edge.role.starts_with("case[")) {
         let value = semantic_for(terminator, &edge.role)
             .map(semantic_text)
             .unwrap_or_else(|| edge.role.clone());
 
-        let _ = writeln!(
-            output,
-            "            case {value}: goto {};",
-            edge_text(edge)
-        );
+        let _ = writeln!(output, "            case {value}: goto {};", edge_text(edge));
     }
 
     if let Some(edge) = edge_for(terminator, "otherwise") {
@@ -110,17 +97,16 @@ fn terminator_text(terminator: &InspectionMirTerminator) -> String {
         ),
         "begin_cleanup" => format!("begin {}", cleanup_edge_text_for(terminator, "cleanup")),
         "continue_cleanup" => format!("continue {}", cleanup_edge_text_for(terminator, "cleanup")),
-        "panic" => format!(
-            "panic {} {}",
-            operand_for(terminator, "report"),
-            cleanup_edge_text_for(terminator, "cleanup")
-        ),
+        "panic" => {
+            format!(
+                "panic {} {}",
+                operand_for(terminator, "report"),
+                cleanup_edge_text_for(terminator, "cleanup")
+            )
+        }
         "propagate_panic" => format!("propagate panic {}", operand_for(terminator, "report")),
         "propagate_cancellation" => String::from("propagate cancellation"),
-        "cancel_current_run" => format!(
-            "cancel current run {}",
-            cleanup_edge_text_for(terminator, "cleanup")
-        ),
+        "cancel_current_run" => format!("cancel current run {}", cleanup_edge_text_for(terminator, "cleanup")),
         _ => generic_terminator(terminator, terminator.terminator_kind),
     }
 }
@@ -135,13 +121,12 @@ fn generic_terminator(terminator: &InspectionMirTerminator, name: &str) -> Strin
             .map(|operand| format!("{}: {}", operand.role, operand_text(&operand.operand))),
     );
 
-    details.extend(terminator.places.iter().map(|place| {
-        format!(
-            "{}: {}",
-            place.role,
-            super::support::place_text(&place.place)
-        )
-    }));
+    details.extend(
+        terminator
+            .places
+            .iter()
+            .map(|place| format!("{}: {}", place.role, super::support::place_text(&place.place))),
+    );
 
     details.extend(
         terminator
@@ -190,14 +175,18 @@ fn pattern_text(terminator: &InspectionMirTerminator) -> String {
         Some("nullable_present") => String::from("some"),
         Some("active_union_variant") => symbol_for(terminator, "variant"),
         Some("product_shape") => symbol_for(terminator, "product"),
-        Some("tuple_shape") => format!(
-            "tuple({})",
-            attribute_text(terminator, "arity").unwrap_or_else(|| "<missing>".into())
-        ),
-        Some("array_shape") => format!(
-            "array({})",
-            attribute_text(terminator, "length").unwrap_or_else(|| "<missing>".into())
-        ),
+        Some("tuple_shape") => {
+            format!(
+                "tuple({})",
+                attribute_text(terminator, "arity").unwrap_or_else(|| "<missing>".into())
+            )
+        }
+        Some("array_shape") => {
+            format!(
+                "array({})",
+                attribute_text(terminator, "length").unwrap_or_else(|| "<missing>".into())
+            )
+        }
         Some("owned_target") => String::from("owned"),
         _ => String::from("<predicate>"),
     }

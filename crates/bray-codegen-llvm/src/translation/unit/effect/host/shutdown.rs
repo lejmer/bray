@@ -39,35 +39,34 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .and_then(int_value)
             .expect("shutdown service must return its native status");
 
-        let success = llvm(self.builder.build_int_compare(
-            IntPredicate::EQ,
-            status,
-            status.get_type().const_int(
-                u64::from(bray_runtime_abi::NativeRuntimeStatus::SUCCESS.code()),
-                false,
+        let success = llvm(
+            self.builder.build_int_compare(
+                IntPredicate::EQ,
+                status,
+                status
+                    .get_type()
+                    .const_int(u64::from(bray_runtime_abi::NativeRuntimeStatus::SUCCESS.code()), false),
+                "shutdown.succeeded",
             ),
-            "shutdown.succeeded",
-        ))?;
+        )?;
 
-        let inactive = llvm(self.builder.build_int_compare(
-            IntPredicate::EQ,
-            status,
-            status.get_type().const_int(
-                u64::from(bray_runtime_abi::NativeRuntimeStatus::NOT_INITIALIZED.code()),
-                false,
+        let inactive = llvm(
+            self.builder.build_int_compare(
+                IntPredicate::EQ,
+                status,
+                status
+                    .get_type()
+                    .const_int(u64::from(bray_runtime_abi::NativeRuntimeStatus::NOT_INITIALIZED.code()), false),
+                "shutdown.inactive",
             ),
-            "shutdown.inactive",
-        ))?;
+        )?;
 
         let retired = llvm(self.builder.build_or(success, inactive, "shutdown.retired"))?;
         let context = self.types.context();
         let continuation = context.append_basic_block(self.function, "shutdown.retired");
         let failure = context.append_basic_block(self.function, "shutdown.failed");
 
-        llvm(
-            self.builder
-                .build_conditional_branch(retired, continuation, failure),
-        )?;
+        llvm(self.builder.build_conditional_branch(retired, continuation, failure))?;
 
         self.builder.position_at_end(failure);
 
@@ -106,16 +105,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .get_function("exit")
             .unwrap_or_else(|| self.module.add_function("exit", function_type, None));
 
-        let status = llvm(self.builder.build_int_truncate(
-            status,
-            exit_status,
-            "process.exit.status",
-        ))?;
+        let status = llvm(self.builder.build_int_truncate(status, exit_status, "process.exit.status"))?;
 
-        llvm(
-            self.builder
-                .build_call(function, &[status.into()], "process.exit"),
-        )?;
+        llvm(self.builder.build_call(function, &[status.into()], "process.exit"))?;
 
         Ok(None)
     }

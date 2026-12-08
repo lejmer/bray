@@ -17,20 +17,17 @@ mod target;
 mod text;
 
 pub use artifact::{
-    DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind,
-    DiagnosticOutputSink, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose,
+    DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind, DiagnosticOutputSink,
+    DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose,
 };
 pub use dependency::{DiagnosticDependencyRequirementKind, DiagnosticDependencySubjectKind};
 pub use document::DiagnosticDocumentParseKind;
 pub use emission::{
     DiagnosticArtifactRequirement, DiagnosticAssemblySyntaxKind, DiagnosticDebugInformationMode,
-    DiagnosticDebugOutputMode, DiagnosticEmissionArtifactOperation,
-    DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
-    DiagnosticNativeProductFailureKind, DiagnosticProductKind,
+    DiagnosticDebugOutputMode, DiagnosticEmissionArtifactOperation, DiagnosticNativeLinkInputFailure,
+    DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind, DiagnosticProductKind,
 };
-pub use external::{
-    DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation, DiagnosticIoErrorKind,
-};
+pub use external::{DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation, DiagnosticIoErrorKind};
 pub use linking::{
     DiagnosticLinkInputKind, DiagnosticLinkOptimizationReportProblem, DiagnosticLinkRequirement,
     DiagnosticLinkRequirementKind, DiagnosticLinkedArtifactKind, DiagnosticLinkedProductKind,
@@ -39,18 +36,17 @@ pub use model::DiagnosticArg;
 pub use protocol::{DiagnosticArgName, DiagnosticArgValue};
 pub use runtime::DiagnosticRuntimeAbiVersion;
 pub use semantic::{
-    DiagnosticAlignmentKind, DiagnosticBorrowKind, DiagnosticCallableAbi, DiagnosticCallableParameter, DiagnosticNamedType, DiagnosticSelectionKind,
-    DiagnosticType, DiagnosticTypeArgument,
+    DiagnosticAlignmentKind, DiagnosticBorrowKind, DiagnosticCallableAbi, DiagnosticCallableParameter,
+    DiagnosticNamedType, DiagnosticSelectionKind, DiagnosticType, DiagnosticTypeArgument,
 };
 pub use source::{DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticVisibility};
 pub use standard_library::DiagnosticStandardLibraryManifestProblem;
+pub use target::{
+    DiagnosticLayoutMeasure, DiagnosticTargetFact, DiagnosticTargetRepresentation, DiagnosticTargetValue,
+};
 pub use text::{
     DiagnosticForeignSource, DiagnosticForeignText, DiagnosticName, DiagnosticNameSource, DiagnosticSnippet,
     DiagnosticSnippetSource, bounded_snippet,
-};
-pub use target::{
-    DiagnosticLayoutMeasure, DiagnosticTargetFact, DiagnosticTargetRepresentation,
-    DiagnosticTargetValue,
 };
 
 #[cfg(test)]

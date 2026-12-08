@@ -1,7 +1,7 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::compilation::result_dependencies::{callable_dependencies};
-use crate::test_support::{compilation, source_function_body_key};
 use super::fixtures::{assert_lowers_without_errors, production_sync_compilation};
+use crate::compilation::result_dependencies::callable_dependencies;
+use crate::test_support::{compilation, source_function_body_key};
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn rewritten_raw_pointer_fields_publish_opaque_output_identities() {
@@ -35,10 +35,7 @@ fn rewritten_raw_pointer_fields_publish_opaque_output_identities() {
 
     assert_eq!(reference.entry(), None);
 
-    assert_eq!(
-        reference.kind(),
-        bray_symbols::DependencyReferenceKind::Address
-    );
+    assert_eq!(reference.kind(), bray_symbols::DependencyReferenceKind::Address);
 
     assert_eq!(
         reference.exit().subject_root(),
@@ -58,7 +55,6 @@ fn opaque_carrier_predicates_are_revoked_by_referent_mutation() {
         ("forward(forward(make(&mut payload)))", "carrier.payload.value = 1;", false),
         ("change(make(&mut payload))", "", false),
     ] {
-
         let source = format!(
             r#"
             trusted module app;
@@ -230,14 +226,8 @@ fn opaque_execution_preserves_only_unexposed_shared_carrier_references() {
             "let owner = make(); let borrowed = borrow(&owner); opaque(); observe(borrowed);",
             true,
         ),
-        (
-            "let owner = make(); observe(&owner); opaque(); observe(&owner);",
-            true,
-        ),
-        (
-            "let mut owner = make(); replace_owner(&mut owner); observe(&owner);",
-            false,
-        ),
+        ("let owner = make(); observe(&owner); opaque(); observe(&owner);", true),
+        ("let mut owner = make(); replace_owner(&mut owner); observe(&owner);", false),
         (
             "let mut owner = make(); let holder: Holder = { owner = &mut owner }; replace_holder(holder); observe(&owner);",
             false,
@@ -309,7 +299,7 @@ fn opaque_execution_preserves_only_unexposed_shared_carrier_references() {
 
         let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        bray_testing::assert_error_free(checked.diagnostics(), valid, &body);
+        bray_testing::assert_error_free(checked.diagnostics(), valid, body);
     }
 }
 
@@ -399,10 +389,7 @@ fn opaque_calls_preserve_unexposed_scalar_values_only() {
         ("opaque();", true),
         ("signal();", true),
         ("replace(&mut value);", false),
-        (
-            "let pointer = core.memory.address_of_mut<u32>(&mut value); opaque();",
-            true,
-        ),
+        ("let pointer = core.memory.address_of_mut<u32>(&mut value); opaque();", true),
         (
             "let pointer = core.memory.address_of_mut<u32>(&mut value); publish(pointer); opaque();",
             false,
@@ -440,7 +427,7 @@ fn opaque_calls_preserve_unexposed_scalar_values_only() {
             .execution_properties(source_function_body_key(&application, "caller"))
             .expect("fixture callable must resolve its execution properties");
 
-        bray_testing::assert_error_free(checked.diagnostics(), valid, &effect);
+        bray_testing::assert_error_free(checked.diagnostics(), valid, effect);
     }
 }
 
@@ -488,7 +475,7 @@ fn opaque_returned_borrows_revoke_possible_inputs_but_not_unpassed_owners() {
 
         let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        bray_testing::assert_error_free(checked.diagnostics(), valid, &observed);
+        bray_testing::assert_error_free(checked.diagnostics(), valid, observed);
     }
 }
 
@@ -588,25 +575,15 @@ fn opaque_returned_owners_keep_their_carrier_inside_optional_result_payloads() {
 
         let application = compilation(&source);
 
-        assert!(
-            !application.syntax_tree_result().diagnostics().has_errors(),
-            "{source}"
-        );
+        assert!(!application.syntax_tree_result().diagnostics().has_errors(), "{source}");
 
         let producer = crate::test_support::source_function_lowering(&application, "create");
 
-        assert!(
-            !producer.diagnostics().has_errors(),
-            "{source}: {producer:#?}"
-        );
+        assert!(!producer.diagnostics().has_errors(), "{source}: {producer:#?}");
 
         let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {checked:#?}"
-        );
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:#?}");
     }
 }
 
@@ -693,16 +670,25 @@ fn protected_nullable_results_carry_only_their_live_owner_witness() {
     let application = compilation(source);
 
     for (name, valid) in [
-        ("caller_marked", true), ("caller_unmarked", false),
-        ("caller_move_marked", true), ("caller_move_unmarked", false),
+        ("caller_marked", true),
+        ("caller_unmarked", false),
+        ("caller_move_marked", true),
+        ("caller_move_unmarked", false),
     ] {
         let checked = crate::test_support::source_function_lowering(&application, name);
 
-        bray_testing::assert_error_free(checked.diagnostics(), valid, &name);
+        bray_testing::assert_error_free(checked.diagnostics(), valid, name);
 
         if !valid {
-            assert!(checked.diagnostics().by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).next().is_some(),
-                "{name}: {:#?}", checked.diagnostics());
+            assert!(
+                checked
+                    .diagnostics()
+                    .by_kind(DiagnosticKind::CheckingTrustedObligationNotProven)
+                    .next()
+                    .is_some(),
+                "{name}: {:#?}",
+                checked.diagnostics()
+            );
         }
     }
 }

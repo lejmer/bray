@@ -56,21 +56,17 @@ impl bray_diagnostics::DiagnosticSnippetSource for RuleName {
     }
 }
 
-pub(crate) fn load_configuration(
-    path: &Path,
-) -> Result<FormatterConfiguration, ConfigurationError> {
+pub(crate) fn load_configuration(path: &Path) -> Result<FormatterConfiguration, ConfigurationError> {
     let bytes = fs::read(path).map_err(|error| ConfigurationError::Read {
         path: path.to_path_buf(),
         io_error_kind: error.kind(),
     })?;
 
-    let file = serde_json::from_slice::<ConfigurationFile>(&bytes).map_err(|error| {
-        ConfigurationError::Malformed {
-            path: path.to_path_buf(),
-            parse_kind: DiagnosticDocumentParseKind::from(error.classify()),
-            line: u64::try_from(error.line()).unwrap_or(u64::MAX),
-            column: u64::try_from(error.column()).unwrap_or(u64::MAX),
-        }
+    let file = serde_json::from_slice::<ConfigurationFile>(&bytes).map_err(|error| ConfigurationError::Malformed {
+        path: path.to_path_buf(),
+        parse_kind: DiagnosticDocumentParseKind::from(error.classify()),
+        line: u64::try_from(error.line()).unwrap_or(u64::MAX),
+        column: u64::try_from(error.column()).unwrap_or(u64::MAX),
     })?;
 
     let mut configuration = FormatterConfiguration::default();
@@ -89,10 +85,7 @@ pub(crate) fn load_configuration(
 
     for (rule_name, enabled) in file.rules {
         let Some(rule) = FormatterRule::from_name(rule_name.as_str()) else {
-            return Err(ConfigurationError::UnknownRule {
-                path: path.to_path_buf(),
-                rule_name,
-            });
+            return Err(ConfigurationError::UnknownRule { path: path.to_path_buf(), rule_name });
         };
 
         configuration = configuration.with_rule(rule, enabled);
@@ -121,8 +114,8 @@ mod tests {
             }"#,
         );
 
-        let configuration = load_configuration(file.path())
-            .unwrap_or_else(|error| panic!("configuration should load: {error:?}"));
+        let configuration =
+            load_configuration(file.path()).unwrap_or_else(|error| panic!("configuration should load: {error:?}"));
 
         assert_eq!(configuration.maximum_line_width(), 88);
         assert!(!configuration.is_enabled(FormatterRule::Indentation));
@@ -146,19 +139,13 @@ mod tests {
 
     #[test]
     fn configuration_files_reject_unknown_rules_and_invalid_widths() {
-        let unknown = TemporaryFile::write(
-            "unknown-brayfmt.json",
-            br#"{"rules":{"unknown-rule":true}}"#,
-        );
+        let unknown = TemporaryFile::write("unknown-brayfmt.json", br#"{"rules":{"unknown-rule":true}}"#);
 
-        let invalid_width =
-            TemporaryFile::write("invalid-width-brayfmt.json", br#"{"maximum_line_width":0}"#);
+        let invalid_width = TemporaryFile::write("invalid-width-brayfmt.json", br#"{"maximum_line_width":0}"#);
 
-        let unknown = load_configuration(unknown.path())
-            .expect_err("unknown formatting rule must be rejected");
+        let unknown = load_configuration(unknown.path()).expect_err("unknown formatting rule must be rejected");
 
-        let invalid_width =
-            load_configuration(invalid_width.path()).expect_err("zero line width must be rejected");
+        let invalid_width = load_configuration(invalid_width.path()).expect_err("zero line width must be rejected");
 
         assert!(matches!(
             unknown,
@@ -167,10 +154,7 @@ mod tests {
 
         assert!(matches!(
             invalid_width,
-            ConfigurationError::InvalidMaximumLineWidth {
-                maximum_line_width: 0,
-                ..
-            }
+            ConfigurationError::InvalidMaximumLineWidth { maximum_line_width: 0, .. }
         ));
     }
 }

@@ -38,17 +38,13 @@ fn verify_source_targets() -> Result<(), BuildError> {
     let root = workspace::root().map_err(BuildError::Workspace)?;
     let source = root.join("standard-library");
 
-    let graph = load_standard_library_project_graph(&source)
-        .map_err(|error| BuildError::Project(format!("{error:?}")))?;
+    let graph =
+        load_standard_library_project_graph(&source).map_err(|error| BuildError::Project(format!("{error:?}")))?;
 
     let product = standard_library_product(&graph)?;
     let version = standard_library_version(&graph)?;
 
-    let source_paths = product
-        .sources()
-        .iter()
-        .map(|path| path.beneath(&source))
-        .collect::<Vec<_>>();
+    let source_paths = product.sources().iter().map(|path| path.beneath(&source)).collect::<Vec<_>>();
 
     crate::standard_library::target::try_for_each_native_target_compilation(
         product,
@@ -64,14 +60,12 @@ fn verify_source_target(
     selected: &SelectedTarget,
     compilation: &Compilation,
 ) -> Result<(), BuildError> {
-    let export = compilation
-        .package_interface_export_bundle()
-        .ok_or_else(|| {
-            BuildError::conformance(
-                "cross-target-source",
-                format!("{} did not configure interface export", target.as_str()),
-            )
-        })?;
+    let export = compilation.package_interface_export_bundle().ok_or_else(|| {
+        BuildError::conformance(
+            "cross-target-source",
+            format!("{} did not configure interface export", target.as_str()),
+        )
+    })?;
 
     if let Err(error) = export {
         return Err(BuildError::compilation_failed(

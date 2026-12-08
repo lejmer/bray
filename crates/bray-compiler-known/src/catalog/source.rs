@@ -32,12 +32,7 @@ impl CatalogSource {
         relative_path: &'static str,
         text: &'static str,
     ) -> Self {
-        Self {
-            id,
-            kind,
-            relative_path,
-            text,
-        }
+        Self { id, kind, relative_path, text }
     }
 
     /// Returns the inventory-local source identity.
@@ -291,8 +286,8 @@ mod tests {
     use bray_source::{TextRange, TextSize};
 
     use super::{
-        CatalogDeclarationSurface, CatalogKind, CatalogSourceAnchor, CatalogTokenSpelling,
-        CatalogTypeSurface, generator_input_inventory,
+        CatalogDeclarationSurface, CatalogKind, CatalogSourceAnchor, CatalogTokenSpelling, CatalogTypeSurface,
+        generator_input_inventory,
     };
     use crate::CATALOG_GRAMMAR_REVISION;
 
@@ -309,10 +304,7 @@ mod tests {
         assert_eq!(sources.len(), 21);
 
         assert_eq!(
-            sources
-                .iter()
-                .map(|source| source.relative_path())
-                .collect::<Vec<_>>(),
+            sources.iter().map(|source| source.relative_path()).collect::<Vec<_>>(),
             manifest_paths
         );
 
@@ -322,10 +314,7 @@ mod tests {
                 CatalogKind::RecognizedStandardLibrary => "recognized_standard_library",
             };
 
-            let catalog_header = format!(
-                "catalog {catalog_kind} revision {};",
-                CATALOG_GRAMMAR_REVISION.raw()
-            );
+            let catalog_header = format!("catalog {catalog_kind} revision {};", CATALOG_GRAMMAR_REVISION.raw());
 
             assert!(source.text().starts_with(&catalog_header));
         }

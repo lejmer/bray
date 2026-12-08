@@ -7,8 +7,8 @@ use bray_source::{SourceId, TextRange, TextSize};
 
 use crate::green::GreenNode;
 use crate::{
-    CompilationUnitSyntax, SourceSyntaxNode, SourceUnitSyntax, SyntaxKind, SyntaxNodeView,
-    SyntaxText, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node,
+    CompilationUnitSyntax, SourceSyntaxNode, SourceUnitSyntax, SyntaxKind, SyntaxNodeView, SyntaxText,
+    SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node,
 };
 
 /// Immutable syntax tree rooted at a compilation unit.
@@ -21,17 +21,12 @@ pub struct SyntaxTree {
 impl SyntaxTree {
     /// Creates a syntax tree from a compilation-unit root node.
     pub fn new(root: CompilationUnitSyntax) -> Self {
-        Self {
-            root,
-            nodes: OnceLock::new(),
-        }
+        Self { root, nodes: OnceLock::new() }
     }
 
     /// Creates a syntax tree from source-unit child nodes.
     pub fn compilation_unit(source_units: impl IntoIterator<Item = SourceUnitSyntax>) -> Self {
-        let root = CompilationUnitSyntax::builder()
-            .source_units(source_units)
-            .build();
+        let root = CompilationUnitSyntax::builder().source_units(source_units).build();
 
         Self::new(root)
     }
@@ -56,22 +51,14 @@ impl SyntaxTree {
     ) -> Option<SyntaxNodeView<'_>> {
         self.nodes
             .get_or_init(|| Arc::new(indexed_nodes(&self.root)))
-            .get(&SyntaxNodeKey {
-                source_id,
-                kind,
-                full_range,
-                is_recovered,
-            })
+            .get(&SyntaxNodeKey { source_id, kind, full_range, is_recovered })
             .map(|node| node.view(self.root.source_units()))
     }
 }
 
 impl fmt::Debug for SyntaxTree {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("SyntaxTree")
-            .field("root", &self.root)
-            .finish()
+        formatter.debug_struct("SyntaxTree").field("root", &self.root).finish()
     }
 }
 
@@ -113,11 +100,7 @@ struct IndexedSyntaxNode {
 
 impl IndexedSyntaxNode {
     fn view<'a>(&'a self, source_units: &'a [SourceUnitSyntax]) -> SyntaxNodeView<'a> {
-        SyntaxNodeView::new(
-            source_units[self.source_unit].source(),
-            &self.node,
-            self.start,
-        )
+        SyntaxNodeView::new(source_units[self.source_unit].source(), &self.node, self.start)
     }
 }
 
@@ -233,9 +216,7 @@ mod tests {
 
     #[test]
     fn indexed_node_storage_excludes_source_snapshot_payloads() {
-        assert!(
-            std::mem::size_of::<super::IndexedSyntaxNode>() <= 4 * std::mem::size_of::<usize>()
-        );
+        assert!(std::mem::size_of::<super::IndexedSyntaxNode>() <= 4 * std::mem::size_of::<usize>());
     }
 
     fn assert_send_sync<T: Send + Sync>() {}

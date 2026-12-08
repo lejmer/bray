@@ -67,10 +67,7 @@ impl CargoMetadata {
     }
 
     /// Returns the workspace packages with a production dependency on the named package.
-    pub(in crate::readiness) fn production_dependents<'a>(
-        &'a self,
-        name: &'a str,
-    ) -> impl Iterator<Item = &'a str> {
+    pub(in crate::readiness) fn production_dependents<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
         self.packages
             .iter()
             .filter(move |package| package.contains_production(name))
@@ -104,12 +101,7 @@ impl CargoMetadata {
         self.packages
             .iter()
             .find(|package| package.manifest_path == manifest)
-            .ok_or_else(|| {
-                format!(
-                    "could not find readiness dependencies for {}",
-                    manifest.display()
-                )
-            })
+            .ok_or_else(|| format!("could not find readiness dependencies for {}", manifest.display()))
     }
 }
 
@@ -227,10 +219,7 @@ mod tests {
     fn cargo_target_sources_share_the_resolved_workspace_root() {
         let (directory, workspace) = dependency_workspace(&[("boundary", "")]);
 
-        let root = directory
-            .path()
-            .canonicalize()
-            .expect("resolved workspace root");
+        let root = directory.path().canonicalize().expect("resolved workspace root");
 
         let package = workspace
             .package_dependencies("crates/boundary/Cargo.toml")
@@ -253,10 +242,6 @@ mod tests {
     fn missing_package_dependencies_fail_instead_of_accepting_an_empty_boundary() {
         let (_directory, workspace) = dependency_workspace(&[("boundary", "")]);
 
-        assert!(
-            workspace
-                .package_dependencies("crates/missing/Cargo.toml")
-                .is_err()
-        );
+        assert!(workspace.package_dependencies("crates/missing/Cargo.toml").is_err());
     }
 }

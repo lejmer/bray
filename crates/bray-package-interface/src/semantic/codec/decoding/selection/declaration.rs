@@ -1,15 +1,12 @@
 use bray_symbols::{InterfaceSymbolId, PredicateDefinitionState};
 
-use super::super::{
-    bundle, declaration as codec, directory as directory_codec, template as template_codec,
-};
+use super::super::{bundle, declaration as codec, directory as directory_codec, template as template_codec};
 use crate::semantic::codec::common::SemanticDecodeContext;
 use crate::semantic::codec::traversal::decode_value;
 use crate::{
-    InterfaceCallableParameterDefault, InterfaceDeclarationTemplate, InterfacePredicateDefinition,
-    InterfaceSectionTag, InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemantics,
-    InterfaceSymbolReference, InterfaceValidationError, InterfaceValidationLimits,
-    PackageInterfaceSurface, ValidatedInterfaceSection,
+    InterfaceCallableParameterDefault, InterfaceDeclarationTemplate, InterfacePredicateDefinition, InterfaceSectionTag,
+    InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference,
+    InterfaceValidationError, InterfaceValidationLimits, PackageInterfaceSurface, ValidatedInterfaceSection,
 };
 
 pub(super) fn decode_callable_parameter_default(
@@ -22,20 +19,13 @@ pub(super) fn decode_callable_parameter_default(
 ) -> Result<InterfaceSemantics, InterfaceValidationError> {
     let owner = InterfaceSymbolReference::Local(owner);
 
-    let record = declaration_record(
-        directory,
-        &owner,
-        InterfaceSemanticRecordKind::CallableParameterDefault,
-    )?;
+    let record = declaration_record(directory, &owner, InterfaceSemanticRecordKind::CallableParameterDefault)?;
 
     let section = bundle::required_section(sections, InterfaceSectionTag::DeclarationSemantics)?;
     let tables = codec::decode_declaration_tables(section, &mut context)?;
 
-    let default: InterfaceCallableParameterDefault = tables.callable_parameter_defaults.decode(
-        record,
-        &mut context,
-        decode_value,
-    )?;
+    let default: InterfaceCallableParameterDefault =
+        tables.callable_parameter_defaults.decode(record, &mut context, decode_value)?;
 
     if default.parameter() != &owner {
         return Err(crate::semantic::codec::invalid_value(
@@ -59,20 +49,13 @@ pub(super) fn decode_predicate_definition(
 ) -> Result<Option<InterfaceSemantics>, InterfaceValidationError> {
     let owner = InterfaceSymbolReference::Local(owner);
 
-    let record = declaration_record(
-        directory,
-        &owner,
-        InterfaceSemanticRecordKind::PredicateDefinition,
-    )?;
+    let record = declaration_record(directory, &owner, InterfaceSemanticRecordKind::PredicateDefinition)?;
 
     let section = bundle::required_section(sections, InterfaceSectionTag::DeclarationSemantics)?;
     let tables = codec::decode_declaration_tables(section, &mut context)?;
 
-    let definition: InterfacePredicateDefinition = tables.predicate_definitions.decode(
-        record,
-        &mut context,
-        decode_value,
-    )?;
+    let definition: InterfacePredicateDefinition =
+        tables.predicate_definitions.decode(record, &mut context, decode_value)?;
 
     // Parameter types and checked meanings may reach the complete semantic value graph.
     if !definition.signature().parameters().is_empty()
@@ -92,31 +75,20 @@ pub(super) fn decode_predicate_definition(
     let section = bundle::required_section(sections, InterfaceSectionTag::DeclarationTemplates)?;
     let templates = template_codec::decode_template_table(section, &mut context)?;
 
-    let validate_templates =
-        || validate_declaration_template_directory(directory, templates.len());
+    let validate_templates = || validate_declaration_template_directory(directory, templates.len());
 
     match context.record_index() {
-        Some(index) => index
-            .declaration_templates
-            .get_or_init(validate_templates)
-            .clone()?,
+        Some(index) => index.declaration_templates.get_or_init(validate_templates).clone()?,
         None => validate_templates()?,
     }
 
-    let template_records = directory_codec::records_for_owner(
-        directory,
-        &owner,
-        InterfaceSemanticRecordKind::DeclarationTemplate,
-    );
+    let template_records =
+        directory_codec::records_for_owner(directory, &owner, InterfaceSemanticRecordKind::DeclarationTemplate);
 
     let mut predicate_template_count = 0_usize;
 
     for entry in template_records {
-        let template: InterfaceDeclarationTemplate = templates.decode(
-            entry.record(),
-            &mut context,
-            decode_value,
-        )?;
+        let template: InterfaceDeclarationTemplate = templates.decode(entry.record(), &mut context, decode_value)?;
 
         if template.owner() != &owner {
             return Err(crate::semantic::codec::invalid_value(
@@ -129,10 +101,7 @@ pub(super) fn decode_predicate_definition(
         }
     }
 
-    crate::semantic::validation::validate_predicate_template_count(
-        &definition,
-        predicate_template_count,
-    )?;
+    crate::semantic::validation::validate_predicate_template_count(&definition, predicate_template_count)?;
 
     Ok(Some(InterfaceSemantics::new().with_declarations([], [], [], [definition])))
 }
@@ -151,20 +120,14 @@ fn validate_declaration_template_directory(
                 ));
             }
 
-            usize::try_from(entry.record()).map_err(|_| {
-                crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Declaration)
-            })
+            usize::try_from(entry.record())
+                .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Declaration))
         })
         .collect::<Result<Vec<_>, _>>()?;
 
     records.sort_unstable();
 
-    if records.len() != record_count
-        || !records
-            .into_iter()
-            .enumerate()
-            .all(|(expected, actual)| expected == actual)
-    {
+    if records.len() != record_count || !records.into_iter().enumerate().all(|(expected, actual)| expected == actual) {
         return Err(crate::semantic::codec::invalid_value(
             crate::InterfaceValidationField::Declaration,
         ));

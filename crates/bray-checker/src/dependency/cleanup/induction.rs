@@ -1,15 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use bray_symbols::{
-    CallableContractsQuery, DependencyContractTemplateData, DependencyContractTemplateId,
-    DependencyRequirement, GenericArgument, GenericParameterSymbolId, GenericSubstitutionData,
-    TypeData,
+    CallableContractsQuery, DependencyContractTemplateData, DependencyContractTemplateId, DependencyRequirement,
+    GenericArgument, GenericParameterSymbolId, GenericSubstitutionData, TypeData,
 };
 
 use crate::asynchronous::CleanupShapeResolver;
-use crate::{
-    CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
-};
+use crate::{CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
 use super::super::parameters::ResultKey;
 use super::key::CleanupKey;
@@ -33,8 +30,7 @@ pub(super) fn matches_basis<C: CheckerRequestContext + ?Sized>(
             (Some((context, pattern)), Some((actual_context, actual))) => {
                 context == actual_context
                     && (pattern == actual
-                        || *request.semantic_values().type_data(pattern)
-                            == TypeData::ContextualSelf(context))
+                        || *request.semantic_values().type_data(pattern) == TypeData::ContextualSelf(context))
             }
             _ => false,
         }
@@ -51,21 +47,16 @@ pub(super) fn matches_basis<C: CheckerRequestContext + ?Sized>(
         return false;
     }
 
-    pattern
-        .bindings()
-        .iter()
-        .zip(actual.bindings())
-        .all(|(binding, actual)| {
-            let wildcard = match (binding.parameter(), binding.argument()) {
-                (GenericParameterSymbolId::Type(parameter), GenericArgument::Type(ty)) => {
-                    *values.type_data(ty) == TypeData::TypeParameter(parameter)
-                }
-                _ => false,
-            };
+    pattern.bindings().iter().zip(actual.bindings()).all(|(binding, actual)| {
+        let wildcard = match (binding.parameter(), binding.argument()) {
+            (GenericParameterSymbolId::Type(parameter), GenericArgument::Type(ty)) => {
+                *values.type_data(ty) == TypeData::TypeParameter(parameter)
+            }
+            _ => false,
+        };
 
-            binding.parameter() == actual.parameter()
-                && (wildcard || actual.argument() == binding.argument())
-        })
+        binding.parameter() == actual.parameter() && (wildcard || actual.argument() == binding.argument())
+    })
 }
 
 pub(super) fn generalize<C, F>(
@@ -77,19 +68,13 @@ pub(super) fn generalize<C, F>(
 ) -> Result<Option<CleanupScheme>, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQuery> + ?Sized,
-    F: FnMut(
-        bray_bound_tree::LifecycleCallable,
-    ) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
+    F: FnMut(bray_bound_tree::LifecycleCallable) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
 {
     let values = request.semantic_values();
 
     let data = values.generic_substitution_data(selected.substitution());
 
-    let mut arguments = data
-        .bindings()
-        .iter()
-        .map(|binding| binding.argument())
-        .collect::<Vec<_>>();
+    let mut arguments = data.bindings().iter().map(|binding| binding.argument()).collect::<Vec<_>>();
 
     let mut scheme = None;
 
@@ -125,11 +110,7 @@ where
             e.insert(result);
         }
 
-        if let Some(proven) = proofs
-            .get(&basis)
-            .expect("candidate proof was evaluated")
-            .clone()
-        {
+        if let Some(proven) = proofs.get(&basis).expect("candidate proof was evaluated").clone() {
             scheme = Some(proven);
         } else {
             arguments[index] = original;
@@ -152,11 +133,7 @@ where
             e.insert(result);
         }
 
-        if let Some(proven) = proofs
-            .get(&basis)
-            .expect("Self candidate proof was evaluated")
-            .clone()
-        {
+        if let Some(proven) = proofs.get(&basis).expect("Self candidate proof was evaluated").clone() {
             scheme = Some(proven);
         }
     }
@@ -172,9 +149,7 @@ fn prove<C, F>(
 ) -> Result<Option<CleanupScheme>, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQuery> + ?Sized,
-    F: FnMut(
-        bray_bound_tree::LifecycleCallable,
-    ) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
+    F: FnMut(bray_bound_tree::LifecycleCallable) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
 {
     let mut cleanup = CleanupShapeResolver::new(request);
     let mut assumptions = BTreeSet::new();
@@ -224,8 +199,7 @@ where
     let template = request
         .semantic_values()
         .intern_dependency_contract_template(
-            DependencyContractTemplateData::new([])
-                .with_synchronous_cleanup(assumptions.iter().cloned()),
+            DependencyContractTemplateData::new([]).with_synchronous_cleanup(assumptions.iter().cloned()),
         )
         .expect("cleanup proof assumptions retain established semantic values");
 
@@ -246,10 +220,7 @@ where
             return Ok(None);
         };
 
-        let mut pending = calls
-            .into_iter()
-            .map(|key| (key, 0_usize))
-            .collect::<VecDeque<_>>();
+        let mut pending = calls.into_iter().map(|key| (key, 0_usize)).collect::<VecDeque<_>>();
 
         let mut seen = BTreeSet::new();
 
@@ -288,10 +259,7 @@ where
         return Ok(None);
     }
 
-    Ok(Some(CleanupScheme {
-        basis,
-        assumptions: template,
-    }))
+    Ok(Some(CleanupScheme { basis, assumptions: template }))
 }
 
 fn expand<C, F>(
@@ -304,9 +272,7 @@ fn expand<C, F>(
 ) -> Result<Option<Vec<CleanupKey>>, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQuery> + ?Sized,
-    F: FnMut(
-        bray_bound_tree::LifecycleCallable,
-    ) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
+    F: FnMut(bray_bound_tree::LifecycleCallable) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
 {
     // Cleanup proofs have no actual inputs, so input subjects keep only their types.
     let mut pending = requirements
@@ -328,16 +294,14 @@ where
         }
 
         match requirement {
-            DependencyRequirement::SynchronousCleanup(ty)
-            | DependencyRequirement::FinalizerBodyCleanup(ty) => {
+            DependencyRequirement::SynchronousCleanup(ty) | DependencyRequirement::FinalizerBodyCleanup(ty) => {
                 let ty = crate::type_normalization::normalize_type_valued_members(
                     request.context(),
                     ty,
                     &mut cleanup.diagnostics,
                 )?;
 
-                let finalizer =
-                    matches!(requirement, DependencyRequirement::FinalizerBodyCleanup(_));
+                let finalizer = matches!(requirement, DependencyRequirement::FinalizerBodyCleanup(_));
 
                 let leaf = if finalizer {
                     DependencyRequirement::FinalizerBodyCleanup(ty)
@@ -378,22 +342,10 @@ where
                     return Ok(None);
                 }
             }
-            DependencyRequirement::DefaultCleanup {
-                provider,
-                substitution,
-                contextual_self,
-            } => {
-                calls.push(CleanupKey::Default {
-                    provider,
-                    substitution,
-                    contextual_self,
-                });
+            DependencyRequirement::DefaultCleanup { provider, substitution, contextual_self } => {
+                calls.push(CleanupKey::Default { provider, substitution, contextual_self });
             }
-            DependencyRequirement::ResultCall {
-                callable,
-                requirement: witness,
-                ..
-            } => {
+            DependencyRequirement::ResultCall { callable, requirement: witness, .. } => {
                 if let Some(key) = super::admission::selected_key(request, callable, witness)? {
                     calls.push(key);
                 } else if collect {

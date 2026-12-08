@@ -2,13 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::{NameAccess, SymbolQueryProvider};
 use bray_package_interface::{
-    ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput,
-    ExportedLookupKind, SymbolRelationshipKind,
+    ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput, ExportedLookupKind,
+    SymbolRelationshipKind,
 };
 use bray_symbols::{
-    AnySymbolId, ExternalSymbolKey, MemberLookupResult, ModuleSurfaceQuery, ModuleSymbolId,
-    SymbolKeyData, SymbolKind, SymbolOrdinal, SymbolOrigin, SymbolQueryRequest,
-    SynthesizedSymbolKey, SynthesizedSymbolRole,
+    AnySymbolId, ExternalSymbolKey, MemberLookupResult, ModuleSurfaceQuery, ModuleSymbolId, SymbolKeyData, SymbolKind,
+    SymbolOrdinal, SymbolOrigin, SymbolQueryRequest, SynthesizedSymbolKey, SynthesizedSymbolRole,
 };
 use bray_syntax::PathSyntax;
 
@@ -30,10 +29,7 @@ pub(in crate::compilation) fn external_symbol_key(
     let package = package_symbol(graph, package_identity)?;
 
     // External keys retain the Arc-backed package identity beyond this request.
-    let mut keys = BTreeMap::from([(
-        package,
-        ExternalSymbolKey::package(package_identity.clone()),
-    )]);
+    let mut keys = BTreeMap::from([(package, ExternalSymbolKey::package(package_identity.clone()))]);
 
     external_key(graph, symbol, &mut keys)
 }
@@ -62,15 +58,9 @@ pub(in crate::compilation::export::build) fn build_identity_surface(
 
     selected.insert(package_symbol);
 
-    for module in graph
-        .modules()
-        .iter()
-        .filter(|module| module.origin() == SymbolOrigin::Source)
-    {
+    for module in graph.modules().iter().filter(|module| module.origin() == SymbolOrigin::Source) {
         if module.is_recovered() {
-            return Err(PackageInterfaceExportError::RecoveredPublicSymbol(
-                SymbolKind::Module,
-            ));
+            return Err(PackageInterfaceExportError::RecoveredPublicSymbol(SymbolKind::Module));
         }
 
         selected.insert(module.id().into());
@@ -107,33 +97,16 @@ pub(in crate::compilation::export::build) fn build_identity_surface(
     let mut relationships = selected
         .iter()
         .copied()
-        .filter_map(|symbol| {
-            export_relationship(graph, symbol, &selected, &keys, &relationship_ordinals).transpose()
-        })
+        .filter_map(|symbol| export_relationship(graph, symbol, &selected, &keys, &relationship_ordinals).transpose())
         .collect::<Result<Vec<_>, _>>()?;
 
-    relationships.extend(source_overload_relationships(
-        compilation,
-        graph,
-        &selected,
-        &keys,
-    )?);
+    relationships.extend(source_overload_relationships(compilation, graph, &selected, &keys)?);
 
     let mut exports = direct_exports(graph, &selected, &keys)?;
 
-    exports.extend(compilation.module_re_exports(
-        &module_keys(graph, &keys)?,
-        &keys,
-        dependencies,
-    )?);
+    exports.extend(compilation.module_re_exports(&module_keys(graph, &keys)?, &keys, dependencies)?);
 
-    Ok(ExportIdentitySurface {
-        symbols,
-        relationships,
-        exports,
-        selected,
-        keys,
-    })
+    Ok(ExportIdentitySurface { symbols, relationships, exports, selected, keys })
 }
 
 fn source_overload_relationships(
@@ -187,20 +160,16 @@ fn source_overload_relationships(
                     let declaration = overload.kind();
 
                     panic!("exported overload arm must retain its path: kind={declaration:?}, ordinal={ordinal}");
-                },
-                );
+                });
 
             let result = match owner {
-                AnySymbolId::Module(module) => {
-                    binding_context.bind_surface_path(module, &path, NameAccess::Local)
-                }
+                AnySymbolId::Module(module) => binding_context.bind_surface_path(module, &path, NameAccess::Local),
                 owner => binding_context.bind_owner_surface_path(owner, &path, NameAccess::Local),
             }
             .map_err(super::super::super::binding_query_export_error)?;
 
-            if result.diagnostics().has_errors() {
-                // rust-style: allow(context-erasing-failure-conversion, reason = "source and semantic diagnostics retain the exact causes")
-                return Err(PackageInterfaceExportError::InvalidCompilation);
+            if let Some(error) = super::super::super::error::source_diagnostic_export_error(result.diagnostics()) {
+                return Err(error);
             }
 
             let MemberLookupResult::Found(member) = result.value() else {
@@ -223,16 +192,14 @@ fn source_overload_relationships(
                 );
             });
 
-            let ordinal = u32::try_from(ordinal)
-                .map(SymbolOrdinal::new)
-                .map_err(|_| {
-                    PackageInterfaceExportError::InvalidCompilationCause(
-                        super::super::super::PackageInterfaceInvalidCompilationCause::Capacity {
-                            field: "overload_arm_ordinal",
-                            actual: u128::try_from(ordinal).expect("symbol ordinals fit in u128"),
-                        },
-                    )
-                })?;
+            let ordinal = u32::try_from(ordinal).map(SymbolOrdinal::new).map_err(|_| {
+                PackageInterfaceExportError::InvalidCompilationCause(
+                    super::super::super::PackageInterfaceInvalidCompilationCause::Capacity {
+                        field: "overload_arm_ordinal",
+                        actual: u128::try_from(ordinal).expect("symbol ordinals fit in u128"),
+                    },
+                )
+            })?;
 
             // Each serialized overload-arm relationship owns its stable owner identity.
             relationships.push(ExportRelationshipInput::new(
@@ -338,9 +305,7 @@ fn external_key(
     }
 
     if graph.symbol_is_recovered(symbol) != Some(false) {
-        return Err(PackageInterfaceExportError::RecoveredPublicSymbol(
-            symbol.kind(),
-        ));
+        return Err(PackageInterfaceExportError::RecoveredPublicSymbol(symbol.kind()));
     }
 
     let owner = graph
@@ -356,17 +321,11 @@ fn external_key(
     let owner_key = external_key(graph, owner, keys)?;
 
     let key = match graph.symbol_key(symbol).map(|key| key.data()) {
-        Some(SymbolKeyData::Module { path, .. }) => {
-            ExternalSymbolKey::module(owner_key.clone(), path.clone())
+        Some(SymbolKeyData::Module { path, .. }) => ExternalSymbolKey::module(owner_key.clone(), path.clone()),
+        Some(SymbolKeyData::Synthesized(synthesized)) => {
+            ExternalSymbolKey::synthesized(owner_key, synthesized.role(), external_synthesized_ordinal(synthesized))
         }
-        Some(SymbolKeyData::Synthesized(synthesized)) => ExternalSymbolKey::synthesized(
-            owner_key,
-            synthesized.role(),
-            external_synthesized_ordinal(synthesized),
-        ),
-        Some(SymbolKeyData::SourceDeclaration { .. }) => {
-            external_declaration_key(graph, owner, owner_key, symbol)
-        }
+        Some(SymbolKeyData::SourceDeclaration { .. }) => external_declaration_key(graph, owner, owner_key, symbol),
         _ => None,
     }
     .unwrap_or_else(|| {
@@ -411,10 +370,7 @@ fn external_declaration_key(
             | SymbolKind::ScopeEnter
             | SymbolKind::ScopeExit
             | SymbolKind::ImplementationOverload
-    ) || matches!(
-        owner.kind(),
-        SymbolKind::CallableOverload | SymbolKind::ImplementationOverload
-    );
+    ) || matches!(owner.kind(), SymbolKind::CallableOverload | SymbolKind::ImplementationOverload);
 
     if !use_ordinal && let Some(name) = graph.member_name(symbol) {
         return ExternalSymbolKey::named(owner_key, symbol.kind(), name.clone());
@@ -545,9 +501,7 @@ fn exported_relationship_ordinals(
             let ordinal = next_ordinals.entry(kind).or_default();
 
             if let Ok(value) = u32::try_from(*ordinal) {
-                ordinals
-                    .entry((owner, child))
-                    .or_insert(SymbolOrdinal::new(value));
+                ordinals.entry((owner, child)).or_insert(SymbolOrdinal::new(value));
             }
 
             *ordinal += 1;
@@ -675,9 +629,8 @@ impl Compilation {
                 .resolve_symbol_query(SymbolQueryRequest::<ModuleSurfaceQuery>::new(*module))
                 .map_err(super::super::super::binding_query_export_error)?;
 
-            if surface.diagnostics().has_errors() {
-                // rust-style: allow(context-erasing-failure-conversion, reason = "source and semantic diagnostics retain the exact causes")
-                return Err(PackageInterfaceExportError::InvalidCompilation);
+            if let Some(error) = super::super::super::error::source_diagnostic_export_error(surface.diagnostics()) {
+                return Err(error);
             }
 
             // Frozen lookup edges retain shared declaration names and external identities.
@@ -719,27 +672,18 @@ impl Compilation {
                     panic!("checked module re-export has non-module target {target:?}");
                 };
 
-                let module = imported
-                    .module(module)
-                    .expect("checked re-export module exists");
+                let module = imported.module(module).expect("checked re-export module exists");
 
                 let bray_symbols::ModuleOwnerId::Package(package) = module.owner() else {
                     panic!("checked imported module re-export has non-package owner");
                 };
 
-                let package = imported
-                    .package(package)
-                    .expect("checked re-export package exists");
+                let package = imported.package(package).expect("checked re-export package exists");
 
-                ExternalSymbolKey::module(
-                    ExternalSymbolKey::package(package.identity().clone()),
-                    module.path().clone(),
-                )
-                .expect("checked imported module has a valid external path")
+                ExternalSymbolKey::module(ExternalSymbolKey::package(package.identity().clone()), module.path().clone())
+                    .expect("checked imported module has a valid external path")
             }
-            actual => panic!(
-                "checked re-export {target:?} has no source or imported identity: {actual:?}"
-            ),
+            actual => panic!("checked re-export {target:?} has no source or imported identity: {actual:?}"),
         };
 
         let dependency = dependencies
@@ -806,10 +750,7 @@ mod tests {
                             .iter()
                             .copied()
                             .filter(|child| selected.contains(child))
-                            .filter(|child| {
-                                SymbolRelationshipKind::between(owner.kind(), child.kind())
-                                    == Some(kind)
-                            })
+                            .filter(|child| SymbolRelationshipKind::between(owner.kind(), child.kind()) == Some(kind))
                             .position(|child| child == member)
                     })
                     .and_then(|ordinal| u32::try_from(ordinal).ok())
@@ -826,10 +767,7 @@ mod tests {
         assert_eq!(ordinals.get(&(module, first)), Some(&SymbolOrdinal::new(0)));
         assert_eq!(ordinals.get(&(module, last)), Some(&SymbolOrdinal::new(2)));
 
-        assert_eq!(
-            ordinals.get(&(last, parameters[2])),
-            Some(&SymbolOrdinal::new(1))
-        );
+        assert_eq!(ordinals.get(&(last, parameters[2])), Some(&SymbolOrdinal::new(1)));
 
         assert!(!ordinals.contains_key(&(module, omitted)));
     }

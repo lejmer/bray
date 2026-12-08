@@ -1,6 +1,4 @@
-use bray_bound_tree::{
-    BoundCallableTarget, BoundUnit, BoundUnitKey, CheckedExpressionSemantics, SemanticSelection,
-};
+use bray_bound_tree::{BoundCallableTarget, BoundUnit, BoundUnitKey, CheckedExpressionSemantics, SemanticSelection};
 use bray_checker::{ExecutionCondition, TrustedContractInputs};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
@@ -18,8 +16,7 @@ impl Compilation {
         let mut inputs = TrustedContractInputs::default();
         let mut diagnostics = DiagnosticBag::new();
 
-        inputs.predicates =
-            self.execution_predicate_inputs(semantics, cancellation, &mut diagnostics)?;
+        inputs.predicates = self.execution_predicate_inputs(semantics, cancellation, &mut diagnostics)?;
 
         let callable_body = matches!(
             key.kind(),
@@ -39,19 +36,14 @@ impl Compilation {
         // Infer only authority already carried by actual returned owners. A trusted
         // declaration may assert additional guarantees, but that does not discard
         // checked transfers from its body. Predicate units introduce no owners.
-        inputs.infer_result_witnesses =
-            callable_body || key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault;
+        inputs.infer_result_witnesses = callable_body || key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault;
 
         if callable_body && key.kind() != bray_bound_tree::BoundUnitKind::ConstantTemplate {
             inputs.inputs = self.execution_unit_inputs(key, cancellation)?;
 
             let declared = self.execution_declaration(key.source().syntax())?;
 
-            let requirements = self.predicate_condition_inputs(
-                key,
-                declared.value().requirements(),
-                cancellation,
-            )?;
+            let requirements = self.predicate_condition_inputs(key, declared.value().requirements(), cancellation)?;
 
             diagnostics.add_range(requirements.diagnostics().iter().cloned());
 
@@ -63,9 +55,8 @@ impl Compilation {
                 }
             }
 
-            inputs.declared_guarantees = self.declared_trusted_guarantees(
-                key, declared.value(), cancellation, &mut diagnostics,
-            )?;
+            inputs.declared_guarantees =
+                self.declared_trusted_guarantees(key, declared.value(), cancellation, &mut diagnostics)?;
         }
 
         if key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault {
@@ -73,31 +64,18 @@ impl Compilation {
         }
 
         for (expression, node) in bound.tree().expressions() {
-            if let Some(
-                selection @ (SemanticSelection::ScopedUse(_) | SemanticSelection::Iteration(_)),
-            ) = semantics.selections().expression(expression)
+            if let Some(selection @ (SemanticSelection::ScopedUse(_) | SemanticSelection::Iteration(_))) =
+                semantics.selections().expression(expression)
             {
-                self.add_implicit_trusted_contracts(
-                    selection,
-                    &mut inputs,
-                    cancellation,
-                    &mut diagnostics,
-                )?;
+                self.add_implicit_trusted_contracts(selection, &mut inputs, cancellation, &mut diagnostics)?;
 
                 continue;
             }
 
-            let Some(SemanticSelection::Call(call)) = semantics.selections().expression(expression)
-            else {
-                if let Some(SemanticSelection::Operation(operation)) =
-                    semantics.selections().expression(expression)
-                    && let Some(contract) = self.trusted_operation_contract(
-                        expression,
-                        operation,
-                        node,
-                        cancellation,
-                        &mut diagnostics,
-                    )?
+            let Some(SemanticSelection::Call(call)) = semantics.selections().expression(expression) else {
+                if let Some(SemanticSelection::Operation(operation)) = semantics.selections().expression(expression)
+                    && let Some(contract) =
+                        self.trusted_operation_contract(expression, operation, node, cancellation, &mut diagnostics)?
                 {
                     inputs.calls.insert(expression.into(), contract);
                 }
@@ -107,20 +85,13 @@ impl Compilation {
 
             let behavior = call.phase_behaviors().invocation();
 
-            let completion = call
-                .phase_behaviors()
-                .deferred_execution()
-                .unwrap_or(behavior);
+            let completion = call.phase_behaviors().deferred_execution().unwrap_or(behavior);
 
-            if behavior.predicate_requirements().is_empty()
-                && completion.predicate_guarantees().is_empty()
-            {
+            if behavior.predicate_requirements().is_empty() && completion.predicate_guarantees().is_empty() {
                 continue;
             }
 
-            let Some(count) =
-                self.trusted_call_input_count(call.target(), node, semantics, cancellation)?
-            else {
+            let Some(count) = self.trusted_call_input_count(call.target(), node, semantics, cancellation)? else {
                 continue;
             };
 
@@ -131,9 +102,7 @@ impl Compilation {
              -> Result<_, FactQueryError> {
                 let condition = predicate
                     .condition()
-                    .map(|term| {
-                        bray_checker::execution_condition_from_type_term(values, term, count)
-                    })
+                    .map(|term| bray_checker::execution_condition_from_type_term(values, term, count))
                     .transpose()?
                     .unwrap_or_else(ExecutionCondition::unknown);
 
@@ -150,25 +119,15 @@ impl Compilation {
                 _ => None,
             };
 
-            let mut contract = self.trusted_phase_contract(
-                behavior,
-                completion,
-                result,
-                decode,
-                cancellation,
-                &mut diagnostics,
-            )?;
+            let mut contract =
+                self.trusted_phase_contract(behavior, completion, result, decode, cancellation, &mut diagnostics)?;
 
             if (!contract.preconditions.is_empty() || !contract.requirements.is_empty())
-                && let BoundCallableTarget::Declaration(target)
-                | BoundCallableTarget::TraitView { member: target, .. } = call.target()
+                && let BoundCallableTarget::Declaration(target) | BoundCallableTarget::TraitView { member: target, .. } =
+                    call.target()
             {
-                contract.preserves_inputs = self.call_preserves_required_inputs(
-                    target,
-                    behavior,
-                    cancellation,
-                    &mut diagnostics,
-                )?;
+                contract.preserves_inputs =
+                    self.call_preserves_required_inputs(target, behavior, cancellation, &mut diagnostics)?;
             }
 
             if !contract.requirements.is_empty()
@@ -187,22 +146,17 @@ impl Compilation {
             || !inputs.declared_guarantees.is_empty()
             || !inputs.calls.is_empty();
 
-        inputs.constants.extend(self.execution_constant_inputs(
-            bound,
-            semantics,
-            cancellation,
-            &mut diagnostics,
-        )?);
+        inputs
+            .constants
+            .extend(self.execution_constant_inputs(bound, semantics, cancellation, &mut diagnostics)?);
 
         if needs_predicate_flow {
-            inputs
-                .statics
-                .extend(semantics.selections().entries().iter().filter_map(|entry| {
-                    match entry.selection() {
-                        SemanticSelection::StaticReference(selection) => Some(selection.clone()),
-                        _ => None,
-                    }
-                }));
+            inputs.statics.extend(semantics.selections().entries().iter().filter_map(
+                |entry| match entry.selection() {
+                    SemanticSelection::StaticReference(selection) => Some(selection.clone()),
+                    _ => None,
+                },
+            ));
         }
 
         let guarantees = inputs
@@ -211,8 +165,7 @@ impl Compilation {
             .map(|(condition, _)| condition.clone())
             .collect::<Vec<_>>();
 
-        let (subjects, _) =
-            self.trusted_predicate_subjects(&guarantees, cancellation, &mut diagnostics)?;
+        let (subjects, _) = self.trusted_predicate_subjects(&guarantees, cancellation, &mut diagnostics)?;
 
         inputs.guarantee_witness_subjects = subjects;
 
@@ -233,22 +186,20 @@ impl Compilation {
     ) -> Result<Vec<(ExecutionCondition, bray_source::SourceSpan)>, FactQueryError> {
         let mut declared = Vec::new();
 
-        for domain in declaration
-            .domains()
-            .iter()
-            .filter(|domain| !domain.postconditions.is_empty())
-        {
-            let guards =
-                self.predicate_condition_inputs(key, &domain.guards, cancellation)?;
+        for domain in declaration.domains().iter().filter(|domain| !domain.postconditions.is_empty()) {
+            let guards = self.predicate_condition_inputs(key, &domain.guards, cancellation)?;
 
-            let guarantees =
-                self.predicate_condition_inputs(key, &domain.postconditions, cancellation)?;
+            let guarantees = self.predicate_condition_inputs(key, &domain.postconditions, cancellation)?;
 
             diagnostics.add_range(guards.diagnostics().iter().cloned());
             diagnostics.add_range(guarantees.diagnostics().iter().cloned());
 
-            declared.extend(guarantees.into_parts().0.into_iter().filter_map(
-                    |(mut condition, domain, span)| {
+            declared.extend(
+                guarantees
+                    .into_parts()
+                    .0
+                    .into_iter()
+                    .filter_map(|(mut condition, domain, span)| {
                         if domain != bray_symbols::PredicateDomain::Trusted {
                             return None;
                         }
@@ -259,10 +210,12 @@ impl Compilation {
                                 vec![
                                     ExecutionCondition::new(bray_checker::ExecutionConditionKind::Operation(
                                         bray_bound_tree::BoundOperator::LogicalNot,
-                                        vec![ExecutionCondition::new(bray_checker::ExecutionConditionKind::Entry {
-                                            condition: std::sync::Arc::new(guard.clone()),
-                                            captured: false,
-                                        })]
+                                        vec![ExecutionCondition::new(
+                                            bray_checker::ExecutionConditionKind::Entry {
+                                                condition: std::sync::Arc::new(guard.clone()),
+                                                captured: false,
+                                            },
+                                        )]
                                         .into(),
                                     )),
                                     condition,
@@ -272,8 +225,8 @@ impl Compilation {
                         }
 
                         Some((condition, span))
-                    },
-                ));
+                    }),
+            );
         }
 
         Ok(declared)
@@ -287,12 +240,10 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Option<usize>, FactQueryError> {
         let count = match target {
-            BoundCallableTarget::Declaration(callable)
-            | BoundCallableTarget::TraitView {
-                member: callable, ..
-            } => self
-                .execution_callable_inputs(callable.definition().symbol(), cancellation)?
-                .len(),
+            BoundCallableTarget::Declaration(callable) | BoundCallableTarget::TraitView { member: callable, .. } => {
+                self.execution_callable_inputs(callable.definition().symbol(), cancellation)?
+                    .len()
+            }
             BoundCallableTarget::Indirect(ty) => {
                 let data = self.semantic_value_store()?.type_data(ty);
 

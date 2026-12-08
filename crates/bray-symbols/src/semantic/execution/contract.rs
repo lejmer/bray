@@ -34,28 +34,19 @@ pub enum CallableExecutionObligation<C> {
 impl<C: Copy> CallableExecutionObligation<C> {
     /// Whether this is checked implementation metadata rather than a source execution promise.
     pub const fn is_internal(self) -> bool {
-        matches!(
-            self,
-            Self::Observation | Self::Termination | Self::FiniteIteration
-        )
+        matches!(self, Self::Observation | Self::Termination | Self::FiniteIteration)
     }
 
     /// Whether a proof cycle would assume its own completion.
     pub const fn requires_acyclic_proof(self) -> bool {
-        !matches!(
-            self,
-            Self::Property(ExecutionProperty::Pure, _) | Self::Observation
-        )
+        !matches!(self, Self::Property(ExecutionProperty::Pure, _) | Self::Observation)
     }
 
     /// Returns the property when this is an execution obligation.
     pub const fn property(self) -> Option<ExecutionProperty> {
         match self {
             Self::Property(property, _) => Some(property),
-            Self::Postcondition(_)
-            | Self::Observation
-            | Self::Termination
-            | Self::FiniteIteration => None,
+            Self::Postcondition(_) | Self::Observation | Self::Termination | Self::FiniteIteration => None,
         }
     }
 }
@@ -167,9 +158,7 @@ impl<I: SemanticIds> CallableExecutionEvidence<I> {
     pub fn new(
         origin: CallableExecutionOrigin,
         obligation: CallableExecutionObligation<SymbolOrdinal>,
-        dependencies: impl IntoIterator<
-            Item = (CallableExecutionTarget<I>, CallableExecutionObligation<SymbolOrdinal>),
-        >,
+        dependencies: impl IntoIterator<Item = (CallableExecutionTarget<I>, CallableExecutionObligation<SymbolOrdinal>)>,
     ) -> Self {
         Self {
             origin,
@@ -190,9 +179,6 @@ pub struct CallableExecutionContract<I: SemanticIds = SymbolIds> {
 
 impl<I: SemanticIds> Default for CallableExecutionContract<I> {
     fn default() -> Self {
-        Self {
-            domains: Arc::from([]),
-            evidence: Arc::from([]),
-        }
+        Self { domains: Arc::from([]), evidence: Arc::from([]) }
     }
 }

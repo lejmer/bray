@@ -47,10 +47,7 @@ impl QueryError {
                 "reason": "missing_callable_parameters",
                 "callable": format!("{callable:?}"),
             }),
-            Self::MissingSource {
-                source,
-                expected_version,
-            } => json!({
+            Self::MissingSource { source, expected_version } => json!({
                 "reason": "missing_source",
                 "source": source.raw(),
                 "expected_version": expected_version,

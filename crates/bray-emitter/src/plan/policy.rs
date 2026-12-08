@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use bray_codegen::{
-    AssemblySyntaxKind, BackendCapabilities, BackendIdentity, BackendSerializationOptions,
-    CodegenUnitKey, DebugInformationMode, DebugInformationOutputMode, LinkableArtifactKind,
+    AssemblySyntaxKind, BackendCapabilities, BackendIdentity, BackendSerializationOptions, CodegenUnitKey,
+    DebugInformationMode, DebugInformationOutputMode, LinkableArtifactKind,
 };
 
 /// Output-affecting backend policy used to derive per-unit artifact requests.
@@ -155,10 +155,7 @@ mod tests {
         assert_eq!(policy.debug_information(), DebugInformationMode::Full);
         assert_eq!(policy.debug_output(), DebugInformationOutputMode::Separate);
 
-        assert_eq!(
-            policy.linkable_artifact(),
-            Some(LinkableArtifactKind::BackendBitcode)
-        );
+        assert_eq!(policy.linkable_artifact(), Some(LinkableArtifactKind::BackendBitcode));
 
         assert_eq!(policy.serialization(), serialization);
     }

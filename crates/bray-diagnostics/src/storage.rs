@@ -51,11 +51,17 @@ impl DiagnosticArg {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticRetainedGenerationProblem {
     /// The publication reference uses a different revision.
-    ReferenceRevision { expected: u32, actual: u32 },
+    ReferenceRevision {
+        expected: u32,
+        actual: u32,
+    },
     /// A locator or content identity violates its encoding contract.
     ReferenceIdentity,
     /// The manifest uses a different revision.
-    ManifestRevision { expected: u32, actual: u32 },
+    ManifestRevision {
+        expected: u32,
+        actual: u32,
+    },
     /// The manifest names a different selected product.
     ProductIdentity,
     /// The requested artifact is absent or ambiguous.
@@ -67,7 +73,10 @@ pub enum DiagnosticRetainedGenerationProblem {
     /// The recorded logical permission disagrees with the artifact kind.
     LogicalPermission,
     /// Read-only status differs from the published artifact's metadata.
-    ReadOnly { expected: bool, actual: bool },
+    ReadOnly {
+        expected: bool,
+        actual: bool,
+    },
     /// Unix permission bits differ from the published artifact's metadata.
     UnixMode {
         expected: Option<u32>,
@@ -98,8 +107,9 @@ impl DiagnosticRetainedGenerationProblem {
     /// Returns the required and recorded revisions when the failure concerns a schema revision.
     pub const fn revisions(self) -> Option<(u32, u32)> {
         match self {
-            Self::ReferenceRevision { expected, actual }
-            | Self::ManifestRevision { expected, actual } => Some((expected, actual)),
+            Self::ReferenceRevision { expected, actual } | Self::ManifestRevision { expected, actual } => {
+                Some((expected, actual))
+            }
             _ => None,
         }
     }

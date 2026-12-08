@@ -1,9 +1,8 @@
 use bray_diagnostics::DiagnosticBag;
 use bray_source::SourceId;
 use bray_syntax::{
-    BlockModuleDeclarationSyntax, SourceSyntaxNode, SourceUnitModuleDeclarationSyntax,
-    SourceUnitSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent,
-    walk_source_unit,
+    BlockModuleDeclarationSyntax, SourceSyntaxNode, SourceUnitModuleDeclarationSyntax, SourceUnitSyntax, SyntaxKind,
+    SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit,
 };
 
 use super::children::declaration_children;
@@ -123,11 +122,7 @@ impl SourceUnitDiscoverer {
         self.module_part_stack.push(part_index);
     }
 
-    fn enter_declaration(
-        &mut self,
-        view: SyntaxNodeView<'_>,
-        declaration_kind: DeclarationKind,
-    ) -> SyntaxWalkControl {
+    fn enter_declaration(&mut self, view: SyntaxNodeView<'_>, declaration_kind: DeclarationKind) -> SyntaxWalkControl {
         if self.active_module_part().is_none() {
             return SyntaxWalkControl::SkipChildren;
         }
@@ -182,10 +177,7 @@ impl SourceUnitDiscoverer {
     }
 
     fn active_module_part(&self) -> Option<usize> {
-        self.module_part_stack
-            .last()
-            .copied()
-            .or(self.source_unit_module_part)
+        self.module_part_stack.last().copied().or(self.source_unit_module_part)
     }
 
     fn push_module_part(&mut self, part: ModulePartBuilder) -> usize {
@@ -223,13 +215,7 @@ impl DeclarationBuilder {
         syntax: SyntaxAnchor,
         surface: DeclarationSurface,
     ) -> Self {
-        Self {
-            kind,
-            name,
-            syntax,
-            surface,
-            children: Vec::new(),
-        }
+        Self { kind, name, syntax, surface, children: Vec::new() }
     }
 
     fn finish(self) -> DiscoveredDeclaration {
@@ -256,21 +242,11 @@ struct ModulePartBuilder {
 
 impl ModulePartBuilder {
     fn new(path: ModulePath, syntax: SyntaxAnchor, surface: DeclarationSurface) -> Self {
-        Self {
-            path,
-            syntax,
-            surface,
-            declarations: Vec::new(),
-        }
+        Self { path, syntax, surface, declarations: Vec::new() }
     }
 
     fn finish(self) -> DiscoveredModulePart {
-        DiscoveredModulePart::new(
-            self.path,
-            self.syntax,
-            self.surface,
-            self.declarations.into_boxed_slice(),
-        )
+        DiscoveredModulePart::new(self.path, self.syntax, self.surface, self.declarations.into_boxed_slice())
     }
 }
 
@@ -283,9 +259,7 @@ mod tests {
     use super::discover_source_unit_declarations;
     use crate::name::{DeclarationName, ImplementationDeclarationName, ModulePath};
     use crate::record::DeclarationKind;
-    use crate::test_support::{
-        parse_recovered_source_unit_for_test, parse_valid_source_unit_for_test,
-    };
+    use crate::test_support::{parse_recovered_source_unit_for_test, parse_valid_source_unit_for_test};
 
     #[test]
     fn source_unit_discovery_preserves_recovered_module_parts_and_following_declarations() {
@@ -316,10 +290,7 @@ mod tests {
         assert!(part.is_recovered());
 
         let [using_declaration] = part.declarations() else {
-            panic!(
-                "expected one declaration after the recovered module: {:?}",
-                part.declarations()
-            );
+            panic!("expected one declaration after the recovered module: {:?}", part.declarations());
         };
 
         assert_eq!(using_declaration.kind(), DeclarationKind::Using);
@@ -401,11 +372,7 @@ mod tests {
             ]
         );
 
-        let identifier_names = part
-            .declarations()
-            .iter()
-            .filter_map(identifier_name)
-            .collect::<Vec<_>>();
+        let identifier_names = part.declarations().iter().filter_map(identifier_name).collect::<Vec<_>>();
 
         assert_eq!(identifier_names, ["main", "Point", "draw", "PointDisplay"]);
 
@@ -413,12 +380,7 @@ mod tests {
             .declarations()
             .iter()
             .filter_map(implementation_name)
-            .map(|name| {
-                (
-                    name.subject().dotted(),
-                    name.trait_path().map(ModulePath::dotted),
-                )
-            })
+            .map(|name| (name.subject().dotted(), name.trait_path().map(ModulePath::dotted)))
             .collect::<Vec<_>>();
 
         assert_eq!(
@@ -449,31 +411,19 @@ mod tests {
 
         assert_eq!(production.path().dotted(), "net");
 
-        assert_eq!(
-            production.syntax_kind(),
-            SyntaxKind::SourceUnitModuleDeclaration
-        );
+        assert_eq!(production.syntax_kind(), SyntaxKind::SourceUnitModuleDeclaration);
 
-        assert_eq!(
-            identifier_names(production.declarations()),
-            ["parse_packet"]
-        );
+        assert_eq!(identifier_names(production.declarations()), ["parse_packet"]);
 
         assert!(production.surface().directives().is_empty());
 
         assert_eq!(tests.path().dotted(), "net.tests");
         assert_eq!(tests.syntax_kind(), SyntaxKind::BlockModuleDeclaration);
 
-        assert_eq!(
-            identifier_names(tests.declarations()),
-            ["parses_minimal_packet"]
-        );
+        assert_eq!(identifier_names(tests.declarations()), ["parses_minimal_packet"]);
 
         let [test_directive] = tests.surface().directives() else {
-            panic!(
-                "expected one test directive: {:?}",
-                tests.surface().directives()
-            );
+            panic!("expected one test directive: {:?}", tests.surface().directives());
         };
 
         assert_eq!(test_directive.syntax_kind(), SyntaxKind::TestDirective);
@@ -522,10 +472,7 @@ mod tests {
             implementation,
         ] = part.declarations()
         else {
-            panic!(
-                "expected four top-level declarations: {:?}",
-                part.declarations()
-            );
+            panic!("expected four top-level declarations: {:?}", part.declarations());
         };
 
         assert_eq!(
@@ -576,11 +523,7 @@ mod tests {
         );
 
         assert_eq!(
-            implementation
-                .children()
-                .iter()
-                .filter_map(keyword_name)
-                .collect::<Vec<_>>(),
+            implementation.children().iter().filter_map(keyword_name).collect::<Vec<_>>(),
             [SyntaxKind::ConstructKeyword, SyntaxKind::ExitKeyword]
         );
     }
@@ -632,8 +575,7 @@ mod tests {
             ]
         );
 
-        let constructor =
-            kind_declaration(resource.children(), DeclarationKind::TypeConstructorMember);
+        let constructor = kind_declaration(resource.children(), DeclarationKind::TypeConstructorMember);
 
         assert_eq!(
             declaration_kinds(constructor.children()),
@@ -691,10 +633,7 @@ mod tests {
             ]
         );
 
-        assert_eq!(
-            identifier_names(trait_callable.children()),
-            ["U", "M", "value"]
-        );
+        assert_eq!(identifier_names(trait_callable.children()), ["U", "M", "value"]);
 
         let predicate = identifier_declaration(part.declarations(), "valid");
 
@@ -744,60 +683,33 @@ mod tests {
 
         assert_eq!(part.syntax_anchor().source_id(), snapshot.source_id());
 
-        assert_eq!(
-            part.syntax_anchor().syntax_kind(),
-            SyntaxKind::BlockModuleDeclaration
-        );
+        assert_eq!(part.syntax_anchor().syntax_kind(), SyntaxKind::BlockModuleDeclaration);
 
-        assert_eq!(
-            part.surface().visibility(),
-            Some(SyntaxKind::InternalKeyword)
-        );
+        assert_eq!(part.surface().visibility(), Some(SyntaxKind::InternalKeyword));
 
         assert_eq!(part.surface().modifiers(), &[]);
 
-        assert_eq!(
-            anchor_kinds(part.surface().directives()),
-            [SyntaxKind::TestDirective]
-        );
+        assert_eq!(anchor_kinds(part.surface().directives()), [SyntaxKind::TestDirective]);
 
         let resource = identifier_declaration(part.declarations(), "Resource");
 
-        assert_eq!(
-            resource.syntax_anchor().syntax_kind(),
-            SyntaxKind::StructDeclaration
-        );
+        assert_eq!(resource.syntax_anchor().syntax_kind(), SyntaxKind::StructDeclaration);
 
-        assert_eq!(
-            resource.surface().visibility(),
-            Some(SyntaxKind::PublicKeyword)
-        );
+        assert_eq!(resource.surface().visibility(), Some(SyntaxKind::PublicKeyword));
 
-        assert_eq!(
-            anchor_kinds(resource.surface().directives()),
-            [SyntaxKind::CopyDirective]
-        );
+        assert_eq!(anchor_kinds(resource.surface().directives()), [SyntaxKind::CopyDirective]);
 
-        assert_eq!(
-            anchor_kinds(resource.surface().constraints()),
-            [SyntaxKind::WithClause]
-        );
+        assert_eq!(anchor_kinds(resource.surface().constraints()), [SyntaxKind::WithClause]);
 
         let field = identifier_declaration(resource.children(), "value");
 
-        assert_eq!(
-            field.surface().visibility(),
-            Some(SyntaxKind::PublicKeyword)
-        );
+        assert_eq!(field.surface().visibility(), Some(SyntaxKind::PublicKeyword));
 
         assert_eq!(field.surface().modifiers(), &[SyntaxKind::MutKeyword]);
 
         let function = identifier_declaration(part.declarations(), "main");
 
-        assert_eq!(
-            function.surface().visibility(),
-            Some(SyntaxKind::PublicKeyword)
-        );
+        assert_eq!(function.surface().visibility(), Some(SyntaxKind::PublicKeyword));
 
         assert_eq!(
             function.surface().modifiers(),
@@ -822,22 +734,13 @@ mod tests {
         let value_parameter = identifier_declaration(function.children(), "value");
         let tail_parameter = identifier_declaration(function.children(), "tail");
 
-        assert_eq!(
-            value_parameter.surface().modifiers(),
-            &[SyntaxKind::PosKeyword]
-        );
+        assert_eq!(value_parameter.surface().modifiers(), &[SyntaxKind::PosKeyword]);
 
-        assert_eq!(
-            tail_parameter.surface().modifiers(),
-            &[SyntaxKind::MutKeyword]
-        );
+        assert_eq!(tail_parameter.surface().modifiers(), &[SyntaxKind::MutKeyword]);
 
         let callable_contract = identifier_declaration(part.declarations(), "Mapper");
 
-        assert_eq!(
-            callable_contract.surface().visibility(),
-            Some(SyntaxKind::PublicKeyword)
-        );
+        assert_eq!(callable_contract.surface().visibility(), Some(SyntaxKind::PublicKeyword));
 
         assert_eq!(
             anchor_kinds(callable_contract.surface().constraints()),
@@ -847,24 +750,15 @@ mod tests {
         let union = identifier_declaration(part.declarations(), "Maybe");
         let variant = identifier_declaration(union.children(), "Some");
 
-        assert_eq!(
-            anchor_kinds(variant.surface().directives()),
-            [SyntaxKind::TagDirective]
-        );
+        assert_eq!(anchor_kinds(variant.surface().directives()), [SyntaxKind::TagDirective]);
 
         let payload_field = identifier_declaration(variant.children(), "value");
 
-        assert_eq!(
-            payload_field.surface().modifiers(),
-            &[SyntaxKind::PosKeyword]
-        );
+        assert_eq!(payload_field.surface().modifiers(), &[SyntaxKind::PosKeyword]);
     }
 
     fn declaration_kinds(declarations: &[crate::DiscoveredDeclaration]) -> Vec<DeclarationKind> {
-        declarations
-            .iter()
-            .map(crate::DiscoveredDeclaration::kind)
-            .collect()
+        declarations.iter().map(crate::DiscoveredDeclaration::kind).collect()
     }
 
     fn identifier_names(declarations: &[crate::DiscoveredDeclaration]) -> Vec<&str> {
@@ -888,10 +782,7 @@ mod tests {
         declarations: &[crate::DiscoveredDeclaration],
         kind: DeclarationKind,
     ) -> &crate::DiscoveredDeclaration {
-        match declarations
-            .iter()
-            .find(|declaration| declaration.kind() == kind)
-        {
+        match declarations.iter().find(|declaration| declaration.kind() == kind) {
             Some(declaration) => declaration,
             None => panic!("expected declaration kind {kind:?}: {declarations:?}"),
         }
@@ -900,11 +791,7 @@ mod tests {
     fn identifier_name(declaration: &crate::DiscoveredDeclaration) -> Option<&str> {
         match declaration.name() {
             Some(DeclarationName::Identifier(name)) => Some(name.as_str()),
-            Some(
-                DeclarationName::Keyword(_)
-                | DeclarationName::Path(_)
-                | DeclarationName::Implementation(_),
-            )
+            Some(DeclarationName::Keyword(_) | DeclarationName::Path(_) | DeclarationName::Implementation(_))
             | None => None,
         }
     }
@@ -912,11 +799,7 @@ mod tests {
     fn keyword_name(declaration: &crate::DiscoveredDeclaration) -> Option<SyntaxKind> {
         match declaration.name() {
             Some(DeclarationName::Keyword(kind)) => Some(*kind),
-            Some(
-                DeclarationName::Identifier(_)
-                | DeclarationName::Path(_)
-                | DeclarationName::Implementation(_),
-            )
+            Some(DeclarationName::Identifier(_) | DeclarationName::Path(_) | DeclarationName::Implementation(_))
             | None => None,
         }
     }
@@ -925,17 +808,12 @@ mod tests {
         anchors.iter().map(|anchor| anchor.syntax_kind()).collect()
     }
 
-    fn implementation_name(
-        declaration: &crate::DiscoveredDeclaration,
-    ) -> Option<&ImplementationDeclarationName> {
+    fn implementation_name(declaration: &crate::DiscoveredDeclaration) -> Option<&ImplementationDeclarationName> {
         match declaration.name() {
             Some(DeclarationName::Implementation(name)) => Some(name),
-            Some(
-                DeclarationName::Identifier(_)
-                | DeclarationName::Keyword(_)
-                | DeclarationName::Path(_),
-            )
-            | None => None,
+            Some(DeclarationName::Identifier(_) | DeclarationName::Keyword(_) | DeclarationName::Path(_)) | None => {
+                None
+            }
         }
     }
 }

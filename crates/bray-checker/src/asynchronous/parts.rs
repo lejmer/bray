@@ -1,6 +1,6 @@
 use bray_bound_tree::{
-    AsyncStorageCleanupRequirement, BoundSourceAnchor, StorageCleanupPart,
-    StorageCleanupProjection, StorageCleanupProjectionKind, StorageProjection, StorageProtocolCall,
+    AsyncStorageCleanupRequirement, BoundSourceAnchor, StorageCleanupPart, StorageCleanupProjection,
+    StorageCleanupProjectionKind, StorageProjection, StorageProtocolCall,
 };
 use bray_symbols::{DeclaredStorageShape, DependencyProjection, SymbolOrdinal, TypeData, TypeId};
 
@@ -97,9 +97,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
                     return Ok(false);
                 };
 
-                let Some(selected_release) =
-                    self.storage_call(*storage, *target, "StorageRelease")?
-                else {
+                let Some(selected_release) = self.storage_call(*storage, *target, "StorageRelease")? else {
                     return Ok(false);
                 };
 
@@ -116,27 +114,25 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
                     };
 
                     children.push((
-                        StorageCleanupProjectionKind::Component(StorageProjection::TupleElement(
-                            SymbolOrdinal::new(index),
-                        )),
+                        StorageCleanupProjectionKind::Component(StorageProjection::TupleElement(SymbolOrdinal::new(
+                            index,
+                        ))),
                         *element,
                     ));
                 }
 
                 children
             }
-            TypeData::Nullable(element) => vec![(
-                StorageCleanupProjectionKind::Component(StorageProjection::NullableValue),
-                *element,
-            )],
-            TypeData::Array { element, length } => vec![(
-                StorageCleanupProjectionKind::ArrayElements(*length),
-                *element,
-            )],
-            TypeData::Named {
-                definition,
-                substitution,
-            } => {
+            TypeData::Nullable(element) => {
+                vec![(
+                    StorageCleanupProjectionKind::Component(StorageProjection::NullableValue),
+                    *element,
+                )]
+            }
+            TypeData::Array { element, length } => {
+                vec![(StorageCleanupProjectionKind::ArrayElements(*length), *element)]
+            }
+            TypeData::Named { definition, substitution } => {
                 if structural && self.owns_hidden_cleanup(ty, *definition, *substitution)? {
                     let phases = match cleanup {
                         AsyncStorageCleanupRequirement::Cleanup(phases) => phases,
@@ -170,10 +166,10 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
                 requires_whole_value = *lifecycle.value() != bray_symbols::TypeLifecycle::None;
 
                 if expansion == CleanupExpansion::FullDisposal && requires_whole_value {
-                    let destructor = self.request.context().lifecycle_callable(
-                        ty,
-                        bray_symbols::TypeAssociatedLifecycleSlot::Destructor,
-                    )?;
+                    let destructor = self
+                        .request
+                        .context()
+                        .lifecycle_callable(ty, bray_symbols::TypeAssociatedLifecycleSlot::Destructor)?;
 
                     self.diagnostics.add_range(destructor.diagnostics().clone());
 
@@ -189,8 +185,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
                     ));
                 }
 
-                let Some(children) = self.named_cleanup_children(*definition, *substitution)?
-                else {
+                let Some(children) = self.named_cleanup_children(*definition, *substitution)? else {
                     return Ok(false);
                 };
 
@@ -211,9 +206,9 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         self.cleanup_types.insert(
             ty,
             bray_bound_tree::StorageCleanupType::new(ty, cleanup).with_components(
-                children.iter().map(|(projection, result)| {
-                    StorageCleanupProjection::new(*projection, ty, *result)
-                }),
+                children
+                    .iter()
+                    .map(|(projection, result)| StorageCleanupProjection::new(*projection, ty, *result)),
                 release,
                 requires_whole_value,
             ),
@@ -229,11 +224,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         if moved
             .iter()
             .filter_map(|path| path.first())
-            .any(|projection| {
-                !children
-                    .iter()
-                    .any(|(child, _)| child.contains(*projection))
-            })
+            .any(|projection| !children.iter().any(|(child, _)| child.contains(*projection)))
         {
             return Ok(false);
         }
@@ -271,10 +262,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         }
 
         if let Some(release) = release {
-            parts.push(StorageCleanupPart::release_storage(
-                path.iter().copied(),
-                release,
-            ));
+            parts.push(StorageCleanupPart::release_storage(path.iter().copied(), release));
         }
 
         Ok(true)
@@ -290,8 +278,9 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         }
 
         match self.request.semantic_values().type_data(ty) {
-            TypeData::Named { definition, substitution } => self.owns_hidden_cleanup(ty, *definition, *substitution)
-                .map(|hidden| !hidden),
+            TypeData::Named { definition, substitution } => {
+                self.owns_hidden_cleanup(ty, *definition, *substitution).map(|hidden| !hidden)
+            }
             _ => Ok(false),
         }
     }
@@ -305,25 +294,17 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         Ok(crate::representation::type_representation(self.request, ty)
             .and_then(CleanupShape::opaque)
             .is_some()
-            || self
-                .request
-                .context()
-                .raw_buffer_element(definition, substitution)?
-                .is_some())
+            || self.request.context().raw_buffer_element(definition, substitution)?.is_some())
     }
 
     fn named_cleanup_children(
         &mut self,
         definition: bray_symbols::NamedTypeSymbolId,
         substitution: bray_symbols::GenericSubstitutionId,
-    ) -> crate::CheckerQueryResult<
-        Option<Vec<(StorageCleanupProjectionKind, TypeId)>>,
-        C::UpstreamError,
-    > {
+    ) -> crate::CheckerQueryResult<Option<Vec<(StorageCleanupProjectionKind, TypeId)>>, C::UpstreamError> {
         let representation = self.request.declared_type_representation(definition)?;
 
-        self.diagnostics
-            .add_range(representation.diagnostics().clone());
+        self.diagnostics.add_range(representation.diagnostics().clone());
 
         if representation.value().is_recovered() {
             return Ok(None);
@@ -355,24 +336,22 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
             DeclaredStorageShape::Union(variants) => {
                 for variant in variants.iter() {
                     for (index, member) in variant.members().iter().enumerate() {
-                        let projection = match member.field() {
-                            Some(field) => StorageCleanupProjectionKind::Component(
-                                StorageProjection::ActiveUnionPayloadField {
-                                    variant: variant.variant(),
-                                    field,
-                                },
-                            ),
-                            None => {
-                                let Ok(index) = u32::try_from(index) else {
-                                    return Ok(None);
-                                };
+                        let projection =
+                            match member.field() {
+                                Some(field) => StorageCleanupProjectionKind::Component(
+                                    StorageProjection::ActiveUnionPayloadField { variant: variant.variant(), field },
+                                ),
+                                None => {
+                                    let Ok(index) = u32::try_from(index) else {
+                                        return Ok(None);
+                                    };
 
-                                StorageCleanupProjectionKind::UnionPayloadElement {
-                                    variant: variant.variant(),
-                                    ordinal: SymbolOrdinal::new(index),
+                                    StorageCleanupProjectionKind::UnionPayloadElement {
+                                        variant: variant.variant(),
+                                        ordinal: SymbolOrdinal::new(index),
+                                    }
                                 }
-                            }
-                        };
+                            };
 
                         let Some(ty) = self.member_type(member.ty(), substitution)? else {
                             return Ok(None);
@@ -397,8 +376,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
             return Ok(None);
         };
 
-        let selected =
-            crate::storage::selected_storage_protocol_call(self.request, storage, target, &member)?;
+        let selected = crate::storage::selected_storage_protocol_call(self.request, storage, target, &member)?;
 
         let (call, diagnostics) = selected.into_parts();
 
@@ -413,10 +391,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         &mut self,
         ty: TypeId,
         source: BoundSourceAnchor,
-    ) -> crate::CheckerQueryResult<
-        std::sync::Arc<[crate::asynchronous::ResolvedCleanupPart]>,
-        C::UpstreamError,
-    > {
+    ) -> crate::CheckerQueryResult<std::sync::Arc<[crate::asynchronous::ResolvedCleanupPart]>, C::UpstreamError> {
         if let Some(parts) = self.full_parts.get(&ty) {
             return Ok(std::sync::Arc::clone(parts));
         }
@@ -431,9 +406,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
             .flatten()
             .map(|part| {
                 (
-                    part.projections()
-                        .last()
-                        .map_or(ty, |projection| projection.result_type()),
+                    part.projections().last().map_or(ty, |projection| projection.result_type()),
                     Some(part),
                 )
             })
@@ -447,8 +420,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
 
         let receivers: std::sync::Arc<[_]> = receivers.into();
 
-        self.full_parts
-            .insert(ty, std::sync::Arc::clone(&receivers));
+        self.full_parts.insert(ty, std::sync::Arc::clone(&receivers));
 
         Ok(receivers)
     }
@@ -469,7 +441,12 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
 
         let parts = parts
             .into_iter()
-            .map(|part| (part.projections().last().map_or(ty, |projection| projection.result_type()), Some(part)))
+            .map(|part| {
+                (
+                    part.projections().last().map_or(ty, |projection| projection.result_type()),
+                    Some(part),
+                )
+            })
             .collect::<Vec<_>>();
 
         let request = self.request;
@@ -483,22 +460,28 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
             let mut indices = indices.iter().copied();
 
             // An array that stays unexpanded, such as one of generic length, names any element.
-            let path = part.into_iter().flat_map(|part| part.projections()).map(|projection| {
-                let component = match projection.projection() {
-                    StorageCleanupProjectionKind::Component(component) => component,
-                    StorageCleanupProjectionKind::ArrayElements(_) => indices.next()
-                        .map_or(StorageProjection::AnyElement, StorageProjection::ElementFromStart),
-                    StorageCleanupProjectionKind::UnionPayloadElement { .. } => return None,
-                    StorageCleanupProjectionKind::OwnedTarget(_) => unreachable!("input parts stop at boxes"),
-                };
+            let path = part
+                .into_iter()
+                .flat_map(|part| part.projections())
+                .map(|projection| {
+                    let component = match projection.projection() {
+                        StorageCleanupProjectionKind::Component(component) => component,
+                        StorageCleanupProjectionKind::ArrayElements(_) => indices
+                            .next()
+                            .map_or(StorageProjection::AnyElement, StorageProjection::ElementFromStart),
+                        StorageCleanupProjectionKind::UnionPayloadElement { .. } => return None,
+                        StorageCleanupProjectionKind::OwnedTarget(_) => unreachable!("input parts stop at boxes"),
+                    };
 
-                crate::storage::dependency_projection(request, component)
-            }).collect::<Option<Vec<_>>>();
+                    crate::storage::dependency_projection(request, component)
+                })
+                .collect::<Option<Vec<_>>>();
 
             inputs.extend(path.map(|path| (path, reached)));
 
             Ok(())
-        }).unwrap_or_else(|error| match error {});
+        })
+        .unwrap_or_else(|error| match error {});
 
         Ok(inputs)
     }
@@ -512,7 +495,14 @@ pub(crate) fn visit_cleanup_parts<E>(
     parts: &[crate::asynchronous::ResolvedCleanupPart],
     mut visit: impl FnMut(TypeId, Option<&StorageCleanupPart>, &[SymbolOrdinal], Option<usize>) -> Result<(), E>,
 ) -> Result<(), E> {
-    visit_cleanup_group(values, parts, 0, crate::ExecutionCondition::WORK_LIMIT, &mut Vec::new(), &mut visit)
+    visit_cleanup_group(
+        values,
+        parts,
+        0,
+        crate::ExecutionCondition::WORK_LIMIT,
+        &mut Vec::new(),
+        &mut visit,
+    )
 }
 
 fn visit_cleanup_group<E>(
@@ -524,7 +514,8 @@ fn visit_cleanup_group<E>(
     visit: &mut impl FnMut(TypeId, Option<&StorageCleanupPart>, &[SymbolOrdinal], Option<usize>) -> Result<(), E>,
 ) -> Result<(), E> {
     while let Some((ty, part)) = parts.first() {
-        let projection = |part: Option<&StorageCleanupPart>| part.and_then(|part| part.projections().get(depth).copied());
+        let projection =
+            |part: Option<&StorageCleanupPart>| part.and_then(|part| part.projections().get(depth).copied());
 
         let Some(first) = projection(part.as_ref()) else {
             visit(*ty, part.as_ref(), indices, None)?;
@@ -532,7 +523,10 @@ fn visit_cleanup_group<E>(
             continue;
         };
 
-        let count = parts.iter().take_while(|(_, part)| projection(part.as_ref()) == Some(first)).count();
+        let count = parts
+            .iter()
+            .take_while(|(_, part)| projection(part.as_ref()) == Some(first))
+            .count();
 
         let (group, remaining) = parts.split_at(count);
 
@@ -542,8 +536,9 @@ fn visit_cleanup_group<E>(
 
             if let Some(extent) = extent {
                 for index in (0..extent).rev() {
-                    indices.push(SymbolOrdinal::new(u32::try_from(index)
-                        .expect("bounded array cleanup index fits an ordinal")));
+                    indices.push(SymbolOrdinal::new(
+                        u32::try_from(index).expect("bounded array cleanup index fits an ordinal"),
+                    ));
 
                     visit_cleanup_group(values, group, depth + 1, budget / extent, indices, visit)?;
                     indices.pop();
@@ -584,10 +579,7 @@ pub(crate) fn full_cleanup_parts<C: CheckerRequestContext + ?Sized>(
 
     if let Some(selected) = selected.as_deref() {
         for part in selected {
-            let reached = part
-                .projections()
-                .last()
-                .map_or(ty, |projection| projection.result_type());
+            let reached = part.projections().last().map_or(ty, |projection| projection.result_type());
 
             if part.release().is_some() || !part.phases().includes_lifecycle() {
                 // This occurrence owns the selected projection while the published plan retains it.
@@ -600,11 +592,7 @@ pub(crate) fn full_cleanup_parts<C: CheckerRequestContext + ?Sized>(
 
             receivers.extend(nested.iter().map(|(ty, nested)| {
                 let part = nested.as_ref().map(|nested| {
-                    let projections = part
-                        .projections()
-                        .iter()
-                        .copied()
-                        .chain(nested.projections().iter().copied());
+                    let projections = part.projections().iter().copied().chain(nested.projections().iter().copied());
 
                     match nested.release() {
                         Some(release) => StorageCleanupPart::release_storage(projections, release),

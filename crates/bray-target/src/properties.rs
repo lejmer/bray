@@ -10,8 +10,7 @@ mod value;
 
 pub use abi::{TargetAbiScalars, TargetAbiSupport, TargetForeignAbiContract};
 pub use atomic::{
-    TargetAtomicOperations, TargetAtomicRepresentation, TargetAtomicRepresentationSupport,
-    TargetAtomicSupport,
+    TargetAtomicOperations, TargetAtomicRepresentation, TargetAtomicRepresentationSupport, TargetAtomicSupport,
 };
 pub use c::{TargetCDataModel, TargetCScalarKind};
 pub use kind::TargetPropertyKind;

@@ -13,15 +13,9 @@ pub struct ModulePath {
 impl ModulePath {
     /// Creates a module path from source-order path segments.
     pub fn new(segments: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        let segments = segments
-            .into_iter()
-            .map(Into::into)
-            .collect::<Vec<_>>()
-            .into_boxed_slice();
+        let segments = segments.into_iter().map(Into::into).collect::<Vec<_>>().into_boxed_slice();
 
-        Self {
-            segments: Arc::from(segments),
-        }
+        Self { segments: Arc::from(segments) }
     }
 
     /// Returns source-order path segments.
@@ -83,10 +77,7 @@ pub struct ImplementationDeclarationName {
 impl ImplementationDeclarationName {
     /// Creates an implementation name from its subject and optional trait path.
     pub const fn new(subject: ModulePath, trait_path: Option<ModulePath>) -> Self {
-        Self {
-            subject,
-            trait_path,
-        }
+        Self { subject, trait_path }
     }
 
     /// Returns the implementation subject path.
@@ -173,10 +164,7 @@ mod tests {
         assert_eq!(path.as_identifier(), None);
         assert_eq!(path.as_keyword(), None);
 
-        assert_eq!(
-            path.as_path().map(ModulePath::dotted),
-            Some(String::from("core"))
-        );
+        assert_eq!(path.as_path().map(ModulePath::dotted), Some(String::from("core")));
 
         assert_eq!(path.as_implementation(), None);
 

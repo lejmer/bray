@@ -46,6 +46,8 @@ pub enum InterfaceValidationContext {
         /// Zero-based semantic record index.
         index: u64,
     },
+    /// Payload of one imported executable template.
+    ExecutableTemplate,
     /// One component of a length-delimited external symbol key.
     ExternalSymbolKey {
         /// Zero-based component index.
@@ -166,8 +168,22 @@ pub enum InterfaceValidationField {
     EntryKind,
     /// Stable ordering contract.
     Ordering,
+    /// Reserved bytes that must be zero.
+    ReservedBytes,
+    /// Discriminator that selects an implementation payload within its owner.
+    PayloadDiscriminator,
+    /// Number of payloads in an executable template family.
+    FamilySize,
+    /// Platform service that an implementation payload provides.
+    PlatformService,
+    /// Module path of an external symbol key.
+    ModulePath,
+    /// Shape tag of a symbol reference.
+    SymbolReferenceShape,
     /// Generic structural value.
     Value,
+    /// Field of an executable template payload.
+    ExecutableTemplate(crate::ExecutableTemplateField),
 }
 
 /// Integer representation that rejected an untrusted value.
@@ -199,9 +215,23 @@ pub enum InterfaceUtf8Failure {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum InterfaceMalformedCause {
     /// A required value was absent.
-    Missing { field: InterfaceValidationField },
+    Missing {
+        field: InterfaceValidationField,
+    },
+    /// A required value was absent for one indexed entry.
+    MissingAt {
+        field: InterfaceValidationField,
+        index: u64,
+    },
     /// A value failed its domain constructor or shape contract.
-    InvalidValue { field: InterfaceValidationField },
+    InvalidValue {
+        field: InterfaceValidationField,
+    },
+    /// The value of one indexed entry failed its shape contract.
+    InvalidValueAt {
+        field: InterfaceValidationField,
+        index: u64,
+    },
     /// A closed wire discriminant was unknown.
     InvalidDiscriminant {
         field: InterfaceValidationField,
@@ -224,6 +254,15 @@ pub enum InterfaceMalformedCause {
         field: InterfaceValidationField,
         index: u64,
         available: u64,
+    },
+    /// A reference addressed a slot that its owner did not declare.
+    UndeclaredReference {
+        field: InterfaceValidationField,
+        index: u64,
+    },
+    /// A value appeared where its container never carries that kind of value.
+    Unsupported {
+        field: InterfaceValidationField,
     },
     /// Values violated their required strict ordering.
     OrderingViolation {
@@ -254,7 +293,10 @@ pub enum InterfaceMalformedCause {
         alignment: u64,
     },
     /// A byte range overflowed its stable representation.
-    RangeOverflow { offset: u64, length: u64 },
+    RangeOverflow {
+        offset: u64,
+        length: u64,
+    },
     /// Two independently declared byte ranges overlap.
     RangeOverlap {
         offset: u64,
@@ -268,41 +310,64 @@ pub enum InterfaceMalformedCause {
         expected: u64,
         actual: u64,
     },
+    /// Decoded plain data is not a valid semantic value.
+    InvalidSemanticValue {
+        field: InterfaceValidationField,
+        defect: bray_diagnostics::DiagnosticSemanticValueDefect,
+    },
+    /// A decoded executable template body broke a structural rule.
+    UnitRule(bray_ir::MirValidationError),
 }
 
 /// Stable package-interface compression or framing failure.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum InterfaceCompressionFailure {
-    /// Compression library initialization failed.
-    EncoderInitialization,
-    /// Deterministic encoder configuration failed.
-    EncoderConfiguration,
-    /// Section compression failed.
-    Encoding,
-    /// Frame-length inspection failed.
-    FrameLength,
+    /// Section compression failed with a zstd error code.
+    Encoding {
+        code: u64,
+    },
+    /// Frame-length inspection failed with a zstd error code.
+    FrameLength {
+        code: u64,
+    },
     /// The frame contains trailing or missing encoded bytes.
-    FrameLengthMismatch { expected: u64, actual: u64 },
+    FrameLengthMismatch {
+        expected: u64,
+        actual: u64,
+    },
     /// Frame content-size inspection failed.
     ContentSize,
     /// Declared decoded size disagreed with the frame.
-    ContentSizeMismatch { expected: u64, actual: Option<u64> },
+    ContentSizeMismatch {
+        expected: u64,
+        actual: Option<u64>,
+    },
     /// Required frame-header byte was absent.
-    MissingHeaderByte { offset: u64 },
+    MissingHeaderByte {
+        offset: u64,
+    },
     /// Frame-header flags violate the deterministic encoding contract.
-    InvalidHeaderFlags { descriptor: u8 },
+    InvalidHeaderFlags {
+        descriptor: u8,
+    },
     /// Frame window arithmetic overflowed.
-    WindowSizeOverflow { descriptor: u8 },
+    WindowSizeOverflow {
+        descriptor: u8,
+    },
     /// Frame window exceeds the configured validation ceiling.
-    WindowSizeExceeded { actual: u64, maximum: u64 },
-    /// Decompression library initialization failed.
-    DecoderInitialization,
-    /// Bounded decoder configuration failed.
-    DecoderConfiguration,
-    /// Section decompression failed.
-    Decoding,
+    WindowSizeExceeded {
+        actual: u64,
+        maximum: u64,
+    },
+    /// Section decompression failed with a zstd error code.
+    Decoding {
+        code: u64,
+    },
     /// Decoded bytes disagree with the committed length.
-    DecodedLengthMismatch { expected: u64, actual: u64 },
+    DecodedLengthMismatch {
+        expected: u64,
+        actual: u64,
+    },
 }
 
 /// Structural or resource failure found while validating an untrusted package interface.
@@ -494,6 +559,13 @@ pub enum InterfaceValidationError {
         /// Configuration identity retained by the implementation artifact.
         actual: [u8; 32],
     },
+    /// An executable template was lowered for a different target contract.
+    ExecutableTemplateTargetMismatch {
+        /// Target compatibility digest required by the consumer.
+        expected: [u8; 32],
+        /// Target compatibility digest retained by the executable template.
+        actual: [u8; 32],
+    },
     /// A package implementation artifact belongs to a different package-interface surface.
     ImplementationInterfaceIdentityMismatch {
         /// Interface identity required by dependency selection.
@@ -546,13 +618,12 @@ impl InterfaceValidationError {
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticInterfaceLimit,
-        DiagnosticInterfaceValidationFailure, DiagnosticKind, SeverityKind,
+        DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticInterfaceLimit, DiagnosticInterfaceValidationFailure,
+        DiagnosticKind, SeverityKind,
     };
 
     use super::{
-        InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError,
-        InterfaceValidationField,
+        InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
     };
     use crate::{
         InterfaceArtifactHash, InterfaceFormatRevision, InterfaceLanguageRevision, InterfaceLimit,
@@ -567,9 +638,7 @@ mod tests {
                 DiagnosticKind::InterfaceInvalidMagic,
             ),
             (
-                InterfaceValidationError::UnsupportedFormatRevision {
-                    actual: InterfaceFormatRevision::new(9),
-                },
+                InterfaceValidationError::UnsupportedFormatRevision { actual: InterfaceFormatRevision::new(9) },
                 DiagnosticKind::InterfaceUnsupportedFormatRevision,
             ),
             (
@@ -599,9 +668,7 @@ mod tests {
             (
                 InterfaceValidationError::Malformed {
                     context: InterfaceValidationContext::Header,
-                    cause: InterfaceMalformedCause::InvalidValue {
-                        field: InterfaceValidationField::RequiredFlags,
-                    },
+                    cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::RequiredFlags },
                 },
                 DiagnosticKind::InterfaceValidationFailed,
             ),
@@ -637,10 +704,7 @@ mod tests {
             assert_eq!(diagnostic.severity(), SeverityKind::Error);
             assert_eq!(diagnostic.args().len(), 1);
 
-            assert_eq!(
-                diagnostic.args()[0].name(),
-                DiagnosticArgName::InterfaceValidationFailure
-            );
+            assert_eq!(diagnostic.args()[0].name(), DiagnosticArgName::InterfaceValidationFailure);
         }
     }
 

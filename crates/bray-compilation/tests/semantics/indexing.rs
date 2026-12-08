@@ -1,13 +1,13 @@
 use crate::support::fixtures::custom_index_storage_compilation;
 use crate::test_support::{compilation, source_callable_body_key, source_function_body_key};
 use bray_bound_tree::{
-    BoundDependencyRequirement, BoundDependencySubject, BoundExpression, ConversionTarget,
-    IndexTarget, SelectedOperation, SemanticSelection, StorageAccessRoot, StorageIdentity,
+    BoundDependencyRequirement, BoundDependencySubject, BoundExpression, ConversionTarget, IndexTarget,
+    SelectedOperation, SemanticSelection, StorageAccessRoot, StorageIdentity,
 };
 use bray_compiler_known::CompilerKnownOperationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind,
-    DiagnosticStorageProjection, DiagnosticStorageRoot,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticStorageProjection,
+    DiagnosticStorageRoot,
 };
 use bray_messages::DiagnosticRenderer;
 use bray_source::SourceSpan;
@@ -33,10 +33,7 @@ fn built_in_index_and_conversion_selections_retain_exact_rules() {
     assert!(selections.value().entries().iter().any(|entry| {
         matches!(
             entry.selection(),
-            SemanticSelection::Operation(SelectedOperation::Index {
-                target: IndexTarget::ArrayElement,
-                ..
-            })
+            SemanticSelection::Operation(SelectedOperation::Index { target: IndexTarget::ArrayElement, .. })
         )
     }));
 
@@ -48,11 +45,7 @@ fn built_in_index_and_conversion_selections_retain_exact_rules() {
         )
     }));
 
-    assert!(
-        selections.diagnostics().is_empty(),
-        "{:?}",
-        selections.diagnostics()
-    );
+    assert!(selections.diagnostics().is_empty(), "{:?}", selections.diagnostics());
 }
 
 #[test]
@@ -101,10 +94,7 @@ func select(pos values: Values) -> i32
             .filter(|entry| {
                 matches!(
                     entry.selection(),
-                    SemanticSelection::Operation(SelectedOperation::Index {
-                        target: IndexTarget::Custom { .. },
-                        ..
-                    })
+                    SemanticSelection::Operation(SelectedOperation::Index { target: IndexTarget::Custom { .. }, .. })
                 )
             })
             .count(),
@@ -121,9 +111,7 @@ func select(pos values: Values) -> i32
         .iter()
         .filter(|access| access.projections().is_empty())
         .filter_map(|access| match access.root() {
-            StorageAccessRoot::BorrowedStorage {
-                storage: identity, ..
-            } => storage.value().identity(identity),
+            StorageAccessRoot::BorrowedStorage { storage: identity, .. } => storage.value().identity(identity),
             _ => None,
         })
         .filter(|identity| matches!(identity, StorageIdentity::CustomIndexBorrow(_)))
@@ -172,16 +160,10 @@ fn live_mutable_custom_index_borrow_conflicts_with_shared_indexing() {
     let access = diagnostics
         .by_kind(DiagnosticKind::CheckingConflictingBorrow)
         .filter_map(|diagnostic| {
-            diagnostic
-                .args()
-                .iter()
-                .find_map(|arg| match (arg.name(), arg.value()) {
-                    (
-                        DiagnosticArgName::StorageAccess,
-                        DiagnosticArgValue::StorageAccess(access),
-                    ) => Some(access),
-                    _ => None,
-                })
+            diagnostic.args().iter().find_map(|arg| match (arg.name(), arg.value()) {
+                (DiagnosticArgName::StorageAccess, DiagnosticArgValue::StorageAccess(access)) => Some(access),
+                _ => None,
+            })
         })
         .find(|access| {
             access.projections().iter().any(|projection| {
@@ -241,8 +223,7 @@ fn custom_index_result_contract_retains_the_receiver_borrow_lifetime() {
         .expressions()
         .find_map(|(id, expression)| match expression {
             BoundExpression::Structured(structured)
-                if structured.kind()
-                    == bray_bound_tree::BoundStructuredExpressionKind::ElementIndex =>
+                if structured.kind() == bray_bound_tree::BoundStructuredExpressionKind::ElementIndex =>
             {
                 Some(id)
             }
@@ -352,8 +333,7 @@ func mutate(pos input: Value)
         .expressions()
         .find_map(|(_, expression)| match expression {
             BoundExpression::Structured(structured)
-                if structured.kind()
-                    == bray_bound_tree::BoundStructuredExpressionKind::ElementIndex =>
+                if structured.kind() == bray_bound_tree::BoundStructuredExpressionKind::ElementIndex =>
             {
                 Some(structured.origin().source_anchor().syntax())
             }
@@ -371,10 +351,7 @@ func mutate(pos input: Value)
         "mutable indexing requires an implementation of 'MutableElementIndex'"
     );
 
-    assert_goal_state_diagnostic_kind(
-        diagnostics,
-        DiagnosticKind::CheckingMutableIndexContractRequired,
-    );
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingMutableIndexContractRequired);
 }
 
 #[test]

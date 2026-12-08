@@ -62,10 +62,7 @@ impl CompilationInputs {
         self.0
             .iter()
             .filter(|(key, _)| key.affects_identity_namespace())
-            .eq(other
-                .0
-                .iter()
-                .filter(|(key, _)| key.affects_identity_namespace()))
+            .eq(other.0.iter().filter(|(key, _)| key.affects_identity_namespace()))
     }
 }
 
@@ -204,15 +201,9 @@ mod tests {
             (CompilationInputKey::PackageIdentity, fingerprint),
         ]);
 
-        let expected_facts = facts
-            .iter()
-            .map(|(key, value)| (key.clone(), *value))
-            .collect::<Vec<_>>();
+        let expected_facts = facts.iter().map(|(key, value)| (key.clone(), *value)).collect::<Vec<_>>();
 
-        let expected_inputs = inputs
-            .iter()
-            .map(|(key, value)| (key.clone(), *value))
-            .collect::<Vec<_>>();
+        let expected_inputs = inputs.iter().map(|(key, value)| (key.clone(), *value)).collect::<Vec<_>>();
 
         let record = FactDependencyRecord::new(fingerprint, facts, inputs);
         let snapshot = record.clone();
@@ -228,15 +219,9 @@ mod tests {
     fn fact_fingerprints_include_result_content() {
         let key = CompilationFactKey::SyntaxTree;
 
-        assert_ne!(
-            fact_fingerprint(&key, &11_u8),
-            fact_fingerprint(&key, &12_u8)
-        );
+        assert_ne!(fact_fingerprint(&key, &11_u8), fact_fingerprint(&key, &12_u8));
 
-        assert_eq!(
-            fact_fingerprint(&key, &11_u8),
-            fact_fingerprint(&key, &11_u8)
-        );
+        assert_eq!(fact_fingerprint(&key, &11_u8), fact_fingerprint(&key, &11_u8));
     }
 
     #[test]
@@ -263,9 +248,6 @@ mod tests {
             assert_eq!(input.fixed_bit(), Some(1 << index));
         }
 
-        assert_eq!(
-            CompilationInputKey::Source(bray_source::SourceId::new(0)).fixed_bit(),
-            None
-        );
+        assert_eq!(CompilationInputKey::Source(bray_source::SourceId::new(0)).fixed_bit(), None);
     }
 }

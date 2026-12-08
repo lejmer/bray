@@ -2,24 +2,16 @@ use std::sync::Arc;
 
 use bray_binder::{SymbolQueryErrorProvider, SymbolQueryProvider};
 use bray_symbols::{
-    DependencyContractTemplateId, DependencyRequirement, DependencyRequirementKind,
-    DependencySubjectRoot, SymbolOrdinal, SymbolOrigin, SymbolQueryContract,
-    SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeId,
+    DependencyContractTemplateId, DependencyRequirement, DependencyRequirementKind, DependencySubjectRoot,
+    SymbolOrdinal, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use super::super::context::CompilationBindingContext;
 use crate::compilation::Compilation;
 use crate::fact::CancellationToken;
 
-pub(super) fn source_id<T, I: Copy>(
-    symbols: &[T],
-    origin: impl Fn(&T) -> SymbolOrigin,
-    id: impl Fn(&T) -> I,
-) -> I {
-    let Some(symbol) = symbols
-        .iter()
-        .find(|symbol| origin(symbol) == SymbolOrigin::Source)
-    else {
+pub(super) fn source_id<T, I: Copy>(symbols: &[T], origin: impl Fn(&T) -> SymbolOrigin, id: impl Fn(&T) -> I) -> I {
+    let Some(symbol) = symbols.iter().find(|symbol| origin(symbol) == SymbolOrigin::Source) else {
         panic!("test source must contain the expected declaration");
     };
 
@@ -42,8 +34,8 @@ pub(super) fn resolved_query<C>(
 ) -> Arc<bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>>
 where
     C: SymbolQueryContract,
-    for<'binding_context> CompilationBindingContext<'binding_context>: SymbolQueryErrorProvider<UpstreamError = crate::fact::FactQueryError>
-        + SymbolQueryProvider<C>,
+    for<'binding_context> CompilationBindingContext<'binding_context>:
+        SymbolQueryErrorProvider<UpstreamError = crate::fact::FactQueryError> + SymbolQueryProvider<C>,
 {
     match binding_context.resolve_symbol_query(request) {
         Ok(result) => result,
@@ -71,8 +63,7 @@ pub(super) fn assert_parameter_dependency_contract(
         .iter()
         .filter_map(|requirement| match requirement {
             DependencyRequirement::Direct { subject, kind }
-                if subject.subject_root()
-                    == DependencySubjectRoot::Parameter(SymbolOrdinal::new(ordinal)) =>
+                if subject.subject_root() == DependencySubjectRoot::Parameter(SymbolOrdinal::new(ordinal)) =>
             {
                 Some(*kind)
             }

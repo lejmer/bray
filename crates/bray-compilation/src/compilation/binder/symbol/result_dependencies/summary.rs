@@ -1,20 +1,22 @@
-use bray_symbols::{CallableParameterDefaultQuery, CallableParameterDefaultValue, StructFieldDefaultQuery, StructFieldDefaultValue, UnionPayloadDefaultValue, UnionPayloadFieldDefaultQuery};
+use bray_symbols::{
+    CallableParameterDefaultQuery, CallableParameterDefaultValue, StructFieldDefaultQuery, StructFieldDefaultValue,
+    UnionPayloadDefaultValue, UnionPayloadFieldDefaultQuery,
+};
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::ResultDependencyOwner;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, CallableResultDependenciesQuery, CallableSymbolId, DependencyContractTemplateId,
-    SymbolQueryRequest,
+    AnySymbolId, CallableResultDependenciesQuery, CallableSymbolId, DependencyContractTemplateId, SymbolQueryRequest,
 };
 
 use super::super::binding::{CompilationSymbolQueryEvaluator, binder_error};
 use super::super::cache::CompilationSymbolSemantics;
 use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
 
-use crate::fact::SymbolQueryCache;
 use super::discovery::source_component;
+use crate::fact::SymbolQueryCache;
 
 pub(in crate::compilation) fn source_body_semantics(
     context: &CompilationBindingContext<'_>,
@@ -31,16 +33,13 @@ pub(in crate::compilation) fn source_body_semantics(
         )
     };
 
-    let component =
-        source_component(context, &owner)?.expect("source body belongs to a source component");
+    let component = source_component(context, &owner)?.expect("source body belongs to a source component");
 
     // The consumer shares the component's immutable body and diagnostic allocations.
     Ok(component.result().value()[&owner].body.clone())
 }
 
-impl CompilationSymbolQueryEvaluator<CallableResultDependenciesQuery>
-    for CompilationSymbolSemantics
-{
+impl CompilationSymbolQueryEvaluator<CallableResultDependenciesQuery> for CompilationSymbolSemantics {
     fn cache(&self) -> &SymbolQueryCache<CallableResultDependenciesQuery> {
         &self.callable_result_dependencies
     }
@@ -67,10 +66,7 @@ fn infer_reachable_results(
         .available_compiler_known_symbols()
         .symbol_implementation(root.into_any())
         .and_then(|hook| {
-            bray_checker::generator_result_dependencies(
-                context.compilation().available_compiler_known_symbols(),
-                hook,
-            )
+            bray_checker::generator_result_dependencies(context.compilation().available_compiler_known_symbols(), hook)
         })
     {
         let template = context
@@ -89,7 +85,9 @@ fn infer_reachable_results(
         context,
         root.into_any(),
         "StandardPlatformHeapAlignedAllocate",
-    ).map_err(binder_error)? {
+    )
+    .map_err(binder_error)?
+    {
         // The fallible allocator establishes only origin separation, not a live
         // allocation or any access condition. Null remains an ordinary result.
         Some(bray_symbols::DependencyBorrowRelation::new_allocation(
@@ -111,7 +109,9 @@ fn infer_reachable_results(
         "StandardWindowsFindClose",
         "StandardWindowsLastErrorRead",
         "StandardWindowsLastErrorWrite",
-    ].into_iter().try_fold(false, |matched, key| {
+    ]
+    .into_iter()
+    .try_fold(false, |matched, key| {
         if matched {
             return Ok(true);
         }
@@ -121,10 +121,14 @@ fn infer_reachable_results(
     })?;
 
     let effects = bray_symbols::DependencyStorageEffect::capture_free_call()
-        .into_iter().filter(|_| !preserves_storage);
+        .into_iter()
+        .filter(|_| !preserves_storage);
 
-    let rows = allocation.map(|relation| bray_symbols::CapturedValueOutcome::new(None, [])
-        .with_storage([relation], []).with_effects(effects.clone()));
+    let rows = allocation.map(|relation| {
+        bray_symbols::CapturedValueOutcome::new(None, [])
+            .with_storage([relation], [])
+            .with_effects(effects.clone())
+    });
 
     // A declaration without a body has explicit arguments and an explicit receiver.
     let template = context
@@ -151,11 +155,8 @@ fn replaceable_body_summary(
         return Ok(summary);
     };
 
-    let role = crate::compilation::foreign::platform::platform_service_role(
-        context.compilation(),
-        function,
-    )
-    .map_err(binder_error)?;
+    let role = crate::compilation::foreign::platform::platform_service_role(context.compilation(), function)
+        .map_err(binder_error)?;
 
     if role.is_none() {
         return Ok(summary);
@@ -223,18 +224,13 @@ pub(in crate::compilation) fn default_result_dependencies(
     context: &CompilationBindingContext<'_>,
     provider: bray_symbols::DefaultValueProvider,
 ) -> BindingQueryResult<DependencyContractTemplateId> {
-    summary(
-        context,
-        &ResultDependencyOwner::Declaration(provider.symbol()),
-    )
-    .map(|result| *result.value())
+    summary(context, &ResultDependencyOwner::Declaration(provider.symbol())).map(|result| *result.value())
 }
 
 pub(super) fn summary(
     context: &CompilationBindingContext<'_>,
     owner: &ResultDependencyOwner,
 ) -> BindingQueryResult<DiagnosticResult<DependencyContractTemplateId>> {
-
     let owner = match owner {
         ResultDependencyOwner::Declaration(symbol) => *symbol,
         ResultDependencyOwner::Anonymous(key) => {
@@ -248,14 +244,10 @@ pub(super) fn summary(
 
     // Returned diagnostics share the checked query's persistent bag in every branch.
     if let Some(callable) = CallableSymbolId::try_from_any(owner) {
-        let result = context.resolve_symbol_query(SymbolQueryRequest::<
-            CallableResultDependenciesQuery,
-        >::new(callable))?;
+        let result =
+            context.resolve_symbol_query(SymbolQueryRequest::<CallableResultDependenciesQuery>::new(callable))?;
 
-        return Ok(DiagnosticResult::new(
-            *result.value(),
-            result.diagnostics().clone(),
-        ));
+        return Ok(DiagnosticResult::new(*result.value(), result.diagnostics().clone()));
     }
 
     if let Some(result) = source_summary(context, owner)? {
@@ -268,9 +260,8 @@ pub(super) fn summary(
 
     match subject {
         AnySymbolId::CallableParameter(parameter) => {
-            let result = context.resolve_symbol_query(SymbolQueryRequest::<
-                CallableParameterDefaultQuery,
-            >::new(parameter))?;
+            let result =
+                context.resolve_symbol_query(SymbolQueryRequest::<CallableParameterDefaultQuery>::new(parameter))?;
 
             let CallableParameterDefaultValue::Valid(surface) = result.value().value() else {
                 panic!("selected imported parameter default retains its checked surface");
@@ -282,8 +273,7 @@ pub(super) fn summary(
             ))
         }
         AnySymbolId::StructField(field) => {
-            let result = context
-                .resolve_symbol_query(SymbolQueryRequest::<StructFieldDefaultQuery>::new(field))?;
+            let result = context.resolve_symbol_query(SymbolQueryRequest::<StructFieldDefaultQuery>::new(field))?;
 
             let StructFieldDefaultValue::Valid(surface) = result.value().value() else {
                 panic!("selected imported field default retains its checked surface");
@@ -295,9 +285,8 @@ pub(super) fn summary(
             ))
         }
         AnySymbolId::UnionPayloadField(field) => {
-            let result = context.resolve_symbol_query(SymbolQueryRequest::<
-                UnionPayloadFieldDefaultQuery,
-            >::new(field))?;
+            let result =
+                context.resolve_symbol_query(SymbolQueryRequest::<UnionPayloadFieldDefaultQuery>::new(field))?;
 
             let UnionPayloadDefaultValue::Valid(surface) = result.value().value() else {
                 panic!("selected imported payload default retains its checked surface");
@@ -318,8 +307,7 @@ pub(in crate::compilation) fn anonymous_result_dependencies(
 ) -> BindingQueryResult<DiagnosticResult<DependencyContractTemplateId>> {
     let owner = ResultDependencyOwner::Anonymous(key.clone());
 
-    let component = source_component(context, &owner)?
-        .expect("anonymous callable belongs to a source component");
+    let component = source_component(context, &owner)?.expect("anonymous callable belongs to a source component");
 
     Ok(DiagnosticResult::new(
         component.result().value()[&owner].dependencies,
@@ -336,9 +324,9 @@ pub(in crate::compilation) fn static_result_dependencies(
         return Ok(result);
     }
 
-    let template = context.resolve_symbol_query(SymbolQueryRequest::<
-        bray_symbols::StaticInstanceTemplateQuery,
-    >::new(declaration))?;
+    let template = context.resolve_symbol_query(
+        SymbolQueryRequest::<bray_symbols::StaticInstanceTemplateQuery>::new(declaration),
+    )?;
 
     Ok(DiagnosticResult::new(
         template.value().dependency_contract(),
@@ -378,13 +366,14 @@ impl crate::Compilation {
     ) -> Result<bray_symbols::TargetInputs, crate::fact::FactQueryError> {
         let context = self.binding_context(&self.state.cancellation)?;
 
-        let Some(component) =
-            source_component(&context, &ResultDependencyOwner::Declaration(owner))
-                .map_err(crate::compilation::binder::binding_query_error)?
+        let Some(component) = source_component(&context, &ResultDependencyOwner::Declaration(owner))
+            .map_err(crate::compilation::binder::binding_query_error)?
         else {
             return Ok(bray_symbols::TargetInputs::EMPTY);
         };
 
-        Ok(component.result().value()[&ResultDependencyOwner::Declaration(owner)].targets.clone())
+        Ok(component.result().value()[&ResultDependencyOwner::Declaration(owner)]
+            .targets
+            .clone())
     }
 }

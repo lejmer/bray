@@ -172,7 +172,9 @@ pub enum DiagnosticCallbackStateProblem {
     MissingContextParameter,
     ContextArgumentNotName,
     ContextArgumentNotParameter,
-    ContextParameterNotFirst { actual_ordinal: u64 },
+    ContextParameterNotFirst {
+        actual_ordinal: u64,
+    },
 }
 
 impl DiagnosticCallbackStateProblem {

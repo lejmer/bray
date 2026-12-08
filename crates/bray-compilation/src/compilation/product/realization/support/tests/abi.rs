@@ -1,10 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU64};
 
 use bray_codegen::{
-    CodegenCallableSignature, CodegenFieldLayout, CodegenIndirectParameterKind,
-    CodegenParameterMapping, CodegenResultMapping, CodegenTarget, CodegenTypeKind,
-    CodegenTypeMapping,
+    CodegenCallableSignature, CodegenFieldLayout, CodegenIndirectParameterKind, CodegenParameterMapping,
+    CodegenResultMapping, CodegenTarget, CodegenTypeKind, CodegenTypeMapping,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::testing::intern_type;
@@ -14,10 +13,9 @@ use bray_target::{NativeTarget, TargetLayoutContract, TargetValueLayout};
 use super::targets::baseline_codegen_target;
 use super::type_fixtures::realized_types;
 
+use super::super::super::types::CodegenTypeRealization;
 use crate::CancellationToken;
-use crate::compilation::product::realization::support::{
-    indirect_abi_value, indirect_parameter_kind,
-};
+use crate::compilation::product::realization::support::{indirect_abi_value, indirect_parameter_kind};
 use crate::test_support::compilation;
 
 #[test]
@@ -36,7 +34,6 @@ fn bray_abi_passes_large_composites_indirectly_and_rejects_unsized_values() {
     let generator = intern_type(values, TypeData::Generator(scalar));
     let slice = intern_type(values, TypeData::Slice(scalar));
     let mut mappings = realized_types(&compilation, &target, [generator, slice]);
-    let mut pending = BTreeSet::new();
 
     let signature = CodegenCallableSignature::new(
         [CodegenParameterMapping::direct(generator, None, [])],
@@ -48,25 +45,16 @@ fn bray_abi_passes_large_composites_indirectly_and_rejects_unsized_values() {
     let classified = compilation
         .classify_codegen_signature(
             signature,
-            &target,
-            &CancellationToken::new(),
-            &mut mappings,
-            &mut pending,
+            &mut CodegenTypeRealization::new(&target, &CancellationToken::new(), &mut mappings),
         )
         .unwrap_or_else(|error| panic!("Bray ABI must classify: {error:?}"));
 
     assert!(matches!(
         classified.parameters(),
-        [CodegenParameterMapping::Indirect {
-            kind: CodegenIndirectParameterKind::ByValue,
-            ..
-        }]
+        [CodegenParameterMapping::Indirect { kind: CodegenIndirectParameterKind::ByValue, .. }]
     ));
 
-    assert!(matches!(
-        classified.result(),
-        CodegenResultMapping::Indirect { .. }
-    ));
+    assert!(matches!(classified.result(), CodegenResultMapping::Indirect { .. }));
 
     let unsized_signature = CodegenCallableSignature::new(
         [CodegenParameterMapping::direct(slice, None, [])],
@@ -78,10 +66,7 @@ fn bray_abi_passes_large_composites_indirectly_and_rejects_unsized_values() {
     let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         compilation.classify_codegen_signature(
             unsized_signature,
-            &target,
-            &CancellationToken::new(),
-            &mut mappings,
-            &mut pending,
+            &mut CodegenTypeRealization::new(&target, &CancellationToken::new(), &mut mappings),
         )
     }))
     .expect_err("compiler invariant must panic");
@@ -96,11 +81,8 @@ fn foreign_abi_uses_the_native_aggregate_passing_contract() {
     let aggregate = CodegenTypeKind::aggregate([]);
     let mappings = BTreeMap::new();
 
-    let sixteen_bytes = TargetValueLayout::new(
-        16,
-        NonZeroU64::new(8).unwrap_or(NonZeroU64::MIN),
-        TargetLayoutContract::Default,
-    );
+    let sixteen_bytes =
+        TargetValueLayout::new(16, NonZeroU64::new(8).unwrap_or(NonZeroU64::MIN), TargetLayoutContract::Default);
 
     let windows = CodegenTarget::for_native(NativeTarget::X86_64WindowsMsvc);
     let linux = CodegenTarget::for_native(NativeTarget::X86_64LinuxGnu);

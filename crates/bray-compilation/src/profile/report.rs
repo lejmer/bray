@@ -3,10 +3,10 @@ use std::collections::BTreeMap;
 use bray_profile::{
     CompilationProfileAggregation, CompilationProfileCategory, CompilationProfileDescriptorCatalog,
     CompilationProfileEvent, CompilationProfileMetric, CompilationProfileMetricDescriptor,
-    CompilationProfileOperationDescriptor, CompilationProfileOperationStatistics,
-    CompilationProfileQueryDescriptor, CompilationProfileQueryStatistics,
-    CompilationProfileSchedulerStatistics, CompilationProfileSchedulingWaveStatistics,
-    CompilationProfileSubject, CompilationProfileTimeBreakdown, CompilationProfileUnit,
+    CompilationProfileOperationDescriptor, CompilationProfileOperationStatistics, CompilationProfileQueryDescriptor,
+    CompilationProfileQueryStatistics, CompilationProfileSchedulerStatistics,
+    CompilationProfileSchedulingWaveStatistics, CompilationProfileSubject, CompilationProfileTimeBreakdown,
+    CompilationProfileUnit,
 };
 
 use super::aggregate::{
@@ -23,20 +23,18 @@ pub(super) fn operation_reports(
         .into_iter()
         .zip(aggregates)
         .filter(|(_, aggregate)| aggregate.executions > 0)
-        .map(
-            |(operation, aggregate)| CompilationProfileOperationStatistics {
-                id: operation.id(),
-                executions: aggregate.executions,
-                completed: aggregate.completed,
-                failed: aggregate.failed,
-                cancelled: aggregate.cancelled,
-                abandoned: aggregate.abandoned,
-                total_nanoseconds: aggregate.total_nanoseconds,
-                self_nanoseconds: aggregate.self_nanoseconds,
-                maximum_nanoseconds: aggregate.maximum_nanoseconds,
-                maximum_active_workers: concurrency.operation_maximum_workers(operation),
-            },
-        )
+        .map(|(operation, aggregate)| CompilationProfileOperationStatistics {
+            id: operation.id(),
+            executions: aggregate.executions,
+            completed: aggregate.completed,
+            failed: aggregate.failed,
+            cancelled: aggregate.cancelled,
+            abandoned: aggregate.abandoned,
+            total_nanoseconds: aggregate.total_nanoseconds,
+            self_nanoseconds: aggregate.self_nanoseconds,
+            maximum_nanoseconds: aggregate.maximum_nanoseconds,
+            maximum_active_workers: concurrency.operation_maximum_workers(operation),
+        })
         .collect()
 }
 
@@ -47,9 +45,7 @@ pub(super) fn query_reports(
         .into_iter()
         .zip(aggregates)
         .filter(|(_, aggregate)| {
-            aggregate.requests > 0
-                || aggregate.cross_snapshot_reuses > 0
-                || aggregate.invalidations > 0
+            aggregate.requests > 0 || aggregate.cross_snapshot_reuses > 0 || aggregate.invalidations > 0
         })
         .map(|(query, aggregate)| CompilationProfileQueryStatistics {
             id: query.id(),
@@ -96,17 +92,15 @@ pub(super) fn scheduler_report(
         maximum_ready_width: aggregate.maximum_ready_width,
         wave_classes: wave_classes
             .into_iter()
-            .map(
-                |(key, aggregate)| CompilationProfileSchedulingWaveStatistics {
-                    operation_id: key.operation_id,
-                    query_id: key.query_id,
-                    waves: aggregate.waves,
-                    planned_items: aggregate.planned_items,
-                    ready_items: aggregate.ready_items,
-                    ready_width: aggregate.ready_width.report(),
-                    active_workers: aggregate.active_workers.report(),
-                },
-            )
+            .map(|(key, aggregate)| CompilationProfileSchedulingWaveStatistics {
+                operation_id: key.operation_id,
+                query_id: key.query_id,
+                waves: aggregate.waves,
+                planned_items: aggregate.planned_items,
+                ready_items: aggregate.ready_items,
+                ready_width: aggregate.ready_width.report(),
+                active_workers: aggregate.active_workers.report(),
+            })
             .collect(),
         query_critical_path_nanoseconds: queries
             .iter()
@@ -116,17 +110,12 @@ pub(super) fn scheduler_report(
     }
 }
 
-pub(super) fn metric_reports(
-    values: &[u64; ProfileMetricKind::COUNT],
-) -> Vec<CompilationProfileMetric> {
+pub(super) fn metric_reports(values: &[u64; ProfileMetricKind::COUNT]) -> Vec<CompilationProfileMetric> {
     ProfileMetricKind::all()
         .into_iter()
         .zip(values)
         .filter(|(_, value)| **value > 0)
-        .map(|(metric, value)| CompilationProfileMetric {
-            id: metric.id(),
-            value: *value,
-        })
+        .map(|(metric, value)| CompilationProfileMetric { id: metric.id(), value: *value })
         .collect()
 }
 
@@ -164,10 +153,7 @@ pub(super) fn descriptor_catalog() -> CompilationProfileDescriptorCatalog {
 
     let queries = ProfileQueryKind::all()
         .into_iter()
-        .map(|query| CompilationProfileQueryDescriptor {
-            id: query.id(),
-            name: query.name().to_owned(),
-        })
+        .map(|query| CompilationProfileQueryDescriptor { id: query.id(), name: query.name().to_owned() })
         .collect();
 
     let metrics = ProfileMetricKind::all()
@@ -186,11 +172,7 @@ pub(super) fn descriptor_catalog() -> CompilationProfileDescriptorCatalog {
         })
         .collect();
 
-    CompilationProfileDescriptorCatalog {
-        operations,
-        queries,
-        metrics,
-    }
+    CompilationProfileDescriptorCatalog { operations, queries, metrics }
 }
 
 pub(super) fn time_breakdown(
@@ -203,29 +185,24 @@ pub(super) fn time_breakdown(
     for (operation, aggregate) in ProfileOperation::all().into_iter().zip(aggregates) {
         match operation.category() {
             CompilationProfileCategory::Work => {
-                active_work_nanoseconds =
-                    active_work_nanoseconds.saturating_add(aggregate.self_nanoseconds);
+                active_work_nanoseconds = active_work_nanoseconds.saturating_add(aggregate.self_nanoseconds);
             }
             CompilationProfileCategory::External => {
-                external_work_nanoseconds =
-                    external_work_nanoseconds.saturating_add(aggregate.total_nanoseconds);
+                external_work_nanoseconds = external_work_nanoseconds.saturating_add(aggregate.total_nanoseconds);
             }
             CompilationProfileCategory::Wait
             | CompilationProfileCategory::Cache
             | CompilationProfileCategory::Measurement => {}
         }
 
-        same_thread_self_nanoseconds =
-            same_thread_self_nanoseconds.saturating_add(aggregate.self_nanoseconds);
+        same_thread_self_nanoseconds = same_thread_self_nanoseconds.saturating_add(aggregate.self_nanoseconds);
     }
 
     CompilationProfileTimeBreakdown {
         active_work_nanoseconds,
         same_thread_self_nanoseconds,
-        scheduler_queue_nanoseconds: aggregates[ProfileOperation::SchedulerQueue.index()]
-            .total_nanoseconds,
-        dependency_wait_nanoseconds: aggregates[ProfileOperation::DependencyWait.index()]
-            .total_nanoseconds,
+        scheduler_queue_nanoseconds: aggregates[ProfileOperation::SchedulerQueue.index()].total_nanoseconds,
+        dependency_wait_nanoseconds: aggregates[ProfileOperation::DependencyWait.index()].total_nanoseconds,
         external_work_nanoseconds,
     }
 }

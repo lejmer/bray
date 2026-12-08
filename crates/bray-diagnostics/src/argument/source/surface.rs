@@ -11,26 +11,17 @@ impl DiagnosticArg {
 
     /// Creates an actual declaration-visibility argument.
     pub const fn actual_visibility(visibility: DiagnosticVisibility) -> Self {
-        Self::new(
-            DiagnosticArgName::ActualVisibility,
-            DiagnosticArgValue::Visibility(visibility),
-        )
+        Self::new(DiagnosticArgName::ActualVisibility, DiagnosticArgValue::Visibility(visibility))
     }
 
     /// Creates an expected module-trust argument.
     pub const fn expected_module_trust(trust: DiagnosticModuleTrust) -> Self {
-        Self::new(
-            DiagnosticArgName::ExpectedModuleTrust,
-            DiagnosticArgValue::ModuleTrust(trust),
-        )
+        Self::new(DiagnosticArgName::ExpectedModuleTrust, DiagnosticArgValue::ModuleTrust(trust))
     }
 
     /// Creates an actual module-trust argument.
     pub const fn actual_module_trust(trust: DiagnosticModuleTrust) -> Self {
-        Self::new(
-            DiagnosticArgName::ActualModuleTrust,
-            DiagnosticArgValue::ModuleTrust(trust),
-        )
+        Self::new(DiagnosticArgName::ActualModuleTrust, DiagnosticArgValue::ModuleTrust(trust))
     }
 }
 

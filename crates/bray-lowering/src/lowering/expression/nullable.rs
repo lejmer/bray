@@ -1,8 +1,6 @@
 use bray_bound_tree::BoundExpressionId;
 use bray_compiler_known::ImplementationHook;
-use bray_ir::{
-    MirBlockId, MirNullableQuery, MirNullableQueryKind, MirOperationKind, MirSourceAnchor,
-};
+use bray_ir::{MirBlockId, MirNullableQuery, MirNullableQueryKind, MirOperationKind, MirSourceAnchor};
 
 use super::super::LoweringError;
 use super::super::block::LoweredExpression;
@@ -27,12 +25,7 @@ impl Lowerer<'_> {
         let receiver = selection
             .receiver()
             .filter(|_| selection.arguments().is_empty())
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingSemanticSelection {value:?}",
-                    value = id
-                )
-            });
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id));
 
         let nullable_type = receiver.target_type();
 
@@ -49,13 +42,8 @@ impl Lowerer<'_> {
             );
         };
 
-        let current = self.lower_primitive_requirements(
-            id,
-            current,
-            &source,
-            selection,
-            std::slice::from_ref(&receiver),
-        )?;
+        let current =
+            self.lower_primitive_requirements(id, current, &source, selection, std::slice::from_ref(&receiver))?;
 
         let result_type = self.expression_type(id);
 

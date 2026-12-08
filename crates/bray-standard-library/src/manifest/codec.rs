@@ -9,19 +9,16 @@ use crate::{
 };
 
 use super::model::{
-    StandardLibraryArtifact, StandardLibraryArtifactDigest, StandardLibraryArtifactKind,
-    StandardLibraryBundleDigest, StandardLibraryBundleManifest, StandardLibraryManifestError,
-    StandardLibraryTargetArtifacts,
+    StandardLibraryArtifact, StandardLibraryArtifactDigest, StandardLibraryArtifactKind, StandardLibraryBundleDigest,
+    StandardLibraryBundleManifest, StandardLibraryManifestError, StandardLibraryTargetArtifacts,
 };
 use super::wire::{
-    MANIFEST_FORMAT_REVISION, OwnedArtifactWire, OwnedNativeLinkWire, OwnedPublishedWire,
-    decode_digest, encode_published, runtime_abi,
+    MANIFEST_FORMAT_REVISION, OwnedArtifactWire, OwnedNativeLinkWire, OwnedPublishedWire, decode_digest,
+    encode_published, runtime_abi,
 };
 
 /// Encodes a manifest using its canonical compact UTF-8 JSON representation.
-pub fn encode_standard_library_manifest(
-    manifest: &StandardLibraryBundleManifest,
-) -> Result<Vec<u8>, StandardLibraryManifestError> {
+pub fn encode_standard_library_manifest(manifest: &StandardLibraryBundleManifest) -> Vec<u8> {
     encode_published(manifest.targets(), manifest.bundle_digest())
 }
 
@@ -30,7 +27,7 @@ pub fn decode_standard_library_manifest(
     bytes: &[u8],
 ) -> Result<StandardLibraryBundleManifest, StandardLibraryManifestError> {
     let wire: OwnedPublishedWire =
-        serde_json::from_slice(bytes).map_err(|_| StandardLibraryManifestError::Malformed)?;
+        serde_json::from_slice(bytes).map_err(|error| StandardLibraryManifestError::Malformed((&error).into()))?;
 
     validate_identity(&wire)?;
 
@@ -40,8 +37,8 @@ pub fn decode_standard_library_manifest(
         .targets
         .into_iter()
         .map(|target| {
-            let identity = TargetIdentity::try_new(target.target)
-                .ok_or(StandardLibraryManifestError::InvalidIdentity)?;
+            let identity =
+                TargetIdentity::try_new(target.target).ok_or(StandardLibraryManifestError::InvalidIdentity)?;
 
             let artifacts = target
                 .artifacts
@@ -49,11 +46,7 @@ pub fn decode_standard_library_manifest(
                 .map(decode_artifact)
                 .collect::<Result<Vec<_>, _>>()?;
 
-            StandardLibraryTargetArtifacts::try_new(
-                identity,
-                runtime_abi(target.runtime_abi),
-                artifacts,
-            )
+            StandardLibraryTargetArtifacts::try_new(identity, runtime_abi(target.runtime_abi), artifacts)
         })
         .collect::<Result<Vec<_>, _>>()?;
 
@@ -63,7 +56,7 @@ pub fn decode_standard_library_manifest(
         return Err(StandardLibraryManifestError::BundleDigestMismatch);
     }
 
-    let canonical = encode_standard_library_manifest(&manifest)?;
+    let canonical = encode_standard_library_manifest(&manifest);
 
     if canonical != bytes {
         return Err(StandardLibraryManifestError::NonCanonicalEncoding);
@@ -85,11 +78,10 @@ fn validate_identity(wire: &OwnedPublishedWire) -> Result<(), StandardLibraryMan
     Ok(())
 }
 
-fn decode_artifact(
-    wire: OwnedArtifactWire,
-) -> Result<StandardLibraryArtifact, StandardLibraryManifestError> {
-    let kind = StandardLibraryArtifactKind::for_str(&wire.kind)
-        .ok_or(StandardLibraryManifestError::Malformed)?;
+fn decode_artifact(wire: OwnedArtifactWire) -> Result<StandardLibraryArtifact, StandardLibraryManifestError> {
+    let Some(kind) = StandardLibraryArtifactKind::for_str(&wire.kind) else {
+        return Err(StandardLibraryManifestError::UnknownArtifactKind(wire.kind.into()));
+    };
 
     let digest = StandardLibraryArtifactDigest::new(decode_digest(wire.digest)?);
 
@@ -102,10 +94,7 @@ fn decode_artifact(
     let platform_services = wire
         .platform_services
         .iter()
-        .map(|role| {
-            PlatformServiceRole::from_name(role)
-                .ok_or(StandardLibraryManifestError::InvalidPlatformServices)
-        })
+        .map(|role| PlatformServiceRole::from_name(role).ok_or(StandardLibraryManifestError::InvalidPlatformServices))
         .collect::<Result<Vec<_>, _>>()?;
 
     let native_links = wire
@@ -120,14 +109,10 @@ fn decode_artifact(
         .map(|artifact| artifact.with_native_links(native_links))
 }
 
-fn decode_native_link(
-    wire: OwnedNativeLinkWire,
-) -> Result<NativeLinkRequirement, StandardLibraryManifestError> {
-    let name = NonEmptySharedStr::try_new(wire.name)
-        .ok_or(StandardLibraryManifestError::InvalidNativeLink)?;
+fn decode_native_link(wire: OwnedNativeLinkWire) -> Result<NativeLinkRequirement, StandardLibraryManifestError> {
+    let name = NonEmptySharedStr::try_new(wire.name).ok_or(StandardLibraryManifestError::InvalidNativeLink)?;
 
-    let kind = NativeLinkKind::for_name(&wire.kind)
-        .ok_or(StandardLibraryManifestError::InvalidNativeLink)?;
+    let kind = NativeLinkKind::for_name(&wire.kind).ok_or(StandardLibraryManifestError::InvalidNativeLink)?;
 
     Ok(NativeLinkRequirement::new(name, kind))
 }
@@ -145,38 +130,24 @@ mod tests {
 
     #[test]
     fn implementation_round_trips_and_manifest_bytes_are_canonical() {
-        let target = TargetIdentity::try_new("x86_64-pc-windows-msvc")
-            .expect("fixture target identity must be valid");
+        let target = TargetIdentity::try_new("x86_64-pc-windows-msvc").expect("fixture target identity must be valid");
 
         let prefix = format!("targets/{}/1.0", target.as_str());
 
         let artifacts = [
             (StandardLibraryArtifactKind::PackageInterface, "std.brayi"),
-            (
-                StandardLibraryArtifactKind::PackageImplementation,
-                "std.brayimpl",
-            ),
-            (
-                StandardLibraryArtifactKind::NativeImplementation,
-                "std-native.brayimpl",
-            ),
-            (
-                StandardLibraryArtifactKind::NativeDependency,
-                "bray_compiler_support.brayimpl",
-            ),
+            (StandardLibraryArtifactKind::PackageImplementation, "std.brayimpl"),
+            (StandardLibraryArtifactKind::NativeImplementation, "std-native.brayimpl"),
+            (StandardLibraryArtifactKind::NativeDependency, "bray_compiler_support.brayimpl"),
         ]
         .into_iter()
         .map(|(kind, name)| {
-            StandardLibraryArtifact::try_for_bytes(
-                kind,
-                format!("{prefix}/{name}"),
-                name.as_bytes(),
-            )
-            .expect("fixture for bytes must succeed")
-            .with_metadata_digest(
-                (kind != StandardLibraryArtifactKind::PackageInterface)
-                    .then(|| crate::StandardLibraryArtifactDigest::new([7; 32])),
-            )
+            StandardLibraryArtifact::try_for_bytes(kind, format!("{prefix}/{name}"), name.as_bytes())
+                .expect("fixture for bytes must succeed")
+                .with_metadata_digest(
+                    (kind != StandardLibraryArtifactKind::PackageInterface)
+                        .then(|| crate::StandardLibraryArtifactDigest::new([7; 32])),
+                )
         })
         .collect();
 
@@ -186,8 +157,7 @@ mod tests {
         let manifest = StandardLibraryBundleManifest::try_new([target])
             .expect("fixture standard library bundle manifest must be valid");
 
-        let bytes = encode_standard_library_manifest(&manifest)
-            .expect("fixture `encode_standard_library_manifest` call must succeed");
+        let bytes = encode_standard_library_manifest(&manifest);
 
         assert_eq!(decode_standard_library_manifest(&bytes), Ok(manifest));
 
@@ -200,8 +170,7 @@ mod tests {
             Err(StandardLibraryManifestError::NonCanonicalEncoding),
         );
 
-        let mut tampered: serde_json::Value =
-            serde_json::from_slice(&bytes).expect("fixture data must deserialize");
+        let mut tampered: serde_json::Value = serde_json::from_slice(&bytes).expect("fixture data must deserialize");
 
         tampered["targets"][0]["artifacts"][0]["byte_len"] = serde_json::json!(1);
 
@@ -220,10 +189,21 @@ mod tests {
 
         assert_eq!(
             decode_standard_library_manifest(
-                &serde_json::to_vec(&metadata_tampered)
-                    .expect("fixture manifest JSON must serialize")
+                &serde_json::to_vec(&metadata_tampered).expect("fixture manifest JSON must serialize")
             ),
             Err(StandardLibraryManifestError::BundleDigestMismatch)
+        );
+
+        let mut unknown_kind: serde_json::Value =
+            serde_json::from_slice(&bytes).expect("fixture data must deserialize");
+
+        unknown_kind["targets"][0]["artifacts"][0]["kind"] = serde_json::json!("mystery");
+
+        assert_eq!(
+            decode_standard_library_manifest(
+                &serde_json::to_vec(&unknown_kind).expect("fixture manifest JSON must serialize")
+            ),
+            Err(StandardLibraryManifestError::UnknownArtifactKind("mystery".into()))
         );
 
         let mut wrong_revision: serde_json::Value =

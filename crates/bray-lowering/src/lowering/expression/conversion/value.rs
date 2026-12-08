@@ -1,7 +1,7 @@
 use bray_bound_tree::{BoundCallResult, BoundExpressionId, ConversionTarget, SelectedConversion};
 use bray_ir::{
-    MirBlockId, MirCall, MirCallIntrinsic, MirCallTarget, MirCallableReference, MirOperand,
-    MirOperationKind, MirSourceAnchor,
+    MirBlockId, MirCall, MirCallIntrinsic, MirCallTarget, MirCallableReference, MirOperand, MirOperationKind,
+    MirSourceAnchor,
 };
 use bray_symbols::CallableAbi;
 
@@ -19,24 +19,16 @@ impl Lowerer<'_> {
         match conversion.target() {
             ConversionTarget::Identity => Ok((current, operand)),
             ConversionTarget::NullablePresent => {
-                let value = self.push_nullable_present(
-                    expression,
-                    current,
-                    source,
-                    operand,
-                    conversion.target_type(),
-                )?;
+                let value =
+                    self.push_nullable_present(expression, current, source, operand, conversion.target_type())?;
 
                 Ok((current, value))
             }
-            ConversionTarget::Composite(children)
-                if self.conversion_needs_control_flow(conversion) =>
-            {
+            ConversionTarget::Composite(children) if self.conversion_needs_control_flow(conversion) => {
                 let retained = self.input_temporaries.len();
 
-                let result = self.convert_composite_operand(
-                    expression, current, &source, operand, conversion, children,
-                );
+                let result =
+                    self.convert_composite_operand(expression, current, &source, operand, conversion, children);
 
                 self.input_temporaries.truncate(retained);
 
@@ -50,27 +42,16 @@ impl Lowerer<'_> {
                     expression,
                     current,
                     source,
-                    MirOperationKind::Convert {
-                        operand,
-                        conversion: conversion.clone(),
-                    },
+                    MirOperationKind::Convert { operand, conversion: conversion.clone() },
                     conversion.target_type(),
                 )
                 .map(|value| (current, value)),
-            ConversionTarget::Trait {
-                fulfillment,
-                requirement,
-                witness,
-                ..
-            } => self.push_checked_call(
+            ConversionTarget::Trait { fulfillment, requirement, witness, .. } => self.push_checked_call(
                 expression,
                 current,
                 source,
                 MirCall::protocol(
-                    MirCallTarget::Direct(MirCallableReference::new(
-                        *fulfillment,
-                        CallableAbi::Bray,
-                    )),
+                    MirCallTarget::Direct(MirCallableReference::new(*fulfillment, CallableAbi::Bray)),
                     BoundCallResult::Immediate(conversion.target_type()),
                     [operand],
                     [bray_bound_tree::SelectedImplementationWitness::new(
@@ -80,9 +61,7 @@ impl Lowerer<'_> {
                 ),
                 conversion.target_type(),
             ),
-            ConversionTarget::TraitConstraint {
-                member, dispatch, ..
-            } => self.push_checked_call(
+            ConversionTarget::TraitConstraint { member, dispatch, .. } => self.push_checked_call(
                 expression,
                 current,
                 source,
@@ -109,9 +88,7 @@ impl Lowerer<'_> {
                 }
                 ConversionTarget::Composite(children) => {
                     if matches!(
-                        self.input
-                            .semantic_values()
-                            .type_data(conversion.source_type()),
+                        self.input.semantic_values().type_data(conversion.source_type()),
                         bray_symbols::TypeData::Array { .. } | bray_symbols::TypeData::Nullable(_)
                     ) {
                         return true;

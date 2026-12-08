@@ -3,10 +3,7 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates an interface-local record index argument.
     pub const fn interface_record_index(index: u32) -> Self {
-        Self::new(
-            DiagnosticArgName::InterfaceRecordIndex,
-            DiagnosticArgValue::Count(index as u64),
-        )
+        Self::new(DiagnosticArgName::InterfaceRecordIndex, DiagnosticArgValue::Count(index as u64))
     }
 
     /// Creates an expected package-interface record-index argument.

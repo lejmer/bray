@@ -6,9 +6,7 @@ use bray_base::StableDigestHasher;
 use bray_codegen::{CodegenInstance, CodegenNativeStaticMapping, CodegenUnit};
 use bray_ir::MirStorageKind;
 use bray_runtime_interface::BinarySymbolName;
-use bray_symbols::{
-    ForeignCallableDirection, NativeSymbolContract, StaticReferenceSelection, StaticStorageDuration,
-};
+use bray_symbols::{ForeignCallableDirection, NativeSymbolContract, StaticReferenceSelection, StaticStorageDuration};
 
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::specialization::{ConcreteCodegenInstance, ConcreteCodegenReachability};
@@ -27,8 +25,7 @@ impl Compilation {
         owner: &ConcreteCodegenInstance,
         mir: &'a bray_ir::MirUnit,
         cancellation: &'a CancellationToken,
-    ) -> impl Iterator<Item = Result<Cow<'a, StaticReferenceSelection>, CodegenPreparationError>> + 'a
-    {
+    ) -> impl Iterator<Item = Result<Cow<'a, StaticReferenceSelection>, CodegenPreparationError>> + 'a {
         let definition = owner
             .static_instance()
             .cloned()
@@ -56,8 +53,8 @@ impl Compilation {
         let helpers_without_comdat =
             instance.key().target().machine().object_format() == bray_target::ObjectFormat::MachO;
 
-        let mut independent = helpers_without_comdat
-            && self.codegen_has_string_constants(instance, realization, cancellation)?;
+        let mut independent =
+            helpers_without_comdat && self.codegen_has_string_constants(instance, realization, cancellation)?;
 
         let mut dependencies = BTreeSet::new();
 
@@ -81,8 +78,7 @@ impl Compilation {
                     contract.symbol.identity().hash(&mut hasher);
                     dependencies.insert(hasher.finalize());
 
-                    independent |= contract.symbol.presence()
-                        == bray_symbols::NativeSymbolPresence::Optional
+                    independent |= contract.symbol.presence() == bray_symbols::NativeSymbolPresence::Optional
                         || contract.symbol.binding() == bray_symbols::NativeSymbolBinding::Weak;
 
                     (contract.direction == ForeignCallableDirection::Export).then_some(reference)
@@ -92,11 +88,7 @@ impl Compilation {
             };
 
             if let Some(reference) = owned_reference {
-                dependencies.insert(self.codegen_owned_static_dependency(
-                    realization,
-                    reference,
-                    cancellation,
-                )?);
+                dependencies.insert(self.codegen_owned_static_dependency(realization, reference, cancellation)?);
 
                 independent |= helpers_without_comdat;
             }
@@ -122,8 +114,7 @@ impl Compilation {
         reference: &StaticReferenceSelection,
         cancellation: &CancellationToken,
     ) -> Result<[u8; 32], CodegenPreparationError> {
-        let (selected, _, _) =
-            self.concrete_codegen_static_selection(owner, reference, cancellation)?;
+        let (selected, _, _) = self.concrete_codegen_static_selection(owner, reference, cancellation)?;
 
         let mut hasher = StableDigestHasher::new();
 
@@ -174,16 +165,12 @@ impl Compilation {
 
                 let contract = self.native_static_contract(reference, cancellation)?;
 
-                let (selected, _, _) =
-                    self.concrete_codegen_static_selection(owner, reference, cancellation)?;
+                let (selected, _, _) = self.concrete_codegen_static_selection(owner, reference, cancellation)?;
 
                 let template = self.static_instance_template(reference.template().declaration())?;
 
-                let pointee_type = self.resolve_codegen_type(
-                    template.value().declared_type(),
-                    selected.substitution(),
-                    cancellation,
-                )?;
+                let pointee_type =
+                    self.resolve_codegen_type(template.value().declared_type(), selected.substitution(), cancellation)?;
 
                 let name = contract
                     .symbol
@@ -214,14 +201,13 @@ impl Compilation {
         reference: &StaticReferenceSelection,
         cancellation: &CancellationToken,
     ) -> Result<NativeStaticContract, CodegenPreparationError> {
-        self.optional_native_static_contract(reference, cancellation)?
-            .ok_or_else(|| {
-                ProductQueryFailure::missing(
-                    ProductQueryContext::StaticReference(reference.clone()),
-                    ProductDataKind::NativeStaticContract,
-                )
-                .into()
-            })
+        self.optional_native_static_contract(reference, cancellation)?.ok_or_else(|| {
+            ProductQueryFailure::missing(
+                ProductQueryContext::StaticReference(reference.clone()),
+                ProductDataKind::NativeStaticContract,
+            )
+            .into()
+        })
     }
 
     pub(in crate::compilation::product) fn optional_native_static_contract(
@@ -242,15 +228,11 @@ impl Compilation {
             }));
         }
 
-        let Some(boundary) =
-            self.imported_native_boundary_with_cancellation(declaration.into(), cancellation)?
-        else {
+        let Some(boundary) = self.imported_native_boundary_with_cancellation(declaration.into(), cancellation)? else {
             return Ok(None);
         };
 
-        let bray_package_interface::InterfaceNativeBoundaryKind::Static { duration, .. } =
-            boundary.kind()
-        else {
+        let bray_package_interface::InterfaceNativeBoundaryKind::Static { duration, .. } = boundary.kind() else {
             panic!(
                 "product NativeBoundaryKindMismatch construction failed: reference={:?}, actual={:?}",
                 reference,

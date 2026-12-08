@@ -15,10 +15,11 @@ user-facing commands.
 | Run structural readiness audits                    | `cargo xtask readiness`    |
 | Exercise native products                           | `cargo xtask composition`  |
 
-Run the mutating `cargo xtask style` once before you commit a Rust change, not after each edit. Style includes Bray
-formatting, which covers the standard library, its tests, examples, runtime sources, and fixtures. A covered source
-with syntax errors fails formatting. See [coding conventions](coding-conventions.md) for the enforced rules and
-[testing](testing.md) for choosing coverage. Default readiness audits exclude native execution.
+Run the mutating `cargo xtask style` once before you commit a Rust change, not after each edit. Style runs rustfmt on
+the root and `fuzz` workspaces, applies the structural fixes and formats Bray source. Bray formatting covers the standard
+library, its tests, examples, runtime sources, and fixtures. A covered source with syntax errors fails formatting. See
+[coding conventions](coding-conventions.md) for the enforced rules and [testing](testing.md) for choosing coverage.
+Default readiness audits exclude native execution.
 
 ## Tasks with and without the compiler
 
@@ -97,11 +98,11 @@ already links the compiler libraries, so the tools reuse that build instead of c
 Set `BRAY_PREBUILT_COMPILER_TOOLS` when `brayc` and `bray` were already built beside the task executable in another
 place, such as an earlier CI job. Tasks then use those tools without running Cargo, and fail if either is missing.
 
-CI runs these tasks with the `ci` profile. That profile keeps optimization level 1 and debug assertions, so CI compiler
-timings are not release timings. The Rust profile of `brayc` does not change the Bray code it emits, so executable sizes
-and the hello world size limit stay valid under any profile. Performance reports record the compiler profile in their
-identity, and the gate refuses to compare reports with different profiles. Take a performance baseline and its
-candidate with the same command.
+CI runs these tasks with the `ci` profile. That profile inherits the test profile, which turns off thin local LTO and
+keeps debug assertions, so CI compiler timings are not release timings. The Rust profile of `brayc` does not change the
+Bray code it emits, so executable sizes and the hello world size limit stay valid under any profile. Performance reports
+record the compiler profile in their identity, and the gate refuses to compare reports with different profiles. Take a
+performance baseline and its candidate with the same command.
 
 ## Build required artifacts
 

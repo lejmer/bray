@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    BoundBlockId, BoundExpressionId, CheckedExpressionSemantics, CheckedExpressionTypes,
-    CheckedPatterns, CheckedSemanticSelections,
+    BoundBlockId, BoundExpressionId, CheckedExpressionSemantics, CheckedExpressionTypes, CheckedPatterns,
+    CheckedSemanticSelections,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{AnyLocalSymbolId, ConstantTermId, ConstantValueId, TypeId};
@@ -171,10 +171,7 @@ impl<'input, Upstream> ConstantEvaluationInput<'input, Upstream> {
 
     /// Supplies closed or symbolic values for local constants visible at the selected root.
     /// Repeated local identities must have the same term.
-    pub fn with_local_terms(
-        mut self,
-        terms: impl IntoIterator<Item = (AnyLocalSymbolId, ConstantTermId)>,
-    ) -> Self {
+    pub fn with_local_terms(mut self, terms: impl IntoIterator<Item = (AnyLocalSymbolId, ConstantTermId)>) -> Self {
         for (local, term) in terms {
             let previous = self.local_terms.insert(local, term);
 
@@ -225,9 +222,7 @@ impl<'input, Upstream> ConstantEvaluationInput<'input, Upstream> {
         self.local_terms.get(&local).copied()
     }
 
-    pub(crate) const fn call_resolver(
-        &self,
-    ) -> Option<&dyn ConstantCallResolver<UpstreamError = Upstream>> {
+    pub(crate) const fn call_resolver(&self) -> Option<&dyn ConstantCallResolver<UpstreamError = Upstream>> {
         self.call_resolver
     }
 

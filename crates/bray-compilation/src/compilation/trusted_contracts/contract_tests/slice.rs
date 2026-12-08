@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation};
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn slice_descriptor_preservation_does_not_preserve_element_authority() {
@@ -66,11 +66,7 @@ fn slice_bounds_follow_descriptor_identity_through_element_writes_and_replacemen
             .execution_properties(key)
             .expect("fixture callable must resolve its execution properties");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {checked:?}"
-        );
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:?}");
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
@@ -89,7 +85,8 @@ fn projected_slices_keep_their_descriptor_in_downstream_contracts() {
         ("&mut [u8]", "&mut ", "if count > 0 { selected[0] = 1; }", "&selected", true),
         ("&[u8]", "&", "", "other", false),
     ] {
-        let source = format!(r#"
+        let source = format!(
+            r#"
             trusted module app;
 
             trusted predicate copied(count: usize, extent: usize);
@@ -121,7 +118,8 @@ fn projected_slices_keep_their_descriptor_in_downstream_contracts() {
                 observe({observed}, count);
                 return 0;
             }}
-        "#);
+        "#
+        );
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             compilation(&source).check_diagnostics(),
@@ -170,11 +168,7 @@ fn slice_contents_calls_are_not_reused_after_element_mutation() {
             .execution_properties(key)
             .expect("fixture callable must resolve its execution properties");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {checked:?}"
-        );
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:?}");
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
@@ -189,11 +183,7 @@ fn slice_contents_calls_are_not_reused_after_element_mutation() {
 fn nested_slice_bounds_require_descriptor_storage_separation() {
     for (parameter, prepare, valid) in [
         ("incoming: Envelope", "let mut holder = incoming;", true),
-        (
-            "outer: Outer",
-            "let middle = outer.inner; let mut holder = middle;",
-            true,
-        ),
+        ("outer: Outer", "let middle = outer.inner; let mut holder = middle;", true),
         ("holder: &mut Envelope", "", false),
     ] {
         // Owned local descriptors cannot be reached by incoming references. Two distinct
@@ -233,11 +223,7 @@ fn nested_slice_bounds_require_descriptor_storage_separation() {
             .execution_properties(key)
             .expect("fixture callable must resolve its execution properties");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {checked:?}"
-        );
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:?}");
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
@@ -251,12 +237,30 @@ fn nested_slice_bounds_require_descriptor_storage_separation() {
 #[test]
 fn array_and_slice_projection_lengths_discharge_extent_requirements() {
     for (body, valid) in [
-        ("let mut buffer: [u8; 512] = [0; 512]; if count <= buffer.length() { observe(&mut buffer[..], count); }", true),
-        ("let mut buffer: [u8; 512] = [0; 512]; if count <= 513 { observe(&mut buffer[..], count); }", false),
-        ("if start <= end && end <= values.length() { observe(&mut values[start..end], end - start); }", true),
-        ("if start <= end && end <= values.length() && start > 0 { observe(&mut values[start..end], end); }", false),
-        ("let buffer: [u8; 8] = [0; 8]; if count <= buffer.length() { within_eight(count); }", true),
-        ("let buffer: [u8; 9] = [0; 9]; if count <= buffer.length() { within_eight(count); }", false),
+        (
+            "let mut buffer: [u8; 512] = [0; 512]; if count <= buffer.length() { observe(&mut buffer[..], count); }",
+            true,
+        ),
+        (
+            "let mut buffer: [u8; 512] = [0; 512]; if count <= 513 { observe(&mut buffer[..], count); }",
+            false,
+        ),
+        (
+            "if start <= end && end <= values.length() { observe(&mut values[start..end], end - start); }",
+            true,
+        ),
+        (
+            "if start <= end && end <= values.length() && start > 0 { observe(&mut values[start..end], end); }",
+            false,
+        ),
+        (
+            "let buffer: [u8; 8] = [0; 8]; if count <= buffer.length() { within_eight(count); }",
+            true,
+        ),
+        (
+            "let buffer: [u8; 9] = [0; 9]; if count <= buffer.length() { within_eight(count); }",
+            false,
+        ),
     ] {
         let source = format!(
             r#"

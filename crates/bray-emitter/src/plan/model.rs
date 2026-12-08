@@ -1,13 +1,9 @@
 use std::sync::Arc;
 
-use bray_codegen::{
-    BackendArtifactRequest, BackendCapabilityRevision, BackendIdentity, CodegenUnitKey,
-};
+use bray_codegen::{BackendArtifactRequest, BackendCapabilityRevision, BackendIdentity, CodegenUnitKey};
 use bray_package_interface::InterfaceArtifact;
 
-use crate::{
-    ArtifactId, ArtifactProducer, ArtifactRequirement, ArtifactRole, EmissionRequest, OutputSink,
-};
+use crate::{ArtifactId, ArtifactProducer, ArtifactRequirement, ArtifactRole, EmissionRequest, OutputSink};
 
 /// Exact destination policy for one planned artifact.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -37,13 +33,7 @@ impl PlannedArtifact {
         producer: ArtifactProducer,
         destination: PlannedArtifactDestination,
     ) -> Self {
-        Self {
-            id,
-            requirement,
-            role,
-            producer,
-            destination,
-        }
+        Self { id, requirement, role, producer, destination }
     }
 
     /// Returns the artifact's stable logical identity.
@@ -144,12 +134,9 @@ impl EmissionPlan {
 
     /// Iterates over externally published artifacts in deterministic plan order.
     pub fn published_artifacts(&self) -> impl Iterator<Item = &PlannedArtifact> {
-        self.artifacts.iter().filter(|artifact| {
-            matches!(
-                artifact.destination(),
-                PlannedArtifactDestination::Publish(_)
-            )
-        })
+        self.artifacts
+            .iter()
+            .filter(|artifact| matches!(artifact.destination(), PlannedArtifactDestination::Publish(_)))
     }
 
     /// Iterates over compiler-private staged artifacts in deterministic plan order.

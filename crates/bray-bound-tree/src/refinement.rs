@@ -4,8 +4,8 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 
 use crate::{
-    AnyBoundNodeId, BoundExpressionId, BoundUnitId, BoundUnitKind,
-    PatternPredicate, StorageAccessId, StoragePlan, StorageRelationship,
+    AnyBoundNodeId, BoundExpressionId, BoundUnitId, BoundUnitKind, PatternPredicate, StorageAccessId, StoragePlan,
+    StorageRelationship,
 };
 
 /// The outermost storage boundary reached by an operation's checked writes.
@@ -35,10 +35,8 @@ pub enum StoragePointeeChange {
 
 impl StoragePointeeChange {
     fn merge(&mut self, incoming: &Self) {
-        if let (
-            Self::Components { ty, paths },
-            Self::Components { ty: incoming_ty, paths: incoming_paths },
-        ) = (&mut *self, incoming)
+        if let (Self::Components { ty, paths }, Self::Components { ty: incoming_ty, paths: incoming_paths }) =
+            (&mut *self, incoming)
             && ty == incoming_ty
         {
             paths.extend(incoming_paths.iter().cloned());
@@ -62,9 +60,9 @@ pub enum StorageInvalidation {
         /// Physical reference slots retained independently of their current logical aliases.
         stable_reference_slots: BTreeSet<crate::StorageTarget>,
         /// Classified unchanged values held by this invocation's entry or normal result.
-        normal_snapshots: BTreeMap<(crate::StorageSnapshotRoot, Arc<[crate::StorageProjection]>), crate::StorageObservationKind>,
+        normal_snapshots: crate::SnapshotObservations,
         /// Surviving observations of exact typed pointees, without ownership or initialization.
-        stable_pointees: BTreeMap<(crate::StorageTarget, bray_symbols::TypeId), BTreeSet<(Arc<[crate::StorageProjection]>, crate::StorageObservationKind)>>,
+        stable_pointees: crate::StablePointeeObservations,
     },
     /// Execution reached its boundary without changing storage observations.
     Unchanged,
@@ -92,9 +90,9 @@ pub enum StorageInvalidation {
         /// Physical reference slots retained independently of their current logical aliases.
         stable_reference_slots: BTreeSet<crate::StorageTarget>,
         /// Classified unchanged values held by this invocation's entry or normal result.
-        normal_snapshots: BTreeMap<(crate::StorageSnapshotRoot, Arc<[crate::StorageProjection]>), crate::StorageObservationKind>,
+        normal_snapshots: crate::SnapshotObservations,
         /// Surviving observations of exact typed pointees, without ownership or initialization.
-        stable_pointees: BTreeMap<(crate::StorageTarget, bray_symbols::TypeId), BTreeSet<(Arc<[crate::StorageProjection]>, crate::StorageObservationKind)>>,
+        stable_pointees: crate::StablePointeeObservations,
     },
 }
 
@@ -111,8 +109,12 @@ fn intersect_preserved_values(
                 *kind = *other;
 
                 true
-            } else { false }
-        } else { unchanged(path) }
+            } else {
+                false
+            }
+        } else {
+            unchanged(path)
+        }
     });
 }
 
@@ -127,10 +129,13 @@ impl StorageInvalidation {
                 ..
             } => {
                 stable_reference_slots.iter().all(|target| target.is_valid_for(unit))
-                    && stable_descriptors.iter().chain(stable_values.keys()).all(|path| path.is_valid_for(unit))
-                    && stable_allocation_addresses.iter().all(|path| {
-                        path.is_valid_for(unit) && stable_values.contains_key(path)
-                    })
+                    && stable_descriptors
+                        .iter()
+                        .chain(stable_values.keys())
+                        .all(|path| path.is_valid_for(unit))
+                    && stable_allocation_addresses
+                        .iter()
+                        .all(|path| path.is_valid_for(unit) && stable_values.contains_key(path))
             }
             Self::Unchanged => true,
             Self::Observed {
@@ -147,17 +152,27 @@ impl StorageInvalidation {
                     && accesses.iter().all(|(access, paths)| {
                         access.unit() == unit && paths.iter().all(|path| path.is_valid_for(unit))
                     })
-                    && snapshots.iter().all(|(path, observed)| path.is_valid_for(unit) && observed.target.is_valid_for(unit))
+                    && snapshots
+                        .iter()
+                        .all(|(path, observed)| path.is_valid_for(unit) && observed.target.is_valid_for(unit))
                     && affected_pointees.iter().flatten().all(|(target, change)| {
-                        target.is_valid_for(unit) && match change {
-                            StoragePointeeChange::Whole => true,
-                            StoragePointeeChange::Components { paths, .. } => !paths.is_empty() && paths.iter().all(|path| {
-                                !path.is_empty() && crate::StoragePath::inline_projections(path)
-                                    && path.iter().all(|projection| projection.is_exact())
-                            }),
-                        }
+                        target.is_valid_for(unit)
+                            && match change {
+                                StoragePointeeChange::Whole => true,
+                                StoragePointeeChange::Components { paths, .. } => {
+                                    !paths.is_empty()
+                                        && paths.iter().all(|path| {
+                                            !path.is_empty()
+                                                && crate::StoragePath::inline_projections(path)
+                                                && path.iter().all(|projection| projection.is_exact())
+                                        })
+                                }
+                            }
                     })
-                    && referents.iter().chain(stable_descriptors).chain(stable_values.keys())
+                    && referents
+                        .iter()
+                        .chain(stable_descriptors)
+                        .chain(stable_values.keys())
                         .all(|path| path.is_valid_for(unit))
             }
         }
@@ -203,7 +218,9 @@ impl StorageInvalidation {
             stable_descriptors: BTreeSet::new(),
             stable_values: Default::default(),
             stable_allocation_addresses: Default::default(),
-            stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
+            stable_reference_slots: Default::default(),
+            normal_snapshots: Default::default(),
+            stable_pointees: Default::default(),
         }
     }
 
@@ -230,48 +247,13 @@ impl StorageInvalidation {
             previous
         } else if previous.changes_contents_only() && next.changes_contents_only() {
             Change::Contents
-        } else { Change::Unknown };
-
-        let mut pointees = match &mut *self {
-            Self::All { stable_pointees, .. } | Self::Observed { stable_pointees, .. } => std::mem::take(stable_pointees),
-            Self::Unchanged => BTreeMap::new(),
+        } else {
+            Change::Unknown
         };
 
-        if previous == Change::Unchanged {
-            pointees = incoming.stable_pointees().cloned().unwrap_or_default();
-        } else if next != Change::Unchanged {
-            pointees.retain(|key, observations| {
-                let Some(other) = incoming.stable_pointees().and_then(|pointees| pointees.get(key)) else {
-                    return false;
-                };
-
-                observations.retain(|observation| other.contains(observation));
-
-                !observations.is_empty()
-            });
-        }
-
-        let mut reference_slots = match &mut *self {
-            Self::All { stable_reference_slots, .. } | Self::Observed { stable_reference_slots, .. } => std::mem::take(stable_reference_slots),
-            Self::Unchanged => BTreeSet::new(),
-        };
-
-        if previous == Change::Unchanged {
-            if let Self::All { stable_reference_slots, .. } | Self::Observed { stable_reference_slots, .. } = incoming {
-                reference_slots.clone_from(stable_reference_slots);
-            }
-        } else if next != Change::Unchanged {
-            reference_slots.retain(|slot| incoming.preserves_reference_slot(slot));
-        }
-
-        let mut normal_snapshots = match &mut *self {
-            Self::All { normal_snapshots, .. } | Self::Observed { normal_snapshots, .. } =>
-                std::mem::take(normal_snapshots),
-            Self::Unchanged => BTreeMap::new(),
-        };
-
-        normal_snapshots.retain(|subject, kind| incoming.normal_snapshots()
-            .is_some_and(|incoming| incoming.get(subject) == Some(kind)));
+        let pointees = self.take_merged_pointees(incoming, previous, next);
+        let reference_slots = self.take_merged_reference_slots(incoming, previous, next);
+        let normal_snapshots = self.take_merged_normal_snapshots(incoming);
 
         match (&mut *self, incoming) {
             (
@@ -290,7 +272,9 @@ impl StorageInvalidation {
             ) => {
                 stable_descriptors.retain(|path| descriptors.contains(path));
                 intersect_preserved_values(stable_values, values, |_| false);
-                stable_allocation_addresses.retain(|path| allocation_addresses.contains(path) && stable_values.contains_key(path));
+
+                stable_allocation_addresses
+                    .retain(|path| allocation_addresses.contains(path) && stable_values.contains_key(path));
             }
             (
                 Self::All {
@@ -308,13 +292,21 @@ impl StorageInvalidation {
                 },
             ) => {
                 // A resolved effect preserves paths outside its closed write set.
-                let unchanged = |path: &crate::StoragePath| accesses.values().flatten()
-                    .all(|changed| changed.relationship(path) == StorageRelationship::Disjoint);
+                let unchanged = |path: &crate::StoragePath| {
+                    accesses
+                        .values()
+                        .flatten()
+                        .all(|changed| changed.relationship(path) == StorageRelationship::Disjoint)
+                };
 
                 stable_descriptors.retain(|path| descriptors.contains(path) || unchanged(path));
 
-                intersect_preserved_values(stable_values, values, |path| unchanged(path)
-                    && referents.iter().all(|changed| changed.relationship(path) == StorageRelationship::Disjoint));
+                intersect_preserved_values(stable_values, values, |path| {
+                    unchanged(path)
+                        && referents
+                            .iter()
+                            .all(|changed| changed.relationship(path) == StorageRelationship::Disjoint)
+                });
 
                 if next == Change::Unchanged || next.changes_contents_only() {
                     stable_allocation_addresses.retain(|path| unchanged(path) && stable_values.contains_key(path));
@@ -354,19 +346,40 @@ impl StorageInvalidation {
             ) => {
                 *scope = (*scope).max(*incoming_scope);
 
-                let disjoint = |path: &crate::StoragePath, accesses: &BTreeMap<StorageAccessId, Vec<crate::StoragePath>>| {
-                    accesses.values().flatten().all(|changed| changed.relationship(path) == StorageRelationship::Disjoint)
-                };
+                let disjoint =
+                    |path: &crate::StoragePath, accesses: &BTreeMap<StorageAccessId, Vec<crate::StoragePath>>| {
+                        accesses
+                            .values()
+                            .flatten()
+                            .all(|changed| changed.relationship(path) == StorageRelationship::Disjoint)
+                    };
 
-                let descriptors = incoming_descriptors.iter().filter(|path| !stable_descriptors.contains(*path) && disjoint(path, current)).cloned().collect::<Vec<_>>();
+                let descriptors = incoming_descriptors
+                    .iter()
+                    .filter(|path| !stable_descriptors.contains(*path) && disjoint(path, current))
+                    .cloned()
+                    .collect::<Vec<_>>();
 
-                let values = incoming_values.iter().filter(|(path, _)| !stable_values.contains_key(*path) && disjoint(path, current)
-                    && referents.iter().all(|changed| changed.relationship(path) == StorageRelationship::Disjoint)).map(|(path, kind)| (path.clone(), *kind)).collect::<Vec<_>>();
+                let values = incoming_values
+                    .iter()
+                    .filter(|(path, _)| {
+                        !stable_values.contains_key(*path)
+                            && disjoint(path, current)
+                            && referents
+                                .iter()
+                                .all(|changed| changed.relationship(path) == StorageRelationship::Disjoint)
+                    })
+                    .map(|(path, kind)| (path.clone(), *kind))
+                    .collect::<Vec<_>>();
 
                 stable_descriptors.retain(|path| incoming_descriptors.contains(path) || disjoint(path, incoming));
 
-                intersect_preserved_values(stable_values, incoming_values, |path| disjoint(path, incoming)
-                    && incoming_referents.iter().all(|changed| changed.relationship(path) == StorageRelationship::Disjoint));
+                intersect_preserved_values(stable_values, incoming_values, |path| {
+                    disjoint(path, incoming)
+                        && incoming_referents
+                            .iter()
+                            .all(|changed| changed.relationship(path) == StorageRelationship::Disjoint)
+                });
 
                 stable_descriptors.extend(descriptors);
                 stable_values.extend(values);
@@ -375,7 +388,10 @@ impl StorageInvalidation {
 
                 if let (Some(current), Some(incoming)) = (&mut *affected_pointees, incoming_pointees) {
                     for (target, paths) in incoming {
-                        current.entry(target.clone()).and_modify(|change| change.merge(paths)).or_insert_with(|| paths.clone());
+                        current
+                            .entry(target.clone())
+                            .and_modify(|change| change.merge(paths))
+                            .or_insert_with(|| paths.clone());
                     }
                 } else {
                     *affected_pointees = None;
@@ -392,8 +408,8 @@ impl StorageInvalidation {
             (Self::Unchanged, _) | (_, Self::Unchanged) => unreachable!("unchanged frames were handled before merging"),
         }
 
-        if let Self::All { normal_snapshots: preserved, .. }
-            | Self::Observed { normal_snapshots: preserved, .. } = self {
+        if let Self::All { normal_snapshots: preserved, .. } | Self::Observed { normal_snapshots: preserved, .. } = self
+        {
             *preserved = normal_snapshots;
         }
 
@@ -405,11 +421,91 @@ impl StorageInvalidation {
             *stable_pointees = pointees;
         }
 
-        if let Self::Observed { transition: preserved, .. } = self { *preserved = transition; }
+        if let Self::Observed { transition: preserved, .. } = self {
+            *preserved = transition;
+        }
+    }
+
+    /// Takes the stable pointee observations out of this frame and keeps those that the incoming frame also preserves.
+    fn take_merged_pointees(
+        &mut self,
+        incoming: &Self,
+        previous: crate::StorageObservationTransition,
+        next: crate::StorageObservationTransition,
+    ) -> crate::StablePointeeObservations {
+        use crate::StorageObservationTransition as Change;
+
+        let mut pointees = match &mut *self {
+            Self::All { stable_pointees, .. } | Self::Observed { stable_pointees, .. } => {
+                std::mem::take(stable_pointees)
+            }
+            Self::Unchanged => BTreeMap::new(),
+        };
+
+        if previous == Change::Unchanged {
+            pointees = incoming.stable_pointees().cloned().unwrap_or_default();
+        } else if next != Change::Unchanged {
+            pointees.retain(|key, observations| {
+                let Some(other) = incoming.stable_pointees().and_then(|pointees| pointees.get(key)) else {
+                    return false;
+                };
+
+                observations.retain(|observation| other.contains(observation));
+
+                !observations.is_empty()
+            });
+        }
+
+        pointees
+    }
+
+    /// Takes the stable reference slots out of this frame and keeps those that the incoming frame also preserves.
+    fn take_merged_reference_slots(
+        &mut self,
+        incoming: &Self,
+        previous: crate::StorageObservationTransition,
+        next: crate::StorageObservationTransition,
+    ) -> BTreeSet<crate::StorageTarget> {
+        use crate::StorageObservationTransition as Change;
+
+        let mut reference_slots = match &mut *self {
+            Self::All { stable_reference_slots, .. } | Self::Observed { stable_reference_slots, .. } => {
+                std::mem::take(stable_reference_slots)
+            }
+            Self::Unchanged => BTreeSet::new(),
+        };
+
+        if previous == Change::Unchanged {
+            if let Self::All { stable_reference_slots, .. } | Self::Observed { stable_reference_slots, .. } = incoming {
+                reference_slots.clone_from(stable_reference_slots);
+            }
+        } else if next != Change::Unchanged {
+            reference_slots.retain(|slot| incoming.preserves_reference_slot(slot));
+        }
+
+        reference_slots
+    }
+
+    /// Takes the normal snapshots out of this frame and keeps those that the incoming frame records identically.
+    fn take_merged_normal_snapshots(&mut self, incoming: &Self) -> crate::SnapshotObservations {
+        let mut normal_snapshots = match &mut *self {
+            Self::All { normal_snapshots, .. } | Self::Observed { normal_snapshots, .. } => {
+                std::mem::take(normal_snapshots)
+            }
+            Self::Unchanged => BTreeMap::new(),
+        };
+
+        normal_snapshots.retain(|subject, kind| {
+            incoming
+                .normal_snapshots()
+                .is_some_and(|incoming| incoming.get(subject) == Some(kind))
+        });
+
+        normal_snapshots
     }
 
     /// Returns physical observation preservation resolved by storage flow.
-    pub fn stable_pointees(&self) -> Option<&BTreeMap<(crate::StorageTarget, bray_symbols::TypeId), BTreeSet<(Arc<[crate::StorageProjection]>, crate::StorageObservationKind)>>> {
+    pub fn stable_pointees(&self) -> Option<&crate::StablePointeeObservations> {
         match self {
             Self::All { stable_pointees, .. } | Self::Observed { stable_pointees, .. } => Some(stable_pointees),
             Self::Unchanged => None,
@@ -432,13 +528,15 @@ impl StorageInvalidation {
     /// Whether this operation preserves the descriptor at this exact physical slot.
     pub fn preserves_reference_slot(&self, slot: &crate::StorageTarget) -> bool {
         match self {
-            Self::All { stable_reference_slots, .. } | Self::Observed { stable_reference_slots, .. } => stable_reference_slots.contains(slot),
+            Self::All { stable_reference_slots, .. } | Self::Observed { stable_reference_slots, .. } => {
+                stable_reference_slots.contains(slot)
+            }
             Self::Unchanged => false,
         }
     }
 
     /// Returns the original observation kinds of captured invocation snapshots.
-    pub fn normal_snapshots(&self) -> Option<&BTreeMap<(crate::StorageSnapshotRoot, Arc<[crate::StorageProjection]>), crate::StorageObservationKind>> {
+    pub fn normal_snapshots(&self) -> Option<&crate::SnapshotObservations> {
         match self {
             Self::All { normal_snapshots, .. } | Self::Observed { normal_snapshots, .. } => Some(normal_snapshots),
             Self::Unchanged => None,
@@ -450,7 +548,9 @@ impl StorageInvalidation {
         match self {
             Self::All { .. } => true,
             Self::Observed { stable_values, .. }
-                if stable_values.iter().any(|(stable, kind)| kind.is_immutable_inline() && stable.contains(path)) =>
+                if stable_values
+                    .iter()
+                    .any(|(stable, kind)| kind.is_immutable_inline() && stable.contains(path)) =>
             {
                 false
             }
@@ -465,15 +565,17 @@ impl StorageInvalidation {
     /// Returns whether the resolved change invalidates a nullable or union discriminant.
     pub fn invalidates_discriminant(&self, path: &crate::StoragePath, observed: bool) -> bool {
         let stable_tag = |values: &BTreeMap<_, crate::StorageObservationKind>| {
-            values.get(path).is_some_and(|kind| {
-                *kind == crate::StorageObservationKind::Discriminant || kind.is_immutable_inline()
-            })
+            values
+                .get(path)
+                .is_some_and(|kind| *kind == crate::StorageObservationKind::Discriminant || kind.is_immutable_inline())
         };
 
         match self {
             Self::All { stable_descriptors, stable_values, .. } => {
-                !observed || !(stable_tag(stable_values) || stable_descriptors.contains(path)
-                    || stable_descriptors.contains(&crate::StoragePath::root(path.root)))
+                !observed
+                    || !(stable_tag(stable_values)
+                        || stable_descriptors.contains(path)
+                        || stable_descriptors.contains(&crate::StoragePath::root(path.root)))
             }
             Self::Observed { accesses, stable_descriptors, stable_values, .. } => {
                 if observed && (stable_tag(stable_values) || stable_descriptors.contains(path)) {
@@ -493,14 +595,12 @@ impl StorageInvalidation {
     pub fn invalidates(&self, access: StorageAccessId, storage: &StoragePlan) -> bool {
         match self {
             Self::All { .. } => true,
-            Self::Observed {
-                accesses,
-                stable_values,
-                ..
-            } => {
+            Self::Observed { accesses, stable_values, .. } => {
                 accesses.contains_key(&access)
                     && !storage.logical_path(access).is_some_and(|path| {
-                        stable_values.iter().any(|(stable, kind)| kind.is_immutable_inline() && stable.contains(path))
+                        stable_values
+                            .iter()
+                            .any(|(stable, kind)| kind.is_immutable_inline() && stable.contains(path))
                     })
             }
             Self::Unchanged => false,
@@ -546,9 +646,9 @@ impl RefinementKind {
             Self::Condition { expression, .. }
             | Self::NullablePresence { expression, .. }
             | Self::TrustBoundary(expression) => expression.unit().raw() == unit.raw(),
-            Self::Pattern {
-                subject, access, ..
-            } => subject.unit().raw() == unit.raw() && access.unit().raw() == unit.raw(),
+            Self::Pattern { subject, access, .. } => {
+                subject.unit().raw() == unit.raw() && access.unit().raw() == unit.raw()
+            }
         }
     }
 }
@@ -562,19 +662,13 @@ pub struct Refinement {
 
 impl Refinement {
     /// Creates one refinement with canonical storage dependencies.
-    pub fn new(
-        kind: RefinementKind,
-        dependencies: impl IntoIterator<Item = StorageAccessId>,
-    ) -> Self {
+    pub fn new(kind: RefinementKind, dependencies: impl IntoIterator<Item = StorageAccessId>) -> Self {
         let mut dependencies = dependencies.into_iter().collect::<Vec<_>>();
 
         dependencies.sort_unstable();
         dependencies.dedup();
 
-        Self {
-            kind,
-            dependencies: shared_slice(dependencies),
-        }
+        Self { kind, dependencies: shared_slice(dependencies) }
     }
 
     /// Returns the refinement established by control flow.
@@ -603,10 +697,7 @@ impl RefinementOccurrence {
         refinements.sort_unstable();
         refinements.dedup();
 
-        Self {
-            node,
-            refinements: shared_slice(refinements),
-        }
+        Self { node, refinements: shared_slice(refinements) }
     }
 
     /// Returns the bound operation occurrence.
@@ -652,10 +743,7 @@ impl CheckedRefinements {
             occurrence.node().unit() != unit
                 || occurrence.refinements().iter().any(|refinement| {
                     !refinement.kind().is_valid_for(unit)
-                        || refinement
-                            .dependencies()
-                            .iter()
-                            .any(|dependency| dependency.unit() != unit)
+                        || refinement.dependencies().iter().any(|dependency| dependency.unit() != unit)
                 })
         }) {
             return Err(RefinementSetBuildError::ForeignUnit);
@@ -663,10 +751,7 @@ impl CheckedRefinements {
 
         occurrences.sort_unstable_by_key(RefinementOccurrence::node);
 
-        if occurrences
-            .windows(2)
-            .any(|pair| pair[0].node() == pair[1].node())
-        {
+        if occurrences.windows(2).any(|pair| pair[0].node() == pair[1].node()) {
             return Err(RefinementSetBuildError::DuplicateOccurrence);
         }
 
@@ -711,13 +796,10 @@ impl CheckedRefinements {
 #[cfg(test)]
 mod tests {
     use super::{
-        CheckedRefinements, Refinement, RefinementKind, RefinementOccurrence,
-        RefinementSetBuildError, StoragePointeeChange,
+        CheckedRefinements, Refinement, RefinementKind, RefinementOccurrence, RefinementSetBuildError,
+        StoragePointeeChange,
     };
-    use crate::{
-        AnyBoundNodeId, BoundExpressionId, BoundUnitId, BoundUnitKind, PatternPredicate,
-        StorageAccessId,
-    };
+    use crate::{AnyBoundNodeId, BoundExpressionId, BoundUnitId, BoundUnitKind, PatternPredicate, StorageAccessId};
     use std::collections::BTreeSet;
 
     #[test]
@@ -733,29 +815,44 @@ mod tests {
         assert!(descriptors.contains(&path));
         assert!(contents.is_empty(), "identity survival does not preserve reached contents");
 
-        for weaker in [StorageObservationKind::Discriminant, StorageObservationKind::Address] {
-        for kinds in [[StorageObservationKind::Value, weaker], [weaker, StorageObservationKind::Value]] {
-            let mut values = std::collections::BTreeMap::new();
-            let mut descriptors = BTreeSet::new();
+        for weaker in [
+            StorageObservationKind::Discriminant,
+            StorageObservationKind::Address,
+        ] {
+            for kinds in [
+                [StorageObservationKind::Value, weaker],
+                [weaker, StorageObservationKind::Value],
+            ] {
+                let mut values = std::collections::BTreeMap::new();
+                let mut descriptors = BTreeSet::new();
 
-            for kind in kinds { kind.record_preservation(path.clone(), &mut descriptors, &mut values); }
+                for kind in kinds {
+                    kind.record_preservation(path.clone(), &mut descriptors, &mut values);
+                }
 
-            assert_eq!(values[&path], StorageObservationKind::Value);
+                assert_eq!(values[&path], StorageObservationKind::Value);
 
-            let mut retained = super::StorageInvalidation::All {
-                stable_descriptors: Default::default(), stable_values: values, stable_allocation_addresses: Default::default(), stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
-            };
+                let mut retained = super::StorageInvalidation::All {
+                    stable_descriptors: Default::default(),
+                    stable_values: values,
+                    stable_allocation_addresses: Default::default(),
+                    stable_reference_slots: Default::default(),
+                    normal_snapshots: Default::default(),
+                    stable_pointees: Default::default(),
+                };
 
-            let tag = super::StorageInvalidation::All {
-                stable_descriptors: Default::default(),
-                stable_values: [(path.clone(), weaker)].into(),
-                stable_allocation_addresses: Default::default(),
-                stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
-            };
+                let tag = super::StorageInvalidation::All {
+                    stable_descriptors: Default::default(),
+                    stable_values: [(path.clone(), weaker)].into(),
+                    stable_allocation_addresses: Default::default(),
+                    stable_reference_slots: Default::default(),
+                    normal_snapshots: Default::default(),
+                    stable_pointees: Default::default(),
+                };
 
-            retained.merge(&tag);
-            assert_eq!(retained, tag);
-        }
+                retained.merge(&tag);
+                assert_eq!(retained, tag);
+            }
         }
     }
 
@@ -774,10 +871,7 @@ mod tests {
         let dependency = StorageAccessId::from_slot(unit, 0);
 
         let refinement = Refinement::new(
-            RefinementKind::Condition {
-                expression: first,
-                value: true,
-            },
+            RefinementKind::Condition { expression: first, value: true },
             [dependency, dependency],
         );
 
@@ -793,11 +887,7 @@ mod tests {
         .unwrap_or_else(|error| panic!("valid refinements must build: {error:?}"));
 
         assert_eq!(
-            result
-                .occurrences()
-                .iter()
-                .map(RefinementOccurrence::node)
-                .collect::<Vec<_>>(),
+            result.occurrences().iter().map(RefinementOccurrence::node).collect::<Vec<_>>(),
             [
                 AnyBoundNodeId::Expression(first),
                 AnyBoundNodeId::Expression(second)
@@ -815,13 +905,7 @@ mod tests {
         let foreign = BoundExpressionId::from_slot(BoundUnitId::new(5), 0);
         let foreign_access = StorageAccessId::from_slot(BoundUnitId::new(5), 0);
 
-        let foreign_refinement = Refinement::new(
-            RefinementKind::Condition {
-                expression: foreign,
-                value: true,
-            },
-            [],
-        );
+        let foreign_refinement = Refinement::new(RefinementKind::Condition { expression: foreign, value: true }, []);
 
         let foreign_pattern_refinement = Refinement::new(
             RefinementKind::Pattern {
@@ -913,7 +997,9 @@ mod tests {
         let mut left = super::StorageInvalidation::Observed {
             transition: crate::StorageObservationTransition::Contents,
             scope: super::StorageMutationScope::Unbounded,
-            affected_pointees: Some([(crate::StorageTarget::storage(first.clone()), StoragePointeeChange::Whole)].into()),
+            affected_pointees: Some(
+                [(crate::StorageTarget::storage(first.clone()), StoragePointeeChange::Whole)].into(),
+            ),
             accesses: [(access, vec![first.clone()])].into(),
             snapshots: [
                 (first.clone(), observation(first.clone())),
@@ -922,14 +1008,21 @@ mod tests {
             .into(),
             referents: [first.clone()].into(),
             stable_descriptors: [first.clone(), second.clone()].into(),
-            stable_values: [first.clone(), second.clone()].into_iter().map(|path| (path, crate::StorageObservationKind::Value)).collect(),
-            stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
+            stable_values: [first.clone(), second.clone()]
+                .into_iter()
+                .map(|path| (path, crate::StorageObservationKind::Value))
+                .collect(),
+            stable_reference_slots: Default::default(),
+            normal_snapshots: Default::default(),
+            stable_pointees: Default::default(),
         };
 
         let right = super::StorageInvalidation::Observed {
             transition: crate::StorageObservationTransition::Contents,
             scope: super::StorageMutationScope::Unbounded,
-            affected_pointees: Some([(crate::StorageTarget::storage(second.clone()), StoragePointeeChange::Whole)].into()),
+            affected_pointees: Some(
+                [(crate::StorageTarget::storage(second.clone()), StoragePointeeChange::Whole)].into(),
+            ),
             accesses: [(access, vec![second.clone()])].into(),
             snapshots: [
                 (first.clone(), observation(first.clone())),
@@ -938,17 +1031,27 @@ mod tests {
             .into(),
             referents: [second.clone()].into(),
             stable_descriptors: [first.clone()].into(),
-            stable_values: [first.clone()].into_iter().map(|path| (path, crate::StorageObservationKind::Value)).collect(),
-            stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
+            stable_values: [first.clone()]
+                .into_iter()
+                .map(|path| (path, crate::StorageObservationKind::Value))
+                .collect(),
+            stable_reference_slots: Default::default(),
+            normal_snapshots: Default::default(),
+            stable_pointees: Default::default(),
         };
 
         left.merge(&right);
 
         let opaque = super::StorageInvalidation::All {
             stable_descriptors: [first.clone()].into(),
-            stable_values: [first.clone()].into_iter().map(|path| (path, crate::StorageObservationKind::Value)).collect(),
+            stable_values: [first.clone()]
+                .into_iter()
+                .map(|path| (path, crate::StorageObservationKind::Value))
+                .collect(),
             stable_allocation_addresses: Default::default(),
-            stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
+            stable_reference_slots: Default::default(),
+            normal_snapshots: Default::default(),
+            stable_pointees: Default::default(),
         };
 
         let mut global = opaque.clone();
@@ -964,23 +1067,34 @@ mod tests {
             super::StorageInvalidation::Observed {
                 transition: crate::StorageObservationTransition::Contents,
                 scope: super::StorageMutationScope::Unbounded,
-                affected_pointees: Some([
-                    (crate::StorageTarget::storage(first.clone()), StoragePointeeChange::Whole),
-                    (crate::StorageTarget::storage(second.clone()), StoragePointeeChange::Whole),
-                ].into()),
+                affected_pointees: Some(
+                    [
+                        (crate::StorageTarget::storage(first.clone()), StoragePointeeChange::Whole),
+                        (crate::StorageTarget::storage(second.clone()), StoragePointeeChange::Whole),
+                    ]
+                    .into()
+                ),
                 accesses: [(access, vec![first.clone(), second.clone()])].into(),
                 snapshots: [(first.clone(), observation(first.clone()))].into(),
                 stable_descriptors: [first.clone()].into(),
-                stable_values: [first.clone()].into_iter().map(|path| (path, crate::StorageObservationKind::Value)).collect(),
-                stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
+                stable_values: [first.clone()]
+                    .into_iter()
+                    .map(|path| (path, crate::StorageObservationKind::Value))
+                    .collect(),
+                stable_reference_slots: Default::default(),
+                normal_snapshots: Default::default(),
+                stable_pointees: Default::default(),
                 referents: [first, second].into(),
             }
         );
 
         left.merge(&right.with_observation_transition(crate::StorageObservationTransition::Transfer));
 
-        assert_eq!(left.observation_transition(), crate::StorageObservationTransition::Unknown,
-            "a join cannot turn different changes into unconditional contents preservation");
+        assert_eq!(
+            left.observation_transition(),
+            crate::StorageObservationTransition::Unknown,
+            "a join cannot turn different changes into unconditional contents preservation"
+        );
     }
     #[test]
     fn closed_effect_merges_preserve_disjoint_observations_in_both_orders() {
@@ -989,13 +1103,19 @@ mod tests {
 
         let field = |ordinal| crate::StoragePath {
             root: owner.root,
-            projections: [crate::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(ordinal))].into(),
+            projections: [crate::StorageProjection::TupleElement(
+                bray_symbols::SymbolOrdinal::new(ordinal),
+            )]
+            .into(),
         };
 
         let changed = field(0);
         let sibling = field(1);
         let other = crate::StoragePath::root(crate::StorageIdentityId::from_slot(unit, 1));
-        let retained = [owner, changed.clone(), sibling.clone(), other.clone()].into_iter().collect::<BTreeSet<_>>();
+
+        let retained = [owner, changed.clone(), sibling.clone(), other.clone()]
+            .into_iter()
+            .collect::<BTreeSet<_>>();
 
         let precise = super::StorageInvalidation::Observed {
             transition: Default::default(),
@@ -1006,16 +1126,24 @@ mod tests {
             referents: [other.clone()].into(),
             stable_descriptors: Default::default(),
             stable_values: Default::default(),
-            stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
+            stable_reference_slots: Default::default(),
+            normal_snapshots: Default::default(),
+            stable_pointees: Default::default(),
         };
 
         for opaque in [false, true] {
             let frame = if opaque {
                 super::StorageInvalidation::All {
                     stable_descriptors: retained.clone(),
-                    stable_values: retained.iter().cloned().map(|path| (path, crate::StorageObservationKind::Value)).collect(),
+                    stable_values: retained
+                        .iter()
+                        .cloned()
+                        .map(|path| (path, crate::StorageObservationKind::Value))
+                        .collect(),
                     stable_allocation_addresses: Default::default(),
-                    stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
+                    stable_reference_slots: Default::default(),
+                    normal_snapshots: Default::default(),
+                    stable_pointees: Default::default(),
                 }
             } else {
                 super::StorageInvalidation::Observed {
@@ -1026,8 +1154,14 @@ mod tests {
                     snapshots: Default::default(),
                     referents: Default::default(),
                     stable_descriptors: retained.clone(),
-                    stable_values: retained.iter().cloned().map(|path| (path, crate::StorageObservationKind::Value)).collect(),
-                    stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
+                    stable_values: retained
+                        .iter()
+                        .cloned()
+                        .map(|path| (path, crate::StorageObservationKind::Value))
+                        .collect(),
+                    stable_reference_slots: Default::default(),
+                    normal_snapshots: Default::default(),
+                    stable_pointees: Default::default(),
                 }
             };
 
@@ -1039,7 +1173,8 @@ mod tests {
             assert_eq!(left, right);
 
             let (super::StorageInvalidation::All { stable_descriptors, stable_values, .. }
-                | super::StorageInvalidation::Observed { stable_descriptors, stable_values, .. }) = left else {
+            | super::StorageInvalidation::Observed { stable_descriptors, stable_values, .. }) = left
+            else {
                 panic!("resolved merges retain an observation frame");
             };
 
@@ -1065,14 +1200,18 @@ mod tests {
             stable_descriptors: [first.clone(), second.clone()].into(),
             stable_values: addresses.clone(),
             stable_allocation_addresses: [first.clone(), second].into(),
-            stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
+            stable_reference_slots: Default::default(),
+            normal_snapshots: Default::default(),
+            stable_pointees: Default::default(),
         };
 
         effects.merge(&super::StorageInvalidation::All {
             stable_descriptors: [first.clone()].into(),
             stable_values: addresses.clone(),
             stable_allocation_addresses: [first.clone()].into(),
-            stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
+            stable_reference_slots: Default::default(),
+            normal_snapshots: Default::default(),
+            stable_pointees: Default::default(),
         });
 
         assert_eq!(
@@ -1081,7 +1220,9 @@ mod tests {
                 stable_descriptors: [first.clone()].into(),
                 stable_values: addresses,
                 stable_allocation_addresses: [first.clone()].into(),
-                stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default()
+                stable_reference_slots: Default::default(),
+                normal_snapshots: Default::default(),
+                stable_pointees: Default::default()
             }
         );
 
@@ -1089,19 +1230,34 @@ mod tests {
             transition: crate::StorageObservationTransition::Unchanged,
             scope: super::StorageMutationScope::Invocation,
             affected_pointees: Some(Default::default()),
-            accesses: Default::default(), snapshots: Default::default(), referents: Default::default(),
-            stable_descriptors: Default::default(), stable_values: Default::default(),
-            stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
+            accesses: Default::default(),
+            snapshots: Default::default(),
+            referents: Default::default(),
+            stable_descriptors: Default::default(),
+            stable_values: Default::default(),
+            stable_reference_slots: Default::default(),
+            normal_snapshots: Default::default(),
+            stable_pointees: Default::default(),
         };
 
-        for resolved in [observed.clone(), observed.with_observation_transition(crate::StorageObservationTransition::Contents)] {
-            for (mut left, right) in [(effects.clone(), resolved.clone()), (resolved, effects.clone())] {
+        for resolved in [
+            observed.clone(),
+            observed.with_observation_transition(crate::StorageObservationTransition::Contents),
+        ] {
+            for (mut left, right) in [
+                (effects.clone(), resolved.clone()),
+                (resolved, effects.clone()),
+            ] {
                 left.merge(&right);
                 assert_eq!(left, effects);
             }
         }
 
-        let physical = crate::StorageTarget { previous: false, origin: crate::StorageOrigin::entry(first.clone(), bray_symbols::DependencyReferenceKind::Borrow) };
+        let physical = crate::StorageTarget {
+            previous: false,
+            origin: crate::StorageOrigin::entry(first.clone(), bray_symbols::DependencyReferenceKind::Borrow),
+        };
+
         let mut retained = super::StorageInvalidation::unknown();
 
         retained.preserve_reference_slot(first.clone(), physical.clone());
@@ -1122,8 +1278,11 @@ mod tests {
         for (mut left, right) in [(retained.clone(), different.clone()), (different, retained)] {
             left.merge(&right);
             assert!(!left.preserves_reference_slot(&physical));
-            assert!(!left.preserves_reference_slot(&retired), "different physical epochs cannot retain each other");
-        }
 
+            assert!(
+                !left.preserves_reference_slot(&retired),
+                "different physical epochs cannot retain each other"
+            );
+        }
     }
 }

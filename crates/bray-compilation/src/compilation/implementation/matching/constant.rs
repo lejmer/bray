@@ -1,7 +1,6 @@
 use bray_symbols::{
-    CallableInstanceId, ConstantProjection, ConstantProjectionKind, ConstantTermData,
-    ConstantTermId, ConstantValueId, ConstantValueKind, GenericArgument, GenericParameterSymbolId,
-    ImplementationInstanceId, SemanticValueStoreError,
+    CallableInstanceId, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId, ConstantValueId,
+    ConstantValueKind, GenericArgument, GenericParameterSymbolId, ImplementationInstanceId, SemanticValueStoreError,
 };
 
 use super::header::HeaderMatcher;
@@ -61,23 +60,15 @@ impl HeaderMatcher<'_> {
                     right: actual_right,
                 },
             ) => {
-                if pattern_operation != actual_operation
-                    || !self.match_constant(*pattern_left, *actual_left)?
-                {
+                if pattern_operation != actual_operation || !self.match_constant(*pattern_left, *actual_left)? {
                     return Ok(false);
                 }
 
                 self.match_constant(*pattern_right, *actual_right)
             }
             (
-                ConstantTermData::Conversion {
-                    operand: pattern_operand,
-                    target: pattern_target,
-                },
-                ConstantTermData::Conversion {
-                    operand: actual_operand,
-                    target: actual_target,
-                },
+                ConstantTermData::Conversion { operand: pattern_operand, target: pattern_target },
+                ConstantTermData::Conversion { operand: actual_operand, target: actual_target },
             ) => {
                 if !self.match_type(*pattern_target, *actual_target)? {
                     return Ok(false);
@@ -85,31 +76,20 @@ impl HeaderMatcher<'_> {
 
                 self.match_constant(*pattern_operand, *actual_operand)
             }
+            (ConstantTermData::NullablePresent(pattern), ConstantTermData::NullablePresent(actual)) => {
+                self.match_constant(*pattern, *actual)
+            }
             (
-                ConstantTermData::NullablePresent(pattern),
-                ConstantTermData::NullablePresent(actual),
-            ) => self.match_constant(*pattern, *actual),
-            (
-                ConstantTermData::RepeatedArray {
-                    value: pattern,
-                    count: pattern_count,
-                },
-                ConstantTermData::RepeatedArray {
-                    value: actual,
-                    count: actual_count,
-                },
-            ) => Ok(self.match_constant(*pattern_count, *actual_count)?
-                && self.match_constant(*pattern, *actual)?),
+                ConstantTermData::RepeatedArray { value: pattern, count: pattern_count },
+                ConstantTermData::RepeatedArray { value: actual, count: actual_count },
+            ) => Ok(self.match_constant(*pattern_count, *actual_count)? && self.match_constant(*pattern, *actual)?),
             (ConstantTermData::RepeatedArray { value, count }, ConstantTermData::Array(actual)) => {
-                let length =
-                    self.values
-                        .intern_constant_term(ConstantTermData::IntegerLiteral {
-                            ty: bray_symbols::TargetSizedIntegerType::Usize,
-                            value: bray_symbols::IntegerConstant::from_u64(
-                                u64::try_from(actual.len())
-                                    .expect("checked constant array length fits u64"),
-                            ),
-                        })?;
+                let length = self.values.intern_constant_term(ConstantTermData::IntegerLiteral {
+                    ty: bray_symbols::TargetSizedIntegerType::Usize,
+                    value: bray_symbols::IntegerConstant::from_u64(
+                        u64::try_from(actual.len()).expect("checked constant array length fits u64"),
+                    ),
+                })?;
 
                 if !self.match_constant(*count, length)? {
                     return Ok(false);
@@ -133,9 +113,7 @@ impl HeaderMatcher<'_> {
                 }
 
                 for (pattern, actual) in pattern.iter().zip(actual.iter()) {
-                    if pattern.0 != actual.0
-                        || !self.match_constant(pattern.1, actual.1)?
-                    {
+                    if pattern.0 != actual.0 || !self.match_constant(pattern.1, actual.1)? {
                         return Ok(false);
                     }
                 }
@@ -143,24 +121,15 @@ impl HeaderMatcher<'_> {
                 Ok(true)
             }
             (
-                ConstantTermData::Union {
-                    variant: pattern_variant,
-                    fields: pattern_fields,
-                },
-                ConstantTermData::Union {
-                    variant: actual_variant,
-                    fields: actual_fields,
-                },
+                ConstantTermData::Union { variant: pattern_variant, fields: pattern_fields },
+                ConstantTermData::Union { variant: actual_variant, fields: actual_fields },
             ) => {
-                if pattern_variant != actual_variant || pattern_fields.len() != actual_fields.len()
-                {
+                if pattern_variant != actual_variant || pattern_fields.len() != actual_fields.len() {
                     return Ok(false);
                 }
 
                 for (pattern, actual) in pattern_fields.iter().zip(actual_fields.iter()) {
-                    if pattern.0 != actual.0
-                        || !self.match_constant(pattern.1, actual.1)?
-                    {
+                    if pattern.0 != actual.0 || !self.match_constant(pattern.1, actual.1)? {
                         return Ok(false);
                     }
                 }
@@ -168,20 +137,11 @@ impl HeaderMatcher<'_> {
                 Ok(true)
             }
             (
-                ConstantTermData::TraitConstant {
-                    requirement: pattern,
-                    member: pattern_member,
-                },
-                ConstantTermData::TraitConstant {
-                    requirement: actual,
-                    member: actual_member,
-                },
+                ConstantTermData::TraitConstant { requirement: pattern, member: pattern_member },
+                ConstantTermData::TraitConstant { requirement: actual, member: actual_member },
             ) => Ok(pattern_member == actual_member
                 && self.match_type(pattern.subject(), actual.subject())?
-                && self.match_trait_application(
-                    pattern.trait_application(),
-                    actual.trait_application(),
-                )?),
+                && self.match_trait_application(pattern.trait_application(), actual.trait_application())?),
             (
                 ConstantTermData::DefinitionApplication {
                     definition: pattern_definition,
@@ -222,10 +182,7 @@ impl HeaderMatcher<'_> {
                     return Ok(false);
                 }
 
-                if !self.match_optional_implementation(
-                    *pattern_implementation,
-                    *actual_implementation,
-                )? {
+                if !self.match_optional_implementation(*pattern_implementation, *actual_implementation)? {
                     return Ok(false);
                 }
 
@@ -258,14 +215,10 @@ impl HeaderMatcher<'_> {
 
         match (pattern, actual.kind()) {
             (ConstantTermData::Value(pattern), _) => Ok(*pattern == actual_id),
-            (
-                ConstantTermData::NullablePresent(pattern),
-                ConstantValueKind::NullablePresent(actual),
-            ) => self.match_constant_to_value(*pattern, *actual),
-            (
-                ConstantTermData::RepeatedArray { value, count },
-                ConstantValueKind::Array(elements),
-            ) => {
+            (ConstantTermData::NullablePresent(pattern), ConstantValueKind::NullablePresent(actual)) => {
+                self.match_constant_to_value(*pattern, *actual)
+            }
+            (ConstantTermData::RepeatedArray { value, count }, ConstantValueKind::Array(elements)) => {
                 let ty = self.values.type_data(actual.ty());
 
                 let bray_symbols::TypeData::Array { length, .. } = ty else {
@@ -294,9 +247,7 @@ impl HeaderMatcher<'_> {
                 }
 
                 for (pattern, actual) in pattern.iter().zip(actual.iter()) {
-                    if pattern.0 != actual.0
-                        || !self.match_constant_to_value(pattern.1, actual.1)?
-                    {
+                    if pattern.0 != actual.0 || !self.match_constant_to_value(pattern.1, actual.1)? {
                         return Ok(false);
                     }
                 }
@@ -304,24 +255,15 @@ impl HeaderMatcher<'_> {
                 Ok(true)
             }
             (
-                ConstantTermData::Union {
-                    variant: pattern_variant,
-                    fields: pattern_fields,
-                },
-                ConstantValueKind::Union {
-                    variant: actual_variant,
-                    fields: actual_fields,
-                },
+                ConstantTermData::Union { variant: pattern_variant, fields: pattern_fields },
+                ConstantValueKind::Union { variant: actual_variant, fields: actual_fields },
             ) => {
-                if pattern_variant != actual_variant || pattern_fields.len() != actual_fields.len()
-                {
+                if pattern_variant != actual_variant || pattern_fields.len() != actual_fields.len() {
                     return Ok(false);
                 }
 
                 for (pattern, actual) in pattern_fields.iter().zip(actual_fields.iter()) {
-                    if pattern.0 != actual.0
-                        || !self.match_constant_to_value(pattern.1, actual.1)?
-                    {
+                    if pattern.0 != actual.0 || !self.match_constant_to_value(pattern.1, actual.1)? {
                         return Ok(false);
                     }
                 }
@@ -337,9 +279,7 @@ impl HeaderMatcher<'_> {
         pattern: ConstantTermId,
         actual: ConstantValueId,
     ) -> Result<bool, SemanticValueStoreError> {
-        let actual = self
-            .values
-            .intern_constant_term(ConstantTermData::Value(actual))?;
+        let actual = self.values.intern_constant_term(ConstantTermData::Value(actual))?;
 
         self.match_constant(pattern, actual)
     }
@@ -440,26 +380,16 @@ impl HeaderMatcher<'_> {
         }
 
         match (pattern.kind(), actual.kind()) {
+            (ConstantProjectionKind::ArrayElement(pattern), ConstantProjectionKind::ArrayElement(actual)) => {
+                self.match_constant(pattern, actual)
+            }
             (
-                ConstantProjectionKind::ArrayElement(pattern),
-                ConstantProjectionKind::ArrayElement(actual),
-            ) => self.match_constant(pattern, actual),
-            (
-                ConstantProjectionKind::ArraySlice {
-                    lower: pattern_lower,
-                    upper: pattern_upper,
-                },
-                ConstantProjectionKind::ArraySlice {
-                    lower: actual_lower,
-                    upper: actual_upper,
-                },
+                ConstantProjectionKind::ArraySlice { lower: pattern_lower, upper: pattern_upper },
+                ConstantProjectionKind::ArraySlice { lower: actual_lower, upper: actual_upper },
             ) => {
-                for (pattern, actual) in
-                    [(pattern_lower, actual_lower), (pattern_upper, actual_upper)]
-                {
+                for (pattern, actual) in [(pattern_lower, actual_lower), (pattern_upper, actual_upper)] {
                     match (pattern, actual) {
-                        (Some(pattern), Some(actual))
-                            if self.match_constant(pattern, actual)? => {}
+                        (Some(pattern), Some(actual)) if self.match_constant(pattern, actual)? => {}
                         (None, None) => {}
                         _ => return Ok(false),
                     }
@@ -477,11 +407,10 @@ mod tests {
     use std::sync::Arc;
 
     use bray_symbols::{
-        CallableDefinitionId, CallableInstanceData, ConstantProjection, ConstantProjectionKind,
-        ConstantTermData, ConstantValueData, ConstantValueKind, FunctionSymbolId,
-        GenericConstParameterSymbolId, GenericOwnerId, GenericParameterSymbolId,
-        GenericSubstitutionData, NamedTypeSymbolId, SemanticValueStore, StructSymbolId, SymbolId,
-        TypeData,
+        CallableDefinitionId, CallableInstanceData, ConstantProjection, ConstantProjectionKind, ConstantTermData,
+        ConstantValueData, ConstantValueKind, FunctionSymbolId, GenericConstParameterSymbolId, GenericOwnerId,
+        GenericParameterSymbolId, GenericSubstitutionData, NamedTypeSymbolId, SemanticValueStore, StructSymbolId,
+        SymbolId, TypeData,
     };
 
     use super::HeaderMatcher;
@@ -509,10 +438,7 @@ mod tests {
 
         let mut call_matcher = HeaderMatcher::new(&[parameter_id], &values);
 
-        assert_eq!(
-            call_matcher.match_constant(pattern_call, actual_call),
-            Ok(true)
-        );
+        assert_eq!(call_matcher.match_constant(pattern_call, actual_call), Ok(true));
 
         assert_eq!(
             call_matcher.arguments.get(&parameter_id),
@@ -525,38 +451,20 @@ mod tests {
                 ConstantProjectionKind::ArrayElement(value_term),
             ),
             (
-                ConstantProjectionKind::ArraySlice {
-                    lower: Some(parameter_term),
-                    upper: None,
-                },
-                ConstantProjectionKind::ArraySlice {
-                    lower: Some(value_term),
-                    upper: None,
-                },
+                ConstantProjectionKind::ArraySlice { lower: Some(parameter_term), upper: None },
+                ConstantProjectionKind::ArraySlice { lower: Some(value_term), upper: None },
             ),
             (
-                ConstantProjectionKind::ArraySlice {
-                    lower: None,
-                    upper: Some(parameter_term),
-                },
-                ConstantProjectionKind::ArraySlice {
-                    lower: None,
-                    upper: Some(value_term),
-                },
+                ConstantProjectionKind::ArraySlice { lower: None, upper: Some(parameter_term) },
+                ConstantProjectionKind::ArraySlice { lower: None, upper: Some(value_term) },
             ),
         ] {
             let pattern_projection = values
-                .intern_constant_term(ConstantTermData::Projection(ConstantProjection::new(
-                    value_term,
-                    pattern_kind,
-                )))
+                .intern_constant_term(ConstantTermData::Projection(ConstantProjection::new(value_term, pattern_kind)))
                 .unwrap_or_else(|error| panic!("pattern projection must be valid: {error:?}"));
 
             let actual_projection = values
-                .intern_constant_term(ConstantTermData::Projection(ConstantProjection::new(
-                    value_term,
-                    actual_kind,
-                )))
+                .intern_constant_term(ConstantTermData::Projection(ConstantProjection::new(value_term, actual_kind)))
                 .unwrap_or_else(|error| panic!("actual projection must be valid: {error:?}"));
 
             let mut projection_matcher = HeaderMatcher::new(&[parameter_id], &values);
@@ -598,10 +506,7 @@ mod tests {
         let child_data = values.constant_value_data(*child);
 
         let aggregate = values
-            .intern_constant_value(ConstantValueData::new(
-                child_data.ty(),
-                ConstantValueKind::array([*child]),
-            ))
+            .intern_constant_value(ConstantValueData::new(child_data.ty(), ConstantValueKind::array([*child])))
             .unwrap_or_else(|error| panic!("closed aggregate value must be valid: {error:?}"));
 
         let actual = values
@@ -619,8 +524,7 @@ mod tests {
     }
 
     fn semantic_values() -> SemanticValueStore {
-        SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("semantic value store must build: {error:?}"))
+        SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic value store must build: {error:?}"))
     }
 
     fn constant_value_term(values: &SemanticValueStore) -> bray_symbols::ConstantTermId {
@@ -636,10 +540,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("constant type must be valid: {error:?}"));
 
         let value = values
-            .intern_constant_value(ConstantValueData::new(
-                ty,
-                ConstantValueKind::Tuple(Arc::from([])),
-            ))
+            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Tuple(Arc::from([]))))
             .unwrap_or_else(|error| panic!("constant value must be valid: {error:?}"));
 
         values
@@ -650,8 +551,8 @@ mod tests {
     fn callable_instance(values: &SemanticValueStore) -> bray_symbols::CallableInstanceId {
         let function = FunctionSymbolId::from_symbol_id(SymbolId::new(3));
 
-        let definition = CallableDefinitionId::try_new(function.into())
-            .unwrap_or_else(|| panic!("function must be callable"));
+        let definition =
+            CallableDefinitionId::try_new(function.into()).unwrap_or_else(|| panic!("function must be callable"));
 
         let substitution = empty_substitution(values, function.into());
 
@@ -664,8 +565,8 @@ mod tests {
         values: &SemanticValueStore,
         owner: bray_symbols::AnySymbolId,
     ) -> bray_symbols::GenericSubstitutionId {
-        let owner = GenericOwnerId::try_new(owner)
-            .unwrap_or_else(|| panic!("test owner must support generic substitution"));
+        let owner =
+            GenericOwnerId::try_new(owner).unwrap_or_else(|| panic!("test owner must support generic substitution"));
 
         let substitution = GenericSubstitutionData::try_new(owner, [], [])
             .unwrap_or_else(|error| panic!("empty substitution must be valid: {error:?}"));

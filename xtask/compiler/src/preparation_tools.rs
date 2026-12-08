@@ -14,8 +14,7 @@ pub(crate) const PROVIDER_IDENTITY_ENVIRONMENT: &str = "BRAY_NATIVE_TOOLCHAIN_ID
 
 pub(crate) fn digest(root: &Path, targets: &[NativeTarget]) -> Result<String, String> {
     // The running producer contains the statically linked LLVM backend on Unix hosts.
-    let producer = env::current_exe()
-        .map_err(|error| format!("could not resolve preparation producer: {error}"))?;
+    let producer = env::current_exe().map_err(|error| format!("could not resolve preparation producer: {error}"))?;
 
     let mut paths = vec![producer.clone()];
 
@@ -26,10 +25,7 @@ pub(crate) fn digest(root: &Path, targets: &[NativeTarget]) -> Result<String, St
         paths.push(llvm_library_path(&producer, &search)?);
     }
 
-    paths.push(
-        bray_tooling::llvm_tool_path(DiagnosticLlvmToolRole::Archiver)
-            .map_err(|error| error.to_string())?,
-    );
+    paths.push(bray_tooling::llvm_tool_path(DiagnosticLlvmToolRole::Archiver).map_err(|error| error.to_string())?);
 
     // Provider publication inspects native exports. Host optimization also summarizes bitcode.
     for target in targets {
@@ -58,17 +54,15 @@ pub(crate) fn digest(root: &Path, targets: &[NativeTarget]) -> Result<String, St
 fn llvm_library_path(producer: &Path, search: &OsStr) -> Result<PathBuf, String> {
     let sibling = producer.with_file_name("LLVM-C.dll");
 
-    if sibling.try_exists().map_err(|error| {
-        format!(
-            "could not inspect preparation library {}: {error}",
-            sibling.display()
-        )
-    })? {
+    if sibling
+        .try_exists()
+        .map_err(|error| format!("could not inspect preparation library {}: {error}", sibling.display()))?
+    {
         return Ok(sibling);
     }
 
     // Cargo puts dependency DLL directories on PATH when running build scripts.
-    resolve_in_path(OsStr::new("LLVM-C.dll"), search).ok_or_else(|| {
+    resolve_in_path(OsStr::new("LLVM-C.dll"), search)?.ok_or_else(|| {
         format!(
             "preparation library LLVM-C.dll is absent beside {} and from PATH",
             producer.display()
@@ -97,13 +91,8 @@ pub(crate) fn provider_digest(
     Ok(bray_base::lowercase_hex(&identity.finalize()))
 }
 
-fn provider_paths(
-    root: &Path,
-    target: NativeTarget,
-    compilation: NativeCompilation,
-) -> Result<Vec<PathBuf>, String> {
-    let host = NativeTarget::current()
-        .ok_or_else(|| "native provider compiler host is unsupported".to_owned())?;
+fn provider_paths(root: &Path, target: NativeTarget, compilation: NativeCompilation) -> Result<Vec<PathBuf>, String> {
+    let host = NativeTarget::current().ok_or_else(|| "native provider compiler host is unsupported".to_owned())?;
 
     let mut command = Command::new("cargo");
 
@@ -139,10 +128,7 @@ fn provider_paths(
 
         let name = target_environment(prefix, target);
 
-        if let Some((_, Some(value))) = command
-            .get_envs()
-            .find(|(key, _)| *key == OsStr::new(&name))
-        {
+        if let Some((_, Some(value))) = command.get_envs().find(|(key, _)| *key == OsStr::new(&name)) {
             if prefix == "CXX" {
                 build.compiler(value);
             } else {
@@ -151,19 +137,13 @@ fn provider_paths(
         }
     }
 
-    let compiler = build.try_get_compiler().map_err(|error| {
-        format!(
-            "could not resolve {} provider compiler: {error}",
-            target.as_str()
-        )
-    })?;
+    let compiler = build
+        .try_get_compiler()
+        .map_err(|error| format!("could not resolve {} provider compiler: {error}", target.as_str()))?;
 
-    let archiver = build.try_get_archiver().map_err(|error| {
-        format!(
-            "could not resolve {} provider archiver: {error}",
-            target.as_str()
-        )
-    })?;
+    let archiver = build
+        .try_get_archiver()
+        .map_err(|error| format!("could not resolve {} provider archiver: {error}", target.as_str()))?;
 
     let mut paths = vec![
         compiler.path().to_path_buf(),
@@ -209,12 +189,9 @@ fn digest_paths(root: &Path, paths: &[PathBuf]) -> Result<String, String> {
     for path in paths {
         let path = resolve_program(root, path)?;
 
-        let path = path.canonicalize().map_err(|error| {
-            format!(
-                "could not resolve preparation tool {}: {error}",
-                path.display()
-            )
-        })?;
+        let path = path
+            .canonicalize()
+            .map_err(|error| format!("could not resolve preparation tool {}: {error}", path.display()))?;
 
         resolved.insert(path);
     }
@@ -227,12 +204,8 @@ fn digest_paths(root: &Path, paths: &[PathBuf]) -> Result<String, String> {
         digest.update(identity.len().to_le_bytes());
         digest.update(identity.as_bytes());
 
-        let content = bray_base::sha256_file(&path).map_err(|error| {
-            format!(
-                "could not fingerprint preparation tool {}: {error}",
-                path.display()
-            )
-        })?;
+        let content = bray_base::sha256_file(&path)
+            .map_err(|error| format!("could not fingerprint preparation tool {}: {error}", path.display()))?;
 
         digest.update(content);
     }
@@ -247,26 +220,41 @@ fn resolve_program(root: &Path, path: &Path) -> Result<PathBuf, String> {
 
     let search = env::var_os("PATH").unwrap_or_default();
 
-    resolve_in_path(path.as_os_str(), &search)
+    resolve_in_path(path.as_os_str(), &search)?
         .ok_or_else(|| format!("preparation tool {} is absent from PATH", path.display()))
 }
 
-fn resolve_in_path(program: &OsStr, search: &OsStr) -> Option<PathBuf> {
-    env::split_paths(search).find_map(|directory| {
+/// Returns the first executable candidate on `search`.
+///
+/// Like execvp, a candidate that cannot be inspected does not stop the search. When no candidate resolves, the first
+/// such failure is the error.
+fn resolve_in_path(program: &OsStr, search: &OsStr) -> Result<Option<PathBuf>, String> {
+    let mut first_failure = None;
+
+    for directory in env::split_paths(search) {
         let path = directory.join(program);
 
         if cfg!(windows) && path.extension().is_none() {
             let executable = path.with_extension("exe");
 
             if executable.is_file() {
-                return Some(executable);
+                return Ok(Some(executable));
             }
         }
 
-        let metadata = path.metadata().ok()?;
+        let metadata = match path.metadata() {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                first_failure
+                    .get_or_insert_with(|| format!("could not inspect PATH candidate {}: {error}", path.display()));
+
+                continue;
+            }
+        };
 
         if !metadata.is_file() {
-            return None;
+            continue;
         }
 
         #[cfg(unix)]
@@ -274,12 +262,14 @@ fn resolve_in_path(program: &OsStr, search: &OsStr) -> Option<PathBuf> {
             use std::os::unix::fs::PermissionsExt as _;
 
             if metadata.permissions().mode() & 0o111 == 0 {
-                return None;
+                continue;
             }
         }
 
-        Some(path)
-    })
+        return Ok(Some(path));
+    }
+
+    first_failure.map_or(Ok(None), Err)
 }
 
 #[cfg(test)]
@@ -293,15 +283,12 @@ mod tests {
     fn cargo_build_script_library_is_fingerprinted_from_dependency_path() {
         let directory = xtask::workspace::temporary_directory();
 
-        let producer = directory
-            .path()
-            .join("release/build/bray-runtime-id/build-script-build.exe");
+        let producer = directory.path().join("release/build/bray-runtime-id/build-script-build.exe");
 
         let dependencies = directory.path().join("release/deps");
         let library = dependencies.join("LLVM-C.dll");
 
-        fs::create_dir_all(producer.parent().expect("producer directory"))
-            .expect("build directory");
+        fs::create_dir_all(producer.parent().expect("producer directory")).expect("build directory");
 
         fs::create_dir_all(&dependencies).expect("dependency directory");
         fs::write(&producer, b"build script").expect("producer");
@@ -312,11 +299,7 @@ mod tests {
 
         assert_eq!(selected, library);
 
-        let modified = library
-            .metadata()
-            .expect("library metadata")
-            .modified()
-            .expect("mtime");
+        let modified = library.metadata().expect("library metadata").modified().expect("mtime");
 
         let paths = [producer, selected];
         let before = digest_paths(directory.path(), &paths).expect("producer identity");
@@ -330,10 +313,7 @@ mod tests {
             .set_modified(modified)
             .expect("restore mtime");
 
-        assert_ne!(
-            before,
-            digest_paths(directory.path(), &paths).expect("replacement identity")
-        );
+        assert_ne!(before, digest_paths(directory.path(), &paths).expect("replacement identity"));
     }
 
     #[cfg(windows)]
@@ -394,8 +374,7 @@ mod tests {
         }
 
         for raw_overrides in [false, true] {
-            let mut command =
-                std::process::Command::new(std::env::current_exe().expect("test executable"));
+            let mut command = std::process::Command::new(std::env::current_exe().expect("test executable"));
 
             command
                 .args([
@@ -448,8 +427,7 @@ mod tests {
     fn configured_provider_tools_child() {
         use crate::native_archive::NativeCompilation;
 
-        let root =
-            std::path::PathBuf::from(std::env::var_os("BRAY_LLVM_PREFIX").expect("selected tools"));
+        let root = std::path::PathBuf::from(std::env::var_os("BRAY_LLVM_PREFIX").expect("selected tools"));
 
         let bin = root.join("bin");
 
@@ -475,26 +453,17 @@ mod tests {
                 .map(std::path::PathBuf::from)
                 .unwrap_or_else(|| bin.join(archiver));
 
-            let paths =
-                super::provider_paths(&root, target, compilation).expect("configured resolver");
+            let paths = super::provider_paths(&root, target, compilation).expect("configured resolver");
 
             assert!(paths.contains(&compiler), "selected compiler: {paths:?}");
             assert!(paths.contains(&archiver), "selected archiver: {paths:?}");
 
-            assert!(
-                paths.contains(&bin.join("sccache")),
-                "selected wrapper: {paths:?}"
-            );
+            assert!(paths.contains(&bin.join("sccache")), "selected wrapper: {paths:?}");
 
             for tool in [&compiler, &bin.join("sccache")] {
-                let modified = tool
-                    .metadata()
-                    .expect("tool metadata")
-                    .modified()
-                    .expect("mtime");
+                let modified = tool.metadata().expect("tool metadata").modified().expect("mtime");
 
-                let before =
-                    super::provider_digest(&root, target, compilation).expect("provider identity");
+                let before = super::provider_digest(&root, target, compilation).expect("provider identity");
 
                 let content = fs::read_to_string(tool).expect("tool");
 
@@ -515,8 +484,7 @@ mod tests {
 
                 assert_ne!(
                     before,
-                    super::provider_digest(&root, target, compilation)
-                        .expect("replacement identity")
+                    super::provider_digest(&root, target, compilation).expect("replacement identity")
                 );
             }
         }
@@ -529,11 +497,7 @@ mod tests {
 
         fs::write(&path, b"first version").expect("first compiler");
 
-        let modified = path
-            .metadata()
-            .expect("compiler metadata")
-            .modified()
-            .expect("mtime");
+        let modified = path.metadata().expect("compiler metadata").modified().expect("mtime");
 
         let before = digest_paths(directory.path(), std::slice::from_ref(&path)).expect("identity");
 
@@ -561,10 +525,8 @@ mod tests {
         fs::write(&archiver, b"archiver").expect("archiver");
 
         assert_eq!(
-            digest_paths(directory.path(), &[compiler.clone(), archiver.clone()])
-                .expect("identity"),
-            digest_paths(directory.path(), &[archiver, compiler.clone(), compiler])
-                .expect("identity")
+            digest_paths(directory.path(), &[compiler.clone(), archiver.clone()]).expect("identity"),
+            digest_paths(directory.path(), &[archiver, compiler.clone(), compiler]).expect("identity")
         );
     }
 
@@ -597,9 +559,42 @@ mod tests {
 
         let search = std::env::join_paths([&first, &second]).expect("search path");
 
+        assert_eq!(resolve_in_path(name.as_ref(), &search), Ok(Some(first.join(name))));
+    }
+
+    /// A regular file used as a search directory makes its candidate fail with NotADirectory on Unix. Windows reports
+    /// such a candidate as absent, so this test only runs on Unix.
+    #[cfg(unix)]
+    #[test]
+    fn path_resolution_searches_past_an_uninspectable_candidate() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = xtask::workspace::temporary_directory();
+        let not_a_directory = directory.path().join("not-a-directory");
+        let tools = directory.path().join("tools");
+
+        fs::write(&not_a_directory, b"regular file").expect("blocking file");
+        fs::create_dir(&tools).expect("tool directory");
+        fs::write(tools.join("compiler"), b"compiler").expect("compiler");
+        fs::set_permissions(tools.join("compiler"), fs::Permissions::from_mode(0o700)).expect("executable permissions");
+
+        let resolving = std::env::join_paths([&not_a_directory, &tools]).expect("search path");
+
         assert_eq!(
-            resolve_in_path(name.as_ref(), &search),
-            Some(first.join(name))
+            resolve_in_path("compiler".as_ref(), &resolving),
+            Ok(Some(tools.join("compiler")))
+        );
+
+        let failing = std::env::join_paths([&not_a_directory]).expect("search path");
+
+        let failure = resolve_in_path("compiler".as_ref(), &failing).expect_err("no candidate provides the compiler");
+
+        assert!(
+            failure.starts_with(&format!(
+                "could not inspect PATH candidate {}: ",
+                not_a_directory.join("compiler").display()
+            )),
+            "{failure}"
         );
     }
 }

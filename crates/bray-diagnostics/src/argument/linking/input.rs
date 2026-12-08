@@ -13,18 +13,12 @@ impl DiagnosticArg {
 
     /// Creates the ordinal of one native link input.
     pub const fn link_input_ordinal(ordinal: u32) -> Self {
-        Self::new(
-            DiagnosticArgName::LinkInputOrdinal,
-            DiagnosticArgValue::Count(ordinal as u64),
-        )
+        Self::new(DiagnosticArgName::LinkInputOrdinal, DiagnosticArgValue::Count(ordinal as u64))
     }
 
     /// Creates the native input category found while building a link plan.
     pub const fn actual_link_input_kind(kind: DiagnosticLinkInputKind) -> Self {
-        Self::new(
-            DiagnosticArgName::ActualLinkInputKind,
-            DiagnosticArgValue::LinkInputKind(kind),
-        )
+        Self::new(DiagnosticArgName::ActualLinkInputKind, DiagnosticArgValue::LinkInputKind(kind))
     }
 }
 

@@ -1,13 +1,10 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundReferenceTarget, BoundUnresolvedReferenceKind,
-    BoundWalkControl, BoundWalkEvent, CheckedPatterns, SemanticSelection, SemanticSelectionEntry,
-    walk_bound_unit_view,
+    AnyBoundNodeId, BoundExpression, BoundReferenceTarget, BoundUnresolvedReferenceKind, BoundWalkControl,
+    BoundWalkEvent, CheckedPatterns, SemanticSelection, SemanticSelectionEntry, walk_bound_unit_view,
 };
-use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticNameKind, SeverityKind,
-};
+use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticNameKind, SeverityKind};
 use bray_symbols::TypeData;
 
 use crate::diagnostic::{diagnostic_id, expression_span};
@@ -38,9 +35,7 @@ where
             Some(BoundExpression::PatternReference(_)) => {
                 expressions.insert(expression);
             }
-            Some(BoundExpression::Name(_))
-                if expression_uses_pattern_binding(request, expression) =>
-            {
+            Some(BoundExpression::Name(_)) if expression_uses_pattern_binding(request, expression) => {
                 expressions.insert(expression);
             }
             Some(_) => {}
@@ -98,9 +93,7 @@ where
             if matches!(bound, BoundExpression::PatternReference(_)) {
                 selections.push(SemanticSelectionEntry::new(
                     *expression,
-                    SemanticSelection::Reference(BoundReferenceTarget::Local(
-                        binding_type.binding().into(),
-                    )),
+                    SemanticSelection::Reference(BoundReferenceTarget::Local(binding_type.binding().into())),
                 ));
             }
 
@@ -130,20 +123,17 @@ where
 
         evidence.push(ExpressionTypeEvidence::new(*expression, error_type));
 
-        if let Some(kind) = diagnostic_kind(
-            reference.unresolved_kind(),
-            reference.candidates().is_empty(),
-        ) {
+        if let Some(kind) = diagnostic_kind(reference.unresolved_kind(), reference.candidates().is_empty()) {
             let span = expression_span(request, *expression);
 
-            let mut diagnostic =
-                Diagnostic::new(diagnostic_id(diagnostics.len()), kind, SeverityKind::Error)
-                    .with_primary_span(span)
-                    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&reference.name())));
+            let mut diagnostic = Diagnostic::new(diagnostic_id(diagnostics.len()), kind, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(
+                    &reference.name(),
+                )));
 
             if kind == DiagnosticKind::BindingWrongNameKind {
-                diagnostic = diagnostic
-                    .with_arg(DiagnosticArg::expected_name_kind(DiagnosticNameKind::Value));
+                diagnostic = diagnostic.with_arg(DiagnosticArg::expected_name_kind(DiagnosticNameKind::Value));
             }
 
             diagnostics.push(diagnostic);
@@ -206,9 +196,7 @@ fn pattern_binding_id(
 ) -> bray_symbols::LocalBindingSymbolId {
     match bound {
         BoundExpression::Name(name) => {
-            let BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) =
-                name.target()
-            else {
+            let BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) = name.target() else {
                 panic!(
                     "bound node {:?} must belong to the committed tree and checked inputs",
                     expression
@@ -244,10 +232,7 @@ where
     )
 }
 
-const fn diagnostic_kind(
-    kind: BoundUnresolvedReferenceKind,
-    has_no_candidates: bool,
-) -> Option<DiagnosticKind> {
+const fn diagnostic_kind(kind: BoundUnresolvedReferenceKind, has_no_candidates: bool) -> Option<DiagnosticKind> {
     match kind {
         BoundUnresolvedReferenceKind::NotFound => Some(DiagnosticKind::BindingUnresolvedName),
         BoundUnresolvedReferenceKind::UndeclaredDependency => None,
@@ -262,10 +247,8 @@ const fn diagnostic_kind(
 pub(super) fn binding_type_dependencies<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     pending: &BTreeSet<bray_bound_tree::BoundExpressionId>,
-) -> std::collections::BTreeMap<
-    bray_symbols::LocalBindingSymbolId,
-    std::sync::Arc<[bray_bound_tree::BoundExpressionId]>,
-> {
+) -> std::collections::BTreeMap<bray_symbols::LocalBindingSymbolId, std::sync::Arc<[bray_bound_tree::BoundExpressionId]>>
+{
     let mut dependencies = std::collections::BTreeMap::new();
 
     for (pattern, subject) in request.unit().tree().binding_subjects() {
@@ -289,10 +272,7 @@ pub(super) fn binding_type_dependencies<C: CheckerRequestContext + ?Sized>(
         let mut patterns = vec![pattern];
 
         while let Some(pattern) = patterns.pop() {
-            let bound = request
-                .view()
-                .pattern(pattern)
-                .expect("committed pattern exists");
+            let bound = request.view().pattern(pattern).expect("committed pattern exists");
 
             for binding in bound
                 .bindings()

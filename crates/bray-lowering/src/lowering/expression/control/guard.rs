@@ -1,7 +1,6 @@
 use bray_bound_tree::{BoundNodeOrigin, StorageIdentityId};
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
-    MirStorageKind, MirStoreKind,
+    MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageKind, MirStoreKind,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -21,11 +20,9 @@ impl Lowerer<'_> {
         let place = match value {
             MirOperand::Copy(place) | MirOperand::Move(place) => place,
             value => {
-                let storage = self.builder.push_storage(
-                    Self::retained_source(&source),
-                    MirStorageKind::Temporary,
-                    ty,
-                )?;
+                let storage =
+                    self.builder
+                        .push_storage(Self::retained_source(&source), MirStorageKind::Temporary, ty)?;
 
                 let place = MirPlace::new(storage, [], ty);
 
@@ -44,16 +41,12 @@ impl Lowerer<'_> {
             }
         };
 
-        let borrow_type = self.input.semantic_values().intern_type(TypeData::Borrow {
-            kind: BorrowKind::Shared,
-            target: ty,
-        })?;
+        let borrow_type = self
+            .input
+            .semantic_values()
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: ty })?;
 
-        let alias = match self
-            .guard_bindings
-            .last()
-            .and_then(|bindings| bindings.get(&identity))
-        {
+        let alias = match self.guard_bindings.last().and_then(|bindings| bindings.get(&identity)) {
             Some(alias) => Self::retained_place(alias),
             None => {
                 let storage = self.builder.push_storage(
@@ -77,16 +70,11 @@ impl Lowerer<'_> {
         let borrowed = self.push_operation(
             block,
             Self::retained_source(&source),
-            MirOperationKind::Borrow {
-                kind: BorrowKind::Shared,
-                place,
-            },
+            MirOperationKind::Borrow { kind: BorrowKind::Shared, place },
             Some(borrow_type),
         )?;
 
-        let value = borrowed
-            .result()
-            .expect("value-producing MIR operation must publish a result");
+        let value = borrowed.result().expect("value-producing MIR operation must publish a result");
 
         self.push_operation(
             block,

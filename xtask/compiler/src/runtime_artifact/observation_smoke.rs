@@ -6,8 +6,7 @@ use std::process::Output;
 use subprocess::Exec;
 
 use bray_compilation::{
-    BuildConfiguration, Compilation, CompilationOptions, CompilationRequest, SelectedTarget,
-    WorkerBudget,
+    BuildConfiguration, Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget,
 };
 use bray_emitter::{ArtifactKind, resolve_published_artifact};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
@@ -17,8 +16,8 @@ use bray_tooling::load_llvm_compilation;
 
 use super::command::{CommandError, Package, RuntimeArchiveKind};
 use super::smoke::{
-    audit_link_symbols, command_output, compile_c_smoke, component_archives, native_links,
-    resident_host_object, standard_library,
+    audit_link_symbols, command_output, compile_c_smoke, component_archives, native_links, resident_host_object,
+    standard_library,
 };
 
 const C_SMOKE_SOURCE: &str = include_str!("../../../fixtures/runtime-observation-smoke.c");
@@ -34,21 +33,13 @@ const OBSERVATION_SYMBOLS: [&str; 5] = [
     bray_runtime_abi::PERFORMANCE_INTERVAL_END_SYMBOL,
 ];
 
-pub(super) fn smoke_test(
-    package: &Package,
-    target: NativeTarget,
-    directory: &Path,
-) -> Result<(), CommandError> {
+pub(super) fn smoke_test(package: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
     smoke_test_direct_hooks(package, target, directory)?;
 
     smoke_test_generated_products(package, target, directory)
 }
 
-fn smoke_test_direct_hooks(
-    package: &Package,
-    target: NativeTarget,
-    directory: &Path,
-) -> Result<(), CommandError> {
+fn smoke_test_direct_hooks(package: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
     let resident = resident_host_object(target, directory)?;
 
     let mut archives = component_archives(
@@ -119,10 +110,7 @@ fn smoke_test_direct_hooks(
     let mut concurrent_counts = [0; CONCURRENT_THREAD_COUNT];
 
     for (kind, value) in concurrent_values {
-        let Some(index) = value
-            .checked_sub(1)
-            .and_then(|value| usize::try_from(value).ok())
-        else {
+        let Some(index) = value.checked_sub(1).and_then(|value| usize::try_from(value).ok()) else {
             return Err(CommandError::ObservationSmoke(format!(
                 "concurrent first-hook session recorded invalid value {value}"
             )));
@@ -137,10 +125,7 @@ fn smoke_test_direct_hooks(
         concurrent_counts[index] += 1;
     }
 
-    if concurrent_counts
-        .iter()
-        .any(|count| *count != CONCURRENT_RECORDS_PER_THREAD)
-    {
+    if concurrent_counts.iter().any(|count| *count != CONCURRENT_RECORDS_PER_THREAD) {
         return Err(CommandError::ObservationSmoke(format!(
             "concurrent first-hook session has unexpected per-thread counts {concurrent_counts:?}"
         )));
@@ -153,11 +138,7 @@ fn smoke_test_direct_hooks(
         "observation missing path",
     )?;
 
-    require_failure(
-        &executable,
-        &missing,
-        "performance observation output path is missing",
-    )?;
+    require_failure(&executable, &missing, "performance observation output path is missing")?;
 
     let invalid = directory.join("runtime-observation-invalid.bin");
 
@@ -212,18 +193,17 @@ fn smoke_test_generated_products(
 ) -> Result<(), CommandError> {
     let (compilation, product) = observation_product(package, target)?;
 
-    let (ordinary, ordinary_map) =
-        xtask::progress::run("Emitting an ordinary Bray smoke product", || {
-            emit_product(
-                &compilation,
-                product.clone(),
-                package,
-                target,
-                directory,
-                "ordinary",
-                BuildConfiguration::Release,
-            )
-        })?;
+    let (ordinary, ordinary_map) = xtask::progress::run("Emitting an ordinary Bray smoke product", || {
+        emit_product(
+            &compilation,
+            product.clone(),
+            package,
+            target,
+            directory,
+            "ordinary",
+            BuildConfiguration::Release,
+        )
+    })?;
 
     let ordinary_execution = command_output(
         Exec::cmd(&ordinary).env_remove(bray_runtime_abi::PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT),
@@ -233,18 +213,17 @@ fn smoke_test_generated_products(
     require_clean_success(&ordinary, "ordinary generated product", &ordinary_execution)?;
     audit_unobserved_link_map(&ordinary_map)?;
 
-    let (memory, memory_map) =
-        xtask::progress::run("Emitting a memory-observed Bray smoke product", || {
-            emit_product(
-                &compilation,
-                product.clone(),
-                package,
-                target,
-                directory,
-                "memory",
-                BuildConfiguration::ObservedRelease,
-            )
-        })?;
+    let (memory, memory_map) = xtask::progress::run("Emitting a memory-observed Bray smoke product", || {
+        emit_product(
+            &compilation,
+            product.clone(),
+            package,
+            target,
+            directory,
+            "memory",
+            BuildConfiguration::ObservedRelease,
+        )
+    })?;
 
     let memory_output = directory.join("runtime-observation-generated-memory.bin");
 
@@ -281,9 +260,7 @@ fn smoke_test_generated_products(
             target,
             directory,
             "timed",
-            BuildConfiguration::TimedRelease {
-                inner_iterations: NonZeroU64::MIN,
-            },
+            BuildConfiguration::TimedRelease { inner_iterations: NonZeroU64::MIN },
         )
     })?;
 
@@ -325,16 +302,12 @@ fn observation_product(
         package,
         vec![source],
         CompilationOptions::new(WorkerBudget::default(), ProductKind::Executable, selected)
-            .with_native_link_inputs(
-                native_links(runtime).map_err(CommandError::ObservationSmoke)?,
-            ),
+            .with_native_link_inputs(native_links(runtime).map_err(CommandError::ObservationSmoke)?),
     )
     .with_standard_library_root(standard_library(target)?);
 
     let compilation = load_llvm_compilation(request).map_err(|error| {
-        CommandError::ObservationSmoke(format!(
-            "could not load generated observation product: {error:?}"
-        ))
+        CommandError::ObservationSmoke(format!("could not load generated observation product: {error:?}"))
     })?;
 
     let diagnostics = compilation.check_diagnostics();
@@ -361,10 +334,7 @@ fn emit_product(
     let map = directory.join(format!("runtime-observation-product-{mode}.map"));
 
     let map_output = bray_linker::SystemLinkerMapOutput::try_new(map.clone()).ok_or_else(|| {
-        CommandError::ObservationSmoke(format!(
-            "generated observation linker-map path is invalid: {}",
-            map.display()
-        ))
+        CommandError::ObservationSmoke(format!("generated observation linker-map path is invalid: {}", map.display()))
     })?;
 
     crate::native_product::emit_executable_with_configuration(
@@ -379,45 +349,29 @@ fn emit_product(
     )
     .map_err(CommandError::ObservationSmoke)?;
 
-    let destination = crate::native_product::managed_destination(&output)
-        .map_err(CommandError::ObservationSmoke)?;
+    let destination = crate::native_product::managed_destination(&output).map_err(CommandError::ObservationSmoke)?;
 
-    let executable = resolve_published_artifact(destination, &product, ArtifactKind::Executable, 0)
-        .map_err(|error| {
-            CommandError::ObservationSmoke(format!(
-                "could not resolve generated observation product: {error:?}"
-            ))
+    let executable =
+        resolve_published_artifact(destination, &product, ArtifactKind::Executable, 0).map_err(|error| {
+            CommandError::ObservationSmoke(format!("could not resolve generated observation product: {error:?}"))
         })?;
 
     Ok((executable.path().to_path_buf(), map))
 }
 
-fn require_mode_failure(
-    executable: &Path,
-    mode: &str,
-    output: &Path,
-    expected: &str,
-) -> Result<(), CommandError> {
+fn require_mode_failure(executable: &Path, mode: &str, output: &Path, expected: &str) -> Result<(), CommandError> {
     let execution = command_output(
-        Exec::cmd(executable).arg(mode).env(
-            bray_runtime_abi::PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT,
-            output,
-        ),
+        Exec::cmd(executable)
+            .arg(mode)
+            .env(bray_runtime_abi::PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT, output),
         "observation invalid mode",
     )?;
 
     require_failure(executable, &execution, expected)
 }
 
-fn require_mode_success(
-    executable: &Path,
-    mode: Option<&str>,
-    output: &Path,
-) -> Result<(), CommandError> {
-    let mut command = Exec::cmd(executable).env(
-        bray_runtime_abi::PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT,
-        output,
-    );
+fn require_mode_success(executable: &Path, mode: Option<&str>, output: &Path) -> Result<(), CommandError> {
+    let mut command = Exec::cmd(executable).env(bray_runtime_abi::PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT, output);
 
     if let Some(mode) = mode {
         command = command.arg(mode);
@@ -428,17 +382,10 @@ fn require_mode_success(
     require_clean_success(executable, mode.unwrap_or("generated product"), &execution)
 }
 
-fn require_clean_success(
-    executable: &Path,
-    name: &str,
-    execution: &Output,
-) -> Result<(), CommandError> {
+fn require_clean_success(executable: &Path, name: &str, execution: &Output) -> Result<(), CommandError> {
     if !execution.status.success() || !execution.stdout.is_empty() || !execution.stderr.is_empty() {
         return Err(CommandError::ObservationSmoke(xtask::command::failure(
-            &format!(
-                "{name} ({}) expected success with no program output",
-                executable.display()
-            ),
+            &format!("{name} ({}) expected success with no program output", executable.display()),
             execution,
         )));
     }
@@ -446,19 +393,12 @@ fn require_clean_success(
     Ok(())
 }
 
-fn require_failure(
-    executable: &Path,
-    execution: &Output,
-    expected: &str,
-) -> Result<(), CommandError> {
+fn require_failure(executable: &Path, execution: &Output, expected: &str) -> Result<(), CommandError> {
     let stderr = String::from_utf8_lossy(&execution.stderr);
 
     if execution.status.success() || !stderr.contains(expected) {
         return Err(CommandError::ObservationSmoke(xtask::command::failure(
-            &format!(
-                "{} expected fatal diagnostic {expected:?}",
-                executable.display()
-            ),
+            &format!("{} expected fatal diagnostic {expected:?}", executable.display()),
             execution,
         )));
     }
@@ -471,9 +411,7 @@ fn read_records(path: &Path) -> Result<Vec<(u8, u64)>, CommandError> {
     let header = bray_runtime_abi::PERFORMANCE_OBSERVATION_HEADER;
 
     let Some(records) = bytes.strip_prefix(&header) else {
-        return Err(CommandError::ObservationSmoke(
-            "recorded session omitted its header".to_owned(),
-        ));
+        return Err(CommandError::ObservationSmoke("recorded session omitted its header".to_owned()));
     };
 
     if records.len() % 9 != 0 {
@@ -484,17 +422,10 @@ fn read_records(path: &Path) -> Result<Vec<(u8, u64)>, CommandError> {
     }
 
     Ok(records
-        .chunks_exact(9)
-        .map(|record| {
-            (
-                record[0],
-                u64::from_le_bytes(
-                    record[1..9]
-                        .try_into()
-                        .unwrap_or_else(|_| unreachable!("nine-byte records contain u64 values")),
-                ),
-            )
-        })
+        .as_chunks::<9>()
+        .0
+        .iter()
+        .map(|&[kind, value @ ..]| (kind, u64::from_le_bytes(value)))
         .collect())
 }
 
@@ -509,8 +440,7 @@ fn audit_observation_link_map(map: &Path, required: &[&str]) -> Result<(), Comma
 fn audit_unobserved_link_map(map: &Path) -> Result<(), CommandError> {
     let contents = fs::read_to_string(map).map_err(|error| CommandError::read(map, error))?;
 
-    audit_link_symbols(&contents, &[], &OBSERVATION_SYMBOLS)
-        .map_err(CommandError::ObservationSmoke)?;
+    audit_link_symbols(&contents, &[], &OBSERVATION_SYMBOLS).map_err(CommandError::ObservationSmoke)?;
 
     Ok(())
 }

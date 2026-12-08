@@ -1,6 +1,4 @@
-use crate::test_support::{
-    assert_type_representation, compilation, pattern_compilation, source_callable_body_key,
-};
+use crate::test_support::{assert_type_representation, compilation, pattern_compilation, source_callable_body_key};
 use bray_bound_tree::{PatternOperation, PatternProjection, SelectedOperation, SemanticSelection};
 use bray_compilation::Compilation;
 use bray_compiler_known::RepresentationRole;
@@ -51,11 +49,7 @@ fn patterns_check_fixed_array_shape_before_proving_irrefutability() {
         Err(error) => panic!("invalid array-pattern analysis must be available: {error:?}"),
     };
 
-    assert!(
-        valid_patterns.diagnostics().is_empty(),
-        "{:?}",
-        valid_patterns.diagnostics()
-    );
+    assert!(valid_patterns.diagnostics().is_empty(), "{:?}", valid_patterns.diagnostics());
 
     let [first, last] = valid_patterns.value().binding_types() else {
         panic!("array pattern must publish its two binding types");
@@ -120,11 +114,7 @@ fn patterns_check_product_field_coverage() {
         Err(error) => panic!("invalid product-pattern analysis must be available: {error:?}"),
     };
 
-    assert!(
-        valid_patterns.diagnostics().is_empty(),
-        "{:?}",
-        valid_patterns.diagnostics()
-    );
+    assert!(valid_patterns.diagnostics().is_empty(), "{:?}", valid_patterns.diagnostics());
 
     assert_eq!(
         crate::test_support::diagnostic_kinds(invalid_patterns.diagnostics()),
@@ -156,16 +146,9 @@ fn patterns_check_and_project_generic_product_fields() {
 
     assert_eq!(binding.operation(), PatternOperation::Consume);
 
-    assert!(matches!(
-        binding.projection(),
-        Some(PatternProjection::ProductField(_))
-    ));
+    assert!(matches!(binding.projection(), Some(PatternProjection::ProductField(_))));
 
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 }
 
 #[test]
@@ -205,11 +188,7 @@ fn patterns_check_and_project_generic_union_payload_fields() {
         Some(PatternProjection::ActiveUnionPayloadField { .. })
     ));
 
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 }
 
 #[test]
@@ -257,11 +236,7 @@ fn patterns_bind_positional_generic_union_payload_fields() {
         Some(PatternProjection::ActiveUnionPayloadField { .. })
     ));
 
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 }
 
 #[test]
@@ -412,16 +387,15 @@ fn assert_member_call_selections(compilation: &Compilation) {
         .semantic_selections(source_callable_body_key(compilation))
         .unwrap_or_else(|error| panic!("member-call selections must be available: {error:?}"));
 
-    assert!(
-        selections.diagnostics().is_empty(),
-        "{:?}",
-        selections.diagnostics()
-    );
+    assert!(selections.diagnostics().is_empty(), "{:?}", selections.diagnostics());
 
-    assert!(selections.value().entries().iter().any(|entry| matches!(
-        entry.selection(),
-        SemanticSelection::Operation(SelectedOperation::Member(_))
-    )));
+    assert!(
+        selections
+            .value()
+            .entries()
+            .iter()
+            .any(|entry| matches!(entry.selection(), SemanticSelection::Operation(SelectedOperation::Member(_))))
+    );
 
     assert!(
         selections

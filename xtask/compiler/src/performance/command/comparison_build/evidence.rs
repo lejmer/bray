@@ -21,31 +21,26 @@ pub(super) fn bray_reuse_evidence(
 
     let packaged_library_names = resolver
         .target_artifacts(selected.profile().identity(), selected.runtime_abi())
-        .map_err(|error| {
-            format!("could not resolve matched standard-library artifacts: {error:?}")
-        })?
+        .map_err(|error| format!("could not resolve matched standard-library artifacts: {error:?}"))?
         .iter()
         .filter_map(|artifact| artifact.path().file_name())
         .map(|name| name.to_string_lossy().to_ascii_lowercase())
         .collect::<BTreeSet<_>>();
 
-    let runtime_names = bray_tooling::load_runtime_artifact(
-        runtime,
-        selected.profile().identity(),
-        selected.runtime_abi(),
-    )
-    .map_err(|error| format!("could not resolve matched runtime artifacts: {error:?}"))?
-    .native_indexes()
-    .iter()
-    .flat_map(|index| {
-        let index = index.index();
-
-        index
-            .units()
+    let runtime_names =
+        bray_tooling::load_runtime_artifact(runtime, selected.profile().identity(), selected.runtime_abi())
+            .map_err(|error| format!("could not resolve matched runtime artifacts: {error:?}"))?
+            .native_indexes()
             .iter()
-            .map(|unit| unit.kind().file_name(unit.digest(), index.target()).to_ascii_lowercase())
-    })
-    .collect::<BTreeSet<_>>();
+            .flat_map(|index| {
+                let index = index.index();
+
+                index
+                    .units()
+                    .iter()
+                    .map(|unit| unit.kind().file_name(unit.digest(), index.target()).to_ascii_lowercase())
+            })
+            .collect::<BTreeSet<_>>();
 
     Ok(reuse_evidence(std::slice::from_ref(artifact), |input| {
         let name = retained_artifact_name(input);

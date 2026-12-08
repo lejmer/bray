@@ -7,14 +7,14 @@ use std::sync::mpsc;
 use std::time::Instant;
 
 use bray_diagnostics::{
-    DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation, DiagnosticTestExecutionPlanProblem, DiagnosticTestSchedulingProblem,
+    DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
+    DiagnosticTestExecutionPlanProblem, DiagnosticTestSchedulingProblem,
 };
 use bray_test_protocol::{
-    TestAdmissionSchedule, TestBatchRequest, TestCaptureLimits, TestCapturePolicy,
-    TestCatalogEntryId, TestCommandReport, TestDuration, TestExecutionMode, TestExecutionPlan,
-    TestExecutionPlanBuildError, TestInvocationPlan, TestInvocationResult,
-    TestSchedulingError, TestSelection, TestSelectionQuery, TestSelectionSummary, TestStopReason,
+    TestAdmissionSchedule, TestBatchRequest, TestCaptureLimits, TestCapturePolicy, TestCatalogEntryId,
+    TestCommandReport, TestDuration, TestExecutionMode, TestExecutionPlan, TestExecutionPlanBuildError,
+    TestInvocationPlan, TestInvocationResult, TestSchedulingError, TestSelection, TestSelectionQuery,
+    TestSelectionSummary, TestStopReason,
 };
 use bray_tooling::OutputFormat;
 
@@ -28,32 +28,27 @@ use crate::tack::model::TackTestOptions;
 pub(super) static COMMAND_CANCELLED: AtomicBool = AtomicBool::new(false);
 static CANCELLATION_HANDLER: OnceLock<Result<(), ctrlc::Error>> = OnceLock::new();
 
-fn test_execution_plan_problem(
-    error: TestExecutionPlanBuildError,
-) -> DiagnosticTestExecutionPlanProblem {
+fn test_execution_plan_problem(error: TestExecutionPlanBuildError) -> DiagnosticTestExecutionPlanProblem {
     match error {
-        TestExecutionPlanBuildError::InvocationCountMismatch {
-            entries,
-            invocations,
-        } => DiagnosticTestExecutionPlanProblem::InvocationCountMismatch {
-            entries: u32::try_from(entries).unwrap_or(u32::MAX),
-            invocations: u32::try_from(invocations).unwrap_or(u32::MAX),
-        },
+        TestExecutionPlanBuildError::InvocationCountMismatch { entries, invocations } => {
+            DiagnosticTestExecutionPlanProblem::InvocationCountMismatch {
+                entries: u32::try_from(entries).unwrap_or(u32::MAX),
+                invocations: u32::try_from(invocations).unwrap_or(u32::MAX),
+            }
+        }
         TestExecutionPlanBuildError::InvocationIdentityMismatch(test) => {
             DiagnosticTestExecutionPlanProblem::InvocationIdentityMismatch(bray_diagnostics::DiagnosticName::of(&test))
         }
         TestExecutionPlanBuildError::DuplicateIdentity(test) => {
             DiagnosticTestExecutionPlanProblem::DuplicateIdentity(bray_diagnostics::DiagnosticName::of(&test))
         }
-        TestExecutionPlanBuildError::CaptureBudgetExceeded {
-            test,
-            required,
-            maximum,
-        } => DiagnosticTestExecutionPlanProblem::CaptureBudgetExceeded {
-            test: bray_diagnostics::DiagnosticName::of(&test),
-            required_bytes: required,
-            maximum_bytes: maximum,
-        },
+        TestExecutionPlanBuildError::CaptureBudgetExceeded { test, required, maximum } => {
+            DiagnosticTestExecutionPlanProblem::CaptureBudgetExceeded {
+                test: bray_diagnostics::DiagnosticName::of(&test),
+                required_bytes: required,
+                maximum_bytes: maximum,
+            }
+        }
     }
 }
 
@@ -70,22 +65,9 @@ pub(crate) fn execute(
 
     let hosts = load_hosts(hosts)?;
 
-    let report = execute_loaded(
-        workspace_root,
-        &hosts,
-        options,
-        worker_count,
-        interactive,
-        false,
-    )?;
+    let report = execute_loaded(workspace_root, &hosts, options, worker_count, interactive, false)?;
 
-    let rendered = render_report(
-        &report,
-        build,
-        output_format,
-        options.show_output,
-        interactive,
-    )?;
+    let rendered = render_report(&report, build, output_format, options.show_output, interactive)?;
 
     Ok((report, rendered))
 }
@@ -118,14 +100,7 @@ pub(crate) fn execute_batch(
             false,
         );
 
-        let report = execute_loaded(
-            workspace_root,
-            &hosts,
-            &options,
-            worker_count,
-            interactive,
-            true,
-        )?;
+        let report = execute_loaded(workspace_root, &hosts, &options, worker_count, interactive, true)?;
 
         reports.push((plan.identity().to_owned(), report));
     }
@@ -152,39 +127,32 @@ fn execute_loaded(
 
     let discovered = selections.iter().map(TestSelection::discovered_count).sum();
 
-    let selected = selections
-        .iter()
-        .map(|selection| selection.entries().len())
-        .sum();
+    let selected = selections.iter().map(|selection| selection.entries().len()).sum();
 
     let maximum_concurrency =
-        NonZeroUsize::new(options.maximum_concurrency.min(worker_count).max(1))
-            .unwrap_or(NonZeroUsize::MIN);
+        NonZeroUsize::new(options.maximum_concurrency.min(worker_count).max(1)).unwrap_or(NonZeroUsize::MIN);
 
     let mode = if maximum_concurrency.get() == 1 {
         TestExecutionMode::Sequential
     } else {
-        TestExecutionMode::Parallel {
-            maximum_concurrency,
-        }
+        TestExecutionMode::Parallel { maximum_concurrency }
     };
 
     let invocations = selections.iter().flat_map(|selection| {
-        selection.entries().iter().map(|entry| {
-            TestInvocationPlan::new(entry.identity().clone(), options.timeout, options.capture)
-        })
+        selection
+            .entries()
+            .iter()
+            .map(|entry| TestInvocationPlan::new(entry.identity().clone(), options.timeout, options.capture))
     });
 
     let capture_budget = capture_reservation(options.capture)
         .saturating_mul(u64::try_from(maximum_concurrency.get()).unwrap_or(u64::MAX));
 
-    let plan = TestExecutionPlan::try_new(&selections, invocations, mode, capture_budget).map_err(
-        |error| {
-            operation_diagnostics(DiagnosticProjectCommandFailure::TestExecutionPlan(
-                test_execution_plan_problem(error),
-            ))
-        },
-    )?;
+    let plan = TestExecutionPlan::try_new(&selections, invocations, mode, capture_budget).map_err(|error| {
+        operation_diagnostics(DiagnosticProjectCommandFailure::TestExecutionPlan(test_execution_plan_problem(
+            error,
+        )))
+    })?;
 
     let locations = host_locations(hosts);
 
@@ -202,8 +170,7 @@ fn execute_loaded(
 
     let products = product_reports(hosts, results);
 
-    let mut report =
-        TestCommandReport::new(TestSelectionSummary::new(discovered, selected), products);
+    let mut report = TestCommandReport::new(TestSelectionSummary::new(discovered, selected), products);
 
     if let Some(duration) = TestDuration::try_from_duration(started_at.elapsed()) {
         report = report.with_duration(duration);
@@ -230,9 +197,7 @@ fn selection_query(options: &TackTestOptions) -> TestSelectionQuery {
     TestSelectionQuery::new(options.filters.iter().cloned(), None)
 }
 
-fn host_locations(
-    hosts: &[LoadedTestHost],
-) -> BTreeMap<bray_test_protocol::TestIdentity, HostLocation> {
+fn host_locations(hosts: &[LoadedTestHost]) -> BTreeMap<bray_test_protocol::TestIdentity, HostLocation> {
     let mut locations = BTreeMap::new();
 
     for host in hosts {
@@ -278,9 +243,9 @@ fn run_schedule(
 
         while let Some(admission) = schedule.admit_next() {
             let Some(location) = locations.get(admission.invocation().identity()).cloned() else {
-                return Err(operation_diagnostics(
-                    DiagnosticProjectCommandFailure::MissingTestHostLocation(bray_diagnostics::DiagnosticName::of(admission.invocation().identity())),
-                ));
+                return Err(operation_diagnostics(DiagnosticProjectCommandFailure::MissingTestHostLocation(
+                    bray_diagnostics::DiagnosticName::of(admission.invocation().identity()),
+                )));
             };
 
             let workspace_root = workspace_root.to_path_buf();
@@ -371,23 +336,18 @@ fn run_schedule(
 fn prepare_command_cancellation() -> Result<(), DiagnosticBag> {
     COMMAND_CANCELLED.store(false, Ordering::Release);
 
-    let installed = CANCELLATION_HANDLER
-        .get_or_init(|| ctrlc::set_handler(|| COMMAND_CANCELLED.store(true, Ordering::Release)));
+    let installed =
+        CANCELLATION_HANDLER.get_or_init(|| ctrlc::set_handler(|| COMMAND_CANCELLED.store(true, Ordering::Release)));
 
-    installed
-        .as_ref()
-        .copied()
-        .map_err(cancellation_handler_diagnostics)
+    installed.as_ref().copied().map_err(cancellation_handler_diagnostics)
 }
 
 fn cancellation_handler_diagnostics(error: &ctrlc::Error) -> DiagnosticBag {
     match error {
-        ctrlc::Error::System(error) => {
-            operation_diagnostics(DiagnosticProjectCommandFailure::HostIo {
-                operation: DiagnosticProjectOperation::TestCancellationHandler,
-                error: DiagnosticIoErrorKind::from(error.kind()),
-            })
-        }
+        ctrlc::Error::System(error) => operation_diagnostics(DiagnosticProjectCommandFailure::HostIo {
+            operation: DiagnosticProjectOperation::TestCancellationHandler,
+            error: DiagnosticIoErrorKind::from(error.kind()),
+        }),
         ctrlc::Error::MultipleHandlers | ctrlc::Error::NoSuchSignal(_) => {
             panic!("test cancellation handler registration contract failed: {error:?}")
         }
@@ -433,13 +393,10 @@ mod tests {
 
             assert_eq!(diagnostic.kind(), DiagnosticKind::ProjectCommandFailed);
 
-            let failure = diagnostic
-                .args()
-                .iter()
-                .find_map(|argument| match argument.value() {
-                    DiagnosticArgValue::ProjectCommandFailure(failure) => Some(failure),
-                    _ => None,
-                });
+            let failure = diagnostic.args().iter().find_map(|argument| match argument.value() {
+                DiagnosticArgValue::ProjectCommandFailure(failure) => Some(failure),
+                _ => None,
+            });
 
             assert_eq!(
                 failure,
@@ -459,17 +416,13 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(
-        expected = "test cancellation handler registration contract failed: MultipleHandlers"
-    )]
+    #[should_panic(expected = "test cancellation handler registration contract failed: MultipleHandlers")]
     fn cancellation_handler_duplicate_registration_is_an_invariant_failure() {
         cancellation_handler_diagnostics(&ctrlc::Error::MultipleHandlers);
     }
 
     #[test]
-    #[should_panic(
-        expected = "test cancellation handler registration contract failed: NoSuchSignal(Ctrlc)"
-    )]
+    #[should_panic(expected = "test cancellation handler registration contract failed: NoSuchSignal(Ctrlc)")]
     fn cancellation_handler_missing_builtin_signal_is_an_invariant_failure() {
         cancellation_handler_diagnostics(&ctrlc::Error::NoSuchSignal(ctrlc::SignalType::Ctrlc));
     }
@@ -503,10 +456,7 @@ mod tests {
         .unwrap_or_else(|diagnostics| panic!("batch should execute: {diagnostics:?}"));
 
         assert_eq!(
-            reports
-                .iter()
-                .map(|(identity, _)| identity.as_str())
-                .collect::<Vec<_>>(),
+            reports.iter().map(|(identity, _)| identity.as_str()).collect::<Vec<_>>(),
             ["first", "second"]
         );
 

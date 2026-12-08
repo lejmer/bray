@@ -12,22 +12,37 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         path.access_id(self.storage)
             .and_then(|access| self.storage.access(access))
             .map(|access| access.reached_type())
-            .or_else(|| path.projections.is_empty().then(|| self.storage.storage_type(path.root)).flatten())
+            .or_else(|| {
+                path.projections
+                    .is_empty()
+                    .then(|| self.storage.storage_type(path.root))
+                    .flatten()
+            })
     }
 
     /// The established typed slot and whether a language loan is used to reach it.
-    pub(in crate::analysis::guarantee) fn current_target_place(&self, target: &StorageTarget, ty: TypeId) -> (ExecutionPlace, bool) {
+    pub(in crate::analysis::guarantee) fn current_target_place(
+        &self,
+        target: &StorageTarget,
+        ty: TypeId,
+    ) -> (ExecutionPlace, bool) {
         let path = target.value_observation_path();
 
         let view = path.as_ref().and_then(|path| {
-            if path.projections.is_empty() { self.storage.storage_type(path.root) }
-            else { self.storage_path_type(path) }
+            if path.projections.is_empty() {
+                self.storage.storage_type(path.root)
+            } else {
+                self.storage_path_type(path)
+            }
         });
 
-        let borrowed = view.is_some_and(|view| matches!(self.request.semantic_values().type_data(view),
-            TypeData::Borrow { target, .. } if *target == ty));
+        let borrowed = view.is_some_and(|view| {
+            matches!(self.request.semantic_values().type_data(view),
+            TypeData::Borrow { target, .. } if *target == ty)
+        });
 
-        let place = path.and_then(|path| self.storage_place(&path))
+        let place = path
+            .and_then(|path| self.storage_place(&path))
             .unwrap_or_else(|| ExecutionPlace::pointee(self.storage, target, ty));
 
         (place, borrowed)
@@ -45,7 +60,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return None;
         }
 
-        let Some(ty) = pointee else { return self.current_storage_value(state, &target.value_observation_path()?); };
+        let Some(ty) = pointee else {
+            return self.current_storage_value(state, &target.value_observation_path()?);
+        };
 
         let (place, borrowed) = self.current_target_place(target, ty);
 
@@ -85,7 +102,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let owner = ExecutionPlace::pointee(self.storage, &enclosing.target, enclosing.pointee?);
             let path = &target.projections()[enclosing.target.projections().len()..];
 
-            state.current.live_value(&owner.project(path)?)
+            state
+                .current
+                .live_value(&owner.project(path)?)
                 .map(|value| self.typed_pointee_value(value, ty, false))
         })
     }
@@ -101,7 +120,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     ) -> ExecutionCondition {
         let mut result = self.complete_captured_references(state, mutation, result);
 
-        let Some(output) = output else { return result; };
+        let Some(output) = output else {
+            return result;
+        };
 
         let origin = producer.referent_owner_identity();
 
@@ -119,18 +140,28 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 continue;
             };
 
-            let ty = observation.pointee.expect("a completed reference retains its checked pointee type");
-            let projections = &place.projections[output.projections.len()..];
-            let reference = projections.iter().fold(result.clone(), |value, projection| value.project(*projection));
+            let ty = observation
+                .pointee
+                .expect("a completed reference retains its checked pointee type");
 
-            let enclosing = reference.inline_captured_storage().filter(|storage| storage.known_address() == Some(target))
+            let projections = &place.projections[output.projections.len()..];
+
+            let reference = projections
+                .iter()
+                .fold(result.clone(), |value, projection| value.project(*projection));
+
+            let enclosing = reference
+                .inline_captured_storage()
+                .filter(|storage| storage.known_address() == Some(target))
                 .and_then(|storage| storage.enclosing_view(ty));
 
-            let reached = self.current_captured_target_value(state, target, ty, enclosing)
+            let reached = self
+                .current_captured_target_value(state, target, ty, enclosing)
                 .or_else(|| self.publish_returned_pointee(state, target, ty, &reference));
 
             if let Some(reached) = reached {
-                let provisional = produced && target.value_observation_path().is_some()
+                let provisional = produced
+                    && target.value_observation_path().is_some()
                     && reached.ownership_identity().is_some()
                     && projections.iter().fold(origin.clone(), |value, field| value.project(*field))
                         == reference.referent_owner_identity();
@@ -165,17 +196,24 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         ty: TypeId,
         reference: &ExecutionCondition,
     ) -> Option<ExecutionCondition> {
-        if target.value_observation_path().is_some() { return None; }
+        if target.value_observation_path().is_some() {
+            return None;
+        }
 
         let static_root = match &target.origin {
             bray_bound_tree::StorageOrigin::Static {
-                root: bray_symbols::DependencySubjectRoot::StaticInstance(_, bray_symbols::StaticStorageDuration::Product),
-                selection: Some(_), ..
+                root:
+                    bray_symbols::DependencySubjectRoot::StaticInstance(_, bray_symbols::StaticStorageDuration::Product),
+                selection: Some(_),
+                ..
             } => false,
             bray_bound_tree::StorageOrigin::Static { .. } => true,
             bray_bound_tree::StorageOrigin::Storage(path)
             | bray_bound_tree::StorageOrigin::Entry { reference: path, .. } => {
-                matches!(self.storage.identity(path.root), Some(bray_bound_tree::StorageIdentity::Static(_)))
+                matches!(
+                    self.storage.identity(path.root),
+                    Some(bray_bound_tree::StorageIdentity::Static(_))
+                )
             }
             _ => false,
         };
@@ -187,11 +225,17 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         if let bray_bound_tree::StorageOrigin::Returned { reference, .. } = &target.origin
-            && (!reference.projections.is_empty() || !matches!(self.storage.identity(reference.root),
-                Some(bray_bound_tree::StorageIdentity::Temporary(_)
-                    | bray_bound_tree::StorageIdentity::Evaluated(_)
-                    | bray_bound_tree::StorageIdentity::InvocationResult(_)
-                    | bray_bound_tree::StorageIdentity::ScopedCapability { .. }))) {
+            && (!reference.projections.is_empty()
+                || !matches!(
+                    self.storage.identity(reference.root),
+                    Some(
+                        bray_bound_tree::StorageIdentity::Temporary(_)
+                            | bray_bound_tree::StorageIdentity::Evaluated(_)
+                            | bray_bound_tree::StorageIdentity::InvocationResult(_)
+                            | bray_bound_tree::StorageIdentity::ScopedCapability { .. }
+                    )
+                ))
+        {
             // An opaque field declaration does not identify the producer's epoch.
             return None;
         }
@@ -203,10 +247,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return None;
         }
 
-        let value = ExecutionCondition::storage_value(bray_symbols::CapturedValueOperation::Read, vec![reference.clone()].into())
-            .copied_value().clone();
+        let value = ExecutionCondition::storage_value(
+            bray_symbols::CapturedValueOperation::Read,
+            vec![reference.clone()].into(),
+        )
+        .copied_value()
+        .clone();
 
-        if value.is_unknown() { return None; }
+        if value.is_unknown() {
+            return None;
+        }
 
         state.current.insert(physical, value.clone());
 
@@ -218,7 +268,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &ExecutionState,
         invalidation: &bray_bound_tree::StorageInvalidation,
         mut observations: Option<&mut crate::execution_guarantees::ObservationSet>,
-    ) -> Vec<(ExecutionPlace, std::sync::Arc<[bray_bound_tree::StorageProjection]>, bray_bound_tree::StorageObservationKind)> {
+    ) -> Vec<(
+        ExecutionPlace,
+        std::sync::Arc<[bray_bound_tree::StorageProjection]>,
+        bray_bound_tree::StorageObservationKind,
+    )> {
         let mut preserved = Vec::new();
 
         for ((target, ty), paths) in invalidation.stable_pointees().into_iter().flatten() {
@@ -254,7 +308,9 @@ pub(super) fn record_pointee_changes<'path>(
     }
 
     for (place, _) in state.current.iter() {
-        let crate::execution_guarantees::PlaceRoot::Pointee { target, ty, .. } = &place.root else { continue; };
+        let crate::execution_guarantees::PlaceRoot::Pointee { target, ty, .. } = &place.root else {
+            continue;
+        };
 
         let Some(changes) = affected.map_or(Some(&StoragePointeeChange::Whole), |targets| targets.get(target)) else {
             continue;

@@ -34,10 +34,7 @@ impl CodegenAggregateCoercion {
     pub fn new(pieces: impl IntoIterator<Item = CodegenAbiPiece>) -> Self {
         let pieces = shared_slice(pieces);
 
-        assert!(
-            !pieces.is_empty(),
-            "aggregate coercion requires register pieces"
-        );
+        assert!(!pieces.is_empty(), "aggregate coercion requires register pieces");
 
         Self(pieces)
     }

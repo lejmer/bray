@@ -28,7 +28,7 @@ pub(super) fn run(
         .min(4)
         .min(batches.len());
 
-    let threads = std::thread::available_parallelism().map_or(1, usize::from)/ workers.max(1);
+    let threads = std::thread::available_parallelism().map_or(1, usize::from) / workers.max(1);
     let next = AtomicUsize::new(0);
 
     let results = std::thread::scope(|scope| {
@@ -48,13 +48,8 @@ pub(super) fn run(
                         break;
                     };
 
-                    let result = execute_batch(
-                        root,
-                        directory,
-                        batch,
-                        threads,
-                        timeout.saturating_sub(started.elapsed()),
-                    );
+                    let result =
+                        execute_batch(root, directory, batch, threads, timeout.saturating_sub(started.elapsed()));
 
                     let success = result.success;
 
@@ -71,11 +66,7 @@ pub(super) fn run(
 
         handles
             .into_iter()
-            .flat_map(|handle| {
-                handle
-                    .join()
-                    .expect("compiler test batch worker must complete")
-            })
+            .flat_map(|handle| handle.join().expect("compiler test batch worker must complete"))
             .collect::<Vec<_>>()
     });
 
@@ -90,26 +81,19 @@ fn execute_batch(
     remaining: Duration,
 ) -> Execution {
     let command = Exec::cmd(&batch[0].executable)
-        .args(&[
+        .args([
             "--include-ignored",
             "--exact",
             &format!("--test-threads={threads}"),
             "--color=never",
         ])
-        .args(
-            &batch
-                .iter()
-                .map(|test| test.name.as_str())
-                .collect::<Vec<_>>(),
-        )
+        .args(batch.iter().map(|test| test.name.as_str()))
         .cwd(root.join("crates/bray-compilation"))
         .env("BRAY_TEST_PROFILE_OUTPUT", directory.join("phases"));
 
     let mut recorder = Recorder::new(batch);
 
-    let result = validation_process::output_observed(command, remaining, &mut |bytes| {
-        recorder.observe(bytes)
-    });
+    let result = validation_process::output_observed(command, remaining, &mut |bytes| recorder.observe(bytes));
 
     match result {
         Ok(output) => {
@@ -134,11 +118,7 @@ fn execute_batch(
 fn merge(mut results: Vec<(usize, Execution)>) -> Execution {
     results.sort_by_key(|(index, _)| *index);
 
-    let mut combined = Execution {
-        log: Vec::new(),
-        tests: Vec::new(),
-        success: true,
-    };
+    let mut combined = Execution { log: Vec::new(), tests: Vec::new(), success: true };
 
     for (_, result) in results {
         combined.log.extend(result.log);

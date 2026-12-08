@@ -821,9 +821,14 @@ fn normal_result_shapes_keep_empty_exits_without_reusing_replaced_entry_tags() {
         ("api.choose<api.Marker>(api.make(), take)", true, false),
         ("api.choose<api.Marker>(api.Marker {}, take)", false, false),
     ] {
-        let completion = if ensures_empty { "ensures(result == 73) executes(total)" } else { "" };
+        let completion = if ensures_empty {
+            "ensures(result == 73) executes(total)"
+        } else {
+            ""
+        };
 
-        let source = format!(r#"
+        let source = format!(
+            r#"
             module app;
             using api;
             func caller(pos take: bool) -> i32 {completion}
@@ -835,19 +840,36 @@ fn normal_result_shapes_keep_empty_exits_without_reusing_replaced_entry_tags() {
                     case .Empty {{ return 73; }}
                 }}
             }}
-        "#);
+        "#
+        );
 
         for imported in [false, true] {
             let consumer = if imported {
-                execution_consumer(&provider, &source.replace("using api;", "using example.package.api;")
-                    .replace("api.", "example.package.api."))
-            } else { compilation_from_sources([declarations, source.as_str()]) };
+                execution_consumer(
+                    &provider,
+                    &source
+                        .replace("using api;", "using example.package.api;")
+                        .replace("api.", "example.package.api."),
+                )
+            } else {
+                compilation_from_sources([declarations, source.as_str()])
+            };
 
             let diagnostics = consumer.check_diagnostics();
 
-            assert_eq!(!diagnostics.has_errors(), valid, "{call}, imported={imported}: {}", super::fixtures::diagnostic_messages(diagnostics));
+            assert_eq!(
+                !diagnostics.has_errors(),
+                valid,
+                "{call}, imported={imported}: {}",
+                super::fixtures::diagnostic_messages(diagnostics)
+            );
 
-            if !valid { bray_testing::assert_goal_state_diagnostic_kind(diagnostics, bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven); }
+            if !valid {
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    diagnostics,
+                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
+                );
+            }
 
             if ensures_empty {
                 let completion =
@@ -890,39 +912,70 @@ fn two_input_owner_selection_keeps_only_the_selected_witness() {
         ("api.nested<api.Marker>(api.make(), api.make(), take)", ".value", true),
         ("api.nested<api.Marker>(api.make(), api.Marker {}, false)", ".value", false),
     ] {
-        let source = format!(r#"
+        let source = format!(
+            r#"
             module app;
             using api;
             func caller(pos take: bool) {{ let result = {call}; api.inspect(&result{projection}); }}
-        "#);
+        "#
+        );
 
         for imported in [false, true] {
             let consumer = if imported {
-                execution_consumer(&provider, &source.replace("using api;", "using example.package.api;")
-                    .replace("api.", "example.package.api."))
-            } else { compilation_from_sources([declarations, source.as_str()]) };
+                execution_consumer(
+                    &provider,
+                    &source
+                        .replace("using api;", "using example.package.api;")
+                        .replace("api.", "example.package.api."),
+                )
+            } else {
+                compilation_from_sources([declarations, source.as_str()])
+            };
 
             let diagnostics = consumer.check_diagnostics();
 
             if diagnostics.has_errors() == valid {
-                failures.push(format!("{call}, imported={imported}, valid={valid}: {}", super::fixtures::diagnostic_messages(diagnostics)));
+                failures.push(format!(
+                    "{call}, imported={imported}, valid={valid}: {}",
+                    super::fixtures::diagnostic_messages(diagnostics)
+                ));
             } else if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(diagnostics, bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven);
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    diagnostics,
+                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
+                );
             }
         }
     }
 
     let values = provider.semantic_value_store().expect("provider semantic values");
 
-    let expected = [0, 1].map(|ordinal| values.intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(
-        bray_symbols::SymbolOrdinal::new(ordinal))).expect("formal selection input")).into_iter().collect::<std::collections::BTreeSet<_>>();
+    let expected = [0, 1]
+        .map(|ordinal| {
+            values
+                .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(
+                    bray_symbols::SymbolOrdinal::new(ordinal),
+                ))
+                .expect("formal selection input")
+        })
+        .into_iter()
+        .collect::<std::collections::BTreeSet<_>>();
 
     for name in ["select", "nested"] {
         let summary = crate::compilation::result_dependencies::source_function_dependencies(&provider, name);
-        let actual = summary.owned_result().transfers().map(|transfer| transfer.input()).collect::<std::collections::BTreeSet<_>>();
 
-        if actual != expected || !summary.owned_result().guaranteed_transfers().is_empty()
-            || summary.owned_result().transfers().any(|transfer| !transfer.preservation().preserves_value())
+        let actual = summary
+            .owned_result()
+            .transfers()
+            .map(|transfer| transfer.input())
+            .collect::<std::collections::BTreeSet<_>>();
+
+        if actual != expected
+            || !summary.owned_result().guaranteed_transfers().is_empty()
+            || summary
+                .owned_result()
+                .transfers()
+                .any(|transfer| !transfer.preservation().preserves_value())
         {
             failures.push(format!("{name} must retain both possible inputs and their ordinary contents without unconditionally selecting either: {:?}", summary.owned_result()));
         }
@@ -940,19 +993,44 @@ fn conditional_payloads_preserve_only_the_selected_owner() {
     let mut failures = Vec::new();
 
     for (name, body, valid) in [
-        ("nested_real", "let result = api.select_nested<api.Marker>(api.make_marker(), choice); match consume result.value { case .Value(value) { api.inspect_marker(&value); } case .Empty {} }", true),
-        ("nested_fake", "let result = api.select_nested<api.Marker>(api.Marker {}, choice); match consume result.value { case .Value(value) { api.inspect_marker(&value); } case .Empty {} }", false),
+        (
+            "nested_real",
+            "let result = api.select_nested<api.Marker>(api.make_marker(), choice); match consume result.value { case .Value(value) { api.inspect_marker(&value); } case .Empty {} }",
+            true,
+        ),
+        (
+            "nested_fake",
+            "let result = api.select_nested<api.Marker>(api.Marker {}, choice); match consume result.value { case .Value(value) { api.inspect_marker(&value); } case .Empty {} }",
+            false,
+        ),
     ] {
         let source = format!("module app; using api; func caller(pos choice: bool, pos active: bool) {{ {body} }}");
 
         for imported in [false, true] {
-            let application = if imported { execution_consumer(&provider, &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api.")) }
-                else { compilation_from_sources([API, source.as_str()]) };
+            let application = if imported {
+                execution_consumer(
+                    &provider,
+                    &source
+                        .replace("using api;", "using example.package.api;")
+                        .replace("api.", "example.package.api."),
+                )
+            } else {
+                compilation_from_sources([API, source.as_str()])
+            };
 
             let diagnostics = application.check_diagnostics();
 
-            if diagnostics.has_errors() == valid { failures.push(format!("{name}, imported={imported}, valid={valid}: {}", super::fixtures::diagnostic_messages(diagnostics))); }
-            else if !valid { bray_testing::assert_goal_state_diagnostic_kind(diagnostics, bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven); }
+            if diagnostics.has_errors() == valid {
+                failures.push(format!(
+                    "{name}, imported={imported}, valid={valid}: {}",
+                    super::fixtures::diagnostic_messages(diagnostics)
+                ));
+            } else if !valid {
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    diagnostics,
+                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
+                );
+            }
         }
     }
 
@@ -972,9 +1050,15 @@ fn generic_borrowed_fields_observe_current_referents() {
         ("array", "[0]", "", "", true),
         ("deferred_tuple", ".1", "async ", "await ", true),
     ] {
-        let argument = if nullable { "((&core.atomic.Atomic<u32>)?)" } else { "(&core.atomic.Atomic<u32>)" };
+        let argument = if nullable {
+            "((&core.atomic.Atomic<u32>)?)"
+        } else {
+            "(&core.atomic.Atomic<u32>)"
+        };
 
-        let observation = if nullable { format!(r#"match result{projection}
+        let observation = if nullable {
+            format!(
+                r#"match result{projection}
                     {{
                         case ?value
                         {{
@@ -983,7 +1067,11 @@ fn generic_borrowed_fields_observe_current_referents() {
                         case none
                         {{
                         }}
-                    }}"#) } else { format!("inspect(result{projection});") };
+                    }}"#
+            )
+        } else {
+            format!("inspect(result{projection});")
+        };
 
         for (replace, mutation, valid) in [
             (false, "", true),
@@ -997,7 +1085,8 @@ fn generic_borrowed_fields_observe_current_referents() {
                 String::new()
             };
 
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 trusted module app;
 
                 using api;
@@ -1027,12 +1116,17 @@ fn generic_borrowed_fields_observe_current_referents() {
                     {mutation}
                     {observation}
                 }}
-            "#);
+            "#
+            );
 
             for imported in [false, true] {
                 let consumer = if imported {
-                    execution_consumer(&provider, &source.replace("using api;", "using example.package.api;")
-                        .replace("api.", "example.package.api."))
+                    execution_consumer(
+                        &provider,
+                        &source
+                            .replace("using api;", "using example.package.api;")
+                            .replace("api.", "example.package.api."),
+                    )
                 } else {
                     crate::test_support::with_fixture_caller(&provider, &source)
                 };
@@ -1040,17 +1134,24 @@ fn generic_borrowed_fields_observe_current_referents() {
                 let checked = crate::test_support::source_function_lowering(&consumer, "caller");
 
                 let diagnostics = checked.diagnostics();
-                let expected = if nullable { "inspect(value)".into() } else { format!("inspect(result{projection})") };
 
-                let correct = !diagnostics.has_errors() == valid && diagnostics.iter().all(|diagnostic| {
-                    let span = diagnostic.primary_span().expect("rejected observation retains its source");
-                    let document = consumer.source(span.source_id()).expect("diagnostic belongs to the consumer");
-                    let boundary = document.text().rfind(&expected).expect("fixture retains its final observation");
+                let expected = if nullable {
+                    "inspect(value)".into()
+                } else {
+                    format!("inspect(result{projection})")
+                };
 
-                    diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
-                        && usize::try_from(span.start().bytes()).expect("fixture offset fits host") >= boundary
-                        && usize::try_from(span.end().bytes()).expect("fixture offset fits host") <= boundary + expected.len()
-                });
+                let correct = !diagnostics.has_errors() == valid
+                    && diagnostics.iter().all(|diagnostic| {
+                        let span = diagnostic.primary_span().expect("rejected observation retains its source");
+                        let document = consumer.source(span.source_id()).expect("diagnostic belongs to the consumer");
+                        let boundary = document.text().rfind(&expected).expect("fixture retains its final observation");
+
+                        diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
+                            && usize::try_from(span.start().bytes()).expect("fixture offset fits host") >= boundary
+                            && usize::try_from(span.end().bytes()).expect("fixture offset fits host")
+                                <= boundary + expected.len()
+                    });
 
                 if !correct {
                     failures.push(format!("{transport}, nullable={nullable}, replace={replace}, mutation={mutation}, imported={imported}: {}",
@@ -1147,8 +1248,25 @@ fn owned_cases() -> Vec<(String, String, bool)> {
 
     for (name, body) in cases {
         for valid in [true, false] {
-            all.push((format!("{name}_{}", if valid { "valid" } else { "invalid" }),
-                body.replace("INPUT", if valid { "api.make()" } else { "none" }), valid));
+            all.push((
+                format!(
+                    "{name}_{}",
+                    if valid {
+                        "valid"
+                    } else {
+                        "invalid"
+                    }
+                ),
+                body.replace(
+                    "INPUT",
+                    if valid {
+                        "api.make()"
+                    } else {
+                        "none"
+                    },
+                ),
+                valid,
+            ));
         }
     }
 
@@ -2264,13 +2382,7 @@ fn owned_cases() -> Vec<(String, String, bool)> {
     all
 }
 
-fn check(
-    provider: &crate::Compilation,
-    imported: bool,
-    name: &str,
-    body: &str,
-    valid: bool,
-) -> Option<String> {
+fn check(provider: &crate::Compilation, imported: bool, name: &str, body: &str, valid: bool) -> Option<String> {
     let effect = if body.contains("await ") || body.contains("Future<") {
         "async "
     } else {
@@ -2307,28 +2419,38 @@ fn check(
 
     if diagnostics.has_errors() == valid {
         return Some(format!(
-            "{name}, imported={imported}, valid={valid}: {}", super::fixtures::diagnostic_messages(diagnostics)
+            "{name}, imported={imported}, valid={valid}: {}",
+            super::fixtures::diagnostic_messages(diagnostics)
         ));
     }
 
-    if !valid {
-        if !diagnostics.iter().any(|diagnostic| {
+    if !valid
+        && !diagnostics.iter().any(|diagnostic| {
             matches!(
                 diagnostic.kind(),
                 bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
                     | bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency
                     | bray_diagnostics::DiagnosticKind::CheckingTrustedWitnessTransferNotProven
             )
-        }) {
-            return Some(format!("unexpected rejection for {name}: {}", super::fixtures::diagnostic_messages(diagnostics)));
-        }
+        })
+    {
+        return Some(format!(
+            "unexpected rejection for {name}: {}",
+            super::fixtures::diagnostic_messages(diagnostics)
+        ));
     }
 
     let completion = match name {
-        "only_return_False" | "only_deferred_False" | "impossible_choice"
-        | "scalar_impossible_completion" | "captured_false_selector" => Some(false),
-        "only_return_True" | "only_deferred_True" | "possible_choice"
-        | "inactive_never_returning_future" | "captured_true_selector" => Some(true),
+        "only_return_False"
+        | "only_deferred_False"
+        | "impossible_choice"
+        | "scalar_impossible_completion"
+        | "captured_false_selector" => Some(false),
+        "only_return_True"
+        | "only_deferred_True"
+        | "possible_choice"
+        | "inactive_never_returning_future"
+        | "captured_true_selector" => Some(true),
         _ => None,
     };
 
@@ -2342,11 +2464,16 @@ fn check(
 }
 
 fn check_matrix_catalogue(names: &[&str]) {
-    assert_eq!(owned_cases().iter().map(|case| case.0.to_ascii_lowercase()).collect::<Vec<_>>(), names);
+    assert_eq!(
+        owned_cases().iter().map(|case| case.0.to_ascii_lowercase()).collect::<Vec<_>>(),
+        names
+    );
 }
 
 fn check_matrix_case(imported: bool, index: usize, expected: &str) {
-    static PROVIDER: std::sync::LazyLock<crate::Compilation> = std::sync::LazyLock::new(|| super::matrix::provider("owned", API));
+    static PROVIDER: std::sync::LazyLock<crate::Compilation> =
+        std::sync::LazyLock::new(|| super::matrix::provider("owned", API));
+
     static CASES: std::sync::OnceLock<Vec<(String, String, bool)>> = std::sync::OnceLock::new();
 
     let wait = super::matrix::Phase::start("provider-wait", "owned", imported);
@@ -2637,18 +2764,33 @@ fn published_nullable_payloads_survive_consumed_results_and_opaque_calls() {
     "#;
 
     for guard in ["!(result matches Ok(_))", "result matches Error(_)"] {
-    for (published, setup, body, valid) in [
-        (false, created, "_ = api.opaque();\n                api.take(owner);", true),
-        (true, created, "api.take(owner);", true),
-        (true, created, "_ = api.opaque();\n                api.take(owner);", true),
-        (true, created, branch, true),
-        (true, "let owner: api.Owner? = api.Owner\n                {\n                    value = 0\n                };", "api.take(owner);", false),
-        (true, created, "owner = api.Owner\n                {\n                    value = 1\n                };\n                api.take(owner);", false),
-        (true, "let owner: api.Owner? = none;", "api.take(owner);", true),
-    ] {
-        let publication = if published { "publish(&owner);" } else { "" };
+        for (published, setup, body, valid) in [
+            (false, created, "_ = api.opaque();\n                api.take(owner);", true),
+            (true, created, "api.take(owner);", true),
+            (true, created, "_ = api.opaque();\n                api.take(owner);", true),
+            (true, created, branch, true),
+            (
+                true,
+                "let owner: api.Owner? = api.Owner\n                {\n                    value = 0\n                };",
+                "api.take(owner);",
+                false,
+            ),
+            (
+                true,
+                created,
+                "owner = api.Owner\n                {\n                    value = 1\n                };\n                api.take(owner);",
+                false,
+            ),
+            (true, "let owner: api.Owner? = none;", "api.take(owner);", true),
+        ] {
+            let publication = if published {
+                "publish(&owner);"
+            } else {
+                ""
+            };
 
-        let declarations = format!(r#"
+            let declarations = format!(
+                r#"
             trusted module api;
 
             struct Owner
@@ -2711,13 +2853,15 @@ fn published_nullable_payloads_survive_consumed_results_and_opaque_calls() {
             }}
 
             extern func opaque() -> u32;
-        "#);
+        "#
+            );
 
-        let provider = compilation(&declarations);
+            let provider = compilation(&declarations);
 
-        assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+            assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
-        let source = format!(r#"
+            let source = format!(
+                r#"
             module app;
 
             using api;
@@ -2728,45 +2872,68 @@ fn published_nullable_payloads_survive_consumed_results_and_opaque_calls() {
                 {body}
                 return 0;
             }}
-        "#);
+        "#
+            );
 
-        for imported in [false, true] {
-            let application = if imported {
-                execution_consumer(&provider, &source.replace("using api;", "using example.package.api;")
-                    .replace("api.", "example.package.api."))
-            } else {
-                compilation_from_sources([declarations.as_str(), &source])
-            };
+            for imported in [false, true] {
+                let application = if imported {
+                    execution_consumer(
+                        &provider,
+                        &source
+                            .replace("using api;", "using example.package.api;")
+                            .replace("api.", "example.package.api."),
+                    )
+                } else {
+                    compilation_from_sources([declarations.as_str(), &source])
+                };
 
-            let diagnostics = application.check_diagnostics();
+                let diagnostics = application.check_diagnostics();
 
-            assert_eq!(!diagnostics.has_errors(), valid, "guard={guard}, published={published}, imported={imported}: {source}\n{diagnostics:#?}\n{:#?}",
-                crate::compilation::result_dependencies::source_function_dependencies(&provider, "make"));
+                assert_eq!(
+                    !diagnostics.has_errors(),
+                    valid,
+                    "guard={guard}, published={published}, imported={imported}: {source}\n{diagnostics:#?}\n{:#?}",
+                    crate::compilation::result_dependencies::source_function_dependencies(&provider, "make")
+                );
 
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven);
+                if !valid {
+                    bray_testing::assert_goal_state_diagnostic_kind(
+                        diagnostics,
+                        bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
+                    );
+                }
             }
         }
-    }
     }
 }
 
 #[test]
 fn produced_owned_results_survive_enclosing_scope_cleanup() {
     for complex in [false, true] {
-    for (region, transfer) in [("", "yield"), ("loop", "break"), ("return", "return")] {
-    if complex && transfer == "return" { continue; }
+        for (region, transfer) in [("", "yield"), ("loop", "break"), ("return", "return")] {
+            if complex && transfer == "return" {
+                continue;
+            }
 
-    for (guard, cleanup, created, valid) in [
-        ("", "", "trusted api.create()", true),
-        ("let guard = api.Guard\n{\n};", "", "trusted api.create()", true),
-        ("let guard = api.Guard\n{\n};", "release();", "trusted api.create()", true),
-        ("let guard = api.Guard\n{\n};", "release();", "api.Worker\n{\n    marker = api.Marker {}\n}", false),
-    ] {
-        let extra_variants = if complex { "Created(pos owner: Worker);\nBacking;" } else { "" };
+            for (guard, cleanup, created, valid) in [
+                ("", "", "trusted api.create()", true),
+                ("let guard = api.Guard\n{\n};", "", "trusted api.create()", true),
+                ("let guard = api.Guard\n{\n};", "release();", "trusted api.create()", true),
+                (
+                    "let guard = api.Guard\n{\n};",
+                    "release();",
+                    "api.Worker\n{\n    marker = api.Marker {}\n}",
+                    false,
+                ),
+            ] {
+                let extra_variants = if complex {
+                    "Created(pos owner: Worker);\nBacking;"
+                } else {
+                    ""
+                };
 
-        let declarations = format!(r#"
+                let declarations = format!(
+                    r#"
             trusted module api;
 
             struct Marker
@@ -2810,13 +2977,15 @@ fn produced_owned_results_survive_enclosing_scope_cleanup() {
                 requires(trusted live(owner = &owner.marker))
             {{
             }}
-        "#);
+        "#
+                );
 
-        let provider = compilation(&declarations);
+                let provider = compilation(&declarations);
 
-        assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+                assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
-        let source = format!(r#"
+                let source = format!(
+                    r#"
             module app;
 
             using api;
@@ -2847,10 +3016,15 @@ fn produced_owned_results_survive_enclosing_scope_cleanup() {
                     }}
                 }}
             }}
-        "#);
+        "#
+                );
 
-        let source = if complex {
-            source.replace("yield api.Choice.Empty;", &format!(r#"
+                let source = if complex {
+                    source
+                        .replace(
+                            "yield api.Choice.Empty;",
+                            &format!(
+                                r#"
                 yield if other
                 {{
                     yield api.Choice.Created({created});
@@ -2866,8 +3040,12 @@ fn produced_owned_results_survive_enclosing_scope_cleanup() {
                         yield api.Choice.Backing;
                     }};
                 }};
-            "#))
-                .replace("case api.Choice.Empty", r#"
+            "#
+                            ),
+                        )
+                        .replace(
+                            "case api.Choice.Empty",
+                            r#"
                     case api.Choice.Created(owner)
                     {
                         api.inspect(&owner);
@@ -2875,11 +3053,15 @@ fn produced_owned_results_survive_enclosing_scope_cleanup() {
                     case api.Choice.Backing
                     {
                     }
-                    case api.Choice.Empty"#)
-        } else { source };
+                    case api.Choice.Empty"#,
+                        )
+                } else {
+                    source
+                };
 
-        let source = if transfer == "return" {
-            format!(r#"
+                let source = if transfer == "return" {
+                    format!(
+                        r#"
                 module app;
 
                 using api;
@@ -2890,40 +3072,55 @@ fn produced_owned_results_survive_enclosing_scope_cleanup() {
                     {guard}
                     return {created};
                 }}
-            "#)
-        } else { source };
+            "#
+                    )
+                } else {
+                    source
+                };
 
-        for imported in [false, true] {
-            let application = if imported {
-                execution_consumer(&provider, &source.replace("using api;", "using example.package.api;")
-                    .replace("api.", "example.package.api."))
-            } else {
-                compilation_from_sources([declarations.as_str(), source.as_str()])
-            };
+                for imported in [false, true] {
+                    let application = if imported {
+                        execution_consumer(
+                            &provider,
+                            &source
+                                .replace("using api;", "using example.package.api;")
+                                .replace("api.", "example.package.api."),
+                        )
+                    } else {
+                        compilation_from_sources([declarations.as_str(), source.as_str()])
+                    };
 
-            let diagnostics = application.check_diagnostics();
+                    let diagnostics = application.check_diagnostics();
 
-            bray_testing::assert_error_free(diagnostics, valid, format_args!("complex={complex}, region={region}, guard={guard}, cleanup={cleanup}, imported={imported}: {source}"));
+                    bray_testing::assert_error_free(
+                        diagnostics,
+                        valid,
+                        format_args!(
+                            "complex={complex}, region={region}, guard={guard}, cleanup={cleanup}, imported={imported}: {source}"
+                        ),
+                    );
 
-            if valid {
-                let lowered = crate::test_support::source_function_lowering(&application, "caller");
+                    if valid {
+                        let lowered = crate::test_support::source_function_lowering(&application, "caller");
 
-                assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");
-                assert!(lowered.value().is_some(), "valid composition produces MIR: {lowered:#?}");
-            } else {
-                bray_testing::assert_goal_state_diagnostic_kind(diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven);
+                        assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");
+                        assert!(lowered.value().is_some(), "valid composition produces MIR: {lowered:#?}");
+                    } else {
+                        bray_testing::assert_goal_state_diagnostic_kind(
+                            diagnostics,
+                            bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
+                        );
+                    }
+                }
             }
         }
     }
-}
-}
 }
 
 #[test]
 fn caught_nullable_results_preserve_container_evidence() {
     for asynchronous in [false, true] {
-    let declarations = r#"
+        let declarations = r#"
         trusted module api;
 
         struct Marker
@@ -2957,17 +3154,21 @@ fn caught_nullable_results_preserve_container_evidence() {
         }
     "#;
 
-    let declarations = if asynchronous {
-        declarations.replace("trusted func create()", "trusted async func create()")
-    } else { declarations.to_owned() };
+        let declarations = if asynchronous {
+            declarations.replace("trusted func create()", "trusted async func create()")
+        } else {
+            declarations.to_owned()
+        };
 
-    let provider = compilation(&declarations);
+        let provider = compilation(&declarations);
 
-    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+        assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
-    for (name, setup, valid) in [
-        ("direct", "let value = trusted api.create();", true),
-        ("caught", r#"
+        for (name, setup, valid) in [
+            ("direct", "let value = trusted api.create();", true),
+            (
+                "caught",
+                r#"
             let caught = catch trusted api.create();
             let value = match consume caught
             {
@@ -2980,16 +3181,23 @@ fn caught_nullable_results_preserve_container_evidence() {
                     return;
                 }
             };
-        "#, true),
-        ("fabricated", r#"
+        "#,
+                true,
+            ),
+            (
+                "fabricated",
+                r#"
             let owner: api.Worker =
             {
                 marker = api.Marker {}
             };
             let value: api.Worker? = owner;
-        "#, false),
-    ] {
-        let source = format!(r#"
+        "#,
+                false,
+            ),
+        ] {
+            let source = format!(
+                r#"
             module app;
 
             using api;
@@ -3004,37 +3212,51 @@ fn caught_nullable_results_preserve_container_evidence() {
 
                 api.take(value);
             }}
-        "#);
+        "#
+            );
 
-        let source = if asynchronous {
-            source.replace("func caller()", "async func caller()")
-                .replace("trusted api.create()", "await trusted api.create()")
-        } else { source };
-
-        for imported in [false, true] {
-            let application = if imported {
-                execution_consumer(&provider, &source.replace("using api;", "using example.package.api;")
-                    .replace("api.", "example.package.api."))
+            let source = if asynchronous {
+                source
+                    .replace("func caller()", "async func caller()")
+                    .replace("trusted api.create()", "await trusted api.create()")
             } else {
-                compilation_from_sources([declarations.as_str(), source.as_str()])
+                source
             };
 
-            let diagnostics = application.check_diagnostics();
+            for imported in [false, true] {
+                let application = if imported {
+                    execution_consumer(
+                        &provider,
+                        &source
+                            .replace("using api;", "using example.package.api;")
+                            .replace("api.", "example.package.api."),
+                    )
+                } else {
+                    compilation_from_sources([declarations.as_str(), source.as_str()])
+                };
 
-            bray_testing::assert_error_free(diagnostics, valid, format_args!("{name}, asynchronous={asynchronous}, imported={imported}: {source}"));
+                let diagnostics = application.check_diagnostics();
 
-            if valid {
-                let lowered = crate::test_support::source_function_lowering(&application, "caller");
+                bray_testing::assert_error_free(
+                    diagnostics,
+                    valid,
+                    format_args!("{name}, asynchronous={asynchronous}, imported={imported}: {source}"),
+                );
 
-                assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");
-                assert!(lowered.value().is_some(), "{lowered:#?}");
-            } else {
-                bray_testing::assert_goal_state_diagnostic_kind(diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven);
+                if valid {
+                    let lowered = crate::test_support::source_function_lowering(&application, "caller");
+
+                    assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");
+                    assert!(lowered.value().is_some(), "{lowered:#?}");
+                } else {
+                    bray_testing::assert_goal_state_diagnostic_kind(
+                        diagnostics,
+                        bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
+                    );
+                }
             }
         }
     }
-}
 }
 
 #[test]
@@ -3063,9 +3285,7 @@ fn values_moved_out_of_a_consumed_owner_do_not_depend_on_it() {
         }
     "#;
 
-    let application = super::fixtures::memory_library_compilation([
-        source,
-    ]);
+    let application = super::fixtures::memory_library_compilation([source]);
 
     assert!(
         application.check_diagnostics().is_empty(),
@@ -3170,17 +3390,45 @@ async func pause()
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for (repeats, mutation, asynchronous) in [
-        (false, false, false), (true, false, false),
-        (false, false, true), (true, false, true),
-        (false, true, false), (false, true, true),
+        (false, false, false),
+        (true, false, false),
+        (false, false, true),
+        (true, false, true),
+        (false, true, false),
+        (false, true, true),
     ] {
-        let repeat = if repeats { "while" } else { "if" };
-        let mode = if mutation { "&mut " } else { "&" };
-        let asynchronous = if asynchronous { "async " } else { "" };
-        let suspension = if asynchronous.is_empty() { "" } else { "await api.pause();" };
-        let mutate = if mutation { "owner.marker = api.Marker {};" } else { "" };
+        let repeat = if repeats {
+            "while"
+        } else {
+            "if"
+        };
 
-        let source = format!(r#"
+        let mode = if mutation {
+            "&mut "
+        } else {
+            "&"
+        };
+
+        let asynchronous = if asynchronous {
+            "async "
+        } else {
+            ""
+        };
+
+        let suspension = if asynchronous.is_empty() {
+            ""
+        } else {
+            "await api.pause();"
+        };
+
+        let mutate = if mutation {
+            "owner.marker = api.Marker {};"
+        } else {
+            ""
+        };
+
+        let source = format!(
+            r#"
             module app;
 
             using api;
@@ -3204,24 +3452,34 @@ async func pause()
                     api.inspect(&owner);
                 }}
             }}
-        "#);
+        "#
+        );
 
         for imported in [false, true] {
             let application = if imported {
-                execution_consumer(&provider, &source.replace("using api;", "using example.package.api;")
-                    .replace("api.", "example.package.api."))
+                execution_consumer(
+                    &provider,
+                    &source
+                        .replace("using api;", "using example.package.api;")
+                        .replace("api.", "example.package.api."),
+                )
             } else {
                 compilation_from_sources([declarations, source.as_str()])
             };
 
             let diagnostics = application.check_diagnostics();
 
-            assert_eq!(!diagnostics.has_errors(), !mutation,
-                "repeats={repeats}, mutation={mutation}, async={asynchronous}, imported={imported}: {source}\n{diagnostics:#?}");
+            assert_eq!(
+                !diagnostics.has_errors(),
+                !mutation,
+                "repeats={repeats}, mutation={mutation}, async={asynchronous}, imported={imported}: {source}\n{diagnostics:#?}"
+            );
 
             if mutation {
-                bray_testing::assert_goal_state_diagnostic_kind(diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven);
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    diagnostics,
+                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
+                );
             } else {
                 let lowered = crate::test_support::source_function_lowering(&application, "caller");
 

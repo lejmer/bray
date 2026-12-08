@@ -2,9 +2,8 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    GenericConstraintTemplate, GenericDeclarationTemplate, GenericDeclarationTemplateQuery,
-    GenericOwnerId, GenericTypeConstraintsQuery, SymbolQueryRequest, TypeExpressionTemplate,
-    TypeId,
+    GenericConstraintTemplate, GenericDeclarationTemplate, GenericDeclarationTemplateQuery, GenericOwnerId,
+    GenericTypeConstraintsQuery, SymbolQueryRequest, TypeExpressionTemplate, TypeId,
 };
 
 use crate::compilation::SemanticQueryContext;
@@ -17,21 +16,17 @@ pub(super) fn type_template_context(template: &TypeExpressionTemplate) -> Semant
     }
 
     match template {
-        TypeExpressionTemplate::Named { definition, .. } => {
-            SemanticQueryContext::Symbol(match definition {
-                bray_symbols::NamedTypeSymbolId::Struct(definition) => (*definition).into(),
-                bray_symbols::NamedTypeSymbolId::Union(definition) => (*definition).into(),
-            })
-        }
+        TypeExpressionTemplate::Named { definition, .. } => SemanticQueryContext::Symbol(match definition {
+            bray_symbols::NamedTypeSymbolId::Struct(definition) => (*definition).into(),
+            bray_symbols::NamedTypeSymbolId::Union(definition) => (*definition).into(),
+        }),
         TypeExpressionTemplate::CallableContract { definition, .. } => {
             SemanticQueryContext::Symbol((*definition).into())
         }
         TypeExpressionTemplate::TypeValuedMemberProjection { member, .. } => {
             SemanticQueryContext::Symbol((*member).into())
         }
-        TypeExpressionTemplate::TraitView(application) => {
-            SemanticQueryContext::Symbol(application.definition().into())
-        }
+        TypeExpressionTemplate::TraitView(application) => SemanticQueryContext::Symbol(application.definition().into()),
         TypeExpressionTemplate::Resolved(_)
         | TypeExpressionTemplate::Tuple(_)
         | TypeExpressionTemplate::Array { .. }
@@ -40,9 +35,7 @@ pub(super) fn type_template_context(template: &TypeExpressionTemplate) -> Semant
         | TypeExpressionTemplate::Nullable(_)
         | TypeExpressionTemplate::Borrow { .. }
         | TypeExpressionTemplate::OwnedIndirection { .. }
-        | TypeExpressionTemplate::Callable(_) => {
-            SemanticQueryContext::Fact(CompilationFactKey::CheckDiagnostics)
-        }
+        | TypeExpressionTemplate::Callable(_) => SemanticQueryContext::Fact(CompilationFactKey::CheckDiagnostics),
     }
 }
 
@@ -65,34 +58,22 @@ pub(in crate::compilation) fn lexical_type_equalities(
     loop {
         if let Some(generic_owner) = GenericOwnerId::try_new(owner) {
             let template = context
-                .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(
-                    generic_owner,
-                ))
+                .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(generic_owner))
                 .map_err(binding_query_error)?;
 
             diagnostics.extend(template.diagnostics().iter().cloned());
 
-            let has_equalities =
-                template
-                    .value()
-                    .constraints()
-                    .iter()
-                    .any(|constraint| match constraint {
-                        GenericConstraintTemplate::TypeEquality { .. } => true,
-                        GenericConstraintTemplate::Resolved(constraint) => {
-                            constraint.type_equality_requirement().is_some()
-                        }
-                        _ => false,
-                    });
+            let has_equalities = template.value().constraints().iter().any(|constraint| match constraint {
+                GenericConstraintTemplate::TypeEquality { .. } => true,
+                GenericConstraintTemplate::Resolved(constraint) => constraint.type_equality_requirement().is_some(),
+                _ => false,
+            });
 
             if has_equalities
-                && constraint_scope(template.value(), key)
-                    != bray_checker::GenericConstraintScope::Unavailable
+                && constraint_scope(template.value(), key) != bray_checker::GenericConstraintScope::Unavailable
             {
                 let constraints = context
-                    .resolve_symbol_query(SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(
-                        generic_owner,
-                    ))
+                    .resolve_symbol_query(SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(generic_owner))
                     .map_err(binding_query_error)?;
 
                 diagnostics.extend(constraints.diagnostics().iter().cloned());
@@ -119,41 +100,27 @@ pub(in crate::compilation) fn lexical_type_equalities(
     Ok(DiagnosticResult::new(equalities, diagnostics))
 }
 
-fn constraint_scope(
-    template: &GenericDeclarationTemplate,
-    key: &BoundUnitKey,
-) -> bray_checker::GenericConstraintScope {
+fn constraint_scope(template: &GenericDeclarationTemplate, key: &BoundUnitKey) -> bray_checker::GenericConstraintScope {
     let source = key.source().syntax();
 
     let contains = |occurrences: Vec<bray_symbols::ConstantExpressionOccurrence>| {
         occurrences.into_iter().any(|occurrence| {
             let syntax = occurrence.key().syntax();
 
-            syntax.source_id() == source.source_id()
-                && syntax.full_range().contains_range(source.full_range())
+            syntax.source_id() == source.source_id() && syntax.full_range().contains_range(source.full_range())
         })
     };
 
     // A header's embedded constants and their nested units precede that header's premises.
-    let checking_header = template
-        .constraints()
-        .iter()
-        .any(|constraint| match constraint {
-            GenericConstraintTemplate::TraitSatisfaction {
-                subject,
-                application,
-                ..
-            } => {
-                contains(subject.constant_expressions())
-                    || contains(application.constant_expressions())
-            }
-            GenericConstraintTemplate::TypeEquality { left, right, .. } => {
-                contains(left.constant_expressions()) || contains(right.constant_expressions())
-            }
-            GenericConstraintTemplate::Source { .. } | GenericConstraintTemplate::Resolved(_) => {
-                false
-            }
-        });
+    let checking_header = template.constraints().iter().any(|constraint| match constraint {
+        GenericConstraintTemplate::TraitSatisfaction { subject, application, .. } => {
+            contains(subject.constant_expressions()) || contains(application.constant_expressions())
+        }
+        GenericConstraintTemplate::TypeEquality { left, right, .. } => {
+            contains(left.constant_expressions()) || contains(right.constant_expressions())
+        }
+        GenericConstraintTemplate::Source { .. } | GenericConstraintTemplate::Resolved(_) => false,
+    });
 
     if checking_header || key.kind() == BoundUnitKind::TargetGate {
         return bray_checker::GenericConstraintScope::Unavailable;
@@ -163,8 +130,7 @@ fn constraint_scope(
         constraint.expression().is_some_and(|expression| {
             let syntax = expression.syntax();
 
-            syntax.source_id() == source.source_id()
-                && syntax.full_range().contains_range(source.full_range())
+            syntax.source_id() == source.source_id() && syntax.full_range().contains_range(source.full_range())
         }) || (key.kind() == BoundUnitKind::Constraint && constraint.unit_syntax() == Some(source))
     });
 
@@ -181,9 +147,7 @@ pub(in crate::compilation) fn generic_constraint_scope(
     owner: GenericOwnerId,
 ) -> Result<DiagnosticResult<bray_checker::GenericConstraintScope>, FactQueryError> {
     let template = context
-        .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(
-            owner,
-        ))
+        .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
         .map_err(binding_query_error)?;
 
     // The scope result retains the immutable diagnostics of its declaration template.

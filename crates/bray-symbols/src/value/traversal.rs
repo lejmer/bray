@@ -6,11 +6,12 @@ use std::sync::Arc;
 
 use bray_base::sorted_unique_shared_slice;
 
+use bray_diagnostics::DiagnosticSemanticValueDefect as Defect;
 use bray_target::TargetIdentity;
 
 use crate::{
-    AnySymbolId, IntegerConstant, IntegerSign, RealConstantBits, SemanticSymbol,
-    StaticReferenceSelection, SymbolName, SymbolOrdinal, TypeExpressionTemplate,
+    AnySymbolId, IntegerConstant, IntegerSign, RealConstantBits, SemanticSymbol, StaticReferenceSelection, SymbolName,
+    SymbolOrdinal, TypeExpressionTemplate,
 };
 
 /// One identity of a semantic value inside an ID space.
@@ -131,10 +132,7 @@ pub trait SemanticValue<I: SemanticIds>: Clone + Debug + Eq + Hash + Ord {
     type Mapped<J: SemanticIds>: SemanticValue<J>;
 
     /// Rebuilds the value with every ID mapped into another space.
-    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(
-        &self,
-        map: &mut M,
-    ) -> Result<Self::Mapped<J>, M::Error>;
+    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, map: &mut M) -> Result<Self::Mapped<J>, M::Error>;
 
     /// Visits the value's structure and IDs in encoding order.
     fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error>;
@@ -182,7 +180,10 @@ pub trait IdMap<I: SemanticIds, J: SemanticIds> {
     /// Maps a selected static reference.
     fn static_reference(&mut self, id: &I::StaticReference) -> Result<J::StaticReference, Self::Error>;
     /// Maps a static selection. Substitution closes it when its last open argument is known.
-    fn static_selection(&mut self, selection: &StaticReferenceSelection<I>) -> Result<StaticReferenceSelection<J>, Self::Error> {
+    fn static_selection(
+        &mut self,
+        selection: &StaticReferenceSelection<I>,
+    ) -> Result<StaticReferenceSelection<J>, Self::Error> {
         selection.map_parts(self)
     }
     /// Maps a declared type. Only an export maps one that is not checked yet.
@@ -310,49 +311,49 @@ impl<I: SemanticIds, F: FnMut(SemanticReference<I>)> SemanticVisitor<I> for Refe
     }
 
     fn ty(&mut self, id: &I::Ty) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::Type(id.clone()));
+        (self.0)(SemanticReference::Type(*id));
 
         Ok(())
     }
 
     fn constant_value(&mut self, id: &I::ConstantValue) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::ConstantValue(id.clone()));
+        (self.0)(SemanticReference::ConstantValue(*id));
 
         Ok(())
     }
 
     fn constant_term(&mut self, id: &I::ConstantTerm) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::ConstantTerm(id.clone()));
+        (self.0)(SemanticReference::ConstantTerm(*id));
 
         Ok(())
     }
 
     fn substitution(&mut self, id: &I::Substitution) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::Substitution(id.clone()));
+        (self.0)(SemanticReference::Substitution(*id));
 
         Ok(())
     }
 
     fn trait_application(&mut self, id: &I::TraitApplication) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::TraitApplication(id.clone()));
+        (self.0)(SemanticReference::TraitApplication(*id));
 
         Ok(())
     }
 
     fn dependency_contract(&mut self, id: &I::DependencyContract) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::DependencyContract(id.clone()));
+        (self.0)(SemanticReference::DependencyContract(*id));
 
         Ok(())
     }
 
     fn callable_instance(&mut self, id: &I::CallableInstance) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::CallableInstance(id.clone()));
+        (self.0)(SemanticReference::CallableInstance(*id));
 
         Ok(())
     }
 
     fn implementation_instance(&mut self, id: &I::ImplementationInstance) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::ImplementationInstance(id.clone()));
+        (self.0)(SemanticReference::ImplementationInstance(*id));
 
         Ok(())
     }
@@ -383,7 +384,7 @@ pub trait SemanticDecoder<I: SemanticIds> {
 
     /// Reads a variant's wire tag.
     fn variant(&mut self) -> Result<u32, Self::Error>;
-    /// Reports a wire tag that names no variant of the value being read.
+    /// Reports a wire tag that names no variant of the value being read, or no option state.
     fn unknown_variant(&mut self, tag: u32) -> Self::Error;
     /// Reads plain data or an optional value's presence.
     fn word(&mut self) -> Result<u32, Self::Error>;
@@ -392,14 +393,11 @@ pub trait SemanticDecoder<I: SemanticIds> {
     /// Reads raw data.
     fn bytes(&mut self) -> Result<Arc<[u8]>, Self::Error>;
     /// Reads a sequence length, then each item. A bounded decoder limits the length here.
-    fn sequence<T>(
-        &mut self,
-        item: impl FnMut(&mut Self) -> Result<T, Self::Error>,
-    ) -> Result<Vec<T>, Self::Error>;
+    fn sequence<T>(&mut self, item: impl FnMut(&mut Self) -> Result<T, Self::Error>) -> Result<Vec<T>, Self::Error>;
     /// Accounts for a value about to be moved to the heap.
     fn allocate(&mut self, bytes: usize) -> Result<(), Self::Error>;
-    /// Reports plain data that is not a valid value.
-    fn invalid(&mut self) -> Self::Error;
+    /// Reports plain data that is not a valid value, with the exact defect.
+    fn invalid(&mut self, defect: Defect) -> Self::Error;
 
     /// Reads a type.
     fn ty(&mut self) -> Result<I::Ty, Self::Error>;
@@ -503,15 +501,19 @@ plain_values! {
     }, |decoder| Ok((Self::from(decoder.word()?) << 32) | Self::from(decoder.word()?));
 
     char: |value, visitor| visitor.word(u32::from(*value)), |decoder| {
-        char::from_u32(decoder.word()?).ok_or_else(|| decoder.invalid())
+        char::from_u32(decoder.word()?).ok_or_else(|| decoder.invalid(Defect::CharacterCodePoint))
     };
 
     NonZeroU8: |value, visitor| visitor.word(value.get().into()), |decoder| {
-        u8::try_from(decoder.word()?).ok().and_then(Self::new).ok_or_else(|| decoder.invalid())
+        let value = u8::try_from(decoder.word()?).map_err(|_| decoder.invalid(Defect::NonZeroIntegerRange))?;
+
+        Self::new(value).ok_or_else(|| decoder.invalid(Defect::NonZeroIntegerZero))
     };
 
     NonZeroU16: |value, visitor| visitor.word(value.get().into()), |decoder| {
-        u16::try_from(decoder.word()?).ok().and_then(Self::new).ok_or_else(|| decoder.invalid())
+        let value = u16::try_from(decoder.word()?).map_err(|_| decoder.invalid(Defect::NonZeroIntegerRange))?;
+
+        Self::new(value).ok_or_else(|| decoder.invalid(Defect::NonZeroIntegerZero))
     };
 
     Arc<str>: |value, visitor| visitor.bytes(value.as_bytes()), |decoder| decoder.text();
@@ -519,19 +521,19 @@ plain_values! {
     IntegerConstant as Constant: |value, visitor| visitor.integer(value), |decoder| {
         let negative = decoder.value::<bool>()?;
 
-        Self::from_canonical(negative, decoder.bytes()?).ok_or_else(|| decoder.invalid())
+        Self::from_canonical(negative, decoder.bytes()?).map_err(|defect| decoder.invalid(defect))
     };
 
     RealConstantBits as Constant: |value, visitor| visitor.real(*value), |decoder| {
-        Self::from_be_bytes(&decoder.bytes()?).ok_or_else(|| decoder.invalid())
+        Self::from_be_bytes(&decoder.bytes()?).ok_or_else(|| decoder.invalid(Defect::RealConstantWidth))
     };
 
     SymbolName: |value, visitor| visitor.bytes(value.as_str().as_bytes()), |decoder| {
-        Self::try_new(decoder.text()?).ok_or_else(|| decoder.invalid())
+        Self::try_new(decoder.text()?).ok_or_else(|| decoder.invalid(Defect::EmptySymbolName))
     };
 
     TargetIdentity: |value, visitor| visitor.bytes(value.as_str().as_bytes()), |decoder| {
-        Self::try_new(decoder.text()?).ok_or_else(|| decoder.invalid())
+        Self::try_new(decoder.text()?).ok_or_else(|| decoder.invalid(Defect::EmptyTargetIdentity))
     };
 
     SymbolOrdinal: |value, visitor| visitor.word(value.raw()), |decoder| decoder.word().map(Self::new);

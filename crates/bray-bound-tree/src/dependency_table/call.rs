@@ -46,7 +46,10 @@ pub struct BoundCallReport {
 
 impl BoundCallReport {
     /// Retains the producer's equations alongside their instantiated storage obligations.
-    pub const fn new(requirements: Arc<[bray_symbols::DependencyRequirement]>, storage: BoundDependencyContract) -> Self {
+    pub const fn new(
+        requirements: Arc<[bray_symbols::DependencyRequirement]>,
+        storage: BoundDependencyContract,
+    ) -> Self {
         Self { requirements, storage }
     }
 
@@ -84,12 +87,17 @@ impl BoundCallReports {
 
     /// Enumerates completed report contracts with their normal outcome index.
     pub fn completed(&self) -> impl Iterator<Item = (usize, &BoundCallReport)> {
-        self.completed.iter().enumerate().filter_map(|(index, report)| Some((index, report.as_ref()?)))
+        self.completed
+            .iter()
+            .enumerate()
+            .filter_map(|(index, report)| Some((index, report.as_ref()?)))
     }
 
     /// Explicit produced report payloads in portable normal row order.
     pub fn payloads(&self) -> impl Iterator<Item = (usize, &bray_symbols::DependencySubject, &BoundCallReport)> {
-        self.payloads.iter().map(|((index, destination), report)| (*index, destination, report))
+        self.payloads
+            .iter()
+            .map(|((index, destination), report)| (*index, destination, report))
     }
 
     /// Reached failure prefixes with their associated report obligations.
@@ -98,13 +106,20 @@ impl BoundCallReports {
     }
 
     /// Reports accompanying failure with their outcome indices.
-    pub fn abnormal(&self) -> impl Iterator<Item = (usize, Option<bray_symbols::DependencyFailureKind>, &BoundCallReport)> {
-        self.failures().into_iter().flatten().enumerate().filter_map(|(index, row)| Some((index, row.kind, row.report.as_ref()?)))
+    pub fn abnormal(
+        &self,
+    ) -> impl Iterator<Item = (usize, Option<bray_symbols::DependencyFailureKind>, &BoundCallReport)> {
+        self.failures()
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .filter_map(|(index, row)| Some((index, row.kind, row.report.as_ref()?)))
     }
 
     /// Enumerates all possible report obligations at this phase.
     fn contracts(&self) -> impl Iterator<Item = &BoundDependencyContract> {
-        self.completed().map(|(_, report)| report.storage())
+        self.completed()
+            .map(|(_, report)| report.storage())
             .chain(self.payloads().map(|(_, _, report)| report.storage()))
             .chain(self.abnormal().map(|(_, _, report)| report.storage()))
     }
@@ -129,14 +144,19 @@ impl BoundReturnedValue {
     }
 
     /// The receiver or formal argument supplying this value.
-    pub const fn input_root(&self) -> bray_symbols::DependencySubjectRoot { self.root }
+    pub const fn input_root(&self) -> bray_symbols::DependencySubjectRoot {
+        self.root
+    }
 
     /// Whether the instantiated output is a borrow rather than an extracted owner.
-    pub const fn is_borrowed(&self) -> bool { self.borrowed }
+    pub const fn is_borrowed(&self) -> bool {
+        self.borrowed
+    }
 
     /// The current physical source, including borrowed layers crossed by extraction.
-    pub fn input_path(&self) -> &crate::StorageReferencePath { &self.input_path }
-
+    pub fn input_path(&self) -> &crate::StorageReferencePath {
+        &self.input_path
+    }
 }
 
 /// Declaration metadata needed to execute a frame outside its forming body.
@@ -181,30 +201,41 @@ pub struct BoundCallDependencyContracts {
     deferred_effects: Option<bray_symbols::DependencyEffectOutcomes<bray_symbols::DependencyStorageEffect>>,
     deferred_callee: Option<Arc<bray_symbols::CapturedCallable>>,
     deferred_completion: bool,
-    deferred_cleanup: Option<(Arc<[bray_symbols::DependencyStorageEffect]>, Arc<[bray_symbols::DependencyStorageEffect]>)>,
+    deferred_cleanup: Option<DeferredCleanup>,
+}
+
+/// Cleanup contracts retained by a lazy invocation.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+struct DeferredCleanup {
+    /// Cleanup for values captured by the invocation.
+    captures: Arc<[bray_symbols::DependencyStorageEffect]>,
+    /// Additional cleanup when the completion result is discarded.
+    result: Arc<[bray_symbols::DependencyStorageEffect]>,
 }
 
 impl BoundCallDependencyContracts {
     /// Shares the selected template's normalized normal outcomes.
-    pub fn with_captured_outcomes(
-        mut self,
-        template: &bray_symbols::DependencyContractTemplateData,
-    ) -> Self {
+    pub fn with_captured_outcomes(mut self, template: &bray_symbols::DependencyContractTemplateData) -> Self {
         self.captured_values = template.shared_captured_values();
 
         self
     }
 
     /// Returns the actual value expression bound by this invocation.
-    pub fn captured_values(&self) -> &[bray_symbols::CapturedValueOutcome] { &self.captured_values }
+    pub fn captured_values(&self) -> &[bray_symbols::CapturedValueOutcome] {
+        &self.captured_values
+    }
 
     /// Exact typed changes made by the selected invocation or deferred body.
     pub fn cell_changes(&self) -> impl Iterator<Item = &bray_symbols::DependencyStorageEffect> {
-        self.captured_values.iter().flat_map(|row| row.cell_changes.as_deref().into_iter().flatten())
+        self.captured_values
+            .iter()
+            .flat_map(|row| row.cell_changes.as_deref().into_iter().flatten())
             .chain(
-                std::iter::once(self.reports()).chain(self.deferred_reports())
+                std::iter::once(self.reports())
+                    .chain(self.deferred_reports())
                     .flat_map(|reports| reports.failures().into_iter().flatten())
-                    .flat_map(|row| row.cell_changes.as_deref().into_iter().flatten())
+                    .flat_map(|row| row.cell_changes.as_deref().into_iter().flatten()),
             )
     }
 
@@ -276,15 +307,23 @@ impl BoundCallDependencyContracts {
     }
 
     /// Selected dispatch and witnesses retained by the formed value.
-    pub fn deferred_callee(&self) -> Option<&Arc<bray_symbols::CapturedCallable>> { self.deferred_callee.as_ref() }
+    pub fn deferred_callee(&self) -> Option<&Arc<bray_symbols::CapturedCallable>> {
+        self.deferred_callee.as_ref()
+    }
 
     /// Body effects applied when this lazy invocation is driven.
     pub fn deferred_effects(&self) -> Option<&[bray_symbols::DependencyStorageEffect]> {
-        self.deferred_effects.as_ref().map(bray_symbols::DependencyEffectOutcomes::possible)
+        self.deferred_effects
+            .as_ref()
+            .map(bray_symbols::DependencyEffectOutcomes::possible)
     }
 
     /// Effects of normal deferred completion, captured with the latent body.
-    pub fn deferred_effect_outcomes(&self) -> Option<&bray_symbols::DependencyEffectOutcomes<bray_symbols::DependencyStorageEffect>> { self.deferred_effects.as_ref() }
+    pub fn deferred_effect_outcomes(
+        &self,
+    ) -> Option<&bray_symbols::DependencyEffectOutcomes<bray_symbols::DependencyStorageEffect>> {
+        self.deferred_effects.as_ref()
+    }
 
     /// Retains cleanup contracts for captured values and the discarded completion result.
     pub fn with_deferred_cleanup(
@@ -292,19 +331,22 @@ impl BoundCallDependencyContracts {
         captures: impl IntoIterator<Item = bray_symbols::DependencyStorageEffect>,
         result: impl IntoIterator<Item = bray_symbols::DependencyStorageEffect>,
     ) -> Self {
-        self.deferred_cleanup = Some((bray_symbols::DependencyStorageEffect::normalize(captures), bray_symbols::DependencyStorageEffect::normalize(result)));
+        self.deferred_cleanup = Some(DeferredCleanup {
+            captures: bray_symbols::DependencyStorageEffect::normalize(captures),
+            result: bray_symbols::DependencyStorageEffect::normalize(result),
+        });
 
         self
     }
 
     /// Cleanup that can execute for values captured by this lazy invocation.
     pub fn deferred_capture_cleanup(&self) -> Option<&[bray_symbols::DependencyStorageEffect]> {
-        self.deferred_cleanup.as_ref().map(|(captures, _)| captures.as_ref())
+        self.deferred_cleanup.as_ref().map(|cleanup| cleanup.captures.as_ref())
     }
 
     /// Additional cleanup when this lazy invocation's completion result is discarded.
     pub fn deferred_result_cleanup(&self) -> Option<&[bray_symbols::DependencyStorageEffect]> {
-        self.deferred_cleanup.as_ref().map(|(_, result)| result.as_ref())
+        self.deferred_cleanup.as_ref().map(|cleanup| cleanup.result.as_ref())
     }
 
     /// Whether driving this invocation can return normally.
@@ -359,7 +401,9 @@ impl BoundCallDependencyContracts {
 
     /// Enumerates the checked obligations of all possible reports.
     pub fn report_contracts(&self) -> impl Iterator<Item = &BoundDependencyContract> {
-        self.reports.contracts().chain(self.deferred_reports.iter().flat_map(BoundCallReports::contracts))
+        self.reports
+            .contracts()
+            .chain(self.deferred_reports.iter().flat_map(BoundCallReports::contracts))
     }
 
     /// Returns report outputs from evaluating this invocation.
@@ -380,10 +424,7 @@ impl BoundCallDependencyContracts {
     }
 
     /// Retains synchronous cleanup obligations independently of the caller's execution mode.
-    pub fn with_synchronous_cleanup(
-        mut self,
-        requirements: &[bray_symbols::DependencyRequirement],
-    ) -> Self {
+    pub fn with_synchronous_cleanup(mut self, requirements: &[bray_symbols::DependencyRequirement]) -> Self {
         self.synchronous_cleanup = Arc::from(requirements);
 
         self
@@ -410,21 +451,33 @@ impl BoundCallDependencyContracts {
     }
 
     /// Returns transitions that may occur on normal invocation completion.
-    pub fn normal_effects(&self) -> &[bray_symbols::DependencyStorageEffect] { self.effects.normal() }
+    pub fn normal_effects(&self) -> &[bray_symbols::DependencyStorageEffect] {
+        self.effects.normal()
+    }
 
     /// Returns the connected effect contract for this invocation.
-    pub const fn effect_outcomes(&self) -> &bray_symbols::DependencyEffectOutcomes<bray_symbols::DependencyStorageEffect> { &self.effects }
+    pub const fn effect_outcomes(
+        &self,
+    ) -> &bray_symbols::DependencyEffectOutcomes<bray_symbols::DependencyStorageEffect> {
+        &self.effects
+    }
 
     /// Binds a selected purity promise to the opaque normal fallback.
     pub fn set_pure_normal_effect_bound(&mut self, selected_purity: bool) {
         self.pure_normal_effect_bound = selected_purity
             && self.deferred_effects.is_none()
             && self.captured_values.is_empty()
-            && self.effects.normal().iter().any(bray_symbols::DependencyStorageEffect::is_opaque_call_fallback);
+            && self
+                .effects
+                .normal()
+                .iter()
+                .any(bray_symbols::DependencyStorageEffect::is_opaque_call_fallback);
     }
 
     /// Whether valid call inputs can use the selected purity promise for opaque normal effects.
-    pub const fn has_pure_normal_effect_bound(&self) -> bool { self.pure_normal_effect_bound }
+    pub const fn has_pure_normal_effect_bound(&self) -> bool {
+        self.pure_normal_effect_bound
+    }
 
     /// Joins the portable reference origins before admission.
     pub fn references(&self) -> Vec<BoundCallReference> {
@@ -452,7 +505,10 @@ impl BoundCallDependencyContracts {
     }
 
     /// Retains the formal deferred requirements for binding to an actual frame.
-    pub fn with_deferred_template(mut self, template: Option<Arc<bray_symbols::DependencyContractTemplateData>>) -> Self {
+    pub fn with_deferred_template(
+        mut self,
+        template: Option<Arc<bray_symbols::DependencyContractTemplateData>>,
+    ) -> Self {
         self.deferred_template = template;
 
         self
@@ -473,12 +529,7 @@ impl BoundCallDependencyContracts {
     }
 
     pub(super) fn is_valid_for(&self, unit: BoundUnitId) -> bool {
-        self.phase_contracts()
-            .all(|contract| contract.is_valid_for(unit))
-            && self
-                .retained_inputs
-                .iter()
-                .flatten()
-                .all(|input| input.node().unit() == unit)
+        self.phase_contracts().all(|contract| contract.is_valid_for(unit))
+            && self.retained_inputs.iter().flatten().all(|input| input.node().unit() == unit)
     }
 }

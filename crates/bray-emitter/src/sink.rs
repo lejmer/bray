@@ -118,9 +118,7 @@ impl OutputSink {
     /// Returns the locale-neutral diagnostic representation of this destination.
     pub fn diagnostic_sink(&self) -> DiagnosticOutputSink {
         match self {
-            Self::ManagedFilesystem { published, .. } => {
-                DiagnosticOutputSink::Filesystem(published.clone())
-            }
+            Self::ManagedFilesystem { published, .. } => DiagnosticOutputSink::Filesystem(published.clone()),
             Self::Filesystem(path) => DiagnosticOutputSink::Filesystem(path.clone()),
             Self::Memory { collector, .. } => {
                 DiagnosticOutputSink::Memory(bray_diagnostics::DiagnosticSnippet::of(collector))
@@ -134,13 +132,8 @@ impl OutputSink {
             Self::ManagedFilesystem { published, .. } => {
                 OutputSinkCollisionKey::Filesystem(FilesystemCollisionKey::new(published))
             }
-            Self::Filesystem(path) => {
-                OutputSinkCollisionKey::Filesystem(FilesystemCollisionKey::new(path))
-            }
-            Self::Memory {
-                collector,
-                artifact,
-            } => {
+            Self::Filesystem(path) => OutputSinkCollisionKey::Filesystem(FilesystemCollisionKey::new(path)),
+            Self::Memory { collector, artifact } => {
                 // Collision validation owns keys independently of the planned sink collection.
                 OutputSinkCollisionKey::Memory {
                     collector: collector.clone(),
@@ -174,9 +167,9 @@ impl FilesystemCollisionKey {
 
         for component in path.components() {
             match component {
-                Component::Prefix(prefix) => components.push(FilesystemCollisionComponent::Prefix(
-                    normalize_component(prefix.as_os_str()),
-                )),
+                Component::Prefix(prefix) => {
+                    components.push(FilesystemCollisionComponent::Prefix(normalize_component(prefix.as_os_str())))
+                }
                 Component::RootDir => components.push(FilesystemCollisionComponent::Root),
                 Component::CurDir => {}
                 Component::ParentDir => match components.last() {
@@ -186,9 +179,9 @@ impl FilesystemCollisionKey {
                     Some(FilesystemCollisionComponent::Root) => {}
                     _ => components.push(FilesystemCollisionComponent::Parent),
                 },
-                Component::Normal(component) => components.push(
-                    FilesystemCollisionComponent::Normal(normalize_component(component)),
-                ),
+                Component::Normal(component) => {
+                    components.push(FilesystemCollisionComponent::Normal(normalize_component(component)))
+                }
             }
         }
 
@@ -206,11 +199,7 @@ enum FilesystemCollisionComponent {
 
 #[cfg(windows)]
 fn normalize_component(component: &OsStr) -> OsString {
-    component
-        .to_string_lossy()
-        .trim_end_matches(['.', ' '])
-        .to_lowercase()
-        .into()
+    component.to_string_lossy().trim_end_matches(['.', ' ']).to_lowercase().into()
 }
 
 #[cfg(not(windows))]
@@ -233,11 +222,7 @@ pub(crate) fn is_valid_host_file_name(name: &OsStr) -> bool {
         return false;
     }
 
-    let base = name
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .to_ascii_uppercase();
+    let base = name.split('.').next().unwrap_or_default().to_ascii_uppercase();
 
     !matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         && !is_numbered_reserved_name(&base, "COM")

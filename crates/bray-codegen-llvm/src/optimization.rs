@@ -55,18 +55,12 @@ mod tests {
         );
 
         assert_eq!(
-            optimization_pipeline(options(
-                OptimizationLevel::Basic,
-                SizePreference::MinimumSize
-            )),
+            optimization_pipeline(options(OptimizationLevel::Basic, SizePreference::MinimumSize)),
             Some("default<Oz>")
         );
     }
 
-    const fn options(
-        optimization: OptimizationLevel,
-        size_preference: SizePreference,
-    ) -> CodegenOptions {
+    const fn options(optimization: OptimizationLevel, size_preference: SizePreference) -> CodegenOptions {
         CodegenOptions::new(
             optimization,
             size_preference,

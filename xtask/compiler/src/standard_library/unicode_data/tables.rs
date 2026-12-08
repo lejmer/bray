@@ -15,14 +15,8 @@ pub(super) struct Tables {
 impl Tables {
     pub(super) fn payloads(&self) -> [Vec<u8>; 5] {
         [
-            self.root
-                .iter()
-                .flat_map(|value| value.to_le_bytes())
-                .collect(),
-            self.branches
-                .iter()
-                .flat_map(|value| value.to_le_bytes())
-                .collect(),
+            self.root.iter().flat_map(|value| value.to_le_bytes()).collect(),
+            self.branches.iter().flat_map(|value| value.to_le_bytes()).collect(),
             self.properties[0].clone(),
             self.properties[1].clone(),
             self.properties[2].clone(),
@@ -44,7 +38,7 @@ impl Tables {
         let mut leaf_ids = BTreeMap::new();
         let mut indexes = Vec::new();
 
-        for leaf in scalars.chunks_exact(LEAF_SIZE) {
+        for leaf in scalars.as_chunks::<LEAF_SIZE>().0 {
             let next = leaf_ids.len();
 
             let id = *leaf_ids.entry(leaf).or_insert_with(|| {
@@ -60,7 +54,7 @@ impl Tables {
         let mut branches = Vec::new();
         let mut branch_ids = BTreeMap::new();
 
-        for branch in indexes.chunks_exact(BRANCH_SIZE) {
+        for branch in indexes.as_chunks::<BRANCH_SIZE>().0 {
             let next = branch_ids.len();
 
             let id = *branch_ids.entry(branch).or_insert_with(|| {
@@ -79,9 +73,10 @@ impl Tables {
 
             for leaf in &leaves {
                 for group in leaf.chunks(8) {
-                    let bits = group.iter().enumerate().fold(0, |bits, (bit, scalar)| {
-                        bits | ((scalar >> property) & 1) << bit
-                    });
+                    let bits = group
+                        .iter()
+                        .enumerate()
+                        .fold(0, |bits, (bit, scalar)| bits | ((scalar >> property) & 1) << bit);
 
                     output.push(bits);
                 }
@@ -90,11 +85,7 @@ impl Tables {
             output
         });
 
-        Self {
-            root,
-            branches,
-            properties,
-        }
+        Self { root, branches, properties }
     }
 
     pub(super) fn sizes(&self) -> [usize; 5] {
@@ -114,13 +105,7 @@ impl Tables {
 
         render_array(&mut output, "CLASSIFICATION_ROOT", "u16", &self.root, 16);
 
-        render_array(
-            &mut output,
-            "CLASSIFICATION_BRANCHES",
-            "u16",
-            &self.branches,
-            16,
-        );
+        render_array(&mut output, "CLASSIFICATION_BRANCHES", "u16", &self.branches, 16);
 
         for (name, property) in PROPERTY_NAMES.iter().zip(&self.properties) {
             render_array(
@@ -142,18 +127,8 @@ impl Tables {
     }
 }
 
-fn render_array<T: std::fmt::Display>(
-    output: &mut String,
-    name: &str,
-    element: &str,
-    values: &[T],
-    columns: usize,
-) {
-    assert_eq!(
-        values.len() % columns,
-        0,
-        "Unicode table rows must be complete"
-    );
+fn render_array<T: std::fmt::Display>(output: &mut String, name: &str, element: &str, values: &[T], columns: usize) {
+    assert_eq!(values.len() % columns, 0, "Unicode table rows must be complete");
 
     writeln!(
         output,

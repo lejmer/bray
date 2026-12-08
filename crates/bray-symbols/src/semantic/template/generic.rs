@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 
 use crate::{
-    CheckedConstraint, GenericOwnerId, GenericParameterSymbolId, SymbolOrdinal,
-    TraitApplicationTemplate, TypeExpressionTemplate,
+    CheckedConstraint, GenericOwnerId, GenericParameterSymbolId, SymbolOrdinal, TraitApplicationTemplate,
+    TypeExpressionTemplate,
 };
 
 use super::DeclarationExpressionTemplate;
@@ -54,11 +54,7 @@ impl GenericConstraintTemplate {
         unit: bray_declarations::SyntaxAnchor,
         expression: DeclarationExpressionTemplate,
     ) -> Self {
-        Self::Source {
-            ordinal,
-            unit,
-            expression,
-        }
+        Self::Source { ordinal, unit, expression }
     }
 
     /// Creates one unevaluated trait-satisfaction constraint.
@@ -68,12 +64,7 @@ impl GenericConstraintTemplate {
         subject: TypeExpressionTemplate,
         application: TraitApplicationTemplate,
     ) -> Self {
-        Self::TraitSatisfaction {
-            ordinal,
-            unit,
-            subject,
-            application,
-        }
+        Self::TraitSatisfaction { ordinal, unit, subject, application }
     }
 
     /// Creates one unevaluated type-equality constraint.
@@ -83,12 +74,7 @@ impl GenericConstraintTemplate {
         left: TypeExpressionTemplate,
         right: TypeExpressionTemplate,
     ) -> Self {
-        Self::TypeEquality {
-            ordinal,
-            unit,
-            left,
-            right,
-        }
+        Self::TypeEquality { ordinal, unit, left, right }
     }
 
     /// Returns the constraint's stable declaration-order position.
@@ -112,31 +98,23 @@ impl GenericConstraintTemplate {
     /// Returns the source syntax that owns the independently bound constraint unit.
     pub const fn unit_syntax(&self) -> Option<bray_declarations::SyntaxAnchor> {
         match self {
-            Self::Source { unit, .. }
-            | Self::TraitSatisfaction { unit, .. }
-            | Self::TypeEquality { unit, .. } => Some(*unit),
+            Self::Source { unit, .. } | Self::TraitSatisfaction { unit, .. } | Self::TypeEquality { unit, .. } => {
+                Some(*unit)
+            }
             Self::Resolved(_) => None,
         }
     }
 
     /// Returns the retained subject and trait application for a trait-satisfaction constraint.
-    pub const fn trait_satisfaction_templates(
-        &self,
-    ) -> Option<(&TypeExpressionTemplate, &TraitApplicationTemplate)> {
+    pub const fn trait_satisfaction_templates(&self) -> Option<(&TypeExpressionTemplate, &TraitApplicationTemplate)> {
         match self {
-            Self::TraitSatisfaction {
-                subject,
-                application,
-                ..
-            } => Some((subject, application)),
+            Self::TraitSatisfaction { subject, application, .. } => Some((subject, application)),
             Self::Source { .. } | Self::TypeEquality { .. } | Self::Resolved(_) => None,
         }
     }
 
     /// Returns both retained type templates for a type-equality constraint.
-    pub const fn type_equality_templates(
-        &self,
-    ) -> Option<(&TypeExpressionTemplate, &TypeExpressionTemplate)> {
+    pub const fn type_equality_templates(&self) -> Option<(&TypeExpressionTemplate, &TypeExpressionTemplate)> {
         match self {
             Self::TypeEquality { left, right, .. } => Some((left, right)),
             Self::Source { .. } | Self::TraitSatisfaction { .. } | Self::Resolved(_) => None,
@@ -146,9 +124,7 @@ impl GenericConstraintTemplate {
     /// Returns the checked constraint when supplied by a compiled interface.
     pub const fn resolved(&self) -> Option<CheckedConstraint> {
         match self {
-            Self::Source { .. } | Self::TraitSatisfaction { .. } | Self::TypeEquality { .. } => {
-                None
-            }
+            Self::Source { .. } | Self::TraitSatisfaction { .. } | Self::TypeEquality { .. } => None,
             Self::Resolved(constraint) => Some(*constraint),
         }
     }

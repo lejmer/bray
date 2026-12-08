@@ -155,19 +155,11 @@ impl InterfaceValidationLimits {
     }
 
     /// Checks one externally controlled count against its configured ceiling.
-    pub fn check(
-        self,
-        limit: InterfaceLimit,
-        actual: u64,
-    ) -> Result<(), crate::InterfaceValidationError> {
+    pub fn check(self, limit: InterfaceLimit, actual: u64) -> Result<(), crate::InterfaceValidationError> {
         let maximum = self.maximum(limit);
 
         if actual > maximum {
-            return Err(crate::InterfaceValidationError::ResourceLimitExceeded {
-                limit,
-                actual,
-                maximum,
-            });
+            return Err(crate::InterfaceValidationError::ResourceLimitExceeded { limit, actual, maximum });
         }
 
         Ok(())
@@ -281,11 +273,7 @@ mod tests {
 
             assert_eq!(
                 limits.check(limit, 2),
-                Err(InterfaceValidationError::ResourceLimitExceeded {
-                    limit,
-                    actual: 2,
-                    maximum: 1,
-                })
+                Err(InterfaceValidationError::ResourceLimitExceeded { limit, actual: 2, maximum: 1 })
             );
         }
     }

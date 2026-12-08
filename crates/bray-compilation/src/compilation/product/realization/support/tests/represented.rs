@@ -25,38 +25,26 @@ fn standalone_shared_generator_next_demands_its_buffer_layout() {
 
     let key = source_function_body_key(&compilation, "main");
 
-    let bound = compilation
-        .bound_unit(key.clone())
-        .expect("generator consumer binds");
+    let bound = compilation.bound_unit(key.clone()).expect("generator consumer binds");
 
     let expression = bound
         .value()
         .tree()
         .expressions()
-        .find_map(|(id, expression)| {
-            matches!(expression, bray_bound_tree::BoundExpression::For(_)).then_some(id)
-        })
+        .find_map(|(id, expression)| matches!(expression, bray_bound_tree::BoundExpression::For(_)).then_some(id))
         .expect("consumer contains its selected iteration");
 
     let selected = compilation
         .iteration_source(key, expression)
         .expect("iteration selection publishes");
 
-    let selected = selected
-        .value()
-        .as_ref()
-        .expect("generator protocol is selected");
+    let selected = selected.value().as_ref().expect("generator protocol is selected");
 
     let target = codegen_target(&compilation);
     let cancellation = CancellationToken::new();
 
     let instance = compilation
-        .concrete_codegen_callable(
-            selected.next(),
-            [selected.iterator_witness()],
-            &target,
-            &cancellation,
-        )
+        .concrete_codegen_callable(selected.next(), [selected.iterator_witness()], &target, &cancellation)
         .expect("standalone next has a concrete instance");
 
     let mir = compilation
@@ -76,9 +64,11 @@ fn standalone_shared_generator_next_demands_its_buffer_layout() {
         .codegen_types(demanded, None, &target, &cancellation)
         .expect("standalone buffer layout realizes");
 
-    assert!(mappings.iter().any(|mapping| mapping.ty() == selected.source_type()
-        && matches!(mapping.kind(), bray_codegen::CodegenTypeKind::Aggregate(fields) if fields.len() == 3)),
-        "shared next receives the complete three-word generator layout");
+    assert!(
+        mappings.iter().any(|mapping| mapping.ty() == selected.source_type()
+            && matches!(mapping.kind(), bray_codegen::CodegenTypeKind::Aggregate(fields) if fields.len() == 3)),
+        "shared next receives the complete three-word generator layout"
+    );
 }
 
 #[test]
@@ -123,9 +113,7 @@ fn generator_cleanup_admits_and_expands_suspending_prefix_traversal() {
     let cancellation = CancellationToken::new();
 
     assert!(
-        mir.operations()
-            .iter()
-            .all(|operation| !matches!(operation.kind(),
+        mir.operations().iter().all(|operation| !matches!(operation.kind(),
         MirOperationKind::ReleaseBuffer { place, .. } if place.ty() == generator)),
         "growth retires the relocated prefix before releasing empty backing, without invoking element cleanup"
     );
@@ -151,10 +139,7 @@ fn generator_cleanup_admits_and_expands_suspending_prefix_traversal() {
             && place.ty() == generator
         {
             assert!(
-                collection
-                    .as_ref()
-                    .and_then(|collection| collection.retention())
-                    .is_some(),
+                collection.as_ref().and_then(|collection| collection.retention()).is_some(),
                 "every partial generator failure retains its enclosing cleanup frame"
             );
         }
@@ -179,34 +164,32 @@ fn generator_cleanup_admits_and_expands_suspending_prefix_traversal() {
         }
     );
 
-    let release = generated_lifecycle(
-        &compilation,
-        &codegen_target(&compilation),
-        reference.clone(),
-        132,
-    );
+    let release = generated_lifecycle(&compilation, &codegen_target(&compilation), reference.clone(), 132);
 
-    assert!(release.is_valid());
+    assert_eq!(release.validate(), Ok(()));
     assert!(release.frame_descriptor().is_some());
 
-    assert!(release.operations().iter().all(|operation| !matches!(operation.kind(),
+    assert!(
+        release.operations().iter().all(|operation| !matches!(operation.kind(),
         MirOperationKind::DischargeOutgoing { owner: MirOutgoingOwner::Value(ty), .. } if *ty == generator)),
-        "borrowed prefix release retains the existing generator allowance");
+        "borrowed prefix release retains the existing generator allowance"
+    );
 
     let context = crate::compilation::product::realization::synthetic::CompilationSyntheticLoweringContext::new(
-        &compilation, None, &cancellation).expect("generator lifecycle context must resolve");
+        &compilation,
+        None,
+        &cancellation,
+    )
+    .expect("generator lifecycle context must resolve");
 
     let expanded = bray_lowering::expand_lifecycle_continuations(&context, mir)
         .expect("generator cleanup must expand into its enclosing frame")
         .expect("generator disposal contains selected cleanup");
 
-    assert!(expanded.is_valid());
+    assert_eq!(expanded.validate(), Ok(()));
 
     assert!(
-        expanded
-            .operations()
-            .iter()
-            .any(|operation| matches!(operation.kind(),
+        expanded.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
             initializer: bray_ir::MirFrameInitializer::Callable(call), ..
         }) if matches!(call.target(), bray_ir::MirCallTarget::Lifecycle {
@@ -215,9 +198,11 @@ fn generator_cleanup_admits_and_expands_suspending_prefix_traversal() {
         "consuming disposal composes the admitted prefix frame"
     );
 
-    assert!(expanded.operations().iter().any(|operation| matches!(operation.kind(),
+    assert!(
+        expanded.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::DischargeOutgoing { owner: MirOutgoingOwner::Value(ty), .. } if *ty == generator)),
-        "consuming disposal retires the generator allowance in the caller");
+        "consuming disposal retires the generator allowance in the caller"
+    );
 }
 
 #[test]
@@ -290,15 +275,12 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
     "#;
 
     for imported in [false, true] {
-        let compilation = Compilation::load(standard_memory_request(source, imported))
-            .expect("fixture input must load");
+        let compilation =
+            Compilation::load(standard_memory_request(source, imported)).expect("fixture input must load");
 
         let diagnostics = compilation.check_diagnostics();
 
-        assert!(
-            !diagnostics.has_errors(),
-            "imported={imported}: {diagnostics:?}"
-        );
+        assert!(!diagnostics.has_errors(), "imported={imported}: {diagnostics:?}");
 
         let buffer = crate::test_support::source_function_parameter_type(&compilation, "inspect");
 
@@ -334,12 +316,10 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
             .owner_outgoing_calls(boxed, &cancellation)
             .expect("fixture `owner_outgoing_calls` call must succeed")
             .iter()
-            .filter_map(
-                |(instance, _, _)| match instance.generated_lifecycle_reference() {
-                    Some(MirHelperReference::LifecycleFrame { role, .. }) => Some(*role),
-                    _ => None,
-                },
-            )
+            .filter_map(|(instance, _, _)| match instance.generated_lifecycle_reference() {
+                Some(MirHelperReference::LifecycleFrame { role, .. }) => Some(*role),
+                _ => None,
+            })
             .collect::<Vec<_>>();
 
         assert_eq!(
@@ -388,19 +368,25 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
             131,
         );
 
-        assert!(release.is_valid(), "{release:?}");
+        assert_eq!(release.validate(), Ok(()), "{release:?}");
         assert!(release.frame_descriptor().is_some());
 
-        assert!(release.operations().iter().all(|operation| !matches!(operation.kind(),
+        assert!(
+            release.operations().iter().all(|operation| !matches!(operation.kind(),
             MirOperationKind::DischargeOutgoing { owner: MirOutgoingOwner::Value(ty), .. } if *ty == buffer)),
-            "borrowed release leaves the same buffer allowance live for refill or later cleanup");
+            "borrowed release leaves the same buffer allowance live for refill or later cleanup"
+        );
 
         let lowered = crate::test_support::source_function_lowering(&compilation, "dispose");
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
         let context = crate::compilation::product::realization::synthetic::CompilationSyntheticLoweringContext::new(
-            &compilation, None, &cancellation).expect("fixture compilation synthetic lowering context must be valid");
+            &compilation,
+            None,
+            &cancellation,
+        )
+        .expect("fixture compilation synthetic lowering context must be valid");
 
         let destruction = bray_lowering::expand_lifecycle_continuations(&context, mir)
             .expect("fixture `bray_lowering::expand_lifecycle_continuations` call must succeed")
@@ -414,11 +400,7 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
             | MirOperationKind::Destroy { place, .. } if place.ty() == buffer)
         };
 
-        let owner_ends = mir
-            .operations()
-            .iter()
-            .filter(|operation| consumes(operation.kind()))
-            .count();
+        let owner_ends = mir.operations().iter().filter(|operation| consumes(operation.kind())).count();
 
         let callbacks = destruction
             .operations()
@@ -426,16 +408,18 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
             .filter(|operation| consumes(operation.kind()))
             .count();
 
-        let discharges = destruction.operations().iter().filter(|operation| matches!(operation.kind(),
-            MirOperationKind::DischargeOutgoing { owner: MirOutgoingOwner::Value(ty), .. } if *ty == buffer)).count();
+        let discharges = destruction
+            .operations()
+            .iter()
+            .filter(|operation| {
+                matches!(operation.kind(),
+            MirOperationKind::DischargeOutgoing { owner: MirOutgoingOwner::Value(ty), .. } if *ty == buffer)
+            })
+            .count();
 
         assert!(discharges > 0);
 
-        assert_eq!(
-            discharges + callbacks,
-            owner_ends,
-            "one allowance end per consuming site"
-        );
+        assert_eq!(discharges + callbacks, owner_ends, "one allowance end per consuming site");
 
         let unit = compilation
             .compiler_known_type(RepresentationRole::Unit)
@@ -453,8 +437,14 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
 
         let allocated = crate::test_support::lowered_mir(&allocated);
 
-        let admission = allocated.operations().iter().position(|operation| matches!(operation.kind(),
-            MirOperationKind::AdmitOutgoing { owner: MirOutgoingOwner::Value(ty), .. } if *ty == buffer)).expect("fixture sequence must contain the selected entry");
+        let admission = allocated
+            .operations()
+            .iter()
+            .position(|operation| {
+                matches!(operation.kind(),
+            MirOperationKind::AdmitOutgoing { owner: MirOutgoingOwner::Value(ty), .. } if *ty == buffer)
+            })
+            .expect("fixture sequence must contain the selected entry");
 
         let allocation = allocated.operations().iter().position(|operation| matches!(operation.kind(),
             MirOperationKind::Memory(memory) if memory.kind() == &bray_bound_tree::CheckedMemoryOperationKind::RawBufferAllocate)).expect("fixture sequence must contain the selected entry");
@@ -479,8 +469,7 @@ fn allocation_owner_ends_balance_their_admissions() {
         }
     "#;
 
-    let compilation =
-        Compilation::load(standard_memory_request(source, false)).expect("fixture input must load");
+    let compilation = Compilation::load(standard_memory_request(source, false)).expect("fixture input must load");
 
     let diagnostics = compilation.check_diagnostics();
 
@@ -494,11 +483,7 @@ fn allocation_owner_ends_balance_their_admissions() {
                 let kinds = block
                     .operations()
                     .iter()
-                    .map(|id| {
-                        mir.operation(*id)
-                            .expect("fixture operation must exist")
-                            .kind()
-                    })
+                    .map(|id| mir.operation(*id).expect("fixture operation must exist").kind())
                     .collect::<Vec<_>>();
 
                 kinds.iter().enumerate().any(|(index, kind)| {
@@ -554,9 +539,11 @@ fn allocation_owner_ends_balance_their_admissions() {
 
             mir.operations()
                 .iter()
-                .any(|operation| matches!(operation.kind(),
+                .any(|operation| {
+                    matches!(operation.kind(),
                     MirOperationKind::Memory(memory)
-                        if memory.kind() == &bray_bound_tree::CheckedMemoryOperationKind::Deallocate))
+                        if memory.kind() == &bray_bound_tree::CheckedMemoryOperationKind::Deallocate)
+                })
                 .then_some(mir)
         })
         .collect::<Vec<_>>();

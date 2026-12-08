@@ -1,14 +1,13 @@
 use std::sync::Arc;
 
 use crate::{
-    ExternalToolFailure, ExternalToolOutput, ExternalToolResponseFileOperation, ExternalToolStream,
-    LinkInputId, LinkPlan, LinkedArtifact, StagingDestinationId, UnsupportedLinkRequirement,
+    ExternalToolFailure, ExternalToolOutput, ExternalToolResponseFileOperation, ExternalToolStream, LinkInputId,
+    LinkPlan, LinkedArtifact, StagingDestinationId, UnsupportedLinkRequirement,
 };
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticExternalToolExit,
-    DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation, DiagnosticId,
-    DiagnosticIoErrorKind, DiagnosticKind, DiagnosticLinkRequirement, DiagnosticNote,
-    DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticExternalToolExit, DiagnosticExternalToolFailureKind,
+    DiagnosticExternalToolOperation, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticLinkRequirement,
+    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_platform::{PlatformErrorKind, PlatformOperation};
 
@@ -18,8 +17,21 @@ pub(crate) fn failed_outcome(plan: &LinkPlan, failure: LinkFailure) -> LinkOutco
     LinkOutcome::failed(plan, failure, DiagnosticBag::new())
 }
 
-/// Creates stable structured diagnostics for one typed native link failure.
-pub fn link_failure_diagnostics(failure: &LinkFailure) -> DiagnosticBag {
+/// Creates stable structured diagnostics for a failure to select a driver for a link plan.
+///
+/// # Panics
+///
+/// Panics when `failure` is not a selection failure. Failures of a selected plan carry plan
+/// context through [`LinkOutcome::failed`].
+pub fn link_selection_failure_diagnostics(failure: &LinkFailure) -> DiagnosticBag {
+    assert!(
+        matches!(
+            failure,
+            LinkFailure::DriverIncompatible | LinkFailure::DriverUnavailable | LinkFailure::UnsupportedRequirement(_)
+        ),
+        "link failure {failure:?} belongs to a selected plan and needs its plan context"
+    );
+
     DiagnosticBag::single(link_failure_diagnostic(failure))
 }
 
@@ -27,32 +39,37 @@ fn link_failure_diagnostics_for_plan(plan: &LinkPlan, failure: &LinkFailure) -> 
     let mut diagnostic = with_plan_context(link_failure_diagnostic(failure), plan);
 
     match failure {
-        LinkFailure::MissingInput(id) => {
-            if let Some(input) = plan.input(*id) {
-                diagnostic = diagnostic.with_arg(DiagnosticArg::link_requirement(
-                    diagnostic_input_requirement(input.kind()),
-                ));
+        LinkFailure::MissingInput(id) | LinkFailure::InputInaccessible { input: id, .. } => {
+            let input = planned_input(plan, *id);
 
-                if let crate::LinkInputSource::File(path) = input.source() {
-                    diagnostic = diagnostic.with_arg(DiagnosticArg::file_path(path));
-                }
+            diagnostic =
+                diagnostic.with_arg(DiagnosticArg::link_requirement(diagnostic_input_requirement(input.kind())));
+
+            if let crate::LinkInputSource::File(path) = input.source() {
+                diagnostic = diagnostic.with_arg(DiagnosticArg::file_path(path));
             }
         }
-        LinkFailure::MissingOutput(id) | LinkFailure::InvalidOutput(id) => {
-            if let Some(output) = plan.output(*id) {
-                diagnostic = diagnostic
-                    .with_arg(DiagnosticArg::link_requirement(
-                        diagnostic_output_requirement(output.kind()),
-                    ))
-                    .with_arg(DiagnosticArg::file_path(output.destination().path()));
-            }
+        LinkFailure::MissingOutput(id)
+        | LinkFailure::InvalidOutput(id)
+        | LinkFailure::OutputInaccessible { output: id, .. } => {
+            let output = planned_output(plan, *id);
+
+            diagnostic = diagnostic
+                .with_arg(DiagnosticArg::link_requirement(diagnostic_output_requirement(output.kind())))
+                .with_arg(DiagnosticArg::file_path(output.destination().path()));
+        }
+        LinkFailure::StaleOutputRemoval { output: id, .. } => {
+            diagnostic = diagnostic.with_arg(DiagnosticArg::file_path(planned_output(plan, *id).destination().path()));
+        }
+        LinkFailure::ResponseFile => {
+            panic!("a response file failure carries its external tool diagnostic and never takes the plan path")
         }
         LinkFailure::DriverUnavailable
         | LinkFailure::DriverIncompatible
         | LinkFailure::UnsupportedRequirement(_)
-        | LinkFailure::ResponseFile
         | LinkFailure::Invocation
         | LinkFailure::ToolExit(_)
+        | LinkFailure::NonUnicodeArgument(_)
         | LinkFailure::ResourceExhausted
         | LinkFailure::OptimizationReport(_) => {}
     }
@@ -60,24 +77,44 @@ fn link_failure_diagnostics_for_plan(plan: &LinkPlan, failure: &LinkFailure) -> 
     DiagnosticBag::single(diagnostic)
 }
 
+/// Returns the planned input that a driver failure names.
+///
+/// # Panics
+///
+/// Panics when the plan has no such input. A driver reports only inputs of the plan it links.
+fn planned_input(plan: &LinkPlan, id: LinkInputId) -> &crate::LinkInput {
+    plan.input(id)
+        .unwrap_or_else(|| panic!("link failure names input {id:?}, which its plan does not contain"))
+}
+
+/// Returns the planned output that a driver failure names.
+///
+/// # Panics
+///
+/// Panics when the plan has no such output. A driver reports only outputs of the plan it links.
+fn planned_output(plan: &LinkPlan, id: StagingDestinationId) -> &crate::PlannedLinkedArtifact {
+    plan.output(id)
+        .unwrap_or_else(|| panic!("link failure names output {id:?}, which its plan does not contain"))
+}
+
 fn with_plan_context(diagnostic: Diagnostic, plan: &LinkPlan) -> Diagnostic {
     diagnostic
-        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(plan.target())))
-        .with_arg(DiagnosticArg::actual_product_identity(
-            bray_diagnostics::DiagnosticName::of(&plan.product()),
-        ))
-        .with_arg(DiagnosticArg::linker_driver_identity(
-            diagnostic_driver_identity(plan.driver()),
-        ))
+        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(
+            plan.target(),
+        )))
+        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+            &plan.product(),
+        )))
+        .with_arg(DiagnosticArg::linker_driver_identity(diagnostic_driver_identity(plan.driver())))
         .with_note(
             DiagnosticNote::new(DiagnosticNoteKind::LinkPlanContext)
-                .with_arg(DiagnosticArg::actual_product_identity(
-                    bray_diagnostics::DiagnosticName::of(&plan.product()),
-                ))
-                .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(plan.target())))
-                .with_arg(DiagnosticArg::linker_driver_identity(
-                    diagnostic_driver_identity(plan.driver()),
-                )),
+                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+                    &plan.product(),
+                )))
+                .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(
+                    plan.target(),
+                )))
+                .with_arg(DiagnosticArg::linker_driver_identity(diagnostic_driver_identity(plan.driver()))),
         )
 }
 
@@ -88,49 +125,49 @@ fn link_failure_diagnostic(failure: &LinkFailure) -> Diagnostic {
             unsupported_requirement_diagnostic(requirement),
             SeverityKind::Error,
         )
-        .with_arg(DiagnosticArg::link_requirement(
-            diagnostic_link_requirement(requirement),
-        )),
-        LinkFailure::DriverUnavailable => {
-            failure_diagnostic(DiagnosticKind::LinkerDriverUnavailable)
-        }
-        LinkFailure::DriverIncompatible => {
-            failure_diagnostic(DiagnosticKind::LinkerDriverIncompatible)
-        }
-        LinkFailure::MissingInput(input) => failure_diagnostic(DiagnosticKind::LinkerInputMissing)
+        .with_arg(DiagnosticArg::link_requirement(diagnostic_link_requirement(requirement))),
+        LinkFailure::DriverUnavailable => failure_diagnostic(DiagnosticKind::LinkerDriverUnavailable),
+        LinkFailure::DriverIncompatible => failure_diagnostic(DiagnosticKind::LinkerDriverIncompatible),
+        LinkFailure::MissingInput(input) => failure_diagnostic(DiagnosticKind::LinkerInputMissing).with_arg(
+            DiagnosticArg::input_index(
+                usize::try_from(input.ordinal())
+                    .unwrap_or_else(|_| unreachable!("u32 link input ordinal must fit usize")),
+            )
+            .unwrap_or_else(|| unreachable!("u32 link input ordinal must fit usize")),
+        ),
+        LinkFailure::InputInaccessible { input, kind } => failure_diagnostic(DiagnosticKind::LinkerInputReadFailed)
             .with_arg(
                 DiagnosticArg::input_index(
                     usize::try_from(input.ordinal())
                         .unwrap_or_else(|_| unreachable!("u32 link input ordinal must fit usize")),
                 )
                 .unwrap_or_else(|| unreachable!("u32 link input ordinal must fit usize")),
-            ),
+            )
+            .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(*kind))),
         LinkFailure::ResponseFile => failure_diagnostic(DiagnosticKind::LinkerResponseFileFailed),
         LinkFailure::Invocation => failure_diagnostic(DiagnosticKind::LinkerInvocationFailed),
-        LinkFailure::ToolExit(output) => {
-            failure_diagnostic(DiagnosticKind::LinkerExternalToolExitedUnsuccessfully)
-                .with_arg(DiagnosticArg::external_tool_exit(
-                    DiagnosticExternalToolExit::new(
-                        output.exit_code(),
-                        output.standard_output(),
-                        output.standard_error(),
-                    ),
-                ))
-                .with_note(DiagnosticNote::new(
-                    DiagnosticNoteKind::ExternalToolExitRequiresCorrection,
-                ))
+        LinkFailure::ToolExit(output) => failure_diagnostic(DiagnosticKind::LinkerExternalToolExitedUnsuccessfully)
+            .with_arg(DiagnosticArg::external_tool_exit(DiagnosticExternalToolExit::new(
+                output.exit_code(),
+                output.standard_output(),
+                output.standard_error(),
+            )))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::ExternalToolExitRequiresCorrection)),
+        LinkFailure::MissingOutput(output) => failure_diagnostic(DiagnosticKind::LinkerOutputMissing)
+            .with_arg(DiagnosticArg::artifact_ordinal(output.ordinal())),
+        LinkFailure::InvalidOutput(output) => failure_diagnostic(DiagnosticKind::LinkerOutputInvalid)
+            .with_arg(DiagnosticArg::artifact_ordinal(output.ordinal())),
+        LinkFailure::OutputInaccessible { output, kind } => failure_diagnostic(DiagnosticKind::LinkerOutputReadFailed)
+            .with_arg(DiagnosticArg::artifact_ordinal(output.ordinal()))
+            .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(*kind))),
+        LinkFailure::StaleOutputRemoval { kind, .. } => {
+            failure_diagnostic(DiagnosticKind::LinkerStaleOutputRemovalFailed)
+                .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(*kind)))
         }
-        LinkFailure::MissingOutput(output) => {
-            failure_diagnostic(DiagnosticKind::LinkerOutputMissing)
-                .with_arg(DiagnosticArg::artifact_ordinal(output.ordinal()))
+        LinkFailure::NonUnicodeArgument(argument) => {
+            failure_diagnostic(DiagnosticKind::LinkerArgumentNotUnicode).with_arg(DiagnosticArg::file_path(argument))
         }
-        LinkFailure::InvalidOutput(output) => {
-            failure_diagnostic(DiagnosticKind::LinkerOutputInvalid)
-                .with_arg(DiagnosticArg::artifact_ordinal(output.ordinal()))
-        }
-        LinkFailure::ResourceExhausted => {
-            failure_diagnostic(DiagnosticKind::LinkerResourceExhausted)
-        }
+        LinkFailure::ResourceExhausted => failure_diagnostic(DiagnosticKind::LinkerResourceExhausted),
         LinkFailure::OptimizationReport(problem) => optimization_report_diagnostic(problem),
     }
 }
@@ -147,9 +184,7 @@ fn external_tool_io_diagnostics(
     DiagnosticBag::single(with_plan_context(
         failure_diagnostic(DiagnosticKind::LinkerExternalToolIoFailed)
             .with_arg(DiagnosticArg::external_tool_operation(operation))
-            .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(
-                kind,
-            ))),
+            .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind))),
         plan,
     ))
 }
@@ -167,16 +202,10 @@ fn external_tool_contract_diagnostics(
     ))
 }
 
-const fn response_file_operation(
-    operation: ExternalToolResponseFileOperation,
-) -> DiagnosticExternalToolOperation {
+const fn response_file_operation(operation: ExternalToolResponseFileOperation) -> DiagnosticExternalToolOperation {
     match operation {
-        ExternalToolResponseFileOperation::Write => {
-            DiagnosticExternalToolOperation::ResponseFileWrite
-        }
-        ExternalToolResponseFileOperation::Remove => {
-            DiagnosticExternalToolOperation::ResponseFileRemove
-        }
+        ExternalToolResponseFileOperation::Write => DiagnosticExternalToolOperation::ResponseFileWrite,
+        ExternalToolResponseFileOperation::Remove => DiagnosticExternalToolOperation::ResponseFileRemove,
     }
 }
 
@@ -195,9 +224,7 @@ const fn platform_operation(operation: PlatformOperation) -> DiagnosticExternalT
     match operation {
         PlatformOperation::ThreadSpawn => DiagnosticExternalToolOperation::ThreadSpawn,
         PlatformOperation::ThreadJoin => DiagnosticExternalToolOperation::ThreadJoin,
-        PlatformOperation::ThreadRuntimeInitialization => {
-            DiagnosticExternalToolOperation::ThreadRuntimeInitialization
-        }
+        PlatformOperation::ThreadRuntimeInitialization => DiagnosticExternalToolOperation::ThreadRuntimeInitialization,
         PlatformOperation::Event => DiagnosticExternalToolOperation::Event,
         PlatformOperation::EventPoll => DiagnosticExternalToolOperation::EventPoll,
         PlatformOperation::EventRegistration => DiagnosticExternalToolOperation::EventRegistration,
@@ -205,14 +232,10 @@ const fn platform_operation(operation: PlatformOperation) -> DiagnosticExternalT
         PlatformOperation::ProcessSpawn => DiagnosticExternalToolOperation::ProcessSpawn,
         PlatformOperation::ProcessSignal => DiagnosticExternalToolOperation::ProcessSignal,
         PlatformOperation::ProcessWait => DiagnosticExternalToolOperation::ProcessWait,
-        PlatformOperation::SocketAddressResolution => {
-            DiagnosticExternalToolOperation::SocketAddressResolution
-        }
+        PlatformOperation::SocketAddressResolution => DiagnosticExternalToolOperation::SocketAddressResolution,
         PlatformOperation::SocketAddress => DiagnosticExternalToolOperation::SocketAddress,
         PlatformOperation::SocketBind => DiagnosticExternalToolOperation::SocketBind,
-        PlatformOperation::SocketConfiguration => {
-            DiagnosticExternalToolOperation::SocketConfiguration
-        }
+        PlatformOperation::SocketConfiguration => DiagnosticExternalToolOperation::SocketConfiguration,
         PlatformOperation::SocketConnect => DiagnosticExternalToolOperation::SocketConnect,
         PlatformOperation::SocketAccept => DiagnosticExternalToolOperation::SocketAccept,
         PlatformOperation::SocketReceive => DiagnosticExternalToolOperation::SocketReceive,
@@ -224,28 +247,18 @@ const fn platform_failure(kind: PlatformErrorKind) -> DiagnosticExternalToolFail
     match kind {
         PlatformErrorKind::Io(_) => DiagnosticExternalToolFailureKind::Io,
         PlatformErrorKind::InvalidSize => DiagnosticExternalToolFailureKind::InvalidSize,
-        PlatformErrorKind::ThreadIdentityExhausted => {
-            DiagnosticExternalToolFailureKind::ThreadIdentityExhausted
-        }
-        PlatformErrorKind::EventGenerationExhausted => {
-            DiagnosticExternalToolFailureKind::EventGenerationExhausted
-        }
-        PlatformErrorKind::InvalidEventIdentity => {
-            DiagnosticExternalToolFailureKind::InvalidEventIdentity
-        }
+        PlatformErrorKind::ThreadIdentityExhausted => DiagnosticExternalToolFailureKind::ThreadIdentityExhausted,
+        PlatformErrorKind::EventGenerationExhausted => DiagnosticExternalToolFailureKind::EventGenerationExhausted,
+        PlatformErrorKind::InvalidEventIdentity => DiagnosticExternalToolFailureKind::InvalidEventIdentity,
         PlatformErrorKind::RuntimeThreadAlreadyInitialized => {
             DiagnosticExternalToolFailureKind::RuntimeThreadAlreadyInitialized
         }
-        PlatformErrorKind::SynchronizationPoisoned => {
-            DiagnosticExternalToolFailureKind::SynchronizationPoisoned
-        }
+        PlatformErrorKind::SynchronizationPoisoned => DiagnosticExternalToolFailureKind::SynchronizationPoisoned,
         PlatformErrorKind::Unsupported => DiagnosticExternalToolFailureKind::Unsupported,
     }
 }
 
-fn diagnostic_link_requirement(
-    requirement: &UnsupportedLinkRequirement,
-) -> DiagnosticLinkRequirement {
+fn diagnostic_link_requirement(requirement: &UnsupportedLinkRequirement) -> DiagnosticLinkRequirement {
     match requirement {
         UnsupportedLinkRequirement::Target(target) => {
             DiagnosticLinkRequirement::Target(bray_diagnostics::DiagnosticName::of(target))
@@ -271,9 +284,7 @@ fn diagnostic_link_requirement(
     }
 }
 
-const fn diagnostic_product_requirement(
-    value: crate::LinkedProductKind,
-) -> DiagnosticLinkRequirement {
+const fn diagnostic_product_requirement(value: crate::LinkedProductKind) -> DiagnosticLinkRequirement {
     match value {
         crate::LinkedProductKind::Executable => DiagnosticLinkRequirement::ProductExecutable,
         crate::LinkedProductKind::SharedLibrary => DiagnosticLinkRequirement::ProductSharedLibrary,
@@ -283,49 +294,35 @@ const fn diagnostic_product_requirement(
 
 const fn diagnostic_input_requirement(value: crate::LinkInputKind) -> DiagnosticLinkRequirement {
     match value {
-        crate::LinkInputKind::RelocatableObject => {
-            DiagnosticLinkRequirement::InputRelocatableObject
-        }
+        crate::LinkInputKind::RelocatableObject => DiagnosticLinkRequirement::InputRelocatableObject,
         crate::LinkInputKind::Bitcode => DiagnosticLinkRequirement::InputBitcode,
         crate::LinkInputKind::Archive => DiagnosticLinkRequirement::InputArchive,
         crate::LinkInputKind::StartupObject => DiagnosticLinkRequirement::InputStartupObject,
-        crate::LinkInputKind::TerminationObject => {
-            DiagnosticLinkRequirement::InputTerminationObject
-        }
+        crate::LinkInputKind::TerminationObject => DiagnosticLinkRequirement::InputTerminationObject,
         crate::LinkInputKind::NativeLibrary => DiagnosticLinkRequirement::InputNativeLibrary,
         crate::LinkInputKind::Framework => DiagnosticLinkRequirement::InputFramework,
     }
 }
 
-const fn diagnostic_input_mode_requirement(
-    value: crate::LinkInputMode,
-) -> DiagnosticLinkRequirement {
+const fn diagnostic_input_mode_requirement(value: crate::LinkInputMode) -> DiagnosticLinkRequirement {
     match value {
         crate::LinkInputMode::Ordinary => DiagnosticLinkRequirement::InputModeOrdinary,
         crate::LinkInputMode::WholeArchive => DiagnosticLinkRequirement::InputModeWholeArchive,
     }
 }
 
-const fn diagnostic_output_requirement(
-    value: crate::LinkedArtifactKind,
-) -> DiagnosticLinkRequirement {
+const fn diagnostic_output_requirement(value: crate::LinkedArtifactKind) -> DiagnosticLinkRequirement {
     match value {
         crate::LinkedArtifactKind::Executable => DiagnosticLinkRequirement::OutputExecutable,
         crate::LinkedArtifactKind::SharedLibrary => DiagnosticLinkRequirement::OutputSharedLibrary,
         crate::LinkedArtifactKind::StaticLibrary => DiagnosticLinkRequirement::OutputStaticLibrary,
         crate::LinkedArtifactKind::ImportLibrary => DiagnosticLinkRequirement::OutputImportLibrary,
-        crate::LinkedArtifactKind::DebugCompanion => {
-            DiagnosticLinkRequirement::OutputDebugCompanion
-        }
-        crate::LinkedArtifactKind::PlatformCompanion => {
-            DiagnosticLinkRequirement::OutputPlatformCompanion
-        }
+        crate::LinkedArtifactKind::DebugCompanion => DiagnosticLinkRequirement::OutputDebugCompanion,
+        crate::LinkedArtifactKind::PlatformCompanion => DiagnosticLinkRequirement::OutputPlatformCompanion,
     }
 }
 
-const fn diagnostic_search_path_requirement(
-    value: crate::LinkSearchPathKind,
-) -> DiagnosticLinkRequirement {
+const fn diagnostic_search_path_requirement(value: crate::LinkSearchPathKind) -> DiagnosticLinkRequirement {
     match value {
         crate::LinkSearchPathKind::Library => DiagnosticLinkRequirement::SearchPathLibrary,
         crate::LinkSearchPathKind::Framework => DiagnosticLinkRequirement::SearchPathFramework,
@@ -340,14 +337,10 @@ const fn diagnostic_link_model_requirement(value: crate::LinkModel) -> Diagnosti
     }
 }
 
-const fn diagnostic_dead_strip_requirement(
-    value: crate::DeadStripPolicy,
-) -> DiagnosticLinkRequirement {
+const fn diagnostic_dead_strip_requirement(value: crate::DeadStripPolicy) -> DiagnosticLinkRequirement {
     match value {
         crate::DeadStripPolicy::Preserve => DiagnosticLinkRequirement::DeadStripPreserve,
-        crate::DeadStripPolicy::RemoveUnreachable => {
-            DiagnosticLinkRequirement::DeadStripRemoveUnreachable
-        }
+        crate::DeadStripPolicy::RemoveUnreachable => DiagnosticLinkRequirement::DeadStripRemoveUnreachable,
     }
 }
 
@@ -355,9 +348,7 @@ const fn diagnostic_section_garbage_collection_requirement(
     value: crate::SectionGarbageCollectionPolicy,
 ) -> DiagnosticLinkRequirement {
     match value {
-        crate::SectionGarbageCollectionPolicy::Preserve => {
-            DiagnosticLinkRequirement::SectionGarbageCollectionPreserve
-        }
+        crate::SectionGarbageCollectionPolicy::Preserve => DiagnosticLinkRequirement::SectionGarbageCollectionPreserve,
         crate::SectionGarbageCollectionPolicy::RemoveUnreferenced => {
             DiagnosticLinkRequirement::SectionGarbageCollectionRemoveUnreferenced
         }
@@ -372,9 +363,7 @@ const fn diagnostic_debug_requirement(value: crate::DebugLinkPolicy) -> Diagnost
     }
 }
 
-const fn diagnostic_subsystem_requirement(
-    value: crate::LinkSubsystem,
-) -> DiagnosticLinkRequirement {
+const fn diagnostic_subsystem_requirement(value: crate::LinkSubsystem) -> DiagnosticLinkRequirement {
     match value {
         crate::LinkSubsystem::Console => DiagnosticLinkRequirement::SubsystemConsole,
         crate::LinkSubsystem::Windowed => DiagnosticLinkRequirement::SubsystemWindowed,
@@ -384,43 +373,29 @@ const fn diagnostic_subsystem_requirement(
     }
 }
 
-const fn diagnostic_symbol_requirement(
-    value: crate::LinkSymbolRequirement,
-) -> DiagnosticLinkRequirement {
+const fn diagnostic_symbol_requirement(value: crate::LinkSymbolRequirement) -> DiagnosticLinkRequirement {
     match value {
         crate::LinkSymbolRequirement::EntryPoint => DiagnosticLinkRequirement::SymbolEntryPoint,
-        crate::LinkSymbolRequirement::ExportedSymbols => {
-            DiagnosticLinkRequirement::SymbolExportedSymbols
-        }
-        crate::LinkSymbolRequirement::RetainedSymbols => {
-            DiagnosticLinkRequirement::SymbolRetainedSymbols
-        }
+        crate::LinkSymbolRequirement::ExportedSymbols => DiagnosticLinkRequirement::SymbolExportedSymbols,
+        crate::LinkSymbolRequirement::RetainedSymbols => DiagnosticLinkRequirement::SymbolRetainedSymbols,
     }
 }
 
-const fn diagnostic_startup_requirement(
-    value: crate::LinkStartupMode,
-) -> DiagnosticLinkRequirement {
+const fn diagnostic_startup_requirement(value: crate::LinkStartupMode) -> DiagnosticLinkRequirement {
     match value {
         crate::LinkStartupMode::NotApplicable => DiagnosticLinkRequirement::StartupNotApplicable,
         crate::LinkStartupMode::ExplicitInputs => DiagnosticLinkRequirement::StartupExplicitInputs,
-        crate::LinkStartupMode::PlatformCompilerDriver => {
-            DiagnosticLinkRequirement::StartupPlatformCompilerDriver
-        }
+        crate::LinkStartupMode::PlatformCompilerDriver => DiagnosticLinkRequirement::StartupPlatformCompilerDriver,
     }
 }
 
-const fn diagnostic_runtime_requirement(
-    value: crate::LinkRuntimeMode,
-) -> DiagnosticLinkRequirement {
+const fn diagnostic_runtime_requirement(value: crate::LinkRuntimeMode) -> DiagnosticLinkRequirement {
     match value {
         crate::LinkRuntimeMode::ExplicitInput => DiagnosticLinkRequirement::RuntimeExplicitInput,
     }
 }
 
-const fn unsupported_requirement_diagnostic(
-    requirement: &UnsupportedLinkRequirement,
-) -> DiagnosticKind {
+const fn unsupported_requirement_diagnostic(requirement: &UnsupportedLinkRequirement) -> DiagnosticKind {
     match requirement {
         UnsupportedLinkRequirement::Target(_) => DiagnosticKind::LinkerUnsupportedTarget,
         UnsupportedLinkRequirement::Product(_) => DiagnosticKind::LinkerUnsupportedProduct,
@@ -438,9 +413,7 @@ const fn unsupported_requirement_diagnostic(
         UnsupportedLinkRequirement::Symbol(_) => DiagnosticKind::LinkerUnsupportedSymbol,
         UnsupportedLinkRequirement::Startup(_) => DiagnosticKind::LinkerUnsupportedStartup,
         UnsupportedLinkRequirement::Runtime(_) => DiagnosticKind::LinkerUnsupportedRuntime,
-        UnsupportedLinkRequirement::Optimization(_) => {
-            DiagnosticKind::LinkerUnsupportedOptimization
-        }
+        UnsupportedLinkRequirement::Optimization(_) => DiagnosticKind::LinkerUnsupportedOptimization,
     }
 }
 
@@ -455,6 +428,11 @@ pub enum LinkFailure {
     UnsupportedRequirement(UnsupportedLinkRequirement),
     /// One planned input was unavailable at invocation time.
     MissingInput(LinkInputId),
+    /// The host failed to inspect one planned input.
+    InputInaccessible {
+        input: LinkInputId,
+        kind: std::io::ErrorKind,
+    },
     /// Driver-owned response-file construction failed.
     ResponseFile,
     /// Linker or archiver invocation could not complete successfully.
@@ -465,6 +443,18 @@ pub enum LinkFailure {
     MissingOutput(StagingDestinationId),
     /// One produced linked output violated its staging contract.
     InvalidOutput(StagingDestinationId),
+    /// The host failed to inspect one produced linked output.
+    OutputInaccessible {
+        output: StagingDestinationId,
+        kind: std::io::ErrorKind,
+    },
+    /// The host failed to remove a stale output before the archiver wrote it again.
+    StaleOutputRemoval {
+        output: StagingDestinationId,
+        kind: std::io::ErrorKind,
+    },
+    /// The selected compiler driver needs Unicode arguments, and this argument, usually a path, is not valid Unicode.
+    NonUnicodeArgument(std::path::PathBuf),
     /// Linking exceeded an available resource or process budget.
     ResourceExhausted,
     /// The pinned linker optimization report violated its typed contract.
@@ -491,44 +481,26 @@ pub struct LinkOutcome {
 }
 
 impl LinkOutcome {
-    pub(crate) fn from_external_tool_failure(
-        plan: &LinkPlan,
-        failure: ExternalToolFailure,
-    ) -> Self {
+    pub(crate) fn from_external_tool_failure(plan: &LinkPlan, failure: ExternalToolFailure) -> Self {
         match failure {
             ExternalToolFailure::Cancelled => Self::cancelled(DiagnosticBag::new()),
-            ExternalToolFailure::ResponseFile {
-                path,
-                operation,
-                kind,
-            } => {
+            ExternalToolFailure::ResponseFile { path, operation, kind } => {
                 let diagnostic = with_plan_context(
                     failure_diagnostic(DiagnosticKind::LinkerResponseFileFailed)
                         .with_arg(DiagnosticArg::file_path(path))
-                        .with_arg(DiagnosticArg::external_tool_operation(
-                            response_file_operation(operation),
-                        ))
-                        .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(
-                            kind,
-                        ))),
+                        .with_arg(DiagnosticArg::external_tool_operation(response_file_operation(operation)))
+                        .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind))),
                     plan,
                 );
 
-                Self::failed_with_diagnostics(
-                    LinkFailure::ResponseFile,
-                    DiagnosticBag::single(diagnostic),
-                )
+                Self::failed_with_diagnostics(LinkFailure::ResponseFile, DiagnosticBag::single(diagnostic))
             }
             ExternalToolFailure::Process(error) => {
                 let operation = platform_operation(error.operation());
 
                 let diagnostics = match error.kind() {
-                    PlatformErrorKind::Io(kind) => {
-                        external_tool_io_diagnostics(plan, operation, kind)
-                    }
-                    kind => {
-                        external_tool_contract_diagnostics(plan, operation, platform_failure(kind))
-                    }
+                    PlatformErrorKind::Io(kind) => external_tool_io_diagnostics(plan, operation, kind),
+                    kind => external_tool_contract_diagnostics(plan, operation, platform_failure(kind)),
                 };
 
                 Self::failed_with_diagnostics(LinkFailure::Invocation, diagnostics)
@@ -547,20 +519,13 @@ impl LinkOutcome {
             ),
             ExternalToolFailure::InputDelivery { kind } => Self::failed_with_diagnostics(
                 LinkFailure::Invocation,
-                external_tool_io_diagnostics(
-                    plan,
-                    DiagnosticExternalToolOperation::StandardInputDelivery,
-                    kind,
-                ),
+                external_tool_io_diagnostics(plan, DiagnosticExternalToolOperation::StandardInputDelivery, kind),
             ),
         }
     }
 
     /// Creates a complete outcome from linker-produced staging records.
-    pub fn complete(
-        artifacts: impl IntoIterator<Item = LinkedArtifact>,
-        diagnostics: DiagnosticBag,
-    ) -> Self {
+    pub fn complete(artifacts: impl IntoIterator<Item = LinkedArtifact>, diagnostics: DiagnosticBag) -> Self {
         let mut artifacts: Vec<_> = artifacts.into_iter().collect();
 
         artifacts.sort_unstable_by_key(LinkedArtifact::destination);
@@ -606,10 +571,7 @@ impl LinkOutcome {
         &self.diagnostics
     }
 
-    pub(crate) fn with_optimization_report(
-        mut self,
-        report: crate::LinkOptimizationReport,
-    ) -> Self {
+    pub(crate) fn with_optimization_report(mut self, report: crate::LinkOptimizationReport) -> Self {
         if matches!(self.status, LinkStatus::Complete(_)) {
             self.optimization = Some(report);
         }
@@ -640,26 +602,24 @@ impl LinkOutcome {
 mod tests {
     use std::num::NonZeroU64;
 
-    use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
+    use bray_diagnostics::{
+        Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind,
+    };
 
-    use super::{LinkFailure, LinkOutcome, LinkStatus, failed_outcome, link_failure_diagnostics};
+    use super::{LinkFailure, LinkOutcome, LinkStatus, failed_outcome, link_selection_failure_diagnostics};
     use crate::test_support::link_plan;
     use crate::{
-        DeadStripPolicy, DebugLinkPolicy, LinkInputKind, LinkInputMode, LinkModel, LinkRuntimeMode,
-        LinkSearchPathKind, LinkStartupMode, LinkSubsystem, LinkSymbolRequirement,
-        LinkTimeOptimizationKind, LinkedArtifact, LinkedArtifactKind, LinkedProductKind,
-        SectionGarbageCollectionPolicy, StagingDestinationId, UnsupportedLinkRequirement,
+        DeadStripPolicy, DebugLinkPolicy, LinkInputKind, LinkInputMode, LinkModel, LinkRuntimeMode, LinkSearchPathKind,
+        LinkStartupMode, LinkSubsystem, LinkSymbolRequirement, LinkTimeOptimizationKind, LinkedArtifact,
+        LinkedArtifactKind, LinkedProductKind, SectionGarbageCollectionPolicy, StagingDestinationId,
+        UnsupportedLinkRequirement,
     };
     use bray_platform::{PlatformError, PlatformErrorKind, PlatformOperation};
     use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostics};
 
     #[test]
     fn complete_outcomes_retain_linker_produced_artifacts() {
-        let first = LinkedArtifact::new(
-            LinkedArtifactKind::Executable,
-            StagingDestinationId::new(0),
-            NonZeroU64::MIN,
-        );
+        let first = LinkedArtifact::new(LinkedArtifactKind::Executable, StagingDestinationId::new(0), NonZeroU64::MIN);
 
         let second = LinkedArtifact::new(
             LinkedArtifactKind::DebugCompanion,
@@ -786,76 +746,59 @@ mod tests {
         ];
 
         for (requirement, expected) in cases {
-            let diagnostics =
-                link_failure_diagnostics(&LinkFailure::UnsupportedRequirement(requirement));
+            let diagnostics = link_selection_failure_diagnostics(&LinkFailure::UnsupportedRequirement(requirement));
 
             assert_eq!(diagnostics.by_kind(expected).count(), 1);
             assert_goal_state_diagnostics(&diagnostics);
 
             match expected {
-                DiagnosticKind::LinkerUnsupportedTarget => assert_goal_state_diagnostic_kind(
-                    &diagnostics,
-                    DiagnosticKind::LinkerUnsupportedTarget,
-                ),
-                DiagnosticKind::LinkerUnsupportedProduct => assert_goal_state_diagnostic_kind(
-                    &diagnostics,
-                    DiagnosticKind::LinkerUnsupportedProduct,
-                ),
-                DiagnosticKind::LinkerUnsupportedInput => assert_goal_state_diagnostic_kind(
-                    &diagnostics,
-                    DiagnosticKind::LinkerUnsupportedInput,
-                ),
-                DiagnosticKind::LinkerUnsupportedInputMode => assert_goal_state_diagnostic_kind(
-                    &diagnostics,
-                    DiagnosticKind::LinkerUnsupportedInputMode,
-                ),
-                DiagnosticKind::LinkerUnsupportedOutput => assert_goal_state_diagnostic_kind(
-                    &diagnostics,
-                    DiagnosticKind::LinkerUnsupportedOutput,
-                ),
-                DiagnosticKind::LinkerUnsupportedSearchPath => assert_goal_state_diagnostic_kind(
-                    &diagnostics,
-                    DiagnosticKind::LinkerUnsupportedSearchPath,
-                ),
-                DiagnosticKind::LinkerUnsupportedLinkModel => assert_goal_state_diagnostic_kind(
-                    &diagnostics,
-                    DiagnosticKind::LinkerUnsupportedLinkModel,
-                ),
-                DiagnosticKind::LinkerUnsupportedDeadStrip => assert_goal_state_diagnostic_kind(
-                    &diagnostics,
-                    DiagnosticKind::LinkerUnsupportedDeadStrip,
-                ),
+                DiagnosticKind::LinkerUnsupportedTarget => {
+                    assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::LinkerUnsupportedTarget)
+                }
+                DiagnosticKind::LinkerUnsupportedProduct => {
+                    assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::LinkerUnsupportedProduct)
+                }
+                DiagnosticKind::LinkerUnsupportedInput => {
+                    assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::LinkerUnsupportedInput)
+                }
+                DiagnosticKind::LinkerUnsupportedInputMode => {
+                    assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::LinkerUnsupportedInputMode)
+                }
+                DiagnosticKind::LinkerUnsupportedOutput => {
+                    assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::LinkerUnsupportedOutput)
+                }
+                DiagnosticKind::LinkerUnsupportedSearchPath => {
+                    assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::LinkerUnsupportedSearchPath)
+                }
+                DiagnosticKind::LinkerUnsupportedLinkModel => {
+                    assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::LinkerUnsupportedLinkModel)
+                }
+                DiagnosticKind::LinkerUnsupportedDeadStrip => {
+                    assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::LinkerUnsupportedDeadStrip)
+                }
                 DiagnosticKind::LinkerUnsupportedSectionGarbageCollection => {
                     assert_goal_state_diagnostic_kind(
                         &diagnostics,
                         DiagnosticKind::LinkerUnsupportedSectionGarbageCollection,
                     );
                 }
-                DiagnosticKind::LinkerUnsupportedDebug => assert_goal_state_diagnostic_kind(
-                    &diagnostics,
-                    DiagnosticKind::LinkerUnsupportedDebug,
-                ),
-                DiagnosticKind::LinkerUnsupportedSubsystem => assert_goal_state_diagnostic_kind(
-                    &diagnostics,
-                    DiagnosticKind::LinkerUnsupportedSubsystem,
-                ),
-                DiagnosticKind::LinkerUnsupportedSymbol => assert_goal_state_diagnostic_kind(
-                    &diagnostics,
-                    DiagnosticKind::LinkerUnsupportedSymbol,
-                ),
-                DiagnosticKind::LinkerUnsupportedStartup => assert_goal_state_diagnostic_kind(
-                    &diagnostics,
-                    DiagnosticKind::LinkerUnsupportedStartup,
-                ),
-                DiagnosticKind::LinkerUnsupportedRuntime => assert_goal_state_diagnostic_kind(
-                    &diagnostics,
-                    DiagnosticKind::LinkerUnsupportedRuntime,
-                ),
+                DiagnosticKind::LinkerUnsupportedDebug => {
+                    assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::LinkerUnsupportedDebug)
+                }
+                DiagnosticKind::LinkerUnsupportedSubsystem => {
+                    assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::LinkerUnsupportedSubsystem)
+                }
+                DiagnosticKind::LinkerUnsupportedSymbol => {
+                    assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::LinkerUnsupportedSymbol)
+                }
+                DiagnosticKind::LinkerUnsupportedStartup => {
+                    assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::LinkerUnsupportedStartup)
+                }
+                DiagnosticKind::LinkerUnsupportedRuntime => {
+                    assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::LinkerUnsupportedRuntime)
+                }
                 DiagnosticKind::LinkerUnsupportedOptimization => {
-                    assert_goal_state_diagnostic_kind(
-                        &diagnostics,
-                        DiagnosticKind::LinkerUnsupportedOptimization,
-                    );
+                    assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::LinkerUnsupportedOptimization);
                 }
                 _ => panic!("test case must remain an unsupported-link requirement"),
             }
@@ -867,22 +810,13 @@ mod tests {
         let plan = link_plan();
 
         let cases = [
-            (
-                LinkFailure::DriverUnavailable,
-                DiagnosticKind::LinkerDriverUnavailable,
-            ),
-            (
-                LinkFailure::DriverIncompatible,
-                DiagnosticKind::LinkerDriverIncompatible,
-            ),
+            (LinkFailure::DriverUnavailable, DiagnosticKind::LinkerDriverUnavailable),
+            (LinkFailure::DriverIncompatible, DiagnosticKind::LinkerDriverIncompatible),
             (
                 LinkFailure::MissingInput(crate::LinkInputId::new(0)),
                 DiagnosticKind::LinkerInputMissing,
             ),
-            (
-                LinkFailure::Invocation,
-                DiagnosticKind::LinkerInvocationFailed,
-            ),
+            (LinkFailure::Invocation, DiagnosticKind::LinkerInvocationFailed),
             (
                 LinkFailure::MissingOutput(StagingDestinationId::new(0)),
                 DiagnosticKind::LinkerOutputMissing,
@@ -891,16 +825,15 @@ mod tests {
                 LinkFailure::InvalidOutput(StagingDestinationId::new(0)),
                 DiagnosticKind::LinkerOutputInvalid,
             ),
+            (LinkFailure::ResourceExhausted, DiagnosticKind::LinkerResourceExhausted),
             (
-                LinkFailure::ResourceExhausted,
-                DiagnosticKind::LinkerResourceExhausted,
+                LinkFailure::NonUnicodeArgument(std::path::PathBuf::from("app.o")),
+                DiagnosticKind::LinkerArgumentNotUnicode,
             ),
             (
-                LinkFailure::OptimizationReport(
-                    crate::LinkOptimizationReportProblem::Inaccessible(
-                        std::io::ErrorKind::PermissionDenied,
-                    ),
-                ),
+                LinkFailure::OptimizationReport(crate::LinkOptimizationReportProblem::Inaccessible(
+                    std::io::ErrorKind::PermissionDenied,
+                )),
                 DiagnosticKind::LinkerOptimizationReportInvalid,
             ),
         ];
@@ -909,42 +842,80 @@ mod tests {
             let outcome = failed_outcome(&plan, failure);
 
             match expected {
-                DiagnosticKind::LinkerDriverUnavailable => assert_goal_state_diagnostic_kind(
-                    outcome.diagnostics(),
-                    DiagnosticKind::LinkerDriverUnavailable,
-                ),
-                DiagnosticKind::LinkerDriverIncompatible => assert_goal_state_diagnostic_kind(
-                    outcome.diagnostics(),
-                    DiagnosticKind::LinkerDriverIncompatible,
-                ),
-                DiagnosticKind::LinkerInputMissing => assert_goal_state_diagnostic_kind(
-                    outcome.diagnostics(),
-                    DiagnosticKind::LinkerInputMissing,
-                ),
-                DiagnosticKind::LinkerInvocationFailed => assert_goal_state_diagnostic_kind(
-                    outcome.diagnostics(),
-                    DiagnosticKind::LinkerInvocationFailed,
-                ),
-                DiagnosticKind::LinkerOutputMissing => assert_goal_state_diagnostic_kind(
-                    outcome.diagnostics(),
-                    DiagnosticKind::LinkerOutputMissing,
-                ),
-                DiagnosticKind::LinkerOutputInvalid => assert_goal_state_diagnostic_kind(
-                    outcome.diagnostics(),
-                    DiagnosticKind::LinkerOutputInvalid,
-                ),
-                DiagnosticKind::LinkerResourceExhausted => assert_goal_state_diagnostic_kind(
-                    outcome.diagnostics(),
-                    DiagnosticKind::LinkerResourceExhausted,
-                ),
-                DiagnosticKind::LinkerOptimizationReportInvalid => {
-                    assert_goal_state_diagnostic_kind(
-                        outcome.diagnostics(),
-                        DiagnosticKind::LinkerOptimizationReportInvalid,
-                    )
+                DiagnosticKind::LinkerDriverUnavailable => {
+                    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::LinkerDriverUnavailable)
                 }
+                DiagnosticKind::LinkerDriverIncompatible => {
+                    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::LinkerDriverIncompatible)
+                }
+                DiagnosticKind::LinkerInputMissing => {
+                    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::LinkerInputMissing)
+                }
+                DiagnosticKind::LinkerInvocationFailed => {
+                    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::LinkerInvocationFailed)
+                }
+                DiagnosticKind::LinkerOutputMissing => {
+                    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::LinkerOutputMissing)
+                }
+                DiagnosticKind::LinkerOutputInvalid => {
+                    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::LinkerOutputInvalid)
+                }
+                DiagnosticKind::LinkerResourceExhausted => {
+                    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::LinkerResourceExhausted)
+                }
+                DiagnosticKind::LinkerArgumentNotUnicode => {
+                    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::LinkerArgumentNotUnicode)
+                }
+                DiagnosticKind::LinkerOptimizationReportInvalid => assert_goal_state_diagnostic_kind(
+                    outcome.diagnostics(),
+                    DiagnosticKind::LinkerOptimizationReportInvalid,
+                ),
                 _ => panic!("test case must remain a terminal link failure"),
             }
+        }
+    }
+
+    #[test]
+    fn host_inspection_failures_preserve_their_io_category() {
+        let plan = link_plan();
+        let denied = DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::PermissionDenied);
+
+        let cases = [
+            (
+                LinkFailure::InputInaccessible {
+                    input: crate::LinkInputId::new(0),
+                    kind: std::io::ErrorKind::PermissionDenied,
+                },
+                DiagnosticKind::LinkerInputReadFailed,
+            ),
+            (
+                LinkFailure::OutputInaccessible {
+                    output: StagingDestinationId::new(0),
+                    kind: std::io::ErrorKind::PermissionDenied,
+                },
+                DiagnosticKind::LinkerOutputReadFailed,
+            ),
+            (
+                LinkFailure::StaleOutputRemoval {
+                    output: StagingDestinationId::new(0),
+                    kind: std::io::ErrorKind::PermissionDenied,
+                },
+                DiagnosticKind::LinkerStaleOutputRemovalFailed,
+            ),
+        ];
+
+        for (failure, expected) in cases {
+            let outcome = failed_outcome(&plan, failure);
+
+            assert_goal_state_diagnostic_kind(outcome.diagnostics(), expected);
+
+            let diagnostic = outcome
+                .diagnostics()
+                .iter()
+                .next()
+                .expect("failed outcome must publish a diagnostic");
+
+            assert!(diagnostic.args().contains(&denied), "{diagnostic:?}");
         }
     }
 
@@ -961,10 +932,7 @@ mod tests {
             },
         );
 
-        assert_goal_state_diagnostic_kind(
-            response.diagnostics(),
-            DiagnosticKind::LinkerResponseFileFailed,
-        );
+        assert_goal_state_diagnostic_kind(response.diagnostics(), DiagnosticKind::LinkerResponseFileFailed);
 
         let process = LinkOutcome::from_external_tool_failure(
             &plan,
@@ -974,10 +942,7 @@ mod tests {
             )),
         );
 
-        assert_goal_state_diagnostic_kind(
-            process.diagnostics(),
-            DiagnosticKind::LinkerExternalToolIoFailed,
-        );
+        assert_goal_state_diagnostic_kind(process.diagnostics(), DiagnosticKind::LinkerExternalToolIoFailed);
 
         let unsupported = LinkOutcome::from_external_tool_failure(
             &plan,
@@ -987,10 +952,7 @@ mod tests {
             )),
         );
 
-        assert_goal_state_diagnostic_kind(
-            unsupported.diagnostics(),
-            DiagnosticKind::LinkerExternalToolContractFailed,
-        );
+        assert_goal_state_diagnostic_kind(unsupported.diagnostics(), DiagnosticKind::LinkerExternalToolContractFailed);
 
         let pipe = LinkOutcome::from_external_tool_failure(
             &plan,
@@ -1000,9 +962,6 @@ mod tests {
             },
         );
 
-        assert_goal_state_diagnostic_kind(
-            pipe.diagnostics(),
-            DiagnosticKind::LinkerExternalToolIoFailed,
-        );
+        assert_goal_state_diagnostic_kind(pipe.diagnostics(), DiagnosticKind::LinkerExternalToolIoFailed);
     }
 }

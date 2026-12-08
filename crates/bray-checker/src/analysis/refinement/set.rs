@@ -32,10 +32,7 @@ impl RefinementSet {
     }
 
     pub(crate) fn len(&self) -> usize {
-        self.words
-            .iter()
-            .map(|word| word.count_ones() as usize)
-            .sum()
+        self.words.iter().map(|word| word.count_ones() as usize).sum()
     }
 
     pub(crate) fn clear(&mut self) {
@@ -90,16 +87,12 @@ impl RefinementSet {
     }
 
     pub(crate) fn indexes(&self) -> impl Iterator<Item = usize> + Clone + '_ {
-        self.words
-            .iter()
-            .enumerate()
-            .flat_map(|(word_index, word)| {
-                let word = *word;
+        self.words.iter().enumerate().flat_map(|(word_index, word)| {
+            let word = *word;
 
-                (0..u64::BITS as usize).filter_map(move |bit| {
-                    (word & (1_u64 << bit) != 0).then_some(word_index * u64::BITS as usize + bit)
-                })
-            })
+            (0..u64::BITS as usize)
+                .filter_map(move |bit| (word & (1_u64 << bit) != 0).then_some(word_index * u64::BITS as usize + bit))
+        })
     }
 }
 

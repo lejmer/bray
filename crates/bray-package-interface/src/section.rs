@@ -173,9 +173,7 @@ impl InterfaceSectionTag {
 
     /// Resolves one exact machine-readable section name.
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|section| section.as_str() == name)
+        Self::ALL.into_iter().find(|section| section.as_str() == name)
     }
 
     pub(crate) const fn is_optional(self) -> bool {
@@ -399,11 +397,7 @@ impl<'bytes> ValidatedInterfaceSection<'bytes> {
     }
 
     #[cfg(test)]
-    pub(crate) const fn for_test(
-        tag: InterfaceSectionTag,
-        record_count: u64,
-        bytes: &'bytes [u8],
-    ) -> Self {
+    pub(crate) const fn for_test(tag: InterfaceSectionTag, record_count: u64, bytes: &'bytes [u8]) -> Self {
         Self {
             tag,
             revision: InterfaceSectionRevision::CURRENT,
@@ -466,10 +460,7 @@ mod tests {
     #[test]
     fn section_names_round_trip_in_canonical_order() {
         for section in InterfaceSectionTag::ALL {
-            assert_eq!(
-                InterfaceSectionTag::from_name(section.as_str()),
-                Some(section)
-            );
+            assert_eq!(InterfaceSectionTag::from_name(section.as_str()), Some(section));
         }
 
         assert_eq!(InterfaceSectionTag::from_name("unknown"), None);

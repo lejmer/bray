@@ -1,6 +1,4 @@
-use bray_symbols::{
-    ConstantValueData, ConstantValueId, ConstantValueKind, SemanticValueStore, TypeData, TypeId,
-};
+use bray_symbols::{ConstantValueData, ConstantValueId, ConstantValueKind, SemanticValueStore, TypeData, TypeId};
 
 use crate::MirTargetContract;
 
@@ -36,10 +34,7 @@ pub(crate) fn test_constant_value() -> ConstantValueId {
         .unwrap_or_else(|error| panic!("test constant type must be valid: {error:?}"));
 
     store
-        .intern_constant_value(ConstantValueData::new(
-            ty,
-            ConstantValueKind::Boolean(false),
-        ))
+        .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(false)))
         .unwrap_or_else(|error| panic!("test constant must be valid: {error:?}"))
 }
 

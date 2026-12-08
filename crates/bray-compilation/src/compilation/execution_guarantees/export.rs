@@ -5,15 +5,13 @@ use bray_bound_tree::{BoundCallableTarget, BoundReferenceTarget};
 use bray_checker::{ExecutionObligation, ExecutionProperty, execution_condition_term};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableExecutionContract, CallableExecutionDomain,
-    CallableExecutionEvidence, CallableExecutionObligation, CallableExecutionOrigin,
-    CallableExecutionTarget, CallableSignatureQuery, CallableSymbolId,
-    SymbolOrdinal, SymbolQueryRequest,
+    AnySymbolId, CallableDefinitionId, CallableExecutionContract, CallableExecutionDomain, CallableExecutionEvidence,
+    CallableExecutionObligation, CallableExecutionOrigin, CallableExecutionTarget, CallableSignatureQuery,
+    CallableSymbolId, SymbolOrdinal, SymbolQueryRequest,
 };
 
 use crate::compilation::{
-    Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure,
-    SemanticQueryViolation,
+    Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -40,10 +38,7 @@ impl Compilation {
         &self,
         selected: &BTreeSet<AnySymbolId>,
         cancellation: &CancellationToken,
-    ) -> Result<
-        DiagnosticResult<BTreeMap<AnySymbolId, CallableExecutionContract>>,
-        FactQueryError,
-    > {
+    ) -> Result<DiagnosticResult<BTreeMap<AnySymbolId, CallableExecutionContract>>, FactQueryError> {
         let graph = self.symbol_graph()?;
         let mut diagnostics = DiagnosticBag::new();
 
@@ -89,9 +84,7 @@ impl Compilation {
                         match internal {
                             ExecutionObligation::Observation => PortableObligation::Observation,
                             ExecutionObligation::Termination => PortableObligation::Termination,
-                            ExecutionObligation::FiniteIteration => {
-                                PortableObligation::FiniteIteration
-                            }
+                            ExecutionObligation::FiniteIteration => PortableObligation::FiniteIteration,
                             _ => unreachable!("internal proof role is selected above"),
                         },
                     );
@@ -108,9 +101,9 @@ impl Compilation {
                 continue;
             };
 
-            let (mapping, inferred) = mappings.get(&anchor).unwrap_or_else(|| {
-                panic!("exported execution contract {symbol:?} has no obligation mapping")
-            });
+            let (mapping, inferred) = mappings
+                .get(&anchor)
+                .unwrap_or_else(|| panic!("exported execution contract {symbol:?} has no obligation mapping"));
 
             let mut evidence = Vec::new();
 
@@ -119,29 +112,28 @@ impl Compilation {
                     continue;
                 }
 
-                let portable = mapping
-                    .get(obligation)
-                    .unwrap_or_else(|| panic!("checked execution obligation {obligation:?} of {symbol:?} has no portable mapping"));
+                let portable = mapping.get(obligation).unwrap_or_else(|| {
+                    panic!("checked execution obligation {obligation:?} of {symbol:?} has no portable mapping")
+                });
 
                 let mut targets = Vec::new();
 
                 for (target, required) in dependencies {
                     match target {
-                        bray_checker::ExecutionDependencyTarget::Callable(
-                            BoundCallableTarget::Declaration(callable),
-                        ) => {
-                            let target_anchor =
-                                graph.declaration_syntax_anchor(callable.definition().symbol());
+                        bray_checker::ExecutionDependencyTarget::Callable(BoundCallableTarget::Declaration(
+                            callable,
+                        )) => {
+                            let target_anchor = graph.declaration_syntax_anchor(callable.definition().symbol());
 
                             let required = target_anchor
                                 .and_then(|anchor| mappings.get(&anchor))
                                 .and_then(|(mapping, _)| mapping.get(required))
                                 .copied()
-                                .or_else(|| {
-                                    super::imported::portable_imported_obligation(*required)
-                                });
+                                .or_else(|| super::imported::portable_imported_obligation(*required));
 
-                            let required = required.unwrap_or_else(|| panic!("checked dependency of {symbol:?} on {callable:?} has no portable obligation"));
+                            let required = required.unwrap_or_else(|| {
+                                panic!("checked dependency of {symbol:?} on {callable:?} has no portable obligation")
+                            });
 
                             let callable = values
                                 .intern_callable_instance(*callable)
@@ -149,23 +141,17 @@ impl Compilation {
 
                             targets.push((CallableExecutionTarget::Callable(callable), required));
                         }
-                        bray_checker::ExecutionDependencyTarget::Callable(
-                            BoundCallableTarget::Indirect(ty),
-                        ) => targets.push((
-                            CallableExecutionTarget::Indirect(*ty),
-                            PortableObligation::Property(ExecutionProperty::Pure, None),
-                        )),
-                        bray_checker::ExecutionDependencyTarget::Requirement {
-                            callable,
-                            dispatch,
-                        } => {
+                        bray_checker::ExecutionDependencyTarget::Callable(BoundCallableTarget::Indirect(ty)) => targets
+                            .push((
+                                CallableExecutionTarget::Indirect(*ty),
+                                PortableObligation::Property(ExecutionProperty::Pure, None),
+                            )),
+                        bray_checker::ExecutionDependencyTarget::Requirement { callable, dispatch } => {
                             let binding = self.binding_context(cancellation)?;
 
                             let requirement =
-                                crate::compilation::implementation::dispatch_requirement(
-                                    &binding, *dispatch,
-                                )
-                                .map_err(FactQueryError::from)?;
+                                crate::compilation::implementation::dispatch_requirement(&binding, *dispatch)
+                                    .map_err(FactQueryError::from)?;
 
                             let required = super::imported::portable_imported_obligation(*required)
                                 .expect("selected implementation premise retains an internal proof role");
@@ -178,25 +164,21 @@ impl Compilation {
                                 required,
                             ));
                         }
-                        _ => panic!(
-                            "checked execution proof of {symbol:?} contains unsupported target {target:?}"
-                        ),
+                        _ => panic!("checked execution proof of {symbol:?} contains unsupported target {target:?}"),
                     }
                 }
 
                 evidence.push(CallableExecutionEvidence::new(
-                    origins
-                        .get(&anchor)
-                        .copied()
-                        .unwrap_or(CallableExecutionOrigin::CheckedBody),
+                    origins.get(&anchor).copied().unwrap_or(CallableExecutionOrigin::CheckedBody),
                     *portable,
                     targets,
                 ));
             }
 
             for (total, post) in inferred {
-                let proof = evidence.iter().find(|proof| proof.obligation == *total)
-                    .unwrap_or_else(|| panic!("inferred completion {post:?} of {symbol:?} lacks its checked total proof {total:?}"));
+                let proof = evidence.iter().find(|proof| proof.obligation == *total).unwrap_or_else(|| {
+                    panic!("inferred completion {post:?} of {symbol:?} lacks its checked total proof {total:?}")
+                });
 
                 evidence.push(CallableExecutionEvidence {
                     origin: proof.origin,
@@ -238,12 +220,9 @@ impl Compilation {
             if self.callable_body_key(definition)?.is_none() {
                 let context = self.checker_context(cancellation)?;
 
-                if bray_checker::CheckerRequestContext::implementation_hook(&context, symbol)?
-                    .is_some_and(|hook| {
-                        hook.is_available()
-                            && (hook.hook().is_value_observation() || hook.hook().is_iteration())
-                    })
-                {
+                if bray_checker::CheckerRequestContext::implementation_hook(&context, symbol)?.is_some_and(|hook| {
+                    hook.is_available() && (hook.hook().is_value_observation() || hook.hook().is_iteration())
+                }) {
                     origins.insert(anchor, CallableExecutionOrigin::CompilerIntrinsic);
                 }
             }
@@ -262,8 +241,7 @@ impl Compilation {
             }
 
             if let Some(body) = self.callable_body_key(definition)? {
-                let certificate =
-                    self.certified_execution_with_cancellation(body.clone(), cancellation)?;
+                let certificate = self.certified_execution_with_cancellation(body.clone(), cancellation)?;
 
                 diagnostics.add_range(certificate.result().diagnostics().iter().cloned());
 
@@ -313,9 +291,7 @@ impl Compilation {
                         certificate
                             .guarded_properties
                             .iter()
-                            .map(|(source, property)| {
-                                ExecutionObligation::Property(*property, Some((*source).into()))
-                            }),
+                            .map(|(source, property)| ExecutionObligation::Property(*property, Some((*source).into()))),
                     )
                     .chain(
                         certificate
@@ -328,26 +304,15 @@ impl Compilation {
                     proofs.entry((anchor, obligation)).or_default();
                 }
 
-                record_proof_dependencies(
-                    graph,
-                    certificate.dependencies.iter().copied(),
-                    &mut proofs,
-                );
+                record_proof_dependencies(graph, certificate.dependencies.iter().copied(), &mut proofs);
             } else {
                 let origin =
                     if matches!(graph.containing_symbol(symbol), Some(AnySymbolId::Trait(_))) {
                         CallableExecutionOrigin::Requirement
-                    } else if self.intrinsic_projection_declaration(
-                        symbol,
-                        declared.value(),
-                        cancellation,
-                    )? {
+                    } else if self.intrinsic_projection_declaration(symbol, declared.value(), cancellation)? {
                         CallableExecutionOrigin::CompilerIntrinsic
-                    } else if let CallableSymbolId::Function(function) =
-                        definition.callable_symbol()
-                    {
-                        let foreign = self
-                            .foreign_callable_contract_with_cancellation(function, cancellation)?;
+                    } else if let CallableSymbolId::Function(function) = definition.callable_symbol() {
+                        let foreign = self.foreign_callable_contract_with_cancellation(function, cancellation)?;
 
                         diagnostics.add_range(foreign.diagnostics().iter().cloned());
 
@@ -399,11 +364,7 @@ impl Compilation {
                             .entry((
                                 anchor,
                                 ExecutionObligation::Postcondition(
-                                    bray_source::SourceSpan::new(
-                                        post.source_id(),
-                                        post.range(),
-                                    )
-                                    .into(),
+                                    bray_source::SourceSpan::new(post.source_id(), post.range()).into(),
                                 ),
                             ))
                             .or_default();
@@ -445,29 +406,24 @@ impl Compilation {
             .and_then(bray_symbols::ImplementationSymbolId::try_from_any)
             .expect("checked trait fulfillment retains its implementation");
 
-        let conformance =
-            self.trait_implementation_conformance_with_cancellation(implementation, cancellation)?;
+        let conformance = self.trait_implementation_conformance_with_cancellation(implementation, cancellation)?;
 
         diagnostics.add_range(conformance.diagnostics().iter().cloned());
 
         Ok(conformance.value().requirements().iter().find_map(|entry| {
             if entry.resolution()
-                != bray_symbols::TraitRequirementResolution::Explicit(
-                    bray_symbols::TraitMemberFulfillmentId::Callable(fulfillment),
-                )
+                != bray_symbols::TraitRequirementResolution::Explicit(bray_symbols::TraitMemberFulfillmentId::Callable(
+                    fulfillment,
+                ))
             {
                 return None;
             }
 
             match entry.requirement() {
-                bray_symbols::TraitMemberRequirementId::Callable(member)
-                    if member == protocol.iterator_next() =>
-                {
+                bray_symbols::TraitMemberRequirementId::Callable(member) if member == protocol.iterator_next() => {
                     Some(bray_compiler_known::CompilerKnownIterationRole::IteratorNext)
                 }
-                bray_symbols::TraitMemberRequirementId::Callable(member)
-                    if member == protocol.iterable_iterate() =>
-                {
+                bray_symbols::TraitMemberRequirementId::Callable(member) if member == protocol.iterable_iterate() => {
                     Some(bray_compiler_known::CompilerKnownIterationRole::IterableIterate)
                 }
                 _ => None,
@@ -482,18 +438,12 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<PortableExecutionContract, FactQueryError> {
         let Some(owner) = self.execution_contract_owner(symbol)? else {
-            return Ok((
-                Vec::new(),
-                BTreeMap::new(),
-                Vec::new(),
-                DiagnosticBag::new(),
-            ));
+            return Ok((Vec::new(), BTreeMap::new(), Vec::new(), DiagnosticBag::new()));
         };
 
         let declaration = self.execution_declaration(owner.source().syntax())?;
 
-        let intrinsic =
-            self.intrinsic_projection_declaration(symbol, declaration.value(), cancellation)?;
+        let intrinsic = self.intrinsic_projection_declaration(symbol, declaration.value(), cancellation)?;
 
         let inputs = self.execution_callable_inputs(symbol, cancellation)?;
         let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
@@ -503,14 +453,11 @@ impl Compilation {
         diagnostics.add_range(declaration.diagnostics().iter().cloned());
 
         let candidates = if matches!(symbol, AnySymbolId::Finalizer(_))
-            && demanded.iter().any(|obligation| {
-                matches!(
-                    obligation,
-                    ExecutionObligation::Property(ExecutionProperty::Total, _)
-                )
-            }) {
-            let definition =
-                CallableDefinitionId::try_new(symbol).expect("finalizer is a callable definition");
+            && demanded
+                .iter()
+                .any(|obligation| matches!(obligation, ExecutionObligation::Property(ExecutionProperty::Total, _)))
+        {
+            let definition = CallableDefinitionId::try_new(symbol).expect("finalizer is a callable definition");
 
             self.callable_body_key(definition)?
                 .map(|body| self.execution_candidates_with_cancellation(body, cancellation))
@@ -578,10 +525,7 @@ impl Compilation {
 
                 properties.insert(property.property);
 
-                mapping.insert(
-                    obligation,
-                    PortableObligation::Property(property.property, Some(ordinal)),
-                );
+                mapping.insert(obligation, PortableObligation::Property(property.property, Some(ordinal)));
             }
 
             if domain.guards.is_empty() {
@@ -589,10 +533,7 @@ impl Compilation {
                     if let ExecutionObligation::Property(property, None) = obligation {
                         properties.insert(*property);
 
-                        mapping.insert(
-                            *obligation,
-                            PortableObligation::Property(*property, Some(ordinal)),
-                        );
+                        mapping.insert(*obligation, PortableObligation::Property(*property, Some(ordinal)));
                     }
                 }
             }
@@ -601,9 +542,10 @@ impl Compilation {
 
             // An asserted entry that the body doesn't prove is checked at runtime. It has no
             // proof to export.
-            let proven = posts.value().iter().filter(|(_, source)| {
-                demanded.contains(&ExecutionObligation::Postcondition((*source).into()))
-            });
+            let proven = posts
+                .value()
+                .iter()
+                .filter(|(_, source)| demanded.contains(&ExecutionObligation::Postcondition((*source).into())));
 
             for (condition, source) in proven {
                 let Some(term) = execution_condition_term(values, condition, &inputs, boolean)
@@ -634,7 +576,7 @@ impl Compilation {
             for clause in &clauses {
                 let source = bray_source::SourceSpan::new(clause.source_id(), clause.range());
 
-                if !clause_terms.contains_key(&source) {
+                if let std::collections::btree_map::Entry::Vacant(entry) = clause_terms.entry(source) {
                     let term = execution_condition_term(
                         values,
                         &bray_checker::ExecutionCondition::boolean(true),
@@ -644,7 +586,7 @@ impl Compilation {
                     .map_err(FactQueryError::SemanticValueStore)?
                     .expect("a Boolean literal is a portable completion condition");
 
-                    clause_terms.insert(source, term);
+                    entry.insert(term);
                 }
             }
 
@@ -673,10 +615,11 @@ impl Compilation {
             });
 
             if let Some(variant) = variant {
-                let condition = bray_checker::ExecutionCondition::new(bray_checker::ExecutionConditionKind::VariantTest(
-                    variant,
-                    std::sync::Arc::new(bray_checker::ExecutionCondition::result()),
-                ));
+                let condition =
+                    bray_checker::ExecutionCondition::new(bray_checker::ExecutionConditionKind::VariantTest(
+                        variant,
+                        std::sync::Arc::new(bray_checker::ExecutionCondition::result()),
+                    ));
 
                 let term = execution_condition_term(values, &condition, &inputs, boolean)
                     .map_err(FactQueryError::SemanticValueStore)?
@@ -711,9 +654,9 @@ impl Compilation {
             let context = self.binding_context(cancellation)?;
 
             let signature = context
-                .resolve_symbol_query(SymbolQueryRequest::<
-                    bray_symbols::PredicateSignatureTemplateQuery,
-                >::new(predicate))
+                .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::PredicateSignatureTemplateQuery>::new(
+                    predicate,
+                ))
                 .map_err(crate::compilation::binder::binding_query_error)?;
 
             return Ok(signature
@@ -776,14 +719,9 @@ fn record_proof_dependencies(
     proofs: &mut SourceProofs,
 ) {
     for (owner, obligation, target, required) in dependencies {
-        proofs
-            .entry((owner, obligation))
-            .or_default()
-            .insert((target, required));
+        proofs.entry((owner, obligation)).or_default().insert((target, required));
 
-        if let bray_checker::ExecutionDependencyTarget::Callable(BoundCallableTarget::Declaration(
-            callable,
-        )) = target
+        if let bray_checker::ExecutionDependencyTarget::Callable(BoundCallableTarget::Declaration(callable)) = target
             && let Some(anchor) = graph.declaration_syntax_anchor(callable.definition().symbol())
         {
             proofs.entry((anchor, required)).or_default();

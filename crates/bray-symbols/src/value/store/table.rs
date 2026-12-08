@@ -1,11 +1,10 @@
 use std::sync::{Arc, OnceLock, RwLock};
 
 use super::super::{
-    CallableInstanceData, CallableInstanceId, ConstantTermData, ConstantTermId, ConstantValueData,
-    ConstantValueId, DependencyContractTemplateData, DependencyContractTemplateId,
-    GenericSubstitutionData, GenericSubstitutionId, ImplementationInstanceData,
-    ImplementationInstanceId, SemanticValueStoreError, SemanticValueStoreId, TraitApplicationData,
-    TraitApplicationId, TypeData, TypeId,
+    CallableInstanceData, CallableInstanceId, ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueId,
+    DependencyContractTemplateData, DependencyContractTemplateId, GenericSubstitutionData, GenericSubstitutionId,
+    ImplementationInstanceData, ImplementationInstanceId, SemanticValueStoreError, SemanticValueStoreId,
+    TraitApplicationData, TraitApplicationId, TypeData, TypeId,
     id::{InternedValueId, SemanticValueId},
 };
 
@@ -26,8 +25,11 @@ struct Entry<T> {
 /// Each slot is written once before its ID is published, and segments are never
 /// moved or freed, so readers need no lock and no hash lookup.
 struct Values<T> {
-    segments: [OnceLock<Box<[OnceLock<Entry<T>>]>>; SEGMENTS],
+    segments: [Segment<T>; SEGMENTS],
 }
+
+/// A lazily allocated run of write-once slots.
+type Segment<T> = OnceLock<Box<[OnceLock<Entry<T>>]>>;
 
 impl<T> Values<T> {
     fn new() -> Self {
@@ -50,8 +52,8 @@ impl<T> Values<T> {
     fn set(&self, slot: u32, entry: Entry<T>) {
         let (segment, offset) = Self::position(slot);
 
-        let segment = self.segments[segment]
-            .get_or_init(|| (0..FIRST_SEGMENT << segment).map(|_| OnceLock::new()).collect());
+        let segment =
+            self.segments[segment].get_or_init(|| (0..FIRST_SEGMENT << segment).map(|_| OnceLock::new()).collect());
 
         assert!(segment[offset].set(entry).is_ok(), "semantic value slot {slot} is written once");
     }
@@ -90,7 +92,13 @@ where
         for slot in 0..index.next_slot {
             let entry = self.values.get(slot).expect("published semantic value slots are written");
 
-            values.set(slot, Entry { store: entry.store, value: Arc::clone(&entry.value) });
+            values.set(
+                slot,
+                Entry {
+                    store: entry.store,
+                    value: Arc::clone(&entry.value),
+                },
+            );
         }
 
         Self {
@@ -100,11 +108,7 @@ where
         }
     }
 
-    pub(super) fn intern(
-        &self,
-        store: SemanticValueStoreId,
-        data: T,
-    ) -> Result<I, SemanticValueStoreError> {
+    pub(super) fn intern(&self, store: SemanticValueStoreId, data: T) -> Result<I, SemanticValueStoreError> {
         let digest = SemanticValueId::digest(&data);
 
         // Most requests intern an existing value, which needs only shared access.
@@ -170,10 +174,8 @@ pub(super) struct SemanticTables {
     pub(super) substitutions: InternTable<GenericSubstitutionData, GenericSubstitutionId>,
     pub(super) trait_applications: InternTable<TraitApplicationData, TraitApplicationId>,
     pub(super) callable_instances: InternTable<CallableInstanceData, CallableInstanceId>,
-    pub(super) implementation_instances:
-        InternTable<ImplementationInstanceData, ImplementationInstanceId>,
-    pub(super) dependency_contracts:
-        InternTable<DependencyContractTemplateData, DependencyContractTemplateId>,
+    pub(super) implementation_instances: InternTable<ImplementationInstanceData, ImplementationInstanceId>,
+    pub(super) dependency_contracts: InternTable<DependencyContractTemplateData, DependencyContractTemplateId>,
 }
 
 impl SemanticTables {

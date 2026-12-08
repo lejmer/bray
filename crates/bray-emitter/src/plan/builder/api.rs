@@ -1,6 +1,4 @@
-use bray_codegen::{
-    AssemblySyntaxKind, BackendArtifactKind, DebugInformationMode, DebugInformationOutputMode,
-};
+use bray_codegen::{AssemblySyntaxKind, BackendArtifactKind, DebugInformationMode, DebugInformationOutputMode};
 use bray_package_interface::{InterfaceArtifact, PackageInterfaceIdentity};
 use bray_symbols::ProductKind;
 use bray_target::{TargetIdentity, TargetOutputDescription};
@@ -24,11 +22,7 @@ impl EmissionPlanner {
         backend: Option<EmissionBackend>,
         package_interface: Option<InterfaceArtifact>,
     ) -> Self {
-        Self {
-            target,
-            backend,
-            package_interface,
-        }
+        Self { target, backend, package_interface }
     }
 
     /// Derives the complete artifact and backend request plan for one host request.

@@ -1,9 +1,8 @@
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 use bray_bound_tree::{BoundCallableTarget, SelectedArgument, SelectedCall};
 use bray_symbols::{
-    CallableSymbolId, DependencyContractTemplateData, DependencyContractTemplateId,
-    DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
-    SymbolOrdinal,
+    CallableSymbolId, DependencyContractTemplateData, DependencyContractTemplateId, DependencyRequirement,
+    DependencyRequirementKind, DependencySubject, DependencySubjectRoot, SymbolOrdinal,
 };
 
 pub(crate) fn parameter_root<C: CheckerRequestContext + ?Sized>(
@@ -43,9 +42,7 @@ pub(crate) fn parameter_root<C: CheckerRequestContext + ?Sized>(
                 .and_then(|binding| binding.key().ordinal())
                 .map(DependencySubjectRoot::Parameter)
         }
-        BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(_)) => {
-            Some(DependencySubjectRoot::Receiver)
-        }
+        BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(_)) => Some(DependencySubjectRoot::Receiver),
         _ => None,
     }
 }
@@ -62,12 +59,7 @@ pub(crate) fn opaque_result(call: &SelectedCall) -> bool {
 pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     call: &SelectedCall,
-    declaration: impl FnOnce(
-        CallableSymbolId,
-    ) -> Result<
-        DependencyContractTemplateId,
-        CheckerQueryError<C::UpstreamError>,
-    >,
+    declaration: impl FnOnce(CallableSymbolId) -> Result<DependencyContractTemplateId, CheckerQueryError<C::UpstreamError>>,
 ) -> Result<DependencyContractTemplateData, CheckerQueryError<C::UpstreamError>> {
     let store = request.semantic_values();
 
@@ -77,17 +69,25 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
         .map(|dispatch| request.context().dispatch_requirement(dispatch))
         .transpose()?;
 
-    let relation = call.implementation_hook().and_then(super::implementation::implementation_borrow);
-
-    let template = if let Some((source, authority)) = call
+    let relation = call
         .implementation_hook()
-        .and_then(super::implementation_dependency_source)
+        .and_then(super::implementation::implementation_borrow);
+
+    let template = if let Some((source, authority)) =
+        call.implementation_hook().and_then(super::implementation_dependency_source)
     {
-        let data = if matches!(call.implementation_hook(), Some(
-            bray_compiler_known::ImplementationHook::BorrowFrom | bray_compiler_known::ImplementationHook::BorrowMutFrom
-        )) {
-            relation.as_ref().and_then(bray_symbols::DependencyBorrowRelation::entry)
-                .expect("raw views retain the data dependencies of their physical pointer input").subject_root()
+        let data = if matches!(
+            call.implementation_hook(),
+            Some(
+                bray_compiler_known::ImplementationHook::BorrowFrom
+                    | bray_compiler_known::ImplementationHook::BorrowMutFrom
+            )
+        ) {
+            relation
+                .as_ref()
+                .and_then(bray_symbols::DependencyBorrowRelation::entry)
+                .expect("raw views retain the data dependencies of their physical pointer input")
+                .subject_root()
         } else {
             source
         };
@@ -167,7 +167,10 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
                 ));
 
                 cleanup.extend(shapes.input_parts(parameter.ty())?.into_iter().map(|(projections, ty)| {
-                    DependencyRequirement::SynchronousInputCleanup { subject: DependencySubject::new(root, projections), ty }
+                    DependencyRequirement::SynchronousInputCleanup {
+                        subject: DependencySubject::new(root, projections),
+                        ty,
+                    }
                 }));
             }
 
@@ -177,10 +180,7 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
         if call.invocation() == bray_symbols::CallableInvocation::Bray {
             template = template.with_abnormal_reports(requirements.iter().cloned());
 
-            if !body
-                .execution_properties()
-                .contains(&bray_symbols::ExecutionProperty::Pure)
-            {
+            if !body.execution_properties().contains(&bray_symbols::ExecutionProperty::Pure) {
                 template = template.with_completion_reports(requirements);
             }
         }
@@ -216,10 +216,7 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
 
     if matches!(
         call.implementation_hook(),
-        Some(
-            bray_compiler_known::ImplementationHook::TaskJoin
-                | bray_compiler_known::ImplementationHook::TaskCancel
-        )
+        Some(bray_compiler_known::ImplementationHook::TaskJoin | bray_compiler_known::ImplementationHook::TaskCancel)
     ) {
         // An opaque Task can return dependencies from any capture. Known body
         // producers are narrowed independently by completion-source discovery.
@@ -242,10 +239,7 @@ pub(crate) fn invocation_result_template(
     call: &SelectedCall,
     template: DependencyContractTemplateData,
 ) -> DependencyContractTemplateData {
-    if matches!(
-        call.resolution().result(),
-        bray_bound_tree::BoundCallResult::LazyFuture(_)
-    ) {
+    if matches!(call.resolution().result(), bray_bound_tree::BoundCallResult::LazyFuture(_)) {
         template.with_requirements(input_requirements(call))
     } else {
         template
@@ -256,19 +250,13 @@ pub(crate) fn invocation_result_template(
 pub(crate) fn call_result_template<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     selection: &bray_bound_tree::SemanticSelection,
-    declaration: impl FnOnce(
-        CallableSymbolId,
-    ) -> Result<
-        DependencyContractTemplateId,
-        CheckerQueryError<C::UpstreamError>,
-    >,
+    declaration: impl FnOnce(CallableSymbolId) -> Result<DependencyContractTemplateId, CheckerQueryError<C::UpstreamError>>,
 ) -> Result<super::defaults::CallResultDependencies, CheckerQueryError<C::UpstreamError>> {
     let bray_bound_tree::SemanticSelection::Call(call) = selection else {
         panic!("call static expansion retains its selected callable");
     };
 
-    let template =
-        invocation_result_template(call, callee_result_template(request, call, declaration)?);
+    let template = invocation_result_template(call, callee_result_template(request, call, declaration)?);
 
     super::defaults::expand_result_defaults(request, selection, &template)
 }
@@ -286,7 +274,10 @@ pub(crate) fn resolved_result_template<C: CheckerRequestContext + ?Sized>(
     // A callee whose only cleanup is its inputs needs no deferred edge, since the call
     // resolves each input against its actual value.
     let inputs_only = requirement.is_none()
-        && data.synchronous_cleanup().iter().all(|item| matches!(item, DependencyRequirement::SynchronousInputCleanup { .. }));
+        && data
+            .synchronous_cleanup()
+            .iter()
+            .all(|item| matches!(item, DependencyRequirement::SynchronousInputCleanup { .. }));
 
     let cleanup_call = instance.filter(|_| !inputs_only);
 
@@ -307,28 +298,35 @@ pub(crate) fn resolved_result_template<C: CheckerRequestContext + ?Sized>(
 
     let template = store.dependency_contract_template_data(template);
 
-    let result = super::witness::resolve(request, &template)?;
-    let recursive = instance.is_some_and(|instance| request.is_recursive_result(instance.definition().callable_symbol()));
+    let result = super::witness::resolve(request, template)?;
+
+    let recursive =
+        instance.is_some_and(|instance| request.is_recursive_result(instance.definition().callable_symbol()));
+
     let mut result = super::invocation::resolve(request, result, recursive)?;
 
-    if result
-        .effects()
-        .iter()
-        .any(|effect| matches!(effect, bray_symbols::DependencyStorageEffect::Direct { kind, .. }
+    if result.effects().iter().any(|effect| {
+        matches!(effect, bray_symbols::DependencyStorageEffect::Direct { kind, .. }
             | bray_symbols::DependencyStorageEffect::Indirect { kind, .. }
-            | bray_symbols::DependencyStorageEffect::UnboundedMutation { kind, .. } if kind.cleanup_type().is_some()))
-    {
+            | bray_symbols::DependencyStorageEffect::UnboundedMutation { kind, .. } if kind.cleanup_type().is_some())
+    }) {
         result = super::cleanup::resolve_contract_effects(request, result)?;
     }
 
     if instance.is_some() && inputs_only && !data.synchronous_cleanup().is_empty() {
         // An input that cannot be a future after substitution keeps only its type.
-        let cleanup = result.synchronous_cleanup().iter().map(|item| match item {
-            DependencyRequirement::SynchronousInputCleanup { ty, .. } if !super::call_checks_input(request, *ty) => {
-                item.clone().without_input()
-            }
-            item => item.clone(),
-        }).collect::<Vec<_>>();
+        let cleanup = result
+            .synchronous_cleanup()
+            .iter()
+            .map(|item| match item {
+                DependencyRequirement::SynchronousInputCleanup { ty, .. }
+                    if !super::call_checks_input(request, *ty) =>
+                {
+                    item.clone().without_input()
+                }
+                item => item.clone(),
+            })
+            .collect::<Vec<_>>();
 
         result = result.with_synchronous_cleanup(cleanup);
     }
@@ -341,7 +339,7 @@ pub(crate) fn resolved_result_template<C: CheckerRequestContext + ?Sized>(
         // The call checks the callee's inputs against its actual values. The deferred edge
         // covers the rest of the callee's cleanup.
         let inputs = if requirement.is_none() {
-            input_cleanup(request, &data, instance)
+            input_cleanup(request, data, instance)
         } else {
             Vec::new()
         };
@@ -386,28 +384,19 @@ fn input_cleanup<C: CheckerRequestContext + ?Sized>(
     store.dependency_contract_template_data(template).synchronous_cleanup().to_vec()
 }
 
-pub(super) fn input_requirements(
-    call: &SelectedCall,
-) -> impl Iterator<Item = DependencyRequirement> + '_ {
+pub(super) fn input_requirements(call: &SelectedCall) -> impl Iterator<Item = DependencyRequirement> + '_ {
     call.arguments()
         .iter()
         .map(|argument| match argument {
-            SelectedArgument::Explicit { ordinal, .. }
-            | SelectedArgument::Default { ordinal, .. } => value_requirement(
-                DependencySubjectRoot::Parameter(SymbolOrdinal::new(*ordinal)),
-            ),
+            SelectedArgument::Explicit { ordinal, .. } | SelectedArgument::Default { ordinal, .. } => {
+                value_requirement(DependencySubjectRoot::Parameter(SymbolOrdinal::new(*ordinal)))
+            }
         })
-        .chain(
-            call.receiver()
-                .map(|_| value_requirement(DependencySubjectRoot::Receiver)),
-        )
+        .chain(call.receiver().map(|_| value_requirement(DependencySubjectRoot::Receiver)))
 }
 
 fn value_requirement(root: DependencySubjectRoot) -> DependencyRequirement {
-    DependencyRequirement::direct(
-        DependencySubject::root(root),
-        DependencyRequirementKind::ValueDependencies,
-    )
+    DependencyRequirement::direct(DependencySubject::root(root), DependencyRequirementKind::ValueDependencies)
 }
 
 /// Resolves a portable input root to its complete checked input adaptation.
@@ -440,9 +429,7 @@ pub(crate) fn result_inputs(
         .borrows()
         .iter()
         .filter(|relation| relation.exit().subject_root() == DependencySubjectRoot::Result)
-        .filter(|relation| {
-            relation.provenance() != bray_symbols::DependencyReferenceProvenance::InputRegions
-        })
+        .filter(|relation| relation.provenance() != bray_symbols::DependencyReferenceProvenance::InputRegions)
         .filter_map(|relation| relation.entry())
         .filter_map(|entry| call.input_site(expression, entry.subject_root()))
         .collect::<std::collections::BTreeSet<_>>();
@@ -454,9 +441,7 @@ pub(crate) fn result_inputs(
             DependencyRequirement::Direct { subject, .. } => {
                 inputs.extend(call.input_site(expression, subject.subject_root()));
             }
-            DependencyRequirement::CleanupDependencies { requirements, .. } => {
-                pending.extend(requirements.iter())
-            }
+            DependencyRequirement::CleanupDependencies { requirements, .. } => pending.extend(requirements.iter()),
             DependencyRequirement::Guarded(guarded) => {
                 let subject = match guarded.guard() {
                     bray_symbols::DependencyGuard::NullablePresent(subject)
@@ -473,10 +458,7 @@ pub(crate) fn result_inputs(
                     pending.extend(input.storage());
                 }
             }
-            DependencyRequirement::FixedPoint {
-                definitions,
-                result,
-            } => {
+            DependencyRequirement::FixedPoint { definitions, result } => {
                 pending.extend(result.iter());
                 pending.extend(definitions.iter().flat_map(|definition| definition.iter()));
             }
@@ -499,10 +481,7 @@ impl super::ValueInputs {
         selections: &bray_bound_tree::CheckedSemanticSelections,
         mut declaration: impl FnMut(
             CallableSymbolId,
-        ) -> Result<
-            DependencyContractTemplateId,
-            CheckerQueryError<C::UpstreamError>,
-        >,
+        ) -> Result<DependencyContractTemplateId, CheckerQueryError<C::UpstreamError>>,
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
         for (expression, node) in request.unit().tree().expressions() {
             if request.is_cancelled() {
@@ -533,9 +512,7 @@ impl super::ValueInputs {
                 continue;
             }
 
-            let Some(bray_bound_tree::SemanticSelection::Call(call)) =
-                selections.expression(expression)
-            else {
+            let Some(bray_bound_tree::SemanticSelection::Call(call)) = selections.expression(expression) else {
                 if borrowed_result
                     && matches!(
                         node,
@@ -544,10 +521,7 @@ impl super::ValueInputs {
                             | bray_bound_tree::BoundExpression::Structured(_)
                     )
                 {
-                    let sources = self
-                        .operands(expression)
-                        .map(|source| (source, Vec::new()))
-                        .collect::<Vec<_>>();
+                    let sources = self.operands(expression).map(|source| (source, Vec::new())).collect::<Vec<_>>();
 
                     if !sources.is_empty() {
                         self.borrowed.insert(expression, sources);
@@ -584,13 +558,21 @@ impl super::ValueInputs {
                     continue;
                 }
 
-                let Some(input) = result_input(call, entry.subject_root()) else { continue; };
+                let Some(input) = result_input(call, entry.subject_root()) else {
+                    continue;
+                };
 
-                let Some(argument) = input.expression() else { continue; };
+                let Some(argument) = input.expression() else {
+                    continue;
+                };
 
                 let Some(projections) = crate::storage::unadapted_projections(
-                    request.semantic_values(), input.conversion(), entry.projections(),
-                ) else { continue; };
+                    request.semantic_values(),
+                    input.conversion(),
+                    entry.projections(),
+                ) else {
+                    continue;
+                };
 
                 let mut entry_ty = types
                     .expression(argument)
@@ -598,10 +580,9 @@ impl super::ValueInputs {
                     .ty();
 
                 for projection in projections {
-                    entry_ty =
-                        crate::storage::projected_value_type(request, entry_ty, *projection)?
-                            .value()
-                            .expect("returned borrow origin retains its checked projection");
+                    entry_ty = crate::storage::projected_value_type(request, entry_ty, *projection)?
+                        .value()
+                        .expect("returned borrow origin retains its checked projection");
                 }
 
                 // A lifetime anchor need not contain the referent. Only exact
@@ -644,12 +625,9 @@ impl super::ValueInputs {
                     continue;
                 }
 
-                let projected =
-                    crate::storage::projected_value_type(request, ty.ty(), *projection)?;
+                let projected = crate::storage::projected_value_type(request, ty.ty(), *projection)?;
 
-                let field_ty = projected
-                    .value()
-                    .expect("returned borrow field retains its checked projection");
+                let field_ty = projected.value().expect("returned borrow field retains its checked projection");
 
                 if request.semantic_values().unborrowed_type(field_ty)
                     != request.semantic_values().unborrowed_type(entry_ty)
@@ -664,8 +642,7 @@ impl super::ValueInputs {
             }
 
             if !sources.is_empty() {
-                self.borrowed
-                    .insert(expression, sources.into_iter().collect());
+                self.borrowed.insert(expression, sources.into_iter().collect());
             }
         }
 

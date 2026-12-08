@@ -1,26 +1,14 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{source_function_body_key};
 use super::fixtures::{assert_lowers_without_errors, assert_production_probes, production_host_compilation};
+use crate::test_support::source_function_body_key;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 #[ignore = "tier:proof"]
 fn execution_domains_use_live_witnesses_without_accepting_fabricated_or_stale_ones() {
     for (body, valid, missing_witness) in [
-        (
-            "let owner = produce(1); return observe(&owner);",
-            true,
-            false,
-        ),
-        (
-            "let owner = produce(2); return observe(&owner);",
-            false,
-            false,
-        ),
-        (
-            "let owner: Owner = { value = 1 }; return observe(&owner);",
-            false,
-            true,
-        ),
+        ("let owner = produce(1); return observe(&owner);", true, false),
+        ("let owner = produce(2); return observe(&owner);", false, false),
+        ("let owner: Owner = { value = 1 }; return observe(&owner);", false, true),
         (
             "let mut owner = produce(1); change(&mut owner); return observe(&owner);",
             false,
@@ -71,18 +59,12 @@ fn execution_domains_use_live_witnesses_without_accepting_fabricated_or_stale_on
             .execution_properties(key)
             .expect("live execution domain evidence must be checked");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{body}: {checked:#?}"
-        );
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{body}: {checked:#?}");
 
         assert_eq!(
             checked.diagnostics().iter().any(|diagnostic| {
                 diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven
-                    && super::fixtures::diagnostic_at_call(
-                        diagnostic, source_id, &source, "observe(&owner)",
-                    )
+                    && super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, "observe(&owner)")
             }),
             missing_witness,
             "{body}: {checked:#?}",
@@ -101,10 +83,7 @@ fn completion_witnesses_require_proven_preservation_across_calls() {
         ("let incidents = completed.incidents;", true),
         ("let value = observe();", true),
         ("let value = acquire();", true),
-        (
-            "let incidents = completed.incidents; let value = acquire();",
-            true,
-        ),
+        ("let incidents = completed.incidents; let value = acquire();", true),
     ] {
         let source = r#"
         trusted module app;
@@ -152,14 +131,15 @@ fn completion_witnesses_require_proven_preservation_across_calls() {
             BODY
             consume_completion(completed);
         }
-    "#.replace("BODY", body);
+    "#
+        .replace("BODY", body);
 
         let compilation = crate::test_support::compilation(&source);
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             compilation.check_diagnostics(),
             (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            &body,
+            body,
         );
     }
 }
@@ -177,7 +157,8 @@ fn closing_epoch_authority_cannot_be_copied_from_internal_fields() {
             ("probe_closing_epoch_fabricated_exit", missing),
             ("probe_closing_epoch_fabricated_retirement", missing),
         ],
-        &[],super::fixtures::check_probe_storage,
+        &[],
+        super::fixtures::check_probe_storage,
     );
 }
 
@@ -227,21 +208,13 @@ fn production_storage_lease_requires_admission_evidence() {
     for (admission, body, valid) in [
         (true, "let status = retire(pointer);", true),
         (false, "let status = retire(pointer);", false),
-        (
-            false,
-            "let address = activate(pointer, description);",
-            false,
-        ),
+        (false, "let address = activate(pointer, description);", false),
         (
             false,
             "trusted claim(description, pointer); let status = retire(pointer);",
             false,
         ),
-        (
-            true,
-            "lease = empty_lease(); let status = retire(pointer);",
-            false,
-        ),
+        (true, "lease = empty_lease(); let status = retire(pointer);", false),
         (
             true,
             "let address = activate(pointer, description); std.memory.write<u8>(address, 1);",
@@ -277,17 +250,10 @@ fn production_storage_lease_requires_admission_evidence() {
         let compilation = production_host_compilation(&caller);
 
         let lowered = compilation
-            .lowered_unit(crate::test_support::source_function_body_key(
-                &compilation,
-                "probe",
-            ))
+            .lowered_unit(crate::test_support::source_function_body_key(&compilation, "probe"))
             .expect("fixture callable must lower successfully");
 
-        assert_eq!(
-            !lowered.diagnostics().has_errors(),
-            valid,
-            "{caller}: {lowered:#?}"
-        );
+        assert_eq!(!lowered.diagnostics().has_errors(), valid, "{caller}: {lowered:#?}");
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
@@ -330,10 +296,7 @@ fn production_host_lease_retains_authority_across_fallible_preparation() {
 fn production_host_authority_cannot_be_constructed_from_fields() {
     let cases = [
         ("let host = host_value(&lease, &mut anchor);", None),
-        (
-            "let moved = lease; let host = host_value(&moved, &mut anchor);",
-            None,
-        ),
+        ("let moved = lease; let host = host_value(&moved, &mut anchor);", None),
         (
             "let fake: HostLease = { acquisition = lease.acquisition, synchronization = lease.synchronization, owner = lease.owner, active = true }; let host = host_value(&fake, &mut anchor);",
             Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
@@ -350,18 +313,9 @@ fn production_host_authority_cannot_be_constructed_from_fields() {
             "let other_lease = trusted host_access(); let mut other = trusted host_anchor(&other_lease); let value = host_value(&lease, &mut other);",
             Some(DiagnosticKind::CheckingTrustedObligationNotProven),
         ),
-        (
-            "let host = host_value(&lease, &mut anchor); host.next_identity = 0;",
-            None,
-        ),
-        (
-            "let host = host_value(&lease, &mut anchor); host.transitioning = true;",
-            None,
-        ),
-        (
-            "let host = host_value(&lease, &mut anchor); host.storage = none;",
-            None,
-        ),
+        ("let host = host_value(&lease, &mut anchor); host.next_identity = 0;", None),
+        ("let host = host_value(&lease, &mut anchor); host.transitioning = true;", None),
+        ("let host = host_value(&lease, &mut anchor); host.storage = none;", None),
         (
             "let host = host_value(&lease, &mut anchor); if let ?storage = host.storage { storage.released = true; }",
             None,
@@ -389,23 +343,15 @@ fn production_host_authority_cannot_be_constructed_from_fields() {
         })
         .collect::<String>();
 
-    let compilation = production_host_compilation(&format!(
-        "trusted internal module bray.runtime.bootstrap.host; {callers}"
-    ));
+    let compilation =
+        production_host_compilation(&format!("trusted internal module bray.runtime.bootstrap.host; {callers}"));
 
     for (index, (body, expected)) in cases.into_iter().enumerate() {
         let checked = compilation
-            .lowered_unit(source_function_body_key(
-                &compilation,
-                &format!("production_probe_{index}"),
-            ))
+            .lowered_unit(source_function_body_key(&compilation, &format!("production_probe_{index}")))
             .expect("production host probe must retain its checked result");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            expected.is_none(),
-            "{body}: {checked:#?}"
-        );
+        assert_eq!(!checked.diagnostics().has_errors(), expected.is_none(), "{body}: {checked:#?}");
 
         if let Some(expected) = expected {
             bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(), expected);

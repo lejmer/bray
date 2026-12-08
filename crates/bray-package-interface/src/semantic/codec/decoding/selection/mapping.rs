@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use super::model::{RecordSet, SelectedRecords};
 use crate::InterfaceValidationError;
 use crate::semantic::model::{
-    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId,
-    InterfaceDependencyContractId, InterfaceGenericSubstitutionId,
-    InterfaceImplementationInstanceId, InterfaceTraitApplicationId, InterfaceTypeId, RenumberIds,
+    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceDependencyContractId,
+    InterfaceGenericSubstitutionId, InterfaceImplementationInstanceId, InterfaceTraitApplicationId, InterfaceTypeId,
+    RenumberIds,
 };
 
 pub(super) struct RecordMaps {
@@ -41,50 +41,31 @@ impl RenumberIds for RecordMaps {
         &self,
         id: InterfaceGenericSubstitutionId,
     ) -> Result<InterfaceGenericSubstitutionId, InterfaceValidationError> {
-        remap_id(
-            &self.substitutions,
-            id.raw(),
-            InterfaceGenericSubstitutionId::new,
-        )
+        remap_id(&self.substitutions, id.raw(), InterfaceGenericSubstitutionId::new)
     }
 
     fn trait_application_id(
         &self,
         id: InterfaceTraitApplicationId,
     ) -> Result<InterfaceTraitApplicationId, InterfaceValidationError> {
-        remap_id(
-            &self.trait_applications,
-            id.raw(),
-            InterfaceTraitApplicationId::new,
-        )
+        remap_id(&self.trait_applications, id.raw(), InterfaceTraitApplicationId::new)
     }
 
     fn callable_instance_id(
         &self,
         id: InterfaceCallableInstanceId,
     ) -> Result<InterfaceCallableInstanceId, InterfaceValidationError> {
-        remap_id(
-            &self.callable_instances,
-            id.raw(),
-            InterfaceCallableInstanceId::new,
-        )
+        remap_id(&self.callable_instances, id.raw(), InterfaceCallableInstanceId::new)
     }
 
     fn implementation_instance_id(
         &self,
         id: InterfaceImplementationInstanceId,
     ) -> Result<InterfaceImplementationInstanceId, InterfaceValidationError> {
-        remap_id(
-            &self.implementation_instances,
-            id.raw(),
-            InterfaceImplementationInstanceId::new,
-        )
+        remap_id(&self.implementation_instances, id.raw(), InterfaceImplementationInstanceId::new)
     }
 
-    fn type_id(
-        &self,
-        id: InterfaceTypeId,
-    ) -> Result<InterfaceTypeId, InterfaceValidationError> {
+    fn type_id(&self, id: InterfaceTypeId) -> Result<InterfaceTypeId, InterfaceValidationError> {
         remap_id(&self.types, id.raw(), InterfaceTypeId::new)
     }
 
@@ -92,11 +73,7 @@ impl RenumberIds for RecordMaps {
         &self,
         id: InterfaceConstantValueId,
     ) -> Result<InterfaceConstantValueId, InterfaceValidationError> {
-        remap_id(
-            &self.constant_values,
-            id.raw(),
-            InterfaceConstantValueId::new,
-        )
+        remap_id(&self.constant_values, id.raw(), InterfaceConstantValueId::new)
     }
 
     fn constant_term_id(
@@ -110,11 +87,7 @@ impl RenumberIds for RecordMaps {
         &self,
         id: InterfaceDependencyContractId,
     ) -> Result<InterfaceDependencyContractId, InterfaceValidationError> {
-        remap_id(
-            &self.dependency_contracts,
-            id.raw(),
-            InterfaceDependencyContractId::new,
-        )
+        remap_id(&self.dependency_contracts, id.raw(), InterfaceDependencyContractId::new)
     }
 }
 
@@ -142,24 +115,17 @@ fn record_map<T>(records: &RecordSet<T>) -> Result<BTreeMap<u32, u32>, Interface
         .copied()
         .enumerate()
         .map(|(new, old)| {
-            let new = u32::try_from(new).map_err(|_| {
-                crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Index)
-            })?;
+            let new = u32::try_from(new)
+                .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Index))?;
 
             Ok((old, new))
         })
         .collect()
 }
 
-fn remap_id<T>(
-    map: &BTreeMap<u32, u32>,
-    old: u32,
-    constructor: fn(u32) -> T,
-) -> Result<T, InterfaceValidationError> {
+fn remap_id<T>(map: &BTreeMap<u32, u32>, old: u32, constructor: fn(u32) -> T) -> Result<T, InterfaceValidationError> {
     map.get(&old)
         .copied()
         .map(constructor)
-        .ok_or(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Index,
-        ))
+        .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Index))
 }

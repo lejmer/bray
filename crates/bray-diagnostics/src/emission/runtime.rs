@@ -67,10 +67,7 @@ pub struct DiagnosticFactRuntimeFailure {
 impl DiagnosticFactRuntimeFailure {
     /// Creates one exact query-runtime failure with its stable reason and typed context.
     pub fn new(reason: &'static str, context: impl Into<Box<[DiagnosticFailureField]>>) -> Self {
-        Self {
-            reason,
-            context: context.into(),
-        }
+        Self { reason, context: context.into() }
     }
 
     /// Returns the stable machine-readable leaf reason.

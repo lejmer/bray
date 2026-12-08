@@ -3,30 +3,28 @@ use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
-    BodyBehaviorCall, BodyBehaviorContributions, BodyBehaviorPhase, BoundCallableTarget,
-    BoundSourceAnchor, BoundUnitKey, CheckedBodyBehavior, TrustedCapabilityUse,
+    BodyBehaviorCall, BodyBehaviorContributions, BodyBehaviorPhase, BoundCallableTarget, BoundSourceAnchor,
+    BoundUnitKey, CheckedBodyBehavior, TrustedCapabilityUse,
 };
 use bray_checker::CheckerRequestContext;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, CallableCapabilityRequirement, CallableContractsQuery, CallableEffectRequirement,
-    CallableExecution, CallableExecutionRequirement, CallableParameterDefaultQuery,
-    CallableParameterDefaultTemplateQuery, CallableParameterDefaultValue, CallablePhaseBehavior,
-    CallableSymbolId, CurrentRunCancellation, LifecycleObligationKind, RuntimeDefaultBehavior,
-    StaticSymbolId, StructFieldDefaultQuery, StructFieldDefaultTemplateQuery,
-    StructFieldDefaultValue, SymbolOrigin, SymbolQueryRequest, TrustedCapabilitySymbolId, TypeData,
-    TypeExpressionTemplate, UnevaluatedDefaultTemplate, UnionPayloadDefaultValue,
+    AnySymbolId, CallableCapabilityRequirement, CallableContractsQuery, CallableEffectRequirement, CallableExecution,
+    CallableExecutionRequirement, CallableParameterDefaultQuery, CallableParameterDefaultTemplateQuery,
+    CallableParameterDefaultValue, CallablePhaseBehavior, CallableSymbolId, CurrentRunCancellation,
+    LifecycleObligationKind, RuntimeDefaultBehavior, StaticSymbolId, StructFieldDefaultQuery,
+    StructFieldDefaultTemplateQuery, StructFieldDefaultValue, SymbolOrigin, SymbolQueryRequest,
+    TrustedCapabilitySymbolId, TypeData, TypeExpressionTemplate, UnevaluatedDefaultTemplate, UnionPayloadDefaultValue,
     UnionPayloadFieldDefaultQuery, UnionPayloadFieldDefaultTemplateQuery,
 };
 
 use super::binder::{
-    CompilationBindingContext, bind_declared_execution_requirements,
-    bind_declared_trusted_capabilities, binding_query_error, static_dependencies_from_contract,
+    CompilationBindingContext, bind_declared_execution_requirements, bind_declared_trusted_capabilities,
+    binding_query_error, static_dependencies_from_contract,
 };
 use super::state::Compilation;
 use crate::compilation::{
-    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
-    SemanticSymbolCategory,
+    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory,
 };
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
 
@@ -51,8 +49,7 @@ impl BodyBehaviorBuilder {
     ) -> Result<(), FactQueryError> {
         self.effects.extend(behavior.effects().iter().copied());
 
-        self.capabilities
-            .extend(behavior.capabilities().iter().copied());
+        self.capabilities.extend(behavior.capabilities().iter().copied());
 
         if current_lane {
             self.execution_requirements
@@ -63,8 +60,7 @@ impl BodyBehaviorBuilder {
             .extend(behavior.lifecycle_obligations().iter().copied());
 
         self.static_dependencies.extend(
-            static_dependencies_from_contract(context, behavior.dependency_contract())
-                .map_err(binding_query_error)?,
+            static_dependencies_from_contract(context, behavior.dependency_contract()).map_err(binding_query_error)?,
         );
 
         Ok(())
@@ -90,25 +86,21 @@ impl BodyBehaviorBuilder {
         );
 
         for obligation in behavior.trusted_obligations() {
-            self.trusted_capabilities
-                .entry(obligation.declaration())
-                .or_default();
+            self.trusted_capabilities.entry(obligation.declaration()).or_default();
         }
 
         self.lifecycle_obligations
             .extend(behavior.lifecycle_obligations().iter().copied());
 
         self.static_dependencies.extend(
-            static_dependencies_from_contract(context, behavior.dependency_contract())
-                .map_err(binding_query_error)?,
+            static_dependencies_from_contract(context, behavior.dependency_contract()).map_err(binding_query_error)?,
         );
 
         Ok(())
     }
 
     fn merge_contributions(&mut self, contributions: &BodyBehaviorContributions) {
-        self.static_dependencies
-            .extend(contributions.static_dependencies());
+        self.static_dependencies.extend(contributions.static_dependencies());
 
         self.is_recovered |= contributions.is_recovered();
     }
@@ -122,16 +114,10 @@ impl BodyBehaviorBuilder {
         let capability_uses = self
             .trusted_capabilities
             .iter()
-            .map(|(capability, sources)| {
-                TrustedCapabilityUse::new(*capability, sources.iter().copied())
-            })
+            .map(|(capability, sources)| TrustedCapabilityUse::new(*capability, sources.iter().copied()))
             .collect::<Vec<_>>();
 
-        let trusted_capabilities = self
-            .trusted_capabilities
-            .keys()
-            .copied()
-            .collect::<Vec<_>>();
+        let trusted_capabilities = self.trusted_capabilities.keys().copied().collect::<Vec<_>>();
 
         CheckedBodyBehavior::new(unit, key.kind(), cancellation, self.is_recovered)
             .with_requirements(
@@ -177,8 +163,7 @@ impl Compilation {
             key.clone(),
             cancellation,
             |cancellation| {
-                let (behavior, diagnostics) =
-                    self.compute_reachable_body_behavior(&key, cancellation)?;
+                let (behavior, diagnostics) = self.compute_reachable_body_behavior(&key, cancellation)?;
 
                 Ok((DiagnosticResult::new(behavior, diagnostics), Box::new([])))
             },
@@ -199,9 +184,7 @@ impl Compilation {
         let symbols = self.symbol_graph()?;
 
         for call in contributions.result().value().behavior().calls() {
-            if let BoundCallableTarget::Indirect(ty) | BoundCallableTarget::TraitView { ty, .. } =
-                call.target()
-            {
+            if let BoundCallableTarget::Indirect(ty) | BoundCallableTarget::TraitView { ty, .. } = call.target() {
                 let data = binding_context.semantic_values().type_data(ty);
 
                 let TypeData::Callable(callable) = data else {
@@ -209,9 +192,8 @@ impl Compilation {
                 };
 
                 if callable.abi() != bray_symbols::CallableAbi::Bray {
-                    let capability = super::foreign::foreign_call_capability(self).expect(
-                        "foreign callable entry retains its compiler-known boundary capability",
-                    );
+                    let capability = super::foreign::foreign_call_capability(self)
+                        .expect("foreign callable entry retains its compiler-known boundary capability");
 
                     record_trusted_capability_use(&mut capabilities, call.source(), [capability]);
                 }
@@ -225,9 +207,7 @@ impl Compilation {
 
             let callable = instance.definition().callable_symbol();
 
-            let imported_symbols = binding_context
-                .imported_symbols()
-                .map_err(binding_query_error)?;
+            let imported_symbols = binding_context.imported_symbols().map_err(binding_query_error)?;
 
             let origin = symbols.callable_origin(callable).or_else(|| {
                 imported_symbols
@@ -252,8 +232,7 @@ impl Compilation {
                         continue;
                     };
 
-                    let foreign =
-                        self.foreign_callable_contract_with_cancellation(function, cancellation)?;
+                    let foreign = self.foreign_callable_contract_with_cancellation(function, cancellation)?;
 
                     diagnostics = diagnostics.merged(foreign.diagnostics());
 
@@ -267,11 +246,9 @@ impl Compilation {
                         continue;
                     }
 
-                    let declared = bind_declared_trusted_capabilities(
-                        &binding_context,
-                        CallableSymbolId::Function(function),
-                    )
-                    .map_err(binding_query_error)?;
+                    let declared =
+                        bind_declared_trusted_capabilities(&binding_context, CallableSymbolId::Function(function))
+                            .map_err(binding_query_error)?;
 
                     diagnostics = diagnostics.merged(declared.diagnostics());
                     is_recovered |= declared.diagnostics().has_errors();
@@ -279,21 +256,12 @@ impl Compilation {
                     record_trusted_capability_use(
                         &mut capabilities,
                         call.source(),
-                        declared
-                            .value()
-                            .iter()
-                            .map(|capability| *capability.requirement().capability()),
+                        declared.value().iter().map(|capability| *capability.requirement().capability()),
                     );
                 }
-                Some(
-                    SymbolOrigin::CompilerKnown
-                    | SymbolOrigin::CompilerProvided
-                    | SymbolOrigin::Imported,
-                ) => {
+                Some(SymbolOrigin::CompilerKnown | SymbolOrigin::CompilerProvided | SymbolOrigin::Imported) => {
                     let contract = binding_context
-                        .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(
-                            callable,
-                        ))
+                        .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(callable))
                         .map_err(binding_query_error)?;
 
                     diagnostics = diagnostics.merged(contract.diagnostics());
@@ -343,10 +311,7 @@ impl Compilation {
             cancellation.check()?;
 
             // A body first reached from a started task is revisited for its lane requirements.
-            if visited
-                .get(&key)
-                .is_some_and(|previous| *previous || !current_lane)
-            {
+            if visited.get(&key).is_some_and(|previous| *previous || !current_lane) {
                 continue;
             }
 
@@ -359,14 +324,12 @@ impl Compilation {
                     .symbol_for_key(key.declared_owner())
                     .and_then(CallableSymbolId::try_from_any)
             {
-                let declared = bind_declared_execution_requirements(&binding_context, callable)
-                    .map_err(binding_query_error)?;
+                let declared =
+                    bind_declared_execution_requirements(&binding_context, callable).map_err(binding_query_error)?;
 
                 diagnostics = diagnostics.merged(declared.diagnostics());
 
-                builder
-                    .execution_requirements
-                    .extend(declared.value().iter().copied());
+                builder.execution_requirements.extend(declared.value().iter().copied());
             }
 
             let contributions = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
@@ -436,22 +399,15 @@ impl Compilation {
             let mut pending = Vec::new();
             let mut builder = BodyBehaviorBuilder::default();
 
-            self.merge_call_behavior(
-                &binding_context,
-                call,
-                true,
-                &mut pending,
-                &mut builder,
-                &mut diagnostics,
-            )?;
+            self.merge_call_behavior(&binding_context, call, true, &mut pending, &mut builder, &mut diagnostics)?;
 
             for (body, current_lane) in pending {
                 if current_lane {
                     let behavior = self.body_behavior_with_cancellation(body, cancellation)?;
 
-                    builder.execution_requirements.extend(
-                        behavior.result().value().execution_requirements().iter().copied(),
-                    );
+                    builder
+                        .execution_requirements
+                        .extend(behavior.result().value().execution_requirements().iter().copied());
                 }
             }
 
@@ -547,9 +503,7 @@ impl Compilation {
                 };
 
                 let template = binding_context
-                    .resolve_symbol_query(
-                        SymbolQueryRequest::<CallableParameterDefaultTemplateQuery>::new(owner),
-                    )
+                    .resolve_symbol_query(SymbolQueryRequest::<CallableParameterDefaultTemplateQuery>::new(owner))
                     .map_err(binding_query_error)?;
 
                 *diagnostics = diagnostics.merged(template.diagnostics());
@@ -559,9 +513,7 @@ impl Compilation {
                 }
 
                 let default = binding_context
-                    .resolve_symbol_query(SymbolQueryRequest::<CallableParameterDefaultQuery>::new(
-                        owner,
-                    ))
+                    .resolve_symbol_query(SymbolQueryRequest::<CallableParameterDefaultQuery>::new(owner))
                     .map_err(binding_query_error)?;
 
                 *diagnostics = diagnostics.merged(default.diagnostics());
@@ -588,9 +540,7 @@ impl Compilation {
                 };
 
                 let template = binding_context
-                    .resolve_symbol_query(
-                        SymbolQueryRequest::<StructFieldDefaultTemplateQuery>::new(owner),
-                    )
+                    .resolve_symbol_query(SymbolQueryRequest::<StructFieldDefaultTemplateQuery>::new(owner))
                     .map_err(binding_query_error)?;
 
                 *diagnostics = diagnostics.merged(template.diagnostics());
@@ -627,9 +577,7 @@ impl Compilation {
                 };
 
                 let template = binding_context
-                    .resolve_symbol_query(
-                        SymbolQueryRequest::<UnionPayloadFieldDefaultTemplateQuery>::new(owner),
-                    )
+                    .resolve_symbol_query(SymbolQueryRequest::<UnionPayloadFieldDefaultTemplateQuery>::new(owner))
                     .map_err(binding_query_error)?;
 
                 *diagnostics = diagnostics.merged(template.diagnostics());
@@ -639,9 +587,7 @@ impl Compilation {
                 }
 
                 let default = binding_context
-                    .resolve_symbol_query(SymbolQueryRequest::<UnionPayloadFieldDefaultQuery>::new(
-                        owner,
-                    ))
+                    .resolve_symbol_query(SymbolQueryRequest::<UnionPayloadFieldDefaultQuery>::new(owner))
                     .map_err(binding_query_error)?;
 
                 *diagnostics = diagnostics.merged(default.diagnostics());
@@ -668,10 +614,7 @@ impl Compilation {
     ) -> Result<bool, FactQueryError> {
         match template {
             UnevaluatedDefaultTemplate::Present(expression) => {
-                pending.push((
-                    self.source_runtime_default_key(provider, expression.syntax())?,
-                    current_lane,
-                ));
+                pending.push((self.source_runtime_default_key(provider, expression.syntax())?, current_lane));
 
                 Ok(true)
             }
@@ -720,9 +663,7 @@ fn has_bray_implementation(
     callable: CallableSymbolId,
 ) -> Result<bool, FactQueryError> {
     let signature = binding_context
-        .resolve_symbol_query(
-            SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(callable),
-        )
+        .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(callable))
         .map_err(binding_query_error)?;
 
     // `@abi(...)` does not change trusted capability rules. A Bray body compiled as a native ABI
@@ -735,9 +676,7 @@ fn callable_execution(
     callable: CallableSymbolId,
 ) -> Result<CallableExecution, FactQueryError> {
     let signature = binding_context
-        .resolve_symbol_query(
-            SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(callable),
-        )
+        .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(callable))
         .map_err(binding_query_error)?;
 
     match signature.value().callable_type() {
@@ -765,13 +704,11 @@ fn callable_execution(
 const fn phase_executes_body(phase: BodyBehaviorPhase, execution: CallableExecution) -> bool {
     matches!(
         (phase, execution),
-        (
-            BodyBehaviorPhase::Invocation,
-            CallableExecution::Synchronous
-        ) | (
-            BodyBehaviorPhase::DeferredExecution | BodyBehaviorPhase::StartedExecution,
-            CallableExecution::Asynchronous
-        )
+        (BodyBehaviorPhase::Invocation, CallableExecution::Synchronous)
+            | (
+                BodyBehaviorPhase::DeferredExecution | BodyBehaviorPhase::StartedExecution,
+                CallableExecution::Asynchronous
+            )
     )
 }
 
@@ -788,9 +725,7 @@ fn phase_behavior_for(
 ) -> Option<&CallablePhaseBehavior> {
     match phase {
         BodyBehaviorPhase::Invocation => Some(behaviors.invocation()),
-        BodyBehaviorPhase::DeferredExecution | BodyBehaviorPhase::StartedExecution => {
-            behaviors.deferred_execution()
-        }
+        BodyBehaviorPhase::DeferredExecution | BodyBehaviorPhase::StartedExecution => behaviors.deferred_execution(),
     }
 }
 
@@ -803,8 +738,8 @@ mod tests {
 
     use super::Compilation;
     use crate::test_support::{
-        AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE, BLOCKING_ASYNC_REQUIREMENT_SOURCE,
-        TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE, compilation, source_callable_body_key,
+        AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE, BLOCKING_ASYNC_REQUIREMENT_SOURCE, TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE,
+        compilation, source_callable_body_key,
     };
 
     #[test]
@@ -812,10 +747,7 @@ mod tests {
         let compilation = callable_compilation("");
         let key = source_callable_body_key(&compilation);
 
-        assert_eq!(
-            compilation.state.checked_body_behaviors.is_published(&key),
-            Ok(false)
-        );
+        assert_eq!(compilation.state.checked_body_behaviors.is_published(&key), Ok(false));
 
         let first = compilation
             .body_behavior(key.clone())
@@ -827,10 +759,7 @@ mod tests {
 
         assert!(Arc::ptr_eq(&first, &second));
 
-        assert_eq!(
-            compilation.state.checked_body_behaviors.is_published(&key),
-            Ok(true)
-        );
+        assert_eq!(compilation.state.checked_body_behaviors.is_published(&key), Ok(true));
     }
 
     #[test]
@@ -880,7 +809,8 @@ mod tests {
 
     #[test]
     fn source_callers_inherit_declared_execution_requirements() {
-        let compilation = compilation(r#"
+        let compilation = compilation(
+            r#"
             module app;
 
             func caller()
@@ -890,7 +820,8 @@ mod tests {
 
             func wait()
                 requires(blocking_execution()) {}
-        "#);
+        "#,
+        );
 
         assert_body_execution_requirement(&compilation, ImplementationHook::BlockingExecution);
     }
@@ -908,7 +839,8 @@ mod tests {
 
     #[test]
     fn source_runtime_defaults_participate_without_eager_default_queries() {
-        let compilation = compilation(r#"
+        let compilation = compilation(
+            r#"
             module app;
 
             func invoke()
@@ -922,28 +854,32 @@ mod tests {
             {
                 return 1;
             }
-        "#);
+        "#,
+        );
 
         assert_unrecovered_behavior(&compilation);
     }
 
     #[test]
     fn indirect_calls_use_the_callable_type_contract_without_recovery() {
-        let compilation = compilation(r#"
+        let compilation = compilation(
+            r#"
             module app;
 
             func apply(op: func(pos value: i32) -> i32, value: i32) -> i32
             {
                 return op(value);
             }
-        "#);
+        "#,
+        );
 
         assert_unrecovered_behavior(&compilation);
     }
 
     #[test]
     fn recursive_runtime_defaults_converge_without_query_cycles() {
-        let compilation = compilation(r#"
+        let compilation = compilation(
+            r#"
             module app;
 
             func main()
@@ -955,7 +891,8 @@ mod tests {
             {
                 return value;
             }
-        "#);
+        "#,
+        );
 
         assert_unrecovered_behavior(&compilation);
     }
@@ -989,17 +926,13 @@ mod tests {
                 .body_behavior(source_callable_body_key(&compilation))
                 .expect("fixture `body_behavior` call must succeed");
 
-            assert!(
-                behavior.value().trusted_capabilities().is_empty(),
-                "{wrapper}: {behavior:?}"
-            );
+            assert!(behavior.value().trusted_capabilities().is_empty(), "{wrapper}: {behavior:?}");
         }
     }
 
     #[test]
     fn compiler_known_bray_storage_owns_implementation_capabilities() {
-        let compilation =
-            compilation("module app;\nfunc main() { let value: box i32 = box(7); }\n");
+        let compilation = compilation("module app;\nfunc main() { let value: box i32 = box(7); }\n");
 
         let diagnostics = compilation.check_diagnostics();
 
@@ -1009,10 +942,7 @@ mod tests {
             .body_behavior(source_callable_body_key(&compilation))
             .expect("fixture `body_behavior` call must succeed");
 
-        assert!(
-            behavior.value().trusted_capabilities().is_empty(),
-            "{behavior:?}"
-        );
+        assert!(behavior.value().trusted_capabilities().is_empty(), "{behavior:?}");
     }
 
     #[test]
@@ -1022,10 +952,7 @@ mod tests {
                 "func main()",
                 Some(DiagnosticKind::CheckingTrustedCapabilityRequiresTrustedCallable),
             ),
-            (
-                "trusted func main()",
-                Some(DiagnosticKind::CheckingUndeclaredTrustedCapability),
-            ),
+            ("trusted func main()", Some(DiagnosticKind::CheckingUndeclaredTrustedCapability)),
             ("trusted func main() uses(foreign_call)", None),
         ] {
             let compilation = imported_trust_compilation(&format!(
@@ -1049,10 +976,7 @@ mod tests {
                 "func main()",
                 Some(DiagnosticKind::CheckingTrustedCapabilityRequiresTrustedCallable),
             ),
-            (
-                "trusted func main()",
-                Some(DiagnosticKind::CheckingUndeclaredTrustedCapability),
-            ),
+            ("trusted func main()", Some(DiagnosticKind::CheckingUndeclaredTrustedCapability)),
             ("trusted func main() uses(manual_alloc)", None),
         ] {
             let compilation = compilation(&format!(
@@ -1075,13 +999,13 @@ using core.memory;
 
     fn imported_trust_compilation(source: &str) -> Compilation {
         use crate::{
-            CompilationOptions, CompilationRequest, DependencyInterfaceInput,
-            PackageInterfaceExportRequest, SelectedTarget, WorkerBudget,
+            CompilationOptions, CompilationRequest, DependencyInterfaceInput, PackageInterfaceExportRequest,
+            SelectedTarget, WorkerBudget,
         };
 
         use bray_package_interface::{
-            InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind,
-            InterfaceValidationPolicy, PackageInterfaceIdentity, encode_package_interface,
+            InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, InterfaceValidationPolicy,
+            PackageInterfaceIdentity, encode_package_interface,
         };
 
         use bray_symbols::{NativeLinkKind, NativeLinkRequirement, PackageIdentity, ProductKind};
@@ -1104,11 +1028,10 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
 }
 "#;
 
-        let package = PackageIdentity::try_new("example.trust")
-            .expect("fixture package identity must be valid");
+        let package = PackageIdentity::try_new("example.trust").expect("fixture package identity must be valid");
 
-        let product = InterfaceProductIdentity::try_new("library")
-            .expect("fixture interface product identity must be valid");
+        let product =
+            InterfaceProductIdentity::try_new("library").expect("fixture interface product identity must be valid");
 
         let identity = PackageInterfaceIdentity::try_new(
             package.clone(),
@@ -1119,26 +1042,18 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
         )
         .expect("fixture package interface identity must be valid");
 
-        let options = CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        )
-        .with_native_link_inputs([NativeLinkRequirement::new(
-            bray_base::NonEmptySharedStr::try_new("native")
-                .expect("fixture non empty shared str must be valid"),
-            NativeLinkKind::Dynamic,
-        )]);
+        let options = CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline())
+            .with_native_link_inputs([NativeLinkRequirement::new(
+                bray_base::NonEmptySharedStr::try_new("native").expect("fixture non empty shared str must be valid"),
+                NativeLinkKind::Dynamic,
+            )]);
 
         let request = CompilationRequest::with_options(
             package.clone(),
             vec![crate::test_support::source_input(library_source, 0)],
             options,
         )
-        .with_package_interface_export(PackageInterfaceExportRequest::new(
-            identity,
-            InterfaceLanguageRevision::new(0),
-        ));
+        .with_package_interface_export(PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0)));
 
         let library = Compilation::load(request).expect("fixture input must load");
         let diagnostics = library.check_diagnostics();
@@ -1151,8 +1066,7 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
             .as_ref()
             .expect("fixture optional value must be present");
 
-        let encoded =
-            encode_package_interface(bundle).expect("fixture package interface must encode");
+        let encoded = encode_package_interface(bundle).expect("fixture package interface must encode");
 
         let dependency = DependencyInterfaceInput::new(
             package,
@@ -1239,17 +1153,10 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
             );
 
             let behavior = compilation
-                .body_behavior(crate::test_support::source_function_body_key(
-                    &compilation,
-                    "caller",
-                ))
+                .body_behavior(crate::test_support::source_function_body_key(&compilation, "caller"))
                 .unwrap_or_else(|error| panic!("caller behavior must publish: {error:?}"));
 
-            assert_eq!(
-                behavior.value().execution_requirements().len(),
-                requirements,
-                "{body}"
-            );
+            assert_eq!(behavior.value().execution_requirements().len(), requirements, "{body}");
         }
     }
 

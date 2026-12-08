@@ -24,14 +24,8 @@ pub struct NativeWorkerCallback {
     /// inspects its wait duration, installs an admission failure, or completes
     /// service shutdown. Operation 3 returns readiness and operation 6 returns
     /// the wait delay in milliseconds. Other operations return their status.
-    pub call: extern "C" fn(
-        usize,
-        u32,
-        &NativeWorkerReference,
-        &NativeWorkerScope,
-        u64,
-        &mut crate::NativeRunOutcome,
-    ) -> u32,
+    pub call:
+        extern "C" fn(usize, u32, &NativeWorkerReference, &NativeWorkerScope, u64, &mut crate::NativeRunOutcome) -> u32,
 }
 
 /// Specific target failure preserved across worker admission.
@@ -48,9 +42,7 @@ pub struct NativeWorkerFailure {
 
 #[cfg(all(test, target_pointer_width = "64"))]
 mod tests {
-    use super::{
-        NativeWorkerCallback, NativeWorkerFailure, NativeWorkerReference, NativeWorkerScope,
-    };
+    use super::{NativeWorkerCallback, NativeWorkerFailure, NativeWorkerReference, NativeWorkerScope};
 
     #[test]
     fn worker_boundaries_match_the_source_layout() {

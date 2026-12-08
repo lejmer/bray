@@ -3,13 +3,14 @@ use std::path::PathBuf;
 
 use bray_compilation::SelectedTarget;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticRuntimeAbiVersion,
-    DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticIoErrorKind,
+    DiagnosticKind, DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticProjectCommandFailure,
+    DiagnosticProjectOperation, DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem,
+    DiagnosticRuntimeArtifactPurpose, DiagnosticSnippet, DiagnosticUnsupportedEmissionReason, SeverityKind,
 };
 use bray_runtime_interface::{
-    RuntimeArtifact, RuntimeArtifactBuildError, RuntimeArtifactMetadataBuildError,
-    RuntimeArtifactMetadataDecodeError, RuntimeArtifactPurpose, RuntimeContractBuildError,
+    RuntimeArtifact, RuntimeArtifactBuildError, RuntimeArtifactMetadataBuildError, RuntimeArtifactMetadataDecodeError,
+    RuntimeArtifactPurpose, RuntimeContractBuildError,
 };
 use bray_tooling::{RuntimeArtifactLoadError, load_runtime_artifact};
 
@@ -33,9 +34,7 @@ pub(super) fn join_runtime_resolution(
     loading: Option<std::thread::JoinHandle<RuntimeResolution>>,
 ) -> RuntimeResolution {
     loading.map_or(Ok(None), |loading| {
-        loading
-            .join()
-            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        loading.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
     })
 }
 
@@ -50,8 +49,8 @@ fn resolve_runtime(
     let metadata = match selection {
         DriverRuntimeSelection::Artifact(path) => path.clone(),
         DriverRuntimeSelection::Profile(profile) => {
-            let Some(path) = runtime_profile_metadata(target, profile) else {
-                return Err(DiagnosticBag::single(unsupported_product_diagnostic()));
+            let Some(path) = runtime_profile_metadata(target, profile)? else {
+                return Err(DiagnosticBag::single(unavailable_runtime_profile(target, profile)));
             };
 
             path
@@ -68,23 +67,22 @@ fn runtime_load_diagnostics(error: RuntimeArtifactLoadError) -> DiagnosticBag {
         RuntimeArtifactLoadError::MetadataRead { path, kind } => {
             { runtime_diagnostic(DiagnosticKind::RuntimeArtifactMetadataReadFailed) }
                 .with_arg(DiagnosticArg::artifact_path(path))
-                .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(
-                    kind,
-                )))
+                .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind)))
         }
         RuntimeArtifactLoadError::InvalidMetadata { path, source } => {
-            { runtime_diagnostic(DiagnosticKind::RuntimeArtifactMetadataInvalid) }
+            let diagnostic = { runtime_diagnostic(DiagnosticKind::RuntimeArtifactMetadataInvalid) }
                 .with_arg(DiagnosticArg::artifact_path(path))
-                .with_arg(DiagnosticArg::runtime_artifact_problem(metadata_problem(
-                    &source,
-                )))
+                .with_arg(DiagnosticArg::runtime_artifact_problem(metadata_problem(&source)));
+
+            match source {
+                RuntimeArtifactMetadataDecodeError::Malformed(failure) => diagnostic.with_json_decode_location(failure),
+                _ => diagnostic,
+            }
         }
         RuntimeArtifactLoadError::InvalidArtifact { path, source } => {
             { runtime_diagnostic(DiagnosticKind::RuntimeArtifactMetadataInvalid) }
                 .with_arg(DiagnosticArg::artifact_path(path))
-                .with_arg(DiagnosticArg::runtime_artifact_problem(build_problem(
-                    source,
-                )))
+                .with_arg(DiagnosticArg::runtime_artifact_problem(build_problem(source)))
         }
         RuntimeArtifactLoadError::NativeIndex { path, source } => {
             runtime_diagnostic(DiagnosticKind::RuntimeArtifactMetadataInvalid)
@@ -95,70 +93,55 @@ fn runtime_load_diagnostics(error: RuntimeArtifactLoadError) -> DiagnosticBag {
                     ),
                 ))
         }
-        RuntimeArtifactLoadError::IncompatibleTarget {
-            path,
-            expected,
-            actual,
-        } => runtime_diagnostic(DiagnosticKind::RuntimeArtifactTargetMismatch)
-            .with_arg(DiagnosticArg::artifact_path(path))
-            .with_arg(DiagnosticArg::expected_target_identity(bray_diagnostics::DiagnosticName::of(&expected)))
-            .with_arg(DiagnosticArg::actual_target_identity(bray_diagnostics::DiagnosticName::of(&actual))),
-        RuntimeArtifactLoadError::IncompatibleRuntimeAbi {
-            path,
-            expected,
-            actual,
-        } => runtime_diagnostic(DiagnosticKind::RuntimeArtifactAbiMismatch)
-            .with_arg(DiagnosticArg::artifact_path(path))
-            .with_arg(DiagnosticArg::expected_runtime_abi(runtime_abi(expected)))
-            .with_arg(DiagnosticArg::actual_runtime_abi(runtime_abi(actual))),
+        RuntimeArtifactLoadError::IncompatibleTarget { path, expected, actual } => {
+            runtime_diagnostic(DiagnosticKind::RuntimeArtifactTargetMismatch)
+                .with_arg(DiagnosticArg::artifact_path(path))
+                .with_arg(DiagnosticArg::expected_target_identity(bray_diagnostics::DiagnosticName::of(
+                    &expected,
+                )))
+                .with_arg(DiagnosticArg::actual_target_identity(bray_diagnostics::DiagnosticName::of(
+                    &actual,
+                )))
+        }
+        RuntimeArtifactLoadError::IncompatibleRuntimeAbi { path, expected, actual } => {
+            runtime_diagnostic(DiagnosticKind::RuntimeArtifactAbiMismatch)
+                .with_arg(DiagnosticArg::artifact_path(path))
+                .with_arg(DiagnosticArg::expected_runtime_abi(runtime_abi(expected)))
+                .with_arg(DiagnosticArg::actual_runtime_abi(runtime_abi(actual)))
+        }
     };
 
     DiagnosticBag::single(diagnostic)
 }
 
 fn runtime_diagnostic(kind: DiagnosticKind) -> Diagnostic {
-    Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error).with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::RuntimeArtifactMustBeUsable,
-    ))
+    Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::RuntimeArtifactMustBeUsable))
 }
 
-fn metadata_problem(
-    error: &RuntimeArtifactMetadataDecodeError,
-) -> DiagnosticRuntimeArtifactProblem {
+fn metadata_problem(error: &RuntimeArtifactMetadataDecodeError) -> DiagnosticRuntimeArtifactProblem {
     match error {
         RuntimeArtifactMetadataDecodeError::SizeLimitExceeded => {
             DiagnosticRuntimeArtifactProblem::MetadataSizeLimitExceeded
         }
-        RuntimeArtifactMetadataDecodeError::Malformed => {
-            DiagnosticRuntimeArtifactProblem::MalformedMetadata
+        RuntimeArtifactMetadataDecodeError::Malformed(failure) => {
+            DiagnosticRuntimeArtifactProblem::MalformedMetadata(DiagnosticDocumentParseKind::from(failure.kind()))
         }
-        RuntimeArtifactMetadataDecodeError::UnsupportedFormat => {
-            DiagnosticRuntimeArtifactProblem::UnsupportedFormat
-        }
+        RuntimeArtifactMetadataDecodeError::UnsupportedFormat => DiagnosticRuntimeArtifactProblem::UnsupportedFormat,
         RuntimeArtifactMetadataDecodeError::InvalidRuntimeIdentity => {
             DiagnosticRuntimeArtifactProblem::InvalidRuntimeIdentity
         }
         RuntimeArtifactMetadataDecodeError::InvalidArtifactIdentity => {
             DiagnosticRuntimeArtifactProblem::InvalidArtifactIdentity
         }
-        RuntimeArtifactMetadataDecodeError::InvalidTarget => {
-            DiagnosticRuntimeArtifactProblem::InvalidTarget
-        }
-        RuntimeArtifactMetadataDecodeError::InvalidPanicAbi => {
-            DiagnosticRuntimeArtifactProblem::InvalidPanicAbi
-        }
-        RuntimeArtifactMetadataDecodeError::UnknownCapability => {
-            DiagnosticRuntimeArtifactProblem::UnknownCapability
-        }
-        RuntimeArtifactMetadataDecodeError::UnknownRole => {
-            DiagnosticRuntimeArtifactProblem::UnknownRole
-        }
+        RuntimeArtifactMetadataDecodeError::InvalidTarget => DiagnosticRuntimeArtifactProblem::InvalidTarget,
+        RuntimeArtifactMetadataDecodeError::InvalidPanicAbi => DiagnosticRuntimeArtifactProblem::InvalidPanicAbi,
+        RuntimeArtifactMetadataDecodeError::UnknownCapability => DiagnosticRuntimeArtifactProblem::UnknownCapability,
+        RuntimeArtifactMetadataDecodeError::UnknownRole => DiagnosticRuntimeArtifactProblem::UnknownRole,
         RuntimeArtifactMetadataDecodeError::UnknownPlatformService => {
             DiagnosticRuntimeArtifactProblem::UnknownPlatformService
         }
-        RuntimeArtifactMetadataDecodeError::InvalidRoleSymbol => {
-            DiagnosticRuntimeArtifactProblem::InvalidRoleSymbol
-        }
+        RuntimeArtifactMetadataDecodeError::InvalidRoleSymbol => DiagnosticRuntimeArtifactProblem::InvalidRoleSymbol,
         RuntimeArtifactMetadataDecodeError::UnknownRoleImplementation => {
             DiagnosticRuntimeArtifactProblem::UnknownRoleImplementation
         }
@@ -205,14 +188,12 @@ fn catalog_problem(error: &RuntimeArtifactMetadataBuildError) -> DiagnosticRunti
             DiagnosticRuntimeArtifactProblem::UnknownComponentRole(role.as_str())
         }
         RuntimeArtifactMetadataBuildError::UnknownComponentCapability(capability) => {
-            DiagnosticRuntimeArtifactProblem::UnknownComponentCapability(
-                capability.as_str(),
-            )
+            DiagnosticRuntimeArtifactProblem::UnknownComponentCapability(capability.as_str())
         }
         RuntimeArtifactMetadataBuildError::TestRoleInProductComponent(component) => {
-            DiagnosticRuntimeArtifactProblem::TestRoleInProductComponent(
-                bray_diagnostics::DiagnosticName::of(&component),
-            )
+            DiagnosticRuntimeArtifactProblem::TestRoleInProductComponent(bray_diagnostics::DiagnosticName::of(
+                &component,
+            ))
         }
         RuntimeArtifactMetadataBuildError::MissingRoleOwner { purpose, role } => {
             DiagnosticRuntimeArtifactProblem::MissingRoleOwner {
@@ -226,24 +207,20 @@ fn catalog_problem(error: &RuntimeArtifactMetadataBuildError) -> DiagnosticRunti
                 role: role.as_str(),
             }
         }
-        RuntimeArtifactMetadataBuildError::MissingCapabilityOwner {
-            purpose,
-            capability,
-        } => DiagnosticRuntimeArtifactProblem::MissingCapabilityOwner {
-            purpose: diagnostic_purpose(*purpose),
-            capability: capability.as_str(),
-        },
-        RuntimeArtifactMetadataBuildError::DuplicateCapabilityOwner {
-            purpose,
-            capability,
-        } => DiagnosticRuntimeArtifactProblem::DuplicateCapabilityOwner {
-            purpose: diagnostic_purpose(*purpose),
-            capability: capability.as_str(),
-        },
-        RuntimeArtifactMetadataBuildError::DuplicatePlatformServiceOwner { purpose, .. } => {
-            DiagnosticRuntimeArtifactProblem::DuplicatePlatformServiceOwner {
+        RuntimeArtifactMetadataBuildError::MissingCapabilityOwner { purpose, capability } => {
+            DiagnosticRuntimeArtifactProblem::MissingCapabilityOwner {
                 purpose: diagnostic_purpose(*purpose),
+                capability: capability.as_str(),
             }
+        }
+        RuntimeArtifactMetadataBuildError::DuplicateCapabilityOwner { purpose, capability } => {
+            DiagnosticRuntimeArtifactProblem::DuplicateCapabilityOwner {
+                purpose: diagnostic_purpose(*purpose),
+                capability: capability.as_str(),
+            }
+        }
+        RuntimeArtifactMetadataBuildError::DuplicatePlatformServiceOwner { purpose, .. } => {
+            DiagnosticRuntimeArtifactProblem::DuplicatePlatformServiceOwner { purpose: diagnostic_purpose(*purpose) }
         }
     }
 }
@@ -257,22 +234,26 @@ const fn diagnostic_purpose(purpose: RuntimeArtifactPurpose) -> DiagnosticRuntim
 
 const fn build_problem(error: RuntimeArtifactBuildError) -> DiagnosticRuntimeArtifactProblem {
     match error {
-        RuntimeArtifactBuildError::InvalidNativeTarget => {
-            DiagnosticRuntimeArtifactProblem::InvalidNativeTarget
-        }
-        RuntimeArtifactBuildError::IncompatibleIndexTarget => {
-            DiagnosticRuntimeArtifactProblem::IncompatibleIndexTarget
-        }
+        RuntimeArtifactBuildError::InvalidNativeTarget => DiagnosticRuntimeArtifactProblem::InvalidNativeTarget,
+        RuntimeArtifactBuildError::IncompatibleIndexTarget => DiagnosticRuntimeArtifactProblem::IncompatibleIndexTarget,
     }
 }
 
 fn runtime_profile_metadata(
     target: &SelectedTarget,
     profile: &DriverRuntimeProfile,
-) -> Option<PathBuf> {
-    let executable = env::current_exe().ok()?;
+) -> Result<Option<PathBuf>, DiagnosticBag> {
+    let executable = env::current_exe().map_err(|error| {
+        DiagnosticBag::single(
+            DiagnosticProjectCommandFailure::CurrentExecutable {
+                operation: DiagnosticProjectOperation::ToolchainExecutable,
+                error: DiagnosticIoErrorKind::from(error.kind()),
+            }
+            .diagnostic(DiagnosticId::new(0)),
+        )
+    })?;
 
-    executable
+    let metadata = executable
         .ancestors()
         .map(|ancestor| {
             ancestor
@@ -281,19 +262,25 @@ fn runtime_profile_metadata(
                 .join(profile.as_str())
                 .join("bray-runtime.brayrt")
         })
-        .find(|path| path.is_file())
+        .find(|path| path.is_file());
+
+    Ok(metadata)
 }
 
 fn runtime_abi(version: bray_runtime_interface::RuntimeAbiVersion) -> DiagnosticRuntimeAbiVersion {
     DiagnosticRuntimeAbiVersion::new(version.major(), version.minor())
 }
 
-fn unsupported_product_diagnostic() -> Diagnostic {
+fn unavailable_runtime_profile(target: &SelectedTarget, profile: &DriverRuntimeProfile) -> Diagnostic {
     Diagnostic::new(
         DiagnosticId::new(0),
         DiagnosticKind::RequestUnsupportedProductEmission,
         SeverityKind::Error,
     )
+    .with_arg(DiagnosticArg::target_triple(DiagnosticName::of(target.profile().identity())))
+    .with_arg(DiagnosticArg::unsupported_emission_reason(
+        DiagnosticUnsupportedEmissionReason::RuntimeProfileUnavailable(DiagnosticSnippet::of(profile)),
+    ))
 }
 
 #[cfg(test)]
@@ -305,8 +292,8 @@ mod tests {
     };
     use bray_runtime_interface::{
         RuntimeAbiRole, RuntimeAbiVersion, RuntimeArtifactBuildError, RuntimeArtifactId,
-        RuntimeArtifactMetadataBuildError, RuntimeArtifactMetadataDecodeError,
-        RuntimeArtifactPurpose, RuntimeCapability, RuntimeContractBuildError,
+        RuntimeArtifactMetadataBuildError, RuntimeArtifactMetadataDecodeError, RuntimeArtifactPurpose,
+        RuntimeCapability, RuntimeContractBuildError,
     };
     use bray_target::TargetIdentity;
     use bray_tooling::RuntimeArtifactLoadError;
@@ -326,16 +313,12 @@ mod tests {
         };
 
         assert_eq!(
-            diagnostics
-                .by_kind(DiagnosticKind::RuntimeArtifactMetadataReadFailed)
-                .count(),
+            diagnostics.by_kind(DiagnosticKind::RuntimeArtifactMetadataReadFailed).count(),
             1
         );
 
         assert_eq!(
-            diagnostics
-                .by_kind(DiagnosticKind::RequestUnsupportedProductEmission)
-                .count(),
+            diagnostics.by_kind(DiagnosticKind::RequestUnsupportedProductEmission).count(),
             0
         );
 
@@ -344,15 +327,13 @@ mod tests {
             .next()
             .unwrap_or_else(|| panic!("missing runtime diagnostic must exist"));
 
+        assert!(diagnostic.args().contains(&DiagnosticArg::artifact_path(metadata)));
+
         assert!(
             diagnostic
                 .args()
-                .contains(&DiagnosticArg::artifact_path(metadata))
+                .contains(&DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::NotFound))
         );
-
-        assert!(diagnostic.args().contains(&DiagnosticArg::io_error_kind(
-            DiagnosticIoErrorKind::NotFound
-        )));
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &diagnostics,
@@ -369,8 +350,12 @@ mod tests {
 
         let decode_cases = [
             (
-                RuntimeArtifactMetadataDecodeError::Malformed,
-                DiagnosticRuntimeArtifactProblem::MalformedMetadata,
+                RuntimeArtifactMetadataDecodeError::Malformed(bray_base::JsonDecodeFailure::from(
+                    &serde_json::from_slice::<serde_json::Value>(b"{").expect_err("an unterminated object must fail"),
+                )),
+                DiagnosticRuntimeArtifactProblem::MalformedMetadata(
+                    bray_diagnostics::DiagnosticDocumentParseKind::UnexpectedEnd,
+                ),
             ),
             (
                 RuntimeArtifactMetadataDecodeError::UnsupportedFormat,
@@ -385,18 +370,18 @@ mod tests {
                 DiagnosticRuntimeArtifactProblem::InvalidNativeIndexDigest,
             ),
             (
-                RuntimeArtifactMetadataDecodeError::InvalidContract(
-                    RuntimeContractBuildError::DuplicateRole(RuntimeAbiRole::Wake),
-                ),
+                RuntimeArtifactMetadataDecodeError::InvalidContract(RuntimeContractBuildError::DuplicateRole(
+                    RuntimeAbiRole::Wake,
+                )),
                 DiagnosticRuntimeArtifactProblem::DuplicateContractRole("wake"),
             ),
             (
                 RuntimeArtifactMetadataDecodeError::InvalidMetadata(
                     RuntimeArtifactMetadataBuildError::DuplicateComponent(component.clone()),
                 ),
-                DiagnosticRuntimeArtifactProblem::DuplicateComponent(
-                    bray_testing::diagnostic_name("runtime.scheduler"),
-                ),
+                DiagnosticRuntimeArtifactProblem::DuplicateComponent(bray_testing::diagnostic_name(
+                    "runtime.scheduler",
+                )),
             ),
             (
                 RuntimeArtifactMetadataDecodeError::InvalidMetadata(
@@ -413,10 +398,8 @@ mod tests {
         ];
 
         for (source, expected) in decode_cases {
-            let diagnostics = runtime_load_diagnostics(RuntimeArtifactLoadError::InvalidMetadata {
-                path: path.clone(),
-                source,
-            });
+            let diagnostics =
+                runtime_load_diagnostics(RuntimeArtifactLoadError::InvalidMetadata { path: path.clone(), source });
 
             bray_testing::assert_goal_state_diagnostic_kind(
                 &diagnostics,
@@ -438,10 +421,8 @@ mod tests {
         ];
 
         for (source, expected) in build_cases {
-            let diagnostics = runtime_load_diagnostics(RuntimeArtifactLoadError::InvalidArtifact {
-                path: path.clone(),
-                source,
-            });
+            let diagnostics =
+                runtime_load_diagnostics(RuntimeArtifactLoadError::InvalidArtifact { path: path.clone(), source });
 
             assert_runtime_problem(&diagnostics, expected);
         }
@@ -456,11 +437,7 @@ mod tests {
             .next()
             .unwrap_or_else(|| panic!("invalid runtime metadata diagnostic must exist"));
 
-        assert!(
-            diagnostic
-                .args()
-                .contains(&DiagnosticArg::runtime_artifact_problem(expected))
-        );
+        assert!(diagnostic.args().contains(&DiagnosticArg::runtime_artifact_problem(expected)));
     }
 
     #[test]
@@ -473,28 +450,23 @@ mod tests {
         let actual_target = TargetIdentity::try_new("aarch64-unknown-linux-gnu")
             .unwrap_or_else(|| panic!("test target identity must be valid"));
 
-        let target_diagnostics =
-            runtime_load_diagnostics(RuntimeArtifactLoadError::IncompatibleTarget {
-                path: path.clone(),
-                expected: expected_target,
-                actual: actual_target,
-            });
+        let target_diagnostics = runtime_load_diagnostics(RuntimeArtifactLoadError::IncompatibleTarget {
+            path: path.clone(),
+            expected: expected_target,
+            actual: actual_target,
+        });
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &target_diagnostics,
             DiagnosticKind::RuntimeArtifactTargetMismatch,
         );
 
-        let abi_diagnostics =
-            runtime_load_diagnostics(RuntimeArtifactLoadError::IncompatibleRuntimeAbi {
-                path,
-                expected: RuntimeAbiVersion::new(1, 0),
-                actual: RuntimeAbiVersion::new(2, 0),
-            });
+        let abi_diagnostics = runtime_load_diagnostics(RuntimeArtifactLoadError::IncompatibleRuntimeAbi {
+            path,
+            expected: RuntimeAbiVersion::new(1, 0),
+            actual: RuntimeAbiVersion::new(2, 0),
+        });
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &abi_diagnostics,
-            DiagnosticKind::RuntimeArtifactAbiMismatch,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&abi_diagnostics, DiagnosticKind::RuntimeArtifactAbiMismatch);
     }
 }

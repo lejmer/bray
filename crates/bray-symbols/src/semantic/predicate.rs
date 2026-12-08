@@ -4,8 +4,8 @@ use bray_base::shared_slice;
 use bray_symbols_derive::SemanticValue;
 
 use crate::{
-    GenericOwnerId, GenericSubstitutionId, ImplementationRequirementKey, SemanticIds, SymbolIds,
-    SymbolOrdinal, TrustedCapabilitySymbolId,
+    GenericOwnerId, GenericSubstitutionId, ImplementationRequirementKey, SemanticIds, SymbolIds, SymbolOrdinal,
+    TrustedCapabilitySymbolId,
 };
 
 /// The result of attempting to prove one semantic predicate.
@@ -43,10 +43,7 @@ pub struct GenericConstraintObligationKey {
 impl GenericConstraintObligationKey {
     /// Creates an obligation for one exact generic declaration instance.
     pub const fn new(owner: GenericOwnerId, substitution: GenericSubstitutionId) -> Self {
-        Self {
-            owner,
-            substitution,
-        }
+        Self { owner, substitution }
     }
 
     /// Returns the constrained generic declaration.
@@ -115,11 +112,7 @@ impl<I: SemanticIds> PredicateSemanticSummary<I> {
     }
 
     /// Retains checked predicate meaning and its checking domain.
-    pub const fn with_condition(
-        mut self,
-        condition: Option<I::ConstantTerm>,
-        domain: PredicateDomain,
-    ) -> Self {
+    pub const fn with_condition(mut self, condition: Option<I::ConstantTerm>, domain: PredicateDomain) -> Self {
         self.condition = condition;
         self.domain = domain;
 
@@ -169,13 +162,9 @@ impl PredicateSemanticSummary {
                 crate::ConstantTermData::PredicateCall { predicate, .. }
                     if symbols
                         .symbol_implementation(predicate.definition().into_any())
-                        .is_some_and(
-                            bray_compiler_known::ImplementationHook::is_execution_requirement,
-                        ) =>
+                        .is_some_and(bray_compiler_known::ImplementationHook::is_execution_requirement) =>
                 {
-                    return Some(crate::CallableExecutionRequirement::new(
-                        predicate.definition().into_any(),
-                    ));
+                    return Some(crate::CallableExecutionRequirement::new(predicate.definition().into_any()));
                 }
                 _ => return None,
             }
@@ -225,17 +214,10 @@ impl<I: SemanticIds> CheckedConstraint<I> {
     }
 
     /// Creates a checked trait-satisfaction constraint.
-    pub const fn trait_satisfaction(
-        ordinal: SymbolOrdinal,
-        subject: I::Ty,
-        application: I::TraitApplication,
-    ) -> Self {
+    pub const fn trait_satisfaction(ordinal: SymbolOrdinal, subject: I::Ty, application: I::TraitApplication) -> Self {
         Self {
             ordinal,
-            kind: CheckedConstraintKind::TraitSatisfaction {
-                subject,
-                application,
-            },
+            kind: CheckedConstraintKind::TraitSatisfaction { subject, application },
         }
     }
 
@@ -261,21 +243,15 @@ impl<I: SemanticIds> CheckedConstraint<I> {
     pub const fn predicate(self) -> Option<PredicateSemanticSummary<I>> {
         match self.kind {
             CheckedConstraintKind::Predicate(predicate) => Some(predicate),
-            CheckedConstraintKind::TraitSatisfaction { .. }
-            | CheckedConstraintKind::TypeEquality { .. } => None,
+            CheckedConstraintKind::TraitSatisfaction { .. } | CheckedConstraintKind::TypeEquality { .. } => None,
         }
     }
 
     /// Returns the subject and application when this is a trait-satisfaction constraint.
     pub const fn trait_satisfaction_requirement(self) -> Option<(I::Ty, I::TraitApplication)> {
         match self.kind {
-            CheckedConstraintKind::TraitSatisfaction {
-                subject,
-                application,
-            } => Some((subject, application)),
-            CheckedConstraintKind::Predicate(_) | CheckedConstraintKind::TypeEquality { .. } => {
-                None
-            }
+            CheckedConstraintKind::TraitSatisfaction { subject, application } => Some((subject, application)),
+            CheckedConstraintKind::Predicate(_) | CheckedConstraintKind::TypeEquality { .. } => None,
         }
     }
 
@@ -283,8 +259,7 @@ impl<I: SemanticIds> CheckedConstraint<I> {
     pub const fn type_equality_requirement(self) -> Option<(I::Ty, I::Ty)> {
         match self.kind {
             CheckedConstraintKind::TypeEquality { left, right } => Some((left, right)),
-            CheckedConstraintKind::Predicate(_)
-            | CheckedConstraintKind::TraitSatisfaction { .. } => None,
+            CheckedConstraintKind::Predicate(_) | CheckedConstraintKind::TraitSatisfaction { .. } => None,
         }
     }
 }
@@ -340,9 +315,7 @@ impl TraitConstraintDispatch {
 impl GenericConstraintSet {
     /// Creates a checked constraint set in canonical declaration order.
     pub fn new(constraints: impl IntoIterator<Item = CheckedConstraint>) -> Self {
-        Self {
-            constraints: shared_slice(constraints),
-        }
+        Self { constraints: shared_slice(constraints) }
     }
 
     /// Returns checked constraints in declaration order.
@@ -404,18 +377,11 @@ impl<I: SemanticIds> CallableContractClause<I> {
     }
 
     /// Creates one checked static trait-satisfaction constraint.
-    pub const fn trait_satisfaction(
-        ordinal: SymbolOrdinal,
-        subject: I::Ty,
-        application: I::TraitApplication,
-    ) -> Self {
+    pub const fn trait_satisfaction(ordinal: SymbolOrdinal, subject: I::Ty, application: I::TraitApplication) -> Self {
         Self {
             ordinal,
             kind: CallableContractClauseKind::Static,
-            value: CallableContractClauseValue::TraitSatisfaction {
-                subject,
-                application,
-            },
+            value: CallableContractClauseValue::TraitSatisfaction { subject, application },
         }
     }
 
@@ -445,10 +411,7 @@ impl<I: SemanticIds> CallableContractClause<I> {
     /// Returns the subject and application for a trait-satisfaction constraint.
     pub const fn trait_satisfaction_requirement(self) -> Option<(I::Ty, I::TraitApplication)> {
         match self.value {
-            CallableContractClauseValue::TraitSatisfaction {
-                subject,
-                application,
-            } => Some((subject, application)),
+            CallableContractClauseValue::TraitSatisfaction { subject, application } => Some((subject, application)),
             CallableContractClauseValue::Predicate(_) => None,
         }
     }
@@ -464,10 +427,7 @@ pub struct TrustedCapabilityRequirement<I: SemanticIds = SymbolIds> {
 impl<I: SemanticIds> TrustedCapabilityRequirement<I> {
     /// Creates a checked trusted-capability requirement.
     pub const fn new(ordinal: SymbolOrdinal, capability: I::Symbol<TrustedCapabilitySymbolId>) -> Self {
-        Self {
-            ordinal,
-            capability,
-        }
+        Self { ordinal, capability }
     }
 
     /// Returns the stable declaration-order position within the owning capability list.
@@ -483,7 +443,7 @@ impl<I: SemanticIds> TrustedCapabilityRequirement<I> {
 
 /// Checked callable contracts, trusted obligations, and portable dependencies.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-#[semantic(family = Dependency, check = is_consistent)]
+#[semantic(family = Dependency, check = validate)]
 pub struct CallableContractSet<I: SemanticIds = SymbolIds> {
     execution_contract: super::CallableExecutionContract<I>,
     invocation_preconditions: Arc<[CallableContractClause<I>]>,
@@ -514,19 +474,13 @@ impl<I: SemanticIds> CallableContractSet<I> {
         }
 
         let phase_behaviors = match deferred_execution_behavior {
-            Some(deferred) => {
-                super::CallablePhaseBehaviors::asynchronous(invocation_behavior, deferred)
-            }
+            Some(deferred) => super::CallablePhaseBehaviors::asynchronous(invocation_behavior, deferred),
             None => super::CallablePhaseBehaviors::synchronous(invocation_behavior),
         };
 
         let phase_behaviors = phase_behaviors.with_predicates(
-            invocation_preconditions
-                .iter()
-                .filter_map(|clause| clause.predicate()),
-            normal_completion_postconditions
-                .iter()
-                .filter_map(|clause| clause.predicate()),
+            invocation_preconditions.iter().filter_map(|clause| clause.predicate()),
+            normal_completion_postconditions.iter().filter_map(|clause| clause.predicate()),
         );
 
         Self {
@@ -538,8 +492,8 @@ impl<I: SemanticIds> CallableContractSet<I> {
         }
     }
 
-    /// Whether every clause has the role of its list and the phases retain exactly the declared predicates.
-    fn is_consistent(&self) -> bool {
+    /// Checks that every clause has the role of its list and the phases retain exactly the declared predicates.
+    fn validate(&self) -> Result<(), bray_diagnostics::DiagnosticSemanticValueDefect> {
         let clauses = [
             (&self.invocation_preconditions, CallableContractClauseKind::Requires),
             (&self.static_constraints, CallableContractClauseKind::Static),
@@ -550,12 +504,23 @@ impl<I: SemanticIds> CallableContractSet<I> {
             clauses.iter().filter_map(|clause| clause.predicate()).collect::<Vec<_>>()
         };
 
-        clauses.iter().all(|(clauses, kind)| clauses.iter().all(|clause| clause.kind == *kind))
-            && self.phase_behaviors
-                == self.phase_behaviors.clone().with_predicates(
-                    predicates(&self.invocation_preconditions),
-                    predicates(&self.normal_completion_postconditions),
-                )
+        if !clauses
+            .iter()
+            .all(|(clauses, kind)| clauses.iter().all(|clause| clause.kind == *kind))
+        {
+            return Err(bray_diagnostics::DiagnosticSemanticValueDefect::ContractClauseRole);
+        }
+
+        if self.phase_behaviors
+            != self.phase_behaviors.clone().with_predicates(
+                predicates(&self.invocation_preconditions),
+                predicates(&self.normal_completion_postconditions),
+            )
+        {
+            return Err(bray_diagnostics::DiagnosticSemanticValueDefect::ContractPhasePredicates);
+        }
+
+        Ok(())
     }
 
     /// Replaces the conditional execution promises of the phase that runs the callable body.
@@ -569,10 +534,7 @@ impl<I: SemanticIds> CallableContractSet<I> {
     }
 
     /// Attaches normalized execution domains and their checked evidence.
-    pub fn with_execution_contract(
-        mut self,
-        contract: super::CallableExecutionContract<I>,
-    ) -> Self {
+    pub fn with_execution_contract(mut self, contract: super::CallableExecutionContract<I>) -> Self {
         self.execution_contract = contract;
 
         self
@@ -641,8 +603,8 @@ mod tests {
         PredicateDefinitionState, PredicateSemanticSummary, ProofOutcome,
     };
     use crate::{
-        CallablePhaseBehavior, CurrentRunCancellation, DependencyContractTemplateData,
-        SemanticValueStore, SymbolOrdinal,
+        CallablePhaseBehavior, CurrentRunCancellation, DependencyContractTemplateData, SemanticValueStore,
+        SymbolOrdinal,
     };
 
     #[test]
@@ -654,25 +616,13 @@ mod tests {
 
     #[test]
     fn predicate_proofs_combine_as_conjunctions() {
-        assert_eq!(
-            ProofOutcome::Proven.and(ProofOutcome::Proven),
-            ProofOutcome::Proven
-        );
+        assert_eq!(ProofOutcome::Proven.and(ProofOutcome::Proven), ProofOutcome::Proven);
 
-        assert_eq!(
-            ProofOutcome::Proven.and(ProofOutcome::Unknown),
-            ProofOutcome::Unknown
-        );
+        assert_eq!(ProofOutcome::Proven.and(ProofOutcome::Unknown), ProofOutcome::Unknown);
 
-        assert_eq!(
-            ProofOutcome::Unknown.and(ProofOutcome::Recovered),
-            ProofOutcome::Recovered
-        );
+        assert_eq!(ProofOutcome::Unknown.and(ProofOutcome::Recovered), ProofOutcome::Recovered);
 
-        assert_eq!(
-            ProofOutcome::Recovered.and(ProofOutcome::Disproven),
-            ProofOutcome::Disproven
-        );
+        assert_eq!(ProofOutcome::Recovered.and(ProofOutcome::Disproven), ProofOutcome::Disproven);
     }
 
     #[test]
@@ -689,36 +639,19 @@ mod tests {
             panic!("semantic value store must be available");
         };
 
-        let Ok(dependencies) =
-            store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
+        let Ok(dependencies) = store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
         else {
             panic!("empty dependency contract must be valid");
         };
 
         let predicate: PredicateSemanticSummary = PredicateSemanticSummary::new(dependencies);
 
-        let behavior = CallablePhaseBehavior::new(
-            [],
-            [],
-            [],
-            [],
-            [],
-            dependencies,
-            CurrentRunCancellation::MayEnter,
-        );
+        let behavior = CallablePhaseBehavior::new([], [], [], [], [], dependencies, CurrentRunCancellation::MayEnter);
 
         let contract = CallableContractSet::new(
             [
-                CallableContractClause::new(
-                    SymbolOrdinal::new(0),
-                    CallableContractClauseKind::Requires,
-                    predicate,
-                ),
-                CallableContractClause::new(
-                    SymbolOrdinal::new(1),
-                    CallableContractClauseKind::Ensures,
-                    predicate,
-                ),
+                CallableContractClause::new(SymbolOrdinal::new(0), CallableContractClauseKind::Requires, predicate),
+                CallableContractClause::new(SymbolOrdinal::new(1), CallableContractClauseKind::Ensures, predicate),
             ],
             CallablePhaseBehavior::empty(dependencies),
             Some(behavior),
@@ -727,17 +660,9 @@ mod tests {
         assert_eq!(contract.invocation_preconditions().len(), 1);
         assert_eq!(contract.normal_completion_postconditions().len(), 1);
 
-        assert_eq!(
-            contract.invocation_behavior().predicate_requirements(),
-            [predicate]
-        );
+        assert_eq!(contract.invocation_behavior().predicate_requirements(), [predicate]);
 
-        assert!(
-            contract
-                .invocation_behavior()
-                .predicate_guarantees()
-                .is_empty()
-        );
+        assert!(contract.invocation_behavior().predicate_guarantees().is_empty());
 
         assert_eq!(
             contract
@@ -756,8 +681,7 @@ mod tests {
     }
     #[test]
     fn predicate_domains_control_invocation_failure_without_changing_deferred_execution() {
-        let store =
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+        let store = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
         let dependencies = store
             .empty_dependency_contract_template()
@@ -788,16 +712,9 @@ mod tests {
 
                 assert!(!phases.invocation().may_unwind());
 
-                assert_eq!(
-                    predicate.is_trusted(),
-                    domain == super::PredicateDomain::Trusted
-                );
+                assert_eq!(predicate.is_trusted(), domain == super::PredicateDomain::Trusted);
 
-                assert!(
-                    phases
-                        .deferred_execution()
-                        .is_none_or(|body| !body.may_unwind())
-                );
+                assert!(phases.deferred_execution().is_none_or(|body| !body.may_unwind()));
 
                 assert_eq!(phases.invocation().predicate_requirements(), [predicate]);
             }

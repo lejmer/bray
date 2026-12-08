@@ -24,11 +24,7 @@ impl NativeProviderCallbacks {
         release: NativeProviderRelease,
         references: NativeProviderReferences,
     ) -> Self {
-        Self {
-            retain,
-            release,
-            references,
-        }
+        Self { retain, release, references }
     }
 }
 
@@ -45,18 +41,12 @@ pub struct NativeProviderReference {
 impl NativeProviderReference {
     /// Creates a reference to code that remains resident for the process lifetime.
     pub const fn resident() -> Self {
-        Self {
-            context: 0,
-            callbacks: None,
-        }
+        Self { context: 0, callbacks: None }
     }
 
     /// Borrows a resident host's operations for one admitted provider closure.
     pub const fn new(context: usize, callbacks: &'static NativeProviderCallbacks) -> Self {
-        Self {
-            context,
-            callbacks: Some(callbacks),
-        }
+        Self { context, callbacks: Some(callbacks) }
     }
 
     /// Returns whether the reference has the native resident or retained shape.
@@ -95,8 +85,7 @@ impl NativeProviderReference {
     /// Observes whether formation is the only remaining owning reference.
     /// The product host separately closes admission and establishes cleanup eligibility.
     pub fn can_retire(self) -> bool {
-        self.callbacks
-            .is_none_or(|callbacks| (callbacks.references)(self.context) == 1)
+        self.callbacks.is_none_or(|callbacks| (callbacks.references)(self.context) == 1)
     }
 }
 
@@ -110,9 +99,7 @@ pub struct NativeProviderOwner {
 impl NativeProviderOwner {
     /// Creates an owner of process-resident code without acquiring a provider reference.
     pub const fn resident() -> Self {
-        Self {
-            reference: NativeProviderReference::resident(),
-        }
+        Self { reference: NativeProviderReference::resident() }
     }
 
     /// Borrows this owner's already admitted residency contract.
@@ -130,9 +117,7 @@ impl NativeProviderOwner {
             (callbacks.retain)(self.reference.context);
         }
 
-        Self {
-            reference: self.reference,
-        }
+        Self { reference: self.reference }
     }
 }
 
@@ -151,8 +136,8 @@ mod tests {
 
     use super::{NativeProviderCallbacks, NativeProviderOwner, NativeProviderReference};
     use crate::{
-        NativePanicCause, NativePanicMessage, NativePanicPrimary, NativePanicReport,
-        NativeReportRecords, NativeRuntimeStatus, NativeSourceAnchor,
+        NativePanicCause, NativePanicMessage, NativePanicPrimary, NativePanicReport, NativeReportRecords,
+        NativeRuntimeStatus, NativeSourceAnchor,
     };
 
     static CALLBACK_TEST: Mutex<()> = Mutex::new(());
@@ -175,8 +160,7 @@ mod tests {
         REFERENCES.load(Ordering::SeqCst)
     }
 
-    static CALLBACKS: NativeProviderCallbacks =
-        NativeProviderCallbacks::new(retain, release, references);
+    static CALLBACKS: NativeProviderCallbacks = NativeProviderCallbacks::new(retain, release, references);
 
     struct CallbackLocal;
 
@@ -210,9 +194,7 @@ mod tests {
 
     #[test]
     fn native_caller_retains_primary_and_chain_only_providers_through_callback_locals() {
-        let _isolation = CALLBACK_TEST
-            .lock()
-            .expect("provider callback test owns its native fixture");
+        let _isolation = CALLBACK_TEST.lock().expect("provider callback test owns its native fixture");
 
         for primary in [true, false] {
             REFERENCES.store(0, Ordering::SeqCst);

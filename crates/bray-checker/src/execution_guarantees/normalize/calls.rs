@@ -1,73 +1,37 @@
 use std::collections::BTreeMap;
 
-use bray_bound_tree::{
-    BoundExpressionId, BoundUnit, CheckedExpressionSemantics, SemanticSelection,
-};
+use bray_bound_tree::{BoundExpressionId, SemanticSelection};
 use bray_symbols::SemanticValueStore;
 
 use crate::ExecutionCondition;
 
-use super::expression_condition;
+use super::expression::{Normalization, expression_condition};
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "condition normalization consumes independent path, pattern, evaluation and predicate facts"
-)]
-pub(super) fn selected_condition(
-    unit: &BoundUnit,
-    semantics: &CheckedExpressionSemantics,
-    values: &SemanticValueStore,
-    known: &bray_symbols::AvailableCompilerKnownSymbols,
-    storage: Option<&bray_bound_tree::StoragePlan>,
-    literals: &BTreeMap<BoundExpressionId, ExecutionCondition>,
-    patterns: &BTreeMap<
-        bray_bound_tree::BoundPatternId,
-        crate::execution_guarantees::PatternMeaning,
-    >,
-    current: &(impl crate::execution_guarantees::ExecutionValues + ?Sized),
-    evaluated: &impl Fn(BoundExpressionId) -> Option<ExecutionCondition>,
+pub(super) fn selected_condition<V, E>(
+    normalization: &Normalization<'_, V, E>,
     expression: BoundExpressionId,
-    predicates: Option<
-        &BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>,
-    >,
-) -> Option<ExecutionCondition> {
+) -> Option<ExecutionCondition>
+where
+    V: crate::execution_guarantees::ExecutionValues + ?Sized,
+    E: Fn(BoundExpressionId) -> Option<ExecutionCondition>,
+{
+    let Normalization { semantics, values, predicates, .. } = *normalization;
+
     if let Some(SemanticSelection::Call(call)) = semantics.selections().expression(expression) {
-        return Some(selected_call_condition(
-            values,
-            predicates,
-            expression,
-            call,
-            || call_argument_conditions(
-                call, unit, semantics, values, known, storage, literals, patterns, current, evaluated, predicates,
-            ),
-        ));
+        return Some(selected_call_condition(values, predicates, expression, call, || {
+            call_argument_conditions(call, normalization)
+        }));
     }
 
-    if let Some(SemanticSelection::Predicate(predicate)) =
-        semantics.selections().expression(expression)
-    {
+    if let Some(SemanticSelection::Predicate(predicate)) = semantics.selections().expression(expression) {
         let mut arguments = predicate
             .arguments()
             .iter()
             .map(|argument| {
-                let condition = expression_condition(
-                    unit,
-                    semantics,
-                    values,
-                    known,
-                    storage,
-                    literals,
-                    patterns,
-                    current,
-                    evaluated,
-                    argument.expression(),
-                    predicates,
-                );
+                let condition = expression_condition(normalization, argument.expression());
 
-                let condition = condition.argument_value(matches!(
-                    values.type_data(argument.ty()),
-                    bray_symbols::TypeData::Borrow { .. }
-                ));
+                let condition = condition
+                    .argument_value(matches!(values.type_data(argument.ty()), bray_symbols::TypeData::Borrow { .. }));
 
                 (argument.parameter(), condition)
             })
@@ -78,10 +42,7 @@ pub(super) fn selected_condition(
         return Some(predicate_condition(
             values,
             predicates,
-            bray_symbols::PredicateInstanceData::new(
-                predicate.predicate(),
-                predicate.substitution(),
-            ),
+            bray_symbols::PredicateInstanceData::new(predicate.predicate(), predicate.substitution()),
             arguments.into_iter().map(|(_, value)| value).collect(),
         ));
     }
@@ -91,9 +52,7 @@ pub(super) fn selected_condition(
 
 pub(crate) fn selected_call_condition(
     values: &SemanticValueStore,
-    predicates: Option<
-        &BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>,
-    >,
+    predicates: Option<&BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>>,
     expression: BoundExpressionId,
     call: &bray_bound_tree::SelectedCall,
     arguments: impl FnOnce() -> Vec<ExecutionCondition>,
@@ -110,15 +69,9 @@ pub(crate) fn selected_call_condition(
                 | Hook::RawPointerByteAddress
         )
     ) && let [bray_bound_tree::SelectedArgument::Explicit { conversion, .. }] = call.arguments()
-        && matches!(
-            conversion.target(),
-            bray_bound_tree::ConversionTarget::Identity
-        )
+        && matches!(conversion.target(), bray_bound_tree::ConversionTarget::Identity)
     {
-        return arguments()
-            .into_iter()
-            .next()
-            .expect("pointer projection has its single input");
+        return arguments().into_iter().next().expect("pointer projection has its single input");
     }
 
     let argument_values = || {
@@ -133,33 +86,25 @@ pub(crate) fn selected_call_condition(
 
         for input in call.arguments() {
             let (ordinal, ty) = match input {
-                bray_bound_tree::SelectedArgument::Explicit {
-                    ordinal,
-                    conversion,
-                    ..
-                } => (*ordinal, conversion.target_type()),
+                bray_bound_tree::SelectedArgument::Explicit { ordinal, conversion, .. } => {
+                    (*ordinal, conversion.target_type())
+                }
                 bray_bound_tree::SelectedArgument::Default { ordinal, ty, .. } => (*ordinal, *ty),
             };
 
-            let index = usize::try_from(ordinal).expect("input ordinal fits host")
-                + usize::from(call.receiver().is_some());
+            let index =
+                usize::try_from(ordinal).expect("input ordinal fits host") + usize::from(call.receiver().is_some());
 
-            arguments[index] = arguments[index].clone().argument_value(matches!(
-                values.type_data(ty),
-                bray_symbols::TypeData::Borrow { .. }
-            ));
+            arguments[index] = arguments[index]
+                .clone()
+                .argument_value(matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. }));
         }
 
         arguments
     };
 
     if let bray_bound_tree::BoundCallableTarget::Predicate(predicate) = call.target() {
-        return predicate_condition(
-            values,
-            predicates,
-            predicate,
-            argument_values(),
-        );
+        return predicate_condition(values, predicates, predicate, argument_values());
     }
 
     if call.implementation_hook() == Some(Hook::SequenceLength)
@@ -204,8 +149,9 @@ pub(crate) fn selected_call_condition(
                 .map(|witness| *values.implementation_instance_data(*witness)),
             arguments,
             match call.resolution().result() {
-                bray_bound_tree::BoundCallResult::Immediate(ty) =>
-                    Some(crate::execution_guarantees::ExecutionCallResult::new(values, ty)),
+                bray_bound_tree::BoundCallResult::Immediate(ty) => {
+                    Some(crate::execution_guarantees::ExecutionCallResult::new(values, ty))
+                }
                 _ => None,
             },
         );
@@ -239,90 +185,47 @@ pub(crate) fn array_length(
     })
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "argument normalization consumes independent path, pattern, evaluation and predicate facts"
-)]
-fn call_argument_conditions(
+fn call_argument_conditions<V, E>(
     call: &bray_bound_tree::SelectedCall,
-    unit: &BoundUnit,
-    semantics: &CheckedExpressionSemantics,
-    values: &SemanticValueStore,
-    known: &bray_symbols::AvailableCompilerKnownSymbols,
-    storage: Option<&bray_bound_tree::StoragePlan>,
-    literals: &BTreeMap<BoundExpressionId, ExecutionCondition>,
-    patterns: &BTreeMap<
-        bray_bound_tree::BoundPatternId,
-        crate::execution_guarantees::PatternMeaning,
-    >,
-    current: &(impl crate::execution_guarantees::ExecutionValues + ?Sized),
-    evaluated: &impl Fn(BoundExpressionId) -> Option<ExecutionCondition>,
-    predicates: Option<
-        &BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>,
-    >,
-) -> Vec<ExecutionCondition> {
+    normalization: &Normalization<'_, V, E>,
+) -> Vec<ExecutionCondition>
+where
+    V: crate::execution_guarantees::ExecutionValues + ?Sized,
+    E: Fn(BoundExpressionId) -> Option<ExecutionCondition>,
+{
+    let Normalization { values, current, .. } = *normalization;
+
     let mut arguments = Vec::new();
 
     if let Some(receiver) = call.receiver() {
-        arguments.push(expression_condition(
-            unit,
-            semantics,
-            values,
-            known,
-            storage,
-            literals,
-            patterns,
-            current,
-            evaluated,
-            receiver.expression(),
-            predicates,
-        ));
+        arguments.push(expression_condition(normalization, receiver.expression()));
     }
 
     let mut parameters = call
         .arguments()
         .iter()
         .map(|argument| match argument {
-            bray_bound_tree::SelectedArgument::Explicit {
-                expression,
-                ordinal,
-                conversion,
-                ..
-            } if matches!(
-                conversion.target(),
-                bray_bound_tree::ConversionTarget::Identity
-                    | bray_bound_tree::ConversionTarget::CallableContract
-                    | bray_bound_tree::ConversionTarget::BuiltInScalar
-                    | bray_bound_tree::ConversionTarget::NullablePresent
-            ) =>
+            bray_bound_tree::SelectedArgument::Explicit { expression, ordinal, conversion, .. }
+                if matches!(
+                    conversion.target(),
+                    bray_bound_tree::ConversionTarget::Identity
+                        | bray_bound_tree::ConversionTarget::CallableContract
+                        | bray_bound_tree::ConversionTarget::BuiltInScalar
+                        | bray_bound_tree::ConversionTarget::NullablePresent
+                ) =>
             {
-                let condition = expression_condition(
-                    unit,
-                    semantics,
-                    values,
-                    known,
-                    storage,
-                    literals,
-                    patterns,
-                    current,
-                    evaluated,
-                    *expression,
-                    predicates,
-                );
+                let condition = expression_condition(normalization, *expression);
 
-                let condition =
-                    if *conversion.target() == bray_bound_tree::ConversionTarget::NullablePresent {
-                        condition.present()
-                    } else {
-                        condition
-                    };
+                let condition = if *conversion.target() == bray_bound_tree::ConversionTarget::NullablePresent {
+                    condition.present()
+                } else {
+                    condition
+                };
 
                 (*ordinal, condition)
             }
             bray_bound_tree::SelectedArgument::Explicit { ordinal, .. }
-            | bray_bound_tree::SelectedArgument::Default { ordinal, .. } => {
-                (*ordinal, ExecutionCondition::unknown())
-            }
+            | bray_bound_tree::SelectedArgument::Default { ordinal, .. } => (*ordinal, ExecutionCondition::unknown()),
         })
         .collect::<Vec<_>>();
 
@@ -330,20 +233,13 @@ fn call_argument_conditions(
     arguments.extend(parameters.into_iter().map(|(_, value)| value));
 
     for argument in call.arguments() {
-        if let bray_bound_tree::SelectedArgument::Default {
-            provider, ordinal, ..
-        } = argument
-        {
+        if let bray_bound_tree::SelectedArgument::Default { provider, ordinal, .. } = argument {
             let place = bray_bound_tree::BoundReferenceTarget::Surface((*provider).into()).into();
 
             if let Some(meaning) = current.get_value(&place) {
                 let meaning = match call.resolution().declaration_source() {
-                    Some(callable) => crate::substitute_execution_condition(
-                        values,
-                        meaning,
-                        callable.substitution(),
-                    )
-                    .expect("checked default application belongs to this semantic store"),
+                    Some(callable) => crate::substitute_execution_condition(values, meaning, callable.substitution())
+                        .expect("checked default application belongs to this semantic store"),
                     None => meaning.clone(), // Lexical anonymous input paths are already selected.
                 };
 
@@ -362,11 +258,7 @@ fn call_argument_conditions(
 
                 arguments[usize::try_from(*ordinal).expect("default ordinal fits")
                     + usize::from(call.receiver().is_some())] = meaning.substitute(
-                    &|name| {
-                        name
-                            .value_in(&inputs)
-                            .unwrap_or_else(ExecutionCondition::unknown)
-                    },
+                    &|name| name.value_in(&inputs).unwrap_or_else(ExecutionCondition::unknown),
                     &ExecutionCondition::unknown(),
                 );
             }
@@ -378,9 +270,7 @@ fn call_argument_conditions(
 
 fn predicate_condition(
     values: &SemanticValueStore,
-    predicates: Option<
-        &BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>,
-    >,
+    predicates: Option<&BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>>,
     predicate: bray_symbols::PredicateInstanceData,
     arguments: Vec<ExecutionCondition>,
 ) -> ExecutionCondition {

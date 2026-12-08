@@ -49,10 +49,7 @@ impl PlannedProduct {
     }
 }
 
-pub(crate) fn load_graph(
-    workspace_root: &Path,
-    standard_library_source: bool,
-) -> Result<ProjectGraph, DiagnosticBag> {
+pub(crate) fn load_graph(workspace_root: &Path, standard_library_source: bool) -> Result<ProjectGraph, DiagnosticBag> {
     let graph = if standard_library_source {
         load_standard_library_project_graph(workspace_root)
     } else {
@@ -83,13 +80,11 @@ pub(crate) fn select_products(
     }
 
     if products.is_empty() {
-        return Err(selection_diagnostics(
-            DiagnosticProjectSelectionProblem::NoMatchingSelection {
-                package: selection.package.as_ref().map(bray_diagnostics::DiagnosticSnippet::of),
-                product: selection.product.as_ref().map(bray_diagnostics::DiagnosticSnippet::of),
-                target: selection.target.as_ref().map(bray_diagnostics::DiagnosticSnippet::of),
-            },
-        ));
+        return Err(selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingSelection {
+            package: selection.package.as_ref().map(bray_diagnostics::DiagnosticSnippet::of),
+            product: selection.product.as_ref().map(bray_diagnostics::DiagnosticSnippet::of),
+            target: selection.target.as_ref().map(bray_diagnostics::DiagnosticSnippet::of),
+        }));
     }
 
     if require_one && products.len() != 1 {
@@ -106,18 +101,9 @@ pub(crate) fn select_products(
 pub(crate) fn root_source_files(graph: &ProjectGraph, workspace_root: &Path) -> Vec<PathBuf> {
     let mut files = BTreeSet::new();
 
-    for package in graph
-        .packages()
-        .iter()
-        .filter(|package| package.role() == PackageRole::Root)
-    {
+    for package in graph.packages().iter().filter(|package| package.role() == PackageRole::Root) {
         for source_root in package.source_roots() {
-            files.extend(
-                source_root
-                    .sources()
-                    .iter()
-                    .map(|source| source.beneath(workspace_root)),
-            );
+            files.extend(source_root.sources().iter().map(|source| source.beneath(workspace_root)));
         }
     }
 
@@ -138,9 +124,9 @@ fn select_packages<'graph>(
 
     let Some(identity) = PackageIdentity::try_new(selected.as_str()) else {
         return Err(selection_diagnostics(
-            DiagnosticProjectSelectionProblem::InvalidPackageSelector(
-                bray_diagnostics::DiagnosticSnippet::of(selected),
-            ),
+            DiagnosticProjectSelectionProblem::InvalidPackageSelector(bray_diagnostics::DiagnosticSnippet::of(
+                selected,
+            )),
         ));
     };
 
@@ -173,11 +159,7 @@ pub(crate) fn select_target<'graph>(
         })
 }
 
-fn product_matches(
-    product: &ProjectProduct,
-    selected: Option<&CommandLineText>,
-    kind: ProductSelectionKind,
-) -> bool {
+fn product_matches(product: &ProjectProduct, selected: Option<&CommandLineText>, kind: ProductSelectionKind) -> bool {
     selected.is_none_or(|name| product.identity().name() == name.as_str())
         && match kind {
             ProductSelectionKind::Any => true,
@@ -242,16 +224,11 @@ mod tests {
     fn selections_default_to_root_products_and_manifest_targets() {
         let workspace = ProjectWorkspace::basic();
 
-        let graph = load_project_graph(workspace.path())
-            .unwrap_or_else(|error| panic!("workspace should load: {error:?}"));
+        let graph =
+            load_project_graph(workspace.path()).unwrap_or_else(|error| panic!("workspace should load: {error:?}"));
 
-        let products = select_products(
-            &graph,
-            &TackSelection::default(),
-            ProductSelectionKind::Any,
-            false,
-        )
-        .unwrap_or_else(|error| panic!("default selection should resolve: {error:?}"));
+        let products = select_products(&graph, &TackSelection::default(), ProductSelectionKind::Any, false)
+            .unwrap_or_else(|error| panic!("default selection should resolve: {error:?}"));
 
         assert_eq!(products.len(), 1);
         assert_eq!(products[0].package().as_str(), "example.application");

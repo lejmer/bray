@@ -20,21 +20,17 @@ pub(in crate::performance) fn validate(report: &PerformanceReport) -> Result<(),
     }
 }
 
-pub(in crate::performance) fn conformance_failures(
-    report: &PerformanceReport,
-) -> Result<Vec<String>, String> {
+pub(in crate::performance) fn conformance_failures(report: &PerformanceReport) -> Result<Vec<String>, String> {
     let target = validate_identity(report)?;
     let mut failures = report.conformance_failures.clone();
 
     for workload in &report.workloads {
-        for (owner, artifacts) in
-            std::iter::once(("Bray".to_owned(), workload.artifacts.as_slice())).chain(
-                workload
-                    .peers
-                    .iter()
-                    .map(|(language, peer)| (format!("{language:?}"), peer.artifacts.as_slice())),
-            )
-        {
+        for (owner, artifacts) in std::iter::once(("Bray".to_owned(), workload.artifacts.as_slice())).chain(
+            workload
+                .peers
+                .iter()
+                .map(|(language, peer)| (format!("{language:?}"), peer.artifacts.as_slice())),
+        ) {
             for artifact in artifacts {
                 if let Err(error) = validate_runtime_dependencies(artifact, target) {
                     failures.push(format!(
@@ -50,12 +46,9 @@ pub(in crate::performance) fn conformance_failures(
             .iter()
             .find(|canonical| canonical.id == workload.id)
             .and_then(|canonical| canonical.storage_expectation(target))
-            && (measured_value(&workload.observations.allocation_count)
-                != Some(expected.allocation_count)
-                || measured_value(&workload.observations.allocated_bytes)
-                    != Some(expected.allocated_bytes)
-                || measured_value(&workload.observations.copied_bytes)
-                    != Some(expected.copied_bytes))
+            && (measured_value(&workload.observations.allocation_count) != Some(expected.allocation_count)
+                || measured_value(&workload.observations.allocated_bytes) != Some(expected.allocated_bytes)
+                || measured_value(&workload.observations.copied_bytes) != Some(expected.copied_bytes))
         {
             failures.push(format!("workload {} storage work differs from the corpus contract: expected {expected:?}, measured allocations {:?}, allocated bytes {:?}, copied bytes {:?}", workload.id, measured_value(&workload.observations.allocation_count), measured_value(&workload.observations.allocated_bytes), measured_value(&workload.observations.copied_bytes)));
         }
@@ -73,10 +66,7 @@ pub(in crate::performance) fn conformance_failures(
     Ok(failures)
 }
 
-fn validate_runtime_dependencies(
-    artifact: &ArtifactReport,
-    target: NativeTarget,
-) -> Result<(), String> {
+fn validate_runtime_dependencies(artifact: &ArtifactReport, target: NativeTarget) -> Result<(), String> {
     match super::super::peer::runtime_linkage(target)? {
         RuntimeLinkage::StaticApplicationRuntime => {
             validate_static_runtime_dependencies(artifact, target.object_format())
@@ -85,10 +75,7 @@ fn validate_runtime_dependencies(
     }
 }
 
-fn validate_static_runtime_dependencies(
-    artifact: &ArtifactReport,
-    object_format: ObjectFormat,
-) -> Result<(), String> {
+fn validate_static_runtime_dependencies(artifact: &ArtifactReport, object_format: ObjectFormat) -> Result<(), String> {
     let has_dynamic_runtime =
         artifact
             .dependencies
@@ -106,10 +93,7 @@ fn validate_static_runtime_dependencies(
             });
 
     if has_dynamic_runtime {
-        return Err(format!(
-            "{:?} artifact loads a dynamic application runtime",
-            artifact.kind
-        ));
+        return Err(format!("{:?} artifact loads a dynamic application runtime", artifact.kind));
     }
 
     Ok(())
@@ -165,8 +149,7 @@ fn validate_rust_peer_size(workload: &WorkloadReport) -> Result<(), String> {
             .map(|artifact| artifact.bytes)
     };
 
-    let bray = executable_bytes(&workload.artifacts)
-        .ok_or_else(|| "the Bray executable is missing".to_owned())?;
+    let bray = executable_bytes(&workload.artifacts).ok_or_else(|| "the Bray executable is missing".to_owned())?;
 
     let rust = workload
         .peers
@@ -210,18 +193,12 @@ mod tests {
         assert_eq!(failures.len(), 1);
         assert!(failures[0].contains("allocated_bytes: 371"));
 
-        assert!(failures[0].contains(
-            "measured allocations Some(3), allocated bytes Some(313), copied bytes Some(56)"
-        ));
+        assert!(failures[0].contains("measured allocations Some(3), allocated bytes Some(313), copied bytes Some(56)"));
 
         report.workloads[0].observations.allocated_bytes = measured(371);
         report.workloads[0].observations.copied_bytes = measured(56);
 
-        assert!(
-            conformance_failures(&report)
-                .expect("matching storage")
-                .is_empty()
-        );
+        assert!(conformance_failures(&report).expect("matching storage").is_empty());
     }
 
     #[test]
@@ -234,16 +211,15 @@ mod tests {
 
         assert_eq!(
             conformance_failures(&report).expect("Windows identity"),
-            ["workload hello_world: the Bray executable is 85 bytes, more than 5% larger than the 80-byte Rust peer (limit 84 bytes)"]
+            [
+                "workload hello_world: the Bray executable is 85 bytes, more than 5% larger than the 80-byte Rust peer (limit 84 bytes)"
+            ]
         );
 
         report.identity.target = "x86_64-unknown-linux-gnu".to_owned();
         report.identity.runtime_linkage = RuntimeLinkage::StaticApplicationRuntime;
 
-        assert_eq!(
-            conformance_failures(&report).expect("Linux identity").len(),
-            1
-        );
+        assert_eq!(conformance_failures(&report).expect("Linux identity").len(), 1);
 
         report.workloads[0].artifacts[0].bytes -= 1;
 
@@ -263,8 +239,7 @@ mod tests {
 
         let artifact = &mut report.workloads[0].artifacts[0];
 
-        artifact.dependencies.dynamic_libraries.entries =
-            vec!["libgcc_s.so.1".to_owned(), "libstdc++.so.6".to_owned()];
+        artifact.dependencies.dynamic_libraries.entries = vec!["libgcc_s.so.1".to_owned(), "libstdc++.so.6".to_owned()];
 
         assert!(
             validate_static_runtime_dependencies(artifact, bray_target::ObjectFormat::Elf)
@@ -273,19 +248,14 @@ mod tests {
         );
 
         for peer in report.workloads[0].peers.values_mut() {
-            peer.artifacts[0].dependencies.dynamic_libraries.entries =
-                vec!["libgcc_s.so.1".to_owned()];
+            peer.artifacts[0].dependencies.dynamic_libraries.entries = vec!["libgcc_s.so.1".to_owned()];
         }
 
         let failures = conformance_failures(&report).expect("declared identity");
 
         assert_eq!(failures.len(), 3);
 
-        assert!(
-            failures
-                .iter()
-                .all(|failure| failure.contains("libgcc_s.so.1"))
-        );
+        assert!(failures.iter().all(|failure| failure.contains("libgcc_s.so.1")));
 
         assert!(
             failures

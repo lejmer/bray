@@ -29,20 +29,14 @@ pub(crate) fn select_units(
     compilation: &Compilation,
     target: InspectionTarget,
 ) -> Result<UnitInspectionSelection, UnitInspectionSelectionError> {
-    let source_id =
-        SourceId::stored(target.source_id()).ok_or(UnitInspectionSelectionError::Source)?;
+    let source_id = SourceId::stored(target.source_id()).ok_or(UnitInspectionSelectionError::Source)?;
 
-    let source = compilation
-        .source(source_id)
-        .ok_or(UnitInspectionSelectionError::Source)?;
+    let source = compilation.source(source_id).ok_or(UnitInspectionSelectionError::Source)?;
 
-    let source_length = bray_source::TextSize::try_from(source.text().len())
-        .map_err(UnitInspectionSelectionError::SourceOverflow)?;
+    let source_length =
+        bray_source::TextSize::try_from(source.text().len()).map_err(UnitInspectionSelectionError::SourceOverflow)?;
 
-    if target
-        .position()
-        .is_some_and(|position| position > source_length)
-    {
+    if target.position().is_some_and(|position| position > source_length) {
         return Err(UnitInspectionSelectionError::Source);
     }
 
@@ -54,12 +48,7 @@ pub(crate) fn select_units(
 
     let units = match target.position() {
         Some(position) => compilation
-            .bound_unit_at(
-                source_id,
-                position,
-                &cancellation,
-                QueryPriority::Interactive,
-            )
+            .bound_unit_at(source_id, position, &cancellation, QueryPriority::Interactive)
             .map(|unit| unit.into_iter().collect())
             .map_err(UnitInspectionSelectionError::Evaluation)?,
         None => compilation

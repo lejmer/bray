@@ -1,6 +1,6 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{source_function_body_key};
 use super::fixtures::{assert_production_probes, production_host_compilation};
+use crate::test_support::source_function_body_key;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 #[ignore = "tier:proof"]
@@ -14,7 +14,8 @@ fn source_attachment_owner_requires_the_native_thread_protocol() {
             ("probe_attachment_mutated", missing),
             ("probe_attachment_copied", missing),
         ],
-        &[],super::fixtures::check_probe_storage,
+        &[],
+        super::fixtures::check_probe_storage,
     );
 }
 
@@ -36,12 +37,7 @@ fn production_attachment_growth_only_transfers_prepared_backing_under_the_lease(
 
     assert!(!checked.diagnostics().has_errors(), "{checked:#?}");
 
-    assert!(
-        checked
-            .value()
-            .properties
-            .contains(&bray_symbols::ExecutionProperty::Total)
-    );
+    assert!(checked.value().properties.contains(&bray_symbols::ExecutionProperty::Total));
 }
 
 #[test]
@@ -92,11 +88,7 @@ using core.target;
                 .execution_properties(source_function_body_key(&compilation, "production_probe"))
                 .expect("selected ordinal conversion must publish its execution result");
 
-            assert_eq!(
-                !checked.diagnostics().has_errors(),
-                expected,
-                "{source}: {checked:#?}"
-            );
+            assert_eq!(!checked.diagnostics().has_errors(), expected, "{source}: {checked:#?}");
         }
     }
 }
@@ -118,10 +110,7 @@ fn production_attachment_scan_keeps_its_returned_mutable_borrow_live() {
         .expect("production record scan must certify its total guarantee");
 
     assert!(
-        properties
-            .value()
-            .properties
-            .contains(&bray_symbols::ExecutionProperty::Total),
+        properties.value().properties.contains(&bray_symbols::ExecutionProperty::Total),
         "{properties:#?}"
     );
 

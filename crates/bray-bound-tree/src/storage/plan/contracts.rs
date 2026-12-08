@@ -1,11 +1,10 @@
 use crate::{
-    AnyBoundNodeId, BorrowCapabilityId, BoundExpressionId, BoundPatternId, BoundSourceAnchor,
-    BoundUnitId, StorageAccessId, StorageIdentityId,
+    AnyBoundNodeId, BorrowCapabilityId, BoundExpressionId, BoundPatternId, BoundSourceAnchor, BoundUnitId,
+    StorageAccessId, StorageIdentityId,
 };
 use bray_symbols::{
-    AnonymousCallableParameterSymbolId, BorrowKind, CallableParameterSymbolId,
-    LocalBindingSymbolId, PostconditionResultSymbolId, PredicateParameterSymbolId,
-    ReceiverParameterSymbolId,
+    AnonymousCallableParameterSymbolId, BorrowKind, CallableParameterSymbolId, LocalBindingSymbolId,
+    PostconditionResultSymbolId, PredicateParameterSymbolId, ReceiverParameterSymbolId,
 };
 use std::sync::Arc;
 
@@ -48,14 +47,7 @@ impl PlannedBorrowCapability {
         source: BoundSourceAnchor,
         is_recovered: bool,
     ) -> Self {
-        Self {
-            origin,
-            kind,
-            access,
-            parent,
-            source,
-            is_recovered,
-        }
+        Self { origin, kind, access, parent, source, is_recovered }
     }
 
     /// Returns the semantic construct that establishes the capability.
@@ -163,15 +155,9 @@ impl StorageBindingTarget {
             BoundReferenceTarget::Local(AnyLocalSymbolId::PostconditionResult(id)) => {
                 Some(Self::PostconditionResult(id))
             }
-            BoundReferenceTarget::Surface(AnySymbolId::CallableParameter(id)) => {
-                Some(Self::Parameter(id))
-            }
-            BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(id)) => {
-                Some(Self::Receiver(id))
-            }
-            BoundReferenceTarget::Surface(AnySymbolId::PredicateParameter(id)) => {
-                Some(Self::PredicateParameter(id))
-            }
+            BoundReferenceTarget::Surface(AnySymbolId::CallableParameter(id)) => Some(Self::Parameter(id)),
+            BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(id)) => Some(Self::Receiver(id)),
+            BoundReferenceTarget::Surface(AnySymbolId::PredicateParameter(id)) => Some(Self::PredicateParameter(id)),
             _ => None,
         }
     }
@@ -219,10 +205,7 @@ pub struct StorageAlternative {
 
 impl StorageAlternative {
     pub(in crate::storage) fn new(pattern: BoundPatternId, accesses: Vec<StorageAccessId>) -> Self {
-        Self {
-            pattern,
-            accesses: accesses.into(),
-        }
+        Self { pattern, accesses: accesses.into() }
     }
 
     /// Returns the alternative pattern that establishes the logical binding.
@@ -274,11 +257,9 @@ impl StorageAccessPurpose {
     /// Returns the policy borrow needed to project storage for this access purpose.
     pub const fn projection_borrow_kind(self) -> BorrowKind {
         match self {
-            Self::Move
-            | Self::Write
-            | Self::Assignment
-            | Self::Initialize
-            | Self::Borrow(BorrowKind::Mutable) => BorrowKind::Mutable,
+            Self::Move | Self::Write | Self::Assignment | Self::Initialize | Self::Borrow(BorrowKind::Mutable) => {
+                BorrowKind::Mutable
+            }
             _ => BorrowKind::Shared,
         }
     }
@@ -304,8 +285,7 @@ impl StorageAccessPurpose {
     /// Returns whether a checked purpose is a valid resolution of this planned purpose.
     pub fn matches_checked(self, checked: Self) -> bool {
         self == checked
-            || matches!(self, Self::ValueTransfer)
-                && matches!(checked, Self::Copy | Self::Move | Self::ValueTransfer)
+            || matches!(self, Self::ValueTransfer) && matches!(checked, Self::Copy | Self::Move | Self::ValueTransfer)
     }
 }
 
@@ -342,12 +322,7 @@ impl StorageAccessPlan {
         purpose: StorageAccessPurpose,
         access: StorageAccessId,
     ) -> Self {
-        Self {
-            occurrence,
-            expression,
-            purpose,
-            access,
-        }
+        Self { occurrence, expression, purpose, access }
     }
 
     /// Returns the control-flow node at which this access takes effect.

@@ -6,10 +6,8 @@ use bray_compiler_known::{CatalogGenerationError, generate_catalog_output};
 use xtask::{command, workspace};
 
 const USAGE: &str = "usage: cargo xtask compiler-known <generate [--check] | check>";
-const GENERATED_SOURCE_PATH: &str =
-    "crates/bray-compiler-known/src/catalog/generated/compiler_known.rs";
-const GENERATED_DIGEST_PATH: &str =
-    "crates/bray-compiler-known/src/catalog/generated/catalog.sha256";
+const GENERATED_SOURCE_PATH: &str = "crates/bray-compiler-known/src/catalog/generated/compiler_known.rs";
+const GENERATED_DIGEST_PATH: &str = "crates/bray-compiler-known/src/catalog/generated/catalog.sha256";
 
 pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     let Some(action) = arguments.next() else {
@@ -74,10 +72,7 @@ fn generate(check: bool) -> Result<(), String> {
     let digest = format!("{}\n", output.source_digest());
 
     let files = [
-        (
-            root.join(GENERATED_SOURCE_PATH),
-            output.rust_source().as_bytes(),
-        ),
+        (root.join(GENERATED_SOURCE_PATH), output.rust_source().as_bytes()),
         (root.join(GENERATED_DIGEST_PATH), digest.as_bytes()),
     ];
 
@@ -92,8 +87,7 @@ fn check_files(files: &[(PathBuf, &[u8])]) -> Result<(), String> {
     let mut stale = Vec::new();
 
     for (path, expected) in files {
-        let actual =
-            std::fs::read(path).map_err(|error| workspace::io_error("read", path, error))?;
+        let actual = std::fs::read(path).map_err(|error| workspace::io_error("read", path, error))?;
 
         if actual != *expected {
             stale.push(path.display().to_string());
@@ -103,21 +97,20 @@ fn check_files(files: &[(PathBuf, &[u8])]) -> Result<(), String> {
     if stale.is_empty() {
         Ok(())
     } else {
-        Err(format!(
-            "compiler-known generated output is stale: {}",
-            stale.join(", ")
-        ))
+        Err(format!("compiler-known generated output is stale: {}", stale.join(", ")))
     }
 }
 
 fn write_files(files: &[(PathBuf, &[u8])]) -> Result<(), String> {
     for (path, contents) in files {
-        if std::fs::read(path).ok().as_deref() == Some(*contents) {
-            continue;
+        match std::fs::read(path) {
+            Ok(existing) if existing == *contents => continue,
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(workspace::io_error("read", path, error)),
         }
 
-        std::fs::write(path, contents)
-            .map_err(|error| workspace::io_error("write", path, error))?;
+        std::fs::write(path, contents).map_err(|error| workspace::io_error("write", path, error))?;
     }
 
     Ok(())
@@ -154,10 +147,7 @@ mod tests {
 
     #[test]
     fn check_command_runs_generated_and_semantic_validation() {
-        assert_eq!(
-            run(["check".to_owned()].into_iter()),
-            std::process::ExitCode::SUCCESS
-        );
+        assert_eq!(run(["check".to_owned()].into_iter()), std::process::ExitCode::SUCCESS);
     }
 
     #[test]

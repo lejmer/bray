@@ -1,11 +1,18 @@
-use std::sync::Arc;
 use super::super::model::DependencyCompleteness;
 use super::super::model::{AddressValue, Origin, Place, Retirement, State, Target, Transfer, ValueBinding};
 use super::slots::take_subtree;
+use std::sync::Arc;
 
 fn value_subjects(value: &ValueBinding) -> impl Iterator<Item = bray_bound_tree::BoundDependencySubject> + '_ {
-    value.dependency_support().into_iter().flat_map(|support| support.subjects.iter().copied())
-        .chain(value.borrow_capability().map(bray_bound_tree::BoundDependencySubject::BorrowCapability))
+    value
+        .dependency_support()
+        .into_iter()
+        .flat_map(|support| support.subjects.iter().copied())
+        .chain(
+            value
+                .borrow_capability()
+                .map(bray_bound_tree::BoundDependencySubject::BorrowCapability),
+        )
 }
 
 fn loan_subject(subject: bray_bound_tree::BoundDependencySubject) -> Option<bray_bound_tree::BorrowCapabilityId> {
@@ -27,7 +34,12 @@ impl State {
         let pending = self.pending.entry(call).or_default();
 
         pending.values.entry(destination).or_default();
-        pending.values.entry(payload).or_default().attach_report_dependencies(report, complete);
+
+        pending
+            .values
+            .entry(payload)
+            .or_default()
+            .attach_report_dependencies(report, complete);
     }
 
     pub(in crate::analysis::storage_flow) fn report_dependencies(
@@ -41,9 +53,14 @@ impl State {
         &'a self,
         mut live: impl FnMut(&Target) -> bool + 'a,
     ) -> impl Iterator<Item = &'a bray_bound_tree::ReportDependencies> + 'a {
-        self.may_have_report_values.then_some(self.values.as_ref()).into_iter().flatten()
+        self.may_have_report_values
+            .then_some(self.values.as_ref())
+            .into_iter()
+            .flatten()
             .filter_map(move |(target, value)| {
-                if target.previous && matches!(&target.origin, super::super::model::Origin::Storage(path) if path.is_inline()) {
+                if target.previous
+                    && matches!(&target.origin, super::super::model::Origin::Storage(path) if path.is_inline())
+                {
                     return None;
                 }
 
@@ -55,9 +72,13 @@ impl State {
 
     /// Publishes dependency bounds where a produced value has no captured support.
     pub(in crate::analysis::storage_flow) fn bound_value_dependencies(
-        &mut self, destination: Place, subjects: bray_bound_tree::ReportDependencies,
+        &mut self,
+        destination: Place,
+        subjects: bray_bound_tree::ReportDependencies,
     ) {
-        if subjects.subjects.is_empty() { return; }
+        if subjects.subjects.is_empty() {
+            return;
+        }
 
         let value = Arc::make_mut(&mut self.values).entry(Target::storage(destination)).or_default();
 
@@ -68,48 +89,76 @@ impl State {
 
     /// Visits possible dependencies carried by the current initialized cleanup owners.
     pub(in crate::analysis::storage_flow) fn carried_value_subjects<'a>(
-        &'a self, mut live: impl FnMut(&Place) -> bool + 'a,
+        &'a self,
+        mut live: impl FnMut(&Place) -> bool + 'a,
     ) -> impl Iterator<Item = bray_bound_tree::BoundDependencySubject> + 'a {
-        self.values.iter().filter_map(move |(target, value)| {
-            let path = target.storage_path()?;
+        self.values
+            .iter()
+            .filter_map(move |(target, value)| {
+                let path = target.storage_path()?;
 
-            (!target.previous && !value.is_no_payload()
-                && (value.dependency_support().is_some() || value.borrow_capability().is_some())
-                && live(path)).then_some(value)
-        }).flat_map(value_subjects)
+                (!target.previous
+                    && !value.is_no_payload()
+                    && (value.dependency_support().is_some() || value.borrow_capability().is_some())
+                    && live(path))
+                .then_some(value)
+            })
+            .flat_map(value_subjects)
     }
 
     pub(in crate::analysis::storage_flow) fn value_loans<'a>(
-        &'a self, owner: &'a Target, mut present: impl FnMut(&Place) -> bool + 'a,
+        &'a self,
+        owner: &'a Target,
+        mut present: impl FnMut(&Place) -> bool + 'a,
     ) -> impl Iterator<Item = bray_bound_tree::BorrowCapabilityId> + 'a {
         super::slots::storage_subtree(&self.values, owner)
-            .filter(move |(target, value)| !target.previous && !value.is_no_payload()
-                && target.storage_path().is_none_or(&mut present))
+            .filter(move |(target, value)| {
+                !target.previous && !value.is_no_payload() && target.storage_path().is_none_or(&mut present)
+            })
             .flat_map(|(_, value)| value_subjects(value).filter_map(loan_subject))
     }
 
     pub(in crate::analysis::storage_flow) fn surviving_value_loans<'a>(
-        &'a self, mut live: impl FnMut(&Place) -> bool + 'a, mut owns_cleanup: impl FnMut(&Place) -> bool + 'a,
+        &'a self,
+        mut live: impl FnMut(&Place) -> bool + 'a,
+        mut owns_cleanup: impl FnMut(&Place) -> bool + 'a,
     ) -> impl Iterator<Item = bray_bound_tree::BorrowCapabilityId> + 'a {
-        let current = self.values.iter().filter(move |(target, value)| {
-            !target.previous && !value.is_no_payload()
-                && (value.borrow_capability().is_some() || value.dependency_support().is_some())
-                && target.storage_path().is_none_or(&mut live)
-        }).flat_map(move |(target, value)| {
-            let cleanup_support = value.dependency_support().filter(|_| target.storage_path().is_some_and(&mut owns_cleanup));
+        let current = self
+            .values
+            .iter()
+            .filter(move |(target, value)| {
+                !target.previous
+                    && !value.is_no_payload()
+                    && (value.borrow_capability().is_some() || value.dependency_support().is_some())
+                    && target.storage_path().is_none_or(&mut live)
+            })
+            .flat_map(move |(target, value)| {
+                let cleanup_support = value
+                    .dependency_support()
+                    .filter(|_| target.storage_path().is_some_and(&mut owns_cleanup));
 
-            value.borrow_capability().into_iter().chain(cleanup_support.into_iter()
-                .flat_map(|support| support.subjects.iter().copied()).filter_map(loan_subject))
-        });
+                value.borrow_capability().into_iter().chain(
+                    cleanup_support
+                        .into_iter()
+                        .flat_map(|support| support.subjects.iter().copied())
+                        .filter_map(loan_subject),
+                )
+            });
 
-        let pending = self.pending.values().flat_map(|transfer| transfer.values.values())
+        let pending = self
+            .pending
+            .values()
+            .flat_map(|transfer| transfer.values.values())
             .filter_map(ValueBinding::borrow_capability);
 
         current.chain(pending)
     }
 
-    pub(in crate::analysis::storage_flow) fn capture_evaluated_value(&self, source: &super::Source,
-        coordinate: Target, ty: bray_symbols::TypeId,
+    pub(in crate::analysis::storage_flow) fn capture_evaluated_value(
+        &self,
+        source: &super::Source,
+        coordinate: Target,
+        ty: bray_symbols::TypeId,
     ) -> bray_bound_tree::StorageCapturedValue {
         let mut captured = self.capture_source(source, &coordinate);
 
@@ -139,13 +188,22 @@ impl State {
         bray_bound_tree::StorageCapturedValue::new(coordinate, captured)
     }
 
-    pub(in crate::analysis::storage_flow) fn capture_reached_value(&self, source: &Target) -> bray_bound_tree::StorageCapturedValue {
+    pub(in crate::analysis::storage_flow) fn capture_reached_value(
+        &self,
+        source: &Target,
+    ) -> bray_bound_tree::StorageCapturedValue {
         bray_bound_tree::StorageCapturedValue::new(source.clone(), self.capture_value(source, source))
     }
 
     pub(in crate::analysis::storage_flow) fn capture_observed_referent<'path>(
-        &self, source: &Target,
-        observations: impl Iterator<Item = (&'path [bray_bound_tree::StorageProjection], bray_bound_tree::StorageObservationKind)>,
+        &self,
+        source: &Target,
+        observations: impl Iterator<
+            Item = (
+                &'path [bray_bound_tree::StorageProjection],
+                bray_bound_tree::StorageObservationKind,
+            ),
+        >,
     ) -> bray_bound_tree::StorageCapturedValue {
         use bray_bound_tree::StorageObservationKind;
 
@@ -159,34 +217,44 @@ impl State {
 
         let mut captured = self.capture_value(source, source);
 
-        let observations = observations.inspect(|(path, kind)| {
-            if matches!(kind, StorageObservationKind::Address | StorageObservationKind::Reference(_)) {
-                let target = source.project(path);
+        let observations = observations
+            .inspect(|(path, kind)| {
+                if matches!(kind, StorageObservationKind::Address | StorageObservationKind::Reference(_)) {
+                    let target = source.project(path);
 
-                if let std::collections::btree_map::Entry::Vacant(entry) = captured.values.entry(target.clone())
-                    && let Some(address) = self.forwarded_reference_contents(&target, None)
-                {
-                    entry.insert(address.into());
+                    if let std::collections::btree_map::Entry::Vacant(entry) = captured.values.entry(target.clone())
+                        && let Some(address) = self.forwarded_reference_contents(&target, None)
+                    {
+                        entry.insert(address.into());
+                    }
                 }
-            }
-        }).collect::<Vec<_>>();
+            })
+            .collect::<Vec<_>>();
 
         bray_bound_tree::StorageCapturedValue::new(source.clone(), captured).with_observations(observations)
     }
 
     /// Shares an already produced descriptor with the logical value and replay.
-    pub(in crate::analysis::storage_flow) fn capture_produced_reference(&self, slot: &Target) -> Option<bray_bound_tree::StorageCapturedValue> {
+    pub(in crate::analysis::storage_flow) fn capture_produced_reference(
+        &self,
+        slot: &Target,
+    ) -> Option<bray_bound_tree::StorageCapturedValue> {
         let binding = self.reached_route_binding(slot, None)?;
         let reference = binding.reference()?;
 
-        if !reference.is_exact() { return None; }
+        if !reference.is_exact() {
+            return None;
+        }
 
         let target = reference.targets.first().expect("an exact descriptor has one address");
 
-        (!matches!(target.origin, super::super::model::Origin::Returned { .. })).then(|| self.capture_reached_value(slot))
+        (!matches!(target.origin, super::super::model::Origin::Returned { .. }))
+            .then(|| self.capture_reached_value(slot))
     }
 
-    pub(in crate::analysis::storage_flow) fn publish_captured_value(&mut self, destination: &Target,
+    pub(in crate::analysis::storage_flow) fn publish_captured_value(
+        &mut self,
+        destination: &Target,
         value: &bray_bound_tree::StorageCapturedValue,
     ) {
         if destination.is_exact() {
@@ -210,7 +278,9 @@ impl State {
         let reported = &mut self.may_have_report_values;
 
         additional.values.retain(|slot, value| {
-            let Some(current) = Arc::make_mut(&mut self.values).get_mut(slot) else { return true; };
+            let Some(current) = Arc::make_mut(&mut self.values).get_mut(slot) else {
+                return true;
+            };
 
             if staged_result {
                 current.complete_published_value(value);
@@ -229,7 +299,9 @@ impl State {
         self.commit_value(additional, None);
     }
 
-    pub(in crate::analysis::storage_flow) fn include_captured_bounds(&mut self, region: &Target,
+    pub(in crate::analysis::storage_flow) fn include_captured_bounds(
+        &mut self,
+        region: &Target,
         value: &bray_bound_tree::StorageCapturedValue,
     ) {
         let captured = value.materialize(region);
@@ -239,11 +311,17 @@ impl State {
 
             self.may_have_report_values = self.may_have_report_values || bounds.report_dependencies().is_some();
 
-            Arc::make_mut(&mut self.values).entry(slot).and_modify(|value| value.include_carried(&bounds)).or_insert(bounds);
+            Arc::make_mut(&mut self.values)
+                .entry(slot)
+                .and_modify(|value| value.include_carried(&bounds))
+                .or_insert(bounds);
         }
 
         for (slot, contents) in captured.payloads {
-            self.contents.entry(slot.clone()).or_default().merge(&contents.into_bounds(), &slot);
+            self.contents
+                .entry(slot.clone())
+                .or_default()
+                .merge(&contents.into_bounds(), &slot);
         }
     }
 
@@ -284,9 +362,13 @@ impl State {
         captured.values.retain(|slot, value| {
             let mask = mask(slot);
 
-            if !mask.preserves_value() { return false; }
+            if !mask.preserves_value() {
+                return false;
+            }
 
-            if !mask.children().is_empty() { value.completeness.lose_completeness(); }
+            if !mask.children().is_empty() {
+                value.completeness.lose_completeness();
+            }
 
             true
         });
@@ -309,7 +391,6 @@ impl State {
         destination: Target,
         mut staged: Transfer,
     ) {
-
         // The root marks replacement of the whole value. Only actual reference
         // slots carry reference uncertainty, including fields of an aggregate.
         staged.values.entry(destination.clone()).or_default();
@@ -342,7 +423,11 @@ impl State {
         call: bray_bound_tree::BoundExecutionSite,
         destination: &Target,
     ) {
-        let Some(value) = self.pending.get_mut(&call).and_then(|transfer| transfer.values.get_mut(destination)) else {
+        let Some(value) = self
+            .pending
+            .get_mut(&call)
+            .and_then(|transfer| transfer.values.get_mut(destination))
+        else {
             return;
         };
 
@@ -356,13 +441,17 @@ impl State {
             value.produced_address().forget_value();
         }
 
-        if !destination.is_exact() && let Some(address) = &mut value.address {
+        if !destination.is_exact()
+            && let Some(address) = &mut value.address
+        {
             address.bound();
         }
     }
 
     pub(in crate::analysis::storage_flow) fn refine_nullness(&mut self, source: &Target, is_null: bool) {
-        let Some(value) = Arc::make_mut(&mut self.values).get_mut(source) else { return; };
+        let Some(value) = Arc::make_mut(&mut self.values).get_mut(source) else {
+            return;
+        };
 
         if is_null {
             value.clear_address();
@@ -380,11 +469,14 @@ impl State {
         &self,
         root: Option<bray_bound_tree::StorageIdentityId>,
     ) -> impl Iterator<Item = &Place> + Clone {
-        self.current_value_slots(root).filter_map(|(path, value)| value.is_no_payload().then_some(path))
+        self.current_value_slots(root)
+            .filter_map(|(path, value)| value.is_no_payload().then_some(path))
     }
 
     pub(in crate::analysis::storage_flow) fn has_no_payload(&self, path: &Place) -> bool {
-        self.values.get(&Target::storage(path.clone())).is_some_and(ValueBinding::is_no_payload)
+        self.values
+            .get(&Target::storage(path.clone()))
+            .is_some_and(ValueBinding::is_no_payload)
     }
 
     pub(super) fn replace_value(&mut self, destination: Place, value: ValueBinding) {
@@ -405,7 +497,12 @@ impl State {
         call: bray_bound_tree::BoundExecutionSite,
         destination: Target,
     ) {
-        self.pending.entry(call).or_default().values.entry(destination).or_insert_with(ValueBinding::no_payload);
+        self.pending
+            .entry(call)
+            .or_default()
+            .values
+            .entry(destination)
+            .or_insert_with(ValueBinding::no_payload);
     }
 
     fn stage_replacement(
@@ -430,7 +527,10 @@ impl State {
         complete: bool,
         preserve_previous: bool,
     ) {
-        let incoming = sources.into_iter().map(|source| self.capture_source(&source, &destination)).collect::<Vec<_>>();
+        let incoming = sources
+            .into_iter()
+            .map(|source| self.capture_source(&source, &destination))
+            .collect::<Vec<_>>();
 
         let weak = preserve_previous || !complete;
         let previous_complete = self.values.get(&destination).is_some_and(|value| value.whole_complete());
@@ -450,7 +550,6 @@ impl State {
 
                 value.reference().is_some()
             });
-
         }
 
         let mut missing = false;
@@ -459,19 +558,27 @@ impl State {
             missing |= incoming.values.is_empty();
 
             for (slot, value) in incoming.values {
-                captured.values.entry(slot).and_modify(|current| {
-                    current.include_value(&value);
-                }).or_insert(value);
+                captured
+                    .values
+                    .entry(slot)
+                    .and_modify(|current| {
+                        current.include_value(&value);
+                    })
+                    .or_insert(value);
             }
-
         }
 
-        let captured_complete = captured.values.values().all(|value| value.is_no_payload() || !value.completeness.tracked() || value.completeness.complete());
+        let captured_complete = captured
+            .values
+            .values()
+            .all(|value| value.is_no_payload() || !value.completeness.tracked() || value.completeness.complete());
+
         let root = captured.values.entry(destination).or_default();
 
         if !root.is_no_payload() {
             root.completeness = DependencyCompleteness::for_tracked(
-                complete && (!weak || previous_complete) && captured_complete && !missing);
+                complete && (!weak || previous_complete) && captured_complete && !missing,
+            );
         }
 
         for value in captured.values.values_mut() {
@@ -489,17 +596,27 @@ impl State {
         for (slot, value) in captured.values {
             let bounds = value.into_dependency_bounds();
 
-            pending.values.entry(slot).and_modify(|current| current.include_carried(&bounds)).or_insert(bounds);
+            pending
+                .values
+                .entry(slot)
+                .and_modify(|current| current.include_carried(&bounds))
+                .or_insert(bounds);
         }
     }
 
     /// Dependencies and possible duties of an unidentified element in the captured backing regions.
-    pub(in crate::analysis::storage_flow) fn capture_element_bounds(&self, roots: &[Target], coordinate: &Target) -> bray_bound_tree::StorageCapturedValue {
+    pub(in crate::analysis::storage_flow) fn capture_element_bounds(
+        &self,
+        roots: &[Target],
+        coordinate: &Target,
+    ) -> bray_bound_tree::StorageCapturedValue {
         let mut transfer = Transfer::default();
 
         for root in roots {
             let direct = self.capture_base_element(root, coordinate);
-            let indexed = self.capture_value(&root.project(&[bray_bound_tree::StorageProjection::AnyElement]), coordinate);
+
+            let indexed =
+                self.capture_value(&root.project(&[bray_bound_tree::StorageProjection::AnyElement]), coordinate);
 
             transfer.merge(&direct);
             transfer.merge(&indexed);
@@ -518,10 +635,13 @@ impl State {
         let pending = self.pending.entry(call).or_default();
 
         for (slot, value) in captured.values {
-            pending.values.entry(slot).and_modify(|current| current.include_carried(&value)).or_insert(value);
+            pending
+                .values
+                .entry(slot)
+                .and_modify(|current| current.include_carried(&value))
+                .or_insert(value);
         }
 
         pending.payloads.extend(captured.payloads);
-
     }
 }

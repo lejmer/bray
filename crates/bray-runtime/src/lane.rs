@@ -37,10 +37,7 @@ pub struct ExecutionLane {
 impl ExecutionLane {
     /// Creates an exact lane from its placement and workload class.
     pub const fn new(placement: ExecutionLanePlacement, workload: ExecutionWorkload) -> Self {
-        Self {
-            placement,
-            workload,
-        }
+        Self { placement, workload }
     }
 
     /// Returns where this lane may execute.

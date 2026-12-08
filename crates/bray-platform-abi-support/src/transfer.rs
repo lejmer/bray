@@ -2,11 +2,7 @@ use super::{MemoryRegion, disjoint};
 use bray_runtime_abi::NativePlatformStatus;
 
 /// Validates one native byte-transfer region and its disjoint count output.
-pub fn validate_transfer<T>(
-    pointer: *const T,
-    length: u64,
-    transferred: *mut u64,
-) -> Option<usize> {
+pub fn validate_transfer<T>(pointer: *const T, length: u64, transferred: *mut u64) -> Option<usize> {
     let length = usize::try_from(length).ok()?;
     let data = MemoryRegion::read(pointer, length)?;
     let transferred = MemoryRegion::write(transferred)?;
@@ -20,10 +16,7 @@ pub fn validate_transfer<T>(
 ///
 /// `pointer` and `length` must describe the readable region accepted by the same transfer
 /// boundary's validation, and the returned borrow must not outlive that region.
-#[expect(
-    unsafe_code,
-    reason = "checked native transfer boundaries borrow caller-owned source bytes"
-)]
+#[expect(unsafe_code, reason = "checked native transfer boundaries borrow caller-owned source bytes")]
 pub unsafe fn source_slice<'a>(pointer: *const u8, length: usize) -> &'a [u8] {
     if length == 0 {
         return &[];
@@ -38,10 +31,7 @@ pub unsafe fn source_slice<'a>(pointer: *const u8, length: usize) -> &'a [u8] {
 ///
 /// `pointer` and `length` must describe the writable region accepted by the same transfer
 /// boundary's validation, and the returned borrow must not outlive that region.
-#[expect(
-    unsafe_code,
-    reason = "checked native transfer boundaries borrow caller-owned destination bytes"
-)]
+#[expect(unsafe_code, reason = "checked native transfer boundaries borrow caller-owned destination bytes")]
 pub unsafe fn destination_slice<'a>(pointer: *mut u8, length: usize) -> &'a mut [u8] {
     if length == 0 {
         return &mut [];
@@ -56,10 +46,7 @@ pub unsafe fn destination_slice<'a>(pointer: *mut u8, length: usize) -> &'a mut 
 ///
 /// `transferred` must be the writable count storage accepted by the same transfer boundary's
 /// validation.
-#[expect(
-    unsafe_code,
-    reason = "checked native transfer boundaries publish initialized byte counts"
-)]
+#[expect(unsafe_code, reason = "checked native transfer boundaries publish initialized byte counts")]
 pub unsafe fn publish_transfer_count(transferred: *mut u64, count: usize) -> NativePlatformStatus {
     let Ok(count) = u64::try_from(count) else {
         return NativePlatformStatus::EXHAUSTED;
@@ -80,20 +67,14 @@ mod tests {
     fn transfers_require_disjoint_aligned_count_storage() {
         let mut bytes = [0_u64; 2];
 
-        assert_eq!(
-            validate_transfer(bytes.as_ptr(), 1, &raw mut bytes[1]),
-            Some(1)
-        );
+        assert_eq!(validate_transfer(bytes.as_ptr(), 1, &raw mut bytes[1]), Some(1));
 
         assert!(validate_transfer(bytes.as_ptr(), 1, &raw mut bytes[0]).is_none());
         assert!(validate_transfer(std::ptr::null::<u8>(), 0, &raw mut bytes[0]).is_some());
     }
 
     #[test]
-    #[expect(
-        unsafe_code,
-        reason = "the test exercises the documented post-validation transfer boundary"
-    )]
+    #[expect(unsafe_code, reason = "the test exercises the documented post-validation transfer boundary")]
     fn validated_transfers_borrow_zero_length_regions_and_publish_counts() {
         let mut transferred = 0;
 

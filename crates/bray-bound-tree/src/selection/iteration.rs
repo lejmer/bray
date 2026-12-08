@@ -1,6 +1,5 @@
 use bray_symbols::{
-    CallableInstanceData, ConstantTermId, ImplementationInstanceId, ImplementationRequirementKey,
-    TypeId,
+    CallableInstanceData, ConstantTermId, ImplementationInstanceId, ImplementationRequirementKey, TypeId,
 };
 
 use crate::{BoundExpressionId, BoundIterationSource, IterationSourceMode};
@@ -16,11 +15,7 @@ pub struct SelectedIterationTypes {
 impl SelectedIterationTypes {
     /// Creates one source, cursor, and element type relationship.
     pub const fn new(source: TypeId, cursor: TypeId, element: TypeId) -> Self {
-        Self {
-            source,
-            cursor,
-            element,
-        }
+        Self { source, cursor, element }
     }
 
     /// Returns the checked source type.
@@ -56,12 +51,7 @@ impl SelectedIterationProtocolOperation {
         member: CallableInstanceData,
         fulfillment: CallableInstanceData,
     ) -> Self {
-        Self {
-            requirement,
-            witness,
-            member,
-            fulfillment,
-        }
+        Self { requirement, witness, member, fulfillment }
     }
 
     /// Returns the exact implementation requirement.

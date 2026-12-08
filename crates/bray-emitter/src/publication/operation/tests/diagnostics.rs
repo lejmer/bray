@@ -1,7 +1,6 @@
 use bray_codegen::{ArtifactDigest, ArtifactDigestAlgorithm};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticId, DiagnosticKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind,
 };
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -13,9 +12,8 @@ use super::plans::{
 };
 
 use crate::{
-    ArtifactKind, ArtifactProducer, ArtifactPublisher, ArtifactRequirement, ArtifactRole,
-    DependencyMetadataProducerId, EmissionFailure, EmissionStatus, LinkerProducerId, OutputSinkId,
-    ReplacementPolicy,
+    ArtifactKind, ArtifactProducer, ArtifactPublisher, ArtifactRequirement, ArtifactRole, DependencyMetadataProducerId,
+    EmissionFailure, EmissionStatus, LinkerProducerId, OutputSinkId, ReplacementPolicy,
 };
 
 #[test]
@@ -24,14 +22,11 @@ fn corrupted_existing_generation_preserves_the_digest_failure() {
 
     let plan = filesystem_plan(output.path(), ReplacementPolicy::ReplaceExisting);
 
-    let first = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"stable", None)]);
+    let first = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"stable", None)]);
 
     assert_complete_artifact(&first, b"stable");
 
-    let generation = first
-        .generation()
-        .unwrap_or_else(|| panic!("managed generation must exist"));
+    let generation = first.generation().unwrap_or_else(|| panic!("managed generation must exist"));
 
     let artifact = &first.artifacts().artifacts()[0];
 
@@ -39,11 +34,9 @@ fn corrupted_existing_generation_preserves_the_digest_failure() {
         .artifact_path(artifact.id())
         .unwrap_or_else(|| panic!("managed artifact path must resolve"));
 
-    std::fs::write(path, b"broken")
-        .unwrap_or_else(|error| panic!("test generation must be corrupted: {error}"));
+    std::fs::write(path, b"broken").unwrap_or_else(|error| panic!("test generation must be corrupted: {error}"));
 
-    let outcome = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"stable", None)]);
+    let outcome = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"stable", None)]);
 
     assert!(matches!(
         outcome.status(),
@@ -55,10 +48,7 @@ fn corrupted_existing_generation_preserves_the_digest_failure() {
         DiagnosticKind::RetainedArtifactDigestMismatch
     );
 
-    assert_goal_state_diagnostic_kind(
-        outcome.diagnostics(),
-        DiagnosticKind::RetainedArtifactDigestMismatch,
-    );
+    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::RetainedArtifactDigestMismatch);
 
     assert!(outcome.artifacts().artifacts().is_empty());
     assert!(outcome.generation().is_none());
@@ -73,14 +63,11 @@ fn existing_generation_reuse_requires_manifest_permissions() {
 
     let plan = filesystem_plan(output.path(), ReplacementPolicy::ReplaceExisting);
 
-    let first = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"stable", None)]);
+    let first = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"stable", None)]);
 
     assert_complete_artifact(&first, b"stable");
 
-    let generation = first
-        .generation()
-        .unwrap_or_else(|| panic!("managed generation must exist"));
+    let generation = first.generation().unwrap_or_else(|| panic!("managed generation must exist"));
 
     let artifact = &first.artifacts().artifacts()[0];
 
@@ -94,14 +81,10 @@ fn existing_generation_reuse_requires_manifest_permissions() {
         .mode();
 
     // Toggle owner-execute to preserve readability and change any umask-derived mode.
-    std::fs::set_permissions(
-        &path,
-        std::fs::Permissions::from_mode(original_mode ^ 0o100),
-    )
-    .unwrap_or_else(|error| panic!("test permissions must be changed: {error}"));
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(original_mode ^ 0o100))
+        .unwrap_or_else(|error| panic!("test permissions must be changed: {error}"));
 
-    let outcome = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"stable", None)]);
+    let outcome = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"stable", None)]);
 
     assert_eq!(
         bray_testing::diagnostic_at(outcome.diagnostics(), 0).kind(),
@@ -129,13 +112,7 @@ fn failed_generation_exposes_no_partial_artifacts_or_reference() {
     let wrong_digest = ArtifactDigest::try_new(ArtifactDigestAlgorithm::Blake3, [0_u8; 32])
         .unwrap_or_else(|| panic!("test digest must be valid"));
 
-    let metadata = contribution_for(
-        &plan,
-        ArtifactKind::DependencyMetadata,
-        b"metadata",
-        Some(wrong_digest),
-        None,
-    );
+    let metadata = contribution_for(&plan, ArtifactKind::DependencyMetadata, b"metadata", Some(wrong_digest), None);
 
     let outcome = ArtifactPublisher::new(&never_cancelled).publish(&plan, [metadata]);
 
@@ -163,15 +140,13 @@ fn digest_mismatches_fail_before_any_bytes_are_published() {
     let plan = memory_plan(collector.clone());
     let resolver = CapturingResolver::new([collector]);
 
-    let Some(wrong_digest) = ArtifactDigest::try_new(ArtifactDigestAlgorithm::Blake3, [0_u8; 32])
-    else {
+    let Some(wrong_digest) = ArtifactDigest::try_new(ArtifactDigestAlgorithm::Blake3, [0_u8; 32]) else {
         panic!("test digest must be valid");
     };
 
     let contribution = contribution(&plan, b"content", Some(wrong_digest));
 
-    let outcome = ArtifactPublisher::with_sink_resolver(&never_cancelled, &resolver)
-        .publish(&plan, [contribution]);
+    let outcome = ArtifactPublisher::with_sink_resolver(&never_cancelled, &resolver).publish(&plan, [contribution]);
 
     assert!(matches!(
         outcome.status(),
@@ -183,10 +158,7 @@ fn digest_mismatches_fail_before_any_bytes_are_published() {
         DiagnosticKind::EmissionArtifactDigestMismatch
     );
 
-    assert_goal_state_diagnostic_kind(
-        outcome.diagnostics(),
-        DiagnosticKind::EmissionArtifactDigestMismatch,
-    );
+    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::EmissionArtifactDigestMismatch);
 
     let diagnostic = bray_testing::diagnostic_at(outcome.diagnostics(), 0);
 
@@ -226,10 +198,7 @@ fn optional_structural_failures_warn_and_omit_the_artifact() {
         panic!("test collector identity must be valid");
     };
 
-    let plan = memory_artifact_plan(
-        collector.clone(),
-        [package_interface_spec(), dependency_metadata_spec()],
-    );
+    let plan = memory_artifact_plan(collector.clone(), [package_interface_spec(), dependency_metadata_spec()]);
 
     let resolver = CapturingResolver::new([collector]);
 
@@ -238,13 +207,10 @@ fn optional_structural_failures_warn_and_omit_the_artifact() {
         ArtifactKind::DependencyMetadata,
         b"metadata",
         None,
-        Some(ArtifactProducer::DependencyMetadata(
-            DependencyMetadataProducerId::new(1),
-        )),
+        Some(ArtifactProducer::DependencyMetadata(DependencyMetadataProducerId::new(1))),
     );
 
-    let outcome = ArtifactPublisher::with_sink_resolver(&never_cancelled, &resolver)
-        .publish(&plan, [metadata]);
+    let outcome = ArtifactPublisher::with_sink_resolver(&never_cancelled, &resolver).publish(&plan, [metadata]);
 
     let artifacts = outcome.artifacts();
 
@@ -261,10 +227,7 @@ fn optional_structural_failures_warn_and_omit_the_artifact() {
         DiagnosticKind::EmissionInvalidContribution
     );
 
-    assert_goal_state_diagnostic_kind(
-        outcome.diagnostics(),
-        DiagnosticKind::EmissionInvalidContribution,
-    );
+    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::EmissionInvalidContribution);
 }
 
 #[test]
@@ -284,29 +247,16 @@ fn mixed_publication_warnings_follow_canonical_artifact_order() {
 
     let resolver = CapturingResolver::failing_open([collector], ArtifactKind::DependencyMetadata);
 
-    let metadata = contribution_for(
-        &plan,
-        ArtifactKind::DependencyMetadata,
-        b"metadata",
-        None,
-        None,
-    );
+    let metadata = contribution_for(&plan, ArtifactKind::DependencyMetadata, b"metadata", None, None);
 
-    let Some(wrong_digest) = ArtifactDigest::try_new(ArtifactDigestAlgorithm::Blake3, [0_u8; 32])
-    else {
+    let Some(wrong_digest) = ArtifactDigest::try_new(ArtifactDigestAlgorithm::Blake3, [0_u8; 32]) else {
         panic!("test digest must be valid");
     };
 
-    let executable = contribution_for(
-        &plan,
-        ArtifactKind::Executable,
-        b"executable",
-        Some(wrong_digest),
-        None,
-    );
+    let executable = contribution_for(&plan, ArtifactKind::Executable, b"executable", Some(wrong_digest), None);
 
-    let outcome = ArtifactPublisher::with_sink_resolver(&never_cancelled, &resolver)
-        .publish(&plan, [executable, metadata]);
+    let outcome =
+        ArtifactPublisher::with_sink_resolver(&never_cancelled, &resolver).publish(&plan, [executable, metadata]);
 
     assert!(matches!(outcome.status(), EmissionStatus::Complete));
     assert_eq!(outcome.artifacts().artifacts().len(), 1);
@@ -323,15 +273,9 @@ fn mixed_publication_warnings_follow_canonical_artifact_order() {
         ]
     );
 
-    assert_goal_state_diagnostic_kind(
-        outcome.diagnostics(),
-        DiagnosticKind::EmissionArtifactOpenFailed,
-    );
+    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::EmissionArtifactOpenFailed);
 
-    assert_goal_state_diagnostic_kind(
-        outcome.diagnostics(),
-        DiagnosticKind::EmissionArtifactDigestMismatch,
-    );
+    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::EmissionArtifactDigestMismatch);
 }
 
 #[test]
@@ -355,10 +299,7 @@ fn missing_required_contributions_emit_structured_errors() {
         DiagnosticKind::EmissionMissingContribution
     );
 
-    assert_goal_state_diagnostic_kind(
-        outcome.diagnostics(),
-        DiagnosticKind::EmissionMissingContribution,
-    );
+    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::EmissionMissingContribution);
 
     assert_eq!(
         bray_testing::diagnostic_at(outcome.diagnostics(), 0).severity(),
@@ -390,8 +331,8 @@ fn prior_error_diagnostics_discard_a_completed_generation() {
 
     let plan = filesystem_plan(output.path(), ReplacementPolicy::ReplaceExisting);
 
-    let outcome = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"artifact bytes", None)]);
+    let outcome =
+        ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"artifact bytes", None)]);
 
     assert!(outcome.generation().is_some());
 
@@ -409,11 +350,5 @@ fn prior_error_diagnostics_discard_a_completed_generation() {
     ));
 
     assert!(outcome.generation().is_none());
-
-    assert!(
-        outcome
-            .diagnostics()
-            .iter()
-            .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CodegenBackendLibraryFailed)
-    );
+    assert_eq!(outcome.diagnostics(), &prior);
 }

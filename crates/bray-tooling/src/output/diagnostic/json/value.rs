@@ -11,22 +11,33 @@ mod tests {
 
     #[test]
     fn callable_type_json_keeps_parameter_authority_and_signature() {
-        use bray_diagnostics::{DiagnosticCallableAbi, DiagnosticCallableConstness, DiagnosticCallableExecution,
-            DiagnosticCallableParameter, DiagnosticCallableParameterMode, DiagnosticCallablePosition, DiagnosticCallableTrust};
+        use bray_diagnostics::{
+            DiagnosticCallableAbi, DiagnosticCallableConstness, DiagnosticCallableExecution,
+            DiagnosticCallableParameter, DiagnosticCallableParameterMode, DiagnosticCallablePosition,
+            DiagnosticCallableTrust,
+        };
 
         let ty = DiagnosticType::Callable {
             parameters: vec![DiagnosticCallableParameter {
-                name: bray_testing::diagnostic_name("value"), position: DiagnosticCallablePosition::NamedOnly,
-                mode: DiagnosticCallableParameterMode::Mutable, ty: DiagnosticType::Borrow {
-                    kind: DiagnosticBorrowKind::Mutable, target: Box::new(DiagnosticType::U32),
+                name: bray_testing::diagnostic_name("value"),
+                position: DiagnosticCallablePosition::NamedOnly,
+                mode: DiagnosticCallableParameterMode::Mutable,
+                ty: DiagnosticType::Borrow {
+                    kind: DiagnosticBorrowKind::Mutable,
+                    target: Box::new(DiagnosticType::U32),
                 },
             }],
-            variadic: false, result: Box::new(DiagnosticType::Boolean),
-            constness: DiagnosticCallableConstness::Constant, execution: DiagnosticCallableExecution::Synchronous,
-            trust: DiagnosticCallableTrust::Trusted, abi: DiagnosticCallableAbi::Bray,
+            variadic: false,
+            result: Box::new(DiagnosticType::Boolean),
+            constness: DiagnosticCallableConstness::Constant,
+            execution: DiagnosticCallableExecution::Synchronous,
+            trust: DiagnosticCallableTrust::Trusted,
+            abi: DiagnosticCallableAbi::Bray,
         };
 
-        let json = serde_json::to_value(super::DiagnosticTypeJson::from_type(&ty)).expect("callable type JSON serializes");
+        let json =
+            serde_json::to_value(super::DiagnosticTypeJson::from_type(&ty)).expect("callable type JSON serializes");
+
         let signature = &json["callable"];
 
         assert_eq!(json["kind"], "callable");
@@ -45,11 +56,16 @@ mod tests {
 
     #[test]
     fn borrowed_type_json_keeps_nested_capabilities_and_targets() {
-        let ty = DiagnosticType::Borrow { kind: DiagnosticBorrowKind::Mutable, target: Box::new(
-            DiagnosticType::Borrow { kind: DiagnosticBorrowKind::Shared, target: Box::new(DiagnosticType::U32) },
-        ) };
+        let ty = DiagnosticType::Borrow {
+            kind: DiagnosticBorrowKind::Mutable,
+            target: Box::new(DiagnosticType::Borrow {
+                kind: DiagnosticBorrowKind::Shared,
+                target: Box::new(DiagnosticType::U32),
+            }),
+        };
 
-        let json = serde_json::to_value(super::DiagnosticTypeJson::from_type(&ty)).expect("borrow type JSON serializes");
+        let json =
+            serde_json::to_value(super::DiagnosticTypeJson::from_type(&ty)).expect("borrow type JSON serializes");
 
         assert_eq!(json["kind"], "borrow");
         assert_eq!(json["borrow_kind"], "mutable");
@@ -65,9 +81,7 @@ pub(in crate::output::diagnostic::json) struct DiagnosticLinkRequirementJson {
 }
 
 impl DiagnosticLinkRequirementJson {
-    pub(in crate::output::diagnostic::json) fn from_requirement(
-        requirement: &DiagnosticLinkRequirement,
-    ) -> Self {
+    pub(in crate::output::diagnostic::json) fn from_requirement(requirement: &DiagnosticLinkRequirement) -> Self {
         Self {
             kind: requirement.kind().as_str(),
             value: requirement.value().to_owned(),
@@ -85,10 +99,7 @@ impl DiagnosticRuntimeAbiVersionJson {
     pub(in crate::output::diagnostic::json) fn from_version(
         version: &bray_diagnostics::DiagnosticRuntimeAbiVersion,
     ) -> Self {
-        Self {
-            major: version.major(),
-            minor: version.minor(),
-        }
+        Self { major: version.major(), minor: version.minor() }
     }
 }
 
@@ -106,14 +117,14 @@ pub(in crate::output::diagnostic::json) struct DiagnosticTypeJson {
     #[serde(skip_serializing_if = "Option::is_none")]
     target: Option<Box<Self>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    callable: Option<DiagnosticCallableTypeJson>,
+    callable: Option<Box<DiagnosticCallableTypeJson>>,
 }
 
 #[derive(Serialize)]
 struct DiagnosticCallableTypeJson {
     parameters: Vec<DiagnosticCallableParameterJson>,
     variadic: bool,
-    result: Box<DiagnosticTypeJson>,
+    result: DiagnosticTypeJson,
     constness: &'static str,
     execution: &'static str,
     trust: &'static str,
@@ -129,9 +140,7 @@ struct DiagnosticCallableParameterJson {
 }
 
 impl DiagnosticTypeJson {
-    pub(in crate::output::diagnostic::json) fn from_type(
-        ty: &bray_diagnostics::DiagnosticType,
-    ) -> Self {
+    pub(in crate::output::diagnostic::json) fn from_type(ty: &bray_diagnostics::DiagnosticType) -> Self {
         use bray_diagnostics::DiagnosticType;
 
         let (kind, element_count, path, arguments) = match ty {
@@ -182,24 +191,54 @@ impl DiagnosticTypeJson {
             DiagnosticType::Slice => ("slice", None, None, None),
             DiagnosticType::Generator => ("generator", None, None, None),
             DiagnosticType::Nullable => ("nullable", None, None, None),
-            DiagnosticType::Borrow { kind, target } => return Self {
-                kind: "borrow", element_count: None, path: None, arguments: None,
-                borrow_kind: Some(kind.as_str()), target: Some(Box::new(Self::from_type(target))), callable: None,
-            },
+            DiagnosticType::Borrow { kind, target } => {
+                return Self {
+                    kind: "borrow",
+                    element_count: None,
+                    path: None,
+                    arguments: None,
+                    borrow_kind: Some(kind.as_str()),
+                    target: Some(Box::new(Self::from_type(target))),
+                    callable: None,
+                };
+            }
             DiagnosticType::TraitView => ("trait_view", None, None, None),
             DiagnosticType::OwnedIndirection => ("owned_indirection", None, None, None),
-            DiagnosticType::Callable { parameters, variadic, result, constness, execution, trust, abi } => return Self {
-                kind: "callable", element_count: None, path: None, arguments: None,
-                borrow_kind: None, target: None,
-                callable: Some(DiagnosticCallableTypeJson {
-                    parameters: parameters.iter().map(|parameter| DiagnosticCallableParameterJson {
-                        name: parameter.name.as_str().to_owned(), position: parameter.position.as_str(), mode: parameter.mode.as_str(),
-                        r#type: Self::from_type(&parameter.ty),
-                    }).collect(),
-                    variadic: *variadic, result: Box::new(Self::from_type(result)), constness: constness.as_str(),
-                    execution: execution.as_str(), trust: trust.as_str(), abi: abi.as_str(),
-                }),
-            },
+            DiagnosticType::Callable {
+                parameters,
+                variadic,
+                result,
+                constness,
+                execution,
+                trust,
+                abi,
+            } => {
+                return Self {
+                    kind: "callable",
+                    element_count: None,
+                    path: None,
+                    arguments: None,
+                    borrow_kind: None,
+                    target: None,
+                    callable: Some(Box::new(DiagnosticCallableTypeJson {
+                        parameters: parameters
+                            .iter()
+                            .map(|parameter| DiagnosticCallableParameterJson {
+                                name: parameter.name.as_str().to_owned(),
+                                position: parameter.position.as_str(),
+                                mode: parameter.mode.as_str(),
+                                r#type: Self::from_type(&parameter.ty),
+                            })
+                            .collect(),
+                        variadic: *variadic,
+                        result: Self::from_type(result),
+                        constness: constness.as_str(),
+                        execution: execution.as_str(),
+                        trust: trust.as_str(),
+                        abi: abi.as_str(),
+                    })),
+                };
+            }
         };
 
         Self {
@@ -222,16 +261,15 @@ pub(in crate::output::diagnostic::json) struct DiagnosticTypeArgumentJson {
 }
 
 impl DiagnosticTypeArgumentJson {
-    pub(in crate::output::diagnostic::json) fn from_argument(argument: &bray_diagnostics::DiagnosticTypeArgument) -> Self {
+    pub(in crate::output::diagnostic::json) fn from_argument(
+        argument: &bray_diagnostics::DiagnosticTypeArgument,
+    ) -> Self {
         match argument {
             bray_diagnostics::DiagnosticTypeArgument::Type(ty) => Self {
                 kind: "type",
                 r#type: Some(Box::new(DiagnosticTypeJson::from_type(ty))),
             },
-            bray_diagnostics::DiagnosticTypeArgument::Constant => Self {
-                kind: "constant",
-                r#type: None,
-            },
+            bray_diagnostics::DiagnosticTypeArgument::Constant => Self { kind: "constant", r#type: None },
         }
     }
 }
@@ -263,13 +301,9 @@ pub(in crate::output::diagnostic::json) enum DiagnosticOutputSinkJson {
 }
 
 impl DiagnosticOutputSinkJson {
-    pub(in crate::output::diagnostic::json) fn from_sink(
-        sink: &bray_diagnostics::DiagnosticOutputSink,
-    ) -> Self {
+    pub(in crate::output::diagnostic::json) fn from_sink(sink: &bray_diagnostics::DiagnosticOutputSink) -> Self {
         match sink {
-            bray_diagnostics::DiagnosticOutputSink::Filesystem(path) => {
-                Self::Filesystem(path_to_output_string(path))
-            }
+            bray_diagnostics::DiagnosticOutputSink::Filesystem(path) => Self::Filesystem(path_to_output_string(path)),
             bray_diagnostics::DiagnosticOutputSink::Memory(identity) => {
                 Self::Memory(identity.structured_output_source().to_owned())
             }
@@ -301,9 +335,7 @@ impl SourceSpanJson {
             source_origin: source_map.source_origin(span),
             start: span.start().bytes(),
             end: span.end().bytes(),
-            location: source_map
-                .resolve(span)
-                .map(SourceLocationOutput::from_location),
+            location: source_map.resolve(span).map(SourceLocationOutput::from_location),
         }
     }
 

@@ -3,16 +3,14 @@ use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_symbols::{
-    ImplementationCoherenceQuery, ImplementationSymbolId, InherentImplementationSymbolId,
-    NamedTypeSymbolId, SymbolOrigin, SymbolQueryRequest, TypeData,
+    ImplementationCoherenceQuery, ImplementationSymbolId, InherentImplementationSymbolId, NamedTypeSymbolId,
+    SymbolOrigin, SymbolQueryRequest, TypeData,
 };
 
 use super::aggregation::sort_symbols_by_key;
 use crate::compilation::Compilation;
 use crate::compilation::binder;
-use crate::compilation::source_graph::{
-    source_declaration_module_parts, source_symbol_contribution_gate,
-};
+use crate::compilation::source_graph::{source_declaration_module_parts, source_symbol_contribution_gate};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 #[derive(Hash)]
@@ -21,14 +19,8 @@ pub(in crate::compilation) struct InherentImplementationAssociationIndex {
 }
 
 impl InherentImplementationAssociationIndex {
-    pub(super) fn implementations(
-        &self,
-        subject: NamedTypeSymbolId,
-    ) -> &[InherentImplementationSymbolId] {
-        self.by_subject
-            .get(&subject)
-            .map(Arc::as_ref)
-            .unwrap_or(&[])
+    pub(super) fn implementations(&self, subject: NamedTypeSymbolId) -> &[InherentImplementationSymbolId] {
+        self.by_subject.get(&subject).map(Arc::as_ref).unwrap_or(&[])
     }
 }
 
@@ -55,9 +47,7 @@ impl Compilation {
 
         let source_module_parts = source_declaration_module_parts(source_graph.declarations());
 
-        let imported = binding_context
-            .imported_symbols()
-            .map_err(binder::binding_query_error)?;
+        let imported = binding_context.imported_symbols().map_err(binder::binding_query_error)?;
 
         let mut implementations = binding_context
             .symbols()
@@ -105,11 +95,9 @@ impl Compilation {
                 }
                 None => {
                     let coherence = binding_context
-                        .resolve_symbol_query(
-                            SymbolQueryRequest::<ImplementationCoherenceQuery>::new(
-                                ImplementationSymbolId::from(implementation),
-                            ),
-                        )
+                        .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(
+                            ImplementationSymbolId::from(implementation),
+                        ))
                         .map_err(binder::binding_query_error)?;
 
                     if coherence.value().trait_application().is_some() {
@@ -126,10 +114,7 @@ impl Compilation {
                 continue;
             };
 
-            by_subject
-                .entry(*definition)
-                .or_default()
-                .push(implementation);
+            by_subject.entry(*definition).or_default().push(implementation);
         }
 
         Ok(InherentImplementationAssociationIndex {

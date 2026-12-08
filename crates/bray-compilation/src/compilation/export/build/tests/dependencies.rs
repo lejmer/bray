@@ -47,7 +47,11 @@ fn source_and_imported_namespace_paths_require_matching_using() {
     assert!(provider.check_diagnostics().is_empty());
 
     for imported in [false, true] {
-        let prefix = if imported { "example.package." } else { "" };
+        let prefix = if imported {
+            "example.package."
+        } else {
+            ""
+        };
 
         for (using, reference, valid) in [
             ("", "api.read", false),
@@ -91,9 +95,9 @@ fn source_and_imported_namespace_paths_require_matching_using() {
 
             if !valid {
                 assert!(
-                    diagnostics.iter().any(|diagnostic| {
-                        diagnostic.kind() == DiagnosticKind::BindingUndeclaredDependency
-                    }),
+                    diagnostics
+                        .iter()
+                        .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::BindingUndeclaredDependency }),
                     "{source}\n{diagnostics:?}"
                 );
             }
@@ -119,11 +123,7 @@ fn package_using_covers_its_descendant_modules() {
     "#,
     );
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
 }
 
 #[test]
@@ -131,7 +131,11 @@ fn type_and_contract_paths_obey_the_same_dependency_policy() {
     let provider = compilation(API);
 
     for imported in [false, true] {
-        let prefix = if imported { "example.package." } else { "" };
+        let prefix = if imported {
+            "example.package."
+        } else {
+            ""
+        };
 
         for declared in [false, true] {
             let using = if declared {
@@ -165,9 +169,11 @@ fn type_and_contract_paths_obey_the_same_dependency_policy() {
             bray_testing::assert_diagnostic_free(diagnostics, declared, &source);
 
             if !declared {
-                assert!(diagnostics.iter().any(|diagnostic| {
-                    diagnostic.kind() == DiagnosticKind::BindingUndeclaredDependency
-                }));
+                assert!(
+                    diagnostics
+                        .iter()
+                        .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::BindingUndeclaredDependency })
+                );
             }
         }
     }
@@ -188,12 +194,11 @@ fn split_contributions_share_dependencies_but_other_modules_do_not() {
             "#
         );
 
-        let consumer =
-            compilation_from_sources([API, "module app; using api;", contribution.as_str()]);
+        let consumer = compilation_from_sources([API, "module app; using api;", contribution.as_str()]);
 
         let diagnostics = consumer.check_diagnostics();
 
-        bray_testing::assert_diagnostic_free(diagnostics, valid, &module);
+        bray_testing::assert_diagnostic_free(diagnostics, valid, module);
     }
 }
 
@@ -213,9 +218,11 @@ fn disabled_contributions_do_not_supply_dependencies() {
         bray_testing::assert_diagnostic_free(diagnostics, enabled, "");
 
         if !enabled {
-            assert!(diagnostics.iter().any(|diagnostic| {
-                diagnostic.kind() == DiagnosticKind::BindingUndeclaredDependency
-            }));
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::BindingUndeclaredDependency })
+            );
         }
     }
 }
@@ -227,11 +234,7 @@ fn qualified_same_module_references_need_no_self_import() {
         "module app.deep; func run() -> i32 { return app.deep.read(); }",
     ]);
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
 }
 
 #[test]
@@ -265,9 +268,11 @@ fn internal_and_trusted_access_do_not_supply_dependency_declarations() {
         bray_testing::assert_diagnostic_free(diagnostics, valid, &source);
 
         if !valid {
-            assert!(diagnostics.iter().any(|diagnostic| {
-                diagnostic.kind() == DiagnosticKind::BindingUndeclaredDependency
-            }));
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::BindingUndeclaredDependency })
+            );
         }
     }
 }
@@ -301,7 +306,11 @@ fn reexports_and_definition_site_bodies_do_not_import_provider_dependencies() {
     assert!(provider.check_diagnostics().is_empty());
 
     for imported in [false, true] {
-        let prefix = if imported { "example.package." } else { "" };
+        let prefix = if imported {
+            "example.package."
+        } else {
+            ""
+        };
 
         for (reference, valid) in [
             ("api.value", true),
@@ -332,9 +341,11 @@ fn reexports_and_definition_site_bodies_do_not_import_provider_dependencies() {
             bray_testing::assert_diagnostic_free(diagnostics, valid, &source);
 
             if !valid {
-                assert!(diagnostics.iter().any(|diagnostic| {
-                    diagnostic.kind() == DiagnosticKind::BindingUndeclaredDependency
-                }));
+                assert!(
+                    diagnostics
+                        .iter()
+                        .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::BindingUndeclaredDependency })
+                );
             }
         }
     }
@@ -350,9 +361,11 @@ fn exports_require_their_own_dependency_declaration() {
         assert_eq!(diagnostics.is_empty(), !using.is_empty(), "{diagnostics:?}");
 
         if using.is_empty() {
-            assert!(diagnostics.iter().any(|diagnostic| {
-                diagnostic.kind() == DiagnosticKind::BindingUndeclaredDependency
-            }));
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::BindingUndeclaredDependency })
+            );
         }
     }
 }
@@ -379,8 +392,7 @@ fn named_core_modules_need_using_but_ambient_names_do_not() {
         assert_eq!(diagnostics.is_empty(), !using.is_empty(), "{diagnostics:?}");
     }
 
-    let consumer =
-        compilation("module app; func read(pos value: i32) -> bool { return value > 0; }");
+    let consumer = compilation("module app; func read(pos value: i32) -> bool { return value > 0; }");
 
     assert!(consumer.check_diagnostics().is_empty());
 }
@@ -406,7 +418,11 @@ fn named_patterns_and_trait_projections_require_declared_namespaces() {
     "#;
 
     for imported in [false, true] {
-        let prefix = if imported { "example.package." } else { "" };
+        let prefix = if imported {
+            "example.package."
+        } else {
+            ""
+        };
 
         for declared in [false, true] {
             let using = if declared {
@@ -470,12 +486,14 @@ fn named_patterns_and_trait_projections_require_declared_namespaces() {
 
                 let diagnostics = consumer.check_diagnostics();
 
-                bray_testing::assert_diagnostic_free(diagnostics, declared, &source);
+                bray_testing::assert_diagnostic_free(diagnostics, declared, source);
 
                 if !declared {
-                    assert!(diagnostics.iter().any(|diagnostic| {
-                        diagnostic.kind() == DiagnosticKind::BindingUndeclaredDependency
-                    }));
+                    assert!(
+                        diagnostics
+                            .iter()
+                            .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::BindingUndeclaredDependency })
+                    );
                 }
             }
         }
@@ -506,7 +524,11 @@ fn reexported_type_paths_use_the_same_source_and_imported_lookup() {
     assert!(provider.check_diagnostics().is_empty());
 
     for imported in [false, true] {
-        let prefix = if imported { "example.package." } else { "" };
+        let prefix = if imported {
+            "example.package."
+        } else {
+            ""
+        };
 
         let source = format!(
             r#"
@@ -527,10 +549,6 @@ fn reexported_type_paths_use_the_same_source_and_imported_lookup() {
             compilation_from_sources([provider_source, &source])
         };
 
-        assert!(
-            consumer.check_diagnostics().is_empty(),
-            "{:?}",
-            consumer.check_diagnostics()
-        );
+        assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
     }
 }

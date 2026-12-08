@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use bray_base::{shared_slice, sorted_unique_shared_slice};
 
+use super::decision::{StorageExitDecision, StorageExitPoint, StorageOperationDecision, StorageSuspensionState};
+use super::target::StorageStateTarget;
 use crate::{
-    AnyBoundNodeId, BorrowCapabilityId, BoundBlockId, BoundExpressionId, BoundUnitId,
-    BoundUnitKind, CheckedMemoryOperation, CheckedMemoryOperations, MemoryOperationDecision,
-    StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StoragePlan, StorageScope,
+    BoundBlockId, BoundExpressionId, BoundUnitId, BoundUnitKind, CheckedMemoryOperation, CheckedMemoryOperations,
+    MemoryOperationDecision, StorageAccessPlan,
 };
 
 crate::identity::define_unit_scoped_id!(
@@ -39,354 +40,6 @@ impl AnalysisEdgeId {
     }
 }
 
-/// An evaluated storage route whose exact origin is retained for functional state interpretation.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum StorageStateTarget {
-    /// A planned access at its exact evaluation site.
-    Access(StorageAccessPlan),
-    /// A source assignment destination.
-    Assignment(BoundExpressionId),
-    /// The destination of a checked scalar or aggregate memory write.
-    MemoryWrite(BoundExpressionId),
-    /// The source of a checked move from initialized raw storage.
-    MemoryRead(BoundExpressionId),
-    /// The referent of an actual mutable formal input.
-    Input {
-        /// The exact selected invocation.
-        invocation: crate::BoundExecutionSite,
-        /// Its receiver-first input ordinal.
-        ordinal: bray_symbols::SymbolOrdinal,
-    },
-}
-
-impl StorageStateTarget {
-    /// Returns the operation that established this destination.
-    pub fn occurrence(self) -> crate::BoundExecutionSite {
-        match self {
-            Self::Assignment(expression) | Self::MemoryWrite(expression) | Self::MemoryRead(expression) => expression.into(),
-            Self::Access(plan) => plan.occurrence(),
-            Self::Input { invocation, .. } => invocation,
-        }
-    }
-}
-
-/// The checker result for one evaluated storage operation.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum StorageOperationStatus {
-    /// Control flow cannot reach the operation.
-    Unreachable,
-    /// The operation satisfies its storage requirements.
-    Valid,
-    /// Earlier recovery prevents a complete decision.
-    Recovered,
-    /// The reached storage is not initialized on every incoming path.
-    Uninitialized,
-    /// The reached storage or substorage was previously moved.
-    Moved,
-    /// An active overlapping borrow forbids the operation.
-    ConflictingBorrow,
-    /// The operation requires mutation authority that is not available.
-    MissingMutationAuthority,
-    /// The operation requires ownership of storage reached only through a borrow.
-    MissingOwnership,
-    /// The variant that declares the selected payload field may be inactive.
-    InactiveUnionPayload,
-    /// Any other selected substorage is inactive on this control-flow path.
-    InactiveProjection,
-    /// The operation requires implicit copying for a non-copyable type.
-    NotCopyable,
-}
-
-/// One source-correlated checked storage operation.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct StorageOperationDecision {
-    plan: StorageAccessPlan,
-    purpose: StorageAccessPurpose,
-    borrow: Option<BorrowCapabilityId>,
-    status: StorageOperationStatus,
-}
-
-impl StorageOperationDecision {
-    /// Creates one checked operation decision.
-    pub const fn new(
-        plan: StorageAccessPlan,
-        purpose: StorageAccessPurpose,
-        borrow: Option<BorrowCapabilityId>,
-        status: StorageOperationStatus,
-    ) -> Self {
-        Self {
-            plan,
-            purpose,
-            borrow,
-            status,
-        }
-    }
-
-    /// Returns the control-flow node where this operation takes effect.
-    pub const fn node(self) -> AnyBoundNodeId {
-        self.plan.node()
-    }
-
-    /// Returns the source expression supplying the accessed value.
-    pub const fn expression(self) -> BoundExpressionId {
-        self.plan.expression()
-    }
-
-    /// Returns the semantic storage operation.
-    pub const fn purpose(self) -> StorageAccessPurpose {
-        self.purpose
-    }
-
-    /// Returns the reached storage access.
-    pub const fn access(self) -> StorageAccessId {
-        self.plan.access()
-    }
-
-    /// Returns the exact checked access, including its invocation occurrence.
-    pub const fn plan(self) -> StorageAccessPlan {
-        self.plan
-    }
-
-    /// Returns the capability established by a borrow operation.
-    pub const fn borrow(self) -> Option<BorrowCapabilityId> {
-        self.borrow
-    }
-
-    /// Returns the checker result.
-    pub const fn status(self) -> StorageOperationStatus {
-        self.status
-    }
-}
-
-/// Reachability, storage and borrow state immediately before a suspension.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct StorageSuspensionState {
-    reachable: bool,
-    occurrence: crate::BoundExecutionSite,
-    initialization: crate::StorageInitialization,
-    active_borrows: Arc<[BorrowCapabilityId]>,
-    cleanup_retention: Arc<[crate::BoundDependencySubject]>,
-    execution_retention: Arc<[crate::BoundDependencySubject]>,
-    unavailable_dependencies: Arc<[(crate::BoundDependencySubject, crate::BoundDependencyRequirementKind)]>,
-}
-
-impl StorageSuspensionState {
-    /// Creates one normalized suspension-state snapshot.
-    pub fn new(
-        occurrence: impl Into<crate::BoundExecutionSite>,
-        initialization: crate::StorageInitialization,
-        active_borrows: impl IntoIterator<Item = BorrowCapabilityId>,
-        cleanup_retention: impl IntoIterator<Item = crate::BoundDependencySubject>,
-    ) -> Self {
-        Self {
-            reachable: true,
-            occurrence: occurrence.into(),
-            initialization,
-            active_borrows: sorted_unique_shared_slice(active_borrows),
-            cleanup_retention: sorted_unique_shared_slice(cleanup_retention),
-            execution_retention: Arc::default(),
-            unavailable_dependencies: Arc::default(),
-        }
-    }
-
-    /// Records that correlated control flow cannot reach this suspension.
-    pub fn unreachable(occurrence: impl Into<crate::BoundExecutionSite>) -> Self {
-        Self {
-            reachable: false,
-            ..Self::new(occurrence, Default::default(), [], [])
-        }
-    }
-
-    /// Whether correlated control flow can reach this suspension.
-    pub const fn is_reachable(&self) -> bool {
-        self.reachable
-    }
-
-    /// Returns the exact suspension phase.
-    pub const fn occurrence(&self) -> crate::BoundExecutionSite {
-        self.occurrence
-    }
-
-    /// Returns which storage can hold a value before suspension.
-    pub const fn initialization(&self) -> &crate::StorageInitialization {
-        &self.initialization
-    }
-
-    /// Returns borrow capabilities active before suspension.
-    pub fn active_borrows(&self) -> &[BorrowCapabilityId] {
-        &self.active_borrows
-    }
-
-    /// Returns dependencies required until pending owners finish cleanup or transfer.
-    pub fn cleanup_retention(&self) -> &[crate::BoundDependencySubject] {
-        &self.cleanup_retention
-    }
-
-    /// Records the execution requirements retained and unavailable across reached paths.
-    pub fn with_execution_dependencies(
-        mut self,
-        retained: impl IntoIterator<Item = crate::BoundDependencySubject>,
-        unavailable: impl IntoIterator<Item = (crate::BoundDependencySubject, crate::BoundDependencyRequirementKind)>,
-    ) -> Self {
-        self.execution_retention = sorted_unique_shared_slice(retained);
-        self.unavailable_dependencies = sorted_unique_shared_slice(unavailable);
-
-        self
-    }
-
-    pub fn execution_retention(&self) -> &[crate::BoundDependencySubject] {
-        &self.execution_retention
-    }
-
-    pub fn unavailable_dependencies(&self) -> &[(crate::BoundDependencySubject, crate::BoundDependencyRequirementKind)] {
-        &self.unavailable_dependencies
-    }
-}
-
-/// One lexical scope exit proven reachable by checked control flow.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct StorageExitPoint {
-    scope: StorageScope,
-    exit: AnyBoundNodeId,
-}
-
-impl StorageExitPoint {
-    /// Creates one lowering-reachable scope exit.
-    pub const fn new(scope: StorageScope, exit: AnyBoundNodeId) -> Self {
-        Self { scope, exit }
-    }
-
-    /// Returns the lexical scope being exited.
-    pub const fn scope(self) -> StorageScope {
-        self.scope
-    }
-
-    /// Returns the bound node that exits the scope.
-    pub const fn exit(self) -> AnyBoundNodeId {
-        self.exit
-    }
-}
-
-/// Storage and borrow state that remains relevant at one lexical scope exit.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct StorageExitDecision {
-    point: StorageExitPoint,
-    scoped_exit: Option<BoundExpressionId>,
-    cancellation_broadcast: Arc<[crate::StorageAccessId]>,
-    lifecycle: crate::StorageCleanupSchedule,
-    cleanup_recoveries: Arc<[crate::AsyncStorageExitDecision]>,
-    initialization: crate::StorageInitialization,
-    active_borrows: Arc<[BorrowCapabilityId]>,
-    is_recovered: bool,
-}
-
-impl StorageExitDecision {
-    /// Creates one normalized scope-exit decision.
-    pub fn new(
-        scope: StorageScope,
-        exit: AnyBoundNodeId,
-        initialization: crate::StorageInitialization,
-        active_borrows: impl IntoIterator<Item = BorrowCapabilityId>,
-        is_recovered: bool,
-    ) -> Self {
-        Self {
-            point: StorageExitPoint::new(scope, exit),
-            scoped_exit: None,
-            cancellation_broadcast: Arc::from([]),
-            lifecycle: crate::StorageCleanupSchedule::Fixed(Arc::from([])),
-            cleanup_recoveries: Arc::from([]),
-            initialization,
-            active_borrows: sorted_unique_shared_slice(active_borrows),
-            is_recovered,
-        }
-    }
-
-    /// Returns the identity of this reached scope exit.
-    pub const fn point(&self) -> StorageExitPoint { self.point }
-
-    /// Returns the lexical scope being exited.
-    pub const fn scope(&self) -> StorageScope { self.point.scope() }
-
-    /// Returns the bound node whose completion or transfer exits the scope.
-    pub const fn exit(&self) -> AnyBoundNodeId {
-        self.point.exit()
-    }
-
-    /// Records the protocol exit that precedes this scope's lifecycle actions.
-    pub fn with_scoped_exit(mut self, expression: Option<BoundExpressionId>) -> Self {
-        assert!(expression.is_none_or(|expression| self.scope().unit() == expression.unit()),
-            "scoped exit belongs to its lexical scope unit");
-
-        self.scoped_exit = expression;
-
-        self
-    }
-
-    /// Returns the with expression whose entry owns this exit.
-    pub const fn scoped_exit(&self) -> Option<BoundExpressionId> {
-        self.scoped_exit
-    }
-
-    /// Retains the work and recovery selected by the reached cleanup phases.
-    pub fn with_cleanup_selection(
-        mut self,
-        broadcast: impl IntoIterator<Item = StorageAccessId>,
-        lifecycle: crate::StorageCleanupSchedule,
-        recoveries: impl IntoIterator<Item = crate::AsyncStorageExitDecision>,
-    ) -> Self {
-        self.cancellation_broadcast = shared_slice(broadcast);
-        self.lifecycle = lifecycle;
-        self.cleanup_recoveries = sorted_unique_shared_slice(recoveries);
-
-        self
-    }
-
-    /// Returns the ordered accesses from the reached cancellation phase.
-    pub fn cancellation_broadcast(&self) -> &[crate::StorageAccessId] {
-        &self.cancellation_broadcast
-    }
-
-    /// Returns accesses selected on at least one path into lifecycle resolution.
-    pub fn lifecycle_resolution(&self) -> &[StorageAccessId] {
-        self.lifecycle.accesses()
-    }
-
-    /// Returns the checked lifecycle schedule.
-    pub fn lifecycle_schedule(&self) -> &crate::StorageCleanupSchedule {
-        &self.lifecycle
-    }
-
-    /// Iterates scheduled accesses in phase order. An access can occur in both phases.
-    pub fn cleanup_accesses(&self) -> impl Iterator<Item = StorageAccessId> + '_ {
-        self.cancellation_broadcast.iter().chain(self.lifecycle.accesses()).copied()
-    }
-
-    /// Whether this scope runs an exit protocol or has scheduled storage cleanup.
-    pub fn has_cleanup(&self) -> bool {
-        self.scoped_exit.is_some() || self.cleanup_accesses().next().is_some()
-    }
-
-    /// Returns the affected identities and their recovery causes from either phase.
-    pub fn cleanup_recoveries(&self) -> &[crate::AsyncStorageExitDecision] {
-        &self.cleanup_recoveries
-    }
-
-    /// Returns which storage can hold a value when lifecycle resolution starts.
-    pub const fn initialization(&self) -> &crate::StorageInitialization {
-        &self.initialization
-    }
-
-    /// Returns borrows still active at the exit.
-    pub fn active_borrows(&self) -> &[BorrowCapabilityId] {
-        &self.active_borrows
-    }
-
-    /// Returns whether recovery affected the exit state.
-    pub const fn is_recovered(&self) -> bool {
-        self.is_recovered
-    }
-}
-
 /// A contract violation while constructing durable storage-flow analysis.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum StorageFlowBuildError {
@@ -403,40 +56,61 @@ pub enum StorageFlowBuildError {
 /// Immutable storage, ownership, and borrow decisions for one bound unit.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct StorageFlow {
-    unit: BoundUnitId,
-    kind: BoundUnitKind,
+    pub(super) unit: BoundUnitId,
+    pub(super) kind: BoundUnitKind,
     operations: Arc<[StorageOperationDecision]>,
     operation_indices: Arc<[usize]>,
     suspensions: Arc<[StorageSuspensionState]>,
-    deferred_calls: std::collections::BTreeMap<crate::BoundExecutionSite, std::collections::BTreeSet<crate::BodyBehaviorCall>>,
+    deferred_calls:
+        std::collections::BTreeMap<crate::BoundExecutionSite, std::collections::BTreeSet<crate::BodyBehaviorCall>>,
     reachable_blocks: Arc<[BoundBlockId]>,
     conditions: std::collections::BTreeMap<BoundExpressionId, bool>,
     proven_preconditions: Arc<[crate::BoundExecutionSite]>,
     entry_observations: Arc<[crate::StorageObservedTarget]>,
-    state_targets: std::collections::BTreeMap<(StorageStateTarget, AnalysisOperationId), super::capture::OperationOutcomes<Option<crate::StorageTarget>>>,
-    pub(super) capture_retirements: std::collections::BTreeMap<(crate::StorageMutation, crate::StorageValueBoundary), Arc<[(crate::StorageTarget, crate::StorageValueRetirement)]>>,
-    pub(super) operation_retirements: std::collections::BTreeMap<(AnalysisOperationId, crate::StorageValueBoundary), super::capture::OperationOutcomes<Vec<(crate::StorageTarget, crate::StorageValueRetirement)>>>,
-    input_observation_scopes:
-        std::collections::BTreeMap<crate::BoundExecutionSite, crate::StorageMutationScope>,
-    pub(super) input_captures: std::collections::BTreeMap<(AnalysisOperationId, Option<crate::StorageDeferredProducer>), Arc<[crate::StorageValueCapture]>>,
-    pub(super) attempt_values: std::collections::BTreeMap<(AnalysisOperationId, Option<crate::StorageDeferredProducer>), Arc<[crate::StorageValueTransition]>>,
-    pub(super) operation_invalidations: std::collections::BTreeMap<AnalysisOperationId, super::capture::OperationOutcomes<crate::StorageInvalidation>>,
+    pub(super) state_targets: std::collections::BTreeMap<
+        (StorageStateTarget, AnalysisOperationId),
+        super::capture::OperationOutcomes<Option<crate::StorageTarget>>,
+    >,
+    pub(super) capture_retirements: std::collections::BTreeMap<
+        (crate::StorageMutation, crate::StorageValueBoundary),
+        Arc<[crate::StorageTargetRetirement]>,
+    >,
+    pub(super) operation_retirements: std::collections::BTreeMap<
+        (AnalysisOperationId, crate::StorageValueBoundary),
+        super::capture::OperationOutcomes<Vec<crate::StorageTargetRetirement>>,
+    >,
+    input_observation_scopes: std::collections::BTreeMap<crate::BoundExecutionSite, crate::StorageMutationScope>,
+    pub(super) input_captures: std::collections::BTreeMap<
+        (AnalysisOperationId, Option<crate::StorageDeferredProducer>),
+        Arc<[crate::StorageValueCapture]>,
+    >,
+    pub(super) attempt_values: std::collections::BTreeMap<
+        (AnalysisOperationId, Option<crate::StorageDeferredProducer>),
+        Arc<[crate::StorageValueTransition]>,
+    >,
+    pub(super) operation_invalidations:
+        std::collections::BTreeMap<AnalysisOperationId, super::capture::OperationOutcomes<crate::StorageInvalidation>>,
     pub(super) pure_effect_premises: std::collections::BTreeSet<AnalysisOperationId>,
-    pub(super) normal_completions: std::collections::BTreeMap<AnalysisOperationId, super::capture::OperationOutcomes<crate::StorageCompletion>>,
-    pub(super) normal_completion_sites: std::collections::BTreeMap<crate::BoundExecutionSite, Arc<[AnalysisOperationId]>>,
+    pub(super) normal_completions:
+        std::collections::BTreeMap<AnalysisOperationId, super::capture::OperationOutcomes<crate::StorageCompletion>>,
+    pub(super) normal_completion_sites:
+        std::collections::BTreeMap<crate::BoundExecutionSite, Arc<[AnalysisOperationId]>>,
     dependencies: bray_symbols::DependencyContractTemplateData,
     report_collections: Arc<[Option<BoundExpressionId>]>,
     reporting_completions: Arc<[crate::BoundExecutionSite]>,
     receiver_cleanup: Arc<[bray_symbols::TypeId]>,
-    pub(super) outcome_mutations:
-        std::collections::BTreeMap<crate::StorageMutation, crate::StorageInvalidation>,
+    pub(super) outcome_mutations: std::collections::BTreeMap<crate::StorageMutation, crate::StorageInvalidation>,
     completions: std::collections::BTreeMap<crate::StorageMutation, crate::StorageCompletion>,
     excluded_edges: Arc<[AnalysisEdgeId]>,
     failing_cleanup: Arc<[(StorageExitPoint, bray_symbols::DependencyFailureKind)]>,
     failed_invocations: Arc<[(crate::BoundExecutionSite, bray_symbols::DependencyFailureKind)]>,
     exits: Arc<[StorageExitDecision]>,
-    pub(super) cleanup_entries: std::collections::BTreeMap<(AnalysisOperationId, Option<crate::StorageCleanupAction>), crate::StorageCleanupEntry>,
-    pub(super) cleanup_remainders: std::collections::BTreeMap<crate::StorageMutation, std::collections::BTreeSet<crate::StorageCleanupRemainder>>,
+    pub(super) cleanup_entries: std::collections::BTreeMap<
+        (AnalysisOperationId, Option<crate::StorageCleanupAction>),
+        crate::StorageCleanupEntry,
+    >,
+    pub(super) cleanup_remainders:
+        std::collections::BTreeMap<crate::StorageMutation, std::collections::BTreeSet<crate::StorageCleanupRemainder>>,
     memory_operations: Arc<[MemoryOperationDecision]>,
     checked_memory_operations: Option<CheckedMemoryOperations>,
     replacements: Arc<[crate::StorageReplacementDecision]>,
@@ -459,8 +133,12 @@ impl StorageFlow {
 
         operation_indices.sort_unstable_by_key(|index| operations[*index].plan());
 
-        assert!(operation_indices.windows(2).all(|pair| operations[pair[0]].plan() != operations[pair[1]].plan()),
-            "checked storage publishes one decision per exact access plan");
+        assert!(
+            operation_indices
+                .windows(2)
+                .all(|pair| operations[pair[0]].plan() != operations[pair[1]].plan()),
+            "checked storage publishes one decision per exact access plan"
+        );
 
         let mut suspensions = suspensions.into_iter().collect::<Vec<_>>();
         let reachable_blocks = sorted_unique_shared_slice(reachable_blocks);
@@ -468,16 +146,16 @@ impl StorageFlow {
 
         exits.sort_unstable_by_key(StorageExitDecision::point);
 
-        assert!(exits.windows(2).all(|pair| pair[0].point() != pair[1].point()),
-            "storage flow publishes one decision per reached scope exit");
+        assert!(
+            exits.windows(2).all(|pair| pair[0].point() != pair[1].point()),
+            "storage flow publishes one decision per reached scope exit"
+        );
 
         if operations.iter().any(|operation| {
             operation.node().unit() != unit
                 || operation.expression().unit() != unit
                 || operation.access().unit() != unit
-                || operation
-                    .borrow()
-                    .is_some_and(|borrow| borrow.unit() != unit)
+                || operation.borrow().is_some_and(|borrow| borrow.unit() != unit)
         }) || suspensions.iter().any(|suspension| {
             suspension.occurrence().node().unit() != unit
                 || !suspension.initialization().is_valid_for(unit)
@@ -486,23 +164,23 @@ impl StorageFlow {
                     .iter()
                     .chain(suspension.execution_retention())
                     .any(|subject| !subject.is_valid_for(unit))
+                || suspension.active_borrows().iter().any(|borrow| borrow.unit() != unit)
                 || suspension
-                    .active_borrows()
+                    .unavailable_dependencies()
                     .iter()
-                    .any(|borrow| borrow.unit() != unit)
-                || suspension.unavailable_dependencies().iter().any(|(subject, _)| !subject.is_valid_for(unit))
+                    .any(|(subject, _)| !subject.is_valid_for(unit))
         }) || reachable_blocks.iter().any(|block| block.unit() != unit)
             || exits.iter().any(|exit| {
                 exit.scope().unit() != unit
                     || exit.exit().unit() != unit
                     || exit.cancellation_broadcast().iter().any(|access| access.unit() != unit)
                     || exit.lifecycle_resolution().iter().any(|access| access.unit() != unit)
-                    || exit.cleanup_recoveries().iter().any(|recovery| recovery.identity().unit() != unit)
-                    || !exit.initialization().is_valid_for(unit)
                     || exit
-                        .active_borrows()
+                        .cleanup_recoveries()
                         .iter()
-                        .any(|borrow| borrow.unit() != unit)
+                        .any(|recovery| recovery.identity().unit() != unit)
+                    || !exit.initialization().is_valid_for(unit)
+                    || exit.active_borrows().iter().any(|borrow| borrow.unit() != unit)
             })
         {
             return Err(StorageFlowBuildError::ForeignUnit);
@@ -510,10 +188,7 @@ impl StorageFlow {
 
         suspensions.sort_unstable_by_key(StorageSuspensionState::occurrence);
 
-        if suspensions
-            .windows(2)
-            .any(|pair| pair[0].occurrence() == pair[1].occurrence())
-        {
+        if suspensions.windows(2).any(|pair| pair[0].occurrence() == pair[1].occurrence()) {
             return Err(StorageFlowBuildError::DuplicateSuspension);
         }
 
@@ -560,9 +235,16 @@ impl StorageFlow {
     /// Publishes named calls from actually admitted frame execution.
     pub fn with_deferred_calls(
         mut self,
-        calls: std::collections::BTreeMap<crate::BoundExecutionSite, std::collections::BTreeSet<crate::BodyBehaviorCall>>,
+        calls: std::collections::BTreeMap<
+            crate::BoundExecutionSite,
+            std::collections::BTreeSet<crate::BodyBehaviorCall>,
+        >,
     ) -> Self {
-        assert!(calls.keys().all(|site| site.node().unit() == self.unit), "deferred calls belong to their executing unit");
+        assert!(
+            calls.keys().all(|site| site.node().unit() == self.unit),
+            "deferred calls belong to their executing unit"
+        );
+
         self.deferred_calls = calls;
 
         self
@@ -614,21 +296,25 @@ impl StorageFlow {
     }
 
     /// Returns the observations resolved for one selected transition.
-    pub fn outcome_mutation(
-        &self,
-        mutation: crate::StorageMutation,
-    ) -> Option<&crate::StorageInvalidation> {
+    pub fn outcome_mutation(&self, mutation: crate::StorageMutation) -> Option<&crate::StorageInvalidation> {
         self.outcome_mutations.get(&mutation)
     }
 
     /// Returns whether a checked failure of this kind is reachable at the invocation.
-    pub fn invocation_can_fail(&self, occurrence: crate::BoundExecutionSite, kind: bray_symbols::DependencyFailureKind) -> bool {
+    pub fn invocation_can_fail(
+        &self,
+        occurrence: crate::BoundExecutionSite,
+        kind: bray_symbols::DependencyFailureKind,
+    ) -> bool {
         self.failed_invocations.binary_search(&(occurrence, kind)).is_ok()
     }
 
     /// Returns the reached rows of one checked failure edge.
-    pub fn invocation_failure_mutations(&self, occurrence: crate::BoundExecutionSite,
-        kind: bray_symbols::DependencyFailureKind, edge: AnalysisEdgeId,
+    pub fn invocation_failure_mutations(
+        &self,
+        occurrence: crate::BoundExecutionSite,
+        kind: bray_symbols::DependencyFailureKind,
+        edge: AnalysisEdgeId,
     ) -> impl Iterator<Item = (Option<usize>, &crate::StorageInvalidation)> {
         use crate::StorageMutation;
 
@@ -649,10 +335,15 @@ impl StorageFlow {
         mut self,
         mut observations: std::collections::BTreeMap<crate::StorageMutation, crate::StorageCompletion>,
     ) -> Self {
-        assert!(observations.keys().all(|mutation| !matches!(mutation, crate::StorageMutation::Operation(_))));
+        assert!(
+            observations
+                .keys()
+                .all(|mutation| !matches!(mutation, crate::StorageMutation::Operation(_)))
+        );
 
         observations.retain(|mutation, completion| {
-            !matches!(mutation, crate::StorageMutation::InvocationFailure { .. }) || !completion.publications().is_empty()
+            !matches!(mutation, crate::StorageMutation::InvocationFailure { .. })
+                || !completion.publications().is_empty()
         });
 
         self.completions = observations;
@@ -661,18 +352,12 @@ impl StorageFlow {
     }
 
     /// Returns the results published by one reached outcome outside normal operation completion.
-    pub fn completion(
-        &self,
-        mutation: crate::StorageMutation,
-    ) -> Option<&crate::StorageCompletion> {
+    pub fn completion(&self, mutation: crate::StorageMutation) -> Option<&crate::StorageCompletion> {
         self.completions.get(&mutation)
     }
 
     /// Publishes represented owners that may remain in a consuming receiver's caller-owned tail.
-    pub fn with_receiver_cleanup(
-        mut self,
-        types: impl IntoIterator<Item = bray_symbols::TypeId>,
-    ) -> Self {
+    pub fn with_receiver_cleanup(mut self, types: impl IntoIterator<Item = bray_symbols::TypeId>) -> Self {
         self.receiver_cleanup = sorted_unique_shared_slice(types);
 
         self
@@ -684,10 +369,7 @@ impl StorageFlow {
     }
 
     /// Publishes source and catch collections that can retain owned cleanup reports.
-    pub fn with_report_collections(
-        mut self,
-        collections: impl IntoIterator<Item = Option<BoundExpressionId>>,
-    ) -> Self {
+    pub fn with_report_collections(mut self, collections: impl IntoIterator<Item = Option<BoundExpressionId>>) -> Self {
         self.report_collections = sorted_unique_shared_slice(collections);
 
         self
@@ -710,22 +392,15 @@ impl StorageFlow {
 
     /// Whether this checked completion transfers a normal owned report.
     pub fn completion_reports(&self, occurrence: crate::BoundExecutionSite) -> bool {
-        self.reporting_completions
-            .binary_search(&occurrence)
-            .is_ok()
+        self.reporting_completions.binary_search(&occurrence).is_ok()
     }
 
     /// Publishes carried dependencies, exact reference relations and possible mutations from this flow.
-    pub fn with_dependencies(
-        mut self,
-        dependencies: bray_symbols::DependencyContractTemplateData,
-    ) -> Self {
+    pub fn with_dependencies(mut self, dependencies: bray_symbols::DependencyContractTemplateData) -> Self {
         self.dependencies = if self.is_recovered {
             // Recovery cannot establish exact identities or absence of effects.
             // Required lifetimes remain obligations even when another analysis recovered.
-            bray_symbols::DependencyContractTemplateData::new(
-                dependencies.requirements().iter().cloned(),
-            )
+            bray_symbols::DependencyContractTemplateData::new(dependencies.requirements().iter().cloned())
         } else {
             dependencies
         };
@@ -753,19 +428,16 @@ impl StorageFlow {
                     .iter()
                     .chain(decision.definitely_absent())
                     .any(|access| !access.is_valid_for(self.unit))
-                || decision.parts().is_some_and(|parts| {
-                    parts.iter().any(|part| !part.is_valid_for(self.unit))
-                })
+                || decision
+                    .parts()
+                    .is_some_and(|parts| parts.iter().any(|part| !part.is_valid_for(self.unit)))
         }) {
             return Err(StorageFlowBuildError::ForeignUnit);
         }
 
         replacements.sort_unstable_by_key(crate::StorageReplacementDecision::expression);
 
-        if replacements
-            .windows(2)
-            .any(|pair| pair[0].expression() == pair[1].expression())
-        {
+        if replacements.windows(2).any(|pair| pair[0].expression() == pair[1].expression()) {
             return Err(StorageFlowBuildError::DuplicateReplacement);
         }
 
@@ -780,10 +452,7 @@ impl StorageFlow {
     }
 
     /// Returns the checked old state and cleanup for one evaluated assignment.
-    pub fn replacement(
-        &self,
-        expression: BoundExpressionId,
-    ) -> Option<&crate::StorageReplacementDecision> {
+    pub fn replacement(&self, expression: BoundExpressionId) -> Option<&crate::StorageReplacementDecision> {
         self.replacements
             .binary_search_by_key(&expression, crate::StorageReplacementDecision::expression)
             .ok()
@@ -802,19 +471,13 @@ impl StorageFlow {
 
         let mut operations = decisions.into_iter().collect::<Vec<_>>();
 
-        if operations
-            .iter()
-            .any(|operation| operation.expression().unit() != self.unit)
-        {
+        if operations.iter().any(|operation| operation.expression().unit() != self.unit) {
             return Err(StorageFlowBuildError::ForeignUnit);
         }
 
         operations.sort_unstable_by_key(|operation| operation.expression());
 
-        if operations
-            .windows(2)
-            .any(|pair| pair[0].expression() == pair[1].expression())
-        {
+        if operations.windows(2).any(|pair| pair[0].expression() == pair[1].expression()) {
             return Err(StorageFlowBuildError::DuplicateMemoryOperation);
         }
 
@@ -843,8 +506,10 @@ impl StorageFlow {
 
     /// Returns the checked decision for one exact planned operation.
     pub fn operation(&self, plan: StorageAccessPlan) -> Option<StorageOperationDecision> {
-        self.operation_indices.binary_search_by_key(&plan, |index| self.operations[*index].plan())
-            .ok().map(|index| self.operations[self.operation_indices[index]])
+        self.operation_indices
+            .binary_search_by_key(&plan, |index| self.operations[*index].plan())
+            .ok()
+            .map(|index| self.operations[self.operation_indices[index]])
     }
 
     /// Returns direct-await storage states in expression identity order.
@@ -857,10 +522,7 @@ impl StorageFlow {
         mut self,
         conditions: std::collections::BTreeMap<BoundExpressionId, bool>,
     ) -> Result<Self, StorageFlowBuildError> {
-        if conditions
-            .keys()
-            .any(|expression| expression.unit() != self.unit)
-        {
+        if conditions.keys().any(|expression| expression.unit() != self.unit) {
             return Err(StorageFlowBuildError::ForeignUnit);
         }
 
@@ -877,9 +539,7 @@ impl StorageFlow {
         self.proven_preconditions = sorted_unique_shared_slice(invocations);
 
         assert!(
-            self.proven_preconditions
-                .iter()
-                .all(|site| site.node().unit() == self.unit),
+            self.proven_preconditions.iter().all(|site| site.node().unit() == self.unit),
             "proven preconditions belong to their checked unit"
         );
 
@@ -891,44 +551,6 @@ impl StorageFlow {
         self.proven_preconditions.binary_search(&invocation).is_ok()
     }
 
-    /// Publishes exact-operation origins, including reached operations without a definite target.
-    pub fn with_state_targets(
-        mut self,
-        targets: std::collections::BTreeMap<((StorageStateTarget, AnalysisOperationId), crate::StorageOutcomeRows), Option<crate::StorageTarget>>,
-    ) -> Result<Self, StorageFlowBuildError> {
-        if targets.iter().any(|(((destination, operation), _), access)| {
-            destination.occurrence().node().unit() != self.unit
-                || operation.unit() != self.unit
-                || access.as_ref().is_some_and(|access| !access.is_valid_for(self.unit))
-        }) {
-            return Err(StorageFlowBuildError::ForeignUnit);
-        }
-
-        self.state_targets = super::capture::OperationOutcomes::group(targets, |target, incoming| {
-            if target != incoming {
-                *target = None;
-            }
-        });
-
-        Ok(self)
-    }
-
-    /// Returns the actual target agreed by the selected outcomes of this graph operation.
-    pub fn operation_target(
-        &self, operation: AnalysisOperationId, target: StorageStateTarget, selection: Option<&crate::StorageOutcomeRows>,
-    ) -> Option<&crate::StorageTarget> {
-        self.state_targets.get(&(target, operation))?.common_for(selection)?.as_ref()
-    }
-
-    fn common_target(&self, target: StorageStateTarget) -> Option<&crate::StorageTarget> {
-        let first = (target, AnalysisOperationId::new(self.unit, 0));
-        let last = (target, AnalysisOperationId::new(self.unit, u32::MAX));
-        let mut reached = self.state_targets.range(first..=last).map(|(_, value)| value.combined().as_ref());
-        let target = reached.next().flatten()?;
-
-        reached.all(|value| value == Some(target)).then_some(target)
-    }
-
     /// Returns the checked incoming references used to seed proof observations.
     pub fn entry_observations(&self) -> &[crate::StorageObservedTarget] {
         &self.entry_observations
@@ -936,8 +558,10 @@ impl StorageFlow {
 
     /// Publishes the same checked incoming references for storage and certification.
     pub fn with_entry_observations(mut self, observations: Vec<crate::StorageObservedTarget>) -> Self {
-        assert!(observations.iter().all(|reached| reached.target.is_valid_for(self.unit)),
-            "entry reference observations belong to the checked body");
+        assert!(
+            observations.iter().all(|reached| reached.target.is_valid_for(self.unit)),
+            "entry reference observations belong to the checked body"
+        );
 
         self.entry_observations = observations.into();
 
@@ -947,10 +571,7 @@ impl StorageFlow {
     /// Publishes mutable-input confinement for the selected callable's Observation premise.
     pub fn with_input_observation_scopes(
         mut self,
-        scopes: std::collections::BTreeMap<
-            crate::BoundExecutionSite,
-            crate::StorageMutationScope,
-        >,
+        scopes: std::collections::BTreeMap<crate::BoundExecutionSite, crate::StorageMutationScope>,
     ) -> Self {
         assert!(
             scopes.keys().all(|site| site.node().unit() == self.unit),
@@ -963,56 +584,12 @@ impl StorageFlow {
     }
 
     /// Returns direct-input confinement under a retained callable Observation dependency.
-    pub fn input_observation_scope(
-        &self,
-        site: crate::BoundExecutionSite,
-    ) -> Option<crate::StorageMutationScope> {
+    pub fn input_observation_scope(&self, site: crate::BoundExecutionSite) -> Option<crate::StorageMutationScope> {
         self.input_observation_scopes.get(&site).copied()
     }
 
-    /// Returns the resolved origin established for an assignment, including borrowed referents.
-    pub fn assignment_target(
-        &self,
-        expression: BoundExpressionId,
-    ) -> Option<&crate::StorageTarget> {
-        self.common_target(StorageStateTarget::Assignment(expression))
-    }
-
-    /// Returns an access's actual storage origin agreed across all reachable evaluations.
-    pub fn access_target(&self, plan: StorageAccessPlan) -> Option<&crate::StorageTarget> {
-        self.common_target(StorageStateTarget::Access(plan))
-    }
-
-    /// Returns a mutable input's referent agreed by all reachable evaluations of the invocation.
-    pub fn invocation_input_target(
-        &self,
-        invocation: crate::BoundExecutionSite,
-        ordinal: bray_symbols::SymbolOrdinal,
-    ) -> Option<&crate::StorageTarget> {
-        self.common_target(StorageStateTarget::Input {
-            invocation,
-            ordinal,
-        })
-    }
-
-    /// Returns an invocation-owned inline component whose assignment cannot affect its caller.
-    /// References, allocations, slices and protected payloads retain their separate authority.
-    pub fn confined_assignment(
-        &self,
-        storage: &StoragePlan,
-        expression: BoundExpressionId,
-    ) -> Option<&crate::StoragePath> {
-        let path = self.assignment_target(expression)?.storage_path()?;
-
-        (storage.identity(path.root)?.is_invocation_owned(self.kind) && path.is_inline())
-            .then_some(path)
-    }
-
     /// Returns the established decision for a selected raw-memory operation.
-    pub fn memory_operation_status(
-        &self,
-        expression: BoundExpressionId,
-    ) -> Option<crate::MemoryOperationStatus> {
+    pub fn memory_operation_status(&self, expression: BoundExpressionId) -> Option<crate::MemoryOperationStatus> {
         self.memory_operations
             .binary_search_by_key(&expression, |operation| operation.expression())
             .ok()
@@ -1030,10 +607,7 @@ impl StorageFlow {
     }
 
     /// Returns storage state immediately before one direct-await expression.
-    pub fn suspension(
-        &self,
-        occurrence: impl Into<crate::BoundExecutionSite>,
-    ) -> Option<&StorageSuspensionState> {
+    pub fn suspension(&self, occurrence: impl Into<crate::BoundExecutionSite>) -> Option<&StorageSuspensionState> {
         self.suspensions
             .binary_search_by_key(&occurrence.into(), StorageSuspensionState::occurrence)
             .ok()
@@ -1047,8 +621,10 @@ impl StorageFlow {
 
     /// Returns the checked decision if this lexical scope exit was reached.
     pub fn exit(&self, point: StorageExitPoint) -> Option<&StorageExitDecision> {
-        self.exits.binary_search_by_key(&point, StorageExitDecision::point)
-            .ok().map(|index| &self.exits[index])
+        self.exits
+            .binary_search_by_key(&point, StorageExitDecision::point)
+            .ok()
+            .map(|index| &self.exits[index])
     }
 
     /// Returns memory-operation decisions in bound-expression order.
@@ -1057,10 +633,7 @@ impl StorageFlow {
     }
 
     /// Returns the checked memory operation for one bound expression.
-    pub fn checked_memory_operation(
-        &self,
-        expression: BoundExpressionId,
-    ) -> Option<&CheckedMemoryOperation> {
+    pub fn checked_memory_operation(&self, expression: BoundExpressionId) -> Option<&CheckedMemoryOperation> {
         self.checked_memory_operations.as_ref()?.operation(expression)
     }
 
@@ -1073,12 +646,12 @@ impl StorageFlow {
 #[cfg(test)]
 mod tests {
     use super::{
-        StorageExitDecision, StorageExitPoint, StorageFlow, StorageFlowBuildError,
-        StorageOperationDecision, StorageOperationStatus, StorageSuspensionState,
+        StorageExitDecision, StorageExitPoint, StorageFlow, StorageFlowBuildError, StorageOperationDecision,
+        StorageSuspensionState,
     };
     use crate::{
-        BoundBlockId, BoundExpressionId, BoundUnitId, BoundUnitKind, StorageAccessId,
-        StorageAccessPlan, StorageAccessPurpose, StorageIdentityId,
+        BoundBlockId, BoundExpressionId, BoundUnitId, BoundUnitKind, StorageAccessId, StorageAccessPlan,
+        StorageAccessPurpose, StorageIdentityId, StorageOperationStatus,
     };
 
     #[test]
@@ -1101,20 +674,10 @@ mod tests {
 
         initialization.move_whole(moved);
 
-        let exit = StorageExitDecision::new(
-            scope.into(),
-            scope.into(),
-            initialization,
-            [],
-            false,
-        );
+        let exit = StorageExitDecision::new(scope.into(), scope.into(), initialization, [], false);
 
-        let suspension = StorageSuspensionState::new(
-            expression,
-            crate::StorageInitialization::created([storage]),
-            [],
-            [],
-        );
+        let suspension =
+            StorageSuspensionState::new(expression, crate::StorageInitialization::created([storage]), [], []);
 
         let storage_flow = StorageFlow::try_new(
             unit,
@@ -1129,10 +692,14 @@ mod tests {
 
         assert_eq!(storage_flow.operations(), &[operation]);
 
-        assert!(storage_flow.suspension(expression)
-            .is_some_and(|suspension| suspension.initialization().is_initialized(storage)));
+        assert!(
+            storage_flow
+                .suspension(expression)
+                .is_some_and(|suspension| suspension.initialization().is_initialized(storage))
+        );
 
-        let exit = storage_flow.exit(StorageExitPoint::new(scope.into(), scope.into()))
+        let exit = storage_flow
+            .exit(StorageExitPoint::new(scope.into(), scope.into()))
             .expect("reached exit retains its storage decision");
 
         assert!(exit.initialization().is_initialized(storage));
@@ -1142,7 +709,10 @@ mod tests {
 
     #[test]
     fn guarded_await_distinguishes_producers_that_share_a_row_number() {
-        use crate::{AnalysisOperationId, StorageAccessId, StorageOutcomeRows, StorageDeferredProducer, StorageInvalidation, StoragePath};
+        use crate::{
+            AnalysisOperationId, StorageAccessId, StorageDeferredProducer, StorageInvalidation, StorageOutcomeRows,
+            StoragePath,
+        };
 
         let unit = BoundUnitId::new(4);
         let operation = AnalysisOperationId::new(unit, 0);
@@ -1156,7 +726,10 @@ mod tests {
             transition: crate::StorageObservationTransition::Contents,
             scope: crate::StorageMutationScope::Invocation,
             affected_pointees: None,
-            accesses: slots.iter().map(|&slot| (StorageAccessId::from_slot(unit, slot), vec![path(slot)])).collect(),
+            accesses: slots
+                .iter()
+                .map(|&slot| (StorageAccessId::from_slot(unit, slot), vec![path(slot)]))
+                .collect(),
             snapshots: Default::default(),
             referents: Default::default(),
             stable_descriptors: Default::default(),
@@ -1168,14 +741,18 @@ mod tests {
 
         let flow = StorageFlow::try_new(unit, BoundUnitKind::CallableBody, [], [], [], [], false)
             .expect("the fixture owns both producers and their await")
-            .with_operation_invalidations([
-                ((operation, selection(Some(first.clone()), [0].into())), effects(&[0])),
-                ((operation, selection(Some(second.clone()), [0].into())), effects(&[1])),
-                ((operation, selection(None, [0].into())), effects(&[2])),
-            ].into());
+            .with_operation_invalidations(
+                [
+                    ((operation, selection(Some(first.clone()), [0].into())), effects(&[0])),
+                    ((operation, selection(Some(second.clone()), [0].into())), effects(&[1])),
+                    ((operation, selection(None, [0].into())), effects(&[2])),
+                ]
+                .into(),
+            );
 
         for (source, slot) in [(&first, 0), (&second, 1)] {
-            let reached = flow.selected_operation_invalidation(operation, Some(&selection(Some(source.clone()), [0].into())));
+            let reached =
+                flow.selected_operation_invalidation(operation, Some(&selection(Some(source.clone()), [0].into())));
 
             assert_eq!(reached.as_deref(), Some(&effects(&[slot, 2])));
         }
@@ -1216,17 +793,13 @@ mod tests {
     #[test]
     fn recovered_flow_retains_requirements_without_establishing_authority() {
         use bray_symbols::{
-            DependencyBorrowRelation, DependencyContractTemplateData, DependencyReferenceKind,
-            DependencyRequirement, DependencyRequirementKind, DependencySubject,
-            DependencySubjectRoot,
+            DependencyBorrowRelation, DependencyContractTemplateData, DependencyReferenceKind, DependencyRequirement,
+            DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
         };
 
         let receiver = DependencySubject::root(DependencySubjectRoot::Receiver);
 
-        let requirement = DependencyRequirement::direct(
-            receiver.clone(),
-            DependencyRequirementKind::StorageAlive,
-        );
+        let requirement = DependencyRequirement::direct(receiver.clone(), DependencyRequirementKind::StorageAlive);
 
         let relation = DependencyBorrowRelation::new(
             Some(receiver),
@@ -1234,22 +807,15 @@ mod tests {
             DependencyReferenceKind::Borrow,
         );
 
-        let flow = StorageFlow::try_new(
-            BoundUnitId::new(9),
-            BoundUnitKind::CallableBody,
-            [],
-            [],
-            [],
-            [],
-            true,
-        )
-        .expect("empty recovered flow is valid")
-        .with_dependencies(
-            DependencyContractTemplateData::new([requirement.clone()])
-                .with_possible_effects([])
-                .with_captured_values([bray_symbols::CapturedValueOutcome::new(None, [])
-                    .with_storage([relation], [])]),
-        );
+        let flow = StorageFlow::try_new(BoundUnitId::new(9), BoundUnitKind::CallableBody, [], [], [], [], true)
+            .expect("empty recovered flow is valid")
+            .with_dependencies(
+                DependencyContractTemplateData::new([requirement.clone()])
+                    .with_possible_effects([])
+                    .with_captured_values([
+                        bray_symbols::CapturedValueOutcome::new(None, []).with_storage([relation], [])
+                    ]),
+            );
 
         assert_eq!(flow.dependencies().requirements(), &[requirement]);
         assert!(flow.dependencies().borrows().is_empty());
@@ -1278,105 +844,9 @@ mod tests {
         );
 
         assert_eq!(
-            StorageFlow::try_new(
-                unit,
-                BoundUnitKind::CallableBody,
-                [decision],
-                [],
-                [],
-                [],
-                true,
-            ),
+            StorageFlow::try_new(unit, BoundUnitKind::CallableBody, [decision], [], [], [], true,),
             Err(StorageFlowBuildError::ForeignUnit)
         );
-    }
-
-    #[test]
-    fn derived_paths_reject_foreign_projection_occurrences() {
-        let unit = BoundUnitId::new(6);
-        let expression = BoundExpressionId::from_slot(unit, 0);
-
-        let target = crate::StoragePath {
-            root: StorageIdentityId::from_slot(unit, 0),
-            projections: [crate::StorageProjection::Element(
-                BoundExpressionId::from_slot(BoundUnitId::new(7), 0),
-            )]
-            .into(),
-        };
-
-        let flow =
-            StorageFlow::try_new(unit, BoundUnitKind::CallableBody, [], [], [], [], false)
-                .expect("fixture storage flow must be valid");
-
-        assert_eq!(
-            flow.with_state_targets(
-                [(
-                    ((super::StorageStateTarget::Assignment(expression), super::AnalysisOperationId::new(unit, 0)), Default::default()),
-                    Some(crate::StorageTarget::storage(target)),
-                )]
-                .into()
-            ),
-            Err(StorageFlowBuildError::ForeignUnit)
-        );
-    }
-
-    #[test]
-    fn assignment_publication_retains_borrowed_origins_and_checks_their_selectors() {
-        let unit = BoundUnitId::new(6);
-        let expression = BoundExpressionId::from_slot(unit, 0);
-
-        for selector_unit in [unit, BoundUnitId::new(7)] {
-            let target = crate::StorageTarget {
-                previous: false,
-                origin: crate::StorageOrigin::Entry {
-                    reference: crate::StoragePath::root(StorageIdentityId::from_slot(unit, 0)),
-                    layer: 1,
-                    projections: [crate::StorageProjection::Element(
-                        BoundExpressionId::from_slot(selector_unit, 0),
-                    )]
-                    .into(),
-                kind: bray_symbols::DependencyReferenceKind::Address,
-},
-            };
-
-            let flow =
-                StorageFlow::try_new(unit, BoundUnitKind::CallableBody, [], [], [], [], false)
-                    .expect("fixture storage flow must be valid");
-
-            let access = super::StorageStateTarget::Assignment(expression);
-            let selected = super::AnalysisOperationId::new(unit, 0);
-            let copied = super::AnalysisOperationId::new(unit, 1);
-
-            let rows = |row| crate::StorageOutcomeRows {
-                rows: Some([row].into()),
-                ..Default::default()
-            };
-
-            let published = flow.with_state_targets(
-                [
-                    (((access, selected), rows(0)), Some(target.clone())),
-                    (((access, selected), rows(1)), None),
-                    (((access, copied), Default::default()), None),
-                ]
-                .into(),
-            );
-
-            if selector_unit == unit {
-                let published = published.expect("fixture assignment targets belong to the unit");
-
-                assert_eq!(
-                    published.operation_target(selected, access, Some(&rows(0))),
-                    Some(&target)
-                );
-
-                assert!(published.operation_target(selected, access, Some(&rows(1))).is_none());
-                assert!(published.operation_target(selected, access, None).is_none());
-                assert!(published.operation_target(copied, access, None).is_none());
-                assert!(published.assignment_target(expression).is_none(), "one exact operation cannot establish the whole source site's target");
-            } else {
-                assert_eq!(published, Err(StorageFlowBuildError::ForeignUnit));
-            }
-        }
     }
 
     #[test]

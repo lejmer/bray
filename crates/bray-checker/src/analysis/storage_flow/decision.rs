@@ -4,18 +4,10 @@ use bray_diagnostics::DiagnosticKind;
 pub(super) const fn diagnostic_kind(status: StorageOperationStatus) -> Option<DiagnosticKind> {
     match status {
         StorageOperationStatus::Moved => Some(DiagnosticKind::CheckingUseOfMovedStorage),
-        StorageOperationStatus::ConflictingBorrow => {
-            Some(DiagnosticKind::CheckingConflictingBorrow)
-        }
-        StorageOperationStatus::MissingMutationAuthority => {
-            Some(DiagnosticKind::CheckingMissingMutationAuthority)
-        }
-        StorageOperationStatus::MissingOwnership => {
-            Some(DiagnosticKind::CheckingMissingStorageOwnership)
-        }
-        StorageOperationStatus::InactiveUnionPayload => {
-            Some(DiagnosticKind::CheckingInactiveUnionPayload)
-        }
+        StorageOperationStatus::ConflictingBorrow => Some(DiagnosticKind::CheckingConflictingBorrow),
+        StorageOperationStatus::MissingMutationAuthority => Some(DiagnosticKind::CheckingMissingMutationAuthority),
+        StorageOperationStatus::MissingOwnership => Some(DiagnosticKind::CheckingMissingStorageOwnership),
+        StorageOperationStatus::InactiveUnionPayload => Some(DiagnosticKind::CheckingInactiveUnionPayload),
         StorageOperationStatus::Unreachable
         | StorageOperationStatus::Valid
         | StorageOperationStatus::Recovered
@@ -62,10 +54,7 @@ mod tests {
     #[test]
     fn storage_failures_map_to_exact_structured_diagnostics() {
         let cases = [
-            (
-                StorageOperationStatus::Moved,
-                DiagnosticKind::CheckingUseOfMovedStorage,
-            ),
+            (StorageOperationStatus::Moved, DiagnosticKind::CheckingUseOfMovedStorage),
             (
                 StorageOperationStatus::ConflictingBorrow,
                 DiagnosticKind::CheckingConflictingBorrow,

@@ -188,10 +188,7 @@ mod tests {
 
     #[test]
     fn type_and_special_value_roles_remain_distinct() {
-        assert_ne!(
-            RepresentationRole::ScalarBool,
-            RepresentationRole::BooleanTrue
-        );
+        assert_ne!(RepresentationRole::ScalarBool, RepresentationRole::BooleanTrue);
 
         assert_ne!(RepresentationRole::Unit, RepresentationRole::UnitValue);
     }
@@ -199,22 +196,10 @@ mod tests {
     #[test]
     fn numeric_roles_report_their_numeric_domain() {
         let cases = [
-            (
-                RepresentationRole::ScalarI32,
-                Some(NumericRepresentationKind::Integer),
-            ),
-            (
-                RepresentationRole::ScalarUsize,
-                Some(NumericRepresentationKind::Integer),
-            ),
-            (
-                RepresentationRole::ScalarR64,
-                Some(NumericRepresentationKind::Real),
-            ),
-            (
-                RepresentationRole::ScalarC128,
-                Some(NumericRepresentationKind::Complex),
-            ),
+            (RepresentationRole::ScalarI32, Some(NumericRepresentationKind::Integer)),
+            (RepresentationRole::ScalarUsize, Some(NumericRepresentationKind::Integer)),
+            (RepresentationRole::ScalarR64, Some(NumericRepresentationKind::Real)),
+            (RepresentationRole::ScalarC128, Some(NumericRepresentationKind::Complex)),
             (RepresentationRole::ScalarBool, None),
             (RepresentationRole::Future, None),
             (RepresentationRole::Range, None),
@@ -230,14 +215,8 @@ mod tests {
         let cases = [
             (RepresentationRole::ScalarC32, RepresentationRole::ScalarR16),
             (RepresentationRole::ScalarC64, RepresentationRole::ScalarR32),
-            (
-                RepresentationRole::ScalarC128,
-                RepresentationRole::ScalarR64,
-            ),
-            (
-                RepresentationRole::ScalarC256,
-                RepresentationRole::ScalarR128,
-            ),
+            (RepresentationRole::ScalarC128, RepresentationRole::ScalarR64),
+            (RepresentationRole::ScalarC256, RepresentationRole::ScalarR128),
         ];
 
         for (complex, real) in cases {
@@ -250,22 +229,10 @@ mod tests {
     #[test]
     fn integer_roles_report_width_and_signedness() {
         let cases = [
-            (
-                RepresentationRole::ScalarI8,
-                IntegerRepresentation::Signed(8),
-            ),
-            (
-                RepresentationRole::ScalarU128,
-                IntegerRepresentation::Unsigned(128),
-            ),
-            (
-                RepresentationRole::ScalarIsize,
-                IntegerRepresentation::TargetSigned,
-            ),
-            (
-                RepresentationRole::ScalarUsize,
-                IntegerRepresentation::TargetUnsigned,
-            ),
+            (RepresentationRole::ScalarI8, IntegerRepresentation::Signed(8)),
+            (RepresentationRole::ScalarU128, IntegerRepresentation::Unsigned(128)),
+            (RepresentationRole::ScalarIsize, IntegerRepresentation::TargetSigned),
+            (RepresentationRole::ScalarUsize, IntegerRepresentation::TargetUnsigned),
         ];
 
         for (role, representation) in cases {

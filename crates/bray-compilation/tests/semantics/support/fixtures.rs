@@ -6,9 +6,7 @@ use bray_diagnostics::DiagnosticResult;
 
 use crate::test_support::{compilation, source_callable_body_key, source_function_storage_flow};
 
-pub(crate) fn custom_index_storage_compilation(
-    body: &str,
-) -> Compilation {
+pub(crate) fn custom_index_storage_compilation(body: &str) -> Compilation {
     compilation(&format!(
         r#"module app;
 
@@ -48,9 +46,7 @@ impl Values(MutableElementIndex<i32>)
 }
 
 /// Returns the pattern analysis of the only source callable body.
-pub(crate) fn source_callable_patterns(
-    compilation: &Compilation,
-) -> Arc<DiagnosticResult<CheckedPatterns>> {
+pub(crate) fn source_callable_patterns(compilation: &Compilation) -> Arc<DiagnosticResult<CheckedPatterns>> {
     compilation
         .patterns(source_callable_body_key(compilation))
         .unwrap_or_else(|error| panic!("pattern analysis must be available: {error:?}"))
@@ -67,11 +63,7 @@ pub(crate) fn assert_exhaustive_single_match(compilation: &Compilation) {
 
     assert!(coverage.is_exhaustive(), "{analysis:?}");
 
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 }
 
 /// Asserts that storage-flow analysis of a source function reports no errors.

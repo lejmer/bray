@@ -420,6 +420,38 @@ static int exercise_host(
     return 0;
 }
 
+
+static int hex_digit(char digit)
+{
+    if (digit >= '0' && digit <= '9')
+        return digit - '0';
+
+    if (digit >= 'a' && digit <= 'f')
+        return digit - 'a' + 10;
+
+    if (digit >= 'A' && digit <= 'F')
+        return digit - 'A' + 10;
+
+    return -1;
+}
+
+// Decodes the 64 hexadecimal digits of an identity. The Windows C runtime deprecates sscanf.
+static int decode_identity(const char* text, static_identity* identity)
+{
+    for (size_t index = 0; index < 32; index += 1)
+    {
+        int high = hex_digit(text[index * 2]);
+        int low = hex_digit(text[index * 2 + 1]);
+
+        if (high < 0 || low < 0)
+            return 0;
+
+        identity->bytes[index] = (uint8_t)(high * 16 + low);
+    }
+
+    return 1;
+}
+
 int main(int argument_count, char** arguments)
 {
     if (argument_count != 9)
@@ -431,14 +463,8 @@ int main(int argument_count, char** arguments)
     if (strlen(arguments[6]) != 64 || strlen(arguments[7]) != 64)
         return 76;
 
-    for (size_t index = 0; index < 32; index += 1)
-    {
-        if (
-            sscanf(arguments[6] + index * 2, "%2hhx", &thread_identity.bytes[index]) != 1 ||
-            sscanf(arguments[7] + index * 2, "%2hhx", &async_thread_identity.bytes[index]) != 1
-        )
-            return 77;
-    }
+    if (!decode_identity(arguments[6], &thread_identity) || !decode_identity(arguments[7], &async_thread_identity))
+        return 77;
 
     void* first_library = provider_host_open(arguments[1]);
     void* second_library = provider_host_open(arguments[2]);

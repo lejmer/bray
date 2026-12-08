@@ -1,6 +1,5 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
 use bray_source::{SourceSnapshot, SourceSpan, TextRange};
 use bray_syntax::SourceSyntaxNode;
@@ -14,10 +13,7 @@ pub fn generic_argument_count_diagnostic(
     expected: usize,
     actual: usize,
 ) -> Result<Diagnostic, bray_symbols::GenericSubstitutionShapeError> {
-    let count = |value| {
-        u64::try_from(value)
-            .map_err(|_| bray_symbols::GenericSubstitutionShapeError::OrdinalOverflow)
-    };
+    let count = |value| u64::try_from(value).map_err(|_| bray_symbols::GenericSubstitutionShapeError::OrdinalOverflow);
 
     Ok(
         generic_diagnostic(source, reference, DiagnosticKind::BindingGenericArgumentCountMismatch)
@@ -29,31 +25,19 @@ pub fn generic_argument_count_diagnostic(
     )
 }
 
-pub(super) fn callable_abi_diagnostic(
-    syntax: &impl SourceSyntaxNode,
-    kind: DiagnosticKind,
-) -> Diagnostic {
+pub(super) fn callable_abi_diagnostic(syntax: &impl SourceSyntaxNode, kind: DiagnosticKind) -> Diagnostic {
     let span = SourceSpan::new(syntax.source().source_id(), syntax.range());
 
-    Diagnostic::new(
-        DiagnosticId::new(span.range().start().bytes()),
-        kind,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_arg(DiagnosticArg::token_text(
-        bray_diagnostics::DiagnosticSnippet::from_source(syntax.source(), syntax.range()),
-    ))
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::CallableAbiDirective,
-        span,
-    ))
+    Diagnostic::new(DiagnosticId::new(span.range().start().bytes()), kind, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::from_source(
+            syntax.source(),
+            syntax.range(),
+        )))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::CallableAbiDirective, span))
 }
 
-pub(super) fn cyclic_type_definition_diagnostic(
-    source: &SourceSnapshot,
-    reference: TextRange,
-) -> Diagnostic {
+pub(super) fn cyclic_type_definition_diagnostic(source: &SourceSnapshot, reference: TextRange) -> Diagnostic {
     let span = SourceSpan::new(source.source_id(), reference);
 
     span_diagnostic(span, DiagnosticKind::BindingCyclicTypeDefinition)
@@ -61,41 +45,23 @@ pub(super) fn cyclic_type_definition_diagnostic(
             bray_diagnostics::DiagnosticArgName::ReferencedName,
             bray_diagnostics::DiagnosticSnippet::from_source(source, reference),
         ))
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::NameReference,
-            span,
-        ))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
 }
 
-pub(super) fn source_diagnostic(
-    syntax: &impl SourceSyntaxNode,
-    kind: DiagnosticKind,
-) -> Diagnostic {
+pub(super) fn source_diagnostic(syntax: &impl SourceSyntaxNode, kind: DiagnosticKind) -> Diagnostic {
     span_diagnostic(SourceSpan::new(syntax.source().source_id(), syntax.range()), kind)
 }
 
 fn span_diagnostic(span: SourceSpan, kind: DiagnosticKind) -> Diagnostic {
-    Diagnostic::new(
-        DiagnosticId::new(span.range().start().bytes()),
-        kind,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
+    Diagnostic::new(DiagnosticId::new(span.range().start().bytes()), kind, SeverityKind::Error).with_primary_span(span)
 }
 
-pub(super) fn generic_diagnostic(
-    source: &SourceSnapshot,
-    reference: TextRange,
-    kind: DiagnosticKind,
-) -> Diagnostic {
+pub(super) fn generic_diagnostic(source: &SourceSnapshot, reference: TextRange, kind: DiagnosticKind) -> Diagnostic {
     let span = SourceSpan::new(source.source_id(), reference);
 
     span_diagnostic(span, kind)
-        .with_arg(DiagnosticArg::token_text(
-            bray_diagnostics::DiagnosticSnippet::from_source(source, reference),
-        ))
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::GenericApplication,
-            span,
-        ))
+        .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::from_source(
+            source, reference,
+        )))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::GenericApplication, span))
 }

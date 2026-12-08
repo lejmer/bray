@@ -67,12 +67,7 @@ pub(crate) fn render_unit(unit: &InspectionMirUnit, include_source: bool) -> Str
     output
 }
 
-fn push_block(
-    output: &mut String,
-    block: &InspectionMirBlock,
-    unit: &InspectionMirUnit,
-    include_source: bool,
-) {
+fn push_block(output: &mut String, block: &InspectionMirBlock, unit: &InspectionMirUnit, include_source: bool) {
     let parameters = block
         .parameters
         .iter()

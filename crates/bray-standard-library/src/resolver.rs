@@ -9,8 +9,7 @@ use bray_target::TargetIdentity;
 
 use crate::{
     STANDARD_LIBRARY_MANIFEST_FILE_NAME, StandardLibraryArtifact, StandardLibraryArtifactDigest,
-    StandardLibraryBundleManifest, StandardLibraryManifestError, StandardLibraryRoot,
-    decode_standard_library_manifest,
+    StandardLibraryBundleManifest, StandardLibraryManifestError, StandardLibraryRoot, decode_standard_library_manifest,
 };
 
 /// One digest-validated standard library artifact selected from a bundle.
@@ -67,10 +66,8 @@ impl PartialEq for StandardLibraryResolver {
 
 impl Eq for StandardLibraryResolver {}
 
-type ArtifactCache = BTreeMap<
-    Arc<str>,
-    Arc<OnceLock<Result<ResolvedStandardLibraryArtifact, StandardLibraryLoadError>>>,
->;
+type ArtifactCache =
+    BTreeMap<Arc<str>, Arc<OnceLock<Result<ResolvedStandardLibraryArtifact, StandardLibraryLoadError>>>>;
 
 impl StandardLibraryResolver {
     /// Creates an I/O-free resolver for one configured root.
@@ -89,9 +86,7 @@ impl StandardLibraryResolver {
 
     /// Returns the canonical manifest, reading and validating it at most once.
     pub fn manifest(&self) -> Result<Arc<StandardLibraryBundleManifest>, StandardLibraryLoadError> {
-        self.manifest
-            .get_or_init(|| load_manifest(&self.root))
-            .clone()
+        self.manifest.get_or_init(|| load_manifest(&self.root)).clone()
     }
 
     /// Discovers the target inventory without reading implementation payloads.
@@ -142,12 +137,13 @@ impl StandardLibraryResolver {
         artifact: &StandardLibraryArtifact,
     ) -> Result<ResolvedStandardLibraryArtifact, StandardLibraryLoadError> {
         let cell = {
-            let mut artifacts =
-                self.artifacts
-                    .lock()
-                    .map_err(|_| StandardLibraryLoadError::Infrastructure {
-                        path: PathBuf::from(artifact.path()),
-                    })?;
+            // Only a panic in another thread poisons the cache, and that panic is the bug to report.
+            let mut artifacts = self.artifacts.lock().unwrap_or_else(|_| {
+                panic!(
+                    "the standard library resolver cache was poisoned before resolving {}",
+                    artifact.path()
+                )
+            });
 
             Arc::clone(
                 artifacts
@@ -156,8 +152,7 @@ impl StandardLibraryResolver {
             )
         };
 
-        cell.get_or_init(|| load_artifact(&self.root, artifact))
-            .clone()
+        cell.get_or_init(|| load_artifact(&self.root, artifact)).clone()
     }
 }
 
@@ -184,25 +179,17 @@ fn target_inventory<'manifest>(
     Ok(selected)
 }
 
-fn load_manifest(
-    root: &StandardLibraryRoot,
-) -> Result<Arc<StandardLibraryBundleManifest>, StandardLibraryLoadError> {
+fn load_manifest(root: &StandardLibraryRoot) -> Result<Arc<StandardLibraryBundleManifest>, StandardLibraryLoadError> {
     let path = root.path().join(STANDARD_LIBRARY_MANIFEST_FILE_NAME);
 
     let input = bray_package_interface::PackageArtifactInput::file(path.clone(), None);
 
     let bytes = input.read().map_err(|cause| match cause {
-        bray_package_interface::PackageArtifactLoadError::Read(kind) => {
-            StandardLibraryLoadError::Read {
-                path: path.clone(),
-                kind,
-            }
+        bray_package_interface::PackageArtifactLoadError::Read { path, kind } => {
+            StandardLibraryLoadError::Read { path, kind }
         }
         bray_package_interface::PackageArtifactLoadError::Validation(cause) => {
-            StandardLibraryLoadError::Implementation {
-                path: path.clone(),
-                cause,
-            }
+            StandardLibraryLoadError::Implementation { path: path.clone(), cause }
         }
     })?;
 
@@ -220,17 +207,11 @@ fn load_artifact(
     let input = bray_package_interface::PackageArtifactInput::file(path.clone(), None);
 
     let bytes = input.read().map_err(|cause| match cause {
-        bray_package_interface::PackageArtifactLoadError::Read(kind) => {
-            StandardLibraryLoadError::Read {
-                path: path.clone(),
-                kind,
-            }
+        bray_package_interface::PackageArtifactLoadError::Read { path, kind } => {
+            StandardLibraryLoadError::Read { path, kind }
         }
         bray_package_interface::PackageArtifactLoadError::Validation(cause) => {
-            StandardLibraryLoadError::Implementation {
-                path: path.clone(),
-                cause,
-            }
+            StandardLibraryLoadError::Implementation { path: path.clone(), cause }
         }
     })?;
 
@@ -247,11 +228,7 @@ fn load_artifact(
     let actual = StandardLibraryArtifactDigest::for_bytes(&bytes);
 
     if actual != artifact.digest() {
-        return Err(StandardLibraryLoadError::ArtifactDigestMismatch {
-            path,
-            expected: artifact.digest(),
-            actual,
-        });
+        return Err(StandardLibraryLoadError::ArtifactDigestMismatch { path, expected: artifact.digest(), actual });
     }
 
     Ok(ResolvedStandardLibraryArtifact {
@@ -314,11 +291,6 @@ pub enum StandardLibraryLoadError {
         /// Exact container validation failure.
         cause: InterfaceValidationError,
     },
-    /// Resolver cache coordination failed for one exact selected artifact.
-    Infrastructure {
-        /// Exact selected artifact path.
-        path: PathBuf,
-    },
 }
 
 #[cfg(test)]
@@ -332,9 +304,8 @@ mod tests {
 
     use super::{StandardLibraryLoadError, StandardLibraryResolver};
     use crate::{
-        StandardLibraryArtifact, StandardLibraryArtifactKind, StandardLibraryBundleManifest,
-        StandardLibraryRoot, StandardLibraryTargetArtifacts, encode_standard_library_manifest,
-        target_artifacts_for_test,
+        StandardLibraryArtifact, StandardLibraryArtifactKind, StandardLibraryBundleManifest, StandardLibraryRoot,
+        StandardLibraryTargetArtifacts, encode_standard_library_manifest, target_artifacts_for_test,
     };
 
     #[test]
@@ -350,8 +321,7 @@ mod tests {
             .interface(&fixture.target(), RuntimeAbiVersion::new(1, 0))
             .unwrap_or_else(|error| panic!("interface must resolve: {error:?}"));
 
-        fs::write(first.path(), b"changed")
-            .unwrap_or_else(|error| panic!("fixture artifact must change: {error}"));
+        fs::write(first.path(), b"changed").unwrap_or_else(|error| panic!("fixture artifact must change: {error}"));
 
         let second = resolver
             .interface(&fixture.target(), RuntimeAbiVersion::new(1, 0))
@@ -375,9 +345,7 @@ mod tests {
 
         let archive = artifacts
             .iter()
-            .find(|artifact| {
-                artifact.metadata().kind() == StandardLibraryArtifactKind::StaticLibrary
-            })
+            .find(|artifact| artifact.metadata().kind() == StandardLibraryArtifactKind::StaticLibrary)
             .unwrap_or_else(|| panic!("fixture must contain its archive"));
 
         assert_eq!(archive.bytes(), b"archive");
@@ -431,14 +399,13 @@ mod tests {
         ])
         .unwrap_or_else(|error| panic!("multi-target manifest must be valid: {error:?}"));
 
-        let manifest_bytes = encode_standard_library_manifest(&manifest)
-            .unwrap_or_else(|error| panic!("manifest must encode: {error:?}"));
+        let manifest_bytes = encode_standard_library_manifest(&manifest);
 
         fs::write(directory.path().join("manifest.json"), manifest_bytes)
             .unwrap_or_else(|error| panic!("manifest must be written: {error}"));
 
-        let root = StandardLibraryRoot::try_new(directory.path())
-            .unwrap_or_else(|| panic!("temporary root must be absolute"));
+        let root =
+            StandardLibraryRoot::try_new(directory.path()).unwrap_or_else(|| panic!("temporary root must be absolute"));
 
         let resolver = StandardLibraryResolver::new(root);
 
@@ -490,8 +457,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("target directory must exist: {error}"));
 
-        fs::write(interface_path, interface_bytes)
-            .unwrap_or_else(|error| panic!("interface must be written: {error}"));
+        fs::write(interface_path, interface_bytes).unwrap_or_else(|error| panic!("interface must be written: {error}"));
 
         fs::write(implementation.beneath(root), b"implementation")
             .unwrap_or_else(|error| panic!("implementation must be written: {error}"));
@@ -543,10 +509,7 @@ mod tests {
             let manifest = StandardLibraryBundleManifest::try_new([target])
                 .unwrap_or_else(|error| panic!("manifest must be valid: {error:?}"));
 
-            Self {
-                directory,
-                manifest,
-            }
+            Self { directory, manifest }
         }
 
         fn root(&self) -> StandardLibraryRoot {
@@ -575,40 +538,26 @@ mod tests {
             let target = &self.manifest.targets()[0];
             let interface = target.package_interface().beneath(self.directory.path());
 
-            let implementation = target
-                .package_implementation()
-                .beneath(self.directory.path());
+            let implementation = target.package_implementation().beneath(self.directory.path());
 
             let archive = self.archive_path();
 
-            fs::create_dir_all(
-                interface
-                    .parent()
-                    .unwrap_or_else(|| panic!("interface must have a parent")),
-            )
-            .unwrap_or_else(|error| panic!("interface directory must exist: {error}"));
+            fs::create_dir_all(interface.parent().unwrap_or_else(|| panic!("interface must have a parent")))
+                .unwrap_or_else(|error| panic!("interface directory must exist: {error}"));
 
-            fs::create_dir_all(
-                archive
-                    .parent()
-                    .unwrap_or_else(|| panic!("archive must have a parent")),
-            )
-            .unwrap_or_else(|error| panic!("archive directory must exist: {error}"));
+            fs::create_dir_all(archive.parent().unwrap_or_else(|| panic!("archive must have a parent")))
+                .unwrap_or_else(|error| panic!("archive directory must exist: {error}"));
 
-            fs::write(interface, b"interface")
-                .unwrap_or_else(|error| panic!("interface must be written: {error}"));
+            fs::write(interface, b"interface").unwrap_or_else(|error| panic!("interface must be written: {error}"));
 
             fs::write(implementation, b"implementation")
                 .unwrap_or_else(|error| panic!("implementation must be written: {error}"));
 
-            fs::write(archive, b"archive")
-                .unwrap_or_else(|error| panic!("archive must be written: {error}"));
+            fs::write(archive, b"archive").unwrap_or_else(|error| panic!("archive must be written: {error}"));
 
-            let bytes = encode_standard_library_manifest(&self.manifest)
-                .unwrap_or_else(|error| panic!("manifest must encode: {error:?}"));
+            let bytes = encode_standard_library_manifest(&self.manifest);
 
-            fs::write(self.manifest_path(), bytes)
-                .unwrap_or_else(|error| panic!("manifest must be written: {error}"));
+            fs::write(self.manifest_path(), bytes).unwrap_or_else(|error| panic!("manifest must be written: {error}"));
         }
     }
 }

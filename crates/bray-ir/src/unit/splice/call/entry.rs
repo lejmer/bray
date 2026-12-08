@@ -3,34 +3,45 @@ use super::control::{copy_inline_body, copy_operation, store};
 use super::values::InlineValues;
 use crate::unit::local_id_remap::{MirLocalIdMapping, remap_terminator};
 use crate::{
-    MirBlockId, MirBlockKind, MirCall, MirCallArgument, MirCapacityError, MirEdge, MirOperand,
-    MirOperationId, MirOperationKind, MirPlace, MirStorageId, MirStorageKind, MirTerminatorKind,
-    MirUnit, MirUnitBuilder, MirUnitKind,
+    MirBlockId, MirBlockKind, MirCall, MirCallArgument, MirCapacityError, MirEdge, MirOperand, MirOperationId,
+    MirOperationKind, MirPlace, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::TypeId;
 use std::collections::BTreeMap;
 
+/// How an inlined callee receives its call arguments.
+#[derive(Clone, Copy, Debug)]
+pub enum MirInlineParameters<'a> {
+    /// Arguments replace the callee's parameter reads directly.
+    ///
+    /// The caller supplies the scalar-body eligibility proof: parameter reads have no projections or
+    /// address uses, and the body has only ordinary scalar control flow.
+    Scalar,
+    /// Arguments are stored into the callee's parameter storage, which retains borrowed projections.
+    /// The callee's callable references are replaced by their concrete references.
+    Stored {
+        callables: &'a BTreeMap<crate::MirCallableReference, crate::MirCallableReference>,
+    },
+}
+
 /// Splices a checked synchronous callee into a direct call and its outcome continuations.
 ///
-/// The caller supplies the callee's concrete semantic types and callable references.
-/// Parameter storage retains borrowed projections. Explicit abnormal exits transfer reports into
+/// The caller supplies the callee's concrete semantic types. Explicit abnormal exits transfer reports into
 /// the original caller's failure edges, after the callee's own cleanup has completed.
-/// `scalar_parameters` requires the caller's scalar-body eligibility proof: parameter reads
-/// have no projections or address uses, and the body has only ordinary scalar control flow.
 pub fn inline_call(
     _capability: MirConstructionCapability,
     caller: &MirUnit,
     site: MirOperationId,
     callee: &MirUnit,
     concrete_types: &BTreeMap<TypeId, TypeId>,
-    concrete_callables: &BTreeMap<crate::MirCallableReference, crate::MirCallableReference>,
     caller_types: &BTreeMap<TypeId, TypeId>,
-    scalar_parameters: bool,
+    passing: MirInlineParameters<'_>,
 ) -> Result<Option<MirUnit>, MirCapacityError> {
-    let Some((call_block_id, call_block)) = caller
-        .blocks_with_ids()
-        .find(|(_, block)| block.operations().contains(&site))
+    let scalar_parameters = matches!(passing, MirInlineParameters::Scalar);
+
+    let Some((call_block_id, call_block)) =
+        caller.blocks_with_ids().find(|(_, block)| block.operations().contains(&site))
     else {
         return Ok(None);
     };
@@ -44,21 +55,14 @@ pub fn inline_call(
     let last = call_block.operations().last() == Some(&site);
 
     let (mut continuation, report, failure) = match call_block.terminator().kind() {
-        MirTerminatorKind::CheckCallOutcome {
-            completed,
-            completed_report,
-            panicked,
-            cancelled,
-        } if last => (
+        MirTerminatorKind::CheckCallOutcome { completed, completed_report, panicked, cancelled } if last => (
             MirTerminatorKind::Goto(completed.clone()),
             completed_report.as_ref(),
             Some((panicked, cancelled)),
         ),
-        MirTerminatorKind::TakeCallReport { completed, report } if last => (
-            MirTerminatorKind::Goto(completed.clone()),
-            Some(report),
-            None,
-        ),
+        MirTerminatorKind::TakeCallReport { completed, report } if last => {
+            (MirTerminatorKind::Goto(completed.clone()), Some(report), None)
+        }
         kind if !call.may_propagate_panic() => (kind.clone(), None, None),
         _ => return Ok(None),
     };
@@ -73,14 +77,7 @@ pub fn inline_call(
 
     let result_type = operation.result().map(|_| call.result().ty());
 
-    let Some(conversions) = matched_arguments(
-        caller,
-        callee,
-        call,
-        &parameters,
-        concrete_types,
-        caller_types,
-    ) else {
+    let Some(conversions) = matched_arguments(caller, callee, call, &parameters, concrete_types, caller_types) else {
         return Ok(None);
     };
 
@@ -102,25 +99,17 @@ pub fn inline_call(
     let mut callee_ids = LocalIds::new(callee, concrete_types);
     let source = operation.source().clone();
 
-    callee_ids.callables = Some(concrete_callables);
+    if let MirInlineParameters::Stored { callables } = passing {
+        callee_ids.callables = Some(callables);
+    }
 
-    copy_inline_layout(
-        caller,
-        &mut caller_ids,
-        callee,
-        &mut callee_ids,
-        &mut builder,
-    )?;
+    copy_inline_layout(caller, &mut caller_ids, callee, &mut callee_ids, &mut builder)?;
 
     let join = builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
 
     if let Some(result) = operation.result() {
         caller_ids.values[result.to_index().expect("valid result")] =
-            Some(builder.push_block_parameter(
-                join,
-                source.clone(),
-                result_type.expect("call result type"),
-            )?);
+            Some(builder.push_block_parameter(join, source.clone(), result_type.expect("call result type"))?);
     }
 
     let scalar_inputs = if scalar_parameters {
@@ -194,10 +183,7 @@ pub fn inline_call(
         }
 
         let mut kind = if old == call_block_id {
-            MirTerminatorKind::Goto(MirEdge::new(
-                callee_ids.block(callee.entry()),
-                entry_arguments.iter().cloned(),
-            ))
+            MirTerminatorKind::Goto(MirEdge::new(callee_ids.block(callee.entry()), entry_arguments.iter().cloned()))
         } else {
             block.terminator().kind().clone()
         };
@@ -206,11 +192,7 @@ pub fn inline_call(
             remap_terminator(&mut kind, &caller_ids);
         }
 
-        builder.set_terminator(
-            caller_ids.block(old),
-            block.terminator().source().clone(),
-            kind,
-        );
+        builder.set_terminator(caller_ids.block(old), block.terminator().source().clone(), kind);
     }
 
     copy_inline_body(
@@ -230,13 +212,14 @@ pub fn inline_call(
 
     let inlined = builder.finish(caller_ids.block(caller.entry()));
 
-    assert!(
-        inlined.is_valid(),
-        "call splice must preserve valid MIR for caller {:?}, callee {:?}, site {:?}",
-        caller.key(),
-        callee.key(),
-        site
-    );
+    if let Err(error) = inlined.validate() {
+        panic!(
+            "call splice must preserve valid MIR for caller {:?}, callee {:?}, site {:?}: {error}",
+            caller.key(),
+            callee.key(),
+            site
+        );
+    }
 
     Ok(Some(inlined))
 }
@@ -261,9 +244,7 @@ fn initialize_parameters(
         let position = argument_position(call, argument);
         let storage = parameters[&position];
 
-        let ty = ids
-            .1
-            .ty(callee.storage(storage).expect("parameter storage").ty());
+        let ty = ids.1.ty(callee.storage(storage).expect("parameter storage").ty());
 
         let mut value = argument.value().clone();
         let source_type = caller.operand_type(&value).expect("argument type");
@@ -275,13 +256,7 @@ fn initialize_parameters(
         if scalar_parameters {
             parameter_arguments.insert(position, value);
         } else {
-            store(
-                builder,
-                entry.0,
-                entry.1,
-                MirPlace::new(ids.1.storage(storage), [], ty),
-                value,
-            )?;
+            store(builder, entry.0, entry.1, MirPlace::new(ids.1.storage(storage), [], ty), value)?;
         }
     }
 
@@ -421,18 +396,12 @@ fn normalize_argument(
         source.clone(),
         MirOperationKind::Convert {
             operand: value,
-            conversion: crate::SelectedConversion::new(
-                source_type,
-                target_type,
-                crate::ConversionTarget::Identity,
-            ),
+            conversion: crate::SelectedConversion::new(source_type, target_type, crate::ConversionTarget::Identity),
         },
         Some(target_type),
     )?;
 
-    Ok(MirOperand::Value(
-        operation.result().expect("normalized argument"),
-    ))
+    Ok(MirOperand::Value(operation.result().expect("normalized argument")))
 }
 
 fn body_is_compatible(
@@ -450,11 +419,7 @@ fn body_is_compatible(
         && callee.frame_descriptor().is_none()
         && callee.cleanup_continuation().is_none()
         && kind == MirBlockKind::Ordinary
-        && callee
-            .block(callee.entry())
-            .expect("callee entry")
-            .parameters()
-            .is_empty()
+        && callee.block(callee.entry()).expect("callee entry").parameters().is_empty()
         && callee
             .storages_with_ids()
             .all(|(_, storage)| !matches!(storage.kind(), MirStorageKind::BorrowedParameter(_)))
@@ -462,24 +427,21 @@ fn body_is_compatible(
             .blocks()
             .iter()
             .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Return { .. }))
-        && callee
-            .blocks()
-            .iter()
-            .all(|block| match block.terminator().kind() {
-                MirTerminatorKind::Return { value, report } => {
-                    (report.is_none() || normal_report.is_some())
-                        && value.as_ref().map(|value| {
-                            concrete_type(callee.operand_type(value).expect("return type"), types)
-                        }) == result
-                }
-                MirTerminatorKind::PropagatePanic { .. }
-                | MirTerminatorKind::PropagateCancellation { .. } => has_failure,
-                MirTerminatorKind::RangeIterate { .. }
-                | MirTerminatorKind::Suspend { .. }
-                | MirTerminatorKind::ForwardRunResult { .. }
-                | MirTerminatorKind::InlineAssembly(_) => false,
-                _ => true,
-            })
+        && callee.blocks().iter().all(|block| match block.terminator().kind() {
+            MirTerminatorKind::Return { value, report } => {
+                (report.is_none() || normal_report.is_some())
+                    && value
+                        .as_ref()
+                        .map(|value| concrete_type(callee.operand_type(value).expect("return type"), types))
+                        == result
+            }
+            MirTerminatorKind::PropagatePanic { .. } | MirTerminatorKind::PropagateCancellation { .. } => has_failure,
+            MirTerminatorKind::RangeIterate { .. }
+            | MirTerminatorKind::Suspend { .. }
+            | MirTerminatorKind::ForwardRunResult { .. }
+            | MirTerminatorKind::InlineAssembly(_) => false,
+            _ => true,
+        })
         && body_supports_type_substitution(callee, types)
 }
 
@@ -488,42 +450,32 @@ fn body_supports_type_substitution(callee: &MirUnit, types: &BTreeMap<TypeId, Ty
         return true;
     }
 
-    callee
-        .operations()
-        .iter()
-        .all(|operation| match operation.kind() {
-            MirOperationKind::Memory(memory) => {
-                let mut retained = std::collections::BTreeSet::new();
+    callee.operations().iter().all(|operation| match operation.kind() {
+        MirOperationKind::Memory(memory) => {
+            let mut retained = std::collections::BTreeSet::new();
 
-                crate::types::collect_memory_types(memory.kind(), &mut retained);
-                retained.extend(memory.operand_types());
-                retained.extend(memory.result_type());
+            crate::types::collect_memory_types(memory.kind(), &mut retained);
+            retained.extend(memory.operand_types());
+            retained.extend(memory.result_type());
 
-                retained
-                    .into_iter()
-                    .all(|ty| concrete_type(ty, types) == ty)
-            }
-            MirOperationKind::Text(text) => text
-                .operand_types()
-                .iter()
-                .copied()
-                .chain(text.result_type())
-                .all(|ty| concrete_type(ty, types) == ty),
-            MirOperationKind::Convert { conversion, .. } => {
-                matches!(
-                    conversion.target(),
-                    bray_bound_tree::ConversionTarget::Identity
-                )
-            }
-            MirOperationKind::TraitView { .. } | MirOperationKind::TraitViewMethod { .. } => false,
-            MirOperationKind::Construct(construction) => !matches!(
-                construction.target(),
-                bray_bound_tree::ConstructionTarget::TypeForm { .. }
-            ),
-            MirOperationKind::Call(call) => {
-                call.witnesses().is_empty()
-                    && !matches!(call.target(), crate::MirCallTarget::DefaultValue { .. })
-            }
-            _ => true,
-        })
+            retained.into_iter().all(|ty| concrete_type(ty, types) == ty)
+        }
+        MirOperationKind::Text(text) => text
+            .operand_types()
+            .iter()
+            .copied()
+            .chain(text.result_type())
+            .all(|ty| concrete_type(ty, types) == ty),
+        MirOperationKind::Convert { conversion, .. } => {
+            matches!(conversion.target(), bray_bound_tree::ConversionTarget::Identity)
+        }
+        MirOperationKind::TraitView { .. } | MirOperationKind::TraitViewMethod { .. } => false,
+        MirOperationKind::Construct(construction) => {
+            !matches!(construction.target(), bray_bound_tree::ConstructionTarget::TypeForm { .. })
+        }
+        MirOperationKind::Call(call) => {
+            call.witnesses().is_empty() && !matches!(call.target(), crate::MirCallTarget::DefaultValue { .. })
+        }
+        _ => true,
+    })
 }

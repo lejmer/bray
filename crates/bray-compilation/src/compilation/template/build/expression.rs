@@ -1,9 +1,8 @@
 use crate::fact::FactQueryError;
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind,
-    CheckedTemplateInput, CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation,
-    SelectedOperation, SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind, CheckedTemplateInput,
+    CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation, SelectedOperation, SemanticSelection,
 };
 use bray_symbols::{ConstantBinaryOperation, TypeId};
 
@@ -28,9 +27,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
         let value = self.pattern_condition(*pattern, subject)?;
 
-        let target = self.nodes
-            [usize::try_from(value.raw()).expect("checked pattern condition fits host")]
-        .ty();
+        let target = self.nodes[usize::try_from(value.raw()).expect("checked pattern condition fits host")].ty();
 
         Ok(CheckedTemplateOperation::Convert { value, target })
     }
@@ -45,10 +42,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         let term = self.nullable_absence_term(subject_type)?;
 
         let right = self.push_node(
-            CheckedTemplateOperation::Constant {
-                term,
-                usage: Default::default(),
-            },
+            CheckedTemplateOperation::Constant { term, usage: Default::default() },
             subject_type,
         );
 
@@ -74,16 +68,12 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         let place = self.place_expression(expression)?;
         let value = self.snapshot(place);
 
-        self.expression_nodes
-            .insert(expression, (place, Some(value)));
+        self.expression_nodes.insert(expression, (place, Some(value)));
 
         Ok(value)
     }
 
-    pub(in crate::compilation::template) fn snapshot(
-        &mut self,
-        value: CheckedTemplateNodeId,
-    ) -> CheckedTemplateNodeId {
+    pub(in crate::compilation::template) fn snapshot(&mut self, value: CheckedTemplateNodeId) -> CheckedTemplateNodeId {
         let node = &self.nodes[usize::try_from(value.raw()).expect("checked value fits host")];
 
         if matches!(
@@ -134,11 +124,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 .storage
                 .node_plans(expression_id.into())
                 .filter(|plan| plan.purpose() == bray_bound_tree::StorageAccessPurpose::Read)
-                .find_map(|plan| {
-                    self.flow
-                        .access_target(plan)
-                        .and_then(|target| target.inline_state_path())
-                });
+                .find_map(|plan| self.flow.access_target(plan).and_then(|target| target.inline_state_path()));
 
             if let Some(path) = path
                 && let Some(root) = self.current_state(path.root)
@@ -193,9 +179,9 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 )
                 .map(CheckedTemplateInput::ty)
                 .ok_or_else(|| incomplete("missing_template_input"))?,
-            CheckedTemplateOperation::Sequence { value, .. } => self.nodes
-                [usize::try_from(value.raw()).expect("checked sequence value fits host")]
-            .ty(),
+            CheckedTemplateOperation::Sequence { value, .. } => {
+                self.nodes[usize::try_from(value.raw()).expect("checked sequence value fits host")].ty()
+            }
             _ => ty,
         };
 
@@ -229,15 +215,12 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         expression: BoundExpressionId,
         node: CheckedTemplateNodeId,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        let Some(maximum) = self
-            .execution
-            .and_then(|execution| execution.integer_maxima().get(&expression))
-        else {
+        let Some(maximum) = self.execution.and_then(|execution| execution.integer_maxima().get(&expression)) else {
             return Ok(node);
         };
 
-        let bits = u16::try_from((u64::BITS - maximum.leading_zeros()).max(1))
-            .expect("u64 upper bound has at most 64 bits");
+        let bits =
+            u16::try_from((u64::BITS - maximum.leading_zeros()).max(1)).expect("u64 upper bound has at most 64 bits");
 
         let bits = std::num::NonZeroU8::new(u8::try_from(bits).expect("u64 width fits u8"))
             .expect("integer bound has a nonzero width");
@@ -246,14 +229,8 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         let bounded = CheckedTemplateNodeId::new(index(self.nodes.len()));
 
         self.nodes.push(
-            CheckedTemplateNode::new(
-                CheckedTemplateOperation::Convert {
-                    value: node,
-                    target: ty,
-                },
-                ty,
-            )
-            .with_unsigned_integer_bits(Some(bits)),
+            CheckedTemplateNode::new(CheckedTemplateOperation::Convert { value: node, target: ty }, ty)
+                .with_unsigned_integer_bits(Some(bits)),
         );
 
         Ok(bounded)
@@ -269,24 +246,18 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             self.selections.expression(expression_id)
             && let Some(term) = target.constant_reference()
         {
-            return Ok(CheckedTemplateOperation::Constant {
-                term,
-                usage: Default::default(),
-            });
+            return Ok(CheckedTemplateOperation::Constant { term, usage: Default::default() });
         }
 
         match expression {
             BoundExpression::Literal(_) => self.literal(expression_id),
-            BoundExpression::Name(reference) => {
-                self.reference(expression_id, reference.target(), ty)
-            }
+            BoundExpression::Name(reference) => self.reference(expression_id, reference.target(), ty),
             BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_) => {
                 self.payloadless_variant(expression_id)
             }
             BoundExpression::StructConstruction(_) => {
-                let Some(SemanticSelection::Operation(SelectedOperation::Construction(
-                    construction,
-                ))) = self.selections.expression(expression_id)
+                let Some(SemanticSelection::Operation(SelectedOperation::Construction(construction))) =
+                    self.selections.expression(expression_id)
                 else {
                     panic!("checked aggregate construction retains its selection");
                 };
@@ -294,20 +265,14 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 self.construction(construction)
             }
             BoundExpression::PatternReference(_) => {
-                let Some(SemanticSelection::Reference(target)) =
-                    self.selections.expression(expression_id)
-                else {
+                let Some(SemanticSelection::Reference(target)) = self.selections.expression(expression_id) else {
                     return Err(incomplete("missing_pattern_reference_selection"));
                 };
 
                 self.reference(expression_id, *target, ty)
             }
-            BoundExpression::Unary(unary) => {
-                self.operator(expression_id, unary.operator(), unary.operands())
-            }
-            BoundExpression::Binary(binary) => {
-                self.operator(expression_id, binary.operator(), binary.operands())
-            }
+            BoundExpression::Unary(unary) => self.operator(expression_id, unary.operator(), unary.operands()),
+            BoundExpression::Binary(binary) => self.operator(expression_id, binary.operator(), binary.operands()),
             BoundExpression::Block(block) => {
                 let value = self.block_value(block.block(), ty)?;
 
@@ -318,9 +283,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 self.iteration_loop(expression_id, iteration.pattern(), iteration.body(), ty)
             }
             BoundExpression::Match(matched) => self.match_value(expression_id, matched, ty),
-            BoundExpression::Assignment(assignment) => {
-                self.assignment(expression_id, assignment, ty)
-            }
+            BoundExpression::Assignment(assignment) => self.assignment(expression_id, assignment, ty),
             BoundExpression::Call(_) => self.call(expression_id),
             BoundExpression::Conversion(conversion) => {
                 let value = self.expression(conversion.operand())?;
@@ -334,16 +297,13 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 self.conversion_operation(value, selected)
             }
             BoundExpression::Structured(expression) => match expression.kind() {
-                BoundStructuredExpressionKind::BooleanAllFold
-                | BoundStructuredExpressionKind::BooleanAnyFold => {
+                BoundStructuredExpressionKind::BooleanAllFold | BoundStructuredExpressionKind::BooleanAnyFold => {
                     self.boolean_fold(expression_id, expression, ty)
                 }
                 BoundStructuredExpressionKind::While => self.while_loop(expression, ty),
                 BoundStructuredExpressionKind::Conditional => self.conditional(expression, ty),
                 BoundStructuredExpressionKind::NullablePropagation
-                | BoundStructuredExpressionKind::ResultPropagation => {
-                    self.propagation(expression_id, expression)
-                }
+                | BoundStructuredExpressionKind::ResultPropagation => self.propagation(expression_id, expression),
                 BoundStructuredExpressionKind::Unit => {
                     let value = self.unit_node(ty);
 
@@ -356,31 +316,27 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
                     let node = self.expression(*condition)?;
 
-                    Ok(CheckedTemplateOperation::Sequence {
-                        before: node,
-                        value: node,
-                    })
+                    Ok(CheckedTemplateOperation::Sequence { before: node, value: node })
                 }
                 BoundStructuredExpressionKind::Absence => Ok(CheckedTemplateOperation::Constant {
                     term: self.nullable_absence_term(ty)?,
                     usage: Default::default(),
                 }),
-                BoundStructuredExpressionKind::PatternTest
-                | BoundStructuredExpressionKind::PatternBinding => self.pattern_test(expression),
-                BoundStructuredExpressionKind::Tuple | BoundStructuredExpressionKind::Range => Ok(
-                    CheckedTemplateOperation::tuple(self.expressions(expression.operands())?),
-                ),
-                BoundStructuredExpressionKind::Array => Ok(CheckedTemplateOperation::array(
-                    self.expressions(expression.operands())?,
-                )),
+                BoundStructuredExpressionKind::PatternTest | BoundStructuredExpressionKind::PatternBinding => {
+                    self.pattern_test(expression)
+                }
+                BoundStructuredExpressionKind::Tuple | BoundStructuredExpressionKind::Range => {
+                    Ok(CheckedTemplateOperation::tuple(self.expressions(expression.operands())?))
+                }
+                BoundStructuredExpressionKind::Array => {
+                    Ok(CheckedTemplateOperation::array(self.expressions(expression.operands())?))
+                }
                 BoundStructuredExpressionKind::RepeatedArray => {
                     let [value] = expression.runtime_operands() else {
                         panic!("checked repetition retains its element");
                     };
 
-                    Ok(CheckedTemplateOperation::RepeatedArray {
-                        value: self.expression(*value)?,
-                    })
+                    Ok(CheckedTemplateOperation::RepeatedArray { value: self.expression(*value)? })
                 }
                 BoundStructuredExpressionKind::Borrow => {
                     let [operand] = expression.operands() else {
@@ -388,14 +344,11 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                     };
 
                     Ok(CheckedTemplateOperation::Borrow {
-                        kind: expression
-                            .borrow_kind()
-                            .ok_or_else(|| incomplete("missing_borrow_kind"))?,
+                        kind: expression.borrow_kind().ok_or_else(|| incomplete("missing_borrow_kind"))?,
                         operand: self.place_expression(*operand)?,
                     })
                 }
-                BoundStructuredExpressionKind::ElementIndex
-                | BoundStructuredExpressionKind::SliceIndex => {
+                BoundStructuredExpressionKind::ElementIndex | BoundStructuredExpressionKind::SliceIndex => {
                     self.index(expression_id, expression)
                 }
                 BoundStructuredExpressionKind::TrustBoundary => {
@@ -420,9 +373,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 _ => Err(incomplete("unsupported_structured_expression")),
             },
             BoundExpression::MemberAccess(member) => {
-                if let Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) =
-                    member.selector()
-                {
+                if let Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) = member.selector() {
                     return Ok(CheckedTemplateOperation::TupleElement {
                         subject: self.place_expression(member.receiver())?,
                         index: bray_symbols::SymbolOrdinal::new(*index),
@@ -436,9 +387,9 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                             member: target.member(),
                         })
                     }
-                    Some(SemanticSelection::Operation(SelectedOperation::Construction(
-                        construction,
-                    ))) => self.construction(construction),
+                    Some(SemanticSelection::Operation(SelectedOperation::Construction(construction))) => {
+                        self.construction(construction)
+                    }
                     _ => Err(incomplete("invalid_member_access_selection")),
                 }
             }

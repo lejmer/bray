@@ -1,7 +1,6 @@
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_bound_tree::{
-    BoundUnitKind, StorageAccessPurpose, StorageAccessRoot, StorageBindingTarget,
-    StorageIdentity, StorageProjection,
+    BoundUnitKind, StorageAccessPurpose, StorageAccessRoot, StorageBindingTarget, StorageIdentity, StorageProjection,
 };
 
 use std::sync::Arc;
@@ -30,10 +29,7 @@ fn storage_plans_publish_unit_local_identities_accesses_and_dependencies() {
 
     let key = source_callable_body_key(&compilation);
 
-    assert_eq!(
-        compilation.state.storage_plans.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.storage_plans.is_published(&key), Ok(false));
 
     let first = match compilation.storage_plan(key.clone()) {
         Ok(plan) => plan,
@@ -127,11 +123,7 @@ fn storage_plans_publish_unit_local_identities_accesses_and_dependencies() {
         StorageAccessPurpose::Borrow(bray_symbols::BorrowKind::Mutable),
     ] {
         assert!(
-            first
-                .value()
-                .access_plans()
-                .iter()
-                .any(|plan| plan.purpose() == purpose),
+            first.value().access_plans().iter().any(|plan| plan.purpose() == purpose),
             "storage plan must retain {purpose:?}"
         );
     }
@@ -155,17 +147,9 @@ fn storage_plans_publish_unit_local_identities_accesses_and_dependencies() {
 
     assert!(dependencies.contains(&crate::fact::CompilationFactKey::BoundUnit(key.clone())));
 
-    assert!(
-        dependencies.contains(&crate::fact::CompilationFactKey::ExpressionSemantics(
-            key.clone()
-        ))
-    );
+    assert!(dependencies.contains(&crate::fact::CompilationFactKey::ExpressionSemantics(key.clone())));
 
-    assert!(
-        dependencies.contains(&crate::fact::CompilationFactKey::CheckedPatterns(
-            key.clone()
-        ))
-    );
+    assert!(dependencies.contains(&crate::fact::CompilationFactKey::CheckedPatterns(key.clone())));
 }
 
 #[test]

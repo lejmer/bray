@@ -1,8 +1,6 @@
 use bray_diagnostics::DiagnosticProjectManifestField;
 
-pub(crate) const fn format_english_project_manifest_field(
-    field: DiagnosticProjectManifestField,
-) -> &'static str {
+pub(crate) const fn format_english_project_manifest_field(field: DiagnosticProjectManifestField) -> &'static str {
     match field {
         DiagnosticProjectManifestField::ManifestPath => "manifest path",
         DiagnosticProjectManifestField::WorkspaceFormat => "workspace format",
@@ -25,9 +23,7 @@ pub(crate) const fn format_english_project_manifest_field(
         DiagnosticProjectManifestField::ProductTestedLibrary => "product tested library",
         DiagnosticProjectManifestField::PackagePlatformServices => "package platform services",
         DiagnosticProjectManifestField::PlatformServiceRole => "platform-service role",
-        DiagnosticProjectManifestField::PlatformServiceDeclaration => {
-            "platform-service declaration"
-        }
+        DiagnosticProjectManifestField::PlatformServiceDeclaration => "platform-service declaration",
         DiagnosticProjectManifestField::DependencyPackage => "dependency package",
         DiagnosticProjectManifestField::DependencyProduct => "dependency product",
         DiagnosticProjectManifestField::DependencyTargetPredicate => "dependency target predicate",

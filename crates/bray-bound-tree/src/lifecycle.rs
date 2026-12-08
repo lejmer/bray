@@ -1,8 +1,6 @@
 use std::sync::Arc;
 
-use bray_symbols::{
-    CallableAbi, CallableInstanceData, ConstantTermId, TypeId, UnionVariantSymbolId,
-};
+use bray_symbols::{CallableAbi, CallableInstanceData, ConstantTermId, TypeId, UnionVariantSymbolId};
 
 /// The ownership operation whose implementation is selected by checking.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -62,34 +60,19 @@ impl LifecycleCallable {
             panic!("checked lifecycle signature retains its callable type");
         };
 
-        let receiver = signature
-            .receiver()
-            .expect("checked lifecycle signature retains its receiver");
+        let receiver = signature.receiver().expect("checked lifecycle signature retains its receiver");
 
         Ok(Self {
             callable,
             abi: selected.abi(),
-            phase_behaviors: Arc::new(
-                selected
-                    .phase_behaviors()
-                    .clone()
-                    .with_signature_cancellation(selected.abi()),
-            ),
+            phase_behaviors: Arc::new(selected.phase_behaviors().clone().with_signature_cancellation(selected.abi())),
             receiver: receiver.mode().input_type(values, receiver.ty())?,
-            result: crate::BoundCallResult::from_execution(
-                values,
-                symbols,
-                selected.execution(),
-                signature.result(),
-            )?,
+            result: crate::BoundCallResult::from_execution(values, symbols, selected.execution(), signature.result())?,
         })
     }
 
     /// Replaces the signature cancellation with the checked behavior of the lifecycle body.
-    pub fn with_checked_cancellation(
-        mut self,
-        cancellation: bray_symbols::CurrentRunCancellation,
-    ) -> Self {
+    pub fn with_checked_cancellation(mut self, cancellation: bray_symbols::CurrentRunCancellation) -> Self {
         self.phase_behaviors = Arc::new(
             (*self.phase_behaviors)
                 .clone()
@@ -154,9 +137,7 @@ impl LifecycleAction {
     pub fn local_calls(&self) -> impl Iterator<Item = LifecycleCallable> {
         let calls = match self {
             Self::Call(callable) => [Some(callable.clone()), None],
-            Self::Owned {
-                borrow, release, ..
-            } => [Some(borrow.clone()), release.clone()],
+            Self::Owned { borrow, release, .. } => [Some(borrow.clone()), release.clone()],
             Self::None
             | Self::Resolve
             | Self::Members(_)

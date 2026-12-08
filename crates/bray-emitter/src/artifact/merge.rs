@@ -5,10 +5,7 @@ use bray_base::Cancellation;
 use bray_codegen::{ArtifactDigest, BackendArtifactContribution, BackendArtifactId};
 
 use super::content::{ContentValidationError, validate_content};
-use crate::{
-    ArtifactContribution, ArtifactProducer, ArtifactRequirement, BackendContributionSet,
-    EmissionPlan,
-};
+use crate::{ArtifactContribution, ArtifactProducer, ArtifactRequirement, BackendContributionSet, EmissionPlan};
 
 impl BackendContributionSet {
     /// Validates and merges completed backend contributions in deterministic plan order.
@@ -44,9 +41,8 @@ impl BackendContributionSet {
                 continue;
             };
 
-            let digest =
-                validate_content(contribution.content(), contribution.digest(), cancellation)
-                    .map_err(|error| content_error(contribution.id(), error))?;
+            let digest = validate_content(contribution.content(), contribution.digest(), cancellation)
+                .map_err(|error| content_error(contribution.id(), error))?;
 
             validated.insert(contribution.id().clone(), (*contribution, digest));
         }
@@ -129,29 +125,17 @@ pub enum BackendContributionMergeErrorKind {
     InvalidContent(BackendArtifactId),
 }
 
-fn content_error(
-    artifact: &BackendArtifactId,
-    error: ContentValidationError,
-) -> BackendContributionMergeError {
+fn content_error(artifact: &BackendArtifactId, error: ContentValidationError) -> BackendContributionMergeError {
     let kind = match error {
         ContentValidationError::Cancelled => BackendContributionMergeErrorKind::Cancelled,
-        ContentValidationError::Read(kind) => BackendContributionMergeErrorKind::Read {
-            artifact: artifact.clone(),
-            kind,
-        },
+        ContentValidationError::Read(kind) => {
+            BackendContributionMergeErrorKind::Read { artifact: artifact.clone(), kind }
+        }
         ContentValidationError::LengthMismatch { expected, actual } => {
-            BackendContributionMergeErrorKind::LengthMismatch {
-                artifact: artifact.clone(),
-                expected,
-                actual,
-            }
+            BackendContributionMergeErrorKind::LengthMismatch { artifact: artifact.clone(), expected, actual }
         }
         ContentValidationError::DigestMismatch { expected, actual } => {
-            BackendContributionMergeErrorKind::DigestMismatch {
-                artifact: artifact.clone(),
-                expected,
-                actual,
-            }
+            BackendContributionMergeErrorKind::DigestMismatch { artifact: artifact.clone(), expected, actual }
         }
         ContentValidationError::LengthOverflow | ContentValidationError::DigestConstruction => {
             BackendContributionMergeErrorKind::InvalidContent(artifact.clone())
@@ -165,16 +149,15 @@ fn content_error(
 mod tests {
     use bray_codegen::test_support::{codegen_request_for_backend, contribution};
     use bray_codegen::{
-        ArtifactContent, ArtifactDigest, ArtifactDigestAlgorithm, BackendArtifactContribution,
-        CodegenOutcome,
+        ArtifactContent, ArtifactDigest, ArtifactDigestAlgorithm, BackendArtifactContribution, CodegenOutcome,
     };
     use bray_diagnostics::DiagnosticBag;
 
     use super::BackendContributionMergeErrorKind;
     use crate::test_support::{backend_artifact_plan_parts, backend_capability_revision};
     use crate::{
-        ArtifactId, ArtifactKind, ArtifactRequirement, ArtifactRole, BackendContributionSet,
-        EmissionPlan, PlannedArtifact, PlannedArtifactDestination,
+        ArtifactId, ArtifactKind, ArtifactRequirement, ArtifactRole, BackendContributionSet, EmissionPlan,
+        PlannedArtifact, PlannedArtifactDestination,
     };
 
     #[test]
@@ -182,11 +165,7 @@ mod tests {
         let (request, backend, published, backend_request) = backend_artifact_plan_parts();
 
         let staged = PlannedArtifact::new(
-            ArtifactId::new(
-                request.product().clone(),
-                ArtifactKind::RelocatableObject,
-                1,
-            ),
+            ArtifactId::new(request.product().clone(), ArtifactKind::RelocatableObject, 1),
             ArtifactRequirement::Required,
             ArtifactRole::LinkInput,
             published.producer().clone(),
@@ -204,8 +183,8 @@ mod tests {
 
         let fixture = codegen_request_for_backend(backend);
 
-        let artifact = contribution(fixture.required_artifact().clone()).with_native_unit(
-            bray_native_artifact::NativeUnit::new(
+        let artifact =
+            contribution(fixture.required_artifact().clone()).with_native_unit(bray_native_artifact::NativeUnit::new(
                 bray_native_artifact::NativeContentDigest::new(
                     bray_base::sha256_reader([1_u8, 2, 3].as_slice())
                         .expect("fixture contents must have a complete SHA-256 digest"),
@@ -213,8 +192,7 @@ mod tests {
                 bray_native_artifact::NativeUnitKind::Object,
                 bray_native_artifact::NativeUnitSummary::opaque([]),
                 [],
-            ),
-        );
+            ));
 
         let outcome = complete_outcome([artifact]);
 
@@ -222,9 +200,7 @@ mod tests {
             panic!("test code generation must complete");
         };
 
-        let Ok(merged) =
-            BackendContributionSet::try_from_backend(&plan, [artifacts], &never_cancelled)
-        else {
+        let Ok(merged) = BackendContributionSet::try_from_backend(&plan, [artifacts], &never_cancelled) else {
             panic!("matching backend contributions must merge");
         };
 
@@ -237,10 +213,7 @@ mod tests {
                 .all(|contribution| contribution.native_unit().is_some())
         );
 
-        assert_eq!(
-            merged.contributions()[0].native_unit(),
-            merged.contributions()[1].native_unit()
-        );
+        assert_eq!(merged.contributions()[0].native_unit(), merged.contributions()[1].native_unit());
 
         assert_eq!(merged.contributions()[0].id().ordinal(), 0);
         assert_eq!(merged.contributions()[1].id().ordinal(), 1);
@@ -250,9 +223,7 @@ mod tests {
         let expected = blake3::hash(&[1_u8, 2, 3]);
 
         assert_eq!(
-            merged.contributions()[0]
-                .digest()
-                .map(bray_codegen::ArtifactDigest::bytes),
+            merged.contributions()[0].digest().map(bray_codegen::ArtifactDigest::bytes),
             Some(expected.as_bytes().as_slice())
         );
     }
@@ -278,17 +249,13 @@ mod tests {
         let digest = ArtifactDigest::try_new(ArtifactDigestAlgorithm::Blake3, [0_u8; 32])
             .unwrap_or_else(|| panic!("test digest must be valid"));
 
-        let mismatched = BackendArtifactContribution::new(
-            fixture.required_artifact().clone(),
-            content,
-            Some(digest),
-        )
-        .with_native_unit(bray_native_artifact::NativeUnit::new(
-            bray_native_artifact::NativeContentDigest::new([0; 32]),
-            bray_native_artifact::NativeUnitKind::Object,
-            bray_native_artifact::NativeUnitSummary::opaque([]),
-            [],
-        ));
+        let mismatched = BackendArtifactContribution::new(fixture.required_artifact().clone(), content, Some(digest))
+            .with_native_unit(bray_native_artifact::NativeUnit::new(
+                bray_native_artifact::NativeContentDigest::new([0; 32]),
+                bray_native_artifact::NativeUnitKind::Object,
+                bray_native_artifact::NativeUnitSummary::opaque([]),
+                [],
+            ));
 
         let mismatched = complete_outcome([mismatched]);
 
@@ -296,8 +263,7 @@ mod tests {
             panic!("test code generation must complete");
         };
 
-        let merged =
-            BackendContributionSet::try_from_backend(&plan, [mismatched], &never_cancelled);
+        let merged = BackendContributionSet::try_from_backend(&plan, [mismatched], &never_cancelled);
 
         assert!(matches!(
             merged,
@@ -309,9 +275,7 @@ mod tests {
         ));
     }
 
-    fn complete_outcome(
-        contributions: impl IntoIterator<Item = BackendArtifactContribution>,
-    ) -> CodegenOutcome {
+    fn complete_outcome(contributions: impl IntoIterator<Item = BackendArtifactContribution>) -> CodegenOutcome {
         CodegenOutcome::complete(contributions, DiagnosticBag::new())
     }
 

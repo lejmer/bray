@@ -23,11 +23,7 @@ pub(super) struct FormatWriter {
 }
 
 impl FormatWriter {
-    pub(super) fn new(
-        line_ending: &'static str,
-        maximum_width: usize,
-        final_newline: bool,
-    ) -> Self {
+    pub(super) fn new(line_ending: &'static str, maximum_width: usize, final_newline: bool) -> Self {
         Self {
             elements: Vec::new(),
             line_ending,
@@ -57,19 +53,11 @@ impl FormatWriter {
         self.elements.push(LayoutElement::Indent(-1));
     }
 
-    pub(super) fn begin_block_item(
-        &mut self,
-        item: usize,
-        previous: Option<usize>,
-        category_boundary: bool,
-    ) {
+    pub(super) fn begin_block_item(&mut self, item: usize, previous: Option<usize>, category_boundary: bool) {
         self.flush_layout();
 
-        self.elements.push(LayoutElement::BlockItemStart {
-            item,
-            previous,
-            category_boundary,
-        });
+        self.elements
+            .push(LayoutElement::BlockItemStart { item, previous, category_boundary });
     }
 
     pub(super) fn end_block_item(&mut self, item: usize) {
@@ -100,9 +88,7 @@ impl FormatWriter {
 
         match &mut self.pending {
             pending @ PendingWhitespace::None => *pending = PendingWhitespace::Space,
-            PendingWhitespace::FillBreak {
-                space_when_flat, ..
-            } => *space_when_flat = true,
+            PendingWhitespace::FillBreak { space_when_flat, .. } => *space_when_flat = true,
             _ => {}
         }
     }
@@ -115,9 +101,7 @@ impl FormatWriter {
         match &mut self.pending {
             pending @ PendingWhitespace::None => *pending = PendingWhitespace::Space,
             PendingWhitespace::OptionalBreak { space_when_flat }
-            | PendingWhitespace::FillBreak {
-                space_when_flat, ..
-            } => *space_when_flat = true,
+            | PendingWhitespace::FillBreak { space_when_flat, .. } => *space_when_flat = true,
             PendingWhitespace::Space | PendingWhitespace::RequiredBreak(_) => {}
         }
     }
@@ -193,12 +177,7 @@ impl FormatWriter {
     }
 
     pub(super) fn finish(self) -> String {
-        layout::render(
-            &self.elements,
-            self.line_ending,
-            self.maximum_width,
-            self.final_newline,
-        )
+        layout::render(&self.elements, self.line_ending, self.maximum_width, self.final_newline)
     }
 
     fn flush_layout(&mut self) {
@@ -209,16 +188,13 @@ impl FormatWriter {
             PendingWhitespace::Space => self.elements.push(LayoutElement::Space),
             PendingWhitespace::OptionalBreak { space_when_flat } => {
                 self.elements
-                    .push(LayoutElement::Break(BreakKind::Optional {
-                        space_when_flat,
-                    }));
+                    .push(LayoutElement::Break(BreakKind::Optional { space_when_flat }));
             }
-            PendingWhitespace::FillBreak { space_when_flat } => self
-                .elements
-                .push(LayoutElement::Break(BreakKind::Fill { space_when_flat })),
+            PendingWhitespace::FillBreak { space_when_flat } => {
+                self.elements.push(LayoutElement::Break(BreakKind::Fill { space_when_flat }))
+            }
             PendingWhitespace::RequiredBreak(count) if !self.elements.is_empty() => {
-                self.elements
-                    .push(LayoutElement::Break(BreakKind::Required(count)));
+                self.elements.push(LayoutElement::Break(BreakKind::Required(count)));
 
                 self.line_start = true;
             }

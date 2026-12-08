@@ -1,6 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionArtifact,
-    DiagnosticEmissionFailure, DiagnosticId, DiagnosticKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionArtifact, DiagnosticEmissionFailure, DiagnosticId,
+    DiagnosticKind, SeverityKind,
 };
 
 use crate::{ArtifactId, EmittedArtifactSet, PublishedProductGeneration};
@@ -58,12 +58,9 @@ impl EmissionOutcome {
         }
     }
 
-    /// Creates a failed outcome without a partial product success claim.
-    pub(crate) fn failed(
-        failure: EmissionFailure,
-        artifacts: EmittedArtifactSet,
-        diagnostics: DiagnosticBag,
-    ) -> Self {
+    /// Creates a failed outcome without a partial product success claim. Linking and incomplete-product failures add
+    /// no diagnostic, because the linker's or the compilation's own errors in the bag are the exact causes.
+    pub(crate) fn failed(failure: EmissionFailure, artifacts: EmittedArtifactSet, diagnostics: DiagnosticBag) -> Self {
         let diagnostics = if diagnostics_explain_failure(&failure, &diagnostics) {
             diagnostics
         } else {
@@ -79,10 +76,7 @@ impl EmissionOutcome {
     }
 
     /// Creates a canceled outcome without a partial product success claim.
-    pub(crate) const fn cancelled(
-        artifacts: EmittedArtifactSet,
-        diagnostics: DiagnosticBag,
-    ) -> Self {
+    pub(crate) const fn cancelled(artifacts: EmittedArtifactSet, diagnostics: DiagnosticBag) -> Self {
         Self {
             status: EmissionStatus::Cancelled,
             artifacts,
@@ -149,49 +143,12 @@ fn diagnostics_explain_failure(failure: &EmissionFailure, diagnostics: &Diagnost
                         | DiagnosticKind::EmissionGenerationCollision
                         | DiagnosticKind::EmissionGenerationManifestInvalid
                 ),
-                EmissionFailure::Linking => is_linker_failure_diagnostic(diagnostic.kind()),
-                EmissionFailure::IncompleteProduct => {
-                    diagnostic.kind() == DiagnosticKind::EmissionFailed
-                }
+                EmissionFailure::Linking | EmissionFailure::IncompleteProduct => true,
             }
     })
 }
 
-const fn is_linker_failure_diagnostic(kind: DiagnosticKind) -> bool {
-    matches!(
-        kind,
-        DiagnosticKind::LinkerUnsupportedTarget
-            | DiagnosticKind::LinkerUnsupportedProduct
-            | DiagnosticKind::LinkerUnsupportedInput
-            | DiagnosticKind::LinkerUnsupportedInputMode
-            | DiagnosticKind::LinkerUnsupportedOutput
-            | DiagnosticKind::LinkerUnsupportedSearchPath
-            | DiagnosticKind::LinkerUnsupportedLinkModel
-            | DiagnosticKind::LinkerUnsupportedDeadStrip
-            | DiagnosticKind::LinkerUnsupportedSectionGarbageCollection
-            | DiagnosticKind::LinkerUnsupportedDebug
-            | DiagnosticKind::LinkerUnsupportedSubsystem
-            | DiagnosticKind::LinkerUnsupportedSymbol
-            | DiagnosticKind::LinkerUnsupportedStartup
-            | DiagnosticKind::LinkerUnsupportedRuntime
-            | DiagnosticKind::LinkerDriverUnavailable
-            | DiagnosticKind::LinkerDriverIncompatible
-            | DiagnosticKind::LinkerInputMissing
-            | DiagnosticKind::LinkerResponseFileFailed
-            | DiagnosticKind::LinkerInvocationFailed
-            | DiagnosticKind::LinkerExternalToolIoFailed
-            | DiagnosticKind::LinkerExternalToolContractFailed
-            | DiagnosticKind::LinkerExternalToolExitedUnsuccessfully
-            | DiagnosticKind::LinkerOutputMissing
-            | DiagnosticKind::LinkerOutputInvalid
-            | DiagnosticKind::LinkerResourceExhausted
-    )
-}
-
-fn terminal_failure_diagnostics(
-    failure: &EmissionFailure,
-    artifacts: &EmittedArtifactSet,
-) -> DiagnosticBag {
+fn terminal_failure_diagnostics(failure: &EmissionFailure, artifacts: &EmittedArtifactSet) -> DiagnosticBag {
     let failure = match failure {
         EmissionFailure::MissingContribution(artifact) => {
             DiagnosticEmissionFailure::MissingContribution(diagnostic_artifact(artifact))
@@ -199,26 +156,22 @@ fn terminal_failure_diagnostics(
         EmissionFailure::InvalidContribution(artifact) => {
             DiagnosticEmissionFailure::InvalidContribution(diagnostic_artifact(artifact))
         }
-        EmissionFailure::Publication(artifact) => {
-            DiagnosticEmissionFailure::Publication(diagnostic_artifact(artifact))
-        }
-        EmissionFailure::Linking => DiagnosticEmissionFailure::Linking,
-        EmissionFailure::IncompleteProduct => {
-            // rust-style: allow(context-erasing-failure-conversion, reason = "the emission diagnostic bag retains the exact causes")
-            DiagnosticEmissionFailure::IncompleteProduct
-        }
+        EmissionFailure::Publication(artifact) => DiagnosticEmissionFailure::Publication(diagnostic_artifact(artifact)),
+        EmissionFailure::Linking | EmissionFailure::IncompleteProduct => panic!(
+            "{failure:?} of {:?} for {:?} has no error diagnostic to explain it",
+            artifacts.product(),
+            artifacts.target(),
+        ),
     };
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::EmissionFailed,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::actual_product_identity(
-        bray_diagnostics::DiagnosticName::of(&artifacts.product()),
-    ))
-    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&artifacts.target())))
-    .with_arg(DiagnosticArg::emission_failure(failure));
+    let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
+        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+            &artifacts.product(),
+        )))
+        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(
+            &artifacts.target(),
+        )))
+        .with_arg(DiagnosticArg::emission_failure(failure));
 
     DiagnosticBag::single(diagnostic)
 }
@@ -248,15 +201,13 @@ mod tests {
         assert_eq!(complete.artifacts().artifacts().len(), 1);
 
         let failed = EmissionOutcome::failed(
-            EmissionFailure::Linking,
+            EmissionFailure::MissingContribution(emitted_artifact(&plan).id().clone()),
             crate::EmittedArtifactSet::from_publication(&plan, []),
             DiagnosticBag::new(),
         );
 
-        let cancelled = EmissionOutcome::cancelled(
-            crate::EmittedArtifactSet::from_publication(&plan, []),
-            DiagnosticBag::new(),
-        );
+        let cancelled =
+            EmissionOutcome::cancelled(crate::EmittedArtifactSet::from_publication(&plan, []), DiagnosticBag::new());
 
         assert!(failed.artifacts().artifacts().is_empty());
         assert!(cancelled.artifacts().artifacts().is_empty());
@@ -269,7 +220,7 @@ mod tests {
         let plan = emission_plan();
 
         let outcome = EmissionOutcome::failed(
-            EmissionFailure::Linking,
+            EmissionFailure::MissingContribution(emitted_artifact(&plan).id().clone()),
             crate::EmittedArtifactSet::from_publication(&plan, []),
             DiagnosticBag::new(),
         );
@@ -288,11 +239,13 @@ mod tests {
             bray_diagnostics::SeverityKind::Error,
         ));
 
-        let outcome = EmissionOutcome::complete(artifacts, None, diagnostics);
+        let outcome = EmissionOutcome::complete(artifacts, None, diagnostics.clone());
 
         assert!(matches!(
             outcome.status(),
             EmissionStatus::Failed(EmissionFailure::IncompleteProduct)
         ));
+
+        assert_eq!(outcome.diagnostics(), &diagnostics);
     }
 }

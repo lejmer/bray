@@ -1,25 +1,21 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    BoundExpression, BoundUnit, BoundUnitKey, BoundUnitKind, CheckedExpressionSemantics,
-    SelectedArgument, SemanticSelection,
+    BoundExpression, BoundUnit, BoundUnitKey, BoundUnitKind, CheckedExpressionSemantics, SelectedArgument,
+    SemanticSelection,
 };
-use bray_checker::{
-    TargetAbiValue, TargetCallableAbiRequirement, TargetValidityRequest, TargetValidityRequirement,
-};
+use bray_checker::{TargetAbiValue, TargetCallableAbiRequirement, TargetValidityRequest, TargetValidityRequirement};
 use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionEvaluationFailure,
-    DiagnosticEmissionFailure, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionEvaluationFailure, DiagnosticEmissionFailure,
+    DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, NamedTypeSymbolId};
 
 use super::publication::ordered_diagnostic_collections;
 use crate::compilation::{
-    Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure,
-    SemanticQueryViolation,
+    Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
 use crate::fact::{CancellationToken, FactQueryError, PublishedUnitResult, publish_diagnostics};
 
@@ -33,10 +29,9 @@ pub(super) fn semantic_query_failure_diagnostics(
         .source()
         .unwrap_or_else(|| SourceSpan::new(anchor.source_id(), anchor.range()));
 
-    let failure =
-        DiagnosticEmissionFailure::Evaluation(DiagnosticEmissionEvaluationFailure::SemanticQuery(
-            crate::fact::diagnostic_semantic_query_failure(error),
-        ));
+    let failure = DiagnosticEmissionFailure::Evaluation(DiagnosticEmissionEvaluationFailure::SemanticQuery(
+        crate::fact::diagnostic_semantic_query_failure(error),
+    ));
 
     let diagnostic = Diagnostic::new(
         DiagnosticId::new(anchor.range().start().bytes()),
@@ -45,9 +40,11 @@ pub(super) fn semantic_query_failure_diagnostics(
     )
     .with_arg(DiagnosticArg::emission_failure(failure));
 
-    DiagnosticBag::single(diagnostic.with_primary_span(source).with_label(
-        DiagnosticLabel::primary(DiagnosticLabelKind::CompilerCapacityExceeded, source),
-    ))
+    DiagnosticBag::single(
+        diagnostic
+            .with_primary_span(source)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::CompilerCapacityExceeded, source)),
+    )
 }
 
 impl Compilation {
@@ -61,18 +58,15 @@ impl Compilation {
             return Ok((output.diagnostics.to_vec(), output.nested.to_vec()));
         }
 
-        let (bound, sources) =
-            match self.semantic_unit_diagnostic_sources(key.clone(), cancellation) {
-                Ok((bound, sources)) => (Some(bound), sources),
-                Err(FactQueryError::SemanticQuery(error)) => {
-                    let bound = self
-                        .bound_unit_with_cancellation(key.clone(), cancellation)
-                        .ok();
+        let (bound, sources) = match self.semantic_unit_diagnostic_sources(key.clone(), cancellation) {
+            Ok((bound, sources)) => (Some(bound), sources),
+            Err(FactQueryError::SemanticQuery(error)) => {
+                let bound = self.bound_unit_with_cancellation(key.clone(), cancellation).ok();
 
-                    (bound, vec![semantic_query_failure_diagnostics(key, &error)])
-                }
-                Err(error) => return Err(error),
-            };
+                (bound, vec![semantic_query_failure_diagnostics(key, &error)])
+            }
+            Err(error) => return Err(error),
+        };
 
         let nested = bound
             .iter()
@@ -104,8 +98,7 @@ impl Compilation {
         // Each source request owns the same Arc-backed unit identity independently.
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
-        let declared_types =
-            self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
+        let declared_types = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
         let embedded_constants = self.checked_constant_terms_for_templates_with_cancellation(
             declared_types
@@ -119,8 +112,7 @@ impl Compilation {
             cancellation,
         )?;
 
-        let expression_semantics =
-            self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+        let expression_semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
         let control_flow = self.control_flow_with_cancellation(key.clone(), cancellation)?;
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
@@ -155,21 +147,15 @@ impl Compilation {
         if key.kind() == BoundUnitKind::ConstantTemplate {
             let symbols = self.symbol_graph()?;
 
-            let owner = symbols
-                .symbol_for_key(key.declared_owner())
-                .ok_or_else(|| {
-                    FactQueryError::from(SemanticQueryFailure::contract(
-                        SemanticQueryContext::SymbolKey(key.declared_owner().clone()),
-                        SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                    ))
-                })?;
+            let owner = symbols.symbol_for_key(key.declared_owner()).ok_or_else(|| {
+                FactQueryError::from(SemanticQueryFailure::contract(
+                    SemanticQueryContext::SymbolKey(key.declared_owner().clone()),
+                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+                ))
+            })?;
 
             if let AnySymbolId::Static(declaration) = owner {
-                sources.push(
-                    self.static_instance_template(declaration)?
-                        .diagnostics()
-                        .clone(),
-                );
+                sources.push(self.static_instance_template(declaration)?.diagnostics().clone());
 
                 return Ok((bound, sources));
             }
@@ -191,8 +177,7 @@ impl Compilation {
                     definition.into_any(),
                 )?;
 
-                let instance =
-                    bray_symbols::ConstantInstanceKey::new(definition, substitution, None);
+                let instance = bray_symbols::ConstantInstanceKey::new(definition, substitution, None);
 
                 let value = self.constant_instance_with_cancellation(instance, cancellation)?;
 
@@ -243,10 +228,7 @@ impl Compilation {
 
             let expression = unit.view().expression(entry.expression()).ok_or_else(|| {
                 FactQueryError::from(SemanticQueryFailure::contract(
-                    SemanticQueryContext::BoundExpression {
-                        unit: unit.unit(),
-                        expression: entry.expression(),
-                    },
+                    SemanticQueryContext::BoundExpression { unit: unit.unit(), expression: entry.expression() },
                     SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression),
                 ))
             })?;
@@ -272,14 +254,9 @@ impl Compilation {
                 continue;
             }
 
-            let Some(BoundExpression::Call(expression)) =
-                unit.view().expression(entry.expression())
-            else {
+            let Some(BoundExpression::Call(expression)) = unit.view().expression(entry.expression()) else {
                 return Err(SemanticQueryFailure::contract(
-                    SemanticQueryContext::BoundExpression {
-                        unit: unit.unit(),
-                        expression: entry.expression(),
-                    },
+                    SemanticQueryContext::BoundExpression { unit: unit.unit(), expression: entry.expression() },
                     SemanticQueryViolation::Unsupported(SemanticDataKind::BoundExpression),
                 )
                 .into());
@@ -287,10 +264,7 @@ impl Compilation {
 
             let callee = types.expression(expression.callee()).ok_or_else(|| {
                 FactQueryError::from(SemanticQueryFailure::contract(
-                    SemanticQueryContext::BoundExpression {
-                        unit: unit.unit(),
-                        expression: expression.callee(),
-                    },
+                    SemanticQueryContext::BoundExpression { unit: unit.unit(), expression: expression.callee() },
                     SemanticQueryViolation::Missing(SemanticDataKind::Type),
                 ))
             })?;
@@ -314,11 +288,7 @@ impl Compilation {
                 .parameters()
                 .iter()
                 .map(|parameter| {
-                    crate::compilation::foreign::target_abi_value_from_type(
-                        self,
-                        parameter.ty(),
-                        cancellation,
-                    )
+                    crate::compilation::foreign::target_abi_value_from_type(self, parameter.ty(), cancellation)
                 })
                 .collect::<Result<Vec<_>, _>>()?
                 .into_iter()
@@ -332,18 +302,11 @@ impl Compilation {
             }
 
             for argument in call.arguments() {
-                let SelectedArgument::Explicit {
-                    ordinal,
-                    conversion,
-                    ..
-                } = argument
-                else {
+                let SelectedArgument::Explicit { ordinal, conversion, .. } = argument else {
                     continue;
                 };
 
-                if usize::try_from(*ordinal)
-                    .is_ok_and(|ordinal| ordinal < callable.parameters().len())
-                {
+                if usize::try_from(*ordinal).is_ok_and(|ordinal| ordinal < callable.parameters().len()) {
                     continue;
                 }
 
@@ -357,11 +320,8 @@ impl Compilation {
                 parameters.push(value);
             }
 
-            let result = crate::compilation::foreign::target_abi_value_from_type(
-                self,
-                callable.result(),
-                cancellation,
-            )?;
+            let result =
+                crate::compilation::foreign::target_abi_value_from_type(self, callable.result(), cancellation)?;
 
             let request = TargetValidityRequest::new(
                 expression.origin().source_anchor(),
@@ -380,12 +340,8 @@ impl Compilation {
     }
 }
 
-pub(in crate::compilation) type UnitDiagnosticOrder = (
-    bray_source::SourceId,
-    bray_source::TextRange,
-    BoundUnitKind,
-    BoundUnitKey,
-);
+pub(in crate::compilation) type UnitDiagnosticOrder =
+    (bray_source::SourceId, bray_source::TextRange, BoundUnitKind, BoundUnitKey);
 
 pub(super) fn unit_order_key(key: BoundUnitKey) -> UnitDiagnosticOrder {
     let source = key.source().syntax();

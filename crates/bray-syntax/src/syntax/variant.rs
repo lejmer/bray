@@ -1,9 +1,7 @@
 use super::directive::TagDirectiveSyntax;
 use super::expression::first_expression;
 use crate::node::{child_nodes, define_source_syntax_node};
-use crate::{
-    ExpressionSyntax, SyntaxKind, SyntaxToken, TypeExpressionSyntax, TypedIdentifierSyntax,
-};
+use crate::{ExpressionSyntax, SyntaxKind, SyntaxToken, TypeExpressionSyntax, TypedIdentifierSyntax};
 
 define_source_syntax_node! {
     /// Union variant directives in source order.

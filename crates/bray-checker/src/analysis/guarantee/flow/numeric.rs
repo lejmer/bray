@@ -1,6 +1,5 @@
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundOperator, OperatorTarget, SelectedOperation,
-    SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundOperator, OperatorTarget, SelectedOperation, SemanticSelection,
 };
 use bray_symbols::{ConstantValueData, ConstantValueKind};
 
@@ -79,35 +78,22 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let values = operands.iter().map(|operand| self.operand(state, *operand)).collect::<Vec<_>>();
         let proof = state.ordinary_proof();
 
-        let constants = values.iter().map(|value| proof.range(value)?.single().cloned().map(crate::constant::from_big_integer))
+        let constants = values
+            .iter()
+            .map(|value| proof.range(value)?.single().cloned().map(crate::constant::from_big_integer))
             .collect::<Option<Vec<_>>>();
 
         if let Some(kinds) = constants {
-            let width = self
-                .request
-                .selected_target()
-                .machine()
-                .pointer_width_bits();
+            let width = self.request.selected_target().machine().pointer_width_bits();
 
             // A signed minimum literal is one checked source value. Its positive spelling
             // is not an intermediate machine operand of the selected signed type.
             let signed_literal = match kinds.as_slice() {
                 [value]
                     if operator == BoundOperator::Subtract
-                        && matches!(
-                            self.request.view().expression(operands[0]),
-                            Some(BoundExpression::Literal(_))
-                        )
-                        && !crate::constant::fits_integer_representation(
-                            value,
-                            representation,
-                            || width,
-                        )
-                        && crate::constant::fits_integer_representation(
-                            &value.negated(),
-                            representation,
-                            || width,
-                        ) =>
+                        && matches!(self.request.view().expression(operands[0]), Some(BoundExpression::Literal(_)))
+                        && !crate::constant::fits_integer_representation(value, representation, || width)
+                        && crate::constant::fits_integer_representation(&value.negated(), representation, || width) =>
                 {
                     Some(ConstantValueKind::Integer(value.negated()))
                 }
@@ -115,26 +101,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             };
 
             let kind = signed_literal.or_else(|| match kinds.as_slice() {
-                [value]
-                    if matches!(
-                        operator,
-                        BoundOperator::Subtract | BoundOperator::BitwiseNot
-                    ) =>
-                {
-                    Some(crate::constant::fold_machine_integer_unary(
-                        operator, value, role, width,
-                    ))
+                [value] if matches!(operator, BoundOperator::Subtract | BoundOperator::BitwiseNot) => {
+                    Some(crate::constant::fold_machine_integer_unary(operator, value, role, width))
                 }
-                [value] if operator == BoundOperator::Add => {
-                    Some(ConstantValueKind::Integer(value.clone()))
+                [value] if operator == BoundOperator::Add => Some(ConstantValueKind::Integer(value.clone())),
+                [left, right] => {
+                    crate::constant::fold_machine_integer_binary(operator, left, right, representation, width)
                 }
-                [left, right] => crate::constant::fold_machine_integer_binary(
-                    operator,
-                    left,
-                    right,
-                    representation,
-                    width,
-                ),
                 _ => None,
             });
 
@@ -158,10 +131,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         } else if let Some(result) = self.private_operator_result(expression) {
             // The checked result still has a scalar representation when its
             // arithmetic can wrap. It is distinct from the assignment's unit value.
-            let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&result)));
+            let identity =
+                ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&result)));
 
             let value = ExecutionCondition::post_state(
-                bray_bound_tree::StorageMutation::Operation(expression.into()), identity,
+                bray_bound_tree::StorageMutation::Operation(expression.into()),
+                identity,
             );
 
             Some(ExecutionCondition::opaque_scalar(value))

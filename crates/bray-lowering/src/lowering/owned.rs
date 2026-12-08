@@ -1,7 +1,7 @@
 use bray_bound_tree::{BoundCallResult, StorageProtocolCall};
 use bray_ir::{
-    MirBlockId, MirCallableReference, MirOperand, MirOperationKind, MirPlace, MirProjection,
-    MirProjectionKind, MirSourceAnchor, MirStorageKind, MirStoreKind,
+    MirBlockId, MirCallableReference, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
+    MirSourceAnchor, MirStorageKind, MirStoreKind,
 };
 use bray_symbols::{BorrowKind, CallableAbi, TypeData, TypeId};
 
@@ -34,11 +34,7 @@ impl Lowerer<'_> {
         )
     }
 
-    pub(super) fn owned_target_call(
-        &self,
-        owner: TypeId,
-        kind: BorrowKind,
-    ) -> Option<StorageProtocolCall> {
+    pub(super) fn owned_target_call(&self, owner: TypeId, kind: BorrowKind) -> Option<StorageProtocolCall> {
         self.input.storage_plan().owned_borrow(owner, kind)
     }
 
@@ -52,11 +48,9 @@ impl Lowerer<'_> {
     ) -> Result<MirPlace, LoweringError> {
         let value = self.push_storage_protocol_call(block, source, owner, call, false)?;
 
-        let storage = self.builder.push_storage(
-            Self::retained_source(source),
-            MirStorageKind::Temporary,
-            call.result(),
-        )?;
+        let storage =
+            self.builder
+                .push_storage(Self::retained_source(source), MirStorageKind::Temporary, call.result())?;
 
         let pointer = MirPlace::new(storage, [], call.result());
 
@@ -75,15 +69,11 @@ impl Lowerer<'_> {
 
         let logical = MirPlace::new(
             logical.storage(),
-            logical
-                .projections()
-                .iter()
-                .cloned()
-                .chain([MirProjection::new(
-                    MirProjectionKind::Dereference,
-                    owner.ty(),
-                    target,
-                )]),
+            logical.projections().iter().cloned().chain([MirProjection::new(
+                MirProjectionKind::Dereference,
+                owner.ty(),
+                target,
+            )]),
             target,
         );
 
@@ -119,15 +109,11 @@ impl Lowerer<'_> {
 
         let policy = MirPlace::new(
             owner.storage(),
-            owner
-                .projections()
-                .iter()
-                .cloned()
-                .chain([MirProjection::new(
-                    MirProjectionKind::OwnedStorage,
-                    owner.ty(),
-                    *storage,
-                )]),
+            owner.projections().iter().cloned().chain([MirProjection::new(
+                MirProjectionKind::OwnedStorage,
+                owner.ty(),
+                *storage,
+            )]),
             *storage,
         );
 
@@ -159,9 +145,7 @@ impl Lowerer<'_> {
                     .clone()
                     .with_signature_cancellation(CallableAbi::Bray),
             ),
-            |operation, result| {
-                self.push_operation(block, Self::retained_source(source), operation, result)
-            },
+            |operation, result| self.push_operation(block, Self::retained_source(source), operation, result),
         )?;
 
         Ok(MirOperand::Value(value))

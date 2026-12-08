@@ -1,8 +1,8 @@
 use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::{DiagnosticBag, DiagnosticId};
 use bray_symbols::{
-    CallableInstanceData, ConstantValueData, ConstantValueId, ConstantValueKind,
-    SemanticValueStore, SemanticValueStoreError, TypeData, TypeId,
+    CallableInstanceData, ConstantValueData, ConstantValueId, ConstantValueKind, SemanticValueStore,
+    SemanticValueStoreError, TypeData, TypeId,
 };
 
 use super::call::EvaluatedConstantCall;
@@ -49,31 +49,26 @@ where
     }
 }
 
-fn string_work(
-    values: &SemanticValueStore,
-    hook: ImplementationHook,
-    arguments: &[ConstantValueId],
-) -> u64 {
+fn string_work(values: &SemanticValueStore, hook: ImplementationHook, arguments: &[ConstantValueId]) -> u64 {
     let length = |value| {
         let value = values.constant_value_data(values.observed_constant_value(value));
 
         match value.kind() {
-            ConstantValueKind::String(text) => {
-                u64::try_from(text.len()).expect("bounded UTF-8 size fits u64")
-            }
+            ConstantValueKind::String(text) => u64::try_from(text.len()).expect("bounded UTF-8 size fits u64"),
             _ => 0,
         }
     };
 
     match (hook, arguments) {
-        (
-            ImplementationHook::StringScalarCount | ImplementationHook::StringScalarAt,
-            [value, ..],
-        ) => length(*value),
+        (ImplementationHook::StringScalarCount | ImplementationHook::StringScalarAt, [value, ..]) => length(*value),
         (ImplementationHook::StringEquals, [left, right]) => {
             let (left, right) = (length(*left), length(*right));
 
-            if left == right { left } else { 0 }
+            if left == right {
+                left
+            } else {
+                0
+            }
         }
         _ => 0,
     }
@@ -94,10 +89,7 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
     let values = context.semantic_values();
 
     let value = match (hook, arguments) {
-        (
-            ImplementationHook::NullableIsPresent | ImplementationHook::NullableIsAbsent,
-            [receiver],
-        ) => {
+        (ImplementationHook::NullableIsPresent | ImplementationHook::NullableIsAbsent, [receiver]) => {
             let receiver = values.constant_value_data(values.observed_constant_value(*receiver));
 
             let receiver_type = values.type_data(receiver.ty());
@@ -118,17 +110,15 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
                 !is_present
             };
 
-            values.intern_constant_value(ConstantValueData::new(
-                result_type,
-                ConstantValueKind::Boolean(value),
-            ))?
+            values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(value)))?
         }
         (ImplementationHook::SequenceLength | ImplementationHook::SequenceIsEmpty, [receiver]) => {
             let receiver = values.constant_value_data(values.observed_constant_value(*receiver));
 
             let count = match receiver.kind() {
-                ConstantValueKind::Array(elements) => u64::try_from(elements.len())
-                    .expect("bounded constant sequence length fits u64"),
+                ConstantValueKind::Array(elements) => {
+                    u64::try_from(elements.len()).expect("bounded constant sequence length fits u64")
+                }
                 ConstantValueKind::String(text) => {
                     u64::try_from(text.len()).expect("bounded UTF-8 byte length fits u64")
                 }
@@ -139,12 +129,9 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
                         return Ok(None);
                     };
 
-                    let length =
-                        values.substitute_constant_term(*length, callable.substitution())?;
+                    let length = values.substitute_constant_term(*length, callable.substitution())?;
 
-                    let bray_symbols::ConstantTermData::Value(length) =
-                        *values.constant_term_data(length)
-                    else {
+                    let bray_symbols::ConstantTermData::Value(length) = *values.constant_term_data(length) else {
                         return Ok(None);
                     };
 
@@ -154,9 +141,7 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
                         panic!("checked array extent is an integer");
                     };
 
-                    length
-                        .to_u64()
-                        .expect("checked target array extent fits u64")
+                    length.to_u64().expect("checked target array extent fits u64")
                 }
                 _ => return Ok(None),
             };
@@ -180,8 +165,7 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
                 ConstantValueKind::Boolean(text.is_empty())
             } else {
                 ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(
-                    u64::try_from(text.chars().count())
-                        .expect("bounded string scalar count fits u64"),
+                    u64::try_from(text.chars().count()).expect("bounded string scalar count fits u64"),
                 ))
             };
 
@@ -191,23 +175,19 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
             let left = values.constant_value_data(values.observed_constant_value(*left));
             let right = values.constant_value_data(values.observed_constant_value(*right));
 
-            let (ConstantValueKind::String(left), ConstantValueKind::String(right)) =
-                (left.kind(), right.kind())
+            let (ConstantValueKind::String(left), ConstantValueKind::String(right)) = (left.kind(), right.kind())
             else {
                 return Ok(None);
             };
 
-            values.intern_constant_value(ConstantValueData::new(
-                result_type,
-                ConstantValueKind::Boolean(left == right),
-            ))?
+            values
+                .intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(left == right)))?
         }
         (ImplementationHook::StringScalarAt, [argument, index]) => {
             let argument = values.constant_value_data(values.observed_constant_value(*argument));
             let index = values.constant_value_data(values.observed_constant_value(*index));
 
-            let (ConstantValueKind::String(text), ConstantValueKind::Integer(index)) =
-                (argument.kind(), index.kind())
+            let (ConstantValueKind::String(text), ConstantValueKind::Integer(index)) = (argument.kind(), index.kind())
             else {
                 return Ok(None);
             };
@@ -224,10 +204,8 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
                     panic!("recognized scalar lookup retains its nullable character result");
                 };
 
-                let character = values.intern_constant_value(ConstantValueData::new(
-                    *element,
-                    ConstantValueKind::Character(character),
-                ))?;
+                let character = values
+                    .intern_constant_value(ConstantValueData::new(*element, ConstantValueKind::Character(character)))?;
 
                 ConstantValueKind::NullablePresent(character)
             } else {
@@ -243,51 +221,37 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
                 return Ok(None);
             };
 
-            values.intern_constant_value(ConstantValueData::new(
-                result_type,
-                ConstantValueKind::Boolean(false),
-            ))?
+            values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(false)))?
         }
         (ImplementationHook::RawPointerByteAddress, [argument]) => {
             let argument = values.constant_value_data(values.observed_constant_value(*argument));
 
             // Pointer representations share interned address identity, never the reached storage.
-            values.intern_constant_value(ConstantValueData::new(
-                result_type,
-                argument.kind().clone(),
-            ))?
+            values.intern_constant_value(ConstantValueData::new(result_type, argument.kind().clone()))?
         }
         (ImplementationHook::AtomicInitialize, [argument]) => {
             let argument = values.constant_value_data(*argument);
 
             if !matches!(
                 argument.kind(),
-                ConstantValueKind::Boolean(_)
-                    | ConstantValueKind::Integer(_)
-                    | ConstantValueKind::StaticAddress(_)
+                ConstantValueKind::Boolean(_) | ConstantValueKind::Integer(_) | ConstantValueKind::StaticAddress(_)
             ) {
                 return Ok(None);
             }
 
             // The accepted variants contain only scalar values or one interned static address.
-            values.intern_constant_value(ConstantValueData::new(
-                result_type,
-                argument.kind().clone(),
-            ))?
+            values.intern_constant_value(ConstantValueData::new(result_type, argument.kind().clone()))?
         }
         (ImplementationHook::UninitFrom, [argument]) => {
             let argument = values.constant_value_data(*argument);
 
             // Protected storage retains the value's representation. Aggregate children
             // are interned IDs, so this copies no represented payload or ownership.
-            values.intern_constant_value(ConstantValueData::new(
-                result_type,
-                argument.kind().clone(),
-            ))?
+            values.intern_constant_value(ConstantValueData::new(result_type, argument.kind().clone()))?
         }
-        (ImplementationHook::UninitNew, []) => values.intern_constant_value(
-            ConstantValueData::new(result_type, ConstantValueKind::product([])),
-        )?,
+        (ImplementationHook::UninitNew, []) => {
+            values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::product([])))?
+        }
         _ => return Ok(None),
     };
 
@@ -314,43 +278,31 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
                 values,
                 context.available_compiler_known_symbols(),
                 callable,
-                budget.pointer_width_bits(context)
-                    .get(),
+                budget.pointer_width_bits(context).get(),
             )
             .is_some();
 
-            values.intern_constant_value(ConstantValueData::new(
-                result_type,
-                ConstantValueKind::Boolean(supported),
-            ))?
+            values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(supported)))?
         }
         (ImplementationHook::NumericTruncationDomain, [argument]) => {
             let plan = bray_symbols::NumericTruncation::for_instance(
                 values,
                 context.available_compiler_known_symbols(),
                 callable,
-                budget.pointer_width_bits(context)
-                    .get(),
+                budget.pointer_width_bits(context).get(),
             )
             .expect("checked domain query satisfies its scalar type constraint");
 
             let argument = values.constant_value_data(values.observed_constant_value(*argument));
 
             let valid = match plan {
-                bray_symbols::NumericTruncation::RealToInteger {
-                    minimum,
-                    minimum_inclusive,
-                    maximum,
-                    ..
-                } => {
+                bray_symbols::NumericTruncation::RealToInteger { minimum, minimum_inclusive, maximum, .. } => {
                     let ConstantValueKind::Real(value) = argument.kind() else {
                         panic!("checked real domain query retains a real source");
                     };
 
-                    let compare = |operator, bound| match super::floating::fold_real_binary(
-                        operator, *value, bound,
-                    )
-                    .expect("same-format ordered comparison is defined for every real bit pattern")
+                    let compare = |operator, bound| match super::floating::fold_real_binary(operator, *value, bound)
+                        .expect("same-format ordered comparison is defined for every real bit pattern")
                     {
                         ConstantValueKind::Boolean(result) => result,
                         _ => unreachable!("ordered real comparison returns a Boolean"),
@@ -368,10 +320,7 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
                 _ => true,
             };
 
-            values.intern_constant_value(ConstantValueData::new(
-                result_type,
-                ConstantValueKind::Boolean(valid),
-            ))?
+            values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(valid)))?
         }
         (ImplementationHook::NumericTruncate, [argument]) => {
             let argument = values.constant_value_data(values.observed_constant_value(*argument));
@@ -380,8 +329,7 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
                 values,
                 context.available_compiler_known_symbols(),
                 callable,
-                budget.pointer_width_bits(context)
-                    .get(),
+                budget.pointer_width_bits(context).get(),
             )
             .expect("checked truncation satisfies its scalar type constraint");
 
@@ -403,14 +351,8 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
                         panic!("checked real truncation retains a real source");
                     };
 
-                    super::floating::truncate_real(
-                        *value,
-                        target,
-                        budget.pointer_width_bits(context),
-                    )
-                    .expect(
-                        "checked truncation requirement establishes the integer conversion domain",
-                    )
+                    super::floating::truncate_real(*value, target, budget.pointer_width_bits(context))
+                        .expect("checked truncation requirement establishes the integer conversion domain")
                 }
                 bray_symbols::NumericTruncation::Lossless => {
                     let target = context
@@ -418,10 +360,8 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
                         .type_representation(values, result_type)
                         .expect("checked lossless conversion retains a scalar target");
 
-                    super::conversion::convert_scalar(argument.kind(), target, || {
-                        budget.pointer_width_bits(context)
-                    })
-                    .expect("checked lossless scalar conversion preserves every source value")
+                    super::conversion::convert_scalar(argument.kind(), target, || budget.pointer_width_bits(context))
+                        .expect("checked lossless scalar conversion preserves every source value")
                 }
             };
 

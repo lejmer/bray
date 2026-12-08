@@ -1,25 +1,19 @@
 use bray_codegen::{CodegenMappings, CodegenOptions, CodegenTarget, CodegenUnit};
 use bray_diagnostics::DiagnosticBag;
 use bray_emitter::{
-    ArtifactContribution, ArtifactKind, ArtifactProducer, BackendContributionSet, EmissionBackend,
-    EmissionOutcome, EmissionPlan, EmissionPlanner, EmissionRequest, EmissionStatus, LinkStaging,
-    OutputSinkResolver, ProductLinkInputs, PublicationValidator, construct_link_plan,
+    ArtifactContribution, ArtifactKind, ArtifactProducer, BackendContributionSet, EmissionBackend, EmissionOutcome,
+    EmissionPlan, EmissionPlanner, EmissionRequest, EmissionStatus, LinkStaging, OutputSinkResolver, ProductLinkInputs,
+    PublicationValidator, construct_link_plan,
 };
 use bray_linker::Linker;
 use bray_package_interface::encode_package_interface;
 use bray_target::TargetOutputDescription;
 use std::sync::Arc;
 
-use super::native::{
-    package_native_implementation, product_staging_error, stage_selected_native_inputs,
-};
-use super::publishing::{
-    package_implementation_contribution, publisher, test_catalog_contribution,
-};
+use super::native::{package_native_implementation, product_staging_error, stage_selected_native_inputs};
+use super::publishing::{package_implementation_contribution, publisher, test_catalog_contribution};
 use super::{ProductEmissionError, ProductEmissionErrorKind};
-use crate::compilation::{
-    Compilation, EmissionCodegenError, EmissionCodegenErrorKind, NativeProductPlan,
-};
+use crate::compilation::{Compilation, EmissionCodegenError, EmissionCodegenErrorKind, NativeProductPlan};
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// Borrowed immutable producer and host inputs for one product emission operation.
@@ -61,12 +55,7 @@ impl<'operation> ProductEmissionInputs<'operation> {
         target: &'operation CodegenTarget,
         options: &'operation CodegenOptions,
     ) -> Self {
-        self.generation = ProductGenerationInputs::Custom(ProductCodegenInputs {
-            backend,
-            mappings,
-            target,
-            options,
-        });
+        self.generation = ProductGenerationInputs::Custom(ProductCodegenInputs { backend, mappings, target, options });
 
         self
     }
@@ -96,31 +85,21 @@ impl<'operation> ProductEmissionInputs<'operation> {
     }
 
     /// Supplies selected native link inputs and the linker invocation boundary.
-    pub const fn with_linking(
-        mut self,
-        linker: &'operation Linker,
-        inputs: &'operation ProductLinkInputs,
-    ) -> Self {
+    pub const fn with_linking(mut self, linker: &'operation Linker, inputs: &'operation ProductLinkInputs) -> Self {
         self.linking = Some(ProductLinkingInputs { linker, inputs });
 
         self
     }
 
     /// Supplies the transactional resolver for planned indirect output sinks.
-    pub const fn with_sink_resolver(
-        mut self,
-        resolver: &'operation dyn OutputSinkResolver,
-    ) -> Self {
+    pub const fn with_sink_resolver(mut self, resolver: &'operation dyn OutputSinkResolver) -> Self {
         self.sink_resolver = Some(resolver);
 
         self
     }
 
     /// Requires one final host validation after generation and before publication.
-    pub const fn with_publication_validation(
-        mut self,
-        validation: &'operation dyn PublicationValidator,
-    ) -> Self {
+    pub const fn with_publication_validation(mut self, validation: &'operation dyn PublicationValidator) -> Self {
         self.publication_validation = Some(validation);
 
         self
@@ -205,6 +184,7 @@ impl Compilation {
                 Err(error) if matches!(error.kind(), ProductEmissionErrorKind::Cancelled) => {
                     crate::CompilationProfileOutcome::Cancelled
                 }
+                // rust-style: allow(discarded-failure-cause, reason = "the emission returns this failure to its caller, and the profile span records only that the emission failed")
                 Err(_) => crate::CompilationProfileOutcome::Failed,
             });
         }
@@ -214,9 +194,9 @@ impl Compilation {
         {
             let artifacts = outcome.artifacts().artifacts();
 
-            let bytes = artifacts.iter().fold(0_u64, |total, artifact| {
-                total.saturating_add(artifact.byte_len())
-            });
+            let bytes = artifacts
+                .iter()
+                .fold(0_u64, |total, artifact| total.saturating_add(artifact.byte_len()));
 
             profile.record_metric(
                 crate::profile::ProfileMetricKind::EmittedArtifacts,
@@ -240,9 +220,9 @@ impl Compilation {
 
         self.validate_product_request(&request, inputs.target_outputs)?;
 
-        cancellation
-            .check()
-            .map_err(|_| ProductEmissionError::cancelled())?;
+        if cancellation.is_cancelled() {
+            return Err(ProductEmissionError::cancelled());
+        }
 
         let ProductEmissionPreparation {
             package_interface,
@@ -253,10 +233,7 @@ impl Compilation {
         // The immutable plan owns the selected target and backend inputs past this operation input.
         let planner = EmissionPlanner::new(
             inputs.target_outputs.clone(),
-            inputs
-                .generation
-                .codegen()
-                .map(|codegen| codegen.backend.clone()),
+            inputs.generation.codegen().map(|codegen| codegen.backend.clone()),
             package_interface,
         );
 
@@ -273,25 +250,16 @@ impl Compilation {
             .test_catalog
             .map(|catalog| test_catalog_contribution(&plan, catalog))
             .transpose()
-            .map_err(|kind| {
-                ProductEmissionError::new(kind, planning_diagnostics.clone(), &product, &target)
-            })?;
+            .map_err(|kind| ProductEmissionError::new(kind, planning_diagnostics.clone(), &product, &target))?;
 
         let units = match inputs.generation.native() {
             Some(native) => native.units().to_vec(),
             None => self
-                .codegen_units_for_plan(
-                    plan.backend_requests(),
-                    plan.request().executable_host(),
-                    cancellation,
-                )
+                .codegen_units_for_plan(plan.backend_requests(), plan.request().executable_host(), cancellation)
                 .map_err(|(unit, error)| {
                     ProductEmissionError::new(
                         ProductEmissionErrorKind::Codegen(EmissionCodegenError::new(
-                            EmissionCodegenErrorKind::Request {
-                                unit,
-                                error: Box::new(error),
-                            },
+                            EmissionCodegenErrorKind::Request { unit, error: Box::new(error) },
                             DiagnosticBag::new(),
                         )),
                         planning_diagnostics.clone(),
@@ -306,24 +274,13 @@ impl Compilation {
             .map_err(|error| {
                 let diagnostics = planning_diagnostics.merged(error.diagnostics());
 
-                ProductEmissionError::new(
-                    ProductEmissionErrorKind::Codegen(error),
-                    diagnostics,
-                    &product,
-                    &target,
-                )
+                ProductEmissionError::new(ProductEmissionErrorKind::Codegen(error), diagnostics, &product, &target)
             })?;
 
         let diagnostics = planning_diagnostics.merged(&codegen.diagnostics);
 
         if diagnostics.has_errors() {
-            return Err(ProductEmissionError::new(
-                // rust-style: allow(context-erasing-failure-conversion, reason = "the emission diagnostic bag retains the exact causes")
-                ProductEmissionErrorKind::InvalidCompilation,
-                diagnostics,
-                &product,
-                &target,
-            ));
+            return Err(ProductEmissionError::invalid_compilation(diagnostics, &product, &target));
         }
 
         let outcome = self
@@ -338,9 +295,7 @@ impl Compilation {
                 inputs.publication_validation,
                 cancellation,
             )
-            .map_err(|kind| {
-                crate::compilation::linking::product_emission_error(kind, &diagnostics, &plan)
-            })?;
+            .map_err(|kind| crate::compilation::linking::product_emission_error(kind, &diagnostics, &plan))?;
 
         Ok(outcome.with_prior_diagnostics(&diagnostics))
     }
@@ -396,11 +351,8 @@ impl Compilation {
             .or_else(|| request.artifact(ArtifactKind::PackageNativeImplementation))
             .is_some();
 
-        let package_interface = self.product_interface_artifacts(
-            requires_interface,
-            requires_implementation,
-            cancellation,
-        );
+        let package_interface =
+            self.product_interface_artifacts(requires_interface, requires_implementation, cancellation);
 
         let diagnostics = cancellation
             .check()
@@ -416,12 +368,7 @@ impl Compilation {
             })?;
 
         let package_interface = package_interface.map_err(|kind| {
-            ProductEmissionError::new(
-                kind,
-                diagnostics.clone(),
-                request.product(),
-                request.target(),
-            )
+            ProductEmissionError::new(kind, diagnostics.clone(), request.product(), request.target())
         })?;
 
         Ok(ProductEmissionPreparation {
@@ -438,15 +385,12 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<ProductInterfaceArtifacts, ProductEmissionErrorKind> {
         if !interface_required && !implementation_required {
-            return Ok(ProductInterfaceArtifacts {
-                interface: None,
-                implementation: None,
-            });
+            return Ok(ProductInterfaceArtifacts { interface: None, implementation: None });
         }
 
-        cancellation
-            .check()
-            .map_err(|_| ProductEmissionErrorKind::Cancelled)?;
+        if cancellation.is_cancelled() {
+            return Err(ProductEmissionErrorKind::Cancelled);
+        }
 
         let Some(bundle) = self.package_interface_export_bundle() else {
             return Err(ProductEmissionErrorKind::PackageInterfaceUnavailable);
@@ -457,27 +401,19 @@ impl Compilation {
             .as_ref()
             .map_err(|error| ProductEmissionErrorKind::PackageInterface(error.clone()))?;
 
-        let artifact = encode_package_interface(bundle)
-            .map_err(ProductEmissionErrorKind::PackageInterfaceEncoding)?;
+        let artifact = encode_package_interface(bundle).map_err(ProductEmissionErrorKind::PackageInterfaceEncoding)?;
 
         if let Some(profile) = self.state.fact_runtime.profile() {
-            profile.record_metric(
-                crate::profile::ProfileMetricKind::InterfaceSections,
-                artifact.section_count(),
-            );
+            profile.record_metric(crate::profile::ProfileMetricKind::InterfaceSections, artifact.section_count());
 
-            profile.record_metric(
-                crate::profile::ProfileMetricKind::InterfaceBytes,
-                artifact.byte_len(),
-            );
+            profile.record_metric(crate::profile::ProfileMetricKind::InterfaceBytes, artifact.byte_len());
         }
 
-        let implementation =
-            implementation_required.then(|| (artifact.clone(), Arc::clone(bundle)));
+        let implementation = implementation_required.then(|| (artifact.clone(), Arc::clone(bundle)));
 
-        cancellation
-            .check()
-            .map_err(|_| ProductEmissionErrorKind::Cancelled)?;
+        if cancellation.is_cancelled() {
+            return Err(ProductEmissionErrorKind::Cancelled);
+        }
 
         Ok(ProductInterfaceArtifacts {
             interface: interface_required.then_some(artifact),
@@ -493,10 +429,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<ProductEmissionContributions, EmissionCodegenError> {
         if plan.backend_requests().is_empty() {
-            return Ok(ProductEmissionContributions {
-                backend: None,
-                diagnostics: DiagnosticBag::new(),
-            });
+            return Ok(ProductEmissionContributions { backend: None, diagnostics: DiagnosticBag::new() });
         }
 
         // The planner receives its backend only from this same codegen configuration.
@@ -520,10 +453,7 @@ impl Compilation {
             profile.record_optimization_inputs(plan.backend_requests(), &contributions);
         }
 
-        Ok(ProductEmissionContributions {
-            backend: Some(contributions),
-            diagnostics,
-        })
+        Ok(ProductEmissionContributions { backend: Some(contributions), diagnostics })
     }
 
     #[expect(
@@ -556,19 +486,13 @@ impl Compilation {
 
         if !requires_linking
             && linking.is_some()
-            && plan
-                .request()
-                .artifact(ArtifactKind::PackageNativeImplementation)
-                .is_none()
+            && plan.request().artifact(ArtifactKind::PackageNativeImplementation).is_none()
         {
             return Err(ProductEmissionErrorKind::UnexpectedLinker);
         }
 
         let staging = if requires_linking || plan.staged_artifacts().next().is_some() {
-            let staged = backend
-                .iter()
-                .flat_map(|contributions| contributions.staged(plan))
-                .cloned();
+            let staged = backend.iter().flat_map(|contributions| contributions.staged(plan)).cloned();
 
             Some(
                 crate::profile::profile_operation(
@@ -588,9 +512,11 @@ impl Compilation {
             let mut link_inputs = linking.inputs.clone();
 
             if let Some(native) = native {
-                link_inputs = link_inputs.with_additional_native_inputs(
-                    stage_selected_native_inputs(native, staging, cancellation)?,
-                );
+                link_inputs = link_inputs.with_additional_native_inputs(stage_selected_native_inputs(
+                    native,
+                    staging,
+                    cancellation,
+                )?);
             }
 
             let link_plan = construct_link_plan(
@@ -680,9 +606,7 @@ impl Compilation {
             crate::profile::ProfileOperation::ArtifactPublication,
             || {
                 Ok(match &linked {
-                    Some((link, outcome)) => {
-                        publisher.publish_linked(plan, contributions, link, outcome)
-                    }
+                    Some((link, outcome)) => publisher.publish_linked(plan, contributions, link, outcome),
                     None => publisher.publish(plan, contributions),
                 })
             },
@@ -727,30 +651,28 @@ mod tests {
     use bray_codegen::test_support::codegen_partition_compatibility;
     use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
     use bray_emitter::{
-        ArtifactKind, ArtifactRequirement, BackendEmissionPolicy, EmissionBackend, EmissionPlanner,
-        EmissionRequest, EmissionStatus, LinkStagingError, ReplacementPolicy, RequestedArtifact,
-        RequestedArtifactDestination,
+        ArtifactKind, ArtifactRequirement, BackendEmissionPolicy, EmissionBackend, EmissionPlanner, EmissionRequest,
+        EmissionStatus, LinkStagingError, ReplacementPolicy, RequestedArtifact, RequestedArtifactDestination,
     };
     use bray_ir::{MirUnit, MirUnitId};
     use bray_lowering::{ExecutableHostLoweringInput, lower_executable_host};
     use bray_package_interface::{
-        InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind,
-        PackageInterfaceIdentity,
+        InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageInterfaceIdentity,
     };
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
     use bray_target::test_support::test_target_profile;
     use bray_target::{TargetOutputDescription, TargetOutputKind, TargetOutputName};
     use bray_testing::{
-        TemporaryFile, assert_goal_state_diagnostic_kind, test_bound_unit,
-        test_executable_host_contract_for, test_mir_target,
+        TemporaryFile, assert_goal_state_diagnostic_kind, test_bound_unit, test_executable_host_contract_for,
+        test_mir_target,
     };
 
     use super::{ProductEmissionError, ProductEmissionErrorKind, ProductEmissionInputs};
     use crate::test_support::{compilation_with_product, package_version};
     use crate::{
-        CancellationToken, Compilation, CompilationOptions, CompilationRequest,
-        PackageInterfaceExportRequest, SelectedTarget, WorkerBudget,
+        CancellationToken, Compilation, CompilationOptions, CompilationRequest, PackageInterfaceExportRequest,
+        SelectedTarget, WorkerBudget,
     };
 
     #[test]
@@ -795,9 +717,7 @@ mod tests {
             .fact_runtime
             .set_test_observer(FactEvaluationTestObserver::new(move |key| {
                 if *key == CompilationFactKey::SemanticDiagnostics {
-                    let compilation = checked_compilation
-                        .upgrade()
-                        .expect("fixture `upgrade` call must succeed");
+                    let compilation = checked_compilation.upgrade().expect("fixture `upgrade` call must succeed");
 
                     assert!(
                         compilation
@@ -901,11 +821,8 @@ mod tests {
 
         let inputs = ProductEmissionInputs::new(&target_outputs);
 
-        let result = compilation.emit_product_with_cancellation(
-            emission_request(destination.path()),
-            inputs,
-            &cancellation,
-        );
+        let result =
+            compilation.emit_product_with_cancellation(emission_request(destination.path()), inputs, &cancellation);
 
         assert!(matches!(
             result,
@@ -953,10 +870,7 @@ mod tests {
         let outputs = TargetOutputDescription::try_new(selected, [name])
             .unwrap_or_else(|error| panic!("test target outputs must be valid: {error:?}"));
 
-        assert_eq!(
-            compilation.validate_product_request(&request, &outputs),
-            Ok(())
-        );
+        assert_eq!(compilation.validate_product_request(&request, &outputs), Ok(()));
     }
 
     #[test]
@@ -964,10 +878,7 @@ mod tests {
         let product = ProductIdentity::try_new(package_identity(), "application")
             .unwrap_or_else(|| panic!("test product identity must be valid"));
 
-        let host = test_executable_host_contract_for(
-            product.clone(),
-            test_mir_target().identity().clone(),
-        );
+        let host = test_executable_host_contract_for(product.clone(), test_mir_target().identity().clone());
 
         let host_mir = executable_host_mir(host.clone());
 
@@ -999,10 +910,7 @@ mod tests {
             target,
         );
 
-        assert_goal_state_diagnostic_kind(
-            create.diagnostics(),
-            DiagnosticKind::EmissionArtifactIoFailed,
-        );
+        assert_goal_state_diagnostic_kind(create.diagnostics(), DiagnosticKind::EmissionArtifactIoFailed);
 
         let read = ProductEmissionError::new(
             ProductEmissionErrorKind::Staging(LinkStagingError::Read {
@@ -1014,10 +922,7 @@ mod tests {
             target,
         );
 
-        assert_goal_state_diagnostic_kind(
-            read.diagnostics(),
-            DiagnosticKind::EmissionArtifactIoFailed,
-        );
+        assert_goal_state_diagnostic_kind(read.diagnostics(), DiagnosticKind::EmissionArtifactIoFailed);
 
         let write = ProductEmissionError::new(
             ProductEmissionErrorKind::Staging(LinkStagingError::Write {
@@ -1029,10 +934,7 @@ mod tests {
             target,
         );
 
-        assert_goal_state_diagnostic_kind(
-            write.diagnostics(),
-            DiagnosticKind::EmissionArtifactIoFailed,
-        );
+        assert_goal_state_diagnostic_kind(write.diagnostics(), DiagnosticKind::EmissionArtifactIoFailed);
 
         let flush = ProductEmissionError::new(
             ProductEmissionErrorKind::Staging(LinkStagingError::Flush {
@@ -1044,10 +946,7 @@ mod tests {
             target,
         );
 
-        assert_goal_state_diagnostic_kind(
-            flush.diagnostics(),
-            DiagnosticKind::EmissionArtifactIoFailed,
-        );
+        assert_goal_state_diagnostic_kind(flush.diagnostics(), DiagnosticKind::EmissionArtifactIoFailed);
     }
 
     fn compilation(source: &str, workers: WorkerBudget) -> Compilation {
@@ -1065,24 +964,16 @@ mod tests {
         )
         .unwrap_or_else(|| panic!("test package interface identity must be valid"));
 
-        let export =
-            PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0));
+        let export = PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0));
 
-        let source = SourceInput::virtual_text(
-            SourceIdentity::new(0),
-            "library.bray",
-            SourceVersion::new(0),
-            source,
-        );
+        let source = SourceInput::virtual_text(SourceIdentity::new(0), "library.bray", SourceVersion::new(0), source);
 
-        let options =
-            CompilationOptions::new(workers, ProductKind::Library, SelectedTarget::default());
+        let options = CompilationOptions::new(workers, ProductKind::Library, SelectedTarget::default());
 
-        let request = CompilationRequest::with_options(package, vec![source], options)
-            .with_package_interface_export(export);
+        let request =
+            CompilationRequest::with_options(package, vec![source], options).with_package_interface_export(export);
 
-        Compilation::load(request)
-            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
+        Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
     }
 
     fn emission_request(destination: &std::path::Path) -> EmissionRequest {
@@ -1111,8 +1002,7 @@ mod tests {
     }
 
     fn package_identity() -> PackageIdentity {
-        PackageIdentity::try_new("example.package")
-            .unwrap_or_else(|| panic!("test package identity must be valid"))
+        PackageIdentity::try_new("example.package").unwrap_or_else(|| panic!("test package identity must be valid"))
     }
 
     fn executable_host_mir(host: bray_runtime_interface::ExecutableHostContract) -> MirUnit {
@@ -1140,9 +1030,7 @@ mod tests {
                 bray_codegen::DebugInformationMode::None,
                 bray_codegen::DebugInformationOutputMode::Omit,
                 Some(bray_codegen::LinkableArtifactKind::RelocatableObject),
-                bray_codegen::BackendSerializationOptions::new(
-                    bray_codegen::AssemblySyntaxKind::TargetDefault,
-                ),
+                bray_codegen::BackendSerializationOptions::new(bray_codegen::AssemblySyntaxKind::TargetDefault),
             ),
         );
 

@@ -49,6 +49,8 @@ pub enum DiagnosticProjectGeneratorFailure {
     NonUtf8Output {
         /// Declared output identity.
         path: crate::DiagnosticSnippet,
+        /// Byte offset of the first byte that is not part of valid UTF-8.
+        byte_offset: u64,
     },
     /// An input is a link, directory, or other non-regular file.
     InputNotRegular {

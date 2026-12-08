@@ -43,11 +43,7 @@ fn generic_calls_infer_arguments_from_trait_fulfillment_receivers() {
         .semantic_selections(key)
         .unwrap_or_else(|error| panic!("fulfillment selection must publish: {error:?}"));
 
-    assert!(
-        selections.diagnostics().is_empty(),
-        "{:?}",
-        selections.diagnostics()
-    );
+    assert!(selections.diagnostics().is_empty(), "{:?}", selections.diagnostics());
 }
 
 #[test]
@@ -76,11 +72,7 @@ fn active_generic_constraints_enable_constrained_implementation_candidates() {
         .semantic_selections(key)
         .unwrap_or_else(|error| panic!("constrained generic call must publish: {error:?}"));
 
-    assert!(
-        selections.diagnostics().is_empty(),
-        "{:?}",
-        selections.diagnostics()
-    );
+    assert!(selections.diagnostics().is_empty(), "{:?}", selections.diagnostics());
 
     let selected = selections
         .value()
@@ -167,7 +159,9 @@ fn explicit_generic_calls_publish_specialized_types_and_selections() {
 
     let selection = only_call_selection(selections.value());
 
-    let SemanticSelection::Call(call) = selection.selection() else { panic!("explicit generics select a callable"); };
+    let SemanticSelection::Call(call) = selection.selection() else {
+        panic!("explicit generics select a callable");
+    };
 
     let Some(result) = types.value().expression(selection.expression()) else {
         panic!("generic call must have a final type");
@@ -178,30 +172,48 @@ fn explicit_generic_calls_publish_specialized_types_and_selections() {
         Err(error) => panic!("semantic values must be available: {error:?}"),
     };
 
-    let instance = call.resolution().declaration_source().expect("generic selection retains its declaration instance");
+    let instance = call
+        .resolution()
+        .declaration_source()
+        .expect("generic selection retains its declaration instance");
+
     let substitution = values.generic_substitution_data(instance.substitution());
 
-    let arguments = call.arguments().iter().map(|argument| {
-        let bray_bound_tree::SelectedArgument::Explicit { conversion, .. } = argument else {
-            panic!("generic fixture uses two explicit inputs");
-        };
+    let arguments = call
+        .arguments()
+        .iter()
+        .map(|argument| {
+            let bray_bound_tree::SelectedArgument::Explicit { conversion, .. } = argument else {
+                panic!("generic fixture uses two explicit inputs");
+            };
 
-        bray_symbols::GenericArgument::Type(conversion.target_type())
-    }).collect::<Vec<_>>();
+            bray_symbols::GenericArgument::Type(conversion.target_type())
+        })
+        .collect::<Vec<_>>();
 
-    assert_eq!(substitution.bindings().iter().map(|binding| binding.argument()).collect::<Vec<_>>(), arguments);
+    assert_eq!(
+        substitution
+            .bindings()
+            .iter()
+            .map(|binding| binding.argument())
+            .collect::<Vec<_>>(),
+        arguments
+    );
+
     assert_eq!(arguments[0], bray_symbols::GenericArgument::Type(result.ty()));
     assert_ne!(arguments[0], arguments[1]);
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let result = values.type_data(result.ty());
 
     assert!(matches!(
         result,
-        TypeData::Named {
-            definition: NamedTypeSymbolId::Struct(_),
-            ..
-        }
+        TypeData::Named { definition: NamedTypeSymbolId::Struct(_), .. }
     ));
 }
 
@@ -330,10 +342,7 @@ fn generic_instance_method_diagnostics_count_only_method_arguments() {
     assert!(rejections.rejections().iter().any(|rejection| {
         matches!(
             rejection.reason(),
-            DiagnosticSelectionRejectionReason::GenericArgumentCount {
-                provided: 2,
-                maximum: 1,
-            }
+            DiagnosticSelectionRejectionReason::GenericArgumentCount { provided: 2, maximum: 1 }
         )
     }));
 }

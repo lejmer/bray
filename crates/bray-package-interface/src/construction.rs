@@ -1,14 +1,14 @@
 use std::collections::BTreeMap;
 
 use bray_symbols::{
-    AnySymbolId, ExternalSymbolKey, ImportedInterfaceId, ImportedLookupEdge,
-    ImportedSymbolRelationship, ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError,
-    ImportedSymbolSkeletonInput, InterfaceSymbolId, PackageIdentity, SymbolId,
+    AnySymbolId, ExternalSymbolKey, ImportedInterfaceId, ImportedLookupEdge, ImportedSymbolRelationship,
+    ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput, InterfaceSymbolId,
+    PackageIdentity, SymbolId,
 };
 
 use crate::{
-    DependencyInterfaceId, InterfaceContentHash, InterfaceProductIdentity,
-    InterfaceSymbolReference, PackageInterfaceSurface,
+    DependencyInterfaceId, InterfaceContentHash, InterfaceProductIdentity, InterfaceSymbolReference,
+    PackageInterfaceSurface,
 };
 
 /// One loaded validated package surface participating in imported symbol construction.
@@ -26,11 +26,7 @@ impl<'surface> LoadedInterfaceSurface<'surface> {
         content_hash: InterfaceContentHash,
         surface: &'surface PackageInterfaceSurface,
     ) -> Self {
-        Self {
-            interface,
-            content_hash,
-            surface,
-        }
+        Self { interface, content_hash, surface }
     }
 
     /// Returns the loaded-interface handle used by imported record keys.
@@ -139,8 +135,7 @@ pub fn construct_imported_symbol_skeletons<'surface>(
         .map(|loaded| construction_input(*loaded, &package_index))
         .collect::<Result<Vec<_>, _>>()?;
 
-    ImportedSymbolSkeleton::try_new(first_symbol_id, inputs)
-        .map_err(ImportedSymbolConstructionError::Symbols)
+    ImportedSymbolSkeleton::try_new(first_symbol_id, inputs).map_err(ImportedSymbolConstructionError::Symbols)
 }
 
 /// Resolves validated interface references through one immutable imported symbol skeleton.
@@ -162,15 +157,10 @@ impl<'surface> ImportedInterfaceSymbolResolver<'surface> {
     ) -> Self {
         let surfaces: Vec<_> = surfaces.into_iter().collect();
 
-        let package_index = package_index(&surfaces)
-            .expect("constructed imported symbol skeleton must have unique packages");
+        let package_index =
+            package_index(&surfaces).expect("constructed imported symbol skeleton must have unique packages");
 
-        Self {
-            current,
-            package_index,
-            symbols,
-            compiler_known,
-        }
+        Self { current, package_index, symbols, compiler_known }
     }
 
     fn resolve_external_key(
@@ -180,10 +170,7 @@ impl<'surface> ImportedInterfaceSymbolResolver<'surface> {
         lookup_target_key(self.current, &self.package_index, reference)
     }
 
-    fn resolve_compiler_known(
-        &self,
-        reference: &crate::CompilerKnownSymbolReference,
-    ) -> Option<AnySymbolId> {
+    fn resolve_compiler_known(&self, reference: &crate::CompilerKnownSymbolReference) -> Option<AnySymbolId> {
         self.compiler_known
             .get(reference.key())
             .copied()
@@ -205,23 +192,16 @@ impl crate::InterfaceSymbolResolver for ImportedInterfaceSymbolResolver<'_> {
     fn symbol_key(&self, reference: &InterfaceSymbolReference) -> Option<bray_symbols::SymbolKey> {
         if let InterfaceSymbolReference::CompilerKnown(reference) = reference {
             // Compiler-known keys are Arc-backed and imported templates retain the identity.
-            return self
-                .resolve_compiler_known(reference)
-                .map(|_| reference.key().clone());
+            return self.resolve_compiler_known(reference).map(|_| reference.key().clone());
         }
 
-        self.resolve_external_key(reference)
-            .ok()
-            .map(bray_symbols::SymbolKey::external)
+        self.resolve_external_key(reference).ok().map(bray_symbols::SymbolKey::external)
     }
 }
 
 fn package_index<'surface>(
     surfaces: &[LoadedInterfaceSurface<'surface>],
-) -> Result<
-    BTreeMap<PackageIdentity, LoadedInterfaceSurface<'surface>>,
-    ImportedSymbolConstructionError,
-> {
+) -> Result<BTreeMap<PackageIdentity, LoadedInterfaceSurface<'surface>>, ImportedSymbolConstructionError> {
     let mut packages = BTreeMap::new();
 
     for loaded in surfaces {
@@ -377,9 +357,8 @@ mod tests {
 
     use bray_compiler_known::CompilerKnownDeclarationKey;
     use bray_symbols::{
-        AnySymbolId, ExternalSymbolKey, ImportedInterfaceId, ImportedSymbolIdentityInput,
-        InterfaceSymbolId, MemberLookupResult, ModulePathKey, PackageIdentity, SymbolId,
-        SymbolKind, SymbolName,
+        AnySymbolId, ExternalSymbolKey, ImportedInterfaceId, ImportedSymbolIdentityInput, InterfaceSymbolId,
+        MemberLookupResult, ModulePathKey, PackageIdentity, SymbolId, SymbolKind, SymbolName,
     };
 
     use super::{
@@ -388,10 +367,9 @@ mod tests {
     };
     use crate::test_support::package_version;
     use crate::{
-        DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceContentHash,
-        InterfaceDependency, InterfaceProductIdentity, InterfaceProductKind,
-        InterfaceSymbolReference, PackageInterfaceIdentity, PackageInterfaceSurface,
-        SymbolRelationship, SymbolRelationshipKind,
+        DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceContentHash, InterfaceDependency,
+        InterfaceProductIdentity, InterfaceProductKind, InterfaceSymbolReference, PackageInterfaceIdentity,
+        PackageInterfaceSurface, SymbolRelationship, SymbolRelationshipKind,
     };
 
     const DEPENDENCY_HASH: InterfaceContentHash = InterfaceContentHash::from_bytes([1; 32]);
@@ -402,11 +380,7 @@ mod tests {
         let dependency = dependency_surface("dependency-product");
         let dependency_function = function_key("dependency.package", "run");
 
-        let consumer = consumer_surface(
-            "dependency-product",
-            DEPENDENCY_HASH,
-            dependency_function.clone(),
-        );
+        let consumer = consumer_surface("dependency-product", DEPENDENCY_HASH, dependency_function.clone());
 
         let forward = construct(
             &dependency,
@@ -430,9 +404,7 @@ mod tests {
 
         let consumer_module_key = module_key("consumer.package");
 
-        let Some(AnySymbolId::Module(consumer_module)) =
-            forward.symbol_by_external_key(&consumer_module_key)
-        else {
+        let Some(AnySymbolId::Module(consumer_module)) = forward.symbol_by_external_key(&consumer_module_key) else {
             panic!("consumer module key must resolve");
         };
 
@@ -474,11 +446,7 @@ mod tests {
             construct_imported_symbol_skeletons(
                 SymbolId::new(0),
                 [
-                    loaded(
-                        1,
-                        InterfaceContentHash::from_bytes([8; 32]),
-                        &matching_dependency
-                    ),
+                    loaded(1, InterfaceContentHash::from_bytes([8; 32]), &matching_dependency),
                     loaded(2, CONSUMER_HASH, &consumer),
                 ],
             ),
@@ -527,9 +495,7 @@ mod tests {
         let loaded = loaded(1, DEPENDENCY_HASH, &surface);
         let symbols = construct(&surface, &surface, [loaded]);
 
-        let Some(symbol) =
-            symbols.symbol_by_external_key(&function_key("dependency.package", "run"))
-        else {
+        let Some(symbol) = symbols.symbol_by_external_key(&function_key("dependency.package", "run")) else {
             panic!("test function must resolve");
         };
 
@@ -537,16 +503,14 @@ mod tests {
             panic!("test compiler-known key must be valid");
         };
 
-        let Some(function_key) =
-            bray_symbols::SymbolKey::compiler_known_declaration(key.clone(), SymbolKind::Function)
+        let Some(function_key) = bray_symbols::SymbolKey::compiler_known_declaration(key.clone(), SymbolKind::Function)
         else {
             panic!("test compiler-known function key must be valid");
         };
 
         let compiler_known = BTreeMap::from([(function_key.clone(), symbol)]);
 
-        let resolver =
-            ImportedInterfaceSymbolResolver::new(loaded, [loaded], &symbols, &compiler_known);
+        let resolver = ImportedInterfaceSymbolResolver::new(loaded, [loaded], &symbols, &compiler_known);
 
         let compiler_known_reference = InterfaceSymbolReference::CompilerKnown(
             crate::CompilerKnownSymbolReference::try_new(function_key.clone())
@@ -568,11 +532,8 @@ mod tests {
                 &resolver,
                 &InterfaceSymbolReference::CompilerKnown(
                     crate::CompilerKnownSymbolReference::try_new(
-                        bray_symbols::SymbolKey::compiler_known_declaration(
-                            key,
-                            SymbolKind::Struct,
-                        )
-                        .unwrap_or_else(|| panic!("test compiler-known struct key must be valid")),
+                        bray_symbols::SymbolKey::compiler_known_declaration(key, SymbolKind::Struct,)
+                            .unwrap_or_else(|| panic!("test compiler-known struct key must be valid")),
                     )
                     .unwrap_or_else(|| panic!("test compiler-known reference must be valid")),
                 ),
@@ -586,10 +547,7 @@ mod tests {
             "dependency.package",
             product_name,
             [],
-            Some((
-                "run",
-                InterfaceSymbolReference::Local(InterfaceSymbolId::new(2)),
-            )),
+            Some(("run", InterfaceSymbolReference::Local(InterfaceSymbolId::new(2)))),
         )
     }
 
@@ -692,13 +650,7 @@ mod tests {
             panic!("test interface identity must be valid");
         };
 
-        match PackageInterfaceSurface::try_new(
-            identity,
-            dependencies,
-            symbols,
-            relationships,
-            exports,
-        ) {
+        match PackageInterfaceSurface::try_new(identity, dependencies, symbols, relationships, exports) {
             Ok(surface) => surface,
             Err(error) => panic!("test package interface surface must be valid: {error:?}"),
         }
@@ -751,11 +703,7 @@ mod tests {
     }
 
     fn function_key(package_name: &str, name: &str) -> ExternalSymbolKey {
-        match ExternalSymbolKey::named(
-            module_key(package_name),
-            SymbolKind::Function,
-            symbol_name(name),
-        ) {
+        match ExternalSymbolKey::named(module_key(package_name), SymbolKind::Function, symbol_name(name)) {
             Some(function) => function,
             None => panic!("module key must own test function key"),
         }

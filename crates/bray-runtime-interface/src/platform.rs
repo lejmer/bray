@@ -103,10 +103,7 @@ mod tests {
 
     #[test]
     fn complete_platform_role_catalog_has_unique_identities() {
-        let ids = PlatformServiceRole::ALL
-            .iter()
-            .map(|role| role.id())
-            .collect::<BTreeSet<_>>();
+        let ids = PlatformServiceRole::ALL.iter().map(|role| role.id()).collect::<BTreeSet<_>>();
 
         let names = PlatformServiceRole::ALL
             .iter()
@@ -152,15 +149,9 @@ mod tests {
         assert_eq!(input_lock.id(), 0x0102);
         assert_eq!(input_lock.as_str(), "platform.standard_input.lock");
 
-        assert_eq!(
-            PlatformServiceRole::from_id(input_lock.id()),
-            Some(input_lock)
-        );
+        assert_eq!(PlatformServiceRole::from_id(input_lock.id()), Some(input_lock));
 
-        assert_eq!(
-            PlatformServiceRole::from_name(input_lock.as_str()),
-            Some(input_lock)
-        );
+        assert_eq!(PlatformServiceRole::from_name(input_lock.as_str()), Some(input_lock));
 
         assert!(input_lock.signature().parameters().is_empty());
         assert_eq!(input_lock.signature().result(), PlatformAbiType::Status);
@@ -254,10 +245,7 @@ mod tests {
     fn filesystem_close_roles_report_release_with_expected_symbols() {
         for (role, symbol) in [
             (PlatformServiceRole::FileClose, "bray_platform_file_close"),
-            (
-                PlatformServiceRole::DirectoryClose,
-                "bray_platform_directory_close",
-            ),
+            (PlatformServiceRole::DirectoryClose, "bray_platform_directory_close"),
         ] {
             assert_eq!(role.native_symbol(), symbol);
 
@@ -312,10 +300,7 @@ mod tests {
         assert_eq!(binding.module().collect::<Vec<_>>(), ["std", "io"]);
         assert_eq!(binding.declaration(), "platform_standard_output_flush");
 
-        assert_eq!(
-            binding.dotted_path(),
-            "std.io.platform_standard_output_flush"
-        );
+        assert_eq!(binding.dotted_path(), "std.io.platform_standard_output_flush");
 
         assert_eq!(
             PlatformServiceBinding::try_new(PlatformServiceRole::StandardOutputFlush, "flush"),

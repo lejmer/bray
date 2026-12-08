@@ -149,9 +149,7 @@ fn execute(
         return Err(failure);
     }
 
-    let status = failure
-        .status
-        .expect("completed capture has reaped its child");
+    let status = failure.status.expect("completed capture has reaped its child");
 
     if require_success && !status.success() {
         failure.cause = Cause::NonzeroExit;
@@ -237,9 +235,7 @@ fn contain(child: &Job, failure: &mut Failure) {
         result => {
             let error = match result {
                 Err(error) => error,
-                Ok(None) => {
-                    io::Error::new(io::ErrorKind::TimedOut, "child was not reaped after kill")
-                }
+                Ok(None) => io::Error::new(io::ErrorKind::TimedOut, "child was not reaped after kill"),
                 Ok(Some(_)) => unreachable!("reaped status handled above"),
             };
 
@@ -265,9 +261,10 @@ fn exit_status(status: subprocess::ExitStatus) -> io::Result<ExitStatus> {
     #[cfg(windows)]
     use subprocess::windows::ExitStatusExt as _;
 
-    status.into_raw().map(ExitStatus::from_raw).ok_or_else(|| {
-        io::Error::other("validation child exit status was consumed by another waiter")
-    })
+    status
+        .into_raw()
+        .map(ExitStatus::from_raw)
+        .ok_or_else(|| io::Error::other("validation child exit status was consumed by another waiter"))
 }
 
 impl fmt::Display for Failure {
@@ -292,18 +289,10 @@ impl fmt::Display for Failure {
         }
 
         for (name, capture) in [("stdout", &self.stdout), ("stderr", &self.stderr)] {
-            write!(
-                formatter,
-                "\n{name}:\n{}",
-                String::from_utf8_lossy(&capture.bytes)
-            )?;
+            write!(formatter, "\n{name}:\n{}", String::from_utf8_lossy(&capture.bytes))?;
 
             if capture.discarded != 0 {
-                write!(
-                    formatter,
-                    "\n[{name} truncated: {} bytes discarded]",
-                    capture.discarded
-                )?;
+                write!(formatter, "\n[{name} truncated: {} bytes discarded]", capture.discarded)?;
             }
         }
 
@@ -345,15 +334,9 @@ mod tests {
         let output = success(fixture("noisy"), Duration::from_secs(5))
             .expect("noisy child must finish while both pipes are drained");
 
-        assert_eq!(
-            output.stdout.iter().filter(|byte| **byte == 0xa5).count(),
-            256 * 1024
-        );
+        assert_eq!(output.stdout.iter().filter(|byte| **byte == 0xa5).count(), 256 * 1024);
 
-        assert_eq!(
-            output.stderr.iter().filter(|byte| **byte == 0x5a).count(),
-            256 * 1024
-        );
+        assert_eq!(output.stderr.iter().filter(|byte| **byte == 0x5a).count(), 256 * 1024);
 
         assert!(!output.stdout.contains(&0x5a));
         assert!(!output.stderr.contains(&0xa5));
@@ -363,17 +346,12 @@ mod tests {
     fn timeout_preserves_partial_output_and_reaps_without_claiming_cleanup() {
         let start = Instant::now();
 
-        let failure = output(fixture("hang"), Duration::from_millis(500))
-            .expect_err("hanging child must time out");
+        let failure = output(fixture("hang"), Duration::from_millis(500)).expect_err("hanging child must time out");
 
         assert!(matches!(failure.cause, Cause::Timeout(_)));
         assert!(start.elapsed() < Duration::from_secs(5));
 
-        assert!(
-            failure
-                .command
-                .contains("validation_process::tests::child_fixture")
-        );
+        assert!(failure.command.contains("validation_process::tests::child_fixture"));
 
         assert!(String::from_utf8_lossy(&failure.stderr.bytes).contains("started"));
         assert!(!String::from_utf8_lossy(&failure.stderr.bytes).contains("fixture cleanup"));
@@ -411,15 +389,9 @@ mod tests {
     }
 
     fn assert_reaped(failure: &Failure) {
-        assert!(
-            failure.status.is_some(),
-            "child must have been reaped: {failure}"
-        );
+        assert!(failure.status.is_some(), "child must have been reaped: {failure}");
 
-        assert!(
-            failure.containment_errors.is_empty(),
-            "containment failed: {failure}"
-        );
+        assert!(failure.containment_errors.is_empty(), "containment failed: {failure}");
 
         #[cfg(target_os = "linux")]
         {
@@ -440,14 +412,14 @@ mod tests {
 
     #[test]
     fn nonzero_exit_remains_available_to_scenario_oracles_or_reports_full_failure() {
-        let result = output(fixture("nonzero"), Duration::from_secs(5))
-            .expect("expected nonzero status is a scenario outcome");
+        let result =
+            output(fixture("nonzero"), Duration::from_secs(5)).expect("expected nonzero status is a scenario outcome");
 
         assert_eq!(result.status.code(), Some(17));
         assert!(String::from_utf8_lossy(&result.stderr).contains("original failure"));
 
-        let failure = success(fixture("nonzero"), Duration::from_secs(5))
-            .expect_err("success policy must reject nonzero exit");
+        let failure =
+            success(fixture("nonzero"), Duration::from_secs(5)).expect_err("success policy must reject nonzero exit");
 
         assert!(matches!(failure.cause, Cause::NonzeroExit));
         assert_eq!(failure.status.and_then(|status| status.code()), Some(17));
@@ -476,12 +448,10 @@ mod tests {
         let directory = crate::workspace::temporary_directory();
         let executable = directory.path().join("missing-validation-executable");
 
-        let failure = output(Exec::cmd(&executable), Duration::from_secs(1))
-            .expect_err("missing child must fail to spawn");
+        let failure =
+            output(Exec::cmd(&executable), Duration::from_secs(1)).expect_err("missing child must fail to spawn");
 
-        assert!(
-            matches!(&failure.cause, Cause::Spawn(error) if error.kind() == std::io::ErrorKind::NotFound)
-        );
+        assert!(matches!(&failure.cause, Cause::Spawn(error) if error.kind() == std::io::ErrorKind::NotFound));
 
         assert!(failure.command.contains("missing-validation-executable"));
         assert!(std::error::Error::source(&*failure).is_some());
@@ -546,13 +516,9 @@ mod tests {
                 std::io::stdout().flush().expect("PID must reach parent");
 
                 loop {
-                    std::io::stdout()
-                        .write_all(&[0xa5; 4096])
-                        .expect("fixture stdout must drain");
+                    std::io::stdout().write_all(&[0xa5; 4096]).expect("fixture stdout must drain");
 
-                    std::io::stderr()
-                        .write_all(&[0x5a; 4096])
-                        .expect("fixture stderr must drain");
+                    std::io::stderr().write_all(&[0x5a; 4096]).expect("fixture stderr must drain");
                 }
             }
             "nonzero" => {

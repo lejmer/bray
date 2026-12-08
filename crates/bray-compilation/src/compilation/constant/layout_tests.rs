@@ -63,10 +63,7 @@ fn constant_layout_queries_reject_invalid_fixed_and_trailing_types() {
 
         let diagnostics = evaluated.diagnostics();
 
-        assert!(
-            diagnostics.by_kind(expected).next().is_some(),
-            "{source}: {diagnostics:?}"
-        );
+        assert!(diagnostics.by_kind(expected).next().is_some(), "{source}: {diagnostics:?}");
 
         if expected == bray_diagnostics::DiagnosticKind::CheckingTypeLayoutOverflow {
             bray_testing::assert_goal_state_diagnostic_kind(
@@ -74,10 +71,7 @@ fn constant_layout_queries_reject_invalid_fixed_and_trailing_types() {
                 bray_diagnostics::DiagnosticKind::CheckingTypeLayoutOverflow,
             );
 
-            let overflow = diagnostics
-                .by_kind(expected)
-                .next()
-                .expect("layout overflow");
+            let overflow = diagnostics.by_kind(expected).next().expect("layout overflow");
 
             assert!(overflow.primary_span().is_some());
 
@@ -131,10 +125,7 @@ const SIZE: usize = std.memory.size_of<u64>();
     }
 }
 
-fn named_constant_key(
-    compilation: &crate::Compilation,
-    name: &str,
-) -> bray_symbols::ConstantInstanceKey {
+fn named_constant_key(compilation: &crate::Compilation, name: &str) -> bray_symbols::ConstantInstanceKey {
     let symbols = compilation.symbol_graph().expect("layout symbols");
     let values = compilation.semantic_value_store().expect("layout values");
 
@@ -150,9 +141,8 @@ fn named_constant_key(
 
     let definition = bray_symbols::AnyConstantDefinitionId::Constant(symbol.id());
 
-    let substitution =
-        crate::compilation::substitution::empty_substitution(values, definition.into_any())
-            .expect("closed layout constant");
+    let substitution = crate::compilation::substitution::empty_substitution(values, definition.into_any())
+        .expect("closed layout constant");
 
     bray_symbols::ConstantInstanceKey::new(definition, substitution, None)
 }

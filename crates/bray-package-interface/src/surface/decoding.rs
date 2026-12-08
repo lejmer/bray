@@ -1,14 +1,11 @@
 use std::str;
 use std::sync::Arc;
 
-use bray_symbols::{
-    ImportedSymbolIdentityInput, InterfaceSymbolId, PackageIdentity, PackageVersion, SymbolName,
-};
+use bray_symbols::{ImportedSymbolIdentityInput, InterfaceSymbolId, PackageIdentity, PackageVersion, SymbolName};
 
 use super::{
-    DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceDependency,
-    InterfaceProductIdentity, InterfaceSymbolReference, PackageInterfaceIdentity,
-    PackageInterfaceSurface, SymbolRelationship,
+    DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceDependency, InterfaceProductIdentity,
+    InterfaceSymbolReference, PackageInterfaceIdentity, PackageInterfaceSurface, SymbolRelationship,
 };
 use crate::decode::{DecodeBudget, read_optional_u32, read_u32, wire_error};
 use crate::semantic::decode_variant;
@@ -16,10 +13,9 @@ use crate::tag::WireTag;
 use crate::validation::is_strictly_sorted;
 use crate::wire::WireReader;
 use crate::{
-    InterfaceContentHash, InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause,
-    InterfaceSectionTag, InterfaceUtf8Failure, InterfaceValidationContext,
-    InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
-    ValidatedInterfaceSection, ValidatedPackageInterface,
+    InterfaceContentHash, InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceSectionTag,
+    InterfaceUtf8Failure, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
+    InterfaceValidationLimits, ValidatedInterfaceSection, ValidatedPackageInterface,
 };
 
 pub(crate) fn decode_surface(
@@ -73,9 +69,7 @@ pub(super) fn decode_sections(
     validate_order(&exports, InterfaceSectionTag::ExportedLookup)?;
 
     PackageInterfaceSurface::try_new(identity, dependencies, symbols, relationships, exports)
-        .map_err(|cause| InterfaceValidationError::SurfaceBuild {
-            cause: Box::new(cause),
-        })
+        .map_err(|cause| InterfaceValidationError::SurfaceBuild { cause: Box::new(cause) })
 }
 
 fn required_section(
@@ -85,9 +79,7 @@ fn required_section(
     interface.section(tag)?.ok_or_else(|| {
         malformed(
             InterfaceValidationContext::Artifact,
-            InterfaceMalformedCause::Missing {
-                field: section_field(tag),
-            },
+            InterfaceMalformedCause::Missing { field: section_field(tag) },
         )
     })
 }
@@ -98,28 +90,16 @@ pub(crate) fn decode_strings(
 ) -> Result<Vec<Arc<str>>, InterfaceValidationError> {
     let context = section_context(section);
 
-    let count = checked_count(
-        section.record_count(),
-        context,
-        InterfaceValidationField::RecordCount,
-    )?;
+    let count = checked_count(section.record_count(), context, InterfaceValidationField::RecordCount)?;
 
     let mut reader = WireReader::new(section.bytes());
 
-    let mut strings =
-        budget.allocate_items(&reader, context, InterfaceValidationField::String, count)?;
+    let mut strings = budget.allocate_items(&reader, context, InterfaceValidationField::String, count)?;
 
     for index in 0..count {
-        let record_context = InterfaceValidationContext::Record {
-            section: section.tag(),
-            index: index as u64,
-        };
+        let record_context = InterfaceValidationContext::Record { section: section.tag(), index: index as u64 };
 
-        let raw_length = read_u32(
-            &mut reader,
-            record_context,
-            InterfaceValidationField::RecordLength,
-        )?;
+        let raw_length = read_u32(&mut reader, record_context, InterfaceValidationField::RecordLength)?;
 
         let length = usize::try_from(raw_length).map_err(|_| {
             numeric_overflow(
@@ -130,10 +110,9 @@ pub(crate) fn decode_strings(
             )
         })?;
 
-        budget.limits().check(
-            InterfaceLimit::StringLength,
-            u64::try_from(length).unwrap_or(u64::MAX),
-        )?;
+        budget
+            .limits()
+            .check(InterfaceLimit::StringLength, u64::try_from(length).unwrap_or(u64::MAX))?;
 
         budget.charge(length)?;
 
@@ -143,31 +122,23 @@ pub(crate) fn decode_strings(
             .read_bytes(length)
             .map_err(wire_error(record_context, InterfaceValidationField::String))?;
 
-        let value =
-            str::from_utf8(bytes).map_err(|cause| InterfaceValidationError::InvalidUtf8 {
-                context: record_context,
-                field: InterfaceValidationField::String,
-                offset: offset as u64,
-                length: length as u64,
-                cause: cause.error_len().map_or(
-                    InterfaceUtf8Failure::IncompleteSequence,
-                    |error_length| InterfaceUtf8Failure::InvalidSequence {
-                        error_length: Some(error_length as u64),
-                    },
-                ),
-            })?;
+        let value = str::from_utf8(bytes).map_err(|cause| InterfaceValidationError::InvalidUtf8 {
+            context: record_context,
+            field: InterfaceValidationField::String,
+            offset: offset as u64,
+            length: length as u64,
+            cause: cause
+                .error_len()
+                .map_or(InterfaceUtf8Failure::IncompleteSequence, |error_length| {
+                    InterfaceUtf8Failure::InvalidSequence { error_length: Some(error_length as u64) }
+                }),
+        })?;
 
         if value.is_empty() {
-            return Err(invalid_value(
-                record_context,
-                InterfaceValidationField::String,
-            ));
+            return Err(invalid_value(record_context, InterfaceValidationField::String));
         }
 
-        if strings
-            .last()
-            .is_some_and(|previous: &Arc<str>| previous.as_ref() >= value)
-        {
+        if strings.last().is_some_and(|previous: &Arc<str>| previous.as_ref() >= value) {
             return Err(malformed(
                 record_context,
                 InterfaceMalformedCause::OrderingViolation {
@@ -229,37 +200,24 @@ pub(crate) fn decode_dependencies(
 ) -> Result<Vec<InterfaceDependency>, InterfaceValidationError> {
     let context = section_context(section);
 
-    let count = checked_count(
-        section.record_count(),
-        context,
-        InterfaceValidationField::RecordCount,
-    )?;
+    let count = checked_count(section.record_count(), context, InterfaceValidationField::RecordCount)?;
 
     let mut reader = WireReader::new(section.bytes());
 
-    let mut dependencies = budget.allocate_items(
-        &reader,
-        context,
-        InterfaceValidationField::Dependency,
-        count,
-    )?;
+    let mut dependencies = budget.allocate_items(&reader, context, InterfaceValidationField::Dependency, count)?;
 
     for index in 0..count {
         let record_context = record_context(section, index);
 
-        let package = package_identity(
-            read_string(&mut reader, strings, record_context)?,
-            record_context,
-        )?;
+        let package = package_identity(read_string(&mut reader, strings, record_context)?, record_context)?;
 
-        let product = product_identity(
-            read_string(&mut reader, strings, record_context)?,
-            record_context,
-        )?;
+        let product = product_identity(read_string(&mut reader, strings, record_context)?, record_context)?;
 
-        let hash = InterfaceContentHash::from_bytes(reader.read_array::<32>().map_err(
-            wire_error(record_context, InterfaceValidationField::ContentHash),
-        )?);
+        let hash = InterfaceContentHash::from_bytes(
+            reader
+                .read_array::<32>()
+                .map_err(wire_error(record_context, InterfaceValidationField::ContentHash))?,
+        );
 
         dependencies.push(InterfaceDependency::new(package, product, hash));
     }
@@ -278,38 +236,21 @@ pub(crate) fn decode_symbols(
 ) -> Result<Vec<ImportedSymbolIdentityInput>, InterfaceValidationError> {
     let context = section_context(section);
 
-    let count = checked_count(
-        section.record_count(),
-        context,
-        InterfaceValidationField::RecordCount,
-    )?;
+    let count = checked_count(section.record_count(), context, InterfaceValidationField::RecordCount)?;
 
     let mut reader = WireReader::new(section.bytes());
 
-    let mut symbols =
-        budget.allocate_items(&reader, context, InterfaceValidationField::Identity, count)?;
+    let mut symbols = budget.allocate_items(&reader, context, InterfaceValidationField::Identity, count)?;
 
     for index in 0..count {
         let record_context = record_context(section, index);
 
-        let kind = read_tag(
-            &mut reader,
-            record_context,
-            InterfaceValidationField::SymbolKind,
-        )?;
+        let kind = read_tag(&mut reader, record_context, InterfaceValidationField::SymbolKind)?;
 
-        let visibility = read_tag(
-            &mut reader,
-            record_context,
-            InterfaceValidationField::Visibility,
-        )?;
+        let visibility = read_tag(&mut reader, record_context, InterfaceValidationField::Visibility)?;
 
-        let container = read_optional_u32(
-            &mut reader,
-            record_context,
-            InterfaceValidationField::Container,
-        )?
-        .map(InterfaceSymbolId::new);
+        let container = read_optional_u32(&mut reader, record_context, InterfaceValidationField::Container)?
+            .map(InterfaceSymbolId::new);
 
         let key = super::reference::decode_local_key_component(
             &mut reader,
@@ -330,9 +271,7 @@ pub(crate) fn decode_symbols(
             )
         })?;
 
-        symbols.push(ImportedSymbolIdentityInput::new(
-            id, key, kind, container, visibility,
-        ));
+        symbols.push(ImportedSymbolIdentityInput::new(id, key, kind, container, visibility));
     }
 
     reader
@@ -348,48 +287,26 @@ pub(crate) fn decode_relationships(
 ) -> Result<Vec<SymbolRelationship>, InterfaceValidationError> {
     let context = section_context(section);
 
-    let count = checked_count(
-        section.record_count(),
-        context,
-        InterfaceValidationField::RecordCount,
-    )?;
+    let count = checked_count(section.record_count(), context, InterfaceValidationField::RecordCount)?;
 
     let mut reader = WireReader::new(section.bytes());
 
-    let mut relationships =
-        budget.allocate_items(&reader, context, InterfaceValidationField::Reference, count)?;
+    let mut relationships = budget.allocate_items(&reader, context, InterfaceValidationField::Reference, count)?;
 
     for index in 0..count {
         let record_context = record_context(section, index);
 
         let relationship = SymbolRelationship::new(
-            read_tag(
-                &mut reader,
-                record_context,
-                InterfaceValidationField::Discriminant,
-            )?,
-            InterfaceSymbolId::new(read_u32(
-                &mut reader,
-                record_context,
-                InterfaceValidationField::Owner,
-            )?),
-            InterfaceSymbolId::new(read_u32(
-                &mut reader,
-                record_context,
-                InterfaceValidationField::Subject,
-            )?),
-            read_u32(
-                &mut reader,
-                record_context,
-                InterfaceValidationField::Ordinal,
-            )?,
+            read_tag(&mut reader, record_context, InterfaceValidationField::Discriminant)?,
+            InterfaceSymbolId::new(read_u32(&mut reader, record_context, InterfaceValidationField::Owner)?),
+            InterfaceSymbolId::new(read_u32(&mut reader, record_context, InterfaceValidationField::Subject)?),
+            read_u32(&mut reader, record_context, InterfaceValidationField::Ordinal)?,
         )
         .with_position({
             let actual = read_u32(&mut reader, record_context, InterfaceValidationField::Role)?;
 
-            decode_variant(actual).ok_or_else(|| {
-                invalid_discriminant(record_context, InterfaceValidationField::Role, actual)
-            })?
+            decode_variant(actual)
+                .ok_or_else(|| invalid_discriminant(record_context, InterfaceValidationField::Role, actual))?
         });
 
         let actual = read_u32(&mut reader, record_context, InterfaceValidationField::Value)?;
@@ -398,11 +315,7 @@ pub(crate) fn decode_relationships(
             0 => relationship,
             1 => relationship.with_mutation(),
             _ => {
-                return Err(invalid_discriminant(
-                    record_context,
-                    InterfaceValidationField::Value,
-                    actual,
-                ));
+                return Err(invalid_discriminant(record_context, InterfaceValidationField::Value, actual));
             }
         };
 
@@ -423,48 +336,24 @@ pub(crate) fn decode_exports(
 ) -> Result<Vec<ExportedLookupEdge>, InterfaceValidationError> {
     let context = section_context(section);
 
-    let count = checked_count(
-        section.record_count(),
-        context,
-        InterfaceValidationField::RecordCount,
-    )?;
+    let count = checked_count(section.record_count(), context, InterfaceValidationField::RecordCount)?;
 
     let mut reader = WireReader::new(section.bytes());
 
-    let mut exports =
-        budget.allocate_items(&reader, context, InterfaceValidationField::Reference, count)?;
+    let mut exports = budget.allocate_items(&reader, context, InterfaceValidationField::Reference, count)?;
 
     for index in 0..count {
         let record_context = record_context(section, index);
 
-        let owner = InterfaceSymbolId::new(read_u32(
-            &mut reader,
-            record_context,
-            InterfaceValidationField::Owner,
-        )?);
+        let owner = InterfaceSymbolId::new(read_u32(&mut reader, record_context, InterfaceValidationField::Owner)?);
 
-        let name = symbol_name(
-            read_string(&mut reader, strings, record_context)?,
-            record_context,
-        )?;
+        let name = symbol_name(read_string(&mut reader, strings, record_context)?, record_context)?;
 
-        let kind: ExportedLookupKind = read_tag(
-            &mut reader,
-            record_context,
-            InterfaceValidationField::SymbolKind,
-        )?;
+        let kind: ExportedLookupKind = read_tag(&mut reader, record_context, InterfaceValidationField::SymbolKind)?;
 
-        let visibility = read_tag(
-            &mut reader,
-            record_context,
-            InterfaceValidationField::Visibility,
-        )?;
+        let visibility = read_tag(&mut reader, record_context, InterfaceValidationField::Visibility)?;
 
-        let actual = read_u32(
-            &mut reader,
-            record_context,
-            InterfaceValidationField::Discriminant,
-        )?;
+        let actual = read_u32(&mut reader, record_context, InterfaceValidationField::Discriminant)?;
 
         let target = match actual {
             1 => InterfaceSymbolReference::Local(InterfaceSymbolId::new(read_u32(
@@ -478,25 +367,13 @@ pub(crate) fn decode_exports(
                     record_context,
                     InterfaceValidationField::Dependency,
                 )?),
-                key: super::reference::decode_external_key(
-                    &mut reader,
-                    strings,
-                    budget,
-                    record_context,
-                )?,
+                key: super::reference::decode_external_key(&mut reader, strings, budget, record_context)?,
             },
             3 => {
-                let key = super::reference::decode_compiler_known_key(
-                    &mut reader,
-                    strings,
-                    budget,
-                    record_context,
-                )?;
+                let key = super::reference::decode_compiler_known_key(&mut reader, strings, budget, record_context)?;
 
-                let reference =
-                    crate::CompilerKnownSymbolReference::try_new(key).ok_or_else(|| {
-                        invalid_value(record_context, InterfaceValidationField::Reference)
-                    })?;
+                let reference = crate::CompilerKnownSymbolReference::try_new(key)
+                    .ok_or_else(|| invalid_value(record_context, InterfaceValidationField::Reference))?;
 
                 InterfaceSymbolReference::CompilerKnown(reference)
             }
@@ -509,9 +386,7 @@ pub(crate) fn decode_exports(
             }
         };
 
-        exports.push(ExportedLookupEdge::new(
-            owner, name, kind, target, visibility,
-        ));
+        exports.push(ExportedLookupEdge::new(owner, name, kind, target, visibility));
     }
 
     reader
@@ -561,8 +436,7 @@ fn package_version(
     value: &str,
     context: InterfaceValidationContext,
 ) -> Result<PackageVersion, InterfaceValidationError> {
-    PackageVersion::try_new(value)
-        .ok_or_else(|| invalid_value(context, InterfaceValidationField::PackageVersion))
+    PackageVersion::try_new(value).ok_or_else(|| invalid_value(context, InterfaceValidationField::PackageVersion))
 }
 
 fn product_identity(
@@ -577,8 +451,7 @@ pub(super) fn symbol_name(
     value: &Arc<str>,
     context: InterfaceValidationContext,
 ) -> Result<SymbolName, InterfaceValidationError> {
-    SymbolName::try_new(Arc::clone(value))
-        .ok_or_else(|| invalid_value(context, InterfaceValidationField::SymbolName))
+    SymbolName::try_new(Arc::clone(value)).ok_or_else(|| invalid_value(context, InterfaceValidationField::SymbolName))
 }
 
 pub(super) fn read_tag<T: WireTag>(
@@ -596,22 +469,15 @@ fn checked_count(
     context: InterfaceValidationContext,
     field: InterfaceValidationField,
 ) -> Result<usize, InterfaceValidationError> {
-    usize::try_from(count)
-        .map_err(|_| numeric_overflow(context, field, count, InterfaceIntegerTarget::Usize))
+    usize::try_from(count).map_err(|_| numeric_overflow(context, field, count, InterfaceIntegerTarget::Usize))
 }
 
 fn section_context(section: ValidatedInterfaceSection<'_>) -> InterfaceValidationContext {
     InterfaceValidationContext::Section(section.tag())
 }
 
-fn record_context(
-    section: ValidatedInterfaceSection<'_>,
-    index: usize,
-) -> InterfaceValidationContext {
-    InterfaceValidationContext::Record {
-        section: section.tag(),
-        index: index as u64,
-    }
+fn record_context(section: ValidatedInterfaceSection<'_>, index: usize) -> InterfaceValidationContext {
+    InterfaceValidationContext::Record { section: section.tag(), index: index as u64 }
 }
 
 fn section_field(tag: InterfaceSectionTag) -> InterfaceValidationField {
@@ -626,16 +492,10 @@ fn section_field(tag: InterfaceSectionTag) -> InterfaceValidationField {
     }
 }
 
-fn validate_order<T: Ord>(
-    values: &[T],
-    section: InterfaceSectionTag,
-) -> Result<(), InterfaceValidationError> {
+fn validate_order<T: Ord>(values: &[T], section: InterfaceSectionTag) -> Result<(), InterfaceValidationError> {
     if let Some(index) = values.windows(2).position(|pair| pair[0] >= pair[1]) {
         return Err(malformed(
-            InterfaceValidationContext::Record {
-                section,
-                index: (index + 1) as u64,
-            },
+            InterfaceValidationContext::Record { section, index: (index + 1) as u64 },
             InterfaceMalformedCause::OrderingViolation {
                 field: InterfaceValidationField::Ordering,
                 previous: index as u64,
@@ -670,10 +530,7 @@ pub(super) const fn invalid_discriminant(
 ) -> InterfaceValidationError {
     malformed(
         context,
-        InterfaceMalformedCause::InvalidDiscriminant {
-            field,
-            actual: actual as u64,
-        },
+        InterfaceMalformedCause::InvalidDiscriminant { field, actual: actual as u64 },
     )
 }
 
@@ -683,12 +540,5 @@ const fn numeric_overflow(
     value: u64,
     target: InterfaceIntegerTarget,
 ) -> InterfaceValidationError {
-    malformed(
-        context,
-        InterfaceMalformedCause::NumericOverflow {
-            field,
-            value,
-            target,
-        },
-    )
+    malformed(context, InterfaceMalformedCause::NumericOverflow { field, value, target })
 }

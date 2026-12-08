@@ -1,31 +1,28 @@
-// rust-style: allow(module-too-large, reason = "declared type representation checking is one recursive checker with shared cycle and copyability state")
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, DiagnosticResult, DiagnosticStoredTypeProblem, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult,
+    DiagnosticStoredTypeProblem, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, DeclaredCopyContract, DeclaredStorageShape,
-    DeclaredStructStorageMember, DeclaredTypeRepresentation, DeclaredUnionStorageMember,
-    DeclaredUnionStorageVariant, GenericArgument, GenericArgumentTemplate,
-    GenericParameterSymbolId, GenericTypeParameterSymbolId, NamedTypeSymbolId, TypeData,
-    TypeExpressionTemplate, TypeId,
+    DeclaredCopyContract, DeclaredTypeRepresentation, GenericArgument, GenericArgumentTemplate,
+    GenericParameterSymbolId, NamedTypeSymbolId, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use crate::{CheckerOutcome, CheckerQueryError, CheckerQueryResult};
 
-use super::model::{
-    DeclaredStorageMember, DeclaredStorageMemberIdentity, DeclaredTypeDefinition,
-    DeclaredUnionVariant, TypeRepresentationContext,
+use super::model::{DeclaredStorageMember, DeclaredTypeDefinition, DeclaredUnionVariant, TypeRepresentationContext};
+
+use super::representation::{
+    ActiveRepresentation, CheckedRepresentation, Copyability, MemberRepresentation, RepresentationCycle,
+    apply_copy_dependencies, canonical_cycle, compiler_known_representation, member_representation,
+    named_representation_role, storage_shape, uninit_representation,
 };
 
-type RepresentationQueryResult<C, T> =
-    CheckerQueryResult<T, <C as TypeRepresentationContext>::UpstreamError>;
+type RepresentationQueryResult<C, T> = CheckerQueryResult<T, <C as TypeRepresentationContext>::UpstreamError>;
 
 /// Derives one source-level named type representation contract.
 pub fn check_declared_type_representation<C>(
@@ -38,134 +35,9 @@ where
     let mut checker = RepresentationChecker::new(context);
 
     match checker.check(subject, None) {
-        Ok(value) => CheckerOutcome::Complete(DiagnosticResult::new(
-            value.representation,
-            checker.diagnostics,
-        )),
+        Ok(value) => CheckerOutcome::Complete(DiagnosticResult::new(value.representation, checker.diagnostics)),
         Err(CheckerQueryError::Cancelled) => CheckerOutcome::Cancelled,
         Err(CheckerQueryError::Upstream(error)) => CheckerOutcome::UpstreamFailure(error),
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Copyability {
-    Always,
-    Conditional,
-    Never,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) struct MemberRepresentation {
-    pub(super) finite: bool,
-    pub(super) plain: bool,
-    c_compatible: bool,
-    flexible: bool,
-    pub(super) copyable: Copyability,
-    pub(super) copy_dependencies: BTreeSet<GenericTypeParameterSymbolId>,
-    pub(super) non_copyable_members: BTreeSet<SourceSpan>,
-    stored_type_problems: BTreeSet<DiagnosticStoredTypeProblem>,
-    recursive_cycles: Vec<RepresentationCycle>,
-    pub(super) recovered: bool,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct RepresentationCycle {
-    root: NamedTypeSymbolId,
-    locations: Vec<SourceSpan>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct ActiveRepresentation {
-    subject: NamedTypeSymbolId,
-    declaration: SourceSpan,
-    incoming_member: Option<SourceSpan>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct CheckedRepresentation {
-    representation: DeclaredTypeRepresentation,
-    recursive_cycles: Vec<RepresentationCycle>,
-}
-
-impl MemberRepresentation {
-    const SCALAR: Self = Self {
-        finite: true,
-        plain: true,
-        c_compatible: true,
-        flexible: false,
-        copyable: Copyability::Always,
-        copy_dependencies: BTreeSet::new(),
-        non_copyable_members: BTreeSet::new(),
-        stored_type_problems: BTreeSet::new(),
-        recursive_cycles: Vec::new(),
-        recovered: false,
-    };
-
-    fn invalid(problem: DiagnosticStoredTypeProblem) -> Self {
-        Self {
-            finite: false,
-            plain: false,
-            c_compatible: false,
-            flexible: false,
-            copyable: Copyability::Never,
-            copy_dependencies: BTreeSet::new(),
-            non_copyable_members: BTreeSet::new(),
-            stored_type_problems: BTreeSet::from([problem]),
-            recursive_cycles: Vec::new(),
-            recovered: false,
-        }
-    }
-
-    const fn recovered_invalid() -> Self {
-        Self {
-            finite: false,
-            plain: false,
-            c_compatible: false,
-            flexible: false,
-            copyable: Copyability::Never,
-            copy_dependencies: BTreeSet::new(),
-            non_copyable_members: BTreeSet::new(),
-            stored_type_problems: BTreeSet::new(),
-            recursive_cycles: Vec::new(),
-            recovered: true,
-        }
-    }
-
-    fn aggregate(values: impl IntoIterator<Item = Self>) -> Self {
-        values.into_iter().fold(Self::SCALAR, |mut result, value| {
-            result.finite &= value.finite;
-            result.plain &= value.plain;
-            result.c_compatible &= value.c_compatible;
-            result.flexible |= value.flexible;
-            result.copyable = combine_copyability(result.copyable, value.copyable);
-            result.copy_dependencies.extend(value.copy_dependencies);
-
-            result
-                .non_copyable_members
-                .extend(value.non_copyable_members);
-
-            result
-                .stored_type_problems
-                .extend(value.stored_type_problems);
-
-            for cycle in value.recursive_cycles {
-                if !result.recursive_cycles.contains(&cycle) {
-                    result.recursive_cycles.push(cycle);
-                }
-            }
-
-            result.recovered |= value.recovered;
-
-            result
-        })
-    }
-}
-
-fn combine_copyability(left: Copyability, right: Copyability) -> Copyability {
-    match (left, right) {
-        (Copyability::Never, _) | (_, Copyability::Never) => Copyability::Never,
-        (Copyability::Conditional, _) | (_, Copyability::Conditional) => Copyability::Conditional,
-        (Copyability::Always, Copyability::Always) => Copyability::Always,
     }
 }
 
@@ -213,8 +85,7 @@ where
 
         let imported = self.context.imported_type_representation(subject)?;
 
-        self.diagnostics
-            .add_range(imported.diagnostics().iter().cloned());
+        self.diagnostics.add_range(imported.diagnostics().iter().cloned());
 
         if let Some(result) = imported.value() {
             // Imported representation records own Arc-backed tag storage.
@@ -228,11 +99,7 @@ where
             });
         }
 
-        if let Some(cycle_start) = self
-            .active
-            .iter()
-            .position(|active| active.subject == subject)
-        {
+        if let Some(cycle_start) = self.active.iter().position(|active| active.subject == subject) {
             return Ok(CheckedRepresentation {
                 representation: DeclaredTypeRepresentation::new(subject),
                 recursive_cycles: vec![canonical_cycle(
@@ -244,8 +111,7 @@ where
 
         let definition = self.context.type_definition(subject)?;
 
-        self.diagnostics
-            .add_range(definition.diagnostics().iter().cloned());
+        self.diagnostics.add_range(definition.diagnostics().iter().cloned());
 
         let maximum_recursion_depth = self.context.maximum_recursion_depth();
 
@@ -283,8 +149,7 @@ where
         self.active.pop();
 
         // The memoized and returned contracts share immutable tag storage.
-        self.completed
-            .insert(subject, result.representation.clone());
+        self.completed.insert(subject, result.representation.clone());
 
         Ok(result)
     }
@@ -296,12 +161,7 @@ where
         let members = definition
             .fields()
             .iter()
-            .chain(
-                definition
-                    .variants()
-                    .iter()
-                    .flat_map(DeclaredUnionVariant::payload),
-            )
+            .chain(definition.variants().iter().flat_map(DeclaredUnionVariant::payload))
             .map(|member| self.check_member(member))
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -373,22 +233,13 @@ where
             }
         }
 
-        let (tags, tag_type) = self.check_union_tags(
-            definition,
-            layout.mode,
-            layout.tag_type,
-            layout.tagless,
-            &mut recovered,
-        )?;
+        let (tags, tag_type) =
+            self.check_union_tags(definition, layout.mode, layout.tag_type, layout.tagless, &mut recovered)?;
 
         let copy = self.check_copy(definition, &member_representation, &mut recovered);
 
         let copy_dependencies = if copy == DeclaredCopyContract::Conditional {
-            member_representation
-                .copy_dependencies
-                .iter()
-                .copied()
-                .collect::<Vec<_>>()
+            member_representation.copy_dependencies.iter().copied().collect::<Vec<_>>()
         } else {
             Vec::new()
         };
@@ -396,8 +247,7 @@ where
         let opaque = !definition.has_body() && layout.size.is_some() && layout.alignment.is_some();
         let incomplete = !definition.has_body() && !opaque;
 
-        let plain_storage =
-            opaque || (!incomplete && !definition.has_lifecycle() && member_representation.plain);
+        let plain_storage = opaque || (!incomplete && !definition.has_lifecycle() && member_representation.plain);
 
         let flexible = !flexible_members.is_empty();
         let finite_size = opaque || (!incomplete && !flexible && member_representation.finite);
@@ -420,10 +270,7 @@ where
         })
     }
 
-    fn check_member(
-        &mut self,
-        member: &DeclaredStorageMember,
-    ) -> RepresentationQueryResult<C, MemberRepresentation> {
+    fn check_member(&mut self, member: &DeclaredStorageMember) -> RepresentationQueryResult<C, MemberRepresentation> {
         let mut result = self.check_template(member.ty(), Some(member.span()))?;
 
         if result.copyable == Copyability::Never {
@@ -456,11 +303,9 @@ where
     ) -> RepresentationQueryResult<C, MemberRepresentation> {
         match template {
             TypeExpressionTemplate::Resolved(ty) => self.check_type(*ty, origin),
-            TypeExpressionTemplate::Named {
-                definition,
-                parameters,
-                arguments,
-            } => self.check_named_template(*definition, parameters, arguments, origin),
+            TypeExpressionTemplate::Named { definition, parameters, arguments } => {
+                self.check_named_template(*definition, parameters, arguments, origin)
+            }
             TypeExpressionTemplate::CallableContract { .. } => Ok(MemberRepresentation {
                 finite: true,
                 plain: false,
@@ -490,8 +335,9 @@ where
                 .map(|element| self.check_template(element, origin))
                 .collect::<Result<Vec<_>, _>>()
                 .map(MemberRepresentation::aggregate),
-            TypeExpressionTemplate::Array { element, .. }
-            | TypeExpressionTemplate::Nullable(element) => self.check_template(element, origin),
+            TypeExpressionTemplate::Array { element, .. } | TypeExpressionTemplate::Nullable(element) => {
+                self.check_template(element, origin)
+            }
             TypeExpressionTemplate::FlexibleArray(element) => {
                 let mut representation = self.check_template(element, origin)?;
 
@@ -501,12 +347,10 @@ where
 
                 Ok(representation)
             }
-            TypeExpressionTemplate::Slice(_) => Ok(MemberRepresentation::invalid(
-                DiagnosticStoredTypeProblem::Slice,
-            )),
-            TypeExpressionTemplate::TraitView(_) => Ok(MemberRepresentation::invalid(
-                DiagnosticStoredTypeProblem::TraitView,
-            )),
+            TypeExpressionTemplate::Slice(_) => Ok(MemberRepresentation::invalid(DiagnosticStoredTypeProblem::Slice)),
+            TypeExpressionTemplate::TraitView(_) => {
+                Ok(MemberRepresentation::invalid(DiagnosticStoredTypeProblem::TraitView))
+            }
             TypeExpressionTemplate::Borrow { kind, .. } => Ok(MemberRepresentation {
                 finite: true,
                 plain: false,
@@ -572,9 +416,7 @@ where
             };
 
             let element = match argument {
-                GenericArgumentTemplate::Resolved(GenericArgument::Type(ty)) => {
-                    self.check_type(*ty, origin)?
-                }
+                GenericArgumentTemplate::Resolved(GenericArgument::Type(ty)) => self.check_type(*ty, origin)?,
                 GenericArgumentTemplate::Type(ty) => self.check_template(ty, origin)?,
                 GenericArgumentTemplate::Resolved(GenericArgument::Constant(_))
                 | GenericArgumentTemplate::Constant(_) => {
@@ -607,19 +449,14 @@ where
                     .and_then(|index| arguments.get(index))
             })
             .filter_map(|argument| match argument {
-                GenericArgumentTemplate::Resolved(GenericArgument::Type(ty)) => {
-                    Some(self.check_type(*ty, origin))
-                }
+                GenericArgumentTemplate::Resolved(GenericArgument::Type(ty)) => Some(self.check_type(*ty, origin)),
                 GenericArgumentTemplate::Resolved(GenericArgument::Constant(_))
                 | GenericArgumentTemplate::Constant(_) => None,
                 GenericArgumentTemplate::Type(ty) => Some(self.check_template(ty, origin)),
             })
             .collect::<Result<Vec<_>, _>>()?;
 
-        Ok(apply_copy_dependencies(
-            checked,
-            MemberRepresentation::aggregate(dependencies),
-        ))
+        Ok(apply_copy_dependencies(checked, MemberRepresentation::aggregate(dependencies)))
     }
 
     fn check_type(
@@ -632,14 +469,10 @@ where
         match data {
             TypeData::ExactInteger { .. } => Ok(MemberRepresentation::SCALAR),
             TypeData::Error => Ok(MemberRepresentation::recovered_invalid()),
-            TypeData::Named {
-                definition,
-                substitution,
-            } => {
-                if let Some(role) = named_representation_role(
-                    self.context.available_compiler_known_symbols(),
-                    *definition,
-                ) {
+            TypeData::Named { definition, substitution } => {
+                if let Some(role) =
+                    named_representation_role(self.context.available_compiler_known_symbols(), *definition)
+                {
                     if role == RepresentationRole::Range {
                         let element = self
                             .context
@@ -648,7 +481,10 @@ where
                                 self.context.semantic_values(),
                                 RepresentationRole::Range,
                                 ty,
-                            ).unwrap_or_else(|| panic!("check_type requires compiler-known unary type argument, ty: {ty:?}"));
+                            )
+                            .unwrap_or_else(|| {
+                                panic!("check_type requires compiler-known unary type argument, ty: {ty:?}")
+                            });
 
                         self.validate_range_element_type(element, origin)?;
                     }
@@ -661,7 +497,10 @@ where
                                 self.context.semantic_values(),
                                 RepresentationRole::Uninit,
                                 ty,
-                            ).unwrap_or_else(|| panic!("check_type requires compiler-known unary type argument, ty: {ty:?}"));
+                            )
+                            .unwrap_or_else(|| {
+                                panic!("check_type requires compiler-known unary type argument, ty: {ty:?}")
+                            });
 
                         return self.check_type(element, origin).map(uninit_representation);
                     }
@@ -675,18 +514,13 @@ where
                     return Ok(member_representation(&representation));
                 }
 
-                let substitution = self
-                    .context
-                    .semantic_values()
-                    .generic_substitution_data(*substitution);
+                let substitution = self.context.semantic_values().generic_substitution_data(*substitution);
 
                 let dependencies = representation
                     .representation
                     .copy_dependencies()
                     .iter()
-                    .filter_map(|parameter| {
-                        substitution.argument_for(GenericParameterSymbolId::Type(*parameter))
-                    })
+                    .filter_map(|parameter| substitution.argument_for(GenericParameterSymbolId::Type(*parameter)))
                     .filter_map(|argument| match argument {
                         GenericArgument::Type(ty) => Some(ty),
                         GenericArgument::Constant(_) => None,
@@ -711,9 +545,9 @@ where
                 recursive_cycles: Vec::new(),
                 recovered: false,
             }),
-            TypeData::ContextualSelf(_) => Ok(MemberRepresentation::invalid(
-                DiagnosticStoredTypeProblem::ContextualSelf,
-            )),
+            TypeData::ContextualSelf(_) => {
+                Ok(MemberRepresentation::invalid(DiagnosticStoredTypeProblem::ContextualSelf))
+            }
             TypeData::TypeValuedMemberProjection { .. } => Ok(MemberRepresentation {
                 finite: true,
                 plain: false,
@@ -731,9 +565,7 @@ where
                 .map(|element| self.check_type(*element, origin))
                 .collect::<Result<Vec<_>, _>>()
                 .map(MemberRepresentation::aggregate),
-            TypeData::Array { element, .. } | TypeData::Nullable(element) => {
-                self.check_type(*element, origin)
-            }
+            TypeData::Array { element, .. } | TypeData::Nullable(element) => self.check_type(*element, origin),
             TypeData::FlexibleArray(element) => {
                 let mut representation = self.check_type(*element, origin)?;
 
@@ -743,12 +575,8 @@ where
 
                 Ok(representation)
             }
-            TypeData::Slice(_) => Ok(MemberRepresentation::invalid(
-                DiagnosticStoredTypeProblem::Slice,
-            )),
-            TypeData::TraitView(_) => Ok(MemberRepresentation::invalid(
-                DiagnosticStoredTypeProblem::TraitView,
-            )),
+            TypeData::Slice(_) => Ok(MemberRepresentation::invalid(DiagnosticStoredTypeProblem::Slice)),
+            TypeData::TraitView(_) => Ok(MemberRepresentation::invalid(DiagnosticStoredTypeProblem::TraitView)),
             TypeData::Borrow { kind, .. } => Ok(MemberRepresentation {
                 finite: true,
                 plain: false,
@@ -764,20 +592,18 @@ where
                 recursive_cycles: Vec::new(),
                 recovered: false,
             }),
-            TypeData::OwnedIndirection { .. } | TypeData::Generator(_) => {
-                Ok(MemberRepresentation {
-                    finite: true,
-                    plain: false,
-                    c_compatible: false,
-                    flexible: false,
-                    copyable: Copyability::Never,
-                    copy_dependencies: BTreeSet::new(),
-                    non_copyable_members: BTreeSet::new(),
-                    stored_type_problems: BTreeSet::new(),
-                    recursive_cycles: Vec::new(),
-                    recovered: false,
-                })
-            }
+            TypeData::OwnedIndirection { .. } | TypeData::Generator(_) => Ok(MemberRepresentation {
+                finite: true,
+                plain: false,
+                c_compatible: false,
+                flexible: false,
+                copyable: Copyability::Never,
+                copy_dependencies: BTreeSet::new(),
+                non_copyable_members: BTreeSet::new(),
+                stored_type_problems: BTreeSet::new(),
+                recursive_cycles: Vec::new(),
+                recovered: false,
+            }),
             TypeData::Callable(_) => Ok(MemberRepresentation {
                 finite: true,
                 plain: false,
@@ -803,10 +629,7 @@ where
             .available_compiler_known_symbols()
             .type_representation(self.context.semantic_values(), element);
 
-        if role
-            .and_then(RepresentationRole::integer_representation)
-            .is_some()
-        {
+        if role.and_then(RepresentationRole::integer_representation).is_some() {
             return Ok(());
         }
 
@@ -832,23 +655,14 @@ where
                 SeverityKind::Error,
             )
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::InvalidRangeElementType,
-                span,
-            ))
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidRangeElementType, span))
             .with_arg(DiagnosticArg::actual_type(actual)),
         );
 
         Ok(())
     }
 
-    fn add_limit_diagnostic(
-        &mut self,
-        kind: DiagnosticKind,
-        span: SourceSpan,
-        actual: usize,
-        maximum: usize,
-    ) {
+    fn add_limit_diagnostic(&mut self, kind: DiagnosticKind, span: SourceSpan, actual: usize, maximum: usize) {
         let id = u32::try_from(self.diagnostics.len()).unwrap_or(u32::MAX);
 
         self.diagnostics.add(
@@ -858,20 +672,12 @@ where
                     DiagnosticLabelKind::InvalidTypeRepresentationContract,
                     span,
                 ))
-                .with_arg(DiagnosticArg::actual_count(
-                    u64::try_from(actual).unwrap_or(u64::MAX),
-                ))
-                .with_arg(DiagnosticArg::maximum_count(
-                    u64::try_from(maximum).unwrap_or(u64::MAX),
-                )),
+                .with_arg(DiagnosticArg::actual_count(u64::try_from(actual).unwrap_or(u64::MAX)))
+                .with_arg(DiagnosticArg::maximum_count(u64::try_from(maximum).unwrap_or(u64::MAX))),
         );
     }
 
-    fn add_invalid_stored_type_diagnostic(
-        &mut self,
-        span: SourceSpan,
-        problem: DiagnosticStoredTypeProblem,
-    ) {
+    fn add_invalid_stored_type_diagnostic(&mut self, span: SourceSpan, problem: DiagnosticStoredTypeProblem) {
         let id = u32::try_from(self.diagnostics.len()).unwrap_or(u32::MAX);
 
         self.diagnostics.add(
@@ -886,17 +692,11 @@ where
                 span,
             ))
             .with_arg(DiagnosticArg::stored_type_problem(problem))
-            .with_note(DiagnosticNote::new(
-                DiagnosticNoteKind::StoredTypeRequiresIndirection,
-            )),
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::StoredTypeRequiresIndirection)),
         );
     }
 
-    fn add_recursive_representation_diagnostic(
-        &mut self,
-        primary_span: SourceSpan,
-        cycle: &RepresentationCycle,
-    ) {
+    fn add_recursive_representation_diagnostic(&mut self, primary_span: SourceSpan, cycle: &RepresentationCycle) {
         let id = u32::try_from(self.diagnostics.len()).unwrap_or(u32::MAX);
         let actual = u64::try_from(cycle.locations.len()).unwrap_or(u64::MAX);
 
@@ -912,12 +712,7 @@ where
         ))
         .with_arg(DiagnosticArg::actual_count(actual));
 
-        for location in cycle
-            .locations
-            .iter()
-            .copied()
-            .filter(|location| *location != primary_span)
-        {
+        for location in cycle.locations.iter().copied().filter(|location| *location != primary_span) {
             diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
                 DiagnosticRelatedLocationKind::RepresentationCycleLocation,
                 location,
@@ -925,265 +720,5 @@ where
         }
 
         self.diagnostics.add(diagnostic);
-    }
-}
-
-fn canonical_cycle(
-    active: &[ActiveRepresentation],
-    closing_member: Option<SourceSpan>,
-) -> RepresentationCycle {
-    let root_index = active
-        .iter()
-        .enumerate()
-        .min_by_key(|(_, entry)| entry.subject)
-        .map_or(0, |(index, _)| index);
-
-    let mut locations = Vec::with_capacity(active.len().saturating_mul(2));
-
-    for offset in 0..active.len() {
-        let index = (root_index + offset) % active.len();
-        let next_index = (index + 1) % active.len();
-
-        push_distinct_location(&mut locations, active[index].declaration);
-
-        let edge = if next_index == 0 {
-            closing_member
-        } else {
-            active[next_index].incoming_member
-        };
-
-        if let Some(edge) = edge {
-            push_distinct_location(&mut locations, edge);
-        }
-    }
-
-    RepresentationCycle {
-        root: active[root_index].subject,
-        locations,
-    }
-}
-
-fn push_distinct_location(locations: &mut Vec<SourceSpan>, location: SourceSpan) {
-    if !locations.contains(&location) {
-        locations.push(location);
-    }
-}
-
-fn storage_shape(definition: &DeclaredTypeDefinition) -> DeclaredStorageShape {
-    match definition.subject() {
-        NamedTypeSymbolId::Struct(_) => DeclaredStorageShape::Structure(
-            definition
-                .fields()
-                .iter()
-                .filter_map(|member| match member.identity() {
-                    DeclaredStorageMemberIdentity::StructField(field) => Some(
-                        DeclaredStructStorageMember::new(Some(field), member.ty().clone()),
-                    ),
-                    DeclaredStorageMemberIdentity::UnionPayloadField(_) => None,
-                })
-                .collect(),
-        ),
-        NamedTypeSymbolId::Union(_) => DeclaredStorageShape::Union(
-            definition
-                .variants()
-                .iter()
-                .map(|variant| {
-                    let members =
-                        variant
-                            .payload()
-                            .iter()
-                            .filter_map(|member| match member.identity() {
-                                DeclaredStorageMemberIdentity::UnionPayloadField(field) => {
-                                    Some(DeclaredUnionStorageMember::new(
-                                        Some(field),
-                                        member.ty().clone(),
-                                    ))
-                                }
-                                DeclaredStorageMemberIdentity::StructField(_) => None,
-                            });
-
-                    DeclaredUnionStorageVariant::new(variant.id(), members)
-                })
-                .collect(),
-        ),
-    }
-}
-
-fn member_representation(checked: &CheckedRepresentation) -> MemberRepresentation {
-    let representation = &checked.representation;
-
-    MemberRepresentation {
-        finite: representation.has_finite_size(),
-        plain: representation.is_plain_storage(),
-        c_compatible: matches!(
-            representation.layout(),
-            bray_symbols::DeclaredLayoutMode::C | bray_symbols::DeclaredLayoutMode::Transparent
-        ),
-        flexible: false,
-        copyable: match representation.copy_contract() {
-            DeclaredCopyContract::Absent => Copyability::Never,
-            DeclaredCopyContract::Unconditional => Copyability::Always,
-            DeclaredCopyContract::Conditional => Copyability::Conditional,
-        },
-        copy_dependencies: representation.copy_dependencies().iter().copied().collect(),
-        non_copyable_members: BTreeSet::new(),
-        stored_type_problems: BTreeSet::new(),
-        recursive_cycles: checked.recursive_cycles.clone(),
-        recovered: representation.is_recovered(),
-    }
-}
-
-fn apply_copy_dependencies(
-    checked: CheckedRepresentation,
-    dependencies: MemberRepresentation,
-) -> MemberRepresentation {
-    let representation = &checked.representation;
-    let mut recursive_cycles = checked.recursive_cycles;
-
-    for cycle in dependencies.recursive_cycles {
-        if !recursive_cycles.contains(&cycle) {
-            recursive_cycles.push(cycle);
-        }
-    }
-
-    MemberRepresentation {
-        finite: representation.has_finite_size(),
-        plain: representation.is_plain_storage(),
-        c_compatible: matches!(
-            representation.layout(),
-            bray_symbols::DeclaredLayoutMode::C | bray_symbols::DeclaredLayoutMode::Transparent
-        ),
-        flexible: false,
-        copyable: match representation.copy_contract() {
-            DeclaredCopyContract::Absent => Copyability::Never,
-            DeclaredCopyContract::Unconditional => Copyability::Always,
-            DeclaredCopyContract::Conditional => dependencies.copyable,
-        },
-        copy_dependencies: dependencies.copy_dependencies,
-        non_copyable_members: dependencies.non_copyable_members,
-        stored_type_problems: dependencies.stored_type_problems,
-        recursive_cycles,
-        recovered: representation.is_recovered() || dependencies.recovered,
-    }
-}
-
-fn uninit_representation(mut element: MemberRepresentation) -> MemberRepresentation {
-    element.plain = false;
-    element.copyable = Copyability::Never;
-    element.copy_dependencies.clear();
-    element.non_copyable_members.clear();
-
-    element
-}
-
-fn named_representation_role(
-    symbols: &AvailableCompilerKnownSymbols,
-    definition: NamedTypeSymbolId,
-) -> Option<RepresentationRole> {
-    match definition {
-        NamedTypeSymbolId::Struct(definition) => symbols.symbol_representation(definition),
-        NamedTypeSymbolId::Union(definition) => symbols.symbol_representation(definition),
-    }
-}
-
-fn compiler_known_representation(role: RepresentationRole) -> MemberRepresentation {
-    if role.numeric_kind().is_some()
-        || matches!(
-            role,
-            RepresentationRole::ScalarBool
-                | RepresentationRole::ScalarChar
-                | RepresentationRole::Unit
-                | RepresentationRole::Never
-        )
-    {
-        return MemberRepresentation::SCALAR;
-    }
-
-    match role {
-        RepresentationRole::String
-        | RepresentationRole::Range
-        | RepresentationRole::RawPointer
-        | RepresentationRole::FunctionPointer
-        | RepresentationRole::DevicePointer => MemberRepresentation {
-            finite: true,
-            plain: false,
-            c_compatible: false,
-            flexible: false,
-            copyable: Copyability::Always,
-            copy_dependencies: BTreeSet::new(),
-            non_copyable_members: BTreeSet::new(),
-            stored_type_problems: BTreeSet::new(),
-            recursive_cycles: Vec::new(),
-            recovered: false,
-        },
-        RepresentationRole::Atomic
-        | RepresentationRole::Future
-        | RepresentationRole::Uninit
-        | RepresentationRole::Task
-        | RepresentationRole::PanicReport => MemberRepresentation {
-            finite: true,
-            plain: false,
-            c_compatible: false,
-            flexible: false,
-            copyable: Copyability::Never,
-            copy_dependencies: BTreeSet::new(),
-            non_copyable_members: BTreeSet::new(),
-            stored_type_problems: BTreeSet::new(),
-            recursive_cycles: Vec::new(),
-            recovered: false,
-        },
-        RepresentationRole::Result
-        | RepresentationRole::RunResult
-        | RepresentationRole::ConversionError => MemberRepresentation {
-            finite: true,
-            plain: false,
-            c_compatible: false,
-            flexible: false,
-            copyable: Copyability::Conditional,
-            copy_dependencies: BTreeSet::new(),
-            non_copyable_members: BTreeSet::new(),
-            stored_type_problems: BTreeSet::new(),
-            recursive_cycles: Vec::new(),
-            recovered: false,
-        },
-        RepresentationRole::BooleanTrue
-        | RepresentationRole::BooleanFalse
-        | RepresentationRole::UnitValue
-        | RepresentationRole::NoneValue => MemberRepresentation::recovered_invalid(),
-        _ => MemberRepresentation::recovered_invalid(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::collections::BTreeSet;
-
-    use bray_diagnostics::DiagnosticStoredTypeProblem;
-
-    use super::{Copyability, MemberRepresentation, uninit_representation};
-
-    #[test]
-    fn uninit_preserves_element_storage_constraints() {
-        let result = uninit_representation(MemberRepresentation::invalid(
-            DiagnosticStoredTypeProblem::Slice,
-        ));
-
-        assert!(!result.finite);
-        assert!(!result.plain);
-        assert_eq!(result.copyable, Copyability::Never);
-
-        assert_eq!(
-            result.stored_type_problems,
-            BTreeSet::from([DiagnosticStoredTypeProblem::Slice])
-        );
-    }
-
-    #[test]
-    fn uninit_is_not_plain_or_copyable() {
-        let result = uninit_representation(MemberRepresentation::SCALAR);
-
-        assert!(result.finite);
-        assert!(!result.plain);
-        assert_eq!(result.copyable, Copyability::Never);
     }
 }

@@ -1,31 +1,22 @@
-use bray_codegen::{
-    CodegenOptions, DebugInformationMode, OptimizationLevel, RuntimeObservationMode, SizePreference,
-};
+use bray_codegen::{CodegenOptions, DebugInformationMode, OptimizationLevel, RuntimeObservationMode, SizePreference};
 
 impl super::Compilation {
     pub(super) fn package_implementation_configuration(
         &self,
         selected_runtime: Option<bray_runtime_interface::RuntimeIdentity>,
-    ) -> Result<
-        bray_package_interface::PackageImplementationConfiguration,
-        bray_codegen::CodegenTargetBuildError,
-    > {
+    ) -> Result<bray_package_interface::PackageImplementationConfiguration, bray_codegen::CodegenTargetBuildError> {
         let selected_target = self.selected_target().target();
         let codegen_target = selected_target.codegen_target()?;
 
         // The target profile and panic ABI are immutable identity values owned by the bundle.
-        let mir_target = bray_ir::MirTargetContract::new(
-            selected_target.profile().clone(),
-            selected_target.runtime_abi(),
-        );
+        let mir_target =
+            bray_ir::MirTargetContract::new(selected_target.profile().clone(), selected_target.runtime_abi());
 
-        Ok(
-            bray_package_interface::PackageImplementationConfiguration::for_mir_target(
-                &mir_target,
-                selected_runtime,
-                codegen_target.panic_abi().clone(),
-            ),
-        )
+        Ok(bray_package_interface::PackageImplementationConfiguration::for_mir_target(
+            &mir_target,
+            selected_runtime,
+            codegen_target.panic_abi().clone(),
+        ))
     }
 }
 
@@ -61,10 +52,7 @@ impl BuildConfiguration {
     }
 
     /// Returns whether linked debug information uses a companion artifact.
-    pub const fn requires_linked_debug_companion(
-        self,
-        object_format: bray_target::ObjectFormat,
-    ) -> bool {
+    pub const fn requires_linked_debug_companion(self, object_format: bray_target::ObjectFormat) -> bool {
         matches!(self, Self::Development)
             && matches!(
                 object_format,
@@ -110,10 +98,7 @@ impl BuildConfiguration {
     }
 
     pub(super) const fn uses_thin_lto(self) -> bool {
-        matches!(
-            self,
-            Self::Release | Self::ObservedRelease | Self::TimedRelease { .. }
-        )
+        matches!(self, Self::Release | Self::ObservedRelease | Self::TimedRelease { .. })
     }
 }
 
@@ -130,17 +115,11 @@ mod tests {
         let object_release = BuildConfiguration::ObjectRelease.codegen_options();
         let observed = BuildConfiguration::ObservedRelease.codegen_options();
 
-        let timed = BuildConfiguration::TimedRelease {
-            inner_iterations: std::num::NonZeroU64::MIN,
-        }
-        .codegen_options();
+        let timed = BuildConfiguration::TimedRelease { inner_iterations: std::num::NonZeroU64::MIN }.codegen_options();
 
         assert_eq!(development.optimization(), OptimizationLevel::Basic);
 
-        assert_eq!(
-            development.debug_information(),
-            DebugInformationMode::LineTables
-        );
+        assert_eq!(development.debug_information(), DebugInformationMode::LineTables);
 
         assert_eq!(release.optimization(), OptimizationLevel::Full);
         assert_eq!(release.debug_information(), DebugInformationMode::None);
@@ -149,16 +128,11 @@ mod tests {
         assert!(BuildConfiguration::Release.uses_thin_lto());
         assert!(!BuildConfiguration::ObjectRelease.uses_thin_lto());
 
-        assert_eq!(
-            observed.runtime_observations(),
-            bray_codegen::RuntimeObservationMode::Memory
-        );
+        assert_eq!(observed.runtime_observations(), bray_codegen::RuntimeObservationMode::Memory);
 
         assert_eq!(
             timed.runtime_observations(),
-            bray_codegen::RuntimeObservationMode::PerformanceInterval {
-                inner_iterations: std::num::NonZeroU64::MIN,
-            }
+            bray_codegen::RuntimeObservationMode::PerformanceInterval { inner_iterations: std::num::NonZeroU64::MIN }
         );
     }
 
@@ -170,21 +144,13 @@ mod tests {
         assert!(development.requires_linked_debug_companion(bray_target::ObjectFormat::MachO));
         assert!(!development.requires_linked_debug_companion(bray_target::ObjectFormat::Elf));
 
-        assert!(
-            !BuildConfiguration::Release
-                .requires_linked_debug_companion(bray_target::ObjectFormat::Coff)
-        );
+        assert!(!BuildConfiguration::Release.requires_linked_debug_companion(bray_target::ObjectFormat::Coff));
+
+        assert!(!BuildConfiguration::ObservedRelease.requires_linked_debug_companion(bray_target::ObjectFormat::Coff));
 
         assert!(
-            !BuildConfiguration::ObservedRelease
+            !BuildConfiguration::TimedRelease { inner_iterations: std::num::NonZeroU64::MIN }
                 .requires_linked_debug_companion(bray_target::ObjectFormat::Coff)
-        );
-
-        assert!(
-            !BuildConfiguration::TimedRelease {
-                inner_iterations: std::num::NonZeroU64::MIN,
-            }
-            .requires_linked_debug_companion(bray_target::ObjectFormat::Coff)
         );
     }
 }

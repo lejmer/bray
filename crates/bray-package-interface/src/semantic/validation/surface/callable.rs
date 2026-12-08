@@ -1,19 +1,16 @@
 use std::collections::BTreeSet;
 
-use bray_symbols::{
-    CallableContractClauseKind, CallablePhaseBehaviors, PredicateSemanticSummary, SymbolKind,
-};
+use bray_symbols::{CallableContractClauseKind, CallablePhaseBehaviors, PredicateSemanticSummary, SymbolKind};
 
 use crate::semantic::model::InterfaceCallableContract;
 use crate::{
-    InterfaceIds, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference,
-    InterfaceValidationError, PackageInterfaceSurface,
+    InterfaceIds, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference, InterfaceValidationError,
+    PackageInterfaceSurface,
 };
 
 use super::context::semantic_record_error;
 use super::reference::{
-    local_symbol, reference_key, reference_owner, relationship_members, validate_owned_parameter,
-    validate_symbol_kind,
+    local_symbol, reference_key, reference_owner, relationship_members, validate_owned_parameter, validate_symbol_kind,
 };
 
 impl InterfaceSemantics {
@@ -25,36 +22,19 @@ impl InterfaceSemantics {
     ) -> Result<(), InterfaceValidationError> {
         for (index, contract) in self.callable_contracts.iter().enumerate() {
             self.validate_callable_contract(contract, symbol_count, dependency_count)
-                .map_err(|error| {
-                    semantic_record_error(
-                        error,
-                        InterfaceSemanticRecordKind::CallableContracts,
-                        index,
-                    )
-                })?;
+                .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::CallableContracts, index))?;
         }
 
         for (index, signature) in self.callable_signatures.iter().enumerate() {
             self.validate_references(signature, symbol_count, dependency_count)
                 .and_then(|()| self.validate_callable_signature(signature, surface))
-                .map_err(|error| {
-                    semantic_record_error(
-                        error,
-                        InterfaceSemanticRecordKind::CallableSignature,
-                        index,
-                    )
-                })?;
+                .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::CallableSignature, index))?;
         }
 
         for (index, declaration) in self.generic_declarations.iter().enumerate() {
-            self.validate_generic_declaration(declaration, surface)
-                .map_err(|error| {
-                    semantic_record_error(
-                        error,
-                        InterfaceSemanticRecordKind::GenericDeclaration,
-                        index,
-                    )
-                })?;
+            self.validate_generic_declaration(declaration, surface).map_err(|error| {
+                semantic_record_error(error, InterfaceSemanticRecordKind::GenericDeclaration, index)
+            })?;
         }
 
         for ty in &*self.types {
@@ -74,11 +54,7 @@ impl InterfaceSemantics {
     ) -> Result<(), InterfaceValidationError> {
         for (index, default) in self.callable_parameter_defaults.iter().enumerate() {
             validate_callable_parameter_default(default, surface).map_err(|error| {
-                semantic_record_error(
-                    error,
-                    InterfaceSemanticRecordKind::CallableParameterDefault,
-                    index,
-                )
+                semantic_record_error(error, InterfaceSemanticRecordKind::CallableParameterDefault, index)
             })?;
         }
 
@@ -100,44 +76,33 @@ impl InterfaceSemantics {
             ));
         }
 
-        let result_dependencies = &self.dependency_contracts[record
-            .result_dependencies
-            .to_index()
-            .expect("validated dependency index")];
+        let result_dependencies =
+            &self.dependency_contracts[record.result_dependencies.to_index().expect("validated dependency index")];
 
-        self.validate_captured_execution(result_dependencies,
-            record.input_count(), surface)?;
+        self.validate_captured_execution(result_dependencies, record.input_count(), surface)?;
 
-        for condition in result_dependencies.captured_values().iter().flat_map(|row| row.ownership.conditions()) {
-            self.validate_execution_term(
-                *condition,
-                record.input_count(),
-                true,
-                surface,
-            )?;
+        for condition in result_dependencies
+            .captured_values()
+            .iter()
+            .flat_map(|row| row.ownership.conditions())
+        {
+            self.validate_execution_term(*condition, record.input_count(), true, surface)?;
         }
 
-        for transfer in result_dependencies.captured_values().iter().flat_map(|row| row.ownership.transfers()) {
-            self.validate_owned_transfer(
-                transfer,
-                record.input_count(),
-                surface,
-            )?;
+        for transfer in result_dependencies
+            .captured_values()
+            .iter()
+            .flat_map(|row| row.ownership.transfers())
+        {
+            self.validate_owned_transfer(transfer, record.input_count(), surface)?;
         }
 
         for carrier in result_dependencies.captured_values().iter().flat_map(|row| row.carriers.iter()) {
-            self.validate_execution_term(
-                carrier.guarantee(),
-                record.input_count(),
-                true,
-                surface,
-            )?;
+            self.validate_execution_term(carrier.guarantee(), record.input_count(), true, surface)?;
         }
 
-        let Some(crate::InterfaceType::Callable(callable)) = signature
-            .callable_type()
-            .to_index()
-            .and_then(|index| self.types.get(index))
+        let Some(crate::InterfaceType::Callable(callable)) =
+            signature.callable_type().to_index().and_then(|index| self.types.get(index))
         else {
             return Err(crate::semantic::codec::invalid_value(
                 crate::InterfaceValidationField::Reference,
@@ -150,29 +115,27 @@ impl InterfaceSemantics {
             ));
         }
 
-        let input_types = signature.receiver().map(|receiver| receiver.ty()).into_iter()
-            .chain(callable.parameters().iter().map(|parameter| parameter.ty())).collect::<Vec<_>>();
+        let input_types = signature
+            .receiver()
+            .map(|receiver| receiver.ty())
+            .into_iter()
+            .chain(callable.parameters().iter().map(|parameter| parameter.ty()))
+            .collect::<Vec<_>>();
 
-        for transfer in result_dependencies.captured_values().iter().flat_map(|row| row.ownership.transfers()) {
+        for transfer in result_dependencies
+            .captured_values()
+            .iter()
+            .flat_map(|row| row.ownership.transfers())
+        {
             self.validate_owned_preservation(transfer, &input_types, surface)?;
         }
 
         if let Some(receiver) = signature.receiver() {
-            validate_owned_parameter(
-                &record.owner,
-                &receiver.parameter(),
-                SymbolKind::ReceiverParameter,
-                surface,
-            )?;
+            validate_owned_parameter(&record.owner, &receiver.parameter(), SymbolKind::ReceiverParameter, surface)?;
         }
 
         for parameter in signature.parameters() {
-            validate_owned_parameter(
-                &record.owner,
-                parameter,
-                SymbolKind::CallableParameter,
-                surface,
-            )?;
+            validate_owned_parameter(&record.owner, parameter, SymbolKind::CallableParameter, surface)?;
         }
 
         let relationship_parameters = relationship_members(
@@ -205,8 +168,7 @@ impl InterfaceSemantics {
             }
         };
 
-        if signature.receiver().map(|receiver| receiver.parameter()) != expected_receiver
-        {
+        if signature.receiver().map(|receiver| receiver.parameter()) != expected_receiver {
             return Err(crate::semantic::codec::invalid_value(
                 crate::InterfaceValidationField::Reference,
             ));
@@ -234,10 +196,8 @@ impl InterfaceSemantics {
         for parameter in &*declaration.parameters {
             let parameter_kind = validate_symbol_kind(parameter, surface)?;
 
-            if !bray_symbols::SymbolRelationshipKind::GenericParameter
-                .supports(owner_kind, parameter_kind)
-                || reference_owner(parameter, surface)?
-                    != Some(reference_key(&declaration.owner, surface)?)
+            if !bray_symbols::SymbolRelationshipKind::GenericParameter.supports(owner_kind, parameter_kind)
+                || reference_owner(parameter, surface)? != Some(reference_key(&declaration.owner, surface)?)
             {
                 return Err(crate::semantic::codec::invalid_value(
                     crate::InterfaceValidationField::Reference,
@@ -246,10 +206,7 @@ impl InterfaceSemantics {
         }
 
         let relationship_parameters = surface
-            .relationships_for(
-                owner,
-                bray_symbols::SymbolRelationshipKind::GenericParameter,
-            )
+            .relationships_for(owner, bray_symbols::SymbolRelationshipKind::GenericParameter)
             .iter()
             .map(|relationship| InterfaceSymbolReference::Local(relationship.member()))
             .collect::<Vec<_>>();
@@ -321,8 +278,7 @@ impl InterfaceSemantics {
         // Only an ordinary condition can be asserted. A runtime check can't establish the others.
         if message
             && execution == (predicate.domain() == bray_symbols::PredicateDomain::Execution)
-            && (predicate.assertion().is_none()
-                || predicate.domain() == bray_symbols::PredicateDomain::Value)
+            && (predicate.assertion().is_none() || predicate.domain() == bray_symbols::PredicateDomain::Value)
         {
             Ok(())
         } else {
@@ -334,8 +290,7 @@ impl InterfaceSemantics {
         &self,
         condition: Option<crate::InterfaceConstantTermId>,
     ) -> Result<bool, InterfaceValidationError> {
-        let invalid =
-            || crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference);
+        let invalid = || crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference);
 
         let mut execution = false;
 
@@ -386,8 +341,14 @@ impl InterfaceSemantics {
         behaviors: &CallablePhaseBehaviors<InterfaceIds>,
     ) -> Result<(), InterfaceValidationError> {
         for behavior in behaviors.phases() {
-            if behavior.execution_promises().iter().any(|promise| promise.properties().is_empty())
-                || !behavior.trusted_capabilities().windows(2).all(|pair| pair[0].ordinal() < pair[1].ordinal())
+            if behavior
+                .execution_promises()
+                .iter()
+                .any(|promise| promise.properties().is_empty())
+                || !behavior
+                    .trusted_capabilities()
+                    .windows(2)
+                    .all(|pair| pair[0].ordinal() < pair[1].ordinal())
             {
                 return Err(invalid_reference());
             }
@@ -439,10 +400,7 @@ fn validate_callable_parameter_default(
     let parameter = local_symbol(&default.parameter)?;
 
     let has_provider = !surface
-        .relationships_for(
-            parameter,
-            bray_symbols::SymbolRelationshipKind::DefaultProvider,
-        )
+        .relationships_for(parameter, bray_symbols::SymbolRelationshipKind::DefaultProvider)
         .is_empty();
 
     if default.is_present != has_provider {
@@ -459,8 +417,7 @@ mod tests {
     #[test]
     fn execution_domains_require_the_actual_compiler_predicate() {
         use crate::{
-            InterfaceConstantTerm, InterfaceConstantTermId, InterfaceDependencyContract,
-            InterfaceDependencyContractId,
+            InterfaceConstantTerm, InterfaceConstantTermId, InterfaceDependencyContract, InterfaceDependencyContractId,
         };
 
         use bray_symbols::{PredicateDomain, PredicateSemanticSummary, SymbolOrdinal};
@@ -477,7 +434,8 @@ mod tests {
                 .expect("fixture compiler known symbol reference must be valid"),
         );
 
-        let predicate = bray_symbols::PredicateInstanceData::new(predicate, crate::InterfaceGenericSubstitutionId::new(0));
+        let predicate =
+            bray_symbols::PredicateInstanceData::new(predicate, crate::InterfaceGenericSubstitutionId::new(0));
 
         let semantics = crate::InterfaceSemantics::new().with_values(
             [InterfaceDependencyContract::new([])],
@@ -485,10 +443,7 @@ mod tests {
             [],
             [
                 InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(0)),
-                InterfaceConstantTerm::PredicateCall {
-                    predicate: predicate.clone(),
-                    arguments: [].into(),
-                },
+                InterfaceConstantTerm::PredicateCall { predicate: predicate.clone(), arguments: [].into() },
                 InterfaceConstantTerm::Typed {
                     term: InterfaceConstantTermId::new(1),
                     ty: crate::InterfaceTypeId::new(0),
@@ -549,8 +504,8 @@ mod tests {
     #[test]
     fn assertion_messages_are_strings() {
         use crate::{
-            InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind,
-            InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceTypeId,
+            InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceDependencyContract,
+            InterfaceDependencyContractId, InterfaceTypeId,
         };
 
         let string = bray_symbols::SymbolKey::compiler_known_declaration(
@@ -576,10 +531,7 @@ mod tests {
                     InterfaceTypeId::new(0),
                     InterfaceConstantValueKind::String("positive".into()),
                 ),
-                InterfaceConstantValue::new(
-                    InterfaceTypeId::new(1),
-                    InterfaceConstantValueKind::Boolean(true),
-                ),
+                InterfaceConstantValue::new(InterfaceTypeId::new(1), InterfaceConstantValueKind::Boolean(true)),
             ],
             [],
         );

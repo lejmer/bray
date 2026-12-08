@@ -5,8 +5,8 @@ use bray_binder::BindingQueryContext;
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_checker::CheckerRequestContext;
 use bray_codegen::{
-    CodegenInstanceTypeMapping, CodegenParameterMapping, CodegenResultMapping, CodegenTarget,
-    CodegenTypeKind, CodegenTypeMapping, TargetAddressSpaceKind,
+    CodegenInstanceTypeMapping, CodegenParameterMapping, CodegenResultMapping, CodegenTarget, CodegenTypeKind,
+    CodegenTypeMapping, TargetAddressSpaceKind,
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirPatternPredicate, MirTerminatorKind, MirUnit};
@@ -18,14 +18,37 @@ use super::super::super::Compilation;
 use super::super::super::checker::CompilationCheckerContext;
 use super::super::super::substitution::open_named_type;
 use super::super::specialization::ConcreteCodegenInstance;
-use super::contextual_self::{
-    codegen_instance_contextual_self, implementation_subject, substitute_contextual_self,
-};
+use super::contextual_self::{codegen_instance_contextual_self, implementation_subject, substitute_contextual_self};
 use super::support::{
-    callable_type_signature, closed_array_length, codegen_checker_error, pointer_layout,
-    pointer_mapping, target_layout_contract,
+    callable_type_signature, closed_array_length, codegen_checker_error, pointer_layout, pointer_mapping,
+    target_layout_contract,
 };
 use crate::fact::{CancellationToken, FactQueryError};
+
+/// One recursive pass that maps checked types to codegen type mappings for a target.
+pub(super) struct CodegenTypeRealization<'pass> {
+    pub(super) target: &'pass CodegenTarget,
+    pub(super) cancellation: &'pass CancellationToken,
+    /// Completed mappings, shared with the caller across passes.
+    pub(super) mappings: &'pass mut BTreeMap<TypeId, CodegenTypeMapping>,
+    /// Types whose mapping is under construction. Reaching one again means a recursive value type.
+    pub(super) pending: BTreeSet<TypeId>,
+}
+
+impl<'pass> CodegenTypeRealization<'pass> {
+    pub(super) const fn new(
+        target: &'pass CodegenTarget,
+        cancellation: &'pass CancellationToken,
+        mappings: &'pass mut BTreeMap<TypeId, CodegenTypeMapping>,
+    ) -> Self {
+        Self {
+            target,
+            cancellation,
+            mappings,
+            pending: BTreeSet::new(),
+        }
+    }
+}
 
 impl Compilation {
     pub(super) fn operation_referent_types(
@@ -59,12 +82,8 @@ impl Compilation {
             };
 
             for owner in memory.operand_types().iter().take(owners) {
-                let owner = self.concrete_codegen_type(
-                    *owner,
-                    instance.substitution(),
-                    Some(instance),
-                    cancellation,
-                )?;
+                let owner =
+                    self.concrete_codegen_type(*owner, instance.substitution(), Some(instance), cancellation)?;
 
                 let TypeData::Borrow { target, .. } = *values.type_data(owner) else {
                     panic!("checked raw-buffer operations borrow their represented owners");
@@ -90,12 +109,7 @@ impl Compilation {
                 .operand_type(subject)
                 .expect("validated MIR pattern subject must have a type");
 
-            let mut ty = self.concrete_codegen_type(
-                subject,
-                instance.substitution(),
-                Some(instance),
-                cancellation,
-            )?;
+            let mut ty = self.concrete_codegen_type(subject, instance.substitution(), Some(instance), cancellation)?;
 
             while let TypeData::Borrow { target, .. } = values.type_data(ty) {
                 demanded.insert(*target);
@@ -108,41 +122,27 @@ impl Compilation {
             .iter()
             .filter_map(|operation| match operation.kind() {
                 bray_ir::MirOperationKind::Memory(memory) => match memory.kind() {
-                    bray_bound_tree::CheckedMemoryOperationKind::InlineAssembly {
-                        contract,
-                        ..
-                    } => Some(**contract),
+                    bray_bound_tree::CheckedMemoryOperationKind::InlineAssembly { contract, .. } => Some(**contract),
                     _ => None,
                 },
                 _ => None,
             })
-            .chain(
-                unit.blocks()
-                    .iter()
-                    .filter_map(|block| match block.terminator().kind() {
-                        MirTerminatorKind::InlineAssembly(assembly) => Some(assembly.contract()),
-                        _ => None,
-                    }),
-            );
+            .chain(unit.blocks().iter().filter_map(|block| match block.terminator().kind() {
+                MirTerminatorKind::InlineAssembly(assembly) => Some(assembly.contract()),
+                _ => None,
+            }));
 
         for contract in assemblies {
-            for operand in contract.operands().filter(|operand| {
-                operand.kind() == bray_bound_tree::InlineAssemblyOperandKind::Memory
-            }) {
-                let pointer = self.concrete_codegen_type(
-                    operand.ty(),
-                    instance.substitution(),
-                    Some(instance),
-                    cancellation,
-                )?;
+            for operand in contract
+                .operands()
+                .filter(|operand| operand.kind() == bray_bound_tree::InlineAssemblyOperandKind::Memory)
+            {
+                let pointer =
+                    self.concrete_codegen_type(operand.ty(), instance.substitution(), Some(instance), cancellation)?;
 
                 let target = self
                     .available_compiler_known_symbols()
-                    .unary_representation_argument(
-                        values,
-                        bray_compiler_known::RepresentationRole::RawPointer,
-                        pointer,
-                    )
+                    .unary_representation_argument(values, bray_compiler_known::RepresentationRole::RawPointer, pointer)
                     .expect("checked assembly memory operands have a raw pointer type");
 
                 // LLVM's elementtype attribute describes the accessed object. The pointer
@@ -158,72 +158,49 @@ impl Compilation {
         &self,
         ty: TypeId,
         cancellation: &CancellationToken,
-    ) -> Result<
-        bray_diagnostics::DiagnosticResult<Option<bray_checker::ConstantMemoryLayout>>,
-        FactQueryError,
-    > {
-        let target = self
-            .selected_target()
-            .target()
-            .codegen_target()
-            .map_err(|_| FactQueryError::UnsupportedCodegenProfile)?;
+    ) -> Result<bray_diagnostics::DiagnosticResult<Option<bray_checker::ConstantMemoryLayout>>, FactQueryError> {
+        let target = self.selected_target().target().codegen_target()?;
 
-        let physical =
-            (|| -> Result<bray_checker::ConstantMemoryLayout, CodegenPreparationError> {
-                let ty = self.concrete_codegen_type(ty, None, None, cancellation)?;
-                let mut mappings = BTreeMap::new();
+        let physical = (|| -> Result<bray_checker::ConstantMemoryLayout, CodegenPreparationError> {
+            let ty = self.concrete_codegen_type(ty, None, None, cancellation)?;
+            let mut mappings = BTreeMap::new();
 
-                self.codegen_type(
-                    ty,
-                    &target,
-                    cancellation,
-                    &mut mappings,
-                    &mut BTreeSet::new(),
-                )?;
+            self.codegen_type(ty, &mut CodegenTypeRealization::new(&target, cancellation, &mut mappings))?;
 
-                let mapping = mappings
-                    .get(&ty)
-                    .expect("physical query mapped its selected type");
+            let mapping = mappings.get(&ty).expect("physical query mapped its selected type");
 
-                let layout = mapping
-                    .layout()
-                    .expect("checked layout query has a sized or flexible layout");
+            let layout = mapping.layout().expect("checked layout query has a sized or flexible layout");
 
-                let trailing = mapping.behavior().and_then(|behavior| {
-                    let bray_codegen::CodegenTypeBehavior::FlexibleAggregate { element, offset } =
-                        behavior
-                    else {
-                        return None;
-                    };
+            let trailing = mapping.behavior().and_then(|behavior| {
+                let bray_codegen::CodegenTypeBehavior::FlexibleAggregate { element, offset } = behavior else {
+                    return None;
+                };
 
-                    let stride = mappings
-                        .get(&element)
-                        .and_then(CodegenTypeMapping::layout)
-                        .expect("flexible element has a complete layout")
-                        .size();
+                let stride = mappings
+                    .get(&element)
+                    .and_then(CodegenTypeMapping::layout)
+                    .expect("flexible element has a complete layout")
+                    .size();
 
-                    Some((offset, stride))
-                });
+                Some((offset, stride))
+            });
 
-                Ok((layout, trailing))
-            })();
+            Ok((layout, trailing))
+        })();
 
         match physical {
-            Ok(layout) => Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
-                Some(layout),
-            )),
+            Ok(layout) => Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(Some(layout))),
             Err(CodegenPreparationError::Query(error)) => Err(error),
             Err(CodegenPreparationError::Diagnostics(diagnostics)) => {
                 Ok(bray_diagnostics::DiagnosticResult::new(None, diagnostics))
             }
-            Err(CodegenPreparationError::UnsupportedType(_)) => Ok(
-                bray_diagnostics::DiagnosticResult::without_diagnostics(None),
-            ),
+            Err(CodegenPreparationError::UnsupportedType(_)) => {
+                Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(None))
+            }
             Err(CodegenPreparationError::LayoutOverflow(ty)) => {
                 let context = self.checker_context(cancellation)?;
 
-                let actual =
-                    bray_checker::diagnostic_type(&context, ty).map_err(FactQueryError::from)?;
+                let actual = bray_checker::diagnostic_type(&context, ty).map_err(FactQueryError::from)?;
 
                 let mut diagnostics = DiagnosticBag::new();
 
@@ -261,9 +238,7 @@ impl Compilation {
         self.extend_codegen_types(
             demanded,
             substitution,
-            target,
-            cancellation,
-            &mut mappings,
+            &mut CodegenTypeRealization::new(target, cancellation, &mut mappings),
             None,
             &mut instance_mappings,
         )?;
@@ -271,52 +246,41 @@ impl Compilation {
         Ok(mappings.into_values().collect())
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "type mapping joins demanded types, substitution, target, concrete instance, and shared recursive maps"
-    )]
     pub(super) fn extend_codegen_types(
         &self,
         demanded: BTreeSet<TypeId>,
         substitution: Option<GenericSubstitutionId>,
-        target: &CodegenTarget,
-        cancellation: &CancellationToken,
-        mappings: &mut BTreeMap<TypeId, CodegenTypeMapping>,
+        realization: &mut CodegenTypeRealization<'_>,
         instance: Option<&ConcreteCodegenInstance>,
         instance_mappings: &mut Vec<CodegenInstanceTypeMapping>,
     ) -> Result<(), CodegenPreparationError> {
-        let mut pending = BTreeSet::new();
-
         for template in demanded {
-            let ty = self.concrete_codegen_type(template, substitution, instance, cancellation)?;
+            let ty = self.concrete_codegen_type(template, substitution, instance, realization.cancellation)?;
 
-            self.codegen_type(ty, target, cancellation, mappings, &mut pending)?;
+            self.codegen_type(ty, realization)?;
 
             if template != ty {
-                let mapping = mappings
+                let mapping = realization
+                    .mappings
                     .get(&ty)
                     .cloned()
                     .ok_or(CodegenPreparationError::UnsupportedType(ty))?;
 
                 if let Some(instance) = instance {
                     // Published mappings own instance identities independently of realization.
-                    instance_mappings.push(CodegenInstanceTypeMapping::new(
-                        instance.key().clone(),
-                        template,
-                        ty,
-                    ));
+                    instance_mappings.push(CodegenInstanceTypeMapping::new(instance.key().clone(), template, ty));
                 } else {
                     let mapping = mapping
                         .representation_for(template)
                         .with_backend_type(ty)
                         .with_behavior(mapping.behavior());
 
-                    mappings.insert(template, mapping);
+                    realization.mappings.insert(template, mapping);
                 }
             }
         }
 
-        self.classify_codegen_callable_types(target, cancellation, mappings, &mut pending)?;
+        self.classify_codegen_callable_types(realization)?;
 
         Ok(())
     }
@@ -336,21 +300,18 @@ impl Compilation {
             .transpose()?
             .flatten();
 
-        let ty =
-            substitute_contextual_self(binding_context.semantic_values(), ty, contextual_self)?;
+        let ty = substitute_contextual_self(binding_context.semantic_values(), ty, contextual_self)?;
 
-        let checker = CompilationCheckerContext::new(binding_context)
-            .with_implementation_witnesses(
-                instance
-                    .into_iter()
-                    .flat_map(ConcreteCodegenInstance::implementation_witnesses)
-                    .copied(),
-            );
+        let checker = CompilationCheckerContext::new(binding_context).with_implementation_witnesses(
+            instance
+                .into_iter()
+                .flat_map(ConcreteCodegenInstance::implementation_witnesses)
+                .copied(),
+        );
 
         let mut normalizer = bray_checker::TypeNormalizer::new(&checker, substitution);
 
-        let ty = normalizer.normalize_type(ty)
-            .map_err(codegen_checker_error)?;
+        let ty = normalizer.normalize_type(ty).map_err(codegen_checker_error)?;
 
         let diagnostics = normalizer.take_diagnostics();
 
@@ -391,19 +352,12 @@ impl Compilation {
                     .concrete_codegen_type(ty, None, Some(owner), cancellation)
                     .map(bray_symbols::GenericArgument::Type),
                 bray_symbols::GenericArgument::Constant(term) => {
-                    let bray_symbols::GenericParameterSymbolId::Const(parameter) =
-                        binding.parameter()
-                    else {
+                    let bray_symbols::GenericParameterSymbolId::Const(parameter) = binding.parameter() else {
                         panic!("constant callable binding retains its parameter kind");
                     };
 
                     let normalized = checker
-                        .normalize_constant_argument(
-                            parameter,
-                            callable.substitution(),
-                            contextual_self,
-                            term,
-                        )
+                        .normalize_constant_argument(parameter, callable.substitution(), contextual_self, term)
                         .map_err(codegen_checker_error)?;
 
                     diagnostics.extend(normalized.diagnostics().iter().cloned());
@@ -428,10 +382,7 @@ impl Compilation {
             .intern_generic_substitution(substitution)
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        Ok(bray_symbols::CallableInstanceData::new(
-            callable.definition(),
-            substitution,
-        ))
+        Ok(bray_symbols::CallableInstanceData::new(callable.definition(), substitution))
     }
 
     pub(in crate::compilation::product) fn substitute_codegen_type(
@@ -459,17 +410,15 @@ impl Compilation {
                 let binding = self.binding_context(cancellation)?;
                 let declared = open_named_type(&binding, *definition)?;
 
-                values.substitute_type(declared, substitution).map_err(FactQueryError::SemanticValueStore)
+                values
+                    .substitute_type(declared, substitution)
+                    .map_err(FactQueryError::SemanticValueStore)
             }
             TypeData::Borrow { kind, target } => {
-                let target =
-                    self.substitute_codegen_type(*target, Some(substitution), cancellation)?;
+                let target = self.substitute_codegen_type(*target, Some(substitution), cancellation)?;
 
                 values
-                    .intern_type(TypeData::Borrow {
-                        kind: *kind,
-                        target,
-                    })
+                    .intern_type(TypeData::Borrow { kind: *kind, target })
                     .map_err(FactQueryError::SemanticValueStore)
             }
             _ => Ok(ty),
@@ -485,9 +434,7 @@ impl Compilation {
 
         let data = values.type_data(ty);
 
-        let TypeData::ContextualSelf(SelfTypeContext::Implementation(implementation)) =
-            data
-        else {
+        let TypeData::ContextualSelf(SelfTypeContext::Implementation(implementation)) = data else {
             return Ok(ty);
         };
 
@@ -504,14 +451,13 @@ impl Compilation {
     ) -> Result<bray_symbols::ConstantTermId, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
 
-        let term =
-            if let Some(substitution) = instance.and_then(ConcreteCodegenInstance::substitution) {
-                values
-                    .substitute_constant_term(term, substitution)
-                    .map_err(FactQueryError::SemanticValueStore)?
-            } else {
-                term
-            };
+        let term = if let Some(substitution) = instance.and_then(ConcreteCodegenInstance::substitution) {
+            values
+                .substitute_constant_term(term, substitution)
+                .map_err(FactQueryError::SemanticValueStore)?
+        } else {
+            term
+        };
 
         if !matches!(
             values.constant_term_data(term),
@@ -552,13 +498,8 @@ impl Compilation {
 
         let mut diagnostics = DiagnosticBag::new();
 
-        let resolved = self.resolve_constant_term_reference(
-            term,
-            hint,
-            Default::default(),
-            cancellation,
-            &mut diagnostics,
-        )?;
+        let resolved =
+            self.resolve_constant_term_reference(term, hint, Default::default(), cancellation, &mut diagnostics)?;
 
         if diagnostics.has_errors() {
             return Err(CodegenPreparationError::Diagnostics(diagnostics));
@@ -579,34 +520,32 @@ impl Compilation {
 
     pub(super) fn classify_codegen_callable_types(
         &self,
-        target: &CodegenTarget,
-        cancellation: &CancellationToken,
-        mappings: &mut BTreeMap<TypeId, CodegenTypeMapping>,
-        pending: &mut BTreeSet<TypeId>,
+        realization: &mut CodegenTypeRealization<'_>,
     ) -> Result<(), CodegenPreparationError> {
         let mut classified = BTreeSet::new();
 
         loop {
-            let callable =
-                mappings.values().find_map(|mapping| {
-                    if classified.contains(&mapping.ty()) {
-                        return None;
-                    }
+            let callable = realization.mappings.values().find_map(|mapping| {
+                if classified.contains(&mapping.ty()) {
+                    return None;
+                }
 
-                    let CodegenTypeKind::Callable(signature) = mapping.kind() else {
-                        return None;
-                    };
+                let CodegenTypeKind::Callable(signature) = mapping.kind() else {
+                    return None;
+                };
 
-                    if signature.parameters().iter().any(|parameter| {
-                        !matches!(parameter, CodegenParameterMapping::Direct { .. })
-                    }) || matches!(signature.result(), CodegenResultMapping::Indirect { .. })
-                    {
-                        return None;
-                    }
+                if signature
+                    .parameters()
+                    .iter()
+                    .any(|parameter| !matches!(parameter, CodegenParameterMapping::Direct { .. }))
+                    || matches!(signature.result(), CodegenResultMapping::Indirect { .. })
+                {
+                    return None;
+                }
 
-                    // Signatures use shared slices. This clone releases the mapping borrow before recursion.
-                    Some((mapping.ty(), signature.as_ref().clone()))
-                });
+                // Signatures use shared slices. This clone releases the mapping borrow before recursion.
+                Some((mapping.ty(), signature.as_ref().clone()))
+            });
 
             let Some((ty, signature)) = callable else {
                 break;
@@ -614,21 +553,15 @@ impl Compilation {
 
             classified.insert(ty);
 
-            self.codegen_signature_types(&signature, target, cancellation, mappings, pending)?;
+            self.codegen_signature_types(&signature, realization)?;
 
-            let signature = self.classify_codegen_signature(
-                signature,
-                target,
-                cancellation,
-                mappings,
-                pending,
-            )?;
+            let signature = self.classify_codegen_signature(signature, realization)?;
 
-            mappings.insert(
+            realization.mappings.insert(
                 ty,
                 CodegenTypeMapping::new(
                     ty,
-                    pointer_layout(target),
+                    pointer_layout(realization.target),
                     CodegenTypeKind::Callable(signature.into()),
                 ),
             );
@@ -640,22 +573,16 @@ impl Compilation {
     pub(super) fn codegen_type(
         &self,
         ty: TypeId,
-        target: &CodegenTarget,
-        cancellation: &CancellationToken,
-        mappings: &mut BTreeMap<TypeId, CodegenTypeMapping>,
-        pending: &mut BTreeSet<TypeId>,
+        realization: &mut CodegenTypeRealization<'_>,
     ) -> Result<(), CodegenPreparationError> {
-        if mappings.contains_key(&ty) {
+        if realization.mappings.contains_key(&ty) {
             return Ok(());
         }
 
-        cancellation.check()?;
+        realization.cancellation.check()?;
 
-        if !pending.insert(ty) {
-            panic!(
-                "checked native RecursiveValueType contract failed: {:?}",
-                ty
-            );
+        if !realization.pending.insert(ty) {
+            panic!("checked native RecursiveValueType contract failed: {:?}", ty);
         }
 
         let values = self.semantic_value_store()?;
@@ -672,7 +599,7 @@ impl Compilation {
                     _ => bray_target::TargetScalarKind::I128,
                 };
 
-                let alignment = target.profile().properties().scalars().alignment(scalar);
+                let alignment = realization.target.profile().properties().scalars().alignment(scalar);
                 let size = u64::from(bits.get()).div_ceil(8);
 
                 CodegenTypeMapping::new(
@@ -685,43 +612,27 @@ impl Compilation {
                     },
                 )
             }
-            TypeData::Named {
-                definition,
-                substitution,
-            } => self.codegen_named_type(
-                ty,
-                *definition,
-                *substitution,
-                target,
-                cancellation,
-                mappings,
-                pending,
-            )?,
+            TypeData::Named { definition, substitution } => {
+                self.codegen_named_type(ty, *definition, *substitution, realization)?
+            }
             TypeData::Tuple(elements) => self.codegen_aggregate_type(
                 ty,
                 elements.iter().copied().map(|element| (None, element)),
                 TargetLayoutContract::Default,
                 None,
                 None,
-                target,
-                cancellation,
-                mappings,
-                pending,
+                realization,
             )?,
             TypeData::Array { element, length } => {
-                self.codegen_type(*element, target, cancellation, mappings, pending)?;
+                self.codegen_type(*element, realization)?;
 
                 let length = closed_array_length(values, *length)?;
 
-                let element_layout = mappings
+                let element_layout = realization
+                    .mappings
                     .get(element)
                     .and_then(CodegenTypeMapping::layout)
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "checked native UnsizedTypeByValue contract failed: {:?}",
-                            *element
-                        )
-                    });
+                    .unwrap_or_else(|| panic!("checked native UnsizedTypeByValue contract failed: {:?}", *element));
 
                 CodegenTypeMapping::new(
                     ty,
@@ -733,99 +644,53 @@ impl Compilation {
                         element_layout.alignment(),
                         TargetLayoutContract::Default,
                     ),
-                    CodegenTypeKind::Array {
-                        element: *element,
-                        length,
-                    },
+                    CodegenTypeKind::Array { element: *element, length },
                 )
             }
             TypeData::FlexibleArray(_) => {
-                panic!(
-                    "checked native UnsizedTypeByValue contract failed: {:?}",
-                    ty
-                );
+                panic!("checked native UnsizedTypeByValue contract failed: {:?}", ty);
             }
-            TypeData::Borrow {
-                kind,
-                target: pointee,
-            } => self.codegen_indirection_type(
-                ty,
-                *pointee,
-                Some(*kind),
-                target,
-                cancellation,
-                mappings,
-                pending,
-            )?,
-            TypeData::OwnedIndirection {
-                storage,
-                target: pointee,
-            } => {
+            TypeData::Borrow { kind, target: pointee } => {
+                self.codegen_indirection_type(ty, *pointee, Some(*kind), realization)?
+            }
+            TypeData::OwnedIndirection { storage, target: pointee } => {
                 let pointee_data = values.type_data(*pointee);
 
-                if matches!(
-                    pointee_data,
-                    TypeData::Slice(_) | TypeData::TraitView(_)
-                ) {
-                    self.codegen_indirection_type(
-                        ty,
-                        *pointee,
-                        None,
-                        target,
-                        cancellation,
-                        mappings,
-                        pending,
-                    )?
+                if matches!(pointee_data, TypeData::Slice(_) | TypeData::TraitView(_)) {
+                    self.codegen_indirection_type(ty, *pointee, None, realization)?
                 } else {
-                    self.codegen_type(*storage, target, cancellation, mappings, pending)?;
+                    self.codegen_type(*storage, realization)?;
 
-                    let policy = mappings.get(storage).unwrap_or_else(|| {
-                        panic!(
-                            "checked native UnresolvedType contract failed: {:?}",
-                            *storage
-                        )
-                    });
+                    let policy = realization
+                        .mappings
+                        .get(storage)
+                        .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", *storage));
 
                     if policy.layout().is_none() {
-                        panic!(
-                            "checked native UnsizedTypeByValue contract failed: {:?}",
-                            *storage
-                        );
+                        panic!("checked native UnsizedTypeByValue contract failed: {:?}", *storage);
                     }
 
                     policy.representation_for(ty)
                 }
             }
             TypeData::Callable(callable) => {
-                let signature = callable_type_signature(
-                    self,
-                    callable,
-                    bray_symbols::CallableInvocation::for_abi(callable.abi()),
-                )?;
+                let signature =
+                    callable_type_signature(self, callable, bray_symbols::CallableInvocation::for_abi(callable.abi()))?;
 
                 CodegenTypeMapping::new(
                     ty,
-                    pointer_layout(target),
+                    pointer_layout(realization.target),
                     CodegenTypeKind::Callable(signature.into()),
                 )
             }
             TypeData::Slice(element) => {
-                self.codegen_type(*element, target, cancellation, mappings, pending)?;
+                self.codegen_type(*element, realization)?;
 
-                CodegenTypeMapping::new_unsized(
-                    ty,
-                    CodegenTypeKind::UnsizedSlice { element: *element },
-                )
+                CodegenTypeMapping::new_unsized(ty, CodegenTypeKind::UnsizedSlice { element: *element })
             }
-            TypeData::Generator(element) => {
-                self.codegen_generator_type(ty, *element, target, cancellation, mappings, pending)?
-            }
-            TypeData::Nullable(element) => {
-                self.codegen_nullable_type(ty, *element, target, cancellation, mappings, pending)?
-            }
-            TypeData::TraitView(_) => {
-                CodegenTypeMapping::new_unsized(ty, CodegenTypeKind::UnsizedTraitView)
-            }
+            TypeData::Generator(element) => self.codegen_generator_type(ty, *element, realization)?,
+            TypeData::Nullable(element) => self.codegen_nullable_type(ty, *element, realization)?,
+            TypeData::TraitView(_) => CodegenTypeMapping::new_unsized(ty, CodegenTypeKind::UnsizedTraitView),
             TypeData::Error
             | TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(_)
@@ -835,7 +700,7 @@ impl Compilation {
         };
 
         // No type is larger than the size limit, in bytes or in array elements.
-        let limit = target.profile().machine().size_limit();
+        let limit = realization.target.profile().machine().size_limit();
 
         if mapping.layout().is_some_and(|layout| layout.size() > limit)
             || matches!(mapping.kind(), CodegenTypeKind::Array { length, .. } if *length > limit)
@@ -843,38 +708,23 @@ impl Compilation {
             return Err(CodegenPreparationError::LayoutOverflow(ty));
         }
 
-        pending.remove(&ty);
-        mappings.insert(ty, mapping);
+        realization.pending.remove(&ty);
+        realization.mappings.insert(ty, mapping);
 
         Ok(())
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "recursive type realization keeps the selected target and cycle state explicit"
-    )]
     pub(super) fn codegen_named_type(
         &self,
         ty: TypeId,
         definition: NamedTypeSymbolId,
         substitution: GenericSubstitutionId,
-        target: &CodegenTarget,
-        cancellation: &CancellationToken,
-        mappings: &mut BTreeMap<TypeId, CodegenTypeMapping>,
-        pending: &mut BTreeSet<TypeId>,
+        realization: &mut CodegenTypeRealization<'_>,
     ) -> Result<CodegenTypeMapping, CodegenPreparationError> {
         let role = super::super::super::foreign::compiler_known_representation(self, definition);
 
         if let Some(role) = role
-            && let Some(mapping) = self.codegen_compiler_known_type(
-                ty,
-                role,
-                substitution,
-                target,
-                cancellation,
-                mappings,
-                pending,
-            )?
+            && let Some(mapping) = self.codegen_compiler_known_type(ty, role, substitution, realization)?
         {
             return Ok(mapping);
         }
@@ -885,24 +735,17 @@ impl Compilation {
             .heap_storage_policy()
             .is_some_and(|heap| definition == NamedTypeSymbolId::Struct(heap))
         {
-            return Ok(pointer_mapping(
-                ty,
-                ty,
-                target,
-                TargetAddressSpaceKind::Default,
-            ));
+            return Ok(pointer_mapping(ty, ty, realization.target, TargetAddressSpaceKind::Default));
         }
 
         match definition {
             NamedTypeSymbolId::Struct(structure) => {
                 let representation = self.declared_type_representation_with_cancellation(
                     NamedTypeSymbolId::Struct(structure),
-                    cancellation,
+                    realization.cancellation,
                 )?;
 
-                let bray_symbols::DeclaredStorageShape::Structure(storage) =
-                    representation.value().storage()
-                else {
+                let bray_symbols::DeclaredStorageShape::Structure(storage) = representation.value().storage() else {
                     panic!("checked native UnresolvedType contract failed: {:?}", ty);
                 };
 
@@ -915,9 +758,7 @@ impl Compilation {
                         .value()
                         .alignment()
                         .and_then(NonZeroU64::new)
-                        .unwrap_or_else(|| {
-                            panic!("checked native UnresolvedType contract failed: {:?}", ty)
-                        });
+                        .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", ty));
 
                     return Ok(CodegenTypeMapping::new(
                         ty,
@@ -933,19 +774,14 @@ impl Compilation {
                 let fields = storage
                     .iter()
                     .map(|field| {
-                        let field_ty =
-                            self.resolve_codegen_type(field.ty(), substitution, cancellation)?;
+                        let field_ty = self.resolve_codegen_type(field.ty(), substitution, realization.cancellation)?;
 
-                        Ok((
-                            field.field().map(bray_ir::MirFieldReference::Struct),
-                            field_ty,
-                        ))
+                        Ok((field.field().map(bray_ir::MirFieldReference::Struct), field_ty))
                     })
                     .collect::<Result<Vec<_>, FactQueryError>>()?;
 
                 if let Some((_, flexible)) = fields.last()
-                    && let TypeData::FlexibleArray(element) =
-                        self.semantic_value_store()?.type_data(*flexible)
+                    && let TypeData::FlexibleArray(element) = self.semantic_value_store()?.type_data(*flexible)
                 {
                     return self.codegen_flexible_aggregate_type(
                         ty,
@@ -953,10 +789,7 @@ impl Compilation {
                         *element,
                         target_layout_contract(representation.value().layout()),
                         representation.value().alignment(),
-                        target,
-                        cancellation,
-                        mappings,
-                        pending,
+                        realization,
                     );
                 }
 
@@ -966,21 +799,10 @@ impl Compilation {
                     target_layout_contract(representation.value().layout()),
                     representation.value().alignment(),
                     representation.value().packing(),
-                    target,
-                    cancellation,
-                    mappings,
-                    pending,
+                    realization,
                 )
             }
-            NamedTypeSymbolId::Union(union) => self.codegen_union_type(
-                ty,
-                union,
-                substitution,
-                target,
-                cancellation,
-                mappings,
-                pending,
-            ),
+            NamedTypeSymbolId::Union(union) => self.codegen_union_type(ty, union, substitution, realization),
         }
     }
 }

@@ -3,9 +3,8 @@ use std::sync::Arc;
 use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_runtime_interface::{RuntimeAbiRole, RuntimeAbiVersion};
 use bray_symbols::{
-    CallableAbi, CallableContractTemplate, CallableInstanceData, CallableParameterSymbolId,
-    CallablePhaseBehaviors, ImplementationInstanceId, ReceiverParameterSymbolId,
-    StructFieldSymbolId, UnionPayloadFieldSymbolId,
+    CallableAbi, CallableContractTemplate, CallableInstanceData, CallableParameterSymbolId, CallablePhaseBehaviors,
+    ImplementationInstanceId, ReceiverParameterSymbolId, StructFieldSymbolId, UnionPayloadFieldSymbolId,
 };
 
 use bray_bound_tree::{BoundCallResult, SelectedImplementationWitness};
@@ -138,9 +137,9 @@ impl MirTraitViewEntry {
     pub const fn default_provider(&self) -> Option<bray_symbols::DefaultValueProvider> {
         match self {
             Self::Callable(_) => None,
-            Self::DefaultValue { provider, .. } => Some(
-                bray_symbols::DefaultValueProvider::CallableParameter(*provider),
-            ),
+            Self::DefaultValue { provider, .. } => {
+                Some(bray_symbols::DefaultValueProvider::CallableParameter(*provider))
+            }
         }
     }
 }
@@ -220,9 +219,7 @@ impl MirCallTarget {
     pub const fn abi(&self) -> CallableAbi {
         match self {
             Self::Direct(reference) => reference.abi(),
-            Self::DefaultValue { .. } | Self::Predicate(_) | Self::Lifecycle { .. } => {
-                CallableAbi::Bray
-            }
+            Self::DefaultValue { .. } | Self::Predicate(_) | Self::Lifecycle { .. } => CallableAbi::Bray,
             Self::Runtime(_) => CallableAbi::Bray,
             Self::Indirect { abi, .. } => *abi,
         }
@@ -253,11 +250,7 @@ pub enum MirCallArgument {
 impl MirCallArgument {
     /// Creates one positional argument for a compiler-selected call.
     pub const fn positional(ordinal: u32, value: MirOperand) -> Self {
-        Self::Explicit {
-            parameter: None,
-            ordinal,
-            value,
-        }
+        Self::Explicit { parameter: None, ordinal, value }
     }
 
     /// Returns the evaluated input operand.
@@ -306,14 +299,10 @@ pub enum MirCallIntrinsic {
 
 impl MirCall {
     /// Transforms evaluated inputs in source order while retaining parameter and dispatch metadata.
-    pub fn try_map_inputs<E>(
-        mut self,
-        mut map: impl FnMut(&MirOperand) -> Result<MirOperand, E>,
-    ) -> Result<Self, E> {
+    pub fn try_map_inputs<E>(mut self, mut map: impl FnMut(&MirOperand) -> Result<MirOperand, E>) -> Result<Self, E> {
         for argument in Arc::make_mut(&mut self.arguments) {
             let value = match argument {
-                MirCallArgument::Receiver { value, .. }
-                | MirCallArgument::Explicit { value, .. } => value,
+                MirCallArgument::Receiver { value, .. } | MirCallArgument::Explicit { value, .. } => value,
             };
 
             *value = map(value)?;
@@ -334,10 +323,7 @@ impl MirCall {
         self.invocation
     }
 
-    pub(crate) fn remap_local_ids(
-        &mut self,
-        mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping,
-    ) {
+    pub(crate) fn remap_local_ids(&mut self, mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping) {
         self.result = match self.result {
             BoundCallResult::Immediate(ty) => BoundCallResult::Immediate(mappings.ty(ty)),
             BoundCallResult::LazyFuture(future) => {
@@ -350,14 +336,10 @@ impl MirCall {
 
         match &mut self.target {
             MirCallTarget::Direct(reference)
-            | MirCallTarget::Predicate(crate::MirPredicateReference::Clause {
-                callable: reference,
-                ..
-            }) => *reference = mappings.callable(*reference),
-            MirCallTarget::Predicate(crate::MirPredicateReference::Condition {
-                input_types,
-                ..
-            }) => {
+            | MirCallTarget::Predicate(crate::MirPredicateReference::Clause { callable: reference, .. }) => {
+                *reference = mappings.callable(*reference)
+            }
+            MirCallTarget::Predicate(crate::MirPredicateReference::Condition { input_types, .. }) => {
                 for ty in Arc::make_mut(input_types) {
                     *ty = mappings.ty(*ty);
                 }
@@ -372,8 +354,9 @@ impl MirCall {
 
         for argument in Arc::make_mut(&mut self.arguments) {
             match argument {
-                MirCallArgument::Receiver { value, .. }
-                | MirCallArgument::Explicit { value, .. } => value.remap_local_ids(mappings),
+                MirCallArgument::Receiver { value, .. } | MirCallArgument::Explicit { value, .. } => {
+                    value.remap_local_ids(mappings)
+                }
             }
         }
     }
@@ -413,8 +396,7 @@ impl MirCall {
         !matches!(self.result, BoundCallResult::Immediate(_))
             || !self.has_non_unwinding_invocation()
                 && self.phase_behaviors().is_none_or(|behavior| {
-                    behavior.invocation().current_run_cancellation()
-                        == bray_symbols::CurrentRunCancellation::MayEnter
+                    behavior.invocation().current_run_cancellation() == bray_symbols::CurrentRunCancellation::MayEnter
                 })
     }
 
@@ -430,7 +412,7 @@ impl MirCall {
     /// Creates a checked call reconstructed from a compiled dependency.
     #[expect(
         clippy::too_many_arguments,
-        reason = "a MIR call retains each checked call component explicitly"
+        reason = "an imported call restores each serialized field, with no source selection to derive them from"
     )]
     pub fn imported(
         target: MirCallTarget,
@@ -482,10 +464,7 @@ impl MirCall {
     }
 
     /// Returns a protocol call dispatched through one surrounding generic constraint.
-    pub const fn with_trait_dispatch(
-        mut self,
-        dispatch: bray_symbols::TraitConstraintDispatch,
-    ) -> Self {
+    pub const fn with_trait_dispatch(mut self, dispatch: bray_symbols::TraitConstraintDispatch) -> Self {
         self.trait_dispatch = Some(dispatch);
 
         self
@@ -501,7 +480,7 @@ impl MirCall {
     /// Creates a source call from its complete checked selection.
     #[expect(
         clippy::too_many_arguments,
-        reason = "a MIR call retains each checked call component explicitly"
+        reason = "a source call copies the target, result, arguments, contract and dispatch of its checked selection"
     )]
     pub fn selected(
         target: MirCallTarget,

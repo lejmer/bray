@@ -1,74 +1,66 @@
 use std::collections::BTreeSet;
 
+use bray_diagnostics::DiagnosticMirValidationRule as Rule;
+use bray_runtime_interface::RuntimeAbiRole;
+
 use crate::{
-    MirBlock, MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge,
-    MirTerminatorKind, MirUnit,
+    MirBlock, MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirTerminatorKind, MirUnit,
+    MirValidationError, MirValidationSite,
 };
 
 use super::core::{validate_frame_state, validate_runtime_role};
-use super::operation::validate_operand;
+use super::place::{find_block, find_value, validate_operand, validate_place};
 
 pub(super) fn validate_terminator(
     unit: &MirUnit,
     block_id: MirBlockId,
     block: &MirBlock,
-) -> Option<()> {
+) -> Result<(), MirValidationError> {
+    let site = MirValidationSite::Terminator(block_id);
+
     match block.terminator().kind() {
-        MirTerminatorKind::Goto(edge) => validate_goto_edge(unit, block_id, edge)?,
-        MirTerminatorKind::Branch {
-            condition,
-            then_edge,
-            else_edge,
-        } => {
+        MirTerminatorKind::Goto(edge) => validate_goto_edge(unit, block_id, block.kind(), edge)?,
+        MirTerminatorKind::Branch { condition, then_edge, else_edge } => {
             validate_operand(unit, condition, block_id, None)?;
-            validate_local_edge(unit, block_id, then_edge)?;
-            validate_local_edge(unit, block_id, else_edge)?;
+            validate_local_edge(unit, block_id, block.kind(), then_edge)?;
+            validate_local_edge(unit, block_id, block.kind(), else_edge)?;
         }
-        MirTerminatorKind::PatternBranch {
-            subject,
-            matched,
-            unmatched,
-            ..
-        } => {
+        MirTerminatorKind::PatternBranch { subject, matched, unmatched, .. } => {
             validate_operand(unit, subject, block_id, None)?;
-            validate_local_edge(unit, block_id, matched)?;
-            validate_local_edge(unit, block_id, unmatched)?;
+            validate_local_edge(unit, block_id, block.kind(), matched)?;
+            validate_local_edge(unit, block_id, block.kind(), unmatched)?;
         }
-        MirTerminatorKind::RangeIterate {
-            cursor,
-            element_type,
-            item,
-            exhausted,
-            ..
-        } => {
-            super::operation::validate_place(unit, cursor, block_id, None)?;
-            validate_iteration_item(unit, *item, *element_type)?;
-            validate_ordinary_edge(unit, block_id, exhausted)?;
+        MirTerminatorKind::RangeIterate { cursor, element_type, item, exhausted, .. } => {
+            validate_place(unit, cursor, block_id, None)?;
+            validate_iteration_item(unit, site, *item, *element_type)?;
+            validate_edge_to(unit, block_id, exhausted, |kind| kind == MirBlockKind::Ordinary)?;
         }
-        MirTerminatorKind::Switch {
-            discriminant,
-            cases,
-            otherwise,
-        } => {
+        MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
             validate_operand(unit, discriminant, block_id, None)?;
 
             let mut values = BTreeSet::new();
 
-            for case in cases.iter() {
+            for (position, case) in cases.iter().enumerate() {
                 if !values.insert(case.value()) {
-                    return None;
+                    return Err(site.error(Rule::SwitchCaseDuplicate).about_case(position));
                 }
 
-                validate_local_edge(unit, block_id, case.edge())?;
+                validate_local_edge(unit, block_id, block.kind(), case.edge())?;
             }
 
-            validate_local_edge(unit, block_id, otherwise)?;
+            validate_local_edge(unit, block_id, block.kind(), otherwise)?;
         }
         MirTerminatorKind::InlineAssembly(assembly) => {
             validate_inline_assembly(unit, block_id, assembly)?;
         }
         MirTerminatorKind::Return { value, report } => {
-            validate_return(unit, block_id, value.as_ref(), report.as_ref())?;
+            if report.is_some() && unit.kind().protected_frame().is_some() {
+                return Err(site.error(Rule::ReturnReportInProtectedFrame));
+            }
+
+            for operand in value.iter().chain(report) {
+                validate_operand(unit, operand, block_id, None)?;
+            }
         }
         MirTerminatorKind::Unreachable => {}
         MirTerminatorKind::Suspend {
@@ -86,38 +78,35 @@ pub(super) fn validate_terminator(
                     validate_operand(unit, payload, block_id, None)?;
                 }
                 (crate::MirSuspensionKind::Awaited | crate::MirSuspensionKind::Yield, None) => {}
-                _ => return None,
+                (crate::MirSuspensionKind::TaskEvent, None) => return Err(site.error(Rule::SuspensionPayloadMissing)),
+                (crate::MirSuspensionKind::Awaited | crate::MirSuspensionKind::Yield, Some(_)) => {
+                    return Err(site.error(Rule::SuspensionPayloadUnexpected));
+                }
             };
 
-            validate_frame_state(unit, *resume_state)?;
-            validate_local_edge(unit, block_id, resume)?;
+            validate_frame_state(unit, *resume_state, site)?;
+            validate_local_edge(unit, block_id, block.kind(), resume)?;
 
-            let descriptor = unit.frame_descriptor()?;
-
-            let expected = descriptor
+            let expected = unit
+                .frame_descriptor()
+                .expect("frame state validation requires a frame descriptor")
                 .states()
                 .iter()
                 .find(|state| state.state() == *resume_state)
                 .map(crate::MirFrameState::entry);
 
             if expected != Some(resume.target()) {
-                return None;
+                return Err(site.error(Rule::SuspensionResumeTarget).about(resume.target()));
             }
 
             validate_cleanup_start(unit, block_id, cancellation)?;
-
-            validate_runtime_role(
-                unit,
-                *registration,
-                bray_runtime_interface::RuntimeAbiRole::SuspensionRegistration,
-            )?;
-
-            validate_runtime_role(unit, *wake, bray_runtime_interface::RuntimeAbiRole::Wake)?;
+            validate_runtime_role(unit, *registration, RuntimeAbiRole::SuspensionRegistration, site)?;
+            validate_runtime_role(unit, *wake, RuntimeAbiRole::Wake, site)?;
         }
         MirTerminatorKind::ForwardRunResult { result, edges } => {
             validate_operand(unit, result, block_id, None)?;
 
-            validate_ordinary_edge(unit, block_id, edges.completed())?;
+            validate_edge_to(unit, block_id, edges.completed(), |kind| kind == MirBlockKind::Ordinary)?;
             validate_cleanup_start(unit, block_id, edges.panicked())?;
             validate_cleanup_start(unit, block_id, edges.cancelled())?;
         }
@@ -130,29 +119,22 @@ pub(super) fn validate_terminator(
                     matches!(
                         operation.kind(),
                         crate::MirOperationKind::Call(_)
-                            | crate::MirOperationKind::Async(
-                                crate::MirAsyncOperation::CommitAwaitedCompletion { .. }
-                            )
+                            | crate::MirOperationKind::Async(crate::MirAsyncOperation::CommitAwaitedCompletion { .. })
                     )
                 })
             {
-                return None;
+                return Err(site.error(Rule::CallReportWithoutCall));
             }
 
-            validate_local_edge(unit, block_id, completed)?;
-            super::operation::validate_place(unit, report, block_id, None)?;
+            validate_local_edge(unit, block_id, block.kind(), completed)?;
+            validate_place(unit, report, block_id, None)?;
         }
-        MirTerminatorKind::CheckCallOutcome {
-            completed,
-            panicked,
-            cancelled,
-            completed_report,
-        } => {
+        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
             validate_call_outcome_check(unit, block_id, block, completed, panicked)?;
-            validate_call_failure_edge(unit, block_id, cancelled)?;
+            validate_call_failure_edge(unit, block_id, block.kind(), cancelled)?;
 
             if let Some(report) = completed_report {
-                super::operation::validate_place(unit, report, block_id, None)?;
+                validate_place(unit, report, block_id, None)?;
             }
         }
         MirTerminatorKind::BeginCleanup(edge) => {
@@ -161,10 +143,12 @@ pub(super) fn validate_terminator(
             validate_cleanup_start(unit, block_id, edge)?;
         }
         MirTerminatorKind::ContinueCleanup(edge) => {
-            if block.kind() != MirBlockKind::CleanupBroadcast
-                || edge.phase() != MirCleanupPhase::LifecycleResolution
-            {
-                return None;
+            if block.kind() != MirBlockKind::CleanupBroadcast {
+                return Err(site.error(Rule::ContinueCleanupOutsideBroadcast));
+            }
+
+            if edge.phase() != MirCleanupPhase::LifecycleResolution {
+                return Err(site.error(Rule::ContinueCleanupPhase));
             }
 
             validate_cleanup_edge(unit, block_id, edge)?;
@@ -176,12 +160,7 @@ pub(super) fn validate_terminator(
         MirTerminatorKind::PropagatePanic { report, runtime }
         | MirTerminatorKind::PropagateCancellation { report, runtime } => {
             validate_operand(unit, report, block_id, None)?;
-
-            validate_runtime_role(
-                unit,
-                *runtime,
-                bray_runtime_interface::RuntimeAbiRole::PanicPropagation,
-            )?;
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::PanicPropagation, site)?;
         }
         MirTerminatorKind::CancelCurrentRun { cleanup } => {
             validate_cleanup_start(unit, block_id, cleanup)?;
@@ -199,127 +178,116 @@ pub(super) fn validate_terminator(
                 | MirTerminatorKind::ContinueCleanup(_)
                 | MirTerminatorKind::CheckCallOutcome { .. }
                 | MirTerminatorKind::TakeCallReport { .. }
-                | MirTerminatorKind::Return {
-                    value: None,
-                    report: None
-                }
+                | MirTerminatorKind::Return { value: None, report: None }
                 | MirTerminatorKind::Unreachable
                 | MirTerminatorKind::PropagatePanic { .. }
                 | MirTerminatorKind::PropagateCancellation { .. }
         )
     {
-        return None;
+        return Err(site.error(Rule::CleanupBroadcastTerminator));
     }
 
-    Some(())
+    Ok(())
 }
 
 fn validate_inline_assembly(
     unit: &MirUnit,
     block_id: MirBlockId,
     assembly: &crate::MirInlineAssemblyTerminator,
-) -> Option<()> {
-    validate_operand(unit, assembly.inputs(), block_id, None)?;
+) -> Result<(), MirValidationError> {
+    let site = MirValidationSite::Terminator(block_id);
 
-    let label_count = assembly
-        .contract()
-        .operands()
-        .filter(|operand| operand.kind() == bray_bound_tree::InlineAssemblyOperandKind::Label)
-        .count();
+    if validate_operand(unit, assembly.inputs(), block_id, None)? != assembly.inputs_type() {
+        return Err(site.error(Rule::AssemblyInputsType));
+    }
 
-    if unit.operand_type(assembly.inputs())? != assembly.inputs_type()
-        || label_count != assembly.alternates().len()
-        || assembly
-            .contract()
-            .operands()
-            .filter(|operand| operand.kind() == bray_bound_tree::InlineAssemblyOperandKind::Symbol)
-            .count()
-            != assembly.symbols().len()
-    {
-        return None;
+    let operands_of = |kind| assembly.contract().operands().filter(|operand| operand.kind() == kind).count();
+
+    if operands_of(bray_bound_tree::InlineAssemblyOperandKind::Label) != assembly.alternates().len() {
+        return Err(site.error(Rule::AssemblyLabelCount));
+    }
+
+    if operands_of(bray_bound_tree::InlineAssemblyOperandKind::Symbol) != assembly.symbols().len() {
+        return Err(site.error(Rule::AssemblySymbolCount));
     }
 
     let mut successors = BTreeSet::from([assembly.normal()]);
 
     for alternate in assembly.alternates() {
-        let block = unit.block(*alternate)?;
+        let block = find_block(unit, *alternate, site)?;
 
-        if !successors.insert(*alternate)
-            || block.kind() != MirBlockKind::Ordinary
-            || !block.parameters().is_empty()
-        {
-            return None;
+        if !successors.insert(*alternate) {
+            return Err(site.error(Rule::AssemblyAlternateDuplicate).about(*alternate));
+        }
+
+        if block.kind() != MirBlockKind::Ordinary {
+            return Err(site.error(Rule::AssemblyAlternateKind).about(*alternate));
+        }
+
+        if !block.parameters().is_empty() {
+            return Err(site.error(Rule::AssemblyAlternateParameters).about(*alternate));
         }
     }
 
-    let normal = unit.block(assembly.normal())?;
+    let normal = find_block(unit, assembly.normal(), site)?;
+
+    if normal.kind() != MirBlockKind::Ordinary {
+        return Err(site.error(Rule::AssemblyNormalKind).about(assembly.normal()));
+    }
 
     let [parameter] = normal.parameters() else {
-        return None;
+        return Err(site.error(Rule::AssemblyNormalParameterCount).about(assembly.normal()));
     };
 
-    let parameter = unit.value(*parameter)?;
-
-    if normal.kind() != MirBlockKind::Ordinary || parameter.ty() != assembly.output_type() {
-        return None;
+    if find_value(unit, *parameter, site)?.ty() != assembly.output_type() {
+        return Err(site.error(Rule::AssemblyNormalParameterType).about(assembly.normal()));
     }
 
-    Some(())
-}
-
-fn validate_return(
-    unit: &MirUnit,
-    block: MirBlockId,
-    value: Option<&crate::MirOperand>,
-    report: Option<&crate::MirOperand>,
-) -> Option<()> {
-    if report.is_some() && unit.kind().protected_frame().is_some() {
-        return None;
-    }
-
-    for operand in value.into_iter().chain(report) {
-        validate_operand(unit, operand, block, None)?;
-    }
-
-    Some(())
+    Ok(())
 }
 
 fn validate_iteration_item(
     unit: &MirUnit,
+    site: MirValidationSite,
     item: MirBlockId,
     element_type: bray_symbols::TypeId,
-) -> Option<()> {
-    let block = unit.block(item)?;
+) -> Result<(), MirValidationError> {
+    let block = find_block(unit, item, site)?;
 
-    let [parameter] = block.parameters() else {
-        return None;
-    };
-
-    let parameter = unit.value(*parameter)?;
-
-    if block.kind() != MirBlockKind::Ordinary || parameter.ty() != element_type {
-        return None;
+    if block.kind() != MirBlockKind::Ordinary {
+        return Err(site.error(Rule::RangeItemBlockKind).about(item));
     }
 
-    Some(())
+    let [parameter] = block.parameters() else {
+        return Err(site.error(Rule::RangeItemParameterCount).about(item));
+    };
+
+    if find_value(unit, *parameter, site)?.ty() != element_type {
+        return Err(site.error(Rule::RangeItemParameterType).about(item));
+    }
+
+    Ok(())
 }
 
 fn validate_call_failure_edge(
     unit: &MirUnit,
     source: MirBlockId,
+    source_kind: MirBlockKind,
     edge: &crate::MirCallFailureEdge,
-) -> Option<()> {
-    let block = unit.block(edge.target())?;
+) -> Result<(), MirValidationError> {
+    let site = MirValidationSite::Terminator(source);
 
-    if unit.block(source).map(MirBlock::kind) != Some(block.kind())
-        || !block.parameters().is_empty()
-    {
-        return None;
+    let block = find_block(unit, edge.target(), site)?;
+
+    if block.kind() != source_kind {
+        return Err(site.error(Rule::CallFailureTargetKind).about(edge.target()));
     }
 
-    super::operation::validate_place(unit, edge.report(), source, None)?;
+    if !block.parameters().is_empty() {
+        return Err(site.error(Rule::CallFailureTargetParameters).about(edge.target()));
+    }
 
-    Some(())
+    validate_place(unit, edge.report(), source, None)
 }
 
 fn validate_call_outcome_check(
@@ -328,9 +296,9 @@ fn validate_call_outcome_check(
     block: &MirBlock,
     completed: &MirEdge,
     panicked: &crate::MirCallFailureEdge,
-) -> Option<()> {
-    validate_local_edge(unit, source, completed)?;
-    validate_call_failure_edge(unit, source, panicked)?;
+) -> Result<(), MirValidationError> {
+    validate_local_edge(unit, source, block.kind(), completed)?;
+    validate_call_failure_edge(unit, source, block.kind(), panicked)?;
 
     let propagates_panic = block
         .operations()
@@ -339,14 +307,11 @@ fn validate_call_outcome_check(
         .is_some_and(|operation| match operation.kind() {
             kind if kind.input_preserved_on_rejection().is_some() => true,
             crate::MirOperationKind::Call(call) => call.may_propagate_panic(),
-            crate::MirOperationKind::Construct(construction) => matches!(
-                construction.target(),
-                crate::ConstructionTarget::TypeForm { .. }
-            ),
-            crate::MirOperationKind::Memory(memory) => memory.kind().requires_checked_outcome(),
-            crate::MirOperationKind::Text(text) => {
-                text.kind() == crate::MirTextOperationKind::Release
+            crate::MirOperationKind::Construct(construction) => {
+                matches!(construction.target(), crate::ConstructionTarget::TypeForm { .. })
             }
+            crate::MirOperationKind::Memory(memory) => memory.kind().requires_checked_outcome(),
+            crate::MirOperationKind::Text(text) => text.kind() == crate::MirTextOperationKind::Release,
             crate::MirOperationKind::Async(
                 crate::MirAsyncOperation::CommitAwaitedCompletion { .. }
                 | crate::MirAsyncOperation::BroadcastInactiveFrame { .. }
@@ -363,58 +328,41 @@ fn validate_call_outcome_check(
         });
 
     if !propagates_panic {
-        return None;
+        return Err(MirValidationSite::Terminator(source).error(Rule::CallOutcomeWithoutFallibleOperation));
     }
 
-    Some(())
+    Ok(())
 }
 
-fn validate_local_edge(unit: &MirUnit, source: MirBlockId, edge: &MirEdge) -> Option<()> {
-    validate_edge(unit, source, edge)?;
-
-    let source_kind = unit.block(source).map(MirBlock::kind)?;
-
-    if unit.block(edge.target()).map(MirBlock::kind) != Some(source_kind) {
-        return None;
-    }
-
-    Some(())
+/// Validates an edge that stays within its source block kind.
+fn validate_local_edge(
+    unit: &MirUnit,
+    source: MirBlockId,
+    source_kind: MirBlockKind,
+    edge: &MirEdge,
+) -> Result<(), MirValidationError> {
+    validate_edge_to(unit, source, edge, |kind| kind == source_kind)
 }
 
-fn validate_goto_edge(unit: &MirUnit, source: MirBlockId, edge: &MirEdge) -> Option<()> {
-    validate_edge(unit, source, edge)?;
-
-    let source_kind = unit.block(source).map(MirBlock::kind)?;
-
-    let target_kind = unit.block(edge.target()).map(MirBlock::kind);
-
-    if target_kind != Some(source_kind)
-        && !(source_kind == MirBlockKind::LifecycleResolution
-            && target_kind == Some(MirBlockKind::Ordinary))
-    {
-        return None;
-    }
-
-    Some(())
-}
-
-fn validate_ordinary_edge(unit: &MirUnit, source: MirBlockId, edge: &MirEdge) -> Option<()> {
-    validate_edge(unit, source, edge)?;
-
-    if unit.block(edge.target()).map(MirBlock::kind) != Some(MirBlockKind::Ordinary) {
-        return None;
-    }
-
-    Some(())
+/// Validates a jump, which may also leave lifecycle resolution for ordinary code.
+fn validate_goto_edge(
+    unit: &MirUnit,
+    source: MirBlockId,
+    source_kind: MirBlockKind,
+    edge: &MirEdge,
+) -> Result<(), MirValidationError> {
+    validate_edge_to(unit, source, edge, |kind| {
+        kind == source_kind || (source_kind == MirBlockKind::LifecycleResolution && kind == MirBlockKind::Ordinary)
+    })
 }
 
 fn validate_cleanup_start(
     unit: &MirUnit,
     block: MirBlockId,
     cleanup: &MirCleanupEdge,
-) -> Option<()> {
+) -> Result<(), MirValidationError> {
     if cleanup.phase() != MirCleanupPhase::TaskCancellation {
-        return None;
+        return Err(MirValidationSite::Terminator(block).error(Rule::CleanupStartPhase));
     }
 
     validate_cleanup_edge(unit, block, cleanup)
@@ -424,42 +372,39 @@ fn validate_cleanup_edge(
     unit: &MirUnit,
     source: MirBlockId,
     cleanup: &MirCleanupEdge,
-) -> Option<()> {
-    validate_edge(unit, source, cleanup.edge())?;
-
-    let target = cleanup.edge().target();
-
-    let block = unit.block(target)?;
-
+) -> Result<(), MirValidationError> {
     let expected = match cleanup.phase() {
         MirCleanupPhase::TaskCancellation => MirBlockKind::CleanupBroadcast,
         MirCleanupPhase::LifecycleResolution => MirBlockKind::LifecycleResolution,
     };
 
-    if block.kind() != expected {
-        return None;
-    }
-
-    Some(())
+    validate_edge_to(unit, source, cleanup.edge(), |kind| kind == expected)
 }
-fn validate_edge(unit: &MirUnit, source: MirBlockId, edge: &MirEdge) -> Option<()> {
-    let target = unit.block(edge.target())?;
+
+/// Validates an edge whose target block kind satisfies `allows_target`.
+fn validate_edge_to(
+    unit: &MirUnit,
+    source: MirBlockId,
+    edge: &MirEdge,
+    allows_target: impl FnOnce(MirBlockKind) -> bool,
+) -> Result<(), MirValidationError> {
+    let site = MirValidationSite::Terminator(source);
+
+    let target = find_block(unit, edge.target(), site)?;
 
     if edge.arguments().len() != target.parameters().len() {
-        return None;
+        return Err(site.error(Rule::EdgeArgumentCount).about(edge.target()));
     }
 
     for (argument, parameter) in edge.arguments().iter().zip(target.parameters()) {
-        validate_operand(unit, argument, source, None)?;
-
-        let argument_type = unit.operand_type(argument)?;
-
-        let parameter = unit.value(*parameter)?;
-
-        if argument_type != parameter.ty() {
-            return None;
+        if validate_operand(unit, argument, source, None)? != find_value(unit, *parameter, site)?.ty() {
+            return Err(site.error(Rule::EdgeArgumentType).about(edge.target()));
         }
     }
 
-    Some(())
+    if !allows_target(target.kind()) {
+        return Err(site.error(Rule::EdgeBlockKind).about(edge.target()));
+    }
+
+    Ok(())
 }

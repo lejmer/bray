@@ -3,18 +3,12 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates an exact declared-layout failure argument.
     pub fn layout_problem(problem: crate::DiagnosticLayoutProblem) -> Self {
-        Self::new(
-            DiagnosticArgName::LayoutProblem,
-            DiagnosticArgValue::LayoutProblem(problem),
-        )
+        Self::new(DiagnosticArgName::LayoutProblem, DiagnosticArgValue::LayoutProblem(problem))
     }
 
     /// Creates an exact union-tag failure argument.
     pub fn union_tag_problem(problem: crate::DiagnosticUnionTagProblem) -> Self {
-        Self::new(
-            DiagnosticArgName::UnionTagProblem,
-            DiagnosticArgValue::UnionTagProblem(problem),
-        )
+        Self::new(DiagnosticArgName::UnionTagProblem, DiagnosticArgValue::UnionTagProblem(problem))
     }
 
     /// Creates an exact declared-copy failure argument.
@@ -35,26 +29,17 @@ impl DiagnosticArg {
 
     /// Creates an alignment-purpose argument.
     pub const fn alignment_kind(kind: DiagnosticAlignmentKind) -> Self {
-        Self::new(
-            DiagnosticArgName::AlignmentKind,
-            DiagnosticArgValue::AlignmentKind(kind),
-        )
+        Self::new(DiagnosticArgName::AlignmentKind, DiagnosticArgValue::AlignmentKind(kind))
     }
 
     /// Creates a required alignment argument.
     pub const fn required_alignment(alignment: u64) -> Self {
-        Self::new(
-            DiagnosticArgName::RequiredAlignment,
-            DiagnosticArgValue::Count(alignment),
-        )
+        Self::new(DiagnosticArgName::RequiredAlignment, DiagnosticArgValue::Count(alignment))
     }
 
     /// Creates a maximum supported alignment argument.
     pub const fn maximum_alignment(alignment: u64) -> Self {
-        Self::new(
-            DiagnosticArgName::MaximumAlignment,
-            DiagnosticArgValue::Count(alignment),
-        )
+        Self::new(DiagnosticArgName::MaximumAlignment, DiagnosticArgValue::Count(alignment))
     }
 }
 

@@ -8,10 +8,7 @@ pub(in crate::compilation) struct LoadedDependencyInterface {
 }
 
 impl LoadedDependencyInterface {
-    pub(super) fn new(
-        validated: ValidatedPackageInterface,
-        surface: PackageInterfaceSurface,
-    ) -> Self {
+    pub(super) fn new(validated: ValidatedPackageInterface, surface: PackageInterfaceSurface) -> Self {
         Self {
             validated: Some(validated),
             result: DiagnosticResult::new(Some(surface), bray_diagnostics::DiagnosticBag::new()),
@@ -29,9 +26,7 @@ impl LoadedDependencyInterface {
         self.validated.as_ref()
     }
 
-    pub(in crate::compilation) const fn result(
-        &self,
-    ) -> &DiagnosticResult<Option<PackageInterfaceSurface>> {
+    pub(in crate::compilation) const fn result(&self) -> &DiagnosticResult<Option<PackageInterfaceSurface>> {
         &self.result
     }
 

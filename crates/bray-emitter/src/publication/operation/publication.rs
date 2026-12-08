@@ -4,21 +4,20 @@ use bray_codegen::ArtifactDigest;
 use bray_diagnostics::DiagnosticBag;
 use bray_linker::{LinkOutcome, LinkPlan, LinkStatus};
 
-use super::super::diagnostic::{PublicationDiagnostics, PublicationError, PublicationErrorKind};
+use super::super::diagnostic::{OutputFailure, PublicationDiagnostics, PublicationError, PublicationErrorKind};
 use super::super::generation::publish_managed_generation;
 use super::super::link::{LinkStagingCleanup, LinkedPreparationError, prepare_linked_artifacts};
 use super::super::publisher::ArtifactPublisher;
 use super::super::staging::FilesystemStaging;
 use super::failure::{
-    ArtifactPublicationFailure, artifact_failure, content_failure, publication_content_error,
+    ArtifactPublicationFailure, artifact_failure, content_failure, output_failure, publication_content_error,
 };
 use super::preparation::{PreparedArtifact, PreparedContent, copy_content, prepare_contributions};
 
 use crate::artifact::content::validate_staged_content;
 use crate::{
-    ArtifactContribution, ArtifactRequirement, EmissionOutcome, EmissionPlan, EmittedArtifact,
-    EmittedArtifactSet, IndirectOutputSink, OutputSink, PlannedArtifact,
-    PlannedArtifactDestination, ReplacementPolicy,
+    ArtifactContribution, ArtifactRequirement, EmissionOutcome, EmissionPlan, EmittedArtifact, EmittedArtifactSet,
+    IndirectOutputSink, OutputSink, PlannedArtifact, PlannedArtifactDestination, ReplacementPolicy,
 };
 
 impl<'host> ArtifactPublisher<'host> {
@@ -62,8 +61,7 @@ impl<'host> ArtifactPublisher<'host> {
         let link_diagnostics = link_outcome.diagnostics();
 
         if self.cancellation.is_cancelled() {
-            let outcome =
-                EmissionOutcome::cancelled(publication_set(plan, []), DiagnosticBag::new());
+            let outcome = EmissionOutcome::cancelled(publication_set(plan, []), DiagnosticBag::new());
 
             return merge_link_diagnostics(outcome, link_diagnostics);
         }
@@ -77,8 +75,7 @@ impl<'host> ArtifactPublisher<'host> {
                 );
             }
             LinkStatus::Cancelled => {
-                let outcome =
-                    EmissionOutcome::cancelled(publication_set(plan, []), DiagnosticBag::new());
+                let outcome = EmissionOutcome::cancelled(publication_set(plan, []), DiagnosticBag::new());
 
                 return merge_link_diagnostics(outcome, link_diagnostics);
             }
@@ -86,31 +83,22 @@ impl<'host> ArtifactPublisher<'host> {
                 match prepare_linked_artifacts(plan, link_plan, linked, self.cancellation) {
                     Ok(linked) => linked,
                     Err(LinkedPreparationError::Cancelled) => {
-                        let outcome = EmissionOutcome::cancelled(
-                            publication_set(plan, []),
-                            DiagnosticBag::new(),
-                        );
+                        let outcome = EmissionOutcome::cancelled(publication_set(plan, []), DiagnosticBag::new());
 
                         return merge_link_diagnostics(outcome, link_diagnostics);
                     }
                     Err(LinkedPreparationError::InvalidContent { artifact, error }) => {
                         let Some(planned) = plan.artifact(&artifact) else {
-                            let error = PublicationError::new(
-                                artifact,
-                                None,
-                                PublicationErrorKind::InvalidContribution,
-                            );
+                            let error = PublicationError::new(artifact, PublicationErrorKind::InvalidContribution);
 
-                            let outcome = PublicationDiagnostics::new()
-                                .failed(publication_set(plan, []), error);
+                            let outcome = PublicationDiagnostics::new().failed(publication_set(plan, []), error);
 
                             return merge_link_diagnostics(outcome, link_diagnostics);
                         };
 
                         let error = publication_content_error(planned, error);
 
-                        let outcome =
-                            PublicationDiagnostics::new().failed(publication_set(plan, []), error);
+                        let outcome = PublicationDiagnostics::new().failed(publication_set(plan, []), error);
 
                         return merge_link_diagnostics(outcome, link_diagnostics);
                     }
@@ -151,12 +139,7 @@ impl<'host> ArtifactPublisher<'host> {
         mut diagnostics: PublicationDiagnostics,
     ) -> EmissionOutcome {
         if prepared.iter().any(PreparedArtifact::is_managed) {
-            return match publish_managed_generation(
-                plan,
-                prepared,
-                plan.request().replacement(),
-                self.cancellation,
-            ) {
+            return match publish_managed_generation(plan, prepared, plan.request().replacement(), self.cancellation) {
                 Ok(publication) => {
                     if let Some(warning) = publication.warning {
                         diagnostics.warning(warning);
@@ -168,9 +151,7 @@ impl<'host> ArtifactPublisher<'host> {
                         diagnostics.into_bag(),
                     )
                 }
-                Err(ArtifactPublicationFailure::Cancelled) => {
-                    diagnostics.cancelled(publication_set(plan, []))
-                }
+                Err(ArtifactPublicationFailure::Cancelled) => diagnostics.cancelled(publication_set(plan, [])),
                 Err(ArtifactPublicationFailure::Failed(_, error)) => {
                     diagnostics.failed(publication_set(plan, []), error)
                 }
@@ -212,40 +193,23 @@ impl<'host> ArtifactPublisher<'host> {
         let planned = artifact.planned;
 
         let PlannedArtifactDestination::Publish(sink) = planned.destination() else {
-            return Err(artifact_failure(
-                planned,
-                PublicationErrorKind::InvalidContribution,
-            ));
+            return Err(artifact_failure(planned, PublicationErrorKind::InvalidContribution));
         };
 
         let digest = match sink {
             OutputSink::ManagedFilesystem { .. } => {
-                return Err(artifact_failure(
-                    planned,
-                    PublicationErrorKind::InvalidContribution,
-                ));
+                return Err(artifact_failure(planned, PublicationErrorKind::InvalidContribution));
             }
-            OutputSink::Filesystem(path) => {
-                self.publish_filesystem(planned, &artifact.content, path, replacement)?
-            }
-            OutputSink::Memory {
-                collector,
-                artifact: artifact_id,
-            } => self.publish_indirect(
+            OutputSink::Filesystem(path) => self.publish_filesystem(planned, &artifact.content, path, replacement)?,
+            OutputSink::Memory { collector, artifact: artifact_id } => self.publish_indirect(
                 planned,
                 &artifact.content,
-                IndirectOutputSink::Memory {
-                    collector,
-                    artifact: artifact_id,
-                },
+                IndirectOutputSink::Memory { collector, artifact: artifact_id },
                 replacement,
             )?,
-            OutputSink::Stream(stream) => self.publish_indirect(
-                planned,
-                &artifact.content,
-                IndirectOutputSink::Stream(stream),
-                replacement,
-            )?,
+            OutputSink::Stream(stream) => {
+                self.publish_indirect(planned, &artifact.content, IndirectOutputSink::Stream(stream), replacement)?
+            }
         };
 
         // Publication records own stable plan records independently of the borrowed plan.
@@ -271,7 +235,7 @@ impl<'host> ArtifactPublisher<'host> {
         }
 
         let mut staging = FilesystemStaging::create(destination, planned.id().kind(), replacement)
-            .map_err(|error| artifact_failure(planned, PublicationErrorKind::Open(error.kind())))?;
+            .map_err(|error| output_failure(planned, OutputFailure::Open(error.kind())))?;
 
         copy_content(self.cancellation, planned, content, &mut staging)?;
 
@@ -279,25 +243,20 @@ impl<'host> ArtifactPublisher<'host> {
             return Err(ArtifactPublicationFailure::Cancelled);
         }
 
-        let staging = staging.finish().map_err(|error| {
-            artifact_failure(planned, PublicationErrorKind::Flush(error.kind()))
-        })?;
+        let staging = staging
+            .finish()
+            .map_err(|error| output_failure(planned, OutputFailure::Flush(error.kind())))?;
 
-        let digest = validate_staged_content(
-            staging.path(),
-            content.byte_len(),
-            content.digest(),
-            self.cancellation,
-        )
-        .map_err(|error| content_failure(planned, error))?;
+        let digest = validate_staged_content(staging.path(), content.byte_len(), content.digest(), self.cancellation)
+            .map_err(|error| content_failure(planned, error))?;
 
         if self.cancellation.is_cancelled() {
             return Err(ArtifactPublicationFailure::Cancelled);
         }
 
-        staging.promote(destination).map_err(|error| {
-            artifact_failure(planned, PublicationErrorKind::Commit(error.kind()))
-        })?;
+        staging
+            .promote(destination)
+            .map_err(|error| output_failure(planned, OutputFailure::Commit(error.kind())))?;
 
         Ok(digest)
     }
@@ -318,15 +277,12 @@ impl<'host> ArtifactPublisher<'host> {
         }
 
         let Some(resolver) = self.resolver else {
-            return Err(artifact_failure(
-                planned,
-                PublicationErrorKind::Open(io::ErrorKind::NotFound),
-            ));
+            return Err(output_failure(planned, OutputFailure::Open(io::ErrorKind::NotFound)));
         };
 
         let mut transaction = resolver
             .open(sink, replacement)
-            .map_err(|error| artifact_failure(planned, PublicationErrorKind::Open(error.kind())))?;
+            .map_err(|error| output_failure(planned, OutputFailure::Open(error.kind())))?;
 
         copy_content(self.cancellation, planned, content, transaction.as_mut())?;
 
@@ -334,32 +290,26 @@ impl<'host> ArtifactPublisher<'host> {
             return Err(ArtifactPublicationFailure::Cancelled);
         }
 
-        transaction.flush().map_err(|error| {
-            artifact_failure(planned, PublicationErrorKind::Flush(error.kind()))
-        })?;
+        transaction
+            .flush()
+            .map_err(|error| output_failure(planned, OutputFailure::Flush(error.kind())))?;
 
         if self.cancellation.is_cancelled() {
             return Err(ArtifactPublicationFailure::Cancelled);
         }
 
-        transaction.commit().map_err(|error| {
-            artifact_failure(planned, PublicationErrorKind::Commit(error.kind()))
-        })?;
+        transaction
+            .commit()
+            .map_err(|error| output_failure(planned, OutputFailure::Commit(error.kind())))?;
 
         Ok(digest)
     }
 }
 
-fn publication_set(
-    plan: &EmissionPlan,
-    artifacts: impl IntoIterator<Item = EmittedArtifact>,
-) -> EmittedArtifactSet {
+fn publication_set(plan: &EmissionPlan, artifacts: impl IntoIterator<Item = EmittedArtifact>) -> EmittedArtifactSet {
     EmittedArtifactSet::from_publication(plan, artifacts)
 }
 
-fn merge_link_diagnostics(
-    outcome: EmissionOutcome,
-    diagnostics: &DiagnosticBag,
-) -> EmissionOutcome {
+fn merge_link_diagnostics(outcome: EmissionOutcome, diagnostics: &DiagnosticBag) -> EmissionOutcome {
     outcome.with_prior_diagnostics(diagnostics)
 }

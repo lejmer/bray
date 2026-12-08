@@ -7,20 +7,11 @@ use super::Compilation;
 use super::{ForeignDataKind, ForeignQueryContext, ForeignQueryFailure};
 use crate::fact::FactQueryError;
 
-pub(super) fn first_directive(
-    directives: &DirectiveSurface,
-    kind: DirectiveKind,
-) -> Option<&DirectiveTemplate> {
-    directives
-        .directives()
-        .iter()
-        .find(|directive| directive.kind() == kind)
+pub(super) fn first_directive(directives: &DirectiveSurface, kind: DirectiveKind) -> Option<&DirectiveTemplate> {
+    directives.directives().iter().find(|directive| directive.kind() == kind)
 }
 
-pub(super) fn directives_of_kind(
-    directives: &DirectiveSurface,
-    kind: DirectiveKind,
-) -> Vec<DirectiveTemplate> {
+pub(super) fn directives_of_kind(directives: &DirectiveSurface, kind: DirectiveKind) -> Vec<DirectiveTemplate> {
     directives
         .directives()
         .iter()
@@ -56,10 +47,6 @@ pub(super) fn directive_source_snippet(
         .filter(|source| source.text_slice(syntax.range()).is_some())
         .map(|source| bray_diagnostics::DiagnosticSnippet::from_source(source, syntax.range()))
         .ok_or_else(|| {
-            ForeignQueryFailure::missing(
-                ForeignQueryContext::Directive(syntax),
-                ForeignDataKind::SourceText,
-            )
-            .into()
+            ForeignQueryFailure::missing(ForeignQueryContext::Directive(syntax), ForeignDataKind::SourceText).into()
         })
 }

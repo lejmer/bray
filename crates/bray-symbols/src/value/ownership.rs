@@ -11,10 +11,7 @@ use super::{ConstantTermId, DependencyValuePreservation};
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
 #[semantic(instance(Projection = crate::ConstantProjectionKind<I>, Input = I::ConstantTerm))]
 #[semantic(family = Dependency)]
-pub struct DependencyOwnedTransfer<
-    Projection = super::ConstantProjectionKind,
-    Input = ConstantTermId,
-> {
+pub struct DependencyOwnedTransfer<Projection = super::ConstantProjectionKind, Input = ConstantTermId> {
     input: Input,
     output: Arc<[Projection]>,
     condition: Option<Input>,
@@ -68,7 +65,10 @@ impl<Projection, Input: Clone> DependencyOwnedTransfer<Projection, Input> {
 
     /// Compares the identity mapping independently of preserved contents.
     pub fn same_identity(&self, other: &Self) -> bool
-    where Projection: PartialEq, Input: PartialEq {
+    where
+        Projection: PartialEq,
+        Input: PartialEq,
+    {
         self.input == other.input && self.output == other.output && self.condition == other.condition
     }
 }
@@ -90,7 +90,10 @@ pub enum DependencyOwnedResult<Projection = super::ConstantProjectionKind, Input
     Choice(#[semantic(set)] Arc<[Self]>),
     /// This layout occurs only under the ordinary normal-result condition.
     #[semantic(tag = 4)]
-    Case { condition: Input, result: Arc<Self> },
+    Case {
+        condition: Input,
+        result: Arc<Self>,
+    },
 }
 
 impl<Projection, Input> Default for DependencyOwnedResult<Projection, Input> {
@@ -125,28 +128,16 @@ impl<Projection: Clone + Ord, Input: Clone + Ord> DependencyOwnedResult<Projecti
     /// Distributes guards over choices and orders them so repeated joins remain canonical.
     pub fn case(condition: Input, result: Self) -> Self {
         match result {
-            Self::Choice(values) => Self::choice(
-                values
-                    .iter()
-                    .map(|value| Self::case(condition.clone(), value.clone())),
-            ),
-            Self::Case {
-                condition: previous,
-                result,
-            } if previous < condition => {
+            Self::Choice(values) => {
+                Self::choice(values.iter().map(|value| Self::case(condition.clone(), value.clone())))
+            }
+            Self::Case { condition: previous, result } if previous < condition => {
                 Self::case(previous, Self::case(condition, result.as_ref().clone()))
             }
-            Self::Case {
-                condition: previous,
-                result,
-            } if previous == condition => Self::Case {
-                condition: previous,
-                result,
-            },
-            result => Self::Case {
-                condition,
-                result: Arc::new(result),
-            },
+            Self::Case { condition: previous, result } if previous == condition => {
+                Self::Case { condition: previous, result }
+            }
+            result => Self::Case { condition, result: Arc::new(result) },
         }
     }
 
@@ -240,25 +231,42 @@ impl<Projection, Input> DependencyOwnedResult<Projection, Input> {
     /// A conditional transfer alone does not establish unconditional ownership.
     /// Contents are retained only according to each transfer's preservation mask.
     pub fn guaranteed_transfers(&self) -> std::collections::BTreeSet<DependencyOwnedTransfer<Projection, Input>>
-    where Projection: Clone + Ord, Input: Clone + Ord {
+    where
+        Projection: Clone + Ord,
+        Input: Clone + Ord,
+    {
         self.guaranteed_transfers_under(&[])
     }
 
     /// Returns mappings guaranteed when the supplied ordinary conditions hold.
     /// Unknown guards and possible empty alternatives cannot establish a transfer.
-    pub fn guaranteed_transfers_under(&self, conditions: &[Input]) -> std::collections::BTreeSet<DependencyOwnedTransfer<Projection, Input>>
-    where Projection: Clone + Ord, Input: Clone + Ord {
+    pub fn guaranteed_transfers_under(
+        &self,
+        conditions: &[Input],
+    ) -> std::collections::BTreeSet<DependencyOwnedTransfer<Projection, Input>>
+    where
+        Projection: Clone + Ord,
+        Input: Clone + Ord,
+    {
         match self {
-            Self::Transfer(transfer) if transfer.condition.as_ref().is_none_or(|condition| conditions.contains(condition)) => {
+            Self::Transfer(transfer)
+                if transfer
+                    .condition
+                    .as_ref()
+                    .is_none_or(|condition| conditions.contains(condition)) =>
+            {
                 [transfer.clone().with_condition(None)].into()
             }
-            Self::Case { condition, result } if conditions.contains(condition) => result.guaranteed_transfers_under(conditions),
+            Self::Case { condition, result } if conditions.contains(condition) => {
+                result.guaranteed_transfers_under(conditions)
+            }
             Self::Transfer(_) | Self::Case { .. } => Default::default(),
             Self::All(values) => {
                 let mut shared = std::collections::BTreeMap::<_, DependencyOwnedTransfer<Projection, Input>>::new();
 
                 for transfer in values.iter().flat_map(|value| value.guaranteed_transfers_under(conditions)) {
-                    shared.entry((transfer.input.clone(), transfer.output.clone(), transfer.condition.clone()))
+                    shared
+                        .entry((transfer.input.clone(), transfer.output.clone(), transfer.condition.clone()))
                         .and_modify(|previous| {
                             previous.preservation = previous.preservation.intersection(&transfer.preservation);
                         })
@@ -296,13 +304,16 @@ impl<Projection, Input> DependencyOwnedResult<Projection, Input> {
 
             let incoming = layout.guaranteed_transfers_under(conditions);
 
-            shared = shared.into_iter().filter_map(|mut transfer| {
-                let other = incoming.iter().find(|other| transfer.same_identity(other))?;
+            shared = shared
+                .into_iter()
+                .filter_map(|mut transfer| {
+                    let other = incoming.iter().find(|other| transfer.same_identity(other))?;
 
-                transfer.preservation = transfer.preservation.intersection(&other.preservation);
+                    transfer.preservation = transfer.preservation.intersection(&other.preservation);
 
-                Some(transfer)
-            }).collect();
+                    Some(transfer)
+                })
+                .collect();
         }
 
         shared
@@ -315,7 +326,10 @@ impl<Projection, Input> DependencyOwnedResult<Projection, Input> {
         occurrence: &DependencyOwnedTransfer<Projection, Input>,
         conditions: &[Input],
     ) -> std::collections::BTreeSet<DependencyOwnedTransfer<Projection, Input>>
-    where Projection: Clone + Ord, Input: Clone + Ord {
+    where
+        Projection: Clone + Ord,
+        Input: Clone + Ord,
+    {
         let mut companions = std::collections::BTreeSet::new();
 
         let found = self.collect_transfers_with(occurrence, conditions, &mut companions);
@@ -331,18 +345,26 @@ impl<Projection, Input> DependencyOwnedResult<Projection, Input> {
         conditions: &[Input],
         companions: &mut std::collections::BTreeSet<DependencyOwnedTransfer<Projection, Input>>,
     ) -> bool
-    where Projection: Clone + Ord, Input: Clone + Ord {
+    where
+        Projection: Clone + Ord,
+        Input: Clone + Ord,
+    {
         let values = match self {
             // The visited reference identifies one occurrence even when equal moves repeat.
             Self::Transfer(transfer) => return std::ptr::eq(transfer, occurrence),
             Self::Case { result, .. } => return result.collect_transfers_with(occurrence, conditions, companions),
             Self::Choice(values) => {
-                return values.iter().any(|value| value.collect_transfers_with(occurrence, conditions, companions));
+                return values
+                    .iter()
+                    .any(|value| value.collect_transfers_with(occurrence, conditions, companions));
             }
             Self::All(values) => values,
         };
 
-        if !values.iter().any(|value| value.collect_transfers_with(occurrence, conditions, companions)) {
+        if !values
+            .iter()
+            .any(|value| value.collect_transfers_with(occurrence, conditions, companions))
+        {
             return false;
         }
 
@@ -400,16 +422,12 @@ impl<Projection, Input> DependencyOwnedResult<Projection, Input> {
         &self,
         map: &mut impl FnMut(
             &DependencyOwnedTransfer<Projection, Input>,
-        )
-            -> Result<DependencyOwnedResult<OtherProjection, OtherInput>, Error>,
+        ) -> Result<DependencyOwnedResult<OtherProjection, OtherInput>, Error>,
         condition: &mut impl FnMut(&Input) -> Result<Option<OtherInput>, Error>,
     ) -> Result<DependencyOwnedResult<OtherProjection, OtherInput>, Error> {
         match self {
             Self::Transfer(transfer) => map(transfer),
-            Self::Case {
-                condition: guard,
-                result,
-            } => {
+            Self::Case { condition: guard, result } => {
                 let guard = condition(guard)?;
                 let result = result.try_map(map, condition)?;
 
@@ -466,8 +484,14 @@ mod tests {
         assert!(complete.same_identity(&changed));
 
         for layout in [
-            Layout::choice([Layout::Transfer(complete.clone()), Layout::Transfer(changed.clone())]),
-            Layout::all([Layout::Transfer(complete), Layout::Transfer(changed.clone())]),
+            Layout::choice([
+                Layout::Transfer(complete.clone()),
+                Layout::Transfer(changed.clone()),
+            ]),
+            Layout::all([
+                Layout::Transfer(complete),
+                Layout::Transfer(changed.clone()),
+            ]),
         ] {
             assert_eq!(layout.guaranteed_transfers(), [changed.clone()].into());
         }
@@ -477,7 +501,12 @@ mod tests {
     fn guaranteed_transfers_require_the_same_move_in_every_alternative() {
         let common = DependencyOwnedTransfer::new(5, [0]);
         let other = DependencyOwnedTransfer::new(7, [1]);
-        let simultaneous = Layout::all([Layout::Transfer(common.clone()), Layout::Transfer(other.clone())]);
+
+        let simultaneous = Layout::all([
+            Layout::Transfer(common.clone()),
+            Layout::Transfer(other.clone()),
+        ]);
+
         let choice = Layout::choice([simultaneous.clone(), Layout::Transfer(common.clone())]);
 
         assert_eq!(choice.guaranteed_transfers(), [common.clone()].into());
@@ -490,9 +519,26 @@ mod tests {
         assert!(conditional.guaranteed_transfers().is_empty());
         assert!(conditional.guaranteed_transfers_under(&[3]).is_empty());
         assert_eq!(conditional.guaranteed_transfers_under(&[2]), [common.clone()].into());
-        assert_eq!(Layout::case(2, conditional.clone()).guaranteed_transfers_under(&[2]), [common.clone()].into());
-        assert!(Layout::choice([conditional.clone(), Layout::default()]).guaranteed_transfers_under(&[2]).is_empty());
-        assert!(Layout::choice([conditional, Layout::Transfer(common.with_condition(Some(3)))]).guaranteed_transfers_under(&[2]).is_empty());
+
+        assert_eq!(
+            Layout::case(2, conditional.clone()).guaranteed_transfers_under(&[2]),
+            [common.clone()].into()
+        );
+
+        assert!(
+            Layout::choice([conditional.clone(), Layout::default()])
+                .guaranteed_transfers_under(&[2])
+                .is_empty()
+        );
+
+        assert!(
+            Layout::choice([
+                conditional,
+                Layout::Transfer(common.with_condition(Some(3)))
+            ])
+            .guaranteed_transfers_under(&[2])
+            .is_empty()
+        );
     }
 
     #[test]
@@ -501,20 +547,33 @@ mod tests {
         let child = DependencyOwnedTransfer::new(7, [0]);
 
         let layout = Layout::choice([
-            Layout::case(2, Layout::all([Layout::Transfer(owner.clone()), Layout::Transfer(child.clone())])),
+            Layout::case(
+                2,
+                Layout::all([
+                    Layout::Transfer(owner.clone()),
+                    Layout::Transfer(child.clone()),
+                ]),
+            ),
             Layout::case(3, Layout::Transfer(owner.clone())),
         ]);
 
-        let (visited, guards) = layout.guarded_transfers().find(|(transfer, _)| **transfer == child)
+        let (visited, guards) = layout
+            .guarded_transfers()
+            .find(|(transfer, _)| **transfer == child)
             .expect("the child transfer is visited");
 
         assert_eq!(guards, vec![&2]);
         assert!(layout.guaranteed_transfers_under(&[2]).is_empty());
         assert_eq!(layout.transfers_with(visited, &[2]), [owner.clone(), child.clone()].into());
 
-        let separate = Layout::choice([Layout::Transfer(owner), Layout::case(2, Layout::Transfer(child.clone()))]);
+        let separate = Layout::choice([
+            Layout::Transfer(owner),
+            Layout::case(2, Layout::Transfer(child.clone())),
+        ]);
 
-        let (visited, _) = separate.guarded_transfers().find(|(transfer, _)| **transfer == child)
+        let (visited, _) = separate
+            .guarded_transfers()
+            .find(|(transfer, _)| **transfer == child)
             .expect("the child transfer is visited");
 
         assert!(separate.transfers_with(visited, &[2]).is_empty());
@@ -546,10 +605,7 @@ mod tests {
 
         assert_eq!(current, expected);
 
-        assert_eq!(
-            Layout::case(2, current.clone()),
-            Layout::case(2, Layout::case(2, current))
-        );
+        assert_eq!(Layout::case(2, current.clone()), Layout::case(2, Layout::case(2, current)));
     }
 
     #[test]
@@ -565,11 +621,7 @@ mod tests {
         assert_eq!(forward, reverse);
         assert_eq!(forward.guarded_transfers().count(), 2);
 
-        assert!(
-            forward
-                .guarded_transfers()
-                .all(|(_, guards)| guards == vec![&2, &3])
-        );
+        assert!(forward.guarded_transfers().all(|(_, guards)| guards == vec![&2, &3]));
 
         assert_eq!(
             Layout::case(2, Layout::default()),

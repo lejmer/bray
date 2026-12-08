@@ -15,9 +15,9 @@ pub(in super::super) fn assert_native_callback_entry(
         .iter()
         .flat_map(bray_codegen::CodegenMappings::symbols)
         .find(|mapping| {
-            mapping.native_entry().is_some_and(|entry| {
-                entry.name().as_str() == entry_name && entry.linkage() == entry_linkage
-            })
+            mapping
+                .native_entry()
+                .is_some_and(|entry| entry.name().as_str() == entry_name && entry.linkage() == entry_linkage)
         })
         .unwrap_or_else(|| panic!("native callback entry must be mapped"));
 
@@ -37,19 +37,13 @@ pub(in super::super) fn assert_native_callback_entry(
 
     assert_eq!(compatibility.linkage(), CodegenLinkage::LinkOnce);
 
-    assert_eq!(
-        compatibility.visibility(),
-        bray_codegen::CodegenDefinitionVisibility::Product
-    );
+    assert_eq!(compatibility.visibility(), bray_codegen::CodegenDefinitionVisibility::Product);
 
     let host = plan
         .executable_host()
         .unwrap_or_else(|| panic!("callback plan must retain an executable host"));
 
-    assert!(
-        host.requirements()
-            .requires_role(RuntimeAbiRole::ForeignCallbackExecution)
-    );
+    assert!(host.requirements().requires_role(RuntimeAbiRole::ForeignCallbackExecution));
 
     callback.name().as_str().to_owned()
 }
@@ -62,12 +56,7 @@ pub(in super::super) fn realize_codegen_mappings(
     let cancellation = &CancellationToken::new();
     let target = &selected_codegen_target(compilation);
 
-    let roots = reachability
-        .graph()
-        .roots()
-        .iter()
-        .cloned()
-        .collect::<BTreeSet<_>>();
+    let roots = reachability.graph().roots().iter().cloned().collect::<BTreeSet<_>>();
 
     let compatibility = reachability
         .graph()

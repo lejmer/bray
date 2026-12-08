@@ -1,10 +1,7 @@
 use bray_bound_tree::{
-    BoundExpressionId, BoundMatchExpression, BoundPatternId, BoundPatternKind, PatternPredicate,
-    PatternProjection,
+    BoundExpressionId, BoundMatchExpression, BoundPatternId, BoundPatternKind, PatternPredicate, PatternProjection,
 };
-use bray_symbols::{
-    AnyLocalSymbolId, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
-};
+use bray_symbols::{AnyLocalSymbolId, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind};
 
 use crate::CheckerRequestContext;
 
@@ -106,22 +103,18 @@ where
         let checked = patterns
             .pattern(pattern).unwrap_or_else(|| panic!("pattern_matches requires checked pattern, owner: {owner:?}, pattern: {pattern:?}, subject: {subject:?}, subject_value: {subject_value:?}"));
 
-        if checked.is_recovered()
-            || !self.predicate_matches(owner, pattern_node, checked.test(), subject_value)?
-        {
+        if checked.is_recovered() || !self.predicate_matches(owner, pattern_node, checked.test(), subject_value)? {
             return Ok(false);
         }
 
         for binding in pattern_node.bindings() {
-            self.locals
-                .insert(AnyLocalSymbolId::from(*binding), subject);
+            self.locals.insert(AnyLocalSymbolId::from(*binding), subject);
         }
 
         for child in pattern_node.children() {
             let child_pattern = patterns.pattern(*child).unwrap_or_else(|| panic!("pattern_matches requires checked pattern, owner: {owner:?}, pattern: {pattern:?}, subject: {subject:?}, subject_value: {subject_value:?}, child: {child:?}"));
 
-            let (child_term, child_value) =
-                self.project_pattern_subject(subject_value, child_pattern.projection())?;
+            let (child_term, child_value) = self.project_pattern_subject(subject_value, child_pattern.projection())?;
 
             if !self.pattern_matches(owner, *child, child_term, child_value)? {
                 return Ok(false);
@@ -137,8 +130,7 @@ where
                 patterns
                     .binding_type(binding).unwrap_or_else(|| panic!("pattern_matches requires checked pattern binding type, owner: {owner:?}, pattern: {pattern:?}, subject: {subject:?}, subject_value: {subject_value:?}, binding: {binding:?}"));
 
-            let (value, _) =
-                self.project_pattern_subject(subject_value, binding_type.projection())?;
+            let (value, _) = self.project_pattern_subject(subject_value, binding_type.projection())?;
 
             self.locals.insert(AnyLocalSymbolId::from(binding), value);
         }
@@ -159,9 +151,7 @@ where
         Ok(match predicate {
             None
             | Some(
-                PatternPredicate::ProductShape(_)
-                | PatternPredicate::TupleShape(_)
-                | PatternPredicate::ArrayShape(_),
+                PatternPredicate::ProductShape(_) | PatternPredicate::TupleShape(_) | PatternPredicate::ArrayShape(_),
             ) => true,
             Some(PatternPredicate::NullableAbsent) => {
                 matches!(subject.kind(), ConstantValueKind::NullableAbsent)
@@ -188,20 +178,14 @@ where
 
                 self.budget.charge_literal(owner, spelling.len())?;
 
-                crate::constant::constant_values_equal(
-                    self.request.semantic_values(), subject_id, expected,
-                )
+                crate::constant::constant_values_equal(self.request.semantic_values(), subject_id, expected)
             }
             Some(PatternPredicate::Constant(expected)) => {
                 let Some(expected) = self.term_value(expected) else {
                     return Err(EvaluationFailure::invalid_expression(owner));
                 };
 
-                crate::constant::constant_values_equal(
-                    self.request.semantic_values(),
-                    subject_id,
-                    expected,
-                )
+                crate::constant::constant_values_equal(self.request.semantic_values(), subject_id, expected)
             }
             Some(PatternPredicate::OwnedTarget) => {
                 return Err(EvaluationFailure::invalid_expression(owner));
@@ -218,45 +202,37 @@ where
 
         let value = match (projection, subject_data.kind()) {
             (None, _) => subject,
-            (Some(PatternProjection::ProductField(field)), ConstantValueKind::Product(fields)) => {
-                fields
-                    .iter()
-                    .find(|entry| entry.0 == field)
-                    .map(|entry| entry.1).unwrap_or_else(|| panic!("project_pattern_subject requires constant pattern field, subject: {subject:?}"))
+            (Some(PatternProjection::ProductField(field)), ConstantValueKind::Product(fields)) => fields
+                .iter()
+                .find(|entry| entry.0 == field)
+                .map(|entry| entry.1)
+                .unwrap_or_else(|| {
+                    panic!("project_pattern_subject requires constant pattern field, subject: {subject:?}")
+                }),
+            (Some(PatternProjection::TupleElement(ordinal)), ConstantValueKind::Tuple(elements))
+            | (Some(PatternProjection::ElementFromStart(ordinal)), ConstantValueKind::Array(elements)) => {
+                elements.get(ordinal.raw() as usize).copied().unwrap_or_else(|| {
+                    panic!("project_pattern_subject requires constant pattern element, subject: {subject:?}")
+                })
             }
-            (
-                Some(PatternProjection::TupleElement(ordinal)),
-                ConstantValueKind::Tuple(elements),
-            )
-            | (
-                Some(PatternProjection::ElementFromStart(ordinal)),
-                ConstantValueKind::Array(elements),
-            ) => elements
-                .get(ordinal.raw() as usize)
-                .copied().unwrap_or_else(|| panic!("project_pattern_subject requires constant pattern element, subject: {subject:?}")),
-            (
-                Some(PatternProjection::ElementFromEnd(ordinal)),
-                ConstantValueKind::Array(elements),
-            ) => {
-                let index = elements
-                    .len()
-                    .checked_sub(ordinal.raw() as usize + 1).unwrap_or_else(|| panic!("project_pattern_subject requires constant suffix pattern index, subject: {subject:?}"));
+            (Some(PatternProjection::ElementFromEnd(ordinal)), ConstantValueKind::Array(elements)) => {
+                let index = elements.len().checked_sub(ordinal.raw() as usize + 1).unwrap_or_else(|| {
+                    panic!("project_pattern_subject requires constant suffix pattern index, subject: {subject:?}")
+                });
 
                 elements[index]
             }
             (
                 Some(PatternProjection::ActiveUnionPayloadField { variant, field }),
-                ConstantValueKind::Union {
-                    variant: active,
-                    fields,
-                },
+                ConstantValueKind::Union { variant: active, fields },
             ) if *active == variant => fields
                 .iter()
                 .find(|entry| entry.0 == field)
-                .map(|entry| entry.1).unwrap_or_else(|| panic!("project_pattern_subject requires constant pattern field, subject: {subject:?}")),
-            (Some(PatternProjection::NullableValue), ConstantValueKind::NullablePresent(value)) => {
-                *value
-            }
+                .map(|entry| entry.1)
+                .unwrap_or_else(|| {
+                    panic!("project_pattern_subject requires constant pattern field, subject: {subject:?}")
+                }),
+            (Some(PatternProjection::NullableValue), ConstantValueKind::NullablePresent(value)) => *value,
             (Some(PatternProjection::OwnedTarget), _) | (Some(_), _) => {
                 panic!("checked pattern projection must match its constant subject {subject:?}");
             }
@@ -267,10 +243,7 @@ where
         Ok((term, value))
     }
 
-    pub(super) fn boolean_value(
-        &mut self,
-        expression: BoundExpressionId,
-    ) -> Result<bool, EvaluationFailure> {
+    pub(super) fn boolean_value(&mut self, expression: BoundExpressionId) -> Result<bool, EvaluationFailure> {
         let value = self.evaluate(expression)?;
         let value = self.closed_value(value, expression)?;
         let value = self.request.semantic_values().constant_value_data(value);

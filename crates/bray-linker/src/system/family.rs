@@ -63,8 +63,7 @@ mod tests {
     use crate::test_support::target;
     use crate::{
         LinkInputKind, LinkPlanCapability, LinkedProductKind, LinkerDriverCapabilities,
-        LinkerDriverCapabilitiesBuildError, LinkerDriverIdentity, LinkerDriverKind,
-        LinkerTargetIdentity,
+        LinkerDriverCapabilitiesBuildError, LinkerDriverIdentity, LinkerDriverKind, LinkerTargetIdentity,
     };
 
     #[test]
@@ -98,30 +97,18 @@ mod tests {
         ];
 
         for (family, target, expected) in cases {
-            let identity = LinkerDriverIdentity::try_new(
-                LinkerDriverKind::System,
-                "test-system-linker",
-                "1",
-                "1",
-            )
-            .unwrap_or_else(|| panic!("test driver identity must be valid"));
+            let identity = LinkerDriverIdentity::try_new(LinkerDriverKind::System, "test-system-linker", "1", "1")
+                .unwrap_or_else(|| panic!("test driver identity must be valid"));
 
-            let selected =
-                LinkerDriverCapabilities::try_for_system(identity, family, linker_target(&target));
+            let selected = LinkerDriverCapabilities::try_for_system(identity, family, linker_target(&target));
 
             if expected {
-                let capabilities = selected.unwrap_or_else(|error| {
-                    panic!("compatible test capabilities must be valid: {error:?}")
-                });
+                let capabilities =
+                    selected.unwrap_or_else(|error| panic!("compatible test capabilities must be valid: {error:?}"));
 
-                assert!(
-                    capabilities.supports_target_product(&target, LinkedProductKind::Executable)
-                );
+                assert!(capabilities.supports_target_product(&target, LinkedProductKind::Executable));
             } else {
-                assert_eq!(
-                    selected,
-                    Err(LinkerDriverCapabilitiesBuildError::UnsupportedTarget)
-                );
+                assert_eq!(selected, Err(LinkerDriverCapabilitiesBuildError::UnsupportedTarget));
             }
         }
     }
@@ -130,16 +117,12 @@ mod tests {
     fn system_linkers_do_not_claim_static_archive_construction() {
         let target = target(TargetArchitecture::X86_64, ObjectFormat::Elf);
 
-        let identity =
-            LinkerDriverIdentity::try_new(LinkerDriverKind::System, "test-system-linker", "1", "1")
-                .unwrap_or_else(|| panic!("test driver identity must be valid"));
+        let identity = LinkerDriverIdentity::try_new(LinkerDriverKind::System, "test-system-linker", "1", "1")
+            .unwrap_or_else(|| panic!("test driver identity must be valid"));
 
-        let capabilities = LinkerDriverCapabilities::try_for_system(
-            identity,
-            SystemLinkerFamily::Gnu,
-            linker_target(&target),
-        )
-        .unwrap_or_else(|error| panic!("test capabilities must be valid: {error:?}"));
+        let capabilities =
+            LinkerDriverCapabilities::try_for_system(identity, SystemLinkerFamily::Gnu, linker_target(&target))
+                .unwrap_or_else(|error| panic!("test capabilities must be valid: {error:?}"));
 
         let exact = capabilities.targets()[0]
             .exact_target()
@@ -150,12 +133,7 @@ mod tests {
 
         assert!(!capabilities.supports_target_product(&target, LinkedProductKind::StaticLibrary));
 
-        assert!(
-            !capabilities.supports_plan_capability(
-                &target,
-                LinkPlanCapability::Input(LinkInputKind::Bitcode)
-            )
-        );
+        assert!(!capabilities.supports_plan_capability(&target, LinkPlanCapability::Input(LinkInputKind::Bitcode)));
     }
 
     fn linker_target(target: &crate::LinkTarget) -> LinkerTargetIdentity {

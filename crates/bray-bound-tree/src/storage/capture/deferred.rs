@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::{StorageEffect, StorageTarget, StorageValueRetirement};
+use crate::StorageEffect;
 
 type EffectOutcomes = bray_symbols::DependencyEffectOutcomes<StorageEffect>;
 
@@ -32,11 +32,15 @@ impl StorageDeferredProducer {
 }
 
 impl From<crate::BoundExecutionSite> for StorageDeferredProducer {
-    fn from(site: crate::BoundExecutionSite) -> Self { Self::Local(site) }
+    fn from(site: crate::BoundExecutionSite) -> Self {
+        Self::Local(site)
+    }
 }
 
 impl From<crate::BoundExpressionId> for StorageDeferredProducer {
-    fn from(expression: crate::BoundExpressionId) -> Self { Self::Local(expression.into()) }
+    fn from(expression: crate::BoundExpressionId) -> Self {
+        Self::Local(expression.into())
+    }
 }
 
 /// A producer's portable outcome row with effects resolved at activation.
@@ -74,7 +78,9 @@ pub struct StorageDeferredTransition {
 impl StorageDeferredTransition {
     /// Joins alternative captures of one producer. Missing knowledge stays unknown.
     pub fn merge_alternative(current: &mut Option<Arc<Self>>, incoming: &Option<Arc<Self>>) -> bool {
-        let Some(previous) = current else { return false; };
+        let Some(previous) = current else {
+            return false;
+        };
 
         let Some(incoming) = incoming else {
             *current = None;
@@ -123,9 +129,9 @@ impl StorageDeferredTransition {
                         return true;
                     }
 
-                    let Some(common) = bray_symbols::common_cell_changes(
-                        [Some(&*current), incoming.get(row)].into_iter()
-                    ) else {
+                    let Some(common) =
+                        bray_symbols::common_cell_changes([Some(&*current), incoming.get(row)].into_iter())
+                    else {
                         return false;
                     };
 
@@ -147,7 +153,8 @@ impl StorageDeferredTransition {
                             let previous = entry.get_mut();
 
                             if previous != effects {
-                                let merged = bray_base::sorted_unique_shared_slice(previous.iter().chain(&**effects).cloned());
+                                let merged =
+                                    bray_base::sorted_unique_shared_slice(previous.iter().chain(&**effects).cloned());
 
                                 changed |= &merged != previous;
                                 *previous = merged;
@@ -165,17 +172,24 @@ impl StorageDeferredTransition {
     }
 
     /// Applies the reached retirements to the frame's effects and cleanup duties.
-    pub fn retired(&self, retirements: &[(StorageTarget, StorageValueRetirement)]) -> Option<Self> {
-        let affected = |effect: &StorageEffect| retirements.iter().any(|(current, retirement)| {
-            effect.references(current, *retirement)
-        });
+    pub fn retired(&self, retirements: &[crate::StorageTargetRetirement]) -> Option<Self> {
+        let affected = |effect: &StorageEffect| {
+            retirements
+                .iter()
+                .any(|(current, retirement)| effect.references(current, *retirement))
+        };
 
-        let changed = self.effects.iter().flat_map(|effects| effects.possible())
+        let changed = self
+            .effects
+            .iter()
+            .flat_map(|effects| effects.possible())
             .chain(self.effect_rows.iter().flat_map(BTreeMap::values).flat_map(|row| row.iter()))
             .chain([&self.captured_cleanup, &self.result_cleanup].into_iter().flatten().flatten())
             .any(&affected);
 
-        if !changed { return None; }
+        if !changed {
+            return None;
+        }
 
         let retire = |mut effect: StorageEffect| {
             for (current, retirement) in retirements {
@@ -188,23 +202,33 @@ impl StorageDeferredTransition {
         let mut updated = self.clone();
 
         if let Some(effects) = &mut updated.effects {
-            *effects = effects.try_map(|effect| Ok::<_, std::convert::Infallible>(retire(effect.clone())))
+            *effects = effects
+                .try_map(|effect| Ok::<_, std::convert::Infallible>(retire(effect.clone())))
                 .expect("retirement preserves resolved effect outcomes");
         }
 
         if let Some(rows) = &mut updated.effect_rows {
             rows.retain(|row, effects| {
-                if !effects.iter().any(&affected) { return true; }
+                if !effects.iter().any(&affected) {
+                    return true;
+                }
 
-                *effects = bray_base::sorted_unique_shared_slice(effects.iter()
-                    .filter(|effect| !row.is_cell_change() || !affected(effect))
-                    .cloned().map(&retire));
+                *effects = bray_base::sorted_unique_shared_slice(
+                    effects
+                        .iter()
+                        .filter(|effect| !row.is_cell_change() || !affected(effect))
+                        .cloned()
+                        .map(&retire),
+                );
 
                 !row.is_cell_change() || !effects.is_empty()
             });
         }
 
-        for effects in [&mut updated.captured_cleanup, &mut updated.result_cleanup].into_iter().flatten() {
+        for effects in [&mut updated.captured_cleanup, &mut updated.result_cleanup]
+            .into_iter()
+            .flatten()
+        {
             if effects.iter().any(&affected) {
                 *effects = std::mem::take(effects).into_iter().map(&retire).collect();
             }

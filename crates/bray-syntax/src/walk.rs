@@ -16,16 +16,8 @@ pub struct SyntaxNodeView<'syntax> {
 }
 
 impl<'syntax> SyntaxNodeView<'syntax> {
-    pub(crate) fn new(
-        source: &'syntax SourceSnapshot,
-        node: &'syntax GreenNode,
-        start: TextSize,
-    ) -> Self {
-        Self {
-            source,
-            node,
-            start,
-        }
+    pub(crate) fn new(source: &'syntax SourceSnapshot, node: &'syntax GreenNode, start: TextSize) -> Self {
+        Self { source, node, start }
     }
 
     /// Returns this node's stable syntax kind.
@@ -170,9 +162,7 @@ pub fn walk_direct_child_nodes(
 
             match visitor(node) {
                 SyntaxWalkControl::Stop => SyntaxWalkControl::Stop,
-                SyntaxWalkControl::Continue | SyntaxWalkControl::SkipChildren => {
-                    SyntaxWalkControl::SkipChildren
-                }
+                SyntaxWalkControl::Continue | SyntaxWalkControl::SkipChildren => SyntaxWalkControl::SkipChildren,
             }
         }
         SyntaxWalkEvent::ExitNode(_) => {
@@ -264,11 +254,7 @@ pub(crate) fn cast_source_node<T>(
     }
 
     // SourceSnapshot and GreenNode clones share immutable source and tree storage.
-    Some(from_green(
-        view.source().clone(),
-        view.green_node().clone(),
-        view.start(),
-    ))
+    Some(from_green(view.source().clone(), view.green_node().clone(), view.start()))
 }
 
 fn walk_source_unit_inner<'syntax>(
@@ -305,13 +291,7 @@ fn walk_node<'syntax>(
 
                 current.offset = checked_add(child_start, child.full_width(), "next walk child");
 
-                if walk_child(
-                    child,
-                    child_start,
-                    current.node.source(),
-                    visitor,
-                    &mut stack,
-                ) {
+                if walk_child(child, child_start, current.node.source(), visitor, &mut stack) {
                     return true;
                 }
             }
@@ -364,10 +344,7 @@ fn emit_exit<'syntax>(
     node: SyntaxNodeView<'syntax>,
     visitor: &mut impl FnMut(SyntaxWalkEvent<'syntax>) -> SyntaxWalkControl,
 ) -> bool {
-    matches!(
-        visitor(SyntaxWalkEvent::ExitNode(node)),
-        SyntaxWalkControl::Stop
-    )
+    matches!(visitor(SyntaxWalkEvent::ExitNode(node)), SyntaxWalkControl::Stop)
 }
 
 struct WalkCursor<'syntax> {
@@ -391,13 +368,13 @@ mod tests {
     use bray_source::{SourceOrigin, TextRange, TextSize};
 
     use super::{
-        SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent, walk_direct_child_nodes,
-        walk_source_unit, walk_syntax_node, walk_syntax_tree,
+        SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent, walk_direct_child_nodes, walk_source_unit,
+        walk_syntax_node, walk_syntax_tree,
     };
     use crate::test_support::{snapshot, token};
     use crate::{
-        IdentifierListItemSyntax, IdentifierListSyntax, SourceUnitSyntax, SyntaxKind, SyntaxText,
-        SyntaxToken, SyntaxTree,
+        IdentifierListItemSyntax, IdentifierListSyntax, SourceUnitSyntax, SyntaxKind, SyntaxText, SyntaxToken,
+        SyntaxTree,
     };
 
     #[test]
@@ -471,9 +448,7 @@ mod tests {
             let name = event_name(event.clone());
 
             let control = match event {
-                SyntaxWalkEvent::Token(token) if token.kind() == SyntaxKind::CommaToken => {
-                    SyntaxWalkControl::Stop
-                }
+                SyntaxWalkEvent::Token(token) if token.kind() == SyntaxKind::CommaToken => SyntaxWalkControl::Stop,
                 _ => SyntaxWalkControl::Continue,
             };
 
@@ -512,17 +487,11 @@ mod tests {
             SyntaxWalkControl::Continue
         });
 
-        assert_eq!(
-            events.first().map(String::as_str),
-            Some("enter identifier_list")
-        );
+        assert_eq!(events.first().map(String::as_str), Some("enter identifier_list"));
 
         assert!(events.contains(&"enter identifier_list_item".to_owned()));
 
-        assert_eq!(
-            events.last().map(String::as_str),
-            Some("exit identifier_list")
-        );
+        assert_eq!(events.last().map(String::as_str), Some("exit identifier_list"));
     }
 
     #[test]
@@ -618,14 +587,8 @@ mod tests {
         assert_eq!(
             recovered_ranges,
             [
-                (
-                    SyntaxKind::SourceUnit,
-                    TextRange::new(TextSize::ZERO, TextSize::new(1))
-                ),
-                (
-                    SyntaxKind::SkippedSyntax,
-                    TextRange::new(TextSize::ZERO, TextSize::new(1)),
-                ),
+                (SyntaxKind::SourceUnit, TextRange::new(TextSize::ZERO, TextSize::new(1))),
+                (SyntaxKind::SkippedSyntax, TextRange::new(TextSize::ZERO, TextSize::new(1)),),
             ]
         );
     }

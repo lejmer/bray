@@ -1,26 +1,21 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_compiler_known::{
-    CatalogDeclarationSignature, CatalogGenericParameterKind, CompilerKnownCatalog,
-    CompilerKnownDeclarationId,
+    CatalogDeclarationSignature, CatalogGenericParameterKind, CompilerKnownCatalog, CompilerKnownDeclarationId,
 };
 
 use crate::allocator::SymbolIdAllocator;
 use crate::build::{declaration_symbol_id, receiver_owner};
 use crate::record::{DeclarationSymbolIdentity, ReceiverParameterSymbol};
 use crate::{
-    AnySymbolId, CompilerKnownSymbolBuildError, ReceiverParameterSymbolId, SymbolKey, SymbolKind,
-    SymbolName, SymbolOrdinal, SymbolOrigin, SynthesizedSymbolKey,
+    AnySymbolId, CompilerKnownSymbolBuildError, ReceiverParameterSymbolId, SymbolKey, SymbolKind, SymbolName,
+    SymbolOrdinal, SymbolOrigin, SynthesizedSymbolKey,
 };
 
 use super::support::required_declaration_value;
 
 pub(super) struct CompilerKnownSignatureSymbols {
-    pub(super) declarations: Vec<(
-        CompilerKnownDeclarationId,
-        AnySymbolId,
-        DeclarationSymbolIdentity,
-    )>,
+    pub(super) declarations: Vec<(CompilerKnownDeclarationId, AnySymbolId, DeclarationSymbolIdentity)>,
     pub(super) receivers: Vec<ReceiverParameterSymbol>,
     pub(super) completion_children: BTreeMap<CompilerKnownDeclarationId, Box<[AnySymbolId]>>,
 }
@@ -46,9 +41,7 @@ pub(super) fn allocate_signature_symbols(
         let owner_key = required_declaration_value(declaration_keys, descriptor.id())?;
 
         let Some(surface) = catalog.declaration_surface(descriptor.surface()) else {
-            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface {
-                declaration: descriptor.id(),
-            });
+            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() });
         };
 
         let signature = surface.signature();
@@ -60,18 +53,12 @@ pub(super) fn allocate_signature_symbols(
         let mut predicate_children = Vec::new();
 
         for child in children {
-            let SignatureChild {
-                kind,
-                ordinal,
-                name,
-            } = child;
+            let SignatureChild { kind, ordinal, name } = child;
 
             let raw_id = allocator.next()?;
 
             let Some(symbol) = declaration_symbol_id(raw_id, kind.symbol_kind()) else {
-                return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface {
-                    declaration: descriptor.id(),
-                });
+                return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() });
             };
 
             // Each child key owns the shared immutable identity of its declaration owner.
@@ -86,13 +73,9 @@ pub(super) fn allocate_signature_symbols(
                     origin,
                     name,
                 ),
-                None => DeclarationSymbolIdentity::compiler_known(
-                    key,
-                    owner,
-                    descriptor.id(),
-                    descriptor.surface(),
-                    origin,
-                ),
+                None => {
+                    DeclarationSymbolIdentity::compiler_known(key, owner, descriptor.id(), descriptor.surface(), origin)
+                }
             };
 
             match kind {
@@ -113,8 +96,7 @@ pub(super) fn allocate_signature_symbols(
             let id = ReceiverParameterSymbolId::from_symbol_id(allocator.next()?);
 
             // The receiver key independently owns the same immutable declaration identity.
-            let key =
-                SymbolKey::synthesized(SynthesizedSymbolKey::receiver_parameter(owner_key.clone()));
+            let key = SymbolKey::synthesized(SynthesizedSymbolKey::receiver_parameter(owner_key.clone()));
 
             receivers.push(ReceiverParameterSymbol::new(id, key, callable));
 
@@ -130,11 +112,7 @@ pub(super) fn allocate_signature_symbols(
         }
     }
 
-    Ok(CompilerKnownSignatureSymbols {
-        declarations,
-        receivers,
-        completion_children,
-    })
+    Ok(CompilerKnownSignatureSymbols { declarations, receivers, completion_children })
 }
 
 pub(super) fn order_completion_children(
@@ -195,20 +173,12 @@ impl SignatureChildKind {
 
     fn key(self, owner: SymbolKey, ordinal: SymbolOrdinal) -> SynthesizedSymbolKey {
         match self {
-            Self::GenericType => {
-                SynthesizedSymbolKey::declared_generic_type_parameter(owner, ordinal)
-            }
-            Self::GenericConst => {
-                SynthesizedSymbolKey::declared_generic_const_parameter(owner, ordinal)
-            }
+            Self::GenericType => SynthesizedSymbolKey::declared_generic_type_parameter(owner, ordinal),
+            Self::GenericConst => SynthesizedSymbolKey::declared_generic_const_parameter(owner, ordinal),
             Self::Callable => SynthesizedSymbolKey::callable_parameter(owner, ordinal),
             Self::Predicate => SynthesizedSymbolKey::predicate_parameter(owner, ordinal),
-            Self::InferredType => {
-                SynthesizedSymbolKey::inferred_implementation_type_parameter(owner, ordinal)
-            }
-            Self::InferredConst => {
-                SynthesizedSymbolKey::inferred_implementation_const_parameter(owner, ordinal)
-            }
+            Self::InferredType => SynthesizedSymbolKey::inferred_implementation_type_parameter(owner, ordinal),
+            Self::InferredConst => SynthesizedSymbolKey::inferred_implementation_const_parameter(owner, ordinal),
         }
     }
 }
@@ -295,9 +265,7 @@ fn declared_names(
         let symbol = required_declaration_value(declaration_symbols, descriptor.id()).copied()?;
 
         let Some(surface) = catalog.declaration_surface(descriptor.surface()) else {
-            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface {
-                declaration: descriptor.id(),
-            });
+            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() });
         };
 
         if let Some(name) = super::lookup::member_name(surface, symbol.kind()) {
@@ -325,8 +293,8 @@ mod tests {
     use super::signature_children;
     use crate::compiler_known::test_support::declaration_key;
     use crate::{
-        CompilerKnownSymbolProvider, FunctionSymbolId, NamedTraitImplementationSymbolId,
-        PredicateSymbolId, StructSymbolId, SymbolKind, SymbolProvider,
+        CompilerKnownSymbolProvider, FunctionSymbolId, NamedTraitImplementationSymbolId, PredicateSymbolId,
+        StructSymbolId, SymbolKind, SymbolProvider,
     };
 
     #[test]
@@ -336,27 +304,21 @@ mod tests {
             Err(error) => panic!("generated compiler-known symbols should build: {error:?}"),
         };
 
-        let Some(pointer) =
-            provider.declaration_symbol::<StructSymbolId>(&declaration_key("DataPointer"))
-        else {
+        let Some(pointer) = provider.declaration_symbol::<StructSymbolId>(&declaration_key("DataPointer")) else {
             panic!("DataPointer should have a struct symbol");
         };
 
-        let Some(copy) =
-            provider.declaration_symbol::<FunctionSymbolId>(&declaration_key("MemoryCopy"))
-        else {
+        let Some(copy) = provider.declaration_symbol::<FunctionSymbolId>(&declaration_key("MemoryCopy")) else {
             panic!("MemoryCopy should have a function symbol");
         };
 
-        let Some(valid_read) =
-            provider.declaration_symbol::<PredicateSymbolId>(&declaration_key("ValidRead"))
-        else {
+        let Some(valid_read) = provider.declaration_symbol::<PredicateSymbolId>(&declaration_key("ValidRead")) else {
             panic!("ValidRead should have a predicate symbol");
         };
 
-        let Some(heap_storage) = provider.declaration_symbol::<NamedTraitImplementationSymbolId>(
-            &declaration_key("HeapStorageImplementation"),
-        ) else {
+        let Some(heap_storage) = provider
+            .declaration_symbol::<NamedTraitImplementationSymbolId>(&declaration_key("HeapStorageImplementation"))
+        else {
             panic!("HeapStorageImplementation should have an implementation symbol");
         };
 
@@ -404,9 +366,6 @@ mod tests {
             panic!("UnaryCallable surface should exist");
         };
 
-        assert_eq!(
-            signature_children(&surface.signature(), &BTreeSet::new()).len(),
-            1
-        );
+        assert_eq!(signature_children(&surface.signature(), &BTreeSet::new()).len(), 1);
     }
 }

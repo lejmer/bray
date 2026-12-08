@@ -1,16 +1,14 @@
 use bray_syntax::{
-    CallableContractDeclarationSyntax, DestructorMemberDeclarationSyntax,
-    FinalizerMemberDeclarationSyntax, FunctionDeclarationSyntax, GenericConstParameterSyntax,
-    GenericParameterListSyntax, GenericTypeParameterSyntax, ParameterListSyntax, ParameterSyntax,
-    PredicateDeclarationSyntax, PredicateParameterListSyntax, PredicateParameterSyntax,
-    ScopeEnterMemberDeclarationSyntax, ScopeExitMemberDeclarationSyntax, SourceSyntaxNode,
+    CallableContractDeclarationSyntax, DestructorMemberDeclarationSyntax, FinalizerMemberDeclarationSyntax,
+    FunctionDeclarationSyntax, GenericConstParameterSyntax, GenericParameterListSyntax, GenericTypeParameterSyntax,
+    ParameterListSyntax, ParameterSyntax, PredicateDeclarationSyntax, PredicateParameterListSyntax,
+    PredicateParameterSyntax, ScopeEnterMemberDeclarationSyntax, ScopeExitMemberDeclarationSyntax, SourceSyntaxNode,
     StaticDeclarationSyntax, StructDeclarationSyntax, SyntaxCast, SyntaxNodeView, SyntaxToken,
-    TraitCallableMemberDeclarationSyntax, TraitDeclarationSyntax,
-    TraitDestructorRequirementDeclarationSyntax, TraitFinalizerRequirementDeclarationSyntax,
-    TraitPredicateMemberDeclarationSyntax, TraitScopeEnterRequirementDeclarationSyntax,
-    TraitScopeExitRequirementDeclarationSyntax, TypeCallableMemberDeclarationSyntax,
-    TypeConstructorMemberDeclarationSyntax, UnionDeclarationSyntax, UnionPayloadFieldSyntax,
-    UnionVariantDeclarationSyntax,
+    TraitCallableMemberDeclarationSyntax, TraitDeclarationSyntax, TraitDestructorRequirementDeclarationSyntax,
+    TraitFinalizerRequirementDeclarationSyntax, TraitPredicateMemberDeclarationSyntax,
+    TraitScopeEnterRequirementDeclarationSyntax, TraitScopeExitRequirementDeclarationSyntax,
+    TypeCallableMemberDeclarationSyntax, TypeConstructorMemberDeclarationSyntax, UnionDeclarationSyntax,
+    UnionPayloadFieldSyntax, UnionVariantDeclarationSyntax,
 };
 
 use super::names::identifier_declaration_name;
@@ -26,13 +24,11 @@ pub(super) fn declaration_children(
     declaration_kind: DeclarationKind,
 ) -> Vec<DiscoveredDeclaration> {
     match declaration_kind {
-        DeclarationKind::CallableContract => {
-            generic_parameter_children_from::<CallableContractDeclarationSyntax>(
-                view,
-                "callable contract declaration",
-                CallableContractDeclarationSyntax::generic_parameter_list,
-            )
-        }
+        DeclarationKind::CallableContract => generic_parameter_children_from::<CallableContractDeclarationSyntax>(
+            view,
+            "callable contract declaration",
+            CallableContractDeclarationSyntax::generic_parameter_list,
+        ),
         DeclarationKind::Static => generic_parameter_children_from::<StaticDeclarationSyntax>(
             view,
             "static declaration",
@@ -66,8 +62,7 @@ pub(super) fn declaration_children(
             TraitDeclarationSyntax::generic_parameter_list,
         ),
         DeclarationKind::UnionVariant => {
-            let declaration =
-                cast_node::<UnionVariantDeclarationSyntax>(view, "union variant declaration");
+            let declaration = cast_node::<UnionVariantDeclarationSyntax>(view, "union variant declaration");
 
             union_variant_children(declaration)
         }
@@ -78,14 +73,12 @@ pub(super) fn declaration_children(
                 TraitPredicateMemberDeclarationSyntax::predicate_parameter_list,
             )
         }
-        DeclarationKind::TraitCallableMember => {
-            callable_children_from::<TraitCallableMemberDeclarationSyntax>(
-                view,
-                "trait callable member declaration",
-                TraitCallableMemberDeclarationSyntax::generic_parameter_list,
-                TraitCallableMemberDeclarationSyntax::parameter_list,
-            )
-        }
+        DeclarationKind::TraitCallableMember => callable_children_from::<TraitCallableMemberDeclarationSyntax>(
+            view,
+            "trait callable member declaration",
+            TraitCallableMemberDeclarationSyntax::generic_parameter_list,
+            TraitCallableMemberDeclarationSyntax::parameter_list,
+        ),
         DeclarationKind::TraitFinalizerRequirement => {
             callable_parameter_children_from::<TraitFinalizerRequirementDeclarationSyntax>(
                 view,
@@ -121,42 +114,32 @@ pub(super) fn declaration_children(
                 TypeConstructorMemberDeclarationSyntax::parameter_list,
             )
         }
-        DeclarationKind::FinalizerMember => {
-            callable_parameter_children_from::<FinalizerMemberDeclarationSyntax>(
-                view,
-                "finalizer member declaration",
-                FinalizerMemberDeclarationSyntax::parameter_list,
-            )
-        }
-        DeclarationKind::DestructorMember => {
-            callable_parameter_children_from::<DestructorMemberDeclarationSyntax>(
-                view,
-                "destructor member declaration",
-                DestructorMemberDeclarationSyntax::parameter_list,
-            )
-        }
-        DeclarationKind::ScopeEnterMember => {
-            callable_parameter_children_from::<ScopeEnterMemberDeclarationSyntax>(
-                view,
-                "scope-enter member declaration",
-                ScopeEnterMemberDeclarationSyntax::parameter_list,
-            )
-        }
-        DeclarationKind::ScopeExitMember => {
-            callable_parameter_children_from::<ScopeExitMemberDeclarationSyntax>(
-                view,
-                "scope-exit member declaration",
-                ScopeExitMemberDeclarationSyntax::parameter_list,
-            )
-        }
-        DeclarationKind::TypeCallableMember => {
-            callable_children_from::<TypeCallableMemberDeclarationSyntax>(
-                view,
-                "type callable member declaration",
-                TypeCallableMemberDeclarationSyntax::generic_parameter_list,
-                TypeCallableMemberDeclarationSyntax::parameter_list,
-            )
-        }
+        DeclarationKind::FinalizerMember => callable_parameter_children_from::<FinalizerMemberDeclarationSyntax>(
+            view,
+            "finalizer member declaration",
+            FinalizerMemberDeclarationSyntax::parameter_list,
+        ),
+        DeclarationKind::DestructorMember => callable_parameter_children_from::<DestructorMemberDeclarationSyntax>(
+            view,
+            "destructor member declaration",
+            DestructorMemberDeclarationSyntax::parameter_list,
+        ),
+        DeclarationKind::ScopeEnterMember => callable_parameter_children_from::<ScopeEnterMemberDeclarationSyntax>(
+            view,
+            "scope-enter member declaration",
+            ScopeEnterMemberDeclarationSyntax::parameter_list,
+        ),
+        DeclarationKind::ScopeExitMember => callable_parameter_children_from::<ScopeExitMemberDeclarationSyntax>(
+            view,
+            "scope-exit member declaration",
+            ScopeExitMemberDeclarationSyntax::parameter_list,
+        ),
+        DeclarationKind::TypeCallableMember => callable_children_from::<TypeCallableMemberDeclarationSyntax>(
+            view,
+            "type callable member declaration",
+            TypeCallableMemberDeclarationSyntax::generic_parameter_list,
+            TypeCallableMemberDeclarationSyntax::parameter_list,
+        ),
         DeclarationKind::Module
         | DeclarationKind::Using
         | DeclarationKind::Export
@@ -202,10 +185,7 @@ where
 {
     let declaration = cast_node::<N>(view, description);
 
-    callable_children(
-        generic_parameter_list(&declaration),
-        parameter_list(&declaration),
-    )
+    callable_children(generic_parameter_list(&declaration), parameter_list(&declaration))
 }
 
 fn predicate_children_from<N>(
@@ -219,10 +199,7 @@ where
 {
     let declaration = cast_node::<N>(view, description);
 
-    predicate_children(
-        generic_parameter_list(&declaration),
-        parameter_list(&declaration),
-    )
+    predicate_children(generic_parameter_list(&declaration), parameter_list(&declaration))
 }
 
 fn callable_parameter_children_from<N>(
@@ -296,52 +273,30 @@ fn generic_parameter_children(
 }
 
 fn callable_parameter_children(parameter_list: ParameterListSyntax) -> Vec<DiscoveredDeclaration> {
-    parameter_list
-        .parameters()
-        .map(callable_parameter_declaration)
-        .collect()
+    parameter_list.parameters().map(callable_parameter_declaration).collect()
 }
 
-fn predicate_parameter_children(
-    parameter_list: PredicateParameterListSyntax,
-) -> Vec<DiscoveredDeclaration> {
+fn predicate_parameter_children(parameter_list: PredicateParameterListSyntax) -> Vec<DiscoveredDeclaration> {
     parameter_list
         .predicate_parameters()
         .map(predicate_parameter_declaration)
         .collect()
 }
 
-fn union_variant_children(
-    declaration: UnionVariantDeclarationSyntax,
-) -> Vec<DiscoveredDeclaration> {
+fn union_variant_children(declaration: UnionVariantDeclarationSyntax) -> Vec<DiscoveredDeclaration> {
     let Some(payload) = declaration.union_variant_payload() else {
         return Vec::new();
     };
 
-    payload
-        .union_payload_fields()
-        .map(union_payload_field_declaration)
-        .collect()
+    payload.union_payload_fields().map(union_payload_field_declaration).collect()
 }
 
-fn generic_type_parameter_declaration(
-    parameter: GenericTypeParameterSyntax,
-) -> DiscoveredDeclaration {
-    identifier_node_declaration(
-        DeclarationKind::GenericTypeParameter,
-        &parameter,
-        parameter.identifier_token(),
-    )
+fn generic_type_parameter_declaration(parameter: GenericTypeParameterSyntax) -> DiscoveredDeclaration {
+    identifier_node_declaration(DeclarationKind::GenericTypeParameter, &parameter, parameter.identifier_token())
 }
 
-fn generic_const_parameter_declaration(
-    parameter: GenericConstParameterSyntax,
-) -> DiscoveredDeclaration {
-    identifier_node_declaration(
-        DeclarationKind::GenericConstParameter,
-        &parameter,
-        parameter.identifier_token(),
-    )
+fn generic_const_parameter_declaration(parameter: GenericConstParameterSyntax) -> DiscoveredDeclaration {
+    identifier_node_declaration(DeclarationKind::GenericConstParameter, &parameter, parameter.identifier_token())
 }
 
 fn callable_parameter_declaration(parameter: ParameterSyntax) -> DiscoveredDeclaration {
@@ -361,11 +316,7 @@ fn callable_parameter_declaration(parameter: ParameterSyntax) -> DiscoveredDecla
 }
 
 fn predicate_parameter_declaration(parameter: PredicateParameterSyntax) -> DiscoveredDeclaration {
-    identifier_node_declaration(
-        DeclarationKind::PredicateParameter,
-        &parameter,
-        parameter.identifier_token(),
-    )
+    identifier_node_declaration(DeclarationKind::PredicateParameter, &parameter, parameter.identifier_token())
 }
 
 fn union_payload_field_declaration(field: UnionPayloadFieldSyntax) -> DiscoveredDeclaration {
@@ -384,11 +335,7 @@ fn union_payload_field_declaration(field: UnionPayloadFieldSyntax) -> Discovered
     )
 }
 
-fn identifier_node_declaration<N>(
-    kind: DeclarationKind,
-    node: &N,
-    token: SyntaxToken,
-) -> DiscoveredDeclaration
+fn identifier_node_declaration<N>(kind: DeclarationKind, node: &N, token: SyntaxToken) -> DiscoveredDeclaration
 where
     N: SourceSyntaxNode,
 {

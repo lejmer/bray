@@ -74,8 +74,7 @@ pub(super) fn forbidden_profile_term(message: &str) -> Option<&'static str> {
 }
 
 pub(crate) fn forbidden_ordinary_diagnostic_term(message: &str) -> Option<&'static str> {
-    forbidden_internal_term(message)
-        .or_else(|| find_term(&message.to_ascii_lowercase(), IMPLEMENTATION_TERMS))
+    forbidden_internal_term(message).or_else(|| find_term(&message.to_ascii_lowercase(), IMPLEMENTATION_TERMS))
 }
 
 pub(crate) fn vague_predicate(message: &str) -> Option<&'static str> {
@@ -83,20 +82,14 @@ pub(crate) fn vague_predicate(message: &str) -> Option<&'static str> {
 }
 
 fn find_term(normalized: &str, terms: &[&'static str]) -> Option<&'static str> {
-    terms
-        .iter()
-        .copied()
-        .find(|term| contains_word_or_phrase(normalized, term))
+    terms.iter().copied().find(|term| contains_word_or_phrase(normalized, term))
 }
 
 fn contains_word_or_phrase(message: &str, term: &str) -> bool {
     message.match_indices(term).any(|(start, matched)| {
         let end = start + matched.len();
 
-        let before_is_word = message[..start]
-            .chars()
-            .next_back()
-            .is_some_and(is_word_character);
+        let before_is_word = message[..start].chars().next_back().is_some_and(is_word_character);
 
         let after_is_word = message[end..].chars().next().is_some_and(is_word_character);
 

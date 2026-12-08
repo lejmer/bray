@@ -1,6 +1,6 @@
 use bray_binder::BindingQueryContext;
-use bray_checker::semantic_unit_context;
 use bray_bound_tree::BoundExpression;
+use bray_checker::semantic_unit_context;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::TypeId;
 
@@ -24,9 +24,7 @@ impl Compilation {
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
-        let Some(BoundExpression::Conversion(conversion)) =
-            unit.view().expression(key.expression())
-        else {
+        let Some(BoundExpression::Conversion(conversion)) = unit.view().expression(key.expression()) else {
             return Err(operation_contract_failure(
                 key,
                 SemanticQueryViolation::Unsupported(SemanticDataKind::OperationSelection),
@@ -50,10 +48,7 @@ impl Compilation {
                     .symbols()
                     .symbol_for_key(unit.key().declared_owner())
                     .ok_or_else(|| {
-                        unit_contract_failure(
-                            unit.key(),
-                            SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                        )
+                        unit_contract_failure(unit.key(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
                     })?,
                 source_type,
                 target_type,
@@ -81,10 +76,7 @@ impl Compilation {
     fn resolve_conversion_plan(
         &self,
         key: &OperationSubject,
-        request: bray_checker::CheckerUnitView<
-            '_,
-            super::super::checker::CompilationCheckerContext<'_>,
-        >,
+        request: bray_checker::CheckerUnitView<'_, super::super::checker::CompilationCheckerContext<'_>>,
         binding_context: &CompilationBindingContext<'_>,
         owner: bray_symbols::AnySymbolId,
         source: TypeId,
@@ -96,8 +88,7 @@ impl Compilation {
             return Ok(Some(ConversionPlan::built_in(conversion)));
         }
 
-        if let Some(children) = bray_checker::composite_conversion_children(request, source, target)
-        {
+        if let Some(children) = bray_checker::composite_conversion_children(request, source, target) {
             let mut plans = Vec::with_capacity(children.len());
 
             for (source, target) in children {

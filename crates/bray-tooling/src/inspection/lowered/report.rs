@@ -4,14 +4,12 @@ use bray_lowering::LoweredUnit;
 use serde::Serialize;
 
 use crate::inspection::lowered::model::{
-    InspectionMirOperation, InspectionMirSource, InspectionMirTerminator, InspectionMirUnit,
-    MirInspectionModelError,
+    InspectionMirOperation, InspectionMirSource, InspectionMirTerminator, InspectionMirUnit, MirInspectionModelError,
 };
 use crate::inspection::lowered::notation;
 use crate::inspection::unit::{UnitInspectionSelectionError, select_units};
 use crate::inspection::{
-    InspectionOutput, InspectionSources, InspectionSyntaxAnchor, TreeWriter, push_text_diagnostic,
-    render_pretty_json,
+    InspectionOutput, InspectionSources, InspectionSyntaxAnchor, TreeWriter, push_text_diagnostic, render_pretty_json,
 };
 use crate::output::{DiagnosticJson, diagnostic_jsons};
 use crate::{InspectionTarget, OutputFormat};
@@ -58,8 +56,7 @@ pub(crate) fn render_lowered_inspection(
 
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
-        OutputFormat::Json => render_pretty_json(&report)
-            .map_err(|error| LoweredInspectionRenderError::Json(error))?,
+        OutputFormat::Json => render_pretty_json(&report).map_err(LoweredInspectionRenderError::Json)?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))
@@ -90,8 +87,7 @@ pub(crate) fn render_mir_inspection(
                 diagnostics: diagnostic_jsons(&diagnostics, Some(compilation.sources())),
             };
 
-            render_pretty_json(&report)
-                .map_err(|error| LoweredInspectionRenderError::Json(error))?
+            render_pretty_json(&report).map_err(LoweredInspectionRenderError::Json)?
         }
     };
 
@@ -110,9 +106,7 @@ fn inspect_units(
         return Ok((Vec::new(), source_diagnostics));
     }
 
-    let symbols = compilation
-        .symbol_graph()
-        .map_err(LoweredInspectionRenderError::Evaluation)?;
+    let symbols = compilation.symbol_graph().map_err(LoweredInspectionRenderError::Evaluation)?;
 
     let semantic_values = compilation
         .semantic_value_store()
@@ -130,26 +124,17 @@ fn inspect_units(
             .lowered_unit(key)
             .map_err(LoweredInspectionRenderError::Evaluation)?;
 
-        diagnostics =
-            DiagnosticBag::merged_all([&diagnostics, bound.diagnostics(), lowered.diagnostics()]);
+        diagnostics = DiagnosticBag::merged_all([&diagnostics, bound.diagnostics(), lowered.diagnostics()]);
 
-        let source =
-            InspectionSyntaxAnchor::from_anchor(&sources, bound.value().key().source().syntax());
+        let source = InspectionSyntaxAnchor::from_anchor(&sources, bound.value().key().source().syntax());
 
         let unit_kind = bound.value().key().kind().as_str();
 
         let unit = match lowered.value() {
             Some(LoweredUnit::Mir(mir)) => InspectionLoweredUnit::Mir {
-                mir: Box::new(InspectionMirUnit::from_mir(
-                    mir,
-                    symbols,
-                    semantic_values,
-                    &sources,
-                )?),
+                mir: Box::new(InspectionMirUnit::from_mir(mir, symbols, semantic_values, &sources)?),
             },
-            Some(LoweredUnit::CompileTime(_)) => {
-                InspectionLoweredUnit::CompileTime { unit_kind, source }
-            }
+            Some(LoweredUnit::CompileTime(_)) => InspectionLoweredUnit::CompileTime { unit_kind, source },
             None => InspectionLoweredUnit::Unavailable { unit_kind, source },
         };
 
@@ -248,10 +233,7 @@ impl InspectionMirNotation {
 
 fn render_text_report(report: &LoweredInspectionReport) -> String {
     let mut output = match report.offset {
-        Some(offset) => format!(
-            "Lowered units at source {} offset {offset}\n",
-            report.source_id
-        ),
+        Some(offset) => format!("Lowered units at source {} offset {offset}\n", report.source_id),
         None => format!("Lowered units for source {}\n", report.source_id),
     };
 
@@ -282,16 +264,10 @@ fn push_text_unit(output: &mut String, unit: &InspectionLoweredUnit) {
     match unit {
         InspectionLoweredUnit::Mir { mir } => push_text_mir(output, mir),
         InspectionLoweredUnit::CompileTime { unit_kind, source } => {
-            output.push_str(&format!(
-                "Unit {unit_kind} [compile-time] {}\n",
-                source.location_text()
-            ));
+            output.push_str(&format!("Unit {unit_kind} [compile-time] {}\n", source.location_text()));
         }
         InspectionLoweredUnit::Unavailable { unit_kind, source } => {
-            output.push_str(&format!(
-                "Unit {unit_kind} [unavailable] {}\n",
-                source.location_text()
-            ));
+            output.push_str(&format!("Unit {unit_kind} [unavailable] {}\n", source.location_text()));
         }
     }
 }
@@ -314,12 +290,7 @@ fn push_text_mir(output: &mut String, mir: &InspectionMirUnit) {
     for (index, storage) in mir.storages.iter().enumerate() {
         writer.push_line(
             index + 1 == mir.storages.len(),
-            &format!(
-                "{} storage:{} {}",
-                storage.storage_kind,
-                storage.id,
-                storage.r#type.text()
-            ),
+            &format!("{} storage:{} {}", storage.storage_kind, storage.id, storage.r#type.text()),
         );
     }
 
@@ -349,10 +320,7 @@ fn push_text_mir(output: &mut String, mir: &InspectionMirUnit) {
     for (index, block) in mir.blocks.iter().enumerate() {
         let block_is_last = index + 1 == mir.blocks.len();
 
-        writer.push_line(
-            block_is_last,
-            &format!("{} block:{}", block.block_kind, block.id),
-        );
+        writer.push_line(block_is_last, &format!("{} block:{}", block.block_kind, block.id));
 
         writer.enter_children(block_is_last);
 
@@ -387,17 +355,11 @@ fn push_text_mir(output: &mut String, mir: &InspectionMirUnit) {
 }
 
 fn push_text_operation(writer: &mut TreeWriter, operation: &InspectionMirOperation, is_last: bool) {
-    let result = operation
-        .result
-        .map(|value| format!(" -> value:{value}"))
-        .unwrap_or_default();
+    let result = operation.result.map(|value| format!(" -> value:{value}")).unwrap_or_default();
 
     writer.push_line(
         is_last,
-        &format!(
-            "{} operation:{}{result}",
-            operation.operation_kind, operation.id
-        ),
+        &format!("{} operation:{}{result}", operation.operation_kind, operation.id),
     );
 
     writer.enter_children(is_last);
@@ -459,10 +421,7 @@ fn push_text_operation(writer: &mut TreeWriter, operation: &InspectionMirOperati
     for semantic_value in &operation.semantic_values {
         detail_index += 1;
 
-        writer.push_line(
-            detail_index == detail_count,
-            &semantic_value_text(semantic_value),
-        );
+        writer.push_line(detail_index == detail_count, &semantic_value_text(semantic_value));
     }
 
     writer.leave_children();
@@ -535,33 +494,19 @@ fn push_text_terminator(writer: &mut TreeWriter, terminator: &InspectionMirTermi
     for semantic_value in &terminator.semantic_values {
         detail_index += 1;
 
-        writer.push_line(
-            detail_index == detail_count,
-            &semantic_value_text(semantic_value),
-        );
+        writer.push_line(detail_index == detail_count, &semantic_value_text(semantic_value));
     }
 
     for edge in &terminator.edges {
         detail_index += 1;
 
-        let cleanup = edge
-            .cleanup_phase
-            .map(|phase| format!(" [{phase}]"))
-            .unwrap_or_default();
+        let cleanup = edge.cleanup_phase.map(|phase| format!(" [{phase}]")).unwrap_or_default();
 
-        let arguments = edge
-            .arguments
-            .iter()
-            .map(operand_text)
-            .collect::<Vec<_>>()
-            .join(", ");
+        let arguments = edge.arguments.iter().map(operand_text).collect::<Vec<_>>().join(", ");
 
         writer.push_line(
             detail_index == detail_count,
-            &format!(
-                "{} -> block:{}({arguments}){cleanup}",
-                edge.role, edge.target
-            ),
+            &format!("{} -> block:{}({arguments}){cleanup}", edge.role, edge.target),
         );
     }
 
@@ -569,11 +514,7 @@ fn push_text_terminator(writer: &mut TreeWriter, terminator: &InspectionMirTermi
 }
 
 fn semantic_value_text(value: &super::model::InspectionMirSemanticValue) -> String {
-    let text = value
-        .text
-        .as_ref()
-        .map(|text| format!(" {text}"))
-        .unwrap_or_default();
+    let text = value.text.as_ref().map(|text| format!(" {text}")).unwrap_or_default();
 
     format!("{}={}:{}{}", value.role, value.value_kind, value.id, text)
 }
@@ -681,17 +622,13 @@ mod tests {
     fn lowered_inspection_exposes_typed_cross_references() {
         let compilation = compilation(SOURCE);
 
-        let output = render_lowered_inspection(
-            &compilation,
-            InspectionTarget::source(0),
-            OutputFormat::Json,
-        )
-        .unwrap_or_else(|error| panic!("lowered inspection should render: {error:?}"));
+        let output = render_lowered_inspection(&compilation, InspectionTarget::source(0), OutputFormat::Json)
+            .unwrap_or_else(|error| panic!("lowered inspection should render: {error:?}"));
 
         let (json, diagnostics) = output.into_parts();
 
-        let value: Value = serde_json::from_str(&json)
-            .unwrap_or_else(|error| panic!("lowered inspection JSON must parse: {error}"));
+        let value: Value =
+            serde_json::from_str(&json).unwrap_or_else(|error| panic!("lowered inspection JSON must parse: {error}"));
 
         assert_eq!(value["kind"], "lowered_inspection");
         assert_eq!(value["units"][0]["representation"], "mir");
@@ -704,25 +641,14 @@ mod tests {
     fn structural_text_uses_final_connector_for_block_terminators() {
         let compilation = compilation(SOURCE);
 
-        let output = render_lowered_inspection(
-            &compilation,
-            InspectionTarget::source(0),
-            OutputFormat::Text,
-        )
-        .unwrap_or_else(|error| panic!("lowered inspection should render: {error:?}"));
+        let output = render_lowered_inspection(&compilation, InspectionTarget::source(0), OutputFormat::Text)
+            .unwrap_or_else(|error| panic!("lowered inspection should render: {error:?}"));
 
         let (text, diagnostics) = output.into_parts();
 
-        assert!(
-            text.lines()
-                .any(|line| { line.trim_start() == "└─ return terminator" })
-        );
+        assert!(text.lines().any(|line| { line.trim_start() == "└─ return terminator" }));
 
-        assert!(
-            !text
-                .lines()
-                .any(|line| { line.trim_start() == "├─ return terminator" })
-        );
+        assert!(!text.lines().any(|line| { line.trim_start() == "├─ return terminator" }));
 
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
     }
@@ -775,15 +701,8 @@ mod tests {
     fn mir_notation_omits_source_annotations_by_default() {
         let compilation = compilation(SOURCE);
 
-        let output = render_mir_inspection(
-            &compilation,
-            InspectionTarget::source(0),
-            OutputFormat::Text,
-            false,
-        )
-        .unwrap_or_else(|error| {
-            panic!("MIR notation should render without source comments: {error:?}")
-        });
+        let output = render_mir_inspection(&compilation, InspectionTarget::source(0), OutputFormat::Text, false)
+            .unwrap_or_else(|error| panic!("MIR notation should render without source comments: {error:?}"));
 
         let (text, diagnostics) = output.into_parts();
 
@@ -797,18 +716,12 @@ mod tests {
     fn mir_json_wraps_notation_without_flattening_the_structural_report() {
         let compilation = compilation(SOURCE);
 
-        let output = render_mir_inspection(
-            &compilation,
-            InspectionTarget::source(0),
-            OutputFormat::Json,
-            true,
-        )
-        .unwrap_or_else(|error| panic!("MIR JSON should render: {error:?}"));
+        let output = render_mir_inspection(&compilation, InspectionTarget::source(0), OutputFormat::Json, true)
+            .unwrap_or_else(|error| panic!("MIR JSON should render: {error:?}"));
 
         let (json, diagnostics) = output.into_parts();
 
-        let value: Value = serde_json::from_str(&json)
-            .unwrap_or_else(|error| panic!("MIR JSON must parse: {error}"));
+        let value: Value = serde_json::from_str(&json).unwrap_or_else(|error| panic!("MIR JSON must parse: {error}"));
 
         assert_eq!(value["kind"], "mir_inspection");
 
@@ -842,13 +755,8 @@ mod tests {
 
         let compilation = compilation(source);
 
-        let output = render_mir_inspection(
-            &compilation,
-            InspectionTarget::source(0),
-            OutputFormat::Text,
-            true,
-        )
-        .unwrap_or_else(|error| panic!("async MIR notation should render: {error:?}"));
+        let output = render_mir_inspection(&compilation, InspectionTarget::source(0), OutputFormat::Text, true)
+            .unwrap_or_else(|error| panic!("async MIR notation should render: {error:?}"));
 
         let (text, diagnostics) = output.into_parts();
 
@@ -883,13 +791,8 @@ mod tests {
 
         let compilation = compilation(source);
 
-        let output = render_mir_inspection(
-            &compilation,
-            InspectionTarget::source(0),
-            OutputFormat::Text,
-            true,
-        )
-        .unwrap_or_else(|error| panic!("control-flow MIR notation should render: {error:?}"));
+        let output = render_mir_inspection(&compilation, InspectionTarget::source(0), OutputFormat::Text, true)
+            .unwrap_or_else(|error| panic!("control-flow MIR notation should render: {error:?}"));
 
         let (text, diagnostics) = output.into_parts();
 
@@ -901,27 +804,17 @@ mod tests {
 
     #[test]
     fn recovered_lowering_outcomes_remain_inspectable() {
-        let source = concat!(
-            "module app;\n",
-            "\n",
-            "func main() -> i32\n",
-            "{\n",
-            "}\n",
-        );
+        let source = concat!("module app;\n", "\n", "func main() -> i32\n", "{\n", "}\n",);
 
         let compilation = compilation(source);
 
-        let output = render_lowered_inspection(
-            &compilation,
-            InspectionTarget::source(0),
-            OutputFormat::Json,
-        )
-        .unwrap_or_else(|error| panic!("recovered lowering should remain inspectable: {error:?}"));
+        let output = render_lowered_inspection(&compilation, InspectionTarget::source(0), OutputFormat::Json)
+            .unwrap_or_else(|error| panic!("recovered lowering should remain inspectable: {error:?}"));
 
         let (json, diagnostics) = output.into_parts();
 
-        let value: Value = serde_json::from_str(&json)
-            .unwrap_or_else(|error| panic!("recovered lowered JSON must parse: {error}"));
+        let value: Value =
+            serde_json::from_str(&json).unwrap_or_else(|error| panic!("recovered lowered JSON must parse: {error}"));
 
         let units = value["units"].as_array().expect("lowered inspection reports its units");
 
@@ -964,8 +857,8 @@ mod tests {
         for output in [lowered, mir] {
             let (json, diagnostics) = output.into_parts();
 
-            let value: Value = serde_json::from_str(&json)
-                .unwrap_or_else(|error| panic!("inspection JSON must parse: {error}"));
+            let value: Value =
+                serde_json::from_str(&json).unwrap_or_else(|error| panic!("inspection JSON must parse: {error}"));
 
             assert!(value["units"].as_array().is_some_and(Vec::is_empty));
             assert!(diagnostics.has_errors(), "{diagnostics:?}");
@@ -990,32 +883,26 @@ mod tests {
 
         let compilation = compilation(source);
 
-        let output = render_lowered_inspection(
-            &compilation,
-            InspectionTarget::source(0),
-            OutputFormat::Json,
-        )
-        .unwrap_or_else(|error| {
-            panic!("compile-time and synthesized units should remain inspectable: {error:?}")
-        });
+        let output = render_lowered_inspection(&compilation, InspectionTarget::source(0), OutputFormat::Json)
+            .unwrap_or_else(|error| panic!("compile-time and synthesized units should remain inspectable: {error:?}"));
 
         let (json, diagnostics) = output.into_parts();
 
-        let value: Value = serde_json::from_str(&json)
-            .unwrap_or_else(|error| panic!("lowered inspection JSON must parse: {error}"));
+        let value: Value =
+            serde_json::from_str(&json).unwrap_or_else(|error| panic!("lowered inspection JSON must parse: {error}"));
 
         let units = value["units"]
             .as_array()
             .unwrap_or_else(|| panic!("lowered inspection must contain units"));
 
-        assert!(
-            units
-                .iter()
-                .any(|unit| unit["representation"] == "compile_time")
-        );
+        assert!(units.iter().any(|unit| unit["representation"] == "compile_time"));
 
         for kind in ["callable_body", "anonymous_callable"] {
-            assert!(units.iter().any(|unit| unit["representation"] == "mir" && unit["mir"]["key"]["unit_kind"] == kind));
+            assert!(
+                units
+                    .iter()
+                    .any(|unit| unit["representation"] == "mir" && unit["mir"]["key"]["unit_kind"] == kind)
+            );
         }
 
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
@@ -1025,10 +912,9 @@ mod tests {
     fn generated_executable_host_mir_has_a_complete_structural_projection() {
         let compilation = compilation(SOURCE);
 
-        let (_, units) =
-            crate::inspection::unit::select_units(&compilation, InspectionTarget::source(0))
-                .unwrap_or_else(|error| panic!("source units must be available: {error:?}"))
-                .into_parts();
+        let (_, units) = crate::inspection::unit::select_units(&compilation, InspectionTarget::source(0))
+            .unwrap_or_else(|error| panic!("source units must be available: {error:?}"))
+            .into_parts();
 
         let root = units
             .into_iter()
@@ -1043,8 +929,8 @@ mod tests {
             test_mir_target(),
         );
 
-        let mir = lower_executable_host(input)
-            .unwrap_or_else(|error| panic!("generated host MIR must lower: {error:?}"));
+        let mir =
+            lower_executable_host(input).unwrap_or_else(|error| panic!("generated host MIR must lower: {error:?}"));
 
         let sources = InspectionSources::new(compilation.sources())
             .unwrap_or_else(|error| panic!("inspection sources must be available: {error:?}"));
@@ -1061,8 +947,8 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("generated host MIR must project: {error:?}"));
 
-        let value = serde_json::to_value(model)
-            .unwrap_or_else(|error| panic!("generated host JSON must serialize: {error:?}"));
+        let value =
+            serde_json::to_value(model).unwrap_or_else(|error| panic!("generated host JSON must serialize: {error:?}"));
 
         assert_eq!(value["unit_kind"], "executable_host");
         assert_eq!(value["key"]["kind"], "executable_host");
@@ -1091,17 +977,13 @@ mod tests {
 
         let compilation = compilation(source);
 
-        let output = render_lowered_inspection(
-            &compilation,
-            InspectionTarget::source(0),
-            OutputFormat::Json,
-        )
-        .unwrap_or_else(|error| panic!("protected-frame inspection should render: {error:?}"));
+        let output = render_lowered_inspection(&compilation, InspectionTarget::source(0), OutputFormat::Json)
+            .unwrap_or_else(|error| panic!("protected-frame inspection should render: {error:?}"));
 
         let (json, diagnostics) = output.into_parts();
 
-        let value: Value = serde_json::from_str(&json)
-            .unwrap_or_else(|error| panic!("protected-frame JSON must parse: {error}"));
+        let value: Value =
+            serde_json::from_str(&json).unwrap_or_else(|error| panic!("protected-frame JSON must parse: {error}"));
 
         let serialized = value.to_string();
 
@@ -1131,22 +1013,18 @@ mod tests {
             .find("return 2")
             .unwrap_or_else(|| panic!("test source must contain the selected unit"));
 
-        let position = bray_source::TextSize::try_from(offset)
-            .unwrap_or_else(|error| panic!("test offset must fit: {error:?}"));
+        let position =
+            bray_source::TextSize::try_from(offset).unwrap_or_else(|error| panic!("test offset must fit: {error:?}"));
 
         let compilation = compilation(source);
 
-        let output = render_lowered_inspection(
-            &compilation,
-            InspectionTarget::at(0, position),
-            OutputFormat::Json,
-        )
-        .unwrap_or_else(|error| panic!("narrow lowered inspection should render: {error:?}"));
+        let output = render_lowered_inspection(&compilation, InspectionTarget::at(0, position), OutputFormat::Json)
+            .unwrap_or_else(|error| panic!("narrow lowered inspection should render: {error:?}"));
 
         let (json, diagnostics) = output.into_parts();
 
-        let value: Value = serde_json::from_str(&json)
-            .unwrap_or_else(|error| panic!("narrow lowered JSON must parse: {error}"));
+        let value: Value =
+            serde_json::from_str(&json).unwrap_or_else(|error| panic!("narrow lowered JSON must parse: {error}"));
 
         let units = value["units"].as_array().expect("lowered inspection reports its units");
 
@@ -1157,7 +1035,10 @@ mod tests {
         let span = &unit["mir"]["source"]["syntax"]["span"];
         let start = span["start"].as_u64().expect("the source anchor retains its first byte");
         let end = span["end"].as_u64().expect("the source anchor retains its last byte");
-        let first = u64::try_from(source.find("return 1").expect("fixture first body marker")).expect("fixture source fits");
+
+        let first =
+            u64::try_from(source.find("return 1").expect("fixture first body marker")).expect("fixture source fits");
+
         let second = u64::from(u32::from(position));
 
         assert_eq!(unit["representation"], "mir");
@@ -1167,15 +1048,10 @@ mod tests {
     }
 
     fn compilation(source_text: &str) -> Compilation {
-        let source = SourceInput::virtual_text(
-            SourceIdentity::new(0),
-            "test.bray",
-            SourceVersion::new(0),
-            source_text,
-        );
+        let source = SourceInput::virtual_text(SourceIdentity::new(0), "test.bray", SourceVersion::new(0), source_text);
 
-        let package = PackageIdentity::try_new("test.package")
-            .unwrap_or_else(|| panic!("test package identity must be valid"));
+        let package =
+            PackageIdentity::try_new("test.package").unwrap_or_else(|| panic!("test package identity must be valid"));
 
         Compilation::load_sources(package, vec![source])
             .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))

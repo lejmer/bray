@@ -1,7 +1,7 @@
 use crate::compilation::binder::BindingQueryResult;
 use bray_symbols::{
-    AnyConstantDefinitionId, ConstantDefinitionQuery, SymbolQueryRequest,
-    TraitConstantFulfillmentDefinitionQuery, TraitConstantMemberDefinitionQuery,
+    AnyConstantDefinitionId, ConstantDefinitionQuery, SymbolQueryRequest, TraitConstantFulfillmentDefinitionQuery,
+    TraitConstantMemberDefinitionQuery,
 };
 
 use super::binding::{CompilationSymbolQueryEvaluator, binder_error};
@@ -21,9 +21,7 @@ macro_rules! impl_constant_definition_query {
                 context: &CompilationBindingContext<'_>,
                 request: SymbolQueryRequest<$contract>,
             ) -> BindingQueryResult<
-                bray_diagnostics::DiagnosticResult<
-                    <$contract as bray_symbols::SymbolQueryContract>::Value,
-                >,
+                bray_diagnostics::DiagnosticResult<<$contract as bray_symbols::SymbolQueryContract>::Value>,
             > {
                 context
                     .compilation()
@@ -34,11 +32,7 @@ macro_rules! impl_constant_definition_query {
     };
 }
 
-impl_constant_definition_query!(
-    ConstantDefinitionQuery,
-    constant_definitions,
-    AnyConstantDefinitionId::Constant
-);
+impl_constant_definition_query!(ConstantDefinitionQuery, constant_definitions, AnyConstantDefinitionId::Constant);
 
 impl_constant_definition_query!(
     TraitConstantMemberDefinitionQuery,

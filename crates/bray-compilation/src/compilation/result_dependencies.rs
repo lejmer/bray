@@ -19,9 +19,7 @@ pub(super) fn callable_dependencies(
 
     let dependencies = bray_binder::SymbolQueryProvider::resolve_symbol_query(
         &context,
-        bray_symbols::SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(
-            callable,
-        ),
+        bray_symbols::SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(callable),
     )
     .expect("fixture symbol query must resolve");
 

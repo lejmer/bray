@@ -1,9 +1,7 @@
-use super::super::diagnostic::{PublicationError, PublicationErrorKind};
+use super::super::diagnostic::{OutputFailure, PublicationError, PublicationErrorKind};
 
 use crate::artifact::content::ContentValidationError;
-use crate::{
-    ArtifactId, ArtifactRequirement, EmissionPlan, PlannedArtifact, PlannedArtifactDestination,
-};
+use crate::{ArtifactRequirement, PlannedArtifact, PlannedArtifactDestination};
 
 pub(in crate::publication) enum ArtifactPublicationFailure {
     Cancelled,
@@ -18,16 +16,10 @@ pub(in crate::publication) fn content_failure(
         return ArtifactPublicationFailure::Cancelled;
     }
 
-    ArtifactPublicationFailure::Failed(
-        planned.requirement(),
-        publication_content_error(planned, error),
-    )
+    ArtifactPublicationFailure::Failed(planned.requirement(), publication_content_error(planned, error))
 }
 
-pub(super) fn publication_content_error(
-    planned: &PlannedArtifact,
-    error: ContentValidationError,
-) -> PublicationError {
+pub(super) fn publication_content_error(planned: &PlannedArtifact, error: ContentValidationError) -> PublicationError {
     let kind = match error {
         ContentValidationError::Cancelled => PublicationErrorKind::InvalidContribution,
         ContentValidationError::Read(kind) => PublicationErrorKind::Read(kind),
@@ -52,32 +44,29 @@ pub(in crate::publication) fn artifact_failure(
     ArtifactPublicationFailure::Failed(planned.requirement(), planned_error(planned, kind))
 }
 
-pub(super) fn contribution_error(
-    artifact: &ArtifactId,
-    plan: &EmissionPlan,
-    kind: PublicationErrorKind,
-) -> PublicationError {
-    let sink = plan
-        .artifact(artifact)
-        .and_then(|planned| match planned.destination() {
-            PlannedArtifactDestination::Publish(sink) => Some(sink.clone()),
-            PlannedArtifactDestination::Stage => None,
-        });
-
-    // Publication errors own the contribution identity after validation returns.
-    PublicationError::new(artifact.clone(), sink, kind)
-}
-
-pub(in crate::publication) fn planned_error(
+/// Fails writing a published artifact to its output sink.
+///
+/// # Panics
+///
+/// Panics when `planned` is staged. Only published artifacts reach an output sink.
+pub(in crate::publication) fn output_failure(
     planned: &PlannedArtifact,
-    kind: PublicationErrorKind,
-) -> PublicationError {
-    let sink = match planned.destination() {
-        // Publication errors own the destination after the plan borrow ends.
-        PlannedArtifactDestination::Publish(sink) => Some(sink.clone()),
-        PlannedArtifactDestination::Stage => None,
+    failure: OutputFailure,
+) -> ArtifactPublicationFailure {
+    let PlannedArtifactDestination::Publish(sink) = planned.destination() else {
+        panic!(
+            "staged artifact {:?} reached output failure {failure:?}: only published artifacts have an output sink",
+            planned.id()
+        );
     };
 
+    // Publication errors own the destination after the plan borrow ends.
+    let kind = PublicationErrorKind::Output { sink: Box::new(sink.clone()), failure };
+
+    artifact_failure(planned, kind)
+}
+
+pub(in crate::publication) fn planned_error(planned: &PlannedArtifact, kind: PublicationErrorKind) -> PublicationError {
     // Publication errors own the artifact identity after the plan borrow ends.
-    PublicationError::new(planned.id().clone(), sink, kind)
+    PublicationError::new(planned.id().clone(), kind)
 }

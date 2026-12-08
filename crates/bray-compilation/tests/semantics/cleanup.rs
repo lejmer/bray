@@ -1,6 +1,6 @@
 use crate::test_support::{compilation, source_function_body_key};
-use bray_compilation::Compilation;
 use bray_bound_tree::StorageIdentity;
+use bray_compilation::Compilation;
 
 #[test]
 fn earlier_operands_survive_later_short_circuit_and_conditional_blocks() {
@@ -29,11 +29,7 @@ fn earlier_operands_survive_later_short_circuit_and_conditional_blocks() {
             .unwrap_or_else(|error| panic!("{source}: {error:?}"));
 
         assert!(
-            lowered
-                .value()
-                .as_ref()
-                .and_then(|unit| unit.mir())
-                .is_some(),
+            lowered.value().as_ref().and_then(|unit| unit.mir()).is_some(),
             "{source}: {lowered:?}"
         );
     }
@@ -97,9 +93,7 @@ fn iteration_cursors_use_expression_cleanup_scopes() {
 
         let key = source_function_body_key(&compilation, "probe");
 
-        let unit = compilation
-            .bound_unit(key.clone())
-            .expect("iteration body binds");
+        let unit = compilation.bound_unit(key.clone()).expect("iteration body binds");
 
         let owners = StorageScopeOwners::collect(unit.value()).expect("iteration scopes nest");
 
@@ -117,9 +111,7 @@ fn iteration_cursors_use_expression_cleanup_scopes() {
         let (iteration, expression, scope) = iterations[0];
 
         assert_eq!(
-            owners.scope(Some(StorageIdentity::InvocationResult(
-                BoundExecutionSite::Iterate(iteration)
-            ))),
+            owners.scope(Some(StorageIdentity::InvocationResult(BoundExecutionSite::Iterate(iteration)))),
             Some(scope),
             "{body}"
         );
@@ -132,21 +124,15 @@ fn iteration_cursors_use_expression_cleanup_scopes() {
 
         if let Some(body_scope) = body_scope {
             assert_eq!(
-                owners.scope(Some(StorageIdentity::InvocationResult(
-                    BoundExecutionSite::Next(iteration)
-                ))),
+                owners.scope(Some(StorageIdentity::InvocationResult(BoundExecutionSite::Next(iteration)))),
                 Some(body_scope.into()),
                 "{body}"
             );
         }
 
-        let storage = compilation
-            .storage_plan(key.clone())
-            .expect("cursor storage publishes");
+        let storage = compilation.storage_plan(key.clone()).expect("cursor storage publishes");
 
-        let cleanup = compilation
-            .storage_flow(key.clone())
-            .expect("cursor cleanup publishes");
+        let cleanup = compilation.storage_flow(key.clone()).expect("cursor cleanup publishes");
 
         assert!(
             cleanup.value().exits().iter().any(|exit| {
@@ -156,25 +142,18 @@ fn iteration_cursors_use_expression_cleanup_scopes() {
                             .value()
                             .root_identity(*access)
                             .and_then(|identity| storage.value().identity(identity))
-                            == Some(StorageIdentity::InvocationResult(
-                                BoundExecutionSite::Iterate(iteration),
-                            ))
+                            == Some(StorageIdentity::InvocationResult(BoundExecutionSite::Iterate(iteration)))
                     })
             }),
             "{body}: {:?}",
             cleanup.value()
         );
 
-        let lowered = compilation
-            .lowered_unit(key)
-            .expect("iteration cleanup lowers");
+        let lowered = compilation.lowered_unit(key).expect("iteration cleanup lowers");
 
-        assert!(
-            lowered
-                .value()
-                .as_ref()
-                .and_then(|unit| unit.mir())
-                .is_some_and(|mir| mir.is_valid()),
+        assert_eq!(
+            lowered.value().as_ref().and_then(|unit| unit.mir()).map(|mir| mir.validate()),
+            Some(Ok(())),
             "{body}: {lowered:?}"
         );
     }
@@ -197,16 +176,10 @@ fn partial_cleanup_ignores_repaired_moves_at_retained_inner_exits() {
 
         let key = source_function_body_key(&compilation, "probe");
 
-        let lowered = compilation
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
         assert!(
-            lowered
-                .value()
-                .as_ref()
-                .and_then(|unit| unit.mir())
-                .is_some(),
+            lowered.value().as_ref().and_then(|unit| unit.mir()).is_some(),
             "{source}: {lowered:?}"
         );
     }
@@ -321,7 +294,11 @@ fn staged_call_inputs_are_destroyed_when_a_later_input_exits() {
     "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let key = source_function_body_key(&compilation, "caller");
 
@@ -343,7 +320,10 @@ fn staged_call_inputs_are_destroyed_when_a_later_input_exits() {
                 .iter()
                 .filter_map(|access| storage.value().root_identity(*access))
                 .filter(|identity| {
-                    matches!(storage.value().identity(*identity), Some(StorageIdentity::InvocationInput { .. }))
+                    matches!(
+                        storage.value().identity(*identity),
+                        Some(StorageIdentity::InvocationInput { .. })
+                    )
                 })
                 .collect::<std::collections::BTreeSet<_>>()
                 .len()
@@ -372,12 +352,7 @@ fn assert_exit_destroys_locals(source: &str, function: &str, expected: usize) {
         .iter()
         .flat_map(bray_bound_tree::StorageExitDecision::lifecycle_resolution)
         .filter_map(|access| storage.value().root_identity(*access))
-        .filter(|identity| {
-            matches!(
-                storage.value().identity(*identity),
-                Some(StorageIdentity::LocalOwned(_))
-            )
-        })
+        .filter(|identity| matches!(storage.value().identity(*identity), Some(StorageIdentity::LocalOwned(_))))
         .collect::<std::collections::BTreeSet<_>>();
 
     // `current` and `total` are destroyed at the exit. `next` moved into `current`.
@@ -480,9 +455,7 @@ func reinitialized(pos flag: bool, pos mut guard: Guard) -> i32
     for name in ["conditional", "reinitialized"] {
         let key = source_function_body_key(&compilation, name);
 
-        let lowered = compilation
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
         assert!(lowered.value().is_some(), "{name}: {lowered:?}");
 
@@ -493,10 +466,7 @@ func reinitialized(pos flag: bool, pos mut guard: Guard) -> i32
                 block.kind() == bray_ir::MirBlockKind::LifecycleResolution
                     && matches!(
                         block.terminator().kind(),
-                        bray_ir::MirTerminatorKind::Branch {
-                            condition: bray_ir::MirOperand::Copy(_),
-                            ..
-                        }
+                        bray_ir::MirTerminatorKind::Branch { condition: bray_ir::MirOperand::Copy(_), .. }
                     )
             }));
         }
@@ -546,17 +516,15 @@ func tupled(pos flag: bool, pos pair: (Guard, Guard)) -> i32
         assert_eq!(partitions.len(), 1, "{name}: {analysis:?}");
         assert_eq!(partitions[0].len(), 2, "{name}: {analysis:?}");
 
-        let lowered = compilation
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
         assert!(lowered.value().is_some(), "{name}: {lowered:?}");
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
         assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
-                bray_ir::MirOperationKind::Cleanup { place, .. } if !place.projections().is_empty()
-            )));
+            bray_ir::MirOperationKind::Cleanup { place, .. } if !place.projections().is_empty()
+        )));
     }
 }
 
@@ -602,7 +570,9 @@ fn assert_moved_storage_cleanup(compilation: &Compilation, expected: usize) {
     let unit = compilation.bound_unit(key.clone()).expect("finish has a bound body");
     let storage = compilation.storage_plan(key.clone()).expect("finish has planned storage");
 
-    let parameters = storage.value().identity_entries()
+    let parameters = storage
+        .value()
+        .identity_entries()
         .filter_map(|(id, identity)| matches!(identity, StorageIdentity::Parameter(_)).then_some(id))
         .collect::<Vec<_>>();
 
@@ -613,23 +583,41 @@ fn assert_moved_storage_cleanup(compilation: &Compilation, expected: usize) {
 
     let asynchronous = compilation.async_analysis(key.clone()).expect("finish has checked cleanup");
 
-    let owner = asynchronous.value().storage_requirement(pair).and_then(|requirement| requirement.owner())
+    let owner = asynchronous
+        .value()
+        .storage_requirement(pair)
+        .and_then(|requirement| requirement.owner())
         .expect("the parameter belongs to the callable scope");
 
     let flow = compilation.storage_flow(key.clone()).expect("finish has checked storage flow");
 
-    let exit = flow.value().exits().iter().find(|exit| {
-        let bray_bound_tree::AnyBoundNodeId::Expression(expression) = exit.exit() else { return false; };
+    let exit = flow
+        .value()
+        .exits()
+        .iter()
+        .find(|exit| {
+            let bray_bound_tree::AnyBoundNodeId::Expression(expression) = exit.exit() else {
+                return false;
+            };
 
-        exit.scope() == owner && matches!(unit.value().view().expression(expression),
+            exit.scope() == owner
+                && matches!(unit.value().view().expression(expression),
             Some(bray_bound_tree::BoundExpression::ControlTransfer(transfer))
                 if transfer.kind() == bray_bound_tree::BoundControlTransferKind::Return)
-    }).expect("both value paths reach the same callable return");
+        })
+        .expect("both value paths reach the same callable return");
 
-    assert!(exit.initialization().moves(Some(pair)).any(|(path, _)| !path.projections.is_empty()));
+    assert!(
+        exit.initialization()
+            .moves(Some(pair))
+            .any(|(path, _)| !path.projections.is_empty())
+    );
+
     assert!(!exit.initialization().is_fully_moved(pair));
 
-    let scheduled = exit.lifecycle_resolution().iter()
+    let scheduled = exit
+        .lifecycle_resolution()
+        .iter()
         .map(|access| storage.value().root_identity(*access).expect("scheduled cleanup owns storage"))
         .collect::<Vec<_>>();
 
@@ -643,32 +631,49 @@ fn assert_moved_storage_cleanup(compilation: &Compilation, expected: usize) {
     let mut disposed_parameters = std::collections::BTreeSet::new();
 
     for (id, block) in mir.blocks_with_ids() {
-        let parameters = block.operations().iter().filter_map(|operation| {
-            let bray_ir::MirOperationKind::Cleanup {
-                phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, ..
-            } = mir.operation(*operation).expect("cleanup block retains its operation").kind() else {
-                return None;
-            };
+        let parameters = block
+            .operations()
+            .iter()
+            .filter_map(|operation| {
+                let bray_ir::MirOperationKind::Cleanup {
+                    phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                    place,
+                    ..
+                } = mir.operation(*operation).expect("cleanup block retains its operation").kind()
+                else {
+                    return None;
+                };
 
-            let bray_ir::MirStorageKind::Parameter(ordinal) =
-                *mir.storage(place.storage()).expect("cleanup retains its owner").kind()
-            else {
-                return None;
-            };
+                let bray_ir::MirStorageKind::Parameter(ordinal) =
+                    *mir.storage(place.storage()).expect("cleanup retains its owner").kind()
+                else {
+                    return None;
+                };
 
-            Some(ordinal)
-        }).collect::<Vec<_>>();
+                Some(ordinal)
+            })
+            .collect::<Vec<_>>();
 
         if !parameters.is_empty()
             && bray_ir::reachable_blocks(mir, [id], &Default::default()).into_iter().any(|id| {
-                matches!(mir.block(id).expect("MIR successor exists").terminator().kind(), bray_ir::MirTerminatorKind::Return { .. })
+                matches!(
+                    mir.block(id).expect("MIR successor exists").terminator().kind(),
+                    bray_ir::MirTerminatorKind::Return { .. }
+                )
             })
         {
             disposed_parameters.extend(parameters);
         }
     }
 
-    assert_eq!(disposed_parameters.into_iter().collect::<Vec<_>>(), if remaining.is_empty() { vec![] } else { vec![1] });
+    assert_eq!(
+        disposed_parameters.into_iter().collect::<Vec<_>>(),
+        if remaining.is_empty() {
+            vec![]
+        } else {
+            vec![1]
+        }
+    );
 }
 
 #[test]
@@ -705,18 +710,14 @@ fn failing_calls_transfer_owned_inputs_without_initializing_results() {
         .value()
         .tree()
         .expressions()
-        .find_map(|(id, expression)| {
-            matches!(expression, bray_bound_tree::BoundExpression::Call(_)).then_some(id)
-        })
+        .find_map(|(id, expression)| matches!(expression, bray_bound_tree::BoundExpression::Call(_)).then_some(id))
         .expect("fixture selection must find its expected value");
 
     let argument = storage
         .value()
         .access_plans()
         .iter()
-        .find(|plan| {
-            storage.value().effective_purpose(**plan) == bray_bound_tree::StorageAccessPurpose::Move
-        })
+        .find(|plan| storage.value().effective_purpose(**plan) == bray_bound_tree::StorageAccessPurpose::Move)
         .map(|plan| {
             storage
                 .value()
@@ -740,9 +741,7 @@ fn failing_calls_transfer_owned_inputs_without_initializing_results() {
     let result = storage
         .value()
         .identity_entries()
-        .find_map(|(id, identity)| {
-            (identity == bray_bound_tree::StorageIdentity::Temporary(call)).then_some(id)
-        })
+        .find_map(|(id, identity)| (identity == bray_bound_tree::StorageIdentity::Temporary(call)).then_some(id))
         .expect("fixture selection must find its expected value");
 
     for failure in failures {

@@ -14,18 +14,12 @@ pub struct AssertionFailure {
 impl AssertionFailure {
     /// Creates an assertion failure without a user-supplied message.
     pub const fn without_message(source: TestSourceAnchor) -> Self {
-        Self {
-            source,
-            message: None,
-        }
+        Self { source, message: None }
     }
 
     /// Creates an assertion failure with its evaluated user message.
     pub fn with_message(source: TestSourceAnchor, message: impl Into<Arc<str>>) -> Self {
-        Self {
-            source,
-            message: Some(shared_str(message)),
-        }
+        Self { source, message: Some(shared_str(message)) }
     }
 
     /// Returns the assertion expression that failed.
@@ -49,10 +43,7 @@ pub struct ExplicitTestFailure {
 impl ExplicitTestFailure {
     /// Creates an explicit failure from its call source and consumed message.
     pub fn new(source: Option<TestSourceAnchor>, message: impl Into<Arc<str>>) -> Self {
-        Self {
-            source,
-            message: shared_str(message),
-        }
+        Self { source, message: shared_str(message) }
     }
 
     /// Returns the `std.testing.fail` call that produced the failure.
@@ -77,10 +68,7 @@ mod tests {
     fn failures_retain_structured_source_and_messages() {
         let source = TestSourceAnchor::new(
             [0; 32],
-            SourceSpan::new(
-                SourceId::new(3),
-                TextRange::new(TextSize::new(7), TextSize::new(12)),
-            ),
+            SourceSpan::new(SourceId::new(3), TextRange::new(TextSize::new(7), TextSize::new(12))),
             SourceVersion::new(4),
         );
 

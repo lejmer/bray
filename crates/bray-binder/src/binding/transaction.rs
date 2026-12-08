@@ -29,10 +29,7 @@ where
         }
     }
 
-    fn rollback_or_error(
-        &mut self,
-        checkpoint: BinderCheckpoint,
-    ) -> BindingResult<(), C::UpstreamError> {
+    fn rollback_or_error(&mut self, checkpoint: BinderCheckpoint) -> BindingResult<(), C::UpstreamError> {
         if self.rollback(checkpoint) {
             Ok(())
         } else {

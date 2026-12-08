@@ -15,10 +15,7 @@ pub struct TestSelectionSummary {
 impl TestSelectionSummary {
     /// Creates a summary after every product catalog has been filtered.
     pub const fn new(discovered: usize, selected: usize) -> Self {
-        Self {
-            discovered,
-            selected,
-        }
+        Self { discovered, selected }
     }
 
     /// Returns the number of discovered test entries.
@@ -113,10 +110,7 @@ pub struct TestCommandReport {
 
 impl TestCommandReport {
     /// Assembles one command report and derives its outcome counts.
-    pub fn new(
-        selection: TestSelectionSummary,
-        products: impl IntoIterator<Item = TestProductReport>,
-    ) -> Self {
+    pub fn new(selection: TestSelectionSummary, products: impl IntoIterator<Item = TestProductReport>) -> Self {
         let products = shared_slice(products);
         let mut counts = TestOutcomeCounts::default();
 
@@ -124,12 +118,7 @@ impl TestCommandReport {
             counts.include(result.outcome());
         }
 
-        Self {
-            selection,
-            products,
-            counts,
-            duration: None,
-        }
+        Self { selection, products, counts, duration: None }
     }
 
     /// Returns a new report carrying its runner-observed command duration.

@@ -12,16 +12,12 @@ pub fn encode_compiler_request(arguments: &[OsString]) -> Vec<u8> {
 }
 
 /// Reads compiler arguments, preserving their order and native path encoding.
-pub fn read_compiler_request(
-    input: impl Read,
-) -> Result<Vec<OsString>, DiagnosticProjectCommandFailure> {
-    serde_json::from_reader(input).map_err(|error: serde_json::Error| {
-        DiagnosticProjectCommandFailure::Document {
-            operation: DiagnosticProjectOperation::CompilerRequest,
-            path: None,
-            problem: error.classify().into(),
-            detail: Some(bray_diagnostics::DiagnosticForeignText::of(&error)),
-        }
+pub fn read_compiler_request(input: impl Read) -> Result<Vec<OsString>, DiagnosticProjectCommandFailure> {
+    serde_json::from_reader(input).map_err(|error: serde_json::Error| DiagnosticProjectCommandFailure::Document {
+        operation: DiagnosticProjectOperation::CompilerRequest,
+        path: None,
+        problem: error.classify().into(),
+        detail: Some(bray_diagnostics::DiagnosticForeignText::of(&error)),
     })
 }
 
@@ -54,8 +50,7 @@ mod tests {
         let request = encode_compiler_request(&arguments);
 
         assert_eq!(
-            read_compiler_request(request.as_slice())
-                .expect("fixture `read_compiler_request` call must succeed"),
+            read_compiler_request(request.as_slice()).expect("fixture `read_compiler_request` call must succeed"),
             arguments
         );
     }
@@ -68,13 +63,9 @@ mod tests {
             ("[", DiagnosticDocumentParseKind::UnexpectedEnd),
             ("{}", DiagnosticDocumentParseKind::Schema),
         ] {
-            let DiagnosticProjectCommandFailure::Document {
-                path: actual_path,
-                problem,
-                detail,
-                ..
-            } = read_compiler_request(bytes.as_bytes())
-                .expect_err("malformed compiler request must retain its document failure")
+            let DiagnosticProjectCommandFailure::Document { path: actual_path, problem, detail, .. } =
+                read_compiler_request(bytes.as_bytes())
+                    .expect_err("malformed compiler request must retain its document failure")
             else {
                 panic!("expected document failure");
             };

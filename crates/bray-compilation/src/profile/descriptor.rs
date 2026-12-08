@@ -1,7 +1,7 @@
 use crate::fact::CompilationFactKey;
 use bray_profile::{
-    CompilationProfileAggregation, CompilationProfileCategory, CompilationProfileMode,
-    CompilationProfileOutcome, CompilationProfileSubjectKind, CompilationProfileUnit,
+    CompilationProfileAggregation, CompilationProfileCategory, CompilationProfileMode, CompilationProfileOutcome,
+    CompilationProfileSubjectKind, CompilationProfileUnit,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -119,9 +119,7 @@ impl ProfileOperation {
     }
 
     pub(crate) const fn allowed_subjects(self) -> &'static [CompilationProfileSubjectKind] {
-        use CompilationProfileSubjectKind::{
-            Artifact, CodegenUnit, Compilation, Product, SemanticUnit,
-        };
+        use CompilationProfileSubjectKind::{Artifact, CodegenUnit, Compilation, Product, SemanticUnit};
 
         match self {
             Self::CompilationLoad => &[Compilation],
@@ -148,9 +146,7 @@ impl ProfileOperation {
             | Self::NativeMapping
             | Self::NativePlanFinalization
             | Self::NativePackageAssembly => &[Product],
-            Self::Emission | Self::LinkInputStaging | Self::ArtifactPublication => {
-                &[Product, Artifact]
-            }
+            Self::Emission | Self::LinkInputStaging | Self::ArtifactPublication => &[Product, Artifact],
         }
     }
 
@@ -240,87 +236,45 @@ impl ProfileMetricKind {
             Self::MirUnits => ("compiler.mir.units", CompilationProfileUnit::Count),
             Self::MirBlocks => ("compiler.mir.blocks", CompilationProfileUnit::Count),
             Self::MirOperations => ("compiler.mir.operations", CompilationProfileUnit::Count),
-            Self::ConcreteInstances => {
-                ("compiler.codegen.instances", CompilationProfileUnit::Count)
-            }
+            Self::ConcreteInstances => ("compiler.codegen.instances", CompilationProfileUnit::Count),
             Self::CodegenUnits => ("compiler.codegen.units", CompilationProfileUnit::Count),
-            Self::InterfaceSections => {
-                ("compiler.interface.sections", CompilationProfileUnit::Count)
-            }
+            Self::InterfaceSections => ("compiler.interface.sections", CompilationProfileUnit::Count),
             Self::InterfaceBytes => ("compiler.interface.bytes", CompilationProfileUnit::Bytes),
             Self::LinkInputs => ("compiler.link.inputs", CompilationProfileUnit::Count),
-            Self::RuntimeNativeUnits => (
-                "compiler.runtime.native_units",
-                CompilationProfileUnit::Count,
-            ),
-            Self::RuntimeNativeBytes => (
-                "compiler.runtime.native_bytes",
-                CompilationProfileUnit::Bytes,
-            ),
-            Self::OptimizationModules => (
-                "compiler.optimization.modules",
-                CompilationProfileUnit::Count,
-            ),
-            Self::OptimizationProcessedModules => (
-                "compiler.optimization.processed_modules",
-                CompilationProfileUnit::Count,
-            ),
-            Self::OptimizationInputBytes => (
-                "compiler.optimization.input_bytes",
-                CompilationProfileUnit::Bytes,
-            ),
-            Self::OptimizationWorkers => (
-                "compiler.optimization.workers",
-                CompilationProfileUnit::Count,
-            ),
-            Self::OptimizationPreservationRoots => (
-                "compiler.optimization.preservation_roots",
-                CompilationProfileUnit::Count,
-            ),
-            Self::OptimizationImportedFunctions => (
-                "compiler.optimization.imported_functions",
-                CompilationProfileUnit::Count,
-            ),
-            Self::OptimizationImportedData => (
-                "compiler.optimization.imported_data",
-                CompilationProfileUnit::Count,
-            ),
-            Self::OptimizationEliminatedFunctions => (
-                "compiler.optimization.eliminated_functions",
-                CompilationProfileUnit::Count,
-            ),
-            Self::OptimizationEliminatedData => (
-                "compiler.optimization.eliminated_data",
-                CompilationProfileUnit::Count,
-            ),
-            Self::OptimizationEliminatedBytes => (
-                "compiler.optimization.eliminated_bytes",
-                CompilationProfileUnit::Bytes,
-            ),
-            Self::OptimizationCacheHits => (
-                "compiler.optimization.cache_hits",
-                CompilationProfileUnit::Count,
-            ),
-            Self::OptimizationCacheMisses => (
-                "compiler.optimization.cache_misses",
-                CompilationProfileUnit::Count,
-            ),
-            Self::OptimizationCacheWrites => (
-                "compiler.optimization.cache_writes",
-                CompilationProfileUnit::Count,
-            ),
-            Self::OptimizationReusedPartitions => (
-                "compiler.optimization.reused_partitions",
-                CompilationProfileUnit::Count,
-            ),
-            Self::OptimizationPeakResidentBytes => (
-                "compiler.optimization.peak_resident_bytes",
-                CompilationProfileUnit::Bytes,
-            ),
-            Self::OptimizationActiveWorkers => (
-                "compiler.optimization.active_workers",
-                CompilationProfileUnit::Count,
-            ),
+            Self::RuntimeNativeUnits => ("compiler.runtime.native_units", CompilationProfileUnit::Count),
+            Self::RuntimeNativeBytes => ("compiler.runtime.native_bytes", CompilationProfileUnit::Bytes),
+            Self::OptimizationModules => ("compiler.optimization.modules", CompilationProfileUnit::Count),
+            Self::OptimizationProcessedModules => {
+                ("compiler.optimization.processed_modules", CompilationProfileUnit::Count)
+            }
+            Self::OptimizationInputBytes => ("compiler.optimization.input_bytes", CompilationProfileUnit::Bytes),
+            Self::OptimizationWorkers => ("compiler.optimization.workers", CompilationProfileUnit::Count),
+            Self::OptimizationPreservationRoots => {
+                ("compiler.optimization.preservation_roots", CompilationProfileUnit::Count)
+            }
+            Self::OptimizationImportedFunctions => {
+                ("compiler.optimization.imported_functions", CompilationProfileUnit::Count)
+            }
+            Self::OptimizationImportedData => ("compiler.optimization.imported_data", CompilationProfileUnit::Count),
+            Self::OptimizationEliminatedFunctions => {
+                ("compiler.optimization.eliminated_functions", CompilationProfileUnit::Count)
+            }
+            Self::OptimizationEliminatedData => {
+                ("compiler.optimization.eliminated_data", CompilationProfileUnit::Count)
+            }
+            Self::OptimizationEliminatedBytes => {
+                ("compiler.optimization.eliminated_bytes", CompilationProfileUnit::Bytes)
+            }
+            Self::OptimizationCacheHits => ("compiler.optimization.cache_hits", CompilationProfileUnit::Count),
+            Self::OptimizationCacheMisses => ("compiler.optimization.cache_misses", CompilationProfileUnit::Count),
+            Self::OptimizationCacheWrites => ("compiler.optimization.cache_writes", CompilationProfileUnit::Count),
+            Self::OptimizationReusedPartitions => {
+                ("compiler.optimization.reused_partitions", CompilationProfileUnit::Count)
+            }
+            Self::OptimizationPeakResidentBytes => {
+                ("compiler.optimization.peak_resident_bytes", CompilationProfileUnit::Bytes)
+            }
+            Self::OptimizationActiveWorkers => ("compiler.optimization.active_workers", CompilationProfileUnit::Count),
             Self::EmittedArtifacts => ("compiler.emitted.artifacts", CompilationProfileUnit::Count),
             Self::EmittedBytes => ("compiler.emitted.bytes", CompilationProfileUnit::Bytes),
             Self::SchedulerHelpers => ("compiler.scheduler.helpers", CompilationProfileUnit::Count),
@@ -338,9 +292,7 @@ impl ProfileMetricKind {
 
     pub(crate) fn merge(self, current: u64, observed: u64) -> u64 {
         match self {
-            Self::OptimizationPeakResidentBytes | Self::OptimizationActiveWorkers => {
-                current.max(observed)
-            }
+            Self::OptimizationPeakResidentBytes | Self::OptimizationActiveWorkers => current.max(observed),
             _ => current.saturating_add(observed),
         }
     }
@@ -386,19 +338,15 @@ impl ProfileMetricKind {
     }
 
     pub(crate) const fn allowed_subjects(self) -> &'static [CompilationProfileSubjectKind] {
-        use CompilationProfileSubjectKind::{
-            Artifact, CodegenUnit, Compilation, Product, SemanticUnit, SourceUnit,
-        };
+        use CompilationProfileSubjectKind::{Artifact, CodegenUnit, Compilation, Product, SemanticUnit, SourceUnit};
 
         match self {
             Self::SourceUnits | Self::SourceBytes | Self::SyntaxTokens => &[SourceUnit],
             Self::Declarations => &[Compilation, SourceUnit],
             Self::SchedulerHelpers => &[Compilation],
-            Self::BoundUnits
-            | Self::CheckedBodies
-            | Self::MirUnits
-            | Self::MirBlocks
-            | Self::MirOperations => &[SemanticUnit],
+            Self::BoundUnits | Self::CheckedBodies | Self::MirUnits | Self::MirBlocks | Self::MirOperations => {
+                &[SemanticUnit]
+            }
             Self::ConcreteInstances | Self::CodegenUnits => &[CodegenUnit],
             Self::InterfaceSections
             | Self::InterfaceBytes
@@ -620,9 +568,7 @@ impl ProfileQueryKind {
             CompilationFactKey::NativeProduct(_) => Self::NativeProduct,
             CompilationFactKey::DeclaredValueTypeTemplates(_) => Self::DeclaredValueTypeTemplates,
             CompilationFactKey::ExpressionSemantics(_) => Self::ExpressionSemantics,
-            CompilationFactKey::ProvisionalExpressionSemantics(_) => {
-                Self::ProvisionalExpressionSemantics
-            }
+            CompilationFactKey::ProvisionalExpressionSemantics(_) => Self::ProvisionalExpressionSemantics,
             CompilationFactKey::SymbolicConstantTerm(_) => Self::SymbolicConstantTerm,
             CompilationFactKey::DeclarationChunk(_) => Self::DeclarationChunk,
             CompilationFactKey::DeclarationTable => Self::DeclarationTable,
@@ -635,19 +581,13 @@ impl ProfileQueryKind {
             CompilationFactKey::ImportedDiagnostics => Self::ImportedDiagnostics,
             CompilationFactKey::ImplementationHeaderIndex => Self::ImplementationHeaderIndex,
             CompilationFactKey::ImplementationCandidateSet(_) => Self::ImplementationCandidateSet,
-            CompilationFactKey::TraitImplementationConformance(_) => {
-                Self::TraitImplementationConformance
-            }
-            CompilationFactKey::GenericConstraintSatisfaction(_) => {
-                Self::GenericConstraintSatisfaction
-            }
+            CompilationFactKey::TraitImplementationConformance(_) => Self::TraitImplementationConformance,
+            CompilationFactKey::GenericConstraintSatisfaction(_) => Self::GenericConstraintSatisfaction,
             CompilationFactKey::ImplementationSelection(_) => Self::ImplementationSelection,
             CompilationFactKey::IterationSource(_) => Self::IterationSource,
             CompilationFactKey::ImportedSemanticGraph(_) => Self::ImportedSemanticGraph,
             CompilationFactKey::ImportedSemanticRecord(_) => Self::ImportedSemanticRecord,
-            CompilationFactKey::ImportedConstantCallableBody(_) => {
-                Self::ImportedConstantCallableBody
-            }
+            CompilationFactKey::ImportedConstantCallableBody(_) => Self::ImportedConstantCallableBody,
             CompilationFactKey::ImportedExecutableTemplate(_) => Self::ImportedExecutableTemplate,
             CompilationFactKey::ImplementationParticipation(_) => Self::ImplementationParticipation,
             CompilationFactKey::ImplementationCoherence => Self::ImplementationCoherence,
@@ -657,18 +597,12 @@ impl ProfileQueryKind {
             CompilationFactKey::ForeignCallableValidation => Self::ForeignCallableValidation,
             CompilationFactKey::TypeAssociatedSurface(_) => Self::TypeAssociatedSurface,
             CompilationFactKey::DeclaredTypeRepresentation(_) => Self::DeclaredTypeRepresentation,
-            CompilationFactKey::TypeAssociatedImplementationIndex => {
-                Self::TypeAssociatedImplementationIndex
-            }
+            CompilationFactKey::TypeAssociatedImplementationIndex => Self::TypeAssociatedImplementationIndex,
             CompilationFactKey::ImportedSymbolSkeleton => Self::ImportedSymbolSkeleton,
             CompilationFactKey::PackageInterfaceExportBundle => Self::PackageInterfaceExportBundle,
             CompilationFactKey::SemanticDiagnostics => Self::SemanticDiagnostics,
-            CompilationFactKey::ExecutionGuaranteeDiagnostics => {
-                Self::ExecutionGuaranteeDiagnostics
-            }
-            CompilationFactKey::ImportedStandardLibraryRecognition => {
-                Self::ImportedStandardLibraryRecognition
-            }
+            CompilationFactKey::ExecutionGuaranteeDiagnostics => Self::ExecutionGuaranteeDiagnostics,
+            CompilationFactKey::ImportedStandardLibraryRecognition => Self::ImportedStandardLibraryRecognition,
             CompilationFactKey::SourceUnitSyntax(_) => Self::SourceUnitSyntax,
             CompilationFactKey::SourceReferenceIndex(_) => Self::SourceReferenceIndex,
             CompilationFactKey::SymbolGraph => Self::SymbolGraph,
@@ -706,22 +640,21 @@ mod tests {
         assert_eq!(
             ProfileMetricKind::all().map(ProfileMetricKind::id),
             [
-                2_000, 2_001, 2_002, 2_003, 2_004, 2_005, 2_006, 2_007, 2_008, 2_009, 2_010, 2_011,
-                2_012, 2_013, 2_016, 2_017, 2_018, 2_033, 2_019, 2_020, 2_021, 2_022, 2_023, 2_024,
-                2_025, 2_026, 2_027, 2_028, 2_029, 2_030, 2_031, 2_032, 2_014, 2_015, 2_034,
+                2_000, 2_001, 2_002, 2_003, 2_004, 2_005, 2_006, 2_007, 2_008, 2_009, 2_010, 2_011, 2_012, 2_013,
+                2_016, 2_017, 2_018, 2_033, 2_019, 2_020, 2_021, 2_022, 2_023, 2_024, 2_025, 2_026, 2_027, 2_028,
+                2_029, 2_030, 2_031, 2_032, 2_014, 2_015, 2_034,
             ]
         );
 
         assert_eq!(
             ProfileQueryKind::all().map(ProfileQueryKind::id),
             [
-                1_001, 1_002, 1_003, 1_006, 1_007, 1_011, 1_012, 1_013, 1_014, 1_017, 1_019, 1_024,
-                1_027, 1_028, 1_029, 1_030, 1_031, 1_032, 1_033, 1_034, 1_035, 1_036, 1_037, 1_038,
-                1_039, 1_040, 1_041, 1_042, 1_043, 1_044, 1_045, 1_046, 1_047, 1_048, 1_049, 1_051,
-                1_052, 1_053, 1_054, 1_055, 1_056, 1_057, 1_058, 1_059, 1_060, 1_061, 1_062, 1_063,
-                1_064, 1_066, 1_067, 1_068, 1_069, 1_070, 1_071, 1_072, 1_073, 1_074, 1_075, 1_076,
-                1_077, 1_078, 1_079, 1_080, 1_081, 1_082, 1_083, 1_084, 1_085, 1_086, 1_087, 1_088,
-                1_089,
+                1_001, 1_002, 1_003, 1_006, 1_007, 1_011, 1_012, 1_013, 1_014, 1_017, 1_019, 1_024, 1_027, 1_028,
+                1_029, 1_030, 1_031, 1_032, 1_033, 1_034, 1_035, 1_036, 1_037, 1_038, 1_039, 1_040, 1_041, 1_042,
+                1_043, 1_044, 1_045, 1_046, 1_047, 1_048, 1_049, 1_051, 1_052, 1_053, 1_054, 1_055, 1_056, 1_057,
+                1_058, 1_059, 1_060, 1_061, 1_062, 1_063, 1_064, 1_066, 1_067, 1_068, 1_069, 1_070, 1_071, 1_072,
+                1_073, 1_074, 1_075, 1_076, 1_077, 1_078, 1_079, 1_080, 1_081, 1_082, 1_083, 1_084, 1_085, 1_086,
+                1_087, 1_088, 1_089,
             ]
         );
     }

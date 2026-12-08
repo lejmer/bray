@@ -67,9 +67,7 @@ impl ImplementationStorage {
     }
 
     pub(super) fn hashed(&self, bytes: usize) {
-        self.counters
-            .payload_bytes_hashed
-            .fetch_add(bytes as u64, Ordering::Relaxed);
+        self.counters.payload_bytes_hashed.fetch_add(bytes as u64, Ordering::Relaxed);
     }
 
     pub(super) fn authenticated(&self, encoded: usize, decoded: u64, compressed: bool) {
@@ -78,30 +76,19 @@ impl ImplementationStorage {
             .fetch_add(encoded as u64 + decoded, Ordering::Relaxed);
 
         if compressed {
-            self.counters
-                .bytes_decompressed
-                .fetch_add(decoded, Ordering::Relaxed);
+            self.counters.bytes_decompressed.fetch_add(decoded, Ordering::Relaxed);
         }
     }
 
-    pub(super) fn open(
-        path: &Path,
-        limits: InterfaceValidationLimits,
-    ) -> Result<Self, InterfaceValidationError> {
+    pub(super) fn open(path: &Path, limits: InterfaceValidationLimits) -> Result<Self, InterfaceValidationError> {
         let file = File::open(path).map_err(|error| read_error(path, error))?;
 
-        let length = file
-            .metadata()
-            .map_err(|error| read_error(path, error))?
-            .len();
+        let length = file.metadata().map_err(|error| read_error(path, error))?.len();
 
         limits.check(InterfaceLimit::ImplementationFileSize, length)?;
 
-        let length = usize::try_from(length).map_err(|_| {
-            crate::implementation::invalid_value(
-                crate::InterfaceValidationField::DeclaredFileLength,
-            )
-        })?;
+        let length = usize::try_from(length)
+            .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::DeclaredFileLength))?;
 
         Ok(Self {
             source: StorageSource::File {
@@ -120,10 +107,7 @@ impl ImplementationStorage {
         }
     }
 
-    pub(super) fn read_all(
-        &self,
-        limits: InterfaceValidationLimits,
-    ) -> Result<Arc<[u8]>, InterfaceValidationError> {
+    pub(super) fn read_all(&self, limits: InterfaceValidationLimits) -> Result<Arc<[u8]>, InterfaceValidationError> {
         if matches!(self.source, StorageSource::File { .. }) {
             limits.check(InterfaceLimit::DecodedAllocation, self.len() as u64)?;
         }
@@ -142,8 +126,7 @@ impl ImplementationStorage {
         let mut hasher = blake3::Hasher::new();
         let mut metadata = None;
 
-        let mut identity_hasher =
-            crate::implementation::hash::payload_hasher(identity, identity.payload.len() as u64);
+        let mut identity_hasher = crate::implementation::hash::payload_hasher(identity, identity.payload.len() as u64);
 
         for start in (0..self.len()).step_by(64 * 1024) {
             let end = start.saturating_add(64 * 1024).min(self.len());
@@ -161,8 +144,7 @@ impl ImplementationStorage {
                     });
                 }
 
-                metadata =
-                    crate::implementation::hash::metadata_hasher(&bytes[..super::HEADER_LENGTH]);
+                metadata = crate::implementation::hash::metadata_hasher(&bytes[..super::HEADER_LENGTH]);
             }
 
             if end > directory_offset {
@@ -248,9 +230,7 @@ impl ImplementationStorage {
 
         self.counters.reads.fetch_add(1, Ordering::Relaxed);
 
-        self.counters
-            .bytes_read
-            .fetch_add(range.len() as u64, Ordering::Relaxed);
+        self.counters.bytes_read.fetch_add(range.len() as u64, Ordering::Relaxed);
 
         match &self.source {
             StorageSource::Memory(bytes) => Ok(if range == (0..bytes.len()) {
@@ -261,13 +241,13 @@ impl ImplementationStorage {
             StorageSource::File { path, file, .. } => {
                 let mut bytes = Vec::new();
 
-                bytes.try_reserve_exact(range.len()).map_err(|_| {
-                    InterfaceValidationError::AllocationUnavailable {
+                bytes
+                    .try_reserve_exact(range.len())
+                    .map_err(|_| InterfaceValidationError::AllocationUnavailable {
                         context: crate::InterfaceValidationContext::Artifact,
                         field: crate::InterfaceValidationField::RecordPayload,
                         requested: range.len() as u64,
-                    }
-                })?;
+                    })?;
 
                 bytes.resize(range.len(), 0);
 
@@ -284,8 +264,5 @@ impl ImplementationStorage {
 }
 
 fn read_error(path: &Path, error: std::io::Error) -> InterfaceValidationError {
-    InterfaceValidationError::Read {
-        path: path.to_owned(),
-        kind: error.kind(),
-    }
+    InterfaceValidationError::Read { path: path.to_owned(), kind: error.kind() }
 }

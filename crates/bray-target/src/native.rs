@@ -2,10 +2,9 @@ use std::borrow::Cow;
 use std::num::{NonZeroU16, NonZeroU32, NonZeroU64};
 
 use crate::{
-    Endianness, ObjectFormat, TargetArchitecture, TargetAtomicOperations,
-    TargetAtomicRepresentationSupport, TargetAtomicSupport, TargetCDataModel, TargetIdentity,
-    TargetMachineProperties, TargetNativeSymbolSupport, TargetOperationSupport, TargetProfile,
-    TargetProperties, TargetScalarKind,
+    Endianness, ObjectFormat, TargetArchitecture, TargetAtomicOperations, TargetAtomicRepresentationSupport,
+    TargetAtomicSupport, TargetCDataModel, TargetIdentity, TargetMachineProperties, TargetNativeSymbolSupport,
+    TargetOperationSupport, TargetProfile, TargetProperties, TargetScalarKind,
 };
 
 /// Native target profiles provided by the Bray toolchain.
@@ -58,12 +57,8 @@ impl NativeTarget {
     /// Returns the processor architecture.
     pub const fn architecture(self) -> TargetArchitecture {
         match self {
-            Self::X86_64LinuxGnu | Self::X86_64WindowsMsvc | Self::X86_64MacOs => {
-                TargetArchitecture::X86_64
-            }
-            Self::Aarch64LinuxGnu | Self::Aarch64WindowsMsvc | Self::Aarch64MacOs => {
-                TargetArchitecture::Aarch64
-            }
+            Self::X86_64LinuxGnu | Self::X86_64WindowsMsvc | Self::X86_64MacOs => TargetArchitecture::X86_64,
+            Self::Aarch64LinuxGnu | Self::Aarch64WindowsMsvc | Self::Aarch64MacOs => TargetArchitecture::Aarch64,
         }
     }
 
@@ -97,10 +92,7 @@ impl NativeTarget {
     pub const fn minimum_system_version(self) -> Option<&'static str> {
         match self {
             Self::X86_64MacOs | Self::Aarch64MacOs => Some("14.4"),
-            Self::X86_64LinuxGnu
-            | Self::Aarch64LinuxGnu
-            | Self::X86_64WindowsMsvc
-            | Self::Aarch64WindowsMsvc => None,
+            Self::X86_64LinuxGnu | Self::Aarch64LinuxGnu | Self::X86_64WindowsMsvc | Self::Aarch64WindowsMsvc => None,
         }
     }
 
@@ -114,8 +106,7 @@ impl NativeTarget {
 
     /// Returns the canonical target identity.
     pub fn identity(self) -> TargetIdentity {
-        TargetIdentity::try_new(self.as_str())
-            .unwrap_or_else(|| panic!("native target identity must be valid"))
+        TargetIdentity::try_new(self.as_str()).unwrap_or_else(|| panic!("native target identity must be valid"))
     }
 
     /// Returns the complete language-level target profile.
@@ -136,22 +127,16 @@ impl NativeTarget {
 
         let (vendor, system, environment, abi) = self.identity_properties();
 
-        let properties = TargetProperties::try_portable(
-            vendor,
-            system,
-            environment,
-            abi,
-            self.c_abi_properties(),
-        )
-        .map(|properties| {
-            properties
-                .with_atomics(native_atomic_properties())
-                .with_operations(TargetOperationSupport::new(true, true, true))
-                .with_native_symbols(self.native_symbol_support())
-                .with_dynamic_loading(true)
-                .with_native_threads(true)
-        })
-        .unwrap_or_else(|| panic!("native target properties must be valid"));
+        let properties = TargetProperties::try_portable(vendor, system, environment, abi, self.c_abi_properties())
+            .map(|properties| {
+                properties
+                    .with_atomics(native_atomic_properties())
+                    .with_operations(TargetOperationSupport::new(true, true, true))
+                    .with_native_symbols(self.native_symbol_support())
+                    .with_dynamic_loading(true)
+                    .with_native_threads(true)
+            })
+            .unwrap_or_else(|| panic!("native target properties must be valid"));
 
         TargetProfile::try_new(self.identity(), machine, properties)
             .unwrap_or_else(|error| panic!("native target profile must be valid: {error:?}"))
@@ -159,9 +144,7 @@ impl NativeTarget {
 
     /// Returns the native target with the supplied canonical identity.
     pub fn for_identity(identity: &TargetIdentity) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|target| target.as_str() == identity.as_str())
+        Self::ALL.into_iter().find(|target| target.as_str() == identity.as_str())
     }
 
     /// Returns the native target represented by an exact target profile.
@@ -204,25 +187,16 @@ impl NativeTarget {
         };
 
         let (long, unsigned_long, wide_char) = match self {
-            Self::X86_64WindowsMsvc | Self::Aarch64WindowsMsvc => (
-                TargetScalarKind::I32,
-                TargetScalarKind::U32,
-                TargetScalarKind::U16,
-            ),
-            Self::X86_64LinuxGnu
-            | Self::Aarch64LinuxGnu
-            | Self::X86_64MacOs
-            | Self::Aarch64MacOs => (
-                TargetScalarKind::I64,
-                TargetScalarKind::U64,
-                TargetScalarKind::I32,
-            ),
+            Self::X86_64WindowsMsvc | Self::Aarch64WindowsMsvc => {
+                (TargetScalarKind::I32, TargetScalarKind::U32, TargetScalarKind::U16)
+            }
+            Self::X86_64LinuxGnu | Self::Aarch64LinuxGnu | Self::X86_64MacOs | Self::Aarch64MacOs => {
+                (TargetScalarKind::I64, TargetScalarKind::U64, TargetScalarKind::I32)
+            }
         };
 
         let long_double = match self {
-            Self::X86_64WindowsMsvc | Self::Aarch64WindowsMsvc | Self::Aarch64MacOs => {
-                Some(TargetScalarKind::R64)
-            }
+            Self::X86_64WindowsMsvc | Self::Aarch64WindowsMsvc | Self::Aarch64MacOs => Some(TargetScalarKind::R64),
             Self::X86_64LinuxGnu | Self::Aarch64LinuxGnu | Self::X86_64MacOs => None,
         };
 
@@ -232,15 +206,11 @@ impl NativeTarget {
 
     const fn native_symbol_support(self) -> TargetNativeSymbolSupport {
         match self {
-            Self::X86_64LinuxGnu | Self::Aarch64LinuxGnu => {
-                TargetNativeSymbolSupport::new(false, true, true, true)
-            }
+            Self::X86_64LinuxGnu | Self::Aarch64LinuxGnu => TargetNativeSymbolSupport::new(false, true, true, true),
             Self::X86_64WindowsMsvc | Self::Aarch64WindowsMsvc => {
                 TargetNativeSymbolSupport::new(true, false, true, true)
             }
-            Self::X86_64MacOs | Self::Aarch64MacOs => {
-                TargetNativeSymbolSupport::new(false, false, true, true)
-            }
+            Self::X86_64MacOs | Self::Aarch64MacOs => TargetNativeSymbolSupport::new(false, false, true, true),
         }
     }
 }
@@ -287,8 +257,7 @@ mod tests {
 
     use super::NativeTarget;
     use crate::{
-        Endianness, ObjectFormat, TargetArchitecture, TargetAtomicRepresentation,
-        TargetCScalarKind, TargetScalarKind,
+        Endianness, ObjectFormat, TargetArchitecture, TargetAtomicRepresentation, TargetCScalarKind, TargetScalarKind,
     };
 
     #[test]
@@ -351,18 +320,12 @@ mod tests {
 
             assert_eq!(
                 native_symbols.ordinals(),
-                matches!(
-                    target,
-                    NativeTarget::X86_64WindowsMsvc | NativeTarget::Aarch64WindowsMsvc
-                )
+                matches!(target, NativeTarget::X86_64WindowsMsvc | NativeTarget::Aarch64WindowsMsvc)
             );
 
             assert_eq!(
                 native_symbols.versions(),
-                matches!(
-                    target,
-                    NativeTarget::X86_64LinuxGnu | NativeTarget::Aarch64LinuxGnu
-                )
+                matches!(target, NativeTarget::X86_64LinuxGnu | NativeTarget::Aarch64LinuxGnu)
             );
 
             assert!(native_symbols.weak_binding());
@@ -420,27 +383,18 @@ mod tests {
 
             assert_eq!(
                 target.minimum_system_version(),
-                matches!(
-                    target,
-                    NativeTarget::X86_64MacOs | NativeTarget::Aarch64MacOs
-                )
-                .then_some("14.4")
+                matches!(target, NativeTarget::X86_64MacOs | NativeTarget::Aarch64MacOs).then_some("14.4")
             );
 
-            let expected_long = if matches!(
-                target,
-                NativeTarget::X86_64WindowsMsvc | NativeTarget::Aarch64WindowsMsvc
-            ) {
+            let expected_long = if matches!(target, NativeTarget::X86_64WindowsMsvc | NativeTarget::Aarch64WindowsMsvc)
+            {
                 TargetScalarKind::I32
             } else {
                 TargetScalarKind::I64
             };
 
             assert_eq!(
-                profile
-                    .properties()
-                    .c_abi()
-                    .mapping(TargetCScalarKind::Long),
+                profile.properties().c_abi().mapping(TargetCScalarKind::Long),
                 Some(expected_long)
             );
         }
@@ -457,8 +411,12 @@ mod tests {
             let altered = crate::TargetProfile::try_new(
                 profile.identity().clone(),
                 profile.machine().clone(),
-                profile.properties().clone().with_operations(crate::TargetOperationSupport::new(false, false, false)),
-            ).expect("a native identity can carry a different operation contract");
+                profile
+                    .properties()
+                    .clone()
+                    .with_operations(crate::TargetOperationSupport::new(false, false, false)),
+            )
+            .expect("a native identity can carry a different operation contract");
 
             assert_eq!(NativeTarget::for_identity(altered.identity()), Some(target));
             assert_eq!(NativeTarget::for_profile(&altered), None);

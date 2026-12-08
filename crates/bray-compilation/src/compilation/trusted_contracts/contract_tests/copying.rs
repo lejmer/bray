@@ -1,6 +1,6 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::compilation;
 use super::fixtures::assert_lowers_without_errors;
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn copied_pointer_components_keep_storage_facts_without_owning_the_tuple() {
@@ -128,22 +128,31 @@ const COPIED_SCALAR_SOURCE: &str = r#"
 fn copied_scalar_result_preserves_ordinary_value() {
     let compilation = compilation(COPIED_SCALAR_SOURCE);
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
 fn copied_scalar_result_does_not_copy_borrowed_authority() {
-    let compilation = compilation(&format!("{COPIED_SCALAR_SOURCE} {body}", body = r#"
+    let compilation = compilation(&format!(
+        "{COPIED_SCALAR_SOURCE} {body}",
+        body = r#"
         func caller(pos source: &Value)
             requires(trusted live(&source.tag))
         {
             let result = copied(source);
             observe(&result.tag);
         }
-    "#));
+    "#
+    ));
 
-    bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(),
-        DiagnosticKind::CheckingTrustedObligationNotProven);
+    bray_testing::assert_goal_state_diagnostic_kind(
+        compilation.check_diagnostics(),
+        DiagnosticKind::CheckingTrustedObligationNotProven,
+    );
 }
 
 const INDEX_COPY_SOURCE: &str = r#"
@@ -191,7 +200,8 @@ fn custom_index_copy_waits_for_the_returned_borrow() {
 #[test]
 fn custom_index_copy_rejects_witness_duplication() {
     for selected in ["values.value", "values[0]"] {
-        let source = format!(r#"{INDEX_COPY_SOURCE}
+        let source = format!(
+            r#"{INDEX_COPY_SOURCE}
 
             trusted func acquire() -> Item
                 ensures(trusted live(&result))
@@ -211,18 +221,22 @@ fn custom_index_copy_rejects_witness_duplication() {
 
                 let copied = {selected};
             }}
-        "#);
+        "#
+        );
 
         let compilation = compilation(&source);
 
-        bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(),
-            DiagnosticKind::CheckingTrustedWitnessTransferNotProven);
+        bray_testing::assert_goal_state_diagnostic_kind(
+            compilation.check_diagnostics(),
+            DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
+        );
     }
 }
 
 #[test]
 fn direct_value_copy_cannot_rebind_borrowed_field_authority() {
-    let compilation = compilation(r#"
+    let compilation = compilation(
+        r#"
         trusted module app;
 
         struct Owner
@@ -242,10 +256,13 @@ fn direct_value_copy_cannot_rebind_borrowed_field_authority() {
         {
             observe_copy(owner.tag);
         }
-    "#);
+    "#,
+    );
 
-    bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(),
-        DiagnosticKind::CheckingTrustedObligationNotProven);
+    bray_testing::assert_goal_state_diagnostic_kind(
+        compilation.check_diagnostics(),
+        DiagnosticKind::CheckingTrustedObligationNotProven,
+    );
 }
 
 #[test]
@@ -283,7 +300,11 @@ fn vacuous_conditional_guarantees_do_not_restrict_ordinary_copies() {
             "#
             ));
 
-            bray_testing::assert_error_free(compilation.check_diagnostics(), valid, format_args!("{guarantee}, {argument}, {copy}"));
+            bray_testing::assert_error_free(
+                compilation.check_diagnostics(),
+                valid,
+                format_args!("{guarantee}, {argument}, {copy}"),
+            );
         }
     }
 }
@@ -325,7 +346,8 @@ fn output_authority_copy_checks_follow_current_completion_guards() {
         ("!=", None),
         ("==", Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven)),
     ] {
-        let source = format!(r#"
+        let source = format!(
+            r#"
             trusted module app;
             @copy struct Owner
             {{
@@ -345,7 +367,8 @@ fn output_authority_copy_checks_follow_current_completion_guards() {
                     let copy = value;
                 }}
             }}
-        "#);
+        "#
+        );
 
         let compilation = compilation(&source);
 
@@ -397,26 +420,11 @@ fn aggregate_copy_checks_apply_to_the_transferred_component() {
             "let number: u8 = 0; let pair = (owner(), number); let (value, copied) = pair;",
             false,
         ),
-        (
-            "let number: u8 = 0; let (value, copied) = (owner(), number);",
-            true,
-        ),
-        (
-            "let values: [Owner; 1] = [owner()]; let copy = values;",
-            false,
-        ),
-        (
-            "let number: u8 = 0; let pair = (owner(), number); let copied = pair.1;",
-            true,
-        ),
-        (
-            "let number: u8 = 0; let pair = (owner(), number); let copy = pair.0;",
-            false,
-        ),
-        (
-            "let values: [Owner; 1] = [owner()]; let copy = values[0];",
-            false,
-        ),
+        ("let number: u8 = 0; let (value, copied) = (owner(), number);", true),
+        ("let values: [Owner; 1] = [owner()]; let copy = values;", false),
+        ("let number: u8 = 0; let pair = (owner(), number); let copied = pair.1;", true),
+        ("let number: u8 = 0; let pair = (owner(), number); let copy = pair.0;", false),
+        ("let values: [Owner; 1] = [owner()]; let copy = values[0];", false),
         ("let values: [Owner; 2] = [owner(); 2];", false),
         ("let values: [Owner; 1] = [owner(); 1];", false),
         ("let values: [Owner; 1] = [owner()]; observe(&values[0]);", true),
@@ -448,7 +456,7 @@ fn aggregate_copy_checks_apply_to_the_transferred_component() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             compilation.check_diagnostics(),
             (!valid).then_some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
-            &body,
+            body,
         );
     }
 }
@@ -726,7 +734,7 @@ fn repeated_array_witness_copies_use_the_checked_extent() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             compilation.check_diagnostics(),
             (!valid).then_some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
-            &count,
+            count,
         );
     }
 }

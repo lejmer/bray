@@ -1,25 +1,17 @@
 use bray_platform::{RuntimeThread, RuntimeThreadId};
 use bray_runtime_abi::{
-    NativeSchedulerLane, NativeSchedulerObservation, NativeSchedulerReference,
-    NativeSchedulerRequirements,
+    NativeSchedulerLane, NativeSchedulerObservation, NativeSchedulerReference, NativeSchedulerRequirements,
 };
 use bray_runtime_model::{
-    ExecutionLaneRequirement, ProtectedFrameAffinity, ProtectedFrameStateDescriptor,
-    RuntimeCapability,
+    ExecutionLaneRequirement, ProtectedFrameAffinity, ProtectedFrameStateDescriptor, RuntimeCapability,
 };
 
 use super::contract::SchedulerError;
-use crate::{
-    ExecutionLane, ExecutionLanePlacement, ExecutionLaneSelectionError, ExecutionWorkload,
-    TaskWakeCause,
-};
+use crate::{ExecutionLane, ExecutionLanePlacement, ExecutionLaneSelectionError, ExecutionWorkload, TaskWakeCause};
 
 // Every reference names a Bray-created domain retained by SchedulerData. Native
 // callers lend real initialized slots/slices and never copy the opaque owner.
-#[expect(
-    unsafe_code,
-    reason = "the Bray provider owns scheduler storage and transitions"
-)]
+#[expect(unsafe_code, reason = "the Bray provider owns scheduler storage and transitions")]
 unsafe extern "C" {
     #[link_name = "bray_runtime_scheduler_creation"]
     safe fn bray_runtime_scheduler_creation_native(
@@ -28,6 +20,7 @@ unsafe extern "C" {
         limit: usize,
         output: &mut NativeSchedulerReference,
     ) -> u32;
+    #[cfg(test)]
     #[link_name = "bray_runtime_deadline_closure"]
     safe fn bray_runtime_deadline_closure_native(reference: &NativeSchedulerReference);
     #[link_name = "bray_runtime_scheduler_destruction"]
@@ -47,10 +40,7 @@ unsafe extern "C" {
         output: &mut u64,
     ) -> u32;
     #[link_name = "bray_runtime_scheduler_withdrawal"]
-    safe fn bray_runtime_scheduler_withdrawal_native(
-        reference: &NativeSchedulerReference,
-        registration: u64,
-    );
+    safe fn bray_runtime_scheduler_withdrawal_native(reference: &NativeSchedulerReference, registration: u64);
     #[link_name = "bray_runtime_scheduler_wake"]
     safe fn bray_runtime_scheduler_wake_native(
         reference: &NativeSchedulerReference,
@@ -80,25 +70,15 @@ unsafe extern "C" {
         output: &mut NativeSchedulerObservation,
     ) -> u32;
     #[link_name = "bray_runtime_scheduler_parking_registration"]
-    safe fn bray_runtime_scheduler_parking_registration_native(
-        reference: &NativeSchedulerReference,
-    ) -> u32;
+    safe fn bray_runtime_scheduler_parking_registration_native(reference: &NativeSchedulerReference) -> u32;
     #[link_name = "bray_runtime_scheduler_parking_withdrawal"]
-    safe fn bray_runtime_scheduler_parking_withdrawal_native(
-        reference: &NativeSchedulerReference,
-        group: u32,
-    );
+    safe fn bray_runtime_scheduler_parking_withdrawal_native(reference: &NativeSchedulerReference, group: u32);
     #[link_name = "bray_runtime_scheduler_parking"]
-    safe fn bray_runtime_scheduler_parking_native(
-        reference: &NativeSchedulerReference,
-        group: u32,
-        milliseconds: u32,
-    );
+    safe fn bray_runtime_scheduler_parking_native(reference: &NativeSchedulerReference, group: u32, milliseconds: u32);
+    #[cfg(test)]
     #[link_name = "bray_runtime_scheduler_slot_release"]
-    safe fn bray_runtime_scheduler_slot_release_native(
-        reference: &NativeSchedulerReference,
-        registration: u64,
-    ) -> u32;
+    safe fn bray_runtime_scheduler_slot_release_native(reference: &NativeSchedulerReference, registration: u64) -> u32;
+    #[cfg(test)]
     #[link_name = "bray_runtime_scheduler_slot_acquisition"]
     safe fn bray_runtime_scheduler_slot_acquisition_native(
         reference: &NativeSchedulerReference,
@@ -120,16 +100,13 @@ pub(super) fn bray_runtime_scheduler_creation(
     })
 }
 
+#[cfg(test)]
 pub(super) fn close_deadlines(reference: &NativeSchedulerReference) {
-    crate::context::with_independent_execution_context(|| {
-        bray_runtime_deadline_closure_native(reference)
-    });
+    crate::context::with_independent_execution_context(|| bray_runtime_deadline_closure_native(reference));
 }
 
 pub(super) fn bray_runtime_scheduler_destruction(reference: &NativeSchedulerReference) {
-    crate::context::with_independent_execution_context(|| {
-        bray_runtime_scheduler_destruction_native(reference)
-    })
+    crate::context::with_independent_execution_context(|| bray_runtime_scheduler_destruction_native(reference))
 }
 
 pub(super) fn bray_runtime_scheduler_selection(
@@ -154,10 +131,7 @@ pub(super) fn bray_runtime_scheduler_admission(
     })
 }
 
-pub(super) fn bray_runtime_scheduler_withdrawal(
-    reference: &NativeSchedulerReference,
-    registration: u64,
-) {
+pub(super) fn bray_runtime_scheduler_withdrawal(reference: &NativeSchedulerReference, registration: u64) {
     crate::context::with_independent_execution_context(|| {
         bray_runtime_scheduler_withdrawal_native(reference, registration)
     })
@@ -207,46 +181,31 @@ pub(super) fn bray_runtime_scheduler_snapshot(
     })
 }
 
-pub(super) fn bray_runtime_scheduler_parking_registration(
-    reference: &NativeSchedulerReference,
-) -> u32 {
-    crate::context::with_independent_execution_context(|| {
-        bray_runtime_scheduler_parking_registration_native(reference)
-    })
+pub(super) fn bray_runtime_scheduler_parking_registration(reference: &NativeSchedulerReference) -> u32 {
+    crate::context::with_independent_execution_context(|| bray_runtime_scheduler_parking_registration_native(reference))
 }
 
-pub(super) fn bray_runtime_scheduler_parking_withdrawal(
-    reference: &NativeSchedulerReference,
-    group: u32,
-) {
+pub(super) fn bray_runtime_scheduler_parking_withdrawal(reference: &NativeSchedulerReference, group: u32) {
     crate::context::with_independent_execution_context(|| {
         bray_runtime_scheduler_parking_withdrawal_native(reference, group)
     })
 }
 
-pub(super) fn bray_runtime_scheduler_parking(
-    reference: &NativeSchedulerReference,
-    group: u32,
-    milliseconds: u32,
-) {
+pub(super) fn bray_runtime_scheduler_parking(reference: &NativeSchedulerReference, group: u32, milliseconds: u32) {
     crate::context::with_independent_execution_context(|| {
         bray_runtime_scheduler_parking_native(reference, group, milliseconds)
     })
 }
 
-pub(super) fn bray_runtime_scheduler_slot_release(
-    reference: &NativeSchedulerReference,
-    registration: u64,
-) -> u32 {
+#[cfg(test)]
+pub(super) fn bray_runtime_scheduler_slot_release(reference: &NativeSchedulerReference, registration: u64) -> u32 {
     crate::context::with_independent_execution_context(|| {
         bray_runtime_scheduler_slot_release_native(reference, registration)
     })
 }
 
-pub(super) fn bray_runtime_scheduler_slot_acquisition(
-    reference: &NativeSchedulerReference,
-    registration: u64,
-) -> u32 {
+#[cfg(test)]
+pub(super) fn bray_runtime_scheduler_slot_acquisition(reference: &NativeSchedulerReference, registration: u64) -> u32 {
     crate::context::with_independent_execution_context(|| {
         bray_runtime_scheduler_slot_acquisition_native(reference, registration)
     })
@@ -277,8 +236,7 @@ impl BrayScheduler {
 
         let mut reference = NativeSchedulerReference::default();
 
-        let status =
-            bray_runtime_scheduler_creation(capabilities, main.raw(), limit, &mut reference);
+        let status = bray_runtime_scheduler_creation(capabilities, main.raw(), limit, &mut reference);
 
         if status != 0 {
             return Err(SchedulerError::BackingUnavailable);
@@ -299,16 +257,13 @@ impl BrayScheduler {
                 ProtectedFrameAffinity::OriginThread => 1,
                 ProtectedFrameAffinity::MainThread => 2,
             },
-            workloads: descriptor
-                .lane_requirements()
-                .iter()
-                .fold(0, |bits, requirement| {
-                    bits | match requirement {
-                        ExecutionLaneRequirement::Blocking => 1,
-                        ExecutionLaneRequirement::Compute => 2,
-                        ExecutionLaneRequirement::MainThread => 4,
-                    }
-                }),
+            workloads: descriptor.lane_requirements().iter().fold(0, |bits, requirement| {
+                bits | match requirement {
+                    ExecutionLaneRequirement::Blocking => 1,
+                    ExecutionLaneRequirement::Compute => 2,
+                    ExecutionLaneRequirement::MainThread => 4,
+                }
+            }),
             origin: origin.raw(),
         };
 
@@ -331,9 +286,7 @@ impl BrayScheduler {
             6 => return Err(ExecutionLaneSelectionError::ConflictingAffinity.into()),
             7 => {
                 return Err(SchedulerError::UnknownTask(
-                    registration
-                        .expect("only a registered lane query can observe retirement")
-                        .0,
+                    registration.expect("only a registered lane query can observe retirement").0,
                 ));
             }
             _ => panic!("Bray lane selection returned unknown status {status}"),

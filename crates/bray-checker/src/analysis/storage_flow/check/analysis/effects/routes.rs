@@ -4,19 +4,26 @@ use bray_symbols::{DependencyMutationKind, DependencyStorageEffect, DependencySu
 use super::super::core::StorageFlowCollector;
 use crate::CheckerRequestContext;
 use crate::analysis::storage_flow::memory::{Effect, MutationTarget, State, Target};
+use crate::execution_guarantees::ArgumentRegions;
 
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     pub(in crate::analysis::storage_flow::check::analysis) fn resolve_effects(
         &self,
         memory: &State,
         storage: &bray_bound_tree::BoundCallStorage,
-        selection: (&[DependencyStorageEffect], Option<&crate::ExecutionCallEvidence>, Option<(bray_bound_tree::BoundExecutionSite, &Target)>),
-        mut input_regions: impl FnMut() -> Option<(
-            std::sync::Arc<[Target]>,
-            std::sync::Arc<[Target]>,
-        )>,
+        selection: (
+            &[DependencyStorageEffect],
+            Option<&crate::ExecutionCallEvidence>,
+            Option<(bray_bound_tree::BoundExecutionSite, &Target)>,
+        ),
+        mut input_regions: impl FnMut() -> Option<ArgumentRegions>,
         mut resolve: impl FnMut(&DependencySubject, Option<&StorageReferencePath>, bool) -> Option<Vec<MutationTarget>>,
-        mut carried: impl FnMut(&DependencySubject, &StorageReferencePath, bray_symbols::TypeId, bool) -> Option<Vec<Effect>>,
+        mut carried: impl FnMut(
+            &DependencySubject,
+            &StorageReferencePath,
+            bray_symbols::TypeId,
+            bool,
+        ) -> Option<Vec<Effect>>,
     ) -> Vec<Effect> {
         self.resolve_effect_routes(memory, storage, selection, &mut input_regions, &mut resolve, &mut carried)
     }
@@ -25,13 +32,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         &self,
         memory: &State,
         storage: &bray_bound_tree::BoundCallStorage,
-        (effects, entry, staged): (&[DependencyStorageEffect], Option<&crate::ExecutionCallEvidence>, Option<(bray_bound_tree::BoundExecutionSite, &Target)>),
-        input_regions: &mut impl FnMut() -> Option<(
-            std::sync::Arc<[Target]>,
-            std::sync::Arc<[Target]>,
-        )>,
+        (effects, entry, staged): (
+            &[DependencyStorageEffect],
+            Option<&crate::ExecutionCallEvidence>,
+            Option<(bray_bound_tree::BoundExecutionSite, &Target)>,
+        ),
+        input_regions: &mut impl FnMut() -> Option<ArgumentRegions>,
         resolve: &mut impl FnMut(&DependencySubject, Option<&StorageReferencePath>, bool) -> Option<Vec<MutationTarget>>,
-        carried: &mut impl FnMut(&DependencySubject, &StorageReferencePath, bray_symbols::TypeId, bool) -> Option<Vec<Effect>>,
+        carried: &mut impl FnMut(
+            &DependencySubject,
+            &StorageReferencePath,
+            bray_symbols::TypeId,
+            bool,
+        ) -> Option<Vec<Effect>>,
     ) -> Vec<Effect> {
         let mut resolved = Vec::new();
 
@@ -39,9 +52,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             let (effect, discharged) = effect.retirement_parts();
 
             let (subject, indirect, continues, kind, access_type, addressed) = match effect {
-                DependencyStorageEffect::OrderedRetirement { .. } => unreachable!("retirement has one stated discharge prefix"),
+                DependencyStorageEffect::OrderedRetirement { .. } => {
+                    unreachable!("retirement has one stated discharge prefix")
+                }
                 DependencyStorageEffect::Invocation(invocation) => {
-                    let call = self.rebind_invocation(memory, storage, (entry, staged), invocation, input_regions, resolve, carried);
+                    let call = self.rebind_invocation(
+                        memory,
+                        storage,
+                        (entry, staged),
+                        invocation,
+                        input_regions,
+                        resolve,
+                        carried,
+                    );
 
                     match (input_regions(), call) {
                         (Some((raw, borrowed)), Some(call)) => {
@@ -55,7 +78,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                     continue;
                 }
-                DependencyStorageEffect::Escape | DependencyStorageEffect::UnboundedMutation { kind: DependencyMutationKind::Escape, .. } => {
+                DependencyStorageEffect::Escape
+                | DependencyStorageEffect::UnboundedMutation { kind: DependencyMutationKind::Escape, .. } => {
                     resolved.extend(input_escapes(input_regions()));
 
                     continue;
@@ -79,18 +103,31 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 DependencyStorageEffect::Direct { addressed, subject, kind, access_type } => {
                     (subject, false, false, *kind, *access_type, *addressed)
                 }
-                DependencyStorageEffect::Indirect { addressed, reads,
+                DependencyStorageEffect::Indirect {
+                    addressed,
+                    reads,
                     reference,
                     projections,
                     kind,
                     access_type,
-                } => (reference, true, !projections.is_empty() || !reads.is_empty(), *kind, *access_type, *addressed),
+                } => (
+                    reference,
+                    true,
+                    !projections.is_empty() || !reads.is_empty(),
+                    *kind,
+                    *access_type,
+                    *addressed,
+                ),
             };
 
             let path = storage.subject(subject).map(|(_, path)| path);
             let static_subject = subject.subject_root().is_static();
 
-            if let DependencyMutationKind::DisposeCaptured { ty, include_inline } = kind && !static_subject && !indirect && entry.is_some() {
+            if let DependencyMutationKind::DisposeCaptured { ty, include_inline } = kind
+                && !static_subject
+                && !indirect
+                && entry.is_some()
+            {
                 if let Some(effects) = path.and_then(|path| carried(subject, path, ty, include_inline)) {
                     resolved.extend(effects);
                 } else {
@@ -100,38 +137,54 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 continue;
             }
 
-            let static_backing = static_subject && !addressed && !indirect
+            let static_backing = static_subject
+                && !addressed
+                && !indirect
                 && subject.projections().contains(&bray_symbols::DependencyProjection::OwnedTarget)
-                && !subject.projections().contains(&bray_symbols::DependencyProjection::AddressTarget);
+                && !subject
+                    .projections()
+                    .contains(&bray_symbols::DependencyProjection::AddressTarget);
 
             let values = self.request.semantic_values();
 
             let finish_route = |targets, continuation: Option<&StorageReferencePath>| {
                 if let Some(continuation) = continuation {
                     memory.follow_effect_path(values, targets, continuation)
-                } else { Some(targets) }
-            };
-
-            let mut resolve_subject = |path: Option<&StorageReferencePath>, indirect, continuation: Option<&StorageReferencePath>| {
-                if subject.subject_root() == bray_symbols::DependencySubjectRoot::Result
-                    && let Some((site, result)) = staged
-                {
-                    return memory.staged_effect_targets(site, values, result, (path?, continuation), indirect);
+                } else {
+                    Some(targets)
                 }
-
-                let targets = resolve(subject, path, indirect).or_else(|| {
-                    static_backing.then(|| self.static_effect_targets(subject, true)).flatten()
-                })?;
-
-                finish_route(targets, continuation)
             };
+
+            let mut resolve_subject =
+                |path: Option<&StorageReferencePath>, indirect, continuation: Option<&StorageReferencePath>| {
+                    if subject.subject_root() == bray_symbols::DependencySubjectRoot::Result
+                        && let Some((site, result)) = staged
+                    {
+                        return memory.staged_effect_targets(site, values, result, (path?, continuation), indirect);
+                    }
+
+                    let targets = resolve(subject, path, indirect)
+                        .or_else(|| static_backing.then(|| self.static_effect_targets(subject, true)).flatten())?;
+
+                    finish_route(targets, continuation)
+                };
 
             let targets = (|| {
-                let continuation = if continues { Some(self.effect_continuation(storage, effect, entry)?) } else { None };
+                let continuation = if continues {
+                    Some(self.effect_continuation(storage, effect, entry)?)
+                } else {
+                    None
+                };
+
                 let continuation = continuation.as_deref();
 
-                if static_subject && !matches!(subject.subject_root(), bray_symbols::DependencySubjectRoot::StaticInstance(..)) {
-                    finish_route(self.static_route_targets(memory, subject, static_backing, indirect)?, continuation)
+                if static_subject
+                    && !matches!(subject.subject_root(), bray_symbols::DependencySubjectRoot::StaticInstance(..))
+                {
+                    finish_route(
+                        self.static_route_targets(memory, subject, static_backing, indirect)?,
+                        continuation,
+                    )
                 } else {
                     resolve_subject(path, indirect, continuation)
                 }
@@ -152,16 +205,30 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 continue;
             }
 
-            let duties = discharged.iter().filter_map(|duty| {
-                let reached = self.resolve_effect_routes(memory, storage, (std::slice::from_ref(duty), entry, staged), input_regions, resolve, carried);
+            let duties = discharged
+                .iter()
+                .filter_map(|duty| {
+                    let reached = self.resolve_effect_routes(
+                        memory,
+                        storage,
+                        (std::slice::from_ref(duty), entry, staged),
+                        input_regions,
+                        resolve,
+                        carried,
+                    );
 
-                let [effect] = reached.as_slice() else { return None; };
+                    let [effect] = reached.as_slice() else {
+                        return None;
+                    };
 
-                let (cell, DependencyMutationKind::Discharge(ty)) = effect.cell_change()? else { return None; };
+                    let (cell, DependencyMutationKind::Discharge(ty)) = effect.cell_change()? else {
+                        return None;
+                    };
 
-                // A discharged cell is a proof fact. Alternative targets contribute only bounds.
-                Some(StorageDischarge { cell: cell.clone(), ty })
-            }).collect::<Vec<_>>();
+                    // A discharged cell is a proof fact. Alternative targets contribute only bounds.
+                    Some(StorageDischarge { cell: cell.clone(), ty })
+                })
+                .collect::<Vec<_>>();
 
             push_target_effects(&mut resolved, memory, targets, (kind, access_type, addressed), &duties, staged);
         }
@@ -181,11 +248,15 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         entry: Option<&crate::ExecutionCallEvidence>,
     ) -> Option<std::borrow::Cow<'storage, StorageReferencePath>> {
         Some(storage.effect_path(effect)?.bind_selectors(|projection| {
-            let StorageProjection::ElementFromInput(ordinal) = projection else { return projection; };
+            let StorageProjection::ElementFromInput(ordinal) = projection else {
+                return projection;
+            };
 
             let value = entry.and_then(|entry| entry.arguments.get(&crate::ValueName::argument(ordinal)));
 
-            value.and_then(|value| self.evaluated_element(value)).unwrap_or(StorageProjection::AnyElement)
+            value
+                .and_then(|value| self.evaluated_element(value))
+                .unwrap_or(StorageProjection::AnyElement)
         }))
     }
 
@@ -204,7 +275,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
 
         targets.into_iter().try_fold(Vec::new(), |mut reached, target| {
-            reached.extend(crate::analysis::storage_flow::memory::Source::Value(target.address?).mutation_targets(memory)?);
+            reached.extend(
+                crate::analysis::storage_flow::memory::Source::Value(target.address?).mutation_targets(memory)?,
+            );
 
             Some(reached)
         })
@@ -212,19 +285,27 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
     /// Expresses a pending invocation over this body's entry values. It remains pending
     /// only when every input route reaches an entry referent.
-    #[expect(clippy::too_many_arguments, reason = "rebinding resolves routes with the invocation's own effect resolvers")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "rebinding resolves routes with the invocation's own effect resolvers"
+    )]
     fn rebind_invocation(
         &self,
         memory: &State,
         storage: &bray_bound_tree::BoundCallStorage,
-        (entry, staged): (Option<&crate::ExecutionCallEvidence>, Option<(bray_bound_tree::BoundExecutionSite, &Target)>),
+        (entry, staged): (
+            Option<&crate::ExecutionCallEvidence>,
+            Option<(bray_bound_tree::BoundExecutionSite, &Target)>,
+        ),
         invocation: &bray_symbols::DependencyEffectInvocation,
-        input_regions: &mut impl FnMut() -> Option<(
-            std::sync::Arc<[Target]>,
-            std::sync::Arc<[Target]>,
-        )>,
+        input_regions: &mut impl FnMut() -> Option<ArgumentRegions>,
         resolve: &mut impl FnMut(&DependencySubject, Option<&StorageReferencePath>, bool) -> Option<Vec<MutationTarget>>,
-        carried: &mut impl FnMut(&DependencySubject, &StorageReferencePath, bray_symbols::TypeId, bool) -> Option<Vec<Effect>>,
+        carried: &mut impl FnMut(
+            &DependencySubject,
+            &StorageReferencePath,
+            bray_symbols::TypeId,
+            bool,
+        ) -> Option<Vec<Effect>>,
     ) -> Option<DependencyStorageEffect> {
         let mut inputs = Vec::with_capacity(invocation.inputs.len());
 
@@ -232,15 +313,31 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             let mut rebound = Vec::new();
 
             for route in routes.iter() {
-                let reached = self.resolve_effect_routes(memory, storage, (std::slice::from_ref(route), entry, staged), input_regions, resolve, carried);
+                let reached = self.resolve_effect_routes(
+                    memory,
+                    storage,
+                    (std::slice::from_ref(route), entry, staged),
+                    input_regions,
+                    resolve,
+                    carried,
+                );
 
                 for effect in reached {
-                    let Effect::Mutation { address, footprint, .. } = &effect else { return None; };
+                    let Effect::Mutation { address, footprint, .. } = &effect else {
+                        return None;
+                    };
 
-                    let portable = self.portable_target_effect(footprint, address.as_ref() == Some(footprint), DependencyMutationKind::Write, None)?;
+                    let portable = self.portable_target_effect(
+                        footprint,
+                        address.as_ref() == Some(footprint),
+                        DependencyMutationKind::Write,
+                        None,
+                    )?;
 
                     // Local storage can carry references to entry storage beyond any route.
-                    let DependencyStorageEffect::Indirect { .. } = portable else { return None; };
+                    let DependencyStorageEffect::Indirect { .. } = portable else {
+                        return None;
+                    };
 
                     rebound.push(portable);
                 }
@@ -249,11 +346,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             inputs.push((root.clone(), bray_base::sorted_unique_shared_slice(rebound)));
         }
 
-        Some(DependencyStorageEffect::Invocation(std::sync::Arc::new(bray_symbols::DependencyEffectInvocation {
-            callable: invocation.callable,
-            requirement: invocation.requirement,
-            inputs: inputs.into(),
-        })))
+        Some(DependencyStorageEffect::Invocation(std::sync::Arc::new(
+            bray_symbols::DependencyEffectInvocation {
+                callable: invocation.callable,
+                requirement: invocation.requirement,
+                inputs: inputs.into(),
+            },
+        )))
     }
 }
 
@@ -263,18 +362,25 @@ fn unresolved_route_effects(
     path: Option<&StorageReferencePath>,
     kind: DependencyMutationKind,
     access_type: Option<bray_symbols::TypeId>,
-    mut resolve_subject: impl FnMut(Option<&StorageReferencePath>, bool, Option<&StorageReferencePath>) -> Option<Vec<MutationTarget>>,
+    mut resolve_subject: impl FnMut(
+        Option<&StorageReferencePath>,
+        bool,
+        Option<&StorageReferencePath>,
+    ) -> Option<Vec<MutationTarget>>,
 ) -> Vec<Effect> {
     if kind == DependencyMutationKind::Escape
         && let Some(path) = path
-        && let Some((step, index, _, _)) = path.reads().find(|(_, _, _, kind)| {
-            *kind == bray_symbols::DependencyReferenceKind::Address
-        })
+        && let Some((step, index, _, _)) = path
+            .reads()
+            .find(|(_, _, _, kind)| *kind == bray_symbols::DependencyReferenceKind::Address)
         && let Some(reached) = resolve_subject(Some(&path.prefix(index + 1, step + 1)), false, None)
     {
         // Unknown contents below an admitted raw address can publish
         // addresses carried by that region. The outer loan is no new root.
-        return reached.into_iter().map(|target| Effect::bounded(target.footprint, kind, access_type)).collect();
+        return reached
+            .into_iter()
+            .map(|target| Effect::bounded(target.footprint, kind, access_type))
+            .collect();
     }
 
     match kind {
@@ -297,7 +403,11 @@ fn push_target_effects(
     staged: Option<(bray_bound_tree::BoundExecutionSite, &Target)>,
 ) {
     for target in targets {
-        let target = if addressed { target } else { bray_bound_tree::StorageMutationTarget::bounded(target.footprint) };
+        let target = if addressed {
+            target
+        } else {
+            bray_bound_tree::StorageMutationTarget::bounded(target.footprint)
+        };
 
         let effects = Effect::through(target, kind, access_type);
 
@@ -307,25 +417,29 @@ fn push_target_effects(
             // A nested retirement runs after the caller's already completed
             // exact moves. Carry that reached prestate with the retirement;
             // the unordered effect envelope cannot establish this order.
-            let prefix = duties.iter().cloned()
+            let prefix = duties
+                .iter()
+                .cloned()
                 .chain(memory.retirement_discharges(address, staged.map(|(site, _)| site)))
                 .collect::<Vec<_>>();
 
             effects.with_retirement_discharges(prefix)
-        } else { effects };
+        } else {
+            effects
+        };
 
         resolved.push(effects);
     }
 }
 
 /// Publication of every admitted input region by an opaque callee.
-fn input_escapes(regions: Option<(std::sync::Arc<[Target]>, std::sync::Arc<[Target]>)>) -> Vec<Effect> {
+fn input_escapes(regions: Option<ArgumentRegions>) -> Vec<Effect> {
     let Some((raw, borrowed)) = regions else {
         return vec![Effect::Escape(None)];
     };
 
-    let raw = (!raw.is_empty()).then(|| Effect::Escape(Some(raw)));
-    let borrowed = (!borrowed.is_empty()).then(|| Effect::BorrowedReach(borrowed));
+    let raw = (!raw.is_empty()).then_some(Effect::Escape(Some(raw)));
+    let borrowed = (!borrowed.is_empty()).then_some(Effect::BorrowedReach(borrowed));
 
     raw.into_iter().chain(borrowed).collect()
 }

@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::{
-    CompilationFactKey, CompilationInputKey, FactCycle, FactFingerprint, FactQueryError,
-    FactTaskPhase, LocalStateFailure, TaskLocalOperation, TaskOperation,
+    CompilationFactKey, CompilationInputKey, FactCycle, FactFingerprint, FactQueryError, FactTaskPhase,
+    LocalStateFailure, TaskLocalOperation, TaskOperation,
 };
 
 thread_local! {
@@ -94,10 +94,7 @@ impl FactTaskContext {
     pub(crate) fn discard(&self) {
         // Preserve an existing unwind if task cleanup also encounters poisoned state.
         let Ok(mut state) = self.data.state.lock() else {
-            assert!(
-                std::thread::panicking(),
-                "query guard state must remain unpoisoned"
-            );
+            assert!(std::thread::panicking(), "query guard state must remain unpoisoned");
 
             return;
         };
@@ -107,10 +104,7 @@ impl FactTaskContext {
         state.inputs.clear();
     }
 
-    pub(crate) fn run<T>(
-        &self,
-        operation: impl FnOnce() -> Result<T, FactQueryError>,
-    ) -> Result<T, FactQueryError> {
+    pub(crate) fn run<T>(&self, operation: impl FnOnce() -> Result<T, FactQueryError>) -> Result<T, FactQueryError> {
         local_evaluations(TaskLocalOperation::Enter, |active| {
             // Worker-local stacks share the task state while retaining independent stack storage.
             active.push(self.clone());
@@ -136,11 +130,7 @@ impl FactTaskContext {
         Ok(())
     }
 
-    fn record_input(
-        &self,
-        key: &CompilationInputKey,
-        fingerprint: FactFingerprint,
-    ) -> Result<(), FactQueryError> {
+    fn record_input(&self, key: &CompilationInputKey, fingerprint: FactFingerprint) -> Result<(), FactQueryError> {
         let mut state = self.state();
 
         if state.phase != FactTaskPhase::Recording {
@@ -186,7 +176,12 @@ impl FactTaskContext {
 
     fn state(&self) -> std::sync::MutexGuard<'_, FactTaskState> {
         self.data.state.lock().unwrap_or_else(|_| {
-            panic!("query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}, task={:?}", super::SynchronizationComponent::TaskDependencies, Some(self.key()), Some(self.identity()))
+            panic!(
+                "query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}, task={:?}",
+                super::SynchronizationComponent::TaskDependencies,
+                Some(self.key()),
+                Some(self.identity())
+            )
         })
     }
 
@@ -290,9 +285,7 @@ pub(crate) fn record_frozen_fact(runtime: RuntimeIdentity, bit: u8) -> Result<()
     })
 }
 
-pub(crate) fn current_context(
-    runtime: RuntimeIdentity,
-) -> Result<Option<FactTaskContext>, FactQueryError> {
+pub(crate) fn current_context(runtime: RuntimeIdentity) -> Result<Option<FactTaskContext>, FactQueryError> {
     local_evaluations(TaskLocalOperation::Current, |active| {
         let Some(context) = active.last() else {
             return Ok(None);
@@ -327,17 +320,12 @@ pub(crate) fn run_with_evaluations<T>(
         Ok(std::mem::replace(active, evaluations.to_vec()))
     })?;
 
-    let _guard = LocalEvaluationStackGuard {
-        previous: Some(previous),
-    };
+    let _guard = LocalEvaluationStackGuard { previous: Some(previous) };
 
     operation()
 }
 
-pub(crate) fn current_cycle(
-    runtime: RuntimeIdentity,
-    key: &CompilationFactKey,
-) -> Result<FactCycle, FactQueryError> {
+pub(crate) fn current_cycle(runtime: RuntimeIdentity, key: &CompilationFactKey) -> Result<FactCycle, FactQueryError> {
     local_evaluations(TaskLocalOperation::Cycle, |active| {
         task_cycle(active, runtime, key).ok_or_else(|| {
             panic!(
@@ -361,19 +349,25 @@ fn local_evaluations<T>(
     LOCAL_EVALUATIONS
         .try_with(|active| {
             let mut active = active.try_borrow_mut().unwrap_or_else(|_| {
-                panic!("query runtime TaskLocalStateUnavailable contract failed: operation={:?}, cause={:?}", operation_kind, LocalStateFailure::BorrowConflict)
+                panic!(
+                    "query runtime TaskLocalStateUnavailable contract failed: operation={:?}, cause={:?}",
+                    operation_kind,
+                    LocalStateFailure::BorrowConflict
+                )
             });
 
             operation(&mut active)
         })
-        .unwrap_or_else(|_| panic!("query runtime TaskLocalStateUnavailable contract failed: operation={:?}, cause={:?}", operation_kind, LocalStateFailure::Unavailable))
+        .unwrap_or_else(|_| {
+            panic!(
+                "query runtime TaskLocalStateUnavailable contract failed: operation={:?}, cause={:?}",
+                operation_kind,
+                LocalStateFailure::Unavailable
+            )
+        })
 }
 
-fn task_cycle(
-    active: &[FactTaskContext],
-    runtime: RuntimeIdentity,
-    key: &CompilationFactKey,
-) -> Option<FactCycle> {
+fn task_cycle(active: &[FactTaskContext], runtime: RuntimeIdentity, key: &CompilationFactKey) -> Option<FactCycle> {
     // Cycle reporting owns its path after the task-local stack is released.
     let facts = active
         .iter()
@@ -432,21 +426,15 @@ impl Drop for LocalEvaluationStackGuard {
 mod tests {
     use bray_source::SourceId;
 
-    use super::{
-        FactTaskContext, FactTaskIdentity, RuntimeIdentity, current_context, record_input,
-    };
+    use super::{FactTaskContext, FactTaskIdentity, RuntimeIdentity, current_context, record_input};
     use crate::fact::{CompilationFactKey, CompilationInputKey, TaskOperation};
 
     #[test]
     fn finished_tasks_report_the_exact_phase_and_operation() {
         let fact = CompilationFactKey::DeclarationTable;
 
-        let context = FactTaskContext::with_cycle_key(
-            RuntimeIdentity(1),
-            FactTaskIdentity(2),
-            fact.clone(),
-            fact.clone(),
-        );
+        let context =
+            FactTaskContext::with_cycle_key(RuntimeIdentity(1), FactTaskIdentity(2), fact.clone(), fact.clone());
 
         context
             .finish()
@@ -474,17 +462,14 @@ mod tests {
                 CompilationFactKey::DeclarationTable,
             );
 
-            context
-                .finish()
-                .expect("fixture operation must finish successfully");
+            context.finish().expect("fixture operation must finish successfully");
 
-            let panic =
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match operation {
-                    TaskOperation::RecordFixedInput => context.record_fixed_input(1),
-                    TaskOperation::RecordFrozenFact => context.record_frozen_fact(1),
-                    _ => unreachable!(),
-                }))
-                .expect_err("compiler invariant must panic");
+            let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match operation {
+                TaskOperation::RecordFixedInput => context.record_fixed_input(1),
+                TaskOperation::RecordFrozenFact => context.record_frozen_fact(1),
+                _ => unreachable!(),
+            }))
+            .expect_err("compiler invariant must panic");
 
             let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -498,12 +483,7 @@ mod tests {
     fn foreign_current_context_retains_both_runtime_identities() {
         let fact = CompilationFactKey::SyntaxTree;
 
-        let context = FactTaskContext::with_cycle_key(
-            RuntimeIdentity(3),
-            FactTaskIdentity(4),
-            fact.clone(),
-            fact,
-        );
+        let context = FactTaskContext::with_cycle_key(RuntimeIdentity(3), FactTaskIdentity(4), fact.clone(), fact);
 
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             context.run(|| current_context(RuntimeIdentity(5)).map(|_| ()))
@@ -520,12 +500,8 @@ mod tests {
         let fact = CompilationFactKey::CheckDiagnostics;
         let input = CompilationInputKey::Source(SourceId::new(7));
 
-        let context = FactTaskContext::with_cycle_key(
-            RuntimeIdentity(6),
-            FactTaskIdentity(8),
-            fact.clone(),
-            fact.clone(),
-        );
+        let context =
+            FactTaskContext::with_cycle_key(RuntimeIdentity(6), FactTaskIdentity(8), fact.clone(), fact.clone());
 
         let first = crate::fact::fact_fingerprint(&fact, &1_u8);
         let changed = crate::fact::fact_fingerprint(&fact, &2_u8);
@@ -539,10 +515,8 @@ mod tests {
             .expect("fixture `record_input` call must succeed");
 
         assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                context.record_input(&input, changed)
-            }))
-            .is_err()
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { context.record_input(&input, changed) }))
+                .is_err()
         );
     }
 
@@ -551,21 +525,14 @@ mod tests {
         let fact = CompilationFactKey::CheckDiagnostics;
         let input = CompilationInputKey::Source(SourceId::new(7));
 
-        let context = FactTaskContext::with_cycle_key(
-            RuntimeIdentity(6),
-            FactTaskIdentity(8),
-            fact.clone(),
-            fact,
-        );
+        let context = FactTaskContext::with_cycle_key(RuntimeIdentity(6), FactTaskIdentity(8), fact.clone(), fact);
 
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             context.run(|| record_input(RuntimeIdentity(6), &input, None))
         }))
         .expect_err("missing input identity is a compiler invariant");
 
-        let message = panic
-            .downcast_ref::<String>()
-            .expect("contextual panic has a message");
+        let message = panic.downcast_ref::<String>().expect("contextual panic has a message");
 
         assert!(message.contains("CheckDiagnostics"));
         assert!(message.contains("Source"));

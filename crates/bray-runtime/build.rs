@@ -22,27 +22,18 @@ fn main() {
 
     let output = PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo supplies OUT_DIR"));
 
-    let archive =
-        TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)
-            .file_name("bray_runtime_bootstrap")
-            .expect("the bootstrap archive has a valid name");
+    let archive = TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)
+        .file_name("bray_runtime_bootstrap")
+        .expect("the bootstrap archive has a valid name");
 
     println!("cargo:rerun-if-changed={}", root.join("runtime").display());
 
-    println!(
-        "cargo:rerun-if-changed={}",
-        root.join("standard-library").display()
-    );
+    println!("cargo:rerun-if-changed={}", root.join("standard-library").display());
 
     let native_links = xtask_compiler::build_bootstrap(&root, target, &output.join(archive))
         .unwrap_or_else(|error| panic!("could not build the runtime bootstrap: {error}"));
 
-    link_bootstrap(
-        &output,
-        native_links
-            .iter()
-            .map(xtask_compiler::rust_native_link_argument),
-    );
+    link_bootstrap(&output, native_links.iter().map(xtask_compiler::rust_native_link_argument));
 }
 
 /// Links the bootstrap that `cargo xtask runtime-artifact build --rust-host <directory>` published.
@@ -67,8 +58,8 @@ fn main() {
 
     let links = directory.join("native-links");
 
-    let links = std::fs::read_to_string(&links)
-        .unwrap_or_else(|error| panic!("could not read {}: {error}", links.display()));
+    let links =
+        std::fs::read_to_string(&links).unwrap_or_else(|error| panic!("could not read {}: {error}", links.display()));
 
     link_bootstrap(&directory, links.lines().map(str::to_owned));
 }

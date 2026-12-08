@@ -2,15 +2,12 @@ use bray_bound_tree::{BoundBlockItem, BoundUnit, BoundUnitKey, CheckedExpression
 use bray_checker::CheckerRequestContext;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, DiagnosticSourceEdit,
-    DiagnosticSuggestion, DiagnosticSuggestionApplicability, DiagnosticSuggestionKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticResult, DiagnosticSourceEdit, DiagnosticSuggestion,
+    DiagnosticSuggestionApplicability, DiagnosticSuggestionKind, SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_syntax::{
-    BlockExpressionSyntax, BlockItemSyntax, ExpressionSyntax, SourceSyntaxNode, SyntaxKind,
-};
+use bray_syntax::{BlockExpressionSyntax, BlockItemSyntax, ExpressionSyntax, SourceSyntaxNode, SyntaxKind};
 
 use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -84,8 +81,7 @@ impl Compilation {
                     continue;
                 };
 
-                let span =
-                    SourceSpan::new(expression.source().source_id(), expression.range());
+                let span = SourceSpan::new(expression.source().source_id(), expression.range());
 
                 let actual = bray_checker::diagnostic_type(&context, ty)?;
 
@@ -96,14 +92,9 @@ impl Compilation {
                         SeverityKind::Warning,
                     )
                     .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(
-                        DiagnosticLabelKind::IgnoredExpressionResult,
-                        span,
-                    ))
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IgnoredExpressionResult, span))
                     .with_arg(DiagnosticArg::actual_type(actual))
-                    .with_note(DiagnosticNote::new(
-                        DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult,
-                    ))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult))
                     .with_suggestion(discard_suggestion(&syntax, &expression)),
                 );
             }
@@ -113,10 +104,7 @@ impl Compilation {
     }
 }
 
-fn discard_suggestion(
-    item: &BlockItemSyntax,
-    expression: &ExpressionSyntax,
-) -> DiagnosticSuggestion {
+fn discard_suggestion(item: &BlockItemSyntax, expression: &ExpressionSyntax) -> DiagnosticSuggestion {
     let source = expression.source().source_id();
     let range = expression.range();
 
@@ -126,10 +114,7 @@ fn discard_suggestion(
     )];
 
     if item.sequenced_expression().is_none() {
-        edits.push(DiagnosticSourceEdit::new(
-            SourceSpan::empty(source, range.end()),
-            ";",
-        ));
+        edits.push(DiagnosticSourceEdit::new(SourceSpan::empty(source, range.end()), ";"));
     }
 
     DiagnosticSuggestion::try_edits(
@@ -137,9 +122,7 @@ fn discard_suggestion(
         DiagnosticSuggestionApplicability::MaybeApplicable,
         edits,
     )
-    .expect(
-        "a discard correction inserts a prefix and an optional terminator at distinct boundaries",
-    )
+    .expect("a discard correction inserts a prefix and an optional terminator at distinct boundaries")
 }
 
 #[cfg(test)]
@@ -166,15 +149,9 @@ mod tests {
         let compilation = compilation(text);
         let diagnostics = compilation.check_diagnostics();
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            diagnostics,
-            DiagnosticKind::CheckingIgnoredExpressionResult,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingIgnoredExpressionResult);
 
-        assert_eq!(
-            diagnostic_kinds(diagnostics),
-            [DiagnosticKind::CheckingIgnoredExpressionResult]
-        );
+        assert_eq!(diagnostic_kinds(diagnostics), [DiagnosticKind::CheckingIgnoredExpressionResult]);
 
         let diagnostic = diagnostics
             .by_kind(DiagnosticKind::CheckingIgnoredExpressionResult)
@@ -183,10 +160,7 @@ mod tests {
 
         let rendered = DiagnosticRenderer::english().render(diagnostic);
 
-        assert_eq!(
-            diagnostic.severity(),
-            bray_diagnostics::SeverityKind::Warning
-        );
+        assert_eq!(diagnostic.severity(), bray_diagnostics::SeverityKind::Warning);
 
         assert!(rendered.message().contains("i32"), "{rendered:?}");
         assert!(rendered.message().contains("is ignored"));
@@ -205,12 +179,14 @@ mod tests {
         let mut fixed = text.to_owned();
 
         fixed.insert_str(
-            usize::try_from(edit.span().start().bytes())
-                .expect("fixture value must fit the requested representation"),
+            usize::try_from(edit.span().start().bytes()).expect("fixture value must fit the requested representation"),
             edit.replacement(),
         );
 
-        assert_eq!(fixed, text.replacen("\n                value();", "\n                _ = value();", 1));
+        assert_eq!(
+            fixed,
+            text.replacen("\n                value();", "\n                _ = value();", 1)
+        );
 
         let fixed_compilation = crate::test_support::compilation(&fixed);
 
@@ -229,10 +205,7 @@ mod tests {
                 "    // acknowledgement\n    value();",
                 "    // acknowledgement\n    _ = value();",
             ),
-            (
-                "    /* acknowledgement */ value();",
-                "    /* acknowledgement */ _ = value();",
-            ),
+            ("    /* acknowledgement */ value();", "    /* acknowledgement */ _ = value();"),
         ] {
             let prefix = "module app; func value() -> i32 { return 7; } func main() {\n";
             let text = format!("{prefix}{body}\n}}");
@@ -273,7 +246,10 @@ mod tests {
             "loop { break 1; }",
         ] {
             let (module, contract) = if statement == "trusted value();" {
-                ("trusted module app; trusted predicate allowed();", "requires(trusted allowed())")
+                (
+                    "trusted module app; trusted predicate allowed();",
+                    "requires(trusted allowed())",
+                )
             } else {
                 ("module app;", "")
             };

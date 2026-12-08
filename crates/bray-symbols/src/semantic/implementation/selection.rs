@@ -99,9 +99,7 @@ impl ImplementationAmbiguity {
             .into_iter()
             .map(|(key, instance)| ImplementationSelectionCandidate::new(key, instance));
 
-        Ok(Self {
-            candidates: shared_slice(candidates),
-        })
+        Ok(Self { candidates: shared_slice(candidates) })
     }
 
     /// Returns distinct candidates in stable semantic-key order.
@@ -115,9 +113,8 @@ mod tests {
     use bray_declarations::DeclarationId;
 
     use crate::{
-        GenericOwnerId, GenericSubstitutionData, ImplementationInstanceData,
-        InherentImplementationSymbolId, PackageIdentity, SemanticValueStore, SymbolId, SymbolKey,
-        SymbolKind,
+        GenericOwnerId, GenericSubstitutionData, ImplementationInstanceData, InherentImplementationSymbolId,
+        PackageIdentity, SemanticValueStore, SymbolId, SymbolKey, SymbolKind,
     };
 
     use super::{
@@ -195,10 +192,9 @@ mod tests {
             panic!("implementation substitution must be internable");
         };
 
-        let Ok(instance) = store.intern_implementation_instance(ImplementationInstanceData::new(
-            definition.into(),
-            substitution,
-        )) else {
+        let Ok(instance) =
+            store.intern_implementation_instance(ImplementationInstanceData::new(definition.into(), substitution))
+        else {
             panic!("implementation instance must be valid");
         };
 
@@ -212,11 +208,9 @@ mod tests {
 
         let owner = SymbolKey::package(package);
 
-        let Some(key) = SymbolKey::source_declaration(
-            owner,
-            SymbolKind::InherentImplementation,
-            DeclarationId::new(declaration),
-        ) else {
+        let Some(key) =
+            SymbolKey::source_declaration(owner, SymbolKind::InherentImplementation, DeclarationId::new(declaration))
+        else {
             panic!("implementation kind must support source declaration keys");
         };
 

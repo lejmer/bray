@@ -1,15 +1,13 @@
 use bray_syntax::{
-    PayloadFieldModifiersSyntax, SyntaxKind, SyntaxToken, UnionPayloadFieldSyntax,
-    UnionVariantDeclarationSyntax, UnionVariantDeclarationSyntaxBuilder, UnionVariantPayloadSyntax,
-    UnionVariantPayloadSyntaxBuilder, VariantDirectivesSyntax, VariantDirectivesSyntaxBuilder,
+    PayloadFieldModifiersSyntax, SyntaxKind, SyntaxToken, UnionPayloadFieldSyntax, UnionVariantDeclarationSyntax,
+    UnionVariantDeclarationSyntaxBuilder, UnionVariantPayloadSyntax, UnionVariantPayloadSyntaxBuilder,
+    VariantDirectivesSyntax, VariantDirectivesSyntaxBuilder,
 };
 
 use crate::cursor::RecoverySet;
 use crate::parser::directive::DirectiveScanKind;
 use crate::parser::member::body::MEMBER_ITEM_RECOVERY_KINDS;
-use crate::parser::separated::{
-    SeparatedListSpec, SeparatedListSyntaxSink, separated_list_recovery_kinds,
-};
+use crate::parser::separated::{SeparatedListSpec, SeparatedListSyntaxSink, separated_list_recovery_kinds};
 use crate::parser::state::Parser;
 
 const UNION_VARIANT_DECLARATION_START_KINDS: [SyntaxKind; 5] = [
@@ -93,9 +91,7 @@ impl Parser {
 
         while self.at(SyntaxKind::AtToken) {
             if self.at_directive_kind(SyntaxKind::TagDirective) {
-                builder.push_tag_directive(
-                    self.parse_tag_directive(&VARIANT_DIRECTIVE_ARGUMENT_RECOVERY_KINDS),
-                );
+                builder.push_tag_directive(self.parse_tag_directive(&VARIANT_DIRECTIVE_ARGUMENT_RECOVERY_KINDS));
 
                 continue;
             }
@@ -172,21 +168,18 @@ impl Parser {
     }
 
     fn at_union_payload_field_type_boundary(&mut self) -> bool {
-        self.at_any(&UNION_PAYLOAD_FIELD_TYPE_BOUNDARY_KINDS)
-            || self.at_probable_union_payload_field_start()
+        self.at_any(&UNION_PAYLOAD_FIELD_TYPE_BOUNDARY_KINDS) || self.at_probable_union_payload_field_start()
     }
 
     fn at_union_payload_field_default_boundary(&mut self) -> bool {
-        self.at_any(&UNION_PAYLOAD_FIELD_DEFAULT_BOUNDARY_KINDS)
-            || self.at_probable_union_payload_field_start()
+        self.at_any(&UNION_PAYLOAD_FIELD_DEFAULT_BOUNDARY_KINDS) || self.at_probable_union_payload_field_start()
     }
 
     fn at_probable_union_payload_field_start(&mut self) -> bool {
         self.scan_ahead(|scan| {
             scan.consume_payload_field_modifiers_for_scan();
 
-            scan.at(SyntaxKind::IdentifierToken)
-                && scan.lookahead(1).kind() == SyntaxKind::ColonToken
+            scan.at(SyntaxKind::IdentifierToken) && scan.lookahead(1).kind() == SyntaxKind::ColonToken
         })
     }
 
@@ -200,10 +193,7 @@ impl Parser {
         }
     }
 
-    fn recover_until_union_variant_declaration_end(
-        &mut self,
-        builder: &mut UnionVariantDeclarationSyntaxBuilder,
-    ) {
+    fn recover_until_union_variant_declaration_end(&mut self, builder: &mut UnionVariantDeclarationSyntaxBuilder) {
         let recovery_set = RecoverySet::new(&[
             SyntaxKind::SemicolonToken,
             SyntaxKind::CloseBraceToken,
@@ -227,13 +217,12 @@ impl Parser {
     }
 
     fn consume_variant_directives_for_scan(&mut self) {
-        self.consume_directives_for_scan(
-            &UNION_VARIANT_DECLARATION_START_KINDS,
-            |directive_name| match SyntaxKind::directive_from_name(directive_name) {
+        self.consume_directives_for_scan(&UNION_VARIANT_DECLARATION_START_KINDS, |directive_name| {
+            match SyntaxKind::directive_from_name(directive_name) {
                 Some(SyntaxKind::TagDirective) => DirectiveScanKind::ArgumentList,
                 _ => DirectiveScanKind::Unknown,
-            },
-        );
+            }
+        });
     }
 }
 

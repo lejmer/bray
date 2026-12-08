@@ -1,0 +1,300 @@
+use std::collections::HashSet;
+
+use bray_bound_tree::BoundOperator;
+use num_bigint::BigInt;
+
+use super::super::super::{ExecutionCondition, ExecutionConditionKind as K};
+use super::super::order::{Comparison, Term, Terms};
+use super::model::{Graph, Literal, Node, TRUE, UNKNOWN};
+use super::propagation::is_same_call;
+
+impl Graph {
+    pub(super) fn literal(&mut self, condition: &ExecutionCondition) -> Literal {
+        if let Some(id) = self.conditions.get(condition) {
+            return self.literals[id];
+        }
+
+        let literal = self.new_literal(condition);
+
+        let (id, _) = self.conditions.insert(condition.clone());
+
+        self.literals.push(literal);
+
+        let arguments = self.arguments_of(condition);
+
+        if arguments.iter().any(|value| self.replacements.contains_key(value)) {
+            self.outdated.push(id);
+        }
+
+        for value in arguments {
+            self.uses.entry(value.clone()).or_default().push(id);
+
+            // A boolean argument equals `true` or `false` as soon as the facts decide it.
+            if self.types.is_boolean(&value) && !matches!(value.kind(), K::Boolean(_)) {
+                for constant in [true, false] {
+                    self.equal(&value, &ExecutionCondition::boolean(constant));
+                }
+            }
+        }
+
+        literal
+    }
+
+    /// The values that only equal values can replace. The sides of integer comparisons and the booleans of a formula
+    /// have rules of their own, except inside of a condition that is known as a whole.
+    pub(super) fn arguments_of(&self, condition: &ExecutionCondition) -> Vec<ExecutionCondition> {
+        let mut arguments = Vec::new();
+        let mut visited = HashSet::new();
+
+        let is_value = !matches!(condition.kind(), K::ValueAlias(..)) && !self.types.is_boolean(condition);
+        let mut pending = vec![(condition, is_value, false)];
+
+        while let Some((value, is_argument, is_whole)) = pending.pop() {
+            if !visited.insert((value.address(), is_argument, is_whole))
+                || matches!(value.kind(), K::InitializedSnapshot(..))
+            {
+                continue;
+            }
+
+            if is_argument {
+                arguments.push(value.clone());
+            }
+
+            let is_whole = is_whole || matches!(value.kind(), K::Trusted(_) | K::Entry { .. });
+
+            let has_arguments = is_argument
+                || match value.kind() {
+                    K::Operation(operator, _) => super::super::types::is_arithmetic(*operator),
+                    K::ValueAlias(..)
+                    | K::Trusted(_)
+                    | K::Entry { .. }
+                    | K::CapturedValue { .. }
+                    | K::DeferredValue { .. } => false,
+                    _ => true,
+                };
+
+            for child in value.children() {
+                if has_arguments {
+                    pending.push((child, true, is_whole));
+                } else if !self.types.is_boolean(child) {
+                    pending.push((child, is_whole || !self.types.is_integer(child), is_whole));
+                } else if is_whole {
+                    pending.push((child, false, true));
+                }
+            }
+        }
+
+        arguments
+    }
+
+    /// The condition with the simplest equal values. A boolean in a trusted condition needs trusted evidence,
+    /// so a known one stays what it is.
+    pub(super) fn rewritten(&self, condition: &ExecutionCondition) -> ExecutionCondition {
+        match condition.kind() {
+            K::Trusted(_)
+            | K::Operation(BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr, _) => {
+                condition.map_children(|part| self.rewritten(part))
+            }
+            _ if self.types.is_boolean(condition) && self.replacements.contains_key(condition) => condition.clone(),
+            _ => condition.with_equalities(&self.replacements),
+        }
+    }
+
+    fn new_literal(&mut self, condition: &ExecutionCondition) -> Literal {
+        match condition.kind() {
+            K::Boolean(value) => Literal { holds: *value, ..TRUE },
+            K::CapturedValue { value, .. }
+            | K::DeferredValue { value, .. }
+            | K::Borrowed(value)
+            | K::Observation { contents: value, .. } => self.literal(value),
+            K::Entry { condition: value, captured } => {
+                let part = self.literal(value);
+
+                if *captured && !value.contains_trusted() && !value.observes_live(None) {
+                    part
+                } else {
+                    self.add(Node::Entry(condition.clone(), part))
+                }
+            }
+            K::Trusted(value) => {
+                let part = self.literal(value);
+
+                if condition.contains_unknown() {
+                    UNKNOWN
+                } else {
+                    self.add(Node::Trusted(condition.clone(), part))
+                }
+            }
+            K::Operation(BoundOperator::LogicalNot, operands) => !self.literal(&operands[0]),
+            K::Operation(BoundOperator::LogicalAnd, operands) => {
+                let parts = operands.iter().map(|operand| self.literal(operand)).collect();
+
+                self.all(parts)
+            }
+            K::Operation(BoundOperator::LogicalOr, operands) => {
+                let parts = operands.iter().map(|operand| self.literal(operand)).collect::<Vec<_>>();
+
+                self.any(parts)
+            }
+            _ if condition.contains_unknown() => UNKNOWN,
+            K::ValueAlias(left, right) => self.equal(left, right),
+            K::Operation(BoundOperator::Equal, operands) => self.equal(&operands[0], &operands[1]),
+            K::Operation(BoundOperator::NotEqual, operands) => !self.equal(&operands[0], &operands[1]),
+            K::Operation(BoundOperator::Less, operands) => self.compare(&operands[0], &operands[1], true),
+            K::Operation(BoundOperator::LessEqual, operands) => self.compare(&operands[0], &operands[1], false),
+            K::Operation(BoundOperator::Greater, operands) => self.compare(&operands[1], &operands[0], true),
+            K::Operation(BoundOperator::GreaterEqual, operands) => self.compare(&operands[1], &operands[0], false),
+            K::VariantTest(variant, value) => self.add(Node::Variant(*variant, value.as_ref().clone())),
+            _ => {
+                self.add_calls(condition);
+
+                self.add(Node::Value(condition.clone()))
+            }
+        }
+    }
+
+    pub(super) fn add_calls(&mut self, condition: &ExecutionCondition) {
+        for call in condition.observations() {
+            if !is_same_call(call, call) {
+                continue;
+            }
+
+            let (id, new) = self.calls.insert(call.clone());
+
+            if !new {
+                continue;
+            }
+
+            let others = self.calls.keys()[..id]
+                .iter()
+                .filter(|other| is_same_call(call, other))
+                .cloned()
+                .collect::<Vec<_>>();
+
+            if !others.is_empty() {
+                self.add_arguments(call);
+            }
+
+            for other in others {
+                self.add_arguments(&other);
+            }
+        }
+    }
+
+    fn add_arguments(&mut self, condition: &ExecutionCondition) {
+        // References to equal integers are still different references.
+        let values = condition
+            .observations()
+            .skip(1)
+            .filter(|argument| !argument.is_reference() && std::ptr::eq(*argument, argument.computed_value()));
+
+        for argument in values.filter(|argument| self.types.is_integer(argument)) {
+            let term = self.terms.term(argument, &self.types);
+
+            let (_, new) = self.arguments.insert((argument.clone(), term));
+
+            if new {
+                self.compared = false;
+            }
+        }
+    }
+
+    fn equal(&mut self, left: &ExecutionCondition, right: &ExecutionCondition) -> Literal {
+        if left.computed_value() == right.computed_value() {
+            return TRUE;
+        }
+
+        let part = if self.types.is_integer(left) || self.types.is_integer(right) {
+            let parts = vec![
+                self.compare(left, right, false),
+                self.compare(right, left, false),
+            ];
+
+            Some(self.all(parts))
+        } else if self.types.is_boolean(left) || self.types.is_boolean(right) {
+            let (left, right) = (self.literal(left), self.literal(right));
+
+            Some(self.add(Node::Same([left, right])))
+        } else {
+            None
+        };
+
+        let (first, second) = if left < right {
+            (left, right)
+        } else {
+            (right, left)
+        };
+
+        self.add(Node::Equal([first.clone(), second.clone()], part))
+    }
+
+    fn compare(&mut self, left: &ExecutionCondition, right: &ExecutionCondition, strict: bool) -> Literal {
+        self.add_calls(left);
+        self.add_calls(right);
+
+        let integer = self.types.is_integer(left) || self.types.is_integer(right);
+
+        let (left, right) = (self.terms.term(left, &self.types), self.terms.term(right, &self.types));
+
+        if integer {
+            self.add_products(&left, &right, strict);
+        }
+
+        self.comparison(&left, &right, strict, integer)
+    }
+
+    fn comparison(&mut self, left: &Term, right: &Term, strict: bool, integer: bool) -> Literal {
+        let (comparison, opposite) = Comparison::new(left, right, strict, integer);
+
+        if let Some(holds) = comparison.constant() {
+            return Literal { holds: holds != opposite, ..TRUE };
+        }
+
+        Literal {
+            holds: !opposite,
+            ..self.add(Node::Comparison(comparison))
+        }
+    }
+
+    /// `x * y <= z` means the same as `y == 0 || x <= z / y` when none of them is negative.
+    fn add_products(&mut self, left: &Term, right: &Term, strict: bool) {
+        let shifted = |term: &Term, by: BigInt| Term { sum: term.sum, constant: &term.constant + by };
+        let one = BigInt::from(i32::from(strict));
+
+        // `left + one <= right`, and its opposite `right + 1 - one <= left`.
+        for (lower, upper) in [
+            (left, shifted(right, -&one)),
+            (right, shifted(left, one - 1)),
+        ] {
+            if let Some([x, y]) = self.terms.operands(lower.sum, BoundOperator::Multiply) {
+                let limit = shifted(&upper, -&lower.constant);
+
+                self.add_product(&x, &y, &limit);
+                self.add_product(&y, &x, &limit);
+            }
+
+            if let Some([z, y]) = self.terms.operands(upper.sum, BoundOperator::Divide) {
+                self.add_product(&shifted(lower, -&upper.constant), &y, &z);
+            }
+        }
+    }
+
+    fn add_product(&mut self, x: &Term, y: &Term, z: &Term) {
+        let zero = Terms::constant(BigInt::ZERO);
+        let positive = [x, y, z].map(|term| self.comparison(&zero, term, false, true));
+        let product = self.terms.operation(BoundOperator::Multiply, vec![x.clone(), y.clone()]);
+        let quotient = self.terms.operation(BoundOperator::Divide, vec![z.clone(), y.clone()]);
+        let product = self.comparison(&product, z, false, true);
+
+        let parts = [
+            self.comparison(y, &zero, false, true),
+            self.comparison(x, &quotient, false, true),
+        ];
+
+        let meaning = self.any(parts);
+        let same = self.add(Node::Same([product, meaning]));
+        let rule = self.any(positive.map(|part| !part).into_iter().chain([same]));
+
+        self.establish(rule);
+    }
+}

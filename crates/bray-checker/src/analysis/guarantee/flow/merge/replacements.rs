@@ -29,7 +29,9 @@ pub(in crate::analysis::guarantee::flow) fn stable_observations(
         if shared {
             // Both predecessors hold this root version, so each live entry equals itself.
             for form in left.current.stable_forms(root_place, root) {
-                if absent(&form.place) { continue; }
+                if absent(&form.place) {
+                    continue;
+                }
 
                 if let Some((_, owner)) = form.value.ownership_identity() {
                     identities.insert(owner.clone());
@@ -44,9 +46,13 @@ pub(in crate::analysis::guarantee::flow) fn stable_observations(
         }
 
         for (place, value) in left.current.root_live_entries(root_place, root) {
-            let Some(other) = right.current.live_entry(place) else { continue; };
+            let Some(other) = right.current.live_entry(place) else {
+                continue;
+            };
 
-            if absent(place) { continue; }
+            if absent(place) {
+                continue;
+            }
 
             if let Some((role, owner)) = value.ownership_identity()
                 && other.ownership_identity() == Some((role, owner))
@@ -82,9 +88,7 @@ pub(super) fn current_replacements(
             continue;
         }
 
-        let value = place
-            .value_in(&state.current)
-            .unwrap_or_else(ExecutionCondition::unknown);
+        let value = place.value_in(&state.current).unwrap_or_else(ExecutionCondition::unknown);
 
         result_replacements(&value, joined, stable_values, stable_identities, map, identities);
     }
@@ -117,23 +121,25 @@ pub(super) fn common_join_conditions(
                 continue;
             }
 
-            let reached = place
-                .value_in(&state.current)
-                .unwrap_or_else(ExecutionCondition::unknown);
+            let reached = place.value_in(&state.current).unwrap_or_else(ExecutionCondition::unknown);
 
             let input = joined_proof_value(&reached);
 
-            if input != value { insert_replacement(inputs, value, input); }
+            if input != value {
+                insert_replacement(inputs, value, input);
+            }
 
-            if !matches!((
-                input).kind(),
+            if !matches!(
+                (input).kind(),
                 crate::ExecutionConditionKind::Literal(_)
                     | crate::ExecutionConditionKind::Boolean(_)
                     | crate::ExecutionConditionKind::Unknown
             ) {
                 let joined = candidates.entry(input.clone()).or_default();
 
-                if !joined.contains(value) { joined.push(value.clone()); }
+                if !joined.contains(value) {
+                    joined.push(value.clone());
+                }
             }
         }
     }
@@ -148,20 +154,29 @@ pub(super) fn common_join_conditions(
         // Several joined values can have received one value. Its facts apply to each of them.
         let alternatives = proposals.values().map(Vec::len).max().unwrap_or(1);
 
-        let names = (0..alternatives).map(|alternative| {
-            proposals.iter()
-                .map(|(input, joined)| (input.clone(), joined.get(alternative).unwrap_or(&joined[0]).clone()))
-                .collect::<BTreeMap<_, _>>()
-        }).collect::<Vec<_>>();
+        let names = (0..alternatives)
+            .map(|alternative| {
+                proposals
+                    .iter()
+                    .map(|(input, joined)| (input.clone(), joined.get(alternative).unwrap_or(&joined[0]).clone()))
+                    .collect::<BTreeMap<_, _>>()
+            })
+            .collect::<Vec<_>>();
 
-        let substitutions = names.iter()
+        let substitutions = names
+            .iter()
             .map(|names| ExecutionSubstitution::new(names, &no_owners))
             .collect::<Vec<_>>();
 
         for (condition, holds) in &state.assumptions {
             // A disjunction between values records which branches this predecessor took.
-            if matches!(condition.kind(), crate::ExecutionConditionKind::Operation(bray_bound_tree::BoundOperator::LogicalOr, _))
-                && !condition.observes_one_value() { continue; }
+            if matches!(
+                condition.kind(),
+                crate::ExecutionConditionKind::Operation(bray_bound_tree::BoundOperator::LogicalOr, _)
+            ) && !condition.observes_one_value()
+            {
+                continue;
+            }
 
             let mut first = None;
 
@@ -169,17 +184,24 @@ pub(super) fn common_join_conditions(
                 let proposed = substitution.value(condition);
 
                 // No value in this fact has another joined name.
-                if first.as_ref() == Some(&proposed) { break; }
+                if first.as_ref() == Some(&proposed) {
+                    break;
+                }
 
                 first.get_or_insert_with(|| proposed.clone());
 
                 let proposal = (proposed, *holds);
 
                 // The join keeps a fact that both predecessors hold and no rename changes.
-                let kept = [(left, left_renames), (right, right_renames)].into_iter().all(|(state, renames)|
-                    state.assumptions.contains(&proposal) && renames.value(&proposal.0) == proposal.0);
+                let kept = [(left, left_renames), (right, right_renames)]
+                    .into_iter()
+                    .all(|(state, renames)| {
+                        state.assumptions.contains(&proposal) && renames.value(&proposal.0) == proposal.0
+                    });
 
-                if !kept { candidates.insert(proposal); }
+                if !kept {
+                    candidates.insert(proposal);
+                }
             }
         }
     }
@@ -196,8 +218,7 @@ pub(super) fn common_join_conditions(
                 .all(|(state, inputs)| {
                     let instantiated = inputs.apply(condition);
 
-                    let proven = instantiated
-                        .prove_ordinary(&state.assumptions, Some(&state.proofs));
+                    let proven = instantiated.prove_ordinary(&state.assumptions, Some(&state.proofs));
 
                     proven == Some(*holds)
                 })
@@ -206,7 +227,11 @@ pub(super) fn common_join_conditions(
 }
 
 pub(super) fn joined_proof_value(value: &ExecutionCondition) -> &ExecutionCondition {
-    if value.observation_kind() == Some(ObservationKind::Scalar) { value.computed_value() } else { value }
+    if value.observation_kind() == Some(ObservationKind::Scalar) {
+        value.computed_value()
+    } else {
+        value
+    }
 }
 
 pub(in crate::analysis::guarantee::flow) fn result_replacements(
@@ -229,10 +254,17 @@ pub(in crate::analysis::guarantee::flow) fn result_replacements(
         return;
     }
 
-    if value == joined.owner_identity() && !matches!(joined.kind(), crate::ExecutionConditionKind::Observation { kind: ObservationKind::Owned | ObservationKind::Reference, .. })
+    if value == joined.owner_identity()
+        && !matches!(
+            joined.kind(),
+            crate::ExecutionConditionKind::Observation {
+                kind: ObservationKind::Owned | ObservationKind::Reference,
+                ..
+            }
+        )
         || joined == &ExecutionCondition::unknown()
-        || matches!((
-            value).kind(),
+        || matches!(
+            (value).kind(),
             crate::ExecutionConditionKind::Literal(_)
                 | crate::ExecutionConditionKind::Boolean(_)
                 | crate::ExecutionConditionKind::Unknown
@@ -241,8 +273,12 @@ pub(in crate::analysis::guarantee::flow) fn result_replacements(
         return;
     }
 
-    if value.ownership_identity().is_some_and(|(_, owner)| owner.observation_path().is_some())
-        && joined.ownership_identity().is_some_and(|(_, owner)| owner.observation_path().is_some())
+    if value
+        .ownership_identity()
+        .is_some_and(|(_, owner)| owner.observation_path().is_some())
+        && joined
+            .ownership_identity()
+            .is_some_and(|(_, owner)| owner.observation_path().is_some())
     {
         borrowed_replacements(value, joined, stable_values, values);
     }
@@ -268,8 +304,16 @@ pub(in crate::analysis::guarantee::flow) fn result_replacements(
 
         // Presence wraps the payload's existing owner. Move that owner to the
         // selected payload, never to both the nullable root and its child.
-        result_replacements(payload, &joined_contents.clone().project(bray_bound_tree::StorageProjection::NullableValue),
-            stable_values, stable_identities, values, identities);
+        result_replacements(
+            payload,
+            &joined_contents
+                .clone()
+                .project(bray_bound_tree::StorageProjection::NullableValue),
+            stable_values,
+            stable_identities,
+            values,
+            identities,
+        );
 
         return;
     }
@@ -304,11 +348,14 @@ pub(in crate::analysis::guarantee::flow) fn result_replacements(
 
     // A complete owned snapshot also names its tag through the base observation.
     // Move that observation with its payload, preserving any independently live alias.
-    if let (Some((role, owner)), Some((joined_role, joined_owner))) = (value.ownership_identity(), joined.ownership_identity())
+    if let (Some((role, owner)), Some((joined_role, joined_owner))) =
+        (value.ownership_identity(), joined.ownership_identity())
         && role == joined_role
     {
-        if owner != value && owner != joined_owner
-            && !stable_values.contains(owner) && !stable_identities.contains(owner)
+        if owner != value
+            && owner != joined_owner
+            && !stable_values.contains(owner)
+            && !stable_identities.contains(owner)
         {
             insert_replacement(values, owner, joined_owner);
         }
@@ -319,11 +366,19 @@ pub(in crate::analysis::guarantee::flow) fn result_replacements(
     }
 
     match value.kind() {
-        crate::ExecutionConditionKind::Observation { contents, kind: ObservationKind::Owned | ObservationKind::Reference, .. } => {
+        crate::ExecutionConditionKind::Observation {
+            contents,
+            kind: ObservationKind::Owned | ObservationKind::Reference,
+            ..
+        } => {
             let source = value.current_referent().unwrap_or(contents);
 
             let joined = joined.current_referent().unwrap_or_else(|| match joined.kind() {
-                crate::ExecutionConditionKind::Observation { contents, kind: ObservationKind::Owned | ObservationKind::Reference, .. } => contents.as_ref(),
+                crate::ExecutionConditionKind::Observation {
+                    contents,
+                    kind: ObservationKind::Owned | ObservationKind::Reference,
+                    ..
+                } => contents.as_ref(),
                 _ => joined,
             });
 
@@ -336,8 +391,12 @@ pub(in crate::analysis::guarantee::flow) fn result_replacements(
 
             for field in projections {
                 result_replacements(
-                    &value.clone().project(field), &joined.clone().project(field),
-                    stable_values, stable_identities, values, identities,
+                    &value.clone().project(field),
+                    &joined.clone().project(field),
+                    stable_values,
+                    stable_identities,
+                    values,
+                    identities,
                 );
             }
         }
@@ -372,7 +431,9 @@ fn reached_data_replacements(
     values: &mut BTreeMap<ExecutionCondition, ExecutionCondition>,
     budget: &mut usize,
 ) {
-    let Some(remaining) = budget.checked_sub(1) else { return; };
+    let Some(remaining) = budget.checked_sub(1) else {
+        return;
+    };
 
     *budget = remaining;
 
@@ -389,7 +450,12 @@ fn reached_data_replacements(
     }
 
     if !stable_values.contains(source)
-        && !matches!(source.kind(), crate::ExecutionConditionKind::Unknown | crate::ExecutionConditionKind::Literal(_) | crate::ExecutionConditionKind::Boolean(_))
+        && !matches!(
+            source.kind(),
+            crate::ExecutionConditionKind::Unknown
+                | crate::ExecutionConditionKind::Literal(_)
+                | crate::ExecutionConditionKind::Boolean(_)
+        )
     {
         // Rebase actual reached data, without replacing any carrier identity.
         insert_replacement(values, source, joined);
@@ -400,8 +466,13 @@ fn reached_data_replacements(
     projections.extend(joined.component_projections());
 
     for field in projections {
-        reached_data_replacements(&source.clone().project(field), &joined.clone().project(field),
-            stable_values, values, budget);
+        reached_data_replacements(
+            &source.clone().project(field),
+            &joined.clone().project(field),
+            stable_values,
+            values,
+            budget,
+        );
     }
 }
 
@@ -429,14 +500,18 @@ fn forget_replaced_data(
     let source = source.computed_value();
     let joined = joined.computed_value();
 
-    if source == joined { return; }
+    if source == joined {
+        return;
+    }
 
     let mut projections = source.component_projections();
 
     projections.extend(joined.component_projections());
 
     if projections.is_empty() {
-        if joined.roots() != 0 { values.entry(joined.clone()).or_insert_with(ExecutionCondition::unknown); }
+        if joined.roots() != 0 {
+            values.entry(joined.clone()).or_insert_with(ExecutionCondition::unknown);
+        }
 
         return;
     }
@@ -468,8 +543,8 @@ mod tests {
 
     #[test]
     fn joined_ordinary_facts_read_each_predecessor_snapshot_once() {
-        use crate::ExecutionPlace;
         use crate::ExecutionConditionKind::Input;
+        use crate::ExecutionPlace;
 
         let place = |ordinal| ExecutionPlace::slot(ordinal);
 
@@ -490,10 +565,7 @@ mod tests {
         let left = predecessor(&left_value, &left_other, true);
         let right = predecessor(&right_value, &right_other, true);
 
-        let published = BTreeMap::from([
-            (place(0), joined.clone()),
-            (place(1), left_value.clone()),
-        ]);
+        let published = BTreeMap::from([(place(0), joined.clone()), (place(1), left_value.clone())]);
 
         let empty = BTreeMap::new();
         let unchanged = super::ExecutionSubstitution::new(&empty, &empty);
@@ -510,10 +582,10 @@ mod tests {
 
     #[test]
     fn terminal_snapshots_do_not_rename_joined_conditions() {
+        use crate::ExecutionConditionKind::{Input, Literal, Operation};
+        use crate::ExecutionPlace;
         use bray_bound_tree::BoundOperator;
         use bray_symbols::{ConstantValueData, ConstantValueKind, IntegerConstant};
-        use crate::ExecutionPlace;
-        use crate::ExecutionConditionKind::{Input, Literal, Operation};
 
         let place = |ordinal| ExecutionPlace::slot(ordinal);
 
@@ -526,10 +598,9 @@ mod tests {
 
         let counter = ExecutionCondition::new(Input(crate::ValueName::initial(&place(1))));
 
-        let equals = |value| ExecutionCondition::new(Operation(
-            BoundOperator::Equal,
-            vec![counter.clone(), integer(value)].into(),
-        ));
+        let equals = |value| {
+            ExecutionCondition::new(Operation(BoundOperator::Equal, vec![counter.clone(), integer(value)].into()))
+        };
 
         let first = equals(0);
 
@@ -569,18 +640,36 @@ mod tests {
         let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(id)));
         let field = |id| bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(id));
         let scalar = ExecutionCondition::scalar_observation(input(1), input(2));
-        let source = ExecutionCondition::constructed(input(0), [(field(0), scalar.clone()), (field(1), input(2))].into());
-        let joined = ExecutionCondition::constructed(input(0), [(field(0), scalar.clone()), (field(1), input(3))].into());
+
+        let source =
+            ExecutionCondition::constructed(input(0), [(field(0), scalar.clone()), (field(1), input(2))].into());
+
+        let joined =
+            ExecutionCondition::constructed(input(0), [(field(0), scalar.clone()), (field(1), input(3))].into());
+
         let mut values = BTreeMap::new();
         let mut identities = BTreeMap::new();
 
-        super::result_replacements(&source, &joined, &Default::default(), &Default::default(), &mut values, &mut identities);
+        super::result_replacements(
+            &source,
+            &joined,
+            &Default::default(),
+            &Default::default(),
+            &mut values,
+            &mut identities,
+        );
 
-        assert_eq!(scalar.with_joined_values(&values, &identities), scalar,
-            "an unchanged scalar context retains its original immutable copied value");
+        assert_eq!(
+            scalar.with_joined_values(&values, &identities),
+            scalar,
+            "an unchanged scalar context retains its original immutable copied value"
+        );
 
-        assert_eq!(input(2).with_joined_values(&values, &identities), input(3),
-            "the overwritten observation still moves to its new contents");
+        assert_eq!(
+            input(2).with_joined_values(&values, &identities),
+            input(3),
+            "the overwritten observation still moves to its new contents"
+        );
     }
 
     #[test]
@@ -590,24 +679,45 @@ mod tests {
         let source = owner.clone().borrowed();
         let field = bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0));
 
-        let joined = source.with_referent(ExecutionCondition::constructed(owner,
-            [(field, ExecutionCondition::boolean(false))].into()));
+        let joined = source.with_referent(ExecutionCondition::constructed(
+            owner,
+            [(field, ExecutionCondition::boolean(false))].into(),
+        ));
 
         for retired in [false, true] {
             let mut state = ExecutionState::default();
 
             state.current.insert(place.clone(), source.clone());
-            if retired { state.current.retire(&place); }
+
+            if retired {
+                state.current.retire(&place);
+            }
 
             let mut values = BTreeMap::new();
             let mut identities = BTreeMap::new();
 
-            current_replacements(&state, &[(place.clone(), joined.clone())].into(),
-                &Default::default(), &Default::default(), &mut values, &mut identities);
+            current_replacements(
+                &state,
+                &[(place.clone(), joined.clone())].into(),
+                &Default::default(),
+                &Default::default(),
+                &mut values,
+                &mut identities,
+            );
 
-            assert_eq!(values.is_empty(), retired, "only a live observation contributes a value replacement");
+            assert_eq!(
+                values.is_empty(),
+                retired,
+                "only a live observation contributes a value replacement"
+            );
+
             assert!(identities.is_empty(), "loan contents cannot replace their physical identity");
-            assert_eq!(state.current.get(&place), Some(&source), "terminal data remains available for contract checking");
+
+            assert_eq!(
+                state.current.get(&place),
+                Some(&source),
+                "terminal data remains available for contract checking"
+            );
         }
     }
 
@@ -620,23 +730,30 @@ mod tests {
         let marker = source.clone().project(field).project(field).project(field);
 
         let data = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(9)))
-            .with_component(&[bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0)); 3], marker.clone());
+            .with_component(
+                &[bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0)); 3],
+                marker.clone(),
+            );
 
         let joined = ExecutionCondition::owned_value(source.clone(), data);
         let mut values = BTreeMap::new();
 
-        super::reached_data_replacements(&source, &joined, &Default::default(), &mut values,
-            &mut { ExecutionCondition::WORK_LIMIT });
+        super::reached_data_replacements(&source, &joined, &Default::default(), &mut values, &mut {
+            ExecutionCondition::WORK_LIMIT
+        });
 
-        assert_eq!(marker.with_joined_values(&values, &BTreeMap::new()), marker,
-            "joining changed containers must not erase unchanged nested data");
+        assert_eq!(
+            marker.with_joined_values(&values, &BTreeMap::new()),
+            marker,
+            "joining changed containers must not erase unchanged nested data"
+        );
     }
 
     #[test]
     fn bare_current_inputs_preserve_only_the_unchanged_nested_observation() {
+        use crate::ExecutionPlace;
         use bray_bound_tree::{BoundUnitId, StorageProjection};
         use bray_symbols::SymbolOrdinal;
-        use crate::ExecutionPlace;
 
         let place = ExecutionPlace::slot(0);
         let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place)));
@@ -648,13 +765,26 @@ mod tests {
         let version = ExecutionCondition::new(crate::ExecutionConditionKind::Joined(join, place.clone()));
 
         for unchanged in [true, false] {
-            let current = if unchanged { original.clone() } else { version.clone().project(field).project(nested) };
+            let current = if unchanged {
+                original.clone()
+            } else {
+                version.clone().project(field).project(nested)
+            };
 
-            let joined = ExecutionCondition::owned_value(root.clone(), ExecutionCondition::constructed(version.clone(), [
-                (field, ExecutionCondition::owned_value(child.clone(), ExecutionCondition::constructed(
-                    version.clone().project(field), [(nested, current)].into(),
-                ))),
-            ].into()));
+            let joined = ExecutionCondition::owned_value(
+                root.clone(),
+                ExecutionCondition::constructed(
+                    version.clone(),
+                    [(
+                        field,
+                        ExecutionCondition::owned_value(
+                            child.clone(),
+                            ExecutionCondition::constructed(version.clone().project(field), [(nested, current)].into()),
+                        ),
+                    )]
+                    .into(),
+                ),
+            );
 
             let mut state = ExecutionState::default();
 
@@ -663,11 +793,20 @@ mod tests {
             let mut values = BTreeMap::new();
             let mut identities = BTreeMap::new();
 
-            current_replacements(&state, &[(place.clone(), joined)].into(),
-                &Default::default(), &Default::default(), &mut values, &mut identities);
+            current_replacements(
+                &state,
+                &[(place.clone(), joined)].into(),
+                &Default::default(),
+                &Default::default(),
+                &mut values,
+                &mut identities,
+            );
 
-            assert_eq!(original.with_joined_values(&values, &identities) == original, unchanged,
-                "unchanged={unchanged}");
+            assert_eq!(
+                original.with_joined_values(&values, &identities) == original,
+                unchanged,
+                "unchanged={unchanged}"
+            );
         }
     }
 }

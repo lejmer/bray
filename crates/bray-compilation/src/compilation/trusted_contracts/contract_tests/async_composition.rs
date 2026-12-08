@@ -1,25 +1,35 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{source_function_body_key};
-use super::fixtures::{production_host_compilation};
+use super::fixtures::production_host_compilation;
+use crate::test_support::source_function_body_key;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn async_ownership_composition_checks_real_source_transitions() {
     let source = include_str!("../../../../../../xtask/fixtures/native-execution/async-ownership-composition.bray");
 
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), source);
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), source);
 
     let source_id = source_function_body_key(&compilation, "main").source().syntax().source_id();
-    let keys = compilation.declared_unit_keys_for_test().expect("composition units are declared");
 
-    for key in keys.iter().filter(|key| key.kind() == bray_bound_tree::BoundUnitKind::CallableBody
-        && key.source().syntax().source_id() == source_id) {
-          let properties = compilation.execution_properties(key.clone())
-              .expect("every composition function and lifecycle body is certified");
+    let keys = compilation
+        .declared_unit_keys_for_test()
+        .expect("composition units are declared");
 
-          assert!(!properties.diagnostics().has_errors(), "{key:?}: {:?}", properties.diagnostics());
+    for key in keys.iter().filter(|key| {
+        key.kind() == bray_bound_tree::BoundUnitKind::CallableBody && key.source().syntax().source_id() == source_id
+    }) {
+        let properties = compilation
+            .execution_properties(key.clone())
+            .expect("every composition function and lifecycle body is certified");
 
-        let checked = compilation.lowered_unit(key.clone())
+        assert!(
+            !properties.diagnostics().has_errors(),
+            "{key:?}: {:?}",
+            properties.diagnostics()
+        );
+
+        let checked = compilation
+            .lowered_unit(key.clone())
             .expect("every composition function and lifecycle body lowers");
 
         assert!(!checked.diagnostics().has_errors(), "{key:?}: {:?}", checked.diagnostics());
@@ -31,26 +41,41 @@ fn async_ownership_composition_rejects_fabricated_and_moved_owners() {
     let source = include_str!("../../../../../../xtask/fixtures/native-execution/async-ownership-composition.bray");
 
     for (original, replacement, body, expected) in [
-        ("acquire(false)", r#"ChildCleanup
+        (
+            "acquire(false)",
+            r#"ChildCleanup
         {
             marker = Marker
             {
             },
             cancelled = false,
             visits = 0
-        }"#, "produce", DiagnosticKind::CheckingTrustedObligationNotProven),
-        ("let pending = child(owner).start();", r#"let pending = child(owner).start();
-    observe(&owner);"#, "main", DiagnosticKind::CheckingUseOfMovedStorage),
-        ("await owner.advance();", r#"let pending = owner.advance();
+        }"#,
+            "produce",
+            DiagnosticKind::CheckingTrustedObligationNotProven,
+        ),
+        (
+            "let pending = child(owner).start();",
+            r#"let pending = child(owner).start();
+    observe(&owner);"#,
+            "main",
+            DiagnosticKind::CheckingUseOfMovedStorage,
+        ),
+        (
+            "await owner.advance();",
+            r#"let pending = owner.advance();
         observe(&owner);
-        await pending;"#, "transport", DiagnosticKind::CheckingConflictingBorrow),
+        await pending;"#,
+            "transport",
+            DiagnosticKind::CheckingConflictingBorrow,
+        ),
     ] {
         assert_eq!(source.matches(original).count(), 1);
 
         let invalid = source.replace(original, replacement);
 
-        let compilation = crate::test_support::production_standard_library_compilation(
-            crate::SelectedTarget::baseline(), &invalid);
+        let compilation =
+            crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), &invalid);
 
         let lowered = crate::test_support::source_function_lowering(&compilation, body);
 
@@ -64,52 +89,12 @@ fn composition_requires_the_exact_parent_token_continuation_and_origin() {
     for (parent, token, state, origin, destination, abandoning, valid) in [
         ("parent", "token", "state", "origin", "destination", 0, true),
         ("other", "token", "state", "origin", "destination", 0, false),
-        (
-            "parent",
-            "other_token",
-            "state",
-            "origin",
-            "destination",
-            0,
-            false,
-        ),
-        (
-            "parent",
-            "token",
-            "other_state",
-            "origin",
-            "destination",
-            0,
-            false,
-        ),
-        (
-            "parent",
-            "token",
-            "state",
-            "other_origin",
-            "destination",
-            0,
-            false,
-        ),
-        (
-            "parent",
-            "token",
-            "state",
-            "origin",
-            "other_destination",
-            0,
-            false,
-        ),
+        ("parent", "other_token", "state", "origin", "destination", 0, false),
+        ("parent", "token", "other_state", "origin", "destination", 0, false),
+        ("parent", "token", "state", "other_origin", "destination", 0, false),
+        ("parent", "token", "state", "origin", "other_destination", 0, false),
         ("parent", "token", "state", "origin", "destination", 1, true),
-        (
-            "parent",
-            "other_token",
-            "state",
-            "origin",
-            "destination",
-            1,
-            false,
-        ),
+        ("parent", "other_token", "state", "origin", "destination", 1, false),
     ] {
         let caller = format!(
             r#"

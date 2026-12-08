@@ -1,37 +1,31 @@
-pub(crate) const fn format_english_standard_library_manifest_problem(
-    problem: bray_diagnostics::DiagnosticStandardLibraryManifestProblem,
-) -> &'static str {
+pub(crate) fn format_english_standard_library_manifest_problem(
+    problem: &bray_diagnostics::DiagnosticStandardLibraryManifestProblem,
+) -> String {
     use bray_diagnostics::DiagnosticStandardLibraryManifestProblem;
 
-    match problem {
-        DiagnosticStandardLibraryManifestProblem::Malformed => "malformed JSON or schema",
+    let text = match problem {
+        DiagnosticStandardLibraryManifestProblem::Malformed(kind) => {
+            return format!(
+                "malformed JSON or schema: found {}",
+                super::document::format_english_document_parse_kind(*kind)
+            );
+        }
+        DiagnosticStandardLibraryManifestProblem::UnknownArtifactKind(kind) => {
+            return format!("unknown artifact kind '{kind}'");
+        }
         DiagnosticStandardLibraryManifestProblem::NonCanonicalEncoding => "non-canonical encoding",
         DiagnosticStandardLibraryManifestProblem::InvalidDigest => "invalid digest",
-        DiagnosticStandardLibraryManifestProblem::InvalidInterfaceArtifact => {
-            "invalid interface artifact"
-        }
-        DiagnosticStandardLibraryManifestProblem::InvalidImplementationArtifact => {
-            "invalid implementation artifact"
-        }
-        DiagnosticStandardLibraryManifestProblem::InvalidTargetArtifact => {
-            "artifact outside its target directory"
-        }
-        DiagnosticStandardLibraryManifestProblem::InvalidArtifactPath => {
-            "non-canonical artifact path"
-        }
+        DiagnosticStandardLibraryManifestProblem::InvalidInterfaceArtifact => "invalid interface artifact",
+        DiagnosticStandardLibraryManifestProblem::InvalidImplementationArtifact => "invalid implementation artifact",
+        DiagnosticStandardLibraryManifestProblem::InvalidTargetArtifact => "artifact outside its target directory",
+        DiagnosticStandardLibraryManifestProblem::InvalidArtifactPath => "non-canonical artifact path",
         DiagnosticStandardLibraryManifestProblem::MissingArtifact => "missing required artifact",
         DiagnosticStandardLibraryManifestProblem::DuplicateArtifact => "duplicate artifact record",
-        DiagnosticStandardLibraryManifestProblem::DuplicateArtifactPath => {
-            "duplicate artifact path"
-        }
+        DiagnosticStandardLibraryManifestProblem::DuplicateArtifactPath => "duplicate artifact path",
         DiagnosticStandardLibraryManifestProblem::MissingTarget => "missing target inventory",
         DiagnosticStandardLibraryManifestProblem::DuplicateTarget => "duplicate target inventory",
-        DiagnosticStandardLibraryManifestProblem::InvalidIdentity => {
-            "invalid standard library identity"
-        }
-        DiagnosticStandardLibraryManifestProblem::InvalidNativeLink => {
-            "invalid native link requirement"
-        }
+        DiagnosticStandardLibraryManifestProblem::InvalidIdentity => "invalid standard library identity",
+        DiagnosticStandardLibraryManifestProblem::InvalidNativeLink => "invalid native link requirement",
         DiagnosticStandardLibraryManifestProblem::InvalidPlatformServices => {
             "native support library does not identify its operations"
         }
@@ -39,29 +33,30 @@ pub(crate) const fn format_english_standard_library_manifest_problem(
             "native operation appears in multiple support libraries"
         }
         DiagnosticStandardLibraryManifestProblem::InvalidNativeArtifact(cause) => {
-            format_english_native_artifact_problem(cause)
+            return format_english_native_artifact_problem(*cause);
         }
-        DiagnosticStandardLibraryManifestProblem::NativeDemandUnresolved => {
-            "native unit demand has no provider"
-        }
+        DiagnosticStandardLibraryManifestProblem::NativeDemandUnresolved => "native unit demand has no provider",
         DiagnosticStandardLibraryManifestProblem::NativeProviderConflict => {
             "native units contain conflicting strong providers"
         }
         DiagnosticStandardLibraryManifestProblem::BundleDigestMismatch => "bundle digest mismatch",
-        DiagnosticStandardLibraryManifestProblem::LengthExceeded => {
-            "value exceeds the manifest size limit"
-        }
-    }
+        DiagnosticStandardLibraryManifestProblem::LengthExceeded => "value exceeds the manifest size limit",
+    };
+
+    text.to_owned()
 }
 
-pub(super) const fn format_english_native_artifact_problem(
-    cause: bray_diagnostics::DiagnosticNativeArtifactCause,
-) -> &'static str {
+pub(super) fn format_english_native_artifact_problem(cause: bray_diagnostics::DiagnosticNativeArtifactCause) -> String {
     use bray_diagnostics::DiagnosticNativeArtifactCause as Cause;
 
-    match cause {
+    let text = match cause {
         Cause::IndexSizeLimitExceeded => "native index exceeds its size limit",
-        Cause::IndexMalformed => "native index is malformed",
+        Cause::IndexMalformed(kind) => {
+            return format!(
+                "native index is malformed: found {}",
+                super::document::format_english_document_parse_kind(kind)
+            );
+        }
         Cause::IndexUnsupportedSchema => "native index schema is unsupported",
         Cause::IndexInvalidTarget => "native index target is invalid",
         Cause::IndexInvalidDigest => "native index digest is invalid",
@@ -85,14 +80,14 @@ pub(super) const fn format_english_native_artifact_problem(
         Cause::MissingUnit => "native unit is missing",
         Cause::UnindexedUnit => "native unit is not indexed",
         Cause::InvalidBinding => "native unit binding is invalid",
-    }
+    };
+
+    text.to_owned()
 }
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{
-        DiagnosticNativeArtifactCause, DiagnosticStandardLibraryManifestProblem,
-    };
+    use bray_diagnostics::{DiagnosticNativeArtifactCause, DiagnosticStandardLibraryManifestProblem};
 
     use super::format_english_standard_library_manifest_problem;
 
@@ -103,7 +98,7 @@ mod tests {
         );
 
         assert_eq!(
-            format_english_standard_library_manifest_problem(problem),
+            format_english_standard_library_manifest_problem(&problem),
             "native index uses another code generation policy"
         );
     }

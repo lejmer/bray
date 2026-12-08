@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 const MAXIMUM_BATCH_PLAN_COUNT: usize = 64;
 /// Maximum encoded bytes accepted for one external batch request document.
@@ -13,10 +13,7 @@ const MAXIMUM_TEST_BATCH_TEXT_BYTES: usize = 64 * 1024;
 
 /// One ordered native test execution over a shared freshly built host.
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg_attr(
-    feature = "serialization",
-    derive(serde::Deserialize, serde::Serialize)
-)]
+#[cfg_attr(feature = "serialization", derive(serde::Deserialize, serde::Serialize))]
 #[cfg_attr(feature = "serialization", serde(deny_unknown_fields))]
 pub struct TestBatchPlan {
     identity: String,
@@ -33,36 +30,16 @@ impl TestBatchPlan {
         maximum_concurrency: usize,
         timeout_milliseconds: Option<u64>,
     ) -> Result<Self, TestBatchPlanError> {
-        let identity = identity.into();
-
-        if !valid_plan_identity(&identity) {
-            return Err(TestBatchPlanError::Identity);
-        }
-
-        if maximum_concurrency == 0 {
-            return Err(TestBatchPlanError::Concurrency);
-        }
-
-        let mut bounded_filters = Vec::new();
-
-        for filter in filters {
-            if bounded_filters.len() == MAXIMUM_TEST_BATCH_PLAN_FILTERS {
-                return Err(TestBatchPlanError::FilterCount);
-            }
-
-            if filter.is_empty() || filter.len() > MAXIMUM_TEST_BATCH_FILTER_BYTES {
-                return Err(TestBatchPlanError::Filter);
-            }
-
-            bounded_filters.push(filter);
-        }
-
-        Ok(Self {
-            identity,
-            filters: bounded_filters,
+        let plan = Self {
+            identity: identity.into(),
+            filters: filters.into_iter().collect(),
             maximum_concurrency,
             timeout_milliseconds,
-        })
+        };
+
+        plan.validate()?;
+
+        Ok(plan)
     }
 
     /// Returns the stable plan identity.
@@ -86,57 +63,90 @@ impl TestBatchPlan {
     }
 
     fn validate(&self) -> Result<(), TestBatchPlanError> {
-        if !valid_plan_identity(&self.identity) {
-            return Err(TestBatchPlanError::Identity);
+        if self.identity.is_empty() {
+            return Err(TestBatchPlanError::EmptyIdentity);
+        }
+
+        if self.identity.len() > MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES {
+            return Err(TestBatchPlanError::IdentityTooLong {
+                length: self.identity.len(),
+                maximum: MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES,
+            });
+        }
+
+        if let Some(offset) = self
+            .identity
+            .bytes()
+            .position(|byte| !(byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'))
+        {
+            return Err(TestBatchPlanError::IdentityCharacter { offset });
         }
 
         if self.maximum_concurrency == 0 {
-            return Err(TestBatchPlanError::Concurrency);
+            return Err(TestBatchPlanError::NoWorkers);
         }
 
         if self.filters.len() > MAXIMUM_TEST_BATCH_PLAN_FILTERS {
-            return Err(TestBatchPlanError::FilterCount);
+            return Err(TestBatchPlanError::TooManyFilters {
+                count: self.filters.len(),
+                maximum: MAXIMUM_TEST_BATCH_PLAN_FILTERS,
+            });
         }
 
-        if self
-            .filters
-            .iter()
-            .any(|filter| filter.is_empty() || filter.len() > MAXIMUM_TEST_BATCH_FILTER_BYTES)
-        {
-            return Err(TestBatchPlanError::Filter);
+        for (filter, text) in self.filters.iter().enumerate() {
+            if text.is_empty() {
+                return Err(TestBatchPlanError::EmptyFilter { filter });
+            }
+
+            if text.len() > MAXIMUM_TEST_BATCH_FILTER_BYTES {
+                return Err(TestBatchPlanError::FilterTooLong {
+                    filter,
+                    length: text.len(),
+                    maximum: MAXIMUM_TEST_BATCH_FILTER_BYTES,
+                });
+            }
         }
 
         Ok(())
     }
 }
 
-fn valid_plan_identity(identity: &str) -> bool {
-    !identity.is_empty()
-        && identity.len() <= MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES
-        && identity
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-}
-
-/// Stable rejection category for one test batch plan.
+/// The exact protocol limit that one test batch plan violates.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TestBatchPlanError {
-    /// The plan identity is empty, too long, or contains unsupported bytes.
-    Identity,
-    /// The plan contains too many selection filters.
-    FilterCount,
-    /// One selection filter is empty or exceeds the finite text limit.
-    Filter,
+    /// The plan identity is empty.
+    EmptyIdentity,
+    /// The plan identity is longer than the protocol allows.
+    IdentityTooLong {
+        length: usize,
+        maximum: usize,
+    },
+    /// The plan identity has a byte other than a lowercase ASCII letter, digit, or `-` at this offset.
+    IdentityCharacter {
+        offset: usize,
+    },
     /// The plan requests no execution workers.
-    Concurrency,
+    NoWorkers,
+    /// The plan has more selection filters than the protocol allows.
+    TooManyFilters {
+        count: usize,
+        maximum: usize,
+    },
+    /// The selection filter at this position is empty.
+    EmptyFilter {
+        filter: usize,
+    },
+    /// The selection filter at this position is longer than the protocol allows.
+    FilterTooLong {
+        filter: usize,
+        length: usize,
+        maximum: usize,
+    },
 }
 
 /// Ordered execution plans sharing one freshly built set of test hosts.
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg_attr(
-    feature = "serialization",
-    derive(serde::Deserialize, serde::Serialize)
-)]
+#[cfg_attr(feature = "serialization", derive(serde::Deserialize, serde::Serialize))]
 #[cfg_attr(feature = "serialization", serde(deny_unknown_fields))]
 pub struct TestBatchRequest {
     plans: Vec<TestBatchPlan>,
@@ -144,29 +154,53 @@ pub struct TestBatchRequest {
 
 impl TestBatchRequest {
     /// Creates a finite nonempty batch with unique identities and bounded aggregate text.
-    pub fn try_new(
-        plans: impl IntoIterator<Item = TestBatchPlan>,
-    ) -> Result<Self, TestBatchRequestError> {
-        let mut bounded_plans = Vec::new();
+    pub fn try_new(plans: impl IntoIterator<Item = TestBatchPlan>) -> Result<Self, TestBatchRequestError> {
+        let request = Self { plans: plans.into_iter().collect() };
 
-        for plan in plans {
-            if bounded_plans.len() == MAXIMUM_BATCH_PLAN_COUNT {
-                return Err(TestBatchRequestError::PlanCount);
-            }
+        request.validate()?;
 
-            bounded_plans.push(plan);
-        }
-
-        validate_plans(&bounded_plans)?;
-
-        Ok(Self {
-            plans: bounded_plans,
-        })
+        Ok(request)
     }
 
     /// Validates data decoded at an external serialization boundary.
     pub fn validate(&self) -> Result<(), TestBatchRequestError> {
-        validate_plans(&self.plans)
+        let plans = &self.plans;
+
+        if plans.is_empty() {
+            return Err(TestBatchRequestError::NoPlans);
+        }
+
+        if plans.len() > MAXIMUM_BATCH_PLAN_COUNT {
+            return Err(TestBatchRequestError::TooManyPlans {
+                count: plans.len(),
+                maximum: MAXIMUM_BATCH_PLAN_COUNT,
+            });
+        }
+
+        let mut identities = BTreeMap::new();
+        let mut text_bytes = 0_usize;
+
+        for (index, plan) in plans.iter().enumerate() {
+            plan.validate().map_err(|error| TestBatchRequestError::Plan { index, error })?;
+
+            if let Some(&first) = identities.get(plan.identity()) {
+                return Err(TestBatchRequestError::DuplicateIdentity { index, first });
+            }
+
+            identities.insert(plan.identity(), index);
+
+            // Validated plans bound each text, so the sum cannot overflow.
+            text_bytes += plan.identity.len() + plan.filters.iter().map(String::len).sum::<usize>();
+        }
+
+        if text_bytes > MAXIMUM_TEST_BATCH_TEXT_BYTES {
+            return Err(TestBatchRequestError::TextTooLong {
+                length: text_bytes,
+                maximum: MAXIMUM_TEST_BATCH_TEXT_BYTES,
+            });
+        }
+
+        Ok(())
     }
 
     /// Returns plans in execution order.
@@ -175,57 +209,38 @@ impl TestBatchRequest {
     }
 }
 
-fn validate_plans(plans: &[TestBatchPlan]) -> Result<(), TestBatchRequestError> {
-    if plans.is_empty() || plans.len() > MAXIMUM_BATCH_PLAN_COUNT {
-        return Err(TestBatchRequestError::PlanCount);
-    }
-
-    let mut identities = BTreeSet::new();
-    let mut text_bytes = 0_usize;
-
-    for plan in plans {
-        plan.validate().map_err(TestBatchRequestError::Plan)?;
-
-        if !identities.insert(plan.identity()) {
-            return Err(TestBatchRequestError::DuplicateIdentity);
-        }
-
-        text_bytes = text_bytes
-            .checked_add(plan.identity.len())
-            .and_then(|bytes| {
-                plan.filters
-                    .iter()
-                    .try_fold(bytes, |bytes, filter| bytes.checked_add(filter.len()))
-            })
-            .ok_or(TestBatchRequestError::AggregateBytes)?;
-    }
-
-    if text_bytes > MAXIMUM_TEST_BATCH_TEXT_BYTES {
-        return Err(TestBatchRequestError::AggregateBytes);
-    }
-
-    Ok(())
-}
-
-/// Stable rejection category for a test batch request.
+/// The exact protocol limit that a test batch request violates.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TestBatchRequestError {
-    /// The batch is empty or exceeds the finite plan limit.
-    PlanCount,
-    /// One plan violates its finite identity, filter, or worker contract.
-    Plan(TestBatchPlanError),
-    /// Two plans use the same identity.
-    DuplicateIdentity,
-    /// The aggregate request text exceeds the finite protocol limit.
-    AggregateBytes,
+    /// The batch has no plans.
+    NoPlans,
+    /// The batch has more plans than the protocol allows.
+    TooManyPlans {
+        count: usize,
+        maximum: usize,
+    },
+    /// The plan at this index violates a plan limit.
+    Plan {
+        index: usize,
+        error: TestBatchPlanError,
+    },
+    /// The plan at this index repeats the identity of an earlier plan.
+    DuplicateIdentity {
+        index: usize,
+        first: usize,
+    },
+    /// The identities and filters of all plans together are longer than the protocol allows.
+    TextTooLong {
+        length: usize,
+        maximum: usize,
+    },
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        MAXIMUM_TEST_BATCH_FILTER_BYTES, MAXIMUM_TEST_BATCH_PLAN_FILTERS,
-        MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES, TestBatchPlan, TestBatchPlanError,
-        TestBatchRequest, TestBatchRequestError,
+        MAXIMUM_TEST_BATCH_FILTER_BYTES, MAXIMUM_TEST_BATCH_PLAN_FILTERS, MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES,
+        TestBatchPlan, TestBatchPlanError, TestBatchRequest, TestBatchRequestError,
     };
 
     #[test]
@@ -243,25 +258,37 @@ mod tests {
 
         assert_eq!(
             TestBatchRequest::try_new([first.clone(), first]),
-            Err(TestBatchRequestError::DuplicateIdentity)
+            Err(TestBatchRequestError::DuplicateIdentity { index: 1, first: 0 })
         );
 
-        assert_eq!(
-            TestBatchRequest::try_new([]),
-            Err(TestBatchRequestError::PlanCount)
-        );
+        assert_eq!(TestBatchRequest::try_new([]), Err(TestBatchRequestError::NoPlans));
     }
 
     #[test]
     fn plan_construction_rejects_oversized_identity_filters_and_filter_text() {
         assert_eq!(
-            TestBatchPlan::try_new(
-                "a".repeat(MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES + 1),
-                [],
-                1,
-                None,
-            ),
-            Err(TestBatchPlanError::Identity)
+            TestBatchPlan::try_new("a".repeat(MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES + 1), [], 1, None,),
+            Err(TestBatchPlanError::IdentityTooLong {
+                length: MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES + 1,
+                maximum: MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES,
+            })
+        );
+
+        assert_eq!(
+            TestBatchPlan::try_new("Upper", [], 1, None),
+            Err(TestBatchPlanError::IdentityCharacter { offset: 0 })
+        );
+
+        assert_eq!(TestBatchPlan::try_new("", [], 1, None), Err(TestBatchPlanError::EmptyIdentity));
+
+        assert_eq!(
+            TestBatchPlan::try_new("workers", [], 0, None),
+            Err(TestBatchPlanError::NoWorkers)
+        );
+
+        assert_eq!(
+            TestBatchPlan::try_new("empty-filter", ["x".to_owned(), String::new()], 1, None),
+            Err(TestBatchPlanError::EmptyFilter { filter: 1 })
         );
 
         assert_eq!(
@@ -271,17 +298,19 @@ mod tests {
                 1,
                 None,
             ),
-            Err(TestBatchPlanError::FilterCount)
+            Err(TestBatchPlanError::TooManyFilters {
+                count: MAXIMUM_TEST_BATCH_PLAN_FILTERS + 1,
+                maximum: MAXIMUM_TEST_BATCH_PLAN_FILTERS,
+            })
         );
 
         assert_eq!(
-            TestBatchPlan::try_new(
-                "filter-text",
-                ["x".repeat(MAXIMUM_TEST_BATCH_FILTER_BYTES + 1)],
-                1,
-                None,
-            ),
-            Err(TestBatchPlanError::Filter)
+            TestBatchPlan::try_new("filter-text", ["x".repeat(MAXIMUM_TEST_BATCH_FILTER_BYTES + 1)], 1, None,),
+            Err(TestBatchPlanError::FilterTooLong {
+                filter: 0,
+                length: MAXIMUM_TEST_BATCH_FILTER_BYTES + 1,
+                maximum: MAXIMUM_TEST_BATCH_FILTER_BYTES,
+            })
         );
     }
 
@@ -290,17 +319,16 @@ mod tests {
         let plans = (0..64).map(|index| {
             TestBatchPlan::try_new(
                 format!("plan-{index}"),
-                (0..MAXIMUM_TEST_BATCH_PLAN_FILTERS)
-                    .map(|_| "x".repeat(MAXIMUM_TEST_BATCH_FILTER_BYTES)),
+                (0..MAXIMUM_TEST_BATCH_PLAN_FILTERS).map(|_| "x".repeat(MAXIMUM_TEST_BATCH_FILTER_BYTES)),
                 1,
                 None,
             )
             .unwrap_or_else(|error| panic!("individual plan must be bounded: {error:?}"))
         });
 
-        assert_eq!(
+        assert!(matches!(
             TestBatchRequest::try_new(plans),
-            Err(TestBatchRequestError::AggregateBytes)
-        );
+            Err(TestBatchRequestError::TextTooLong { maximum: 65_536, .. })
+        ));
     }
 }

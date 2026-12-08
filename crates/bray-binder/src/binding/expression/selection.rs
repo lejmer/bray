@@ -1,12 +1,10 @@
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundLeadingDotVariantExpression,
-    BoundMemberAccessExpression, BoundMemberSelector, BoundNodeOrigin, BoundReferenceTarget,
-    BoundTraitQualifiedMemberExpression,
+    BoundExpression, BoundExpressionId, BoundLeadingDotVariantExpression, BoundMemberAccessExpression,
+    BoundMemberSelector, BoundNodeOrigin, BoundReferenceTarget, BoundTraitQualifiedMemberExpression,
 };
 use bray_symbols::{AnySymbolId, MemberLookupResult, NameAccess};
 use bray_syntax::{
-    CallOperationSyntax, LeadingDotVariantExpressionSyntax, MemberAccessOperationSyntax,
-    SourceSyntaxNode,
+    CallOperationSyntax, LeadingDotVariantExpressionSyntax, MemberAccessOperationSyntax, SourceSyntaxNode,
 };
 
 use super::super::name::symbol_name;
@@ -25,15 +23,10 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        let selector =
-            symbol_name(syntax.source(), &syntax.identifier_token()).map(BoundMemberSelector::Name);
+        let selector = symbol_name(syntax.source(), &syntax.identifier_token()).map(BoundMemberSelector::Name);
 
-        let expression = BoundLeadingDotVariantExpression::new(
-            binder.source_origin(syntax),
-            selector,
-            None,
-            syntax.is_recovered(),
-        );
+        let expression =
+            BoundLeadingDotVariantExpression::new(binder.source_origin(syntax), selector, None, syntax.is_recovered());
 
         self.push(binder, BoundExpression::LeadingDotVariant(expression))
     }
@@ -58,17 +51,11 @@ impl ExpressionBinder {
 
         if let BoundExpression::Call(call) = &call
             && (call.generic_arguments().is_empty()
-                || binder
-                    .unit_view()
-                    .is_compile_time_qualifier(call.callee(), None))
+                || binder.unit_view().is_compile_time_qualifier(call.callee(), None))
             && let [argument] = call.arguments()
             && argument.name().is_none()
-            && let Some(BoundExpression::Name(name)) =
-                binder.unit_view().expression(argument.expression())
-            && matches!(
-                name.target(),
-                BoundReferenceTarget::Surface(AnySymbolId::Trait(_))
-            )
+            && let Some(BoundExpression::Name(name)) = binder.unit_view().expression(argument.expression())
+            && matches!(name.target(), BoundReferenceTarget::Surface(AnySymbolId::Trait(_)))
         {
             let mut receiver = call.callee();
 
@@ -85,9 +72,7 @@ impl ExpressionBinder {
                 }
             }
 
-            let access = if binder.unit_view().name_access(argument.expression())
-                == Some(NameAccess::Internal)
-            {
+            let access = if binder.unit_view().name_access(argument.expression()) == Some(NameAccess::Internal) {
                 NameAccess::Internal
             } else {
                 access
@@ -136,8 +121,7 @@ impl ExpressionBinder {
                 return self.push_error_at(binder, origin);
             };
 
-            let member =
-                binder.bind_member(namespace.into(), syntax.source(), token, lookup_access)?;
+            let member = binder.bind_member(namespace.into(), syntax.source(), token, lookup_access)?;
 
             return match member {
                 MemberLookupResult::Found(member) => self.push_resolved_reference(
@@ -158,17 +142,9 @@ impl ExpressionBinder {
 
         let selector = member_selector(syntax);
 
-        let is_recovered =
-            syntax.is_recovered() || selector.is_none() || binder.expression_is_recovered(receiver);
+        let is_recovered = syntax.is_recovered() || selector.is_none() || binder.expression_is_recovered(receiver);
 
-        let expression = BoundMemberAccessExpression::new(
-            origin,
-            receiver,
-            selector,
-            None,
-            is_recovered,
-            access,
-        );
+        let expression = BoundMemberAccessExpression::new(origin, receiver, selector, None, is_recovered, access);
 
         self.push(binder, BoundExpression::MemberAccess(expression))
     }

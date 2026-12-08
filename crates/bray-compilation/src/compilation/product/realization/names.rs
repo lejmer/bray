@@ -14,12 +14,7 @@ pub(in crate::compilation) fn generated_symbol_name(
     category: &str,
     identity: &impl Hash,
 ) -> Result<BinarySymbolName, CodegenPreparationError> {
-    binary_symbol_name(
-        target,
-        linkage,
-        category,
-        generated_identity(category, identity),
-    )
+    binary_symbol_name(target, linkage, category, generated_identity(category, identity))
 }
 
 pub(in crate::compilation) fn generated_identity(category: &str, identity: &impl Hash) -> [u8; 32] {
@@ -57,12 +52,7 @@ pub(in crate::compilation) fn generated_frame_symbol_name(
     frame.hash(&mut hasher);
     operation.hash(&mut hasher);
 
-    binary_symbol_name(
-        target,
-        CodegenLinkage::Internal,
-        operation.as_str(),
-        hasher.finalize(),
-    )
+    binary_symbol_name(target, CodegenLinkage::Internal, operation.as_str(), hasher.finalize())
 }
 
 pub(super) fn binary_symbol_name(
@@ -83,8 +73,7 @@ pub(super) fn binary_symbol_name(
         let _ = write!(name, "{byte:02x}");
     }
 
-    BinarySymbolName::try_new(name)
-        .ok_or_else(|| panic!("checked native InvalidSymbolName contract failed"))
+    BinarySymbolName::try_new(name).ok_or_else(|| panic!("checked native InvalidSymbolName contract failed"))
 }
 
 /// Native address paired with an unnamed Bray body, including imported native bodies.

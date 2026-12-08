@@ -39,10 +39,7 @@ fn truncated_headers_identify_the_exact_field() {
 
     for (length, expected_field) in cases {
         let error = PackageImplementationArtifact::try_from_bytes(
-            artifact
-                .shared_bytes()
-                .expect("fixture `shared_bytes` call must succeed")[..length]
-                .to_vec(),
+            artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed")[..length].to_vec(),
             InterfaceValidationLimits::default(),
         )
         .expect_err("truncated implementation header must be rejected");
@@ -76,7 +73,9 @@ fn artifacts_reject_duplicate_constant_body_owners() {
 
     assert_eq!(
         result,
-        Err(PackageImplementationArtifactBuildError::DuplicateCallableBody(fixture.body.owner()))
+        Err(PackageImplementationArtifactBuildError::DuplicateCallableBody(
+            fixture.body.owner()
+        ))
     );
 }
 
@@ -85,26 +84,14 @@ fn artifacts_reject_platform_services_on_nested_executable_templates() {
     let fixture = artifact_fixture();
     let owner = generic_callable_owner(&fixture.bundle);
 
-    let root = InterfaceExecutableTemplate::new(
-        owner,
-        bray_ir::MirExecutableTemplateId::ROOT,
-        2,
-        [1_u8, 2, 3],
-    )
-    .unwrap_or_else(|| panic!("non-empty executable payload must be valid"));
+    let root = InterfaceExecutableTemplate::new(owner, bray_ir::MirExecutableTemplateId::ROOT, 2, [1_u8, 2, 3])
+        .unwrap_or_else(|| panic!("non-empty executable payload must be valid"));
 
-    let nested = InterfaceExecutableTemplate::new(
-        owner,
-        bray_ir::MirExecutableTemplateId::new(1),
-        2,
-        [4_u8, 5, 6],
-    )
-    .map(|template| {
-        template.with_platform_service(Some(
-            bray_runtime_interface::PlatformServiceRole::StandardOutputFlush,
-        ))
-    })
-    .unwrap_or_else(|| panic!("non-empty executable payload must be valid"));
+    let nested = InterfaceExecutableTemplate::new(owner, bray_ir::MirExecutableTemplateId::new(1), 2, [4_u8, 5, 6])
+        .map(|template| {
+            template.with_platform_service(Some(bray_runtime_interface::PlatformServiceRole::StandardOutputFlush))
+        })
+        .unwrap_or_else(|| panic!("non-empty executable payload must be valid"));
 
     let result = PackageImplementationArtifact::try_new(
         &fixture.interface,
@@ -129,13 +116,8 @@ fn artifacts_reject_incomplete_executable_template_families() {
     let fixture = artifact_fixture();
     let owner = generic_callable_owner(&fixture.bundle);
 
-    let root = InterfaceExecutableTemplate::new(
-        owner,
-        bray_ir::MirExecutableTemplateId::ROOT,
-        2,
-        [1_u8, 2, 3],
-    )
-    .unwrap_or_else(|| panic!("non-empty executable payload must be valid"));
+    let root = InterfaceExecutableTemplate::new(owner, bray_ir::MirExecutableTemplateId::ROOT, 2, [1_u8, 2, 3])
+        .unwrap_or_else(|| panic!("non-empty executable payload must be valid"));
 
     let identity = super::super::construction::implementation_identity(
         &fixture.interface,
@@ -144,26 +126,14 @@ fn artifacts_reject_incomplete_executable_template_families() {
         fixture.bundle.implementation_configuration().clone(),
     );
 
-    let bytes = encode_artifact(
-        &identity,
-        &[],
-        std::slice::from_ref(&root),
-        &[],
-        &[],
-        None,
-        &[],
-        &[],
-    )
-    .unwrap_or_else(|error| panic!("test artifact must encode: {error:?}"));
+    let bytes = encode_artifact(&identity, &[], std::slice::from_ref(&root), &[], &[], None, &[], &[])
+        .unwrap_or_else(|error| panic!("test artifact must encode: {error:?}"));
 
-    let result =
-        PackageImplementationArtifact::try_from_bytes(bytes, InterfaceValidationLimits::default());
+    let result = PackageImplementationArtifact::try_from_bytes(bytes, InterfaceValidationLimits::default());
 
     assert_eq!(
         result,
-        Err(crate::implementation::invalid_value(
-            crate::InterfaceValidationField::Value
-        ))
+        Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Value))
     );
 }
 
@@ -196,20 +166,11 @@ fn artifacts_publish_complete_inspectable_identity_and_reject_configuration_mism
     expected_runtime_requirements.sort_unstable();
     expected_runtime_requirements.dedup();
 
-    assert_eq!(
-        artifact.identity().interface(),
-        fixture.bundle.surface().identity()
-    );
+    assert_eq!(artifact.identity().interface(), fixture.bundle.surface().identity());
 
-    assert_eq!(
-        artifact.identity().dependencies(),
-        fixture.bundle.surface().dependencies()
-    );
+    assert_eq!(artifact.identity().dependencies(), fixture.bundle.surface().dependencies());
 
-    assert_eq!(
-        artifact.identity().runtime_requirements(),
-        expected_runtime_requirements
-    );
+    assert_eq!(artifact.identity().runtime_requirements(), expected_runtime_requirements);
 
     assert_eq!(
         artifact.identity().configuration(),
@@ -220,18 +181,10 @@ fn artifacts_publish_complete_inspectable_identity_and_reject_configuration_mism
         .unwrap_or_else(|| panic!("test runtime identity must be valid"));
 
     let mismatched = PackageImplementationConfiguration::new(
-        fixture
-            .bundle
-            .implementation_configuration()
-            .target_properties()
-            .clone(),
+        fixture.bundle.implementation_configuration().target_properties().clone(),
         Some(selected_runtime),
         fixture.bundle.implementation_configuration().runtime_abi(),
-        fixture
-            .bundle
-            .implementation_configuration()
-            .panic_abi()
-            .clone(),
+        fixture.bundle.implementation_configuration().panic_abi().clone(),
     );
 
     assert!(matches!(
@@ -252,14 +205,10 @@ fn artifacts_publish_complete_inspectable_identity_and_reject_configuration_mism
     )
     .unwrap_or_else(|error| panic!("selected runtime identity must round trip: {error:?}"));
 
-    assert_eq!(
-        selected_runtime_artifact.identity().configuration(),
-        &mismatched
-    );
+    assert_eq!(selected_runtime_artifact.identity().configuration(), &mismatched);
 
     assert!(matches!(
-        selected_runtime_artifact
-            .validate_configuration(fixture.bundle.implementation_configuration()),
+        selected_runtime_artifact.validate_configuration(fixture.bundle.implementation_configuration()),
         Err(InterfaceValidationError::ImplementationConfigurationMismatch { .. })
     ));
 
@@ -271,29 +220,17 @@ fn artifacts_publish_complete_inspectable_identity_and_reject_configuration_mism
     let alternate_target = PackageImplementationConfiguration::for_mir_target(
         &alternate_target,
         None,
-        fixture
-            .bundle
-            .implementation_configuration()
-            .panic_abi()
-            .clone(),
+        fixture.bundle.implementation_configuration().panic_abi().clone(),
     );
 
     assert_ne!(
         alternate_target.target_properties().machine(),
-        artifact
-            .identity()
-            .configuration()
-            .target_properties()
-            .machine()
+        artifact.identity().configuration().target_properties().machine()
     );
 
     assert_ne!(
         alternate_target.target_properties().properties(),
-        artifact
-            .identity()
-            .configuration()
-            .target_properties()
-            .properties()
+        artifact.identity().configuration().target_properties().properties()
     );
 
     assert!(matches!(

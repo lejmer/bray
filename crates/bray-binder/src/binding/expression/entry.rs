@@ -20,10 +20,7 @@ where
     ) -> BindingResult<BoundBlockId, C::UpstreamError> {
         let mut binder = ExpressionBinder::new(path_context, error_type);
 
-        let target = ControlTarget::new(
-            ControlTargetKind::Callable,
-            self.unit().key().source().syntax(),
-        );
+        let target = ControlTarget::new(ControlTargetKind::Callable, self.unit().key().source().syntax());
 
         self.push_control_target(target);
 

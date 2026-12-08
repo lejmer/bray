@@ -1,8 +1,6 @@
 use std::sync::Arc;
 
-use crate::{
-    ModulePathKey, PackageIdentity, SymbolKind, SymbolName, SymbolOrdinal, SynthesizedSymbolRole,
-};
+use crate::{ModulePathKey, PackageIdentity, SymbolKind, SymbolName, SymbolOrdinal, SynthesizedSymbolRole};
 
 /// The external identity rule used for a declaration under a semantic owner.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -76,10 +74,7 @@ impl ExternalSymbolKey {
             return None;
         }
 
-        Some(Self::from_data(ExternalSymbolKeyData::Module {
-            package,
-            path,
-        }))
+        Some(Self::from_data(ExternalSymbolKeyData::Module { package, path }))
     }
 
     /// Creates a named declaration key when the kind can be interface-addressable.
@@ -91,11 +86,7 @@ impl ExternalSymbolKey {
     ///
     /// This form covers parameters and independently identified declarations such as overload
     /// arms. The producer remains responsible for selecting the language-defined identity form.
-    pub fn ordinal(
-        owner: ExternalSymbolKey,
-        kind: SymbolKind,
-        ordinal: SymbolOrdinal,
-    ) -> Option<Self> {
+    pub fn ordinal(owner: ExternalSymbolKey, kind: SymbolKind, ordinal: SymbolOrdinal) -> Option<Self> {
         Self::declaration(owner, kind, ExternalDeclarationIdentity::Ordinal(ordinal))
     }
 
@@ -109,11 +100,7 @@ impl ExternalSymbolKey {
             return None;
         }
 
-        Some(Self::from_data(ExternalSymbolKeyData::Synthesized {
-            owner,
-            role,
-            ordinal,
-        }))
+        Some(Self::from_data(ExternalSymbolKeyData::Synthesized { owner, role, ordinal }))
     }
 
     /// Returns the structured data forming this key.
@@ -150,20 +137,12 @@ impl ExternalSymbolKey {
         }
     }
 
-    fn declaration(
-        owner: ExternalSymbolKey,
-        kind: SymbolKind,
-        identity: ExternalDeclarationIdentity,
-    ) -> Option<Self> {
+    fn declaration(owner: ExternalSymbolKey, kind: SymbolKind, identity: ExternalDeclarationIdentity) -> Option<Self> {
         if !can_be_external_declaration(kind) {
             return None;
         }
 
-        Some(Self::from_data(ExternalSymbolKeyData::Declaration {
-            owner,
-            kind,
-            identity,
-        }))
+        Some(Self::from_data(ExternalSymbolKeyData::Declaration { owner, kind, identity }))
     }
 
     fn from_data(data: ExternalSymbolKeyData) -> Self {
@@ -198,10 +177,7 @@ const fn role_requires_ordinal(role: SynthesizedSymbolRole) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData};
-    use crate::{
-        ModulePathKey, PackageIdentity, SymbolKind, SymbolName, SymbolOrdinal,
-        SynthesizedSymbolRole,
-    };
+    use crate::{ModulePathKey, PackageIdentity, SymbolKind, SymbolName, SymbolOrdinal, SynthesizedSymbolRole};
 
     fn package_identity() -> PackageIdentity {
         match PackageIdentity::try_new("example.package") {
@@ -259,8 +235,7 @@ mod tests {
     fn external_key_components_affect_identity() {
         let named = ExternalSymbolKey::named(module_key(), SymbolKind::Function, name("run"));
 
-        let ordinal =
-            ExternalSymbolKey::ordinal(module_key(), SymbolKind::Function, SymbolOrdinal::new(0));
+        let ordinal = ExternalSymbolKey::ordinal(module_key(), SymbolKind::Function, SymbolOrdinal::new(0));
 
         let other_kind = ExternalSymbolKey::named(module_key(), SymbolKind::Predicate, name("run"));
 
@@ -295,11 +270,8 @@ mod tests {
 
     #[test]
     fn synthesized_keys_validate_role_ordinals() {
-        let implementation = ExternalSymbolKey::ordinal(
-            module_key(),
-            SymbolKind::InherentImplementation,
-            SymbolOrdinal::new(0),
-        );
+        let implementation =
+            ExternalSymbolKey::ordinal(module_key(), SymbolKind::InherentImplementation, SymbolOrdinal::new(0));
 
         let Some(implementation) = implementation else {
             panic!("implementation must support owner-relative identity");

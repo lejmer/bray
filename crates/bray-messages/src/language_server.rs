@@ -34,6 +34,28 @@ pub enum LanguageServerMessage {
     DependencyUnavailable,
 }
 
+/// A document notification whose parameters the language server decodes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LanguageServerDocumentNotification {
+    /// `textDocument/didOpen`.
+    DidOpen,
+    /// `textDocument/didChange`.
+    DidChange,
+    /// `textDocument/didClose`.
+    DidClose,
+}
+
+impl LanguageServerDocumentNotification {
+    /// Returns the protocol method name.
+    pub const fn method(self) -> &'static str {
+        match self {
+            Self::DidOpen => "textDocument/didOpen",
+            Self::DidChange => "textDocument/didChange",
+            Self::DidClose => "textDocument/didClose",
+        }
+    }
+}
+
 /// Locale-aware renderer for language-server protocol messages.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LanguageServerMessageRenderer {
@@ -43,9 +65,7 @@ pub struct LanguageServerMessageRenderer {
 impl LanguageServerMessageRenderer {
     /// Creates a renderer for the selected locale.
     pub const fn new(locale: DiagnosticLocale) -> Self {
-        Self {
-            catalog: MessageCatalog::new(locale),
-        }
+        Self { catalog: MessageCatalog::new(locale) }
     }
 
     /// Creates an English renderer.
@@ -56,6 +76,15 @@ impl LanguageServerMessageRenderer {
     /// Renders one structured language-server message.
     pub fn render(self, message: LanguageServerMessage) -> &'static str {
         self.catalog.language_server_message(message)
+    }
+
+    /// Renders the log message for a document notification whose parameters do not decode.
+    pub fn invalid_notification_params(
+        self,
+        notification: LanguageServerDocumentNotification,
+        problem: bray_diagnostics::DiagnosticDocumentParseKind,
+    ) -> String {
+        self.catalog.language_server_invalid_notification_params(notification, problem)
     }
 }
 

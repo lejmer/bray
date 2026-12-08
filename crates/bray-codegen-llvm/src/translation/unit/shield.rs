@@ -2,9 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_ir::{
-    MirBlockId, MirCallTarget, MirOperationId, MirOperationKind, MirTerminatorKind, MirUnit,
-};
+use bray_ir::{MirBlockId, MirCallTarget, MirOperationId, MirOperationKind, MirTerminatorKind, MirUnit};
 use bray_runtime_interface::RuntimeAbiRole;
 
 /// Returns shield entries and exits that can be omitted because every operation they shield
@@ -23,10 +21,7 @@ pub(super) fn unobservable_shields(
     for (id, block) in unit.blocks_with_ids() {
         for (position, operation) in block.operations().iter().enumerate() {
             if shield_role(unit, *operation) == Some(RuntimeAbiRole::CleanupShieldEnter) {
-                entries.insert(
-                    *operation,
-                    shielded_exits(unit, id, position + 1, &cancellation_free),
-                );
+                entries.insert(*operation, shielded_exits(unit, id, position + 1, &cancellation_free));
             }
         }
     }
@@ -102,10 +97,7 @@ fn shielded_exits(
                 continue 'paths;
             }
 
-            let kind = unit
-                .operation(*operation)
-                .expect("MIR block retains its operations")
-                .kind();
+            let kind = unit.operation(*operation).expect("MIR block retains its operations").kind();
 
             // A nested entry is a call like any other, so it is never local.
             unobservable &= match kind {
@@ -151,10 +143,7 @@ fn shielded_exits(
 }
 
 fn shield_role(unit: &MirUnit, operation: MirOperationId) -> Option<RuntimeAbiRole> {
-    let MirOperationKind::Call(call) = unit
-        .operation(operation)
-        .expect("MIR block retains its operations")
-        .kind()
+    let MirOperationKind::Call(call) = unit.operation(operation).expect("MIR block retains its operations").kind()
     else {
         return None;
     };
@@ -178,9 +167,9 @@ mod tests {
 
     use bray_bound_tree::BoundCallResult;
     use bray_ir::{
-        MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCleanupPhase, MirEdge,
-        MirOperationId, MirOperationKind, MirPlace, MirRuntimeReference, MirSourceAnchor,
-        MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
+        MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCleanupPhase, MirEdge, MirOperationId, MirOperationKind,
+        MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
+        MirUnitKind,
     };
     use bray_runtime_interface::RuntimeAbiRole;
 
@@ -268,10 +257,7 @@ mod tests {
     }
 
     fn returned() -> MirTerminatorKind {
-        MirTerminatorKind::Return {
-            value: None,
-            report: None,
-        }
+        MirTerminatorKind::Return { value: None, report: None }
     }
 
     /// Shields one cleanup in the entry block and leaves the shield in a joined block.

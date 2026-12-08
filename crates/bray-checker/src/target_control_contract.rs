@@ -1,11 +1,7 @@
 use bray_bound_tree::{InlineAssemblyConstraint, InlineAssemblyOperandKind};
 use bray_target::{InlineAssemblyOptions, TargetControlSupport};
 
-pub(crate) fn clobbers_valid(
-    control: TargetControlSupport,
-    clobbers: &[&str],
-    options: InlineAssemblyOptions,
-) -> bool {
+pub(crate) fn clobbers_valid(control: TargetControlSupport, clobbers: &[&str], options: InlineAssemblyOptions) -> bool {
     clobbers.iter().copied().all(|clobber| {
         control.supports_clobber(clobber)
             || clobber
@@ -49,10 +45,7 @@ pub(crate) fn separated_values(value: &str) -> Option<Vec<&str>> {
 
     let values = value.split(',').map(str::trim).collect::<Vec<_>>();
 
-    values
-        .iter()
-        .all(|value| !value.is_empty())
-        .then_some(values)
+    values.iter().all(|value| !value.is_empty()).then_some(values)
 }
 
 pub(crate) fn feature_name_valid(feature: &str) -> bool {

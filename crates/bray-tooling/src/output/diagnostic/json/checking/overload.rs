@@ -67,11 +67,7 @@ impl DiagnosticCallableOverloadProblemJson {
                 symbol: DiagnosticInterfaceSymbolIdentityJson::from_identity(symbol),
                 actual: actual.as_str(),
             },
-            Problem::ContextMismatch {
-                arm,
-                required,
-                provided,
-            } => Self::ContextMismatch {
+            Problem::ContextMismatch { arm, required, provided } => Self::ContextMismatch {
                 arm: DiagnosticCallableOverloadArmJson::from_arm(arm),
                 required: DiagnosticCallableOverloadContextJson::from_context(required),
                 provided: DiagnosticCallableOverloadContextJson::from_context(provided),
@@ -105,11 +101,7 @@ impl DiagnosticCallableOverloadArmJson {
         Self {
             identity: DiagnosticInterfaceSymbolIdentityJson::from_identity(arm.identity()),
             has_receiver: arm.has_receiver(),
-            parameter_types: arm
-                .parameter_types()
-                .iter()
-                .map(DiagnosticTypeJson::from_type)
-                .collect(),
+            parameter_types: arm.parameter_types().iter().map(DiagnosticTypeJson::from_type).collect(),
             result_type: DiagnosticTypeJson::from_type(arm.result_type()),
         }
     }
@@ -129,18 +121,14 @@ impl DiagnosticCallableOverloadContextJson {
         use bray_diagnostics::DiagnosticCallableOverloadContext as Context;
 
         match context {
-            Context::Module(identity) => Self::Module(
-                DiagnosticInterfaceSymbolIdentityJson::from_identity(identity),
-            ),
-            Context::NamedType(identity) => Self::NamedType(
-                DiagnosticInterfaceSymbolIdentityJson::from_identity(identity),
-            ),
-            Context::Trait(identity) => Self::Trait(
-                DiagnosticInterfaceSymbolIdentityJson::from_identity(identity),
-            ),
-            Context::Implementation(identity) => Self::Implementation(
-                DiagnosticInterfaceSymbolIdentityJson::from_identity(identity),
-            ),
+            Context::Module(identity) => Self::Module(DiagnosticInterfaceSymbolIdentityJson::from_identity(identity)),
+            Context::NamedType(identity) => {
+                Self::NamedType(DiagnosticInterfaceSymbolIdentityJson::from_identity(identity))
+            }
+            Context::Trait(identity) => Self::Trait(DiagnosticInterfaceSymbolIdentityJson::from_identity(identity)),
+            Context::Implementation(identity) => {
+                Self::Implementation(DiagnosticInterfaceSymbolIdentityJson::from_identity(identity))
+            }
         }
     }
 }
@@ -156,44 +144,22 @@ impl DiagnosticImplementationOverloadProblemJson {
                 subject: DiagnosticInterfaceSymbolIdentityJson::from_identity(subject),
                 actual: actual.as_str(),
             },
-            Problem::HeaderTraitKind {
-                trait_definition,
-                actual,
-            } => Self::HeaderTraitKind {
-                trait_definition: DiagnosticInterfaceSymbolIdentityJson::from_identity(
-                    trait_definition,
-                ),
+            Problem::HeaderTraitKind { trait_definition, actual } => Self::HeaderTraitKind {
+                trait_definition: DiagnosticInterfaceSymbolIdentityJson::from_identity(trait_definition),
                 actual: actual.as_str(),
             },
-            Problem::ArmSymbolKind {
-                implementation,
-                actual,
-            } => Self::ArmSymbolKind {
-                implementation: DiagnosticInterfaceSymbolIdentityJson::from_identity(
-                    implementation,
-                ),
+            Problem::ArmSymbolKind { implementation, actual } => Self::ArmSymbolKind {
+                implementation: DiagnosticInterfaceSymbolIdentityJson::from_identity(implementation),
                 actual: actual.as_str(),
             },
             Problem::DuplicateArm { implementation } => Self::DuplicateArm {
-                implementation: DiagnosticInterfaceSymbolIdentityJson::from_identity(
-                    implementation,
-                ),
+                implementation: DiagnosticInterfaceSymbolIdentityJson::from_identity(implementation),
             },
-            Problem::ArmSubjectNotFamilyCompatible { implementation } => {
-                Self::ArmSubjectNotFamilyCompatible {
-                    implementation: DiagnosticInterfaceSymbolIdentityJson::from_identity(
-                        implementation,
-                    ),
-                }
-            }
-            Problem::FamilyMismatch {
-                implementation,
-                required,
-                provided,
-            } => Self::FamilyMismatch {
-                implementation: DiagnosticInterfaceSymbolIdentityJson::from_identity(
-                    implementation,
-                ),
+            Problem::ArmSubjectNotFamilyCompatible { implementation } => Self::ArmSubjectNotFamilyCompatible {
+                implementation: DiagnosticInterfaceSymbolIdentityJson::from_identity(implementation),
+            },
+            Problem::FamilyMismatch { implementation, required, provided } => Self::FamilyMismatch {
+                implementation: DiagnosticInterfaceSymbolIdentityJson::from_identity(implementation),
                 required: Box::new(DiagnosticImplementationFamilyJson::from_family(required)),
                 provided: Box::new(DiagnosticImplementationFamilyJson::from_family(provided)),
             },
@@ -211,9 +177,7 @@ impl DiagnosticImplementationFamilyJson {
     fn from_family(family: &bray_diagnostics::DiagnosticImplementationFamily) -> Self {
         Self {
             subject: DiagnosticImplementationFamilySubjectJson::from_subject(family.subject()),
-            trait_definition: DiagnosticInterfaceSymbolIdentityJson::from_identity(
-                family.trait_definition(),
-            ),
+            trait_definition: DiagnosticInterfaceSymbolIdentityJson::from_identity(family.trait_definition()),
         }
     }
 }

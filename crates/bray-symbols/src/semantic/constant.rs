@@ -1,7 +1,4 @@
-use crate::{
-    AnyConstantDefinitionId, ConstantTermId, GenericSubstitutionId, ImplementationInstanceId,
-    TypeId,
-};
+use crate::{AnyConstantDefinitionId, ConstantTermId, GenericSubstitutionId, ImplementationInstanceId, TypeId};
 
 /// A checked source-independent constant definition template.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -73,11 +70,7 @@ impl ConstantInstanceKey {
         substitution: GenericSubstitutionId,
         selected_implementation: Option<ImplementationInstanceId>,
     ) -> Self {
-        Self {
-            definition,
-            substitution,
-            selected_implementation,
-        }
+        Self { definition, substitution, selected_implementation }
     }
 
     /// Returns the exact constant definition category.

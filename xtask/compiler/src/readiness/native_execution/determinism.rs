@@ -5,7 +5,7 @@ use std::process::Command;
 
 use bray_target::NativeTarget;
 
-use super::core::native_output;
+use super::core::{NativeAuditTarget, native_output};
 
 /// Compiler worker budgets and test runner jobs, each built twice from a clean output directory.
 const WORKER_COUNTS: [&str; 3] = ["1", "2", "4"];
@@ -23,19 +23,15 @@ struct ProductRun {
 
 /// Builds a multi-unit test product with warnings at several worker counts and repeatedly, and requires that its
 /// diagnostics, emitted artifacts, and test output stay byte-identical.
-pub(super) fn audit_deterministic_test_product(
-    root: &Path,
-    target: NativeTarget,
-    runtime: &Path,
-) -> Result<(), String> {
+pub(super) fn audit_deterministic_test_product(native: NativeAuditTarget<'_>) -> Result<(), String> {
     let directory = native_output("bray-native-determinism-")?;
     let toolchain = directory.path().join("toolchain");
     let workspace = directory.path().join("workspace");
 
     crate::native_toolchain::assemble_from_bundles(
-        target,
-        runtime,
-        &crate::runtime_artifact::standard_library_directory(root, target),
+        native.target,
+        native.runtime,
+        &crate::runtime_artifact::standard_library_directory(native.root, native.target),
         &toolchain,
     )?;
 
@@ -50,11 +46,11 @@ pub(super) fn audit_deterministic_test_product(
             }
 
             crate::native_toolchain::copy_directory(
-                &root.join("xtask/fixtures/native-determinism"),
+                &native.root.join("xtask/fixtures/native-determinism"),
                 &workspace,
             )?;
 
-            runs.push((workers, run_product(&workspace, &toolchain, target, workers)?));
+            runs.push((workers, run_product(&workspace, &toolchain, native.target, workers)?));
         }
     }
 
@@ -73,12 +69,7 @@ pub(super) fn audit_deterministic_test_product(
     Ok(())
 }
 
-fn run_product(
-    workspace: &Path,
-    toolchain: &Path,
-    target: NativeTarget,
-    workers: &str,
-) -> Result<ProductRun, String> {
+fn run_product(workspace: &Path, toolchain: &Path, target: NativeTarget, workers: &str) -> Result<ProductRun, String> {
     let operation = "running the determinism test product";
     let mut command = Command::new(crate::native_toolchain::compiler_executable("bray"));
 
@@ -89,7 +80,14 @@ fn run_product(
         .arg("--toolchain-root")
         .arg(toolchain)
         .args(["--cpu-count", workers, "--format", "json", "test"])
-        .args(["--target", target.as_str(), "--product", "tests", "--jobs", workers]);
+        .args([
+            "--target",
+            target.as_str(),
+            "--product",
+            "tests",
+            "--jobs",
+            workers,
+        ]);
 
     let output = command
         .output()
@@ -126,13 +124,8 @@ fn remove_durations(value: &mut serde_json::Value) {
     }
 }
 
-fn collect_files(
-    directory: &Path,
-    prefix: &str,
-    files: &mut BTreeMap<String, Vec<u8>>,
-) -> Result<(), String> {
-    let entries = fs::read_dir(directory)
-        .map_err(|error| xtask::workspace::io_error("read", directory, error))?;
+fn collect_files(directory: &Path, prefix: &str, files: &mut BTreeMap<String, Vec<u8>>) -> Result<(), String> {
+    let entries = fs::read_dir(directory).map_err(|error| xtask::workspace::io_error("read", directory, error))?;
 
     for entry in entries {
         let entry = entry.map_err(|error| xtask::workspace::io_error("read", directory, error))?;
@@ -162,14 +155,12 @@ fn require_complete_baseline(run: &ProductRun) -> Result<(), String> {
         ));
     }
 
-    let unused_imports = run.report["diagnostics"]
-        .as_array()
-        .map_or(0, |diagnostics| {
-            diagnostics
-                .iter()
-                .filter(|diagnostic| diagnostic["kind"] == "binding_unused_using")
-                .count()
-        });
+    let unused_imports = run.report["diagnostics"].as_array().map_or(0, |diagnostics| {
+        diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic["kind"] == "binding_unused_using")
+            .count()
+    });
 
     if unused_imports < 2 {
         return Err(format!(
@@ -194,10 +185,7 @@ fn require_same_run(expected: &ProductRun, actual: &ProductRun) -> Result<(), St
     }
 
     if expected.report != actual.report {
-        return Err(format!(
-            "test output differs:\n{}\n---\n{}",
-            expected.report, actual.report
-        ));
+        return Err(format!("test output differs:\n{}\n---\n{}", expected.report, actual.report));
     }
 
     if !expected.artifacts.keys().eq(actual.artifacts.keys()) {
@@ -230,9 +218,7 @@ fn first_text_difference(expected: &[u8], actual: &[u8]) -> String {
         .lines()
         .zip(actual.lines())
         .find(|(expected, actual)| expected != actual)
-        .map_or_else(String::new, |(expected, actual)| {
-            format!(": {expected:?} became {actual:?}")
-        })
+        .map_or_else(String::new, |(expected, actual)| format!(": {expected:?} became {actual:?}"))
 }
 
 #[cfg(test)]
@@ -279,7 +265,10 @@ mod tests {
 
         for (actual, difference) in [
             (run(&["second", "first"], &["first", "second"], b"object"), "diagnostics differ"),
-            (run(&["first", "second"], &["second", "first"], b"object"), "test output differs"),
+            (
+                run(&["first", "second"], &["second", "first"], b"object"),
+                "test output differs",
+            ),
             (
                 run(&["first", "second"], &["first", "second"], b"tcejbo"),
                 "artifact native/tests differs: \"object\" became \"tcejbo\"",

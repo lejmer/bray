@@ -4,16 +4,14 @@ use std::sync::Arc;
 use bray_base::StableDigestHasher;
 
 use bray_codegen::{
-    BackendIdentity, CodegenInstanceKey, CodegenOptions, CodegenPartitionPolicy,
-    CodegenSpecialization,
+    BackendIdentity, CodegenInstanceKey, CodegenOptions, CodegenPartitionPolicy, CodegenSpecialization,
 };
 use bray_ir::{MirExecutableTemplateId, MirUnitKey};
 use bray_linker::LinkInputSpec;
 use bray_native_artifact::{NativeContentDigest, NativeIndexError, NativeUnitKind};
 use bray_package_interface::{
-    CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity,
-    PackageImplementationConfiguration, PackageImplementationSpecializationKey,
-    PackageNativeArtifactError,
+    CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, PackageImplementationConfiguration,
+    PackageImplementationSpecializationKey, PackageNativeArtifactError,
 };
 use bray_runtime_interface::BinarySymbolName;
 use bray_symbols::{PackageIdentity, SymbolKeyData};
@@ -74,15 +72,13 @@ impl Compilation {
         // The host emits the interval. Imported callable bodies retain ordinary
         // code, while memory observation still requires instrumented bindings.
         let options = match options.runtime_observations() {
-            bray_codegen::RuntimeObservationMode::PerformanceInterval { .. } => {
-                CodegenOptions::new(
-                    options.optimization(),
-                    options.size_preference(),
-                    options.debug_information(),
-                    options.reproducibility(),
-                    bray_codegen::RuntimeObservationMode::None,
-                )
-            }
+            bray_codegen::RuntimeObservationMode::PerformanceInterval { .. } => CodegenOptions::new(
+                options.optimization(),
+                options.size_preference(),
+                options.debug_information(),
+                options.reproducibility(),
+                bray_codegen::RuntimeObservationMode::None,
+            ),
             _ => options,
         };
 
@@ -114,29 +110,21 @@ impl Compilation {
         };
 
         // The cached implementation error is borrowed; planning retains its exact cause.
-        let implementation = implementation.as_ref().map_err(|error| {
-            NativeProductPlanningError::from(crate::fact::FactQueryError::from(error.clone()))
-        })?;
+        let implementation = implementation
+            .as_ref()
+            .map_err(|error| NativeProductPlanningError::from(crate::fact::FactQueryError::from(error.clone())))?;
 
         let input = self
             .dependency_interface_input(address.interface())
             .expect("imported executable must have a dependency input");
 
         let validation = |error| {
-            NativeProductPlanningError::Codegen(
-                crate::compilation::CodegenPreparationError::Diagnostics(
-                    crate::compilation::imported::implementation_validation_diagnostics(
-                        error, input,
-                    ),
-                ),
-            )
+            NativeProductPlanningError::Codegen(crate::compilation::CodegenPreparationError::Diagnostics(
+                crate::compilation::imported::implementation_validation_diagnostics(error, input),
+            ))
         };
 
-        if implementation
-            .native_boundary(address.symbol())
-            .map_err(validation)?
-            .is_some()
-        {
+        if implementation.native_boundary(address.symbol()).map_err(validation)?.is_some() {
             return Ok(None);
         }
 
@@ -144,10 +132,7 @@ impl Compilation {
         let portable = self.portable_codegen_symbol_key(&binding_context, imported.owner())?;
 
         let SymbolKeyData::External(external) = portable.data() else {
-            panic!(
-                "imported executable {:?} must have an external declaration key",
-                key
-            );
+            panic!("imported executable {:?} must have an external declaration key", key);
         };
 
         let specialization = PackageImplementationSpecializationKey::new(
@@ -161,11 +146,9 @@ impl Compilation {
         );
 
         let native_failure = |error| {
-            NativeProductPlanningError::Codegen(
-                crate::compilation::CodegenPreparationError::Diagnostics(
-                    crate::compilation::imported::native_artifact_diagnostics(error, input),
-                ),
-            )
+            NativeProductPlanningError::Codegen(crate::compilation::CodegenPreparationError::Diagnostics(
+                crate::compilation::imported::native_artifact_diagnostics(error, input),
+            ))
         };
 
         let Some(binding) = implementation
@@ -190,10 +173,7 @@ impl Compilation {
 
             if index.producer() != expected {
                 return Err(native_failure(PackageNativeArtifactError::Index(
-                    NativeIndexError::WrongProducer {
-                        expected,
-                        actual: index.producer(),
-                    },
+                    NativeIndexError::WrongProducer { expected, actual: index.producer() },
                 )));
             }
         }
@@ -212,9 +192,6 @@ impl Compilation {
         )
         .expect("authenticated native binding must have a valid binary symbol");
 
-        Ok(Some(SelectedNativeUnit {
-            symbol,
-            lanes: binding.lane_requirements(),
-        }))
+        Ok(Some(SelectedNativeUnit { symbol, lanes: binding.lane_requirements() }))
     }
 }

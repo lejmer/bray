@@ -45,7 +45,9 @@ fn execute(root: &Path, options: &Options) -> Result<(), String> {
     let phases = directory.join("phases");
 
     std::fs::create_dir_all(&phases).map_err(|error| format!("could not create matrix progress directory: {error}"))?;
-    std::fs::write(phases.join("matrix-progress.log"), []).map_err(|error| format!("could not reset matrix progress: {error}"))?;
+
+    std::fs::write(phases.join("matrix-progress.log"), [])
+        .map_err(|error| format!("could not reset matrix progress: {error}"))?;
 
     let preparation_seconds = started.elapsed().as_secs_f64();
     let execution_started = Instant::now();
@@ -76,8 +78,7 @@ fn execute(root: &Path, options: &Options) -> Result<(), String> {
         options.timeout.as_secs()
     );
 
-    let result =
-        super::execution::run(root, &directory, &tests, execution_started, options.timeout);
+    let result = super::execution::run(root, &directory, &tests, execution_started, options.timeout);
 
     report.success = result.success;
     report.tests = result.tests;

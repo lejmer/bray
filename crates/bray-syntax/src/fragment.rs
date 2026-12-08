@@ -1,5 +1,5 @@
 use bray_source::{
-    SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextRange, TextSize,
+    SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextRange, TextSize, TextSizeOverflow,
 };
 
 use crate::green::{GreenElement, GreenNode};
@@ -51,10 +51,7 @@ impl PreparsedSyntaxFragment {
 
                     stack.push(PendingNode::new(kind));
                 }
-                PreparsedSyntaxEvent::Token {
-                    kind,
-                    text: token_text,
-                } => {
+                PreparsedSyntaxEvent::Token { kind, text: token_text } => {
                     if !kind.is_token() {
                         return Err(PreparsedSyntaxFragmentError::ExpectedTokenKind(kind));
                     }
@@ -78,10 +75,7 @@ impl PreparsedSyntaxFragment {
                     };
 
                     if node.kind != kind {
-                        return Err(PreparsedSyntaxFragmentError::MismatchedExit {
-                            expected: node.kind,
-                            actual: kind,
-                        });
+                        return Err(PreparsedSyntaxFragmentError::MismatchedExit { expected: node.kind, actual: kind });
                     }
 
                     let node = GreenNode::new(node.kind, node.children);
@@ -110,7 +104,7 @@ impl PreparsedSyntaxFragment {
             SourceVersion::new(0),
             text,
         )
-        .map_err(|_| PreparsedSyntaxFragmentError::TextTooLarge)?;
+        .map_err(PreparsedSyntaxFragmentError::TextTooLarge)?;
 
         Ok(Self { source, root })
     }
@@ -142,10 +136,7 @@ struct PendingNode {
 
 impl PendingNode {
     fn new(kind: SyntaxKind) -> Self {
-        Self {
-            kind,
-            children: Vec::new(),
-        }
+        Self { kind, children: Vec::new() }
     }
 }
 
@@ -174,13 +165,13 @@ pub enum PreparsedSyntaxFragmentError {
     /// The event stream did not contain a root node.
     MissingRoot,
     /// The reconstructed source text exceeded Bray's source-size limit.
-    TextTooLarge,
+    TextTooLarge(TextSizeOverflow),
     /// A generated source ordinal could not fit its reserved identity domain.
     GeneratedSourceIdOutOfRange,
 }
 
 fn text_size(bytes: usize) -> Result<TextSize, PreparsedSyntaxFragmentError> {
-    TextSize::try_from(bytes).map_err(|_| PreparsedSyntaxFragmentError::TextTooLarge)
+    TextSize::try_from(bytes).map_err(PreparsedSyntaxFragmentError::TextTooLarge)
 }
 
 #[cfg(test)]
@@ -195,10 +186,7 @@ mod tests {
         let fragment = fragment([
             PreparsedSyntaxEvent::EnterNode(SyntaxKind::TypeExpression),
             PreparsedSyntaxEvent::EnterNode(SyntaxKind::Path),
-            PreparsedSyntaxEvent::Token {
-                kind: SyntaxKind::IdentifierToken,
-                text: "bool",
-            },
+            PreparsedSyntaxEvent::Token { kind: SyntaxKind::IdentifierToken, text: "bool" },
             PreparsedSyntaxEvent::ExitNode(SyntaxKind::Path),
             PreparsedSyntaxEvent::ExitNode(SyntaxKind::TypeExpression),
         ]);
@@ -209,10 +197,7 @@ mod tests {
 
         assert_eq!(fragment.source().text(), "bool");
 
-        assert_eq!(
-            fragment.source().origin().kind(),
-            SourceOriginKind::Generated
-        );
+        assert_eq!(fragment.source().origin().kind(), SourceOriginKind::Generated);
 
         assert_eq!(ty.full_text(), "bool");
         assert_eq!(ty.source(), fragment.source());
@@ -239,9 +224,7 @@ mod tests {
         );
     }
 
-    fn fragment<'text>(
-        events: impl IntoIterator<Item = PreparsedSyntaxEvent<'text>>,
-    ) -> PreparsedSyntaxFragment {
+    fn fragment<'text>(events: impl IntoIterator<Item = PreparsedSyntaxEvent<'text>>) -> PreparsedSyntaxFragment {
         match PreparsedSyntaxFragment::try_new(
             SourceId::new(0),
             SourceIdentity::new(0),

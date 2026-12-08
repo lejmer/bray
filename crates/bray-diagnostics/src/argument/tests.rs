@@ -4,18 +4,14 @@ use std::io::ErrorKind;
 use bray_syntax::SyntaxKind;
 
 use super::{
-    DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticArtifactDigest,
-    DiagnosticArtifactDigestAlgorithm, DiagnosticIoErrorKind, DiagnosticNameKind,
-    DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
+    DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm,
+    DiagnosticIoErrorKind, DiagnosticNameKind, DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
     DiagnosticNativeProductFailureKind,
 };
 
 #[test]
 fn diagnostic_args_pair_stable_names_with_typed_values() {
-    let arg = DiagnosticArg::new(
-        DiagnosticArgName::Character,
-        DiagnosticArgValue::Character('\u{0}'),
-    );
+    let arg = DiagnosticArg::new(DiagnosticArgName::Character, DiagnosticArgValue::Character('\u{0}'));
 
     assert_eq!(arg.name(), DiagnosticArgName::Character);
     assert_eq!(arg.name().as_str(), "character");
@@ -29,29 +25,19 @@ fn syntax_args_keep_syntax_kind_values_typed() {
     assert_eq!(arg.name(), DiagnosticArgName::ExpectedSyntaxKind);
     assert_eq!(arg.name().as_str(), "expected_syntax_kind");
 
-    assert_eq!(
-        arg.value(),
-        &DiagnosticArgValue::SyntaxKind(SyntaxKind::FuncKeyword)
-    );
+    assert_eq!(arg.value(), &DiagnosticArgValue::SyntaxKind(SyntaxKind::FuncKeyword));
 }
 
 #[test]
 fn artifact_mismatch_args_keep_expected_and_actual_values_typed() {
-    let digest =
-        DiagnosticArtifactDigest::new(DiagnosticArtifactDigestAlgorithm::Blake3, [0_u8; 32]);
+    let digest = DiagnosticArtifactDigest::new(DiagnosticArtifactDigestAlgorithm::Blake3, [0_u8; 32]);
 
     let expected_digest = DiagnosticArg::expected_artifact_digest(digest.clone());
     let actual_length = DiagnosticArg::actual_byte_count(4);
 
-    assert_eq!(
-        expected_digest.name(),
-        DiagnosticArgName::ExpectedArtifactDigest
-    );
+    assert_eq!(expected_digest.name(), DiagnosticArgName::ExpectedArtifactDigest);
 
-    assert_eq!(
-        expected_digest.value(),
-        &DiagnosticArgValue::ArtifactDigest(digest)
-    );
+    assert_eq!(expected_digest.value(), &DiagnosticArgValue::ArtifactDigest(digest));
 
     assert_eq!(actual_length.name(), DiagnosticArgName::ActualByteCount);
     assert_eq!(actual_length.value(), &DiagnosticArgValue::ByteCount(4));
@@ -116,15 +102,9 @@ fn binding_args_keep_reference_names_and_expected_categories_typed() {
     assert_eq!(kind.name(), DiagnosticArgName::ExpectedNameKind);
     assert_eq!(kind.name().as_str(), "expected_name_kind");
 
-    assert_eq!(
-        kind.value(),
-        &DiagnosticArgValue::NameKind(DiagnosticNameKind::Type)
-    );
+    assert_eq!(kind.value(), &DiagnosticArgValue::NameKind(DiagnosticNameKind::Type));
 
-    assert_eq!(
-        DiagnosticNameKind::CallableOverload.as_str(),
-        "callable_overload"
-    );
+    assert_eq!(DiagnosticNameKind::CallableOverload.as_str(), "callable_overload");
 }
 
 #[test]
@@ -158,28 +138,18 @@ fn native_product_failure_keys_are_unique_and_domain_named() {
         }),
         Kind::EvaluationCycle(crate::DiagnosticEvaluationFailureDetail::new("cycle", [])),
         Kind::CodegenTargetUnsupportedProfile,
-        Kind::RuntimeSelectionIncompatible(native_product_detail(
-            "runtime_selection_runtime_identity_mismatch",
-        )),
-        Kind::RuntimeSelectionMissingRoleOwner(native_product_detail(
-            "runtime_selection_missing_role_owner",
-        )),
+        Kind::RuntimeSelectionIncompatible(native_product_detail("runtime_selection_runtime_identity_mismatch")),
+        Kind::RuntimeSelectionMissingRoleOwner(native_product_detail("runtime_selection_missing_role_owner")),
         Kind::RuntimeSelectionMissingCapabilityOwner(native_product_detail(
             "runtime_selection_missing_capability_owner",
         )),
         Kind::CodegenBackendUnsupportedTarget,
-        Kind::CodegenBackendUnsupportedArtifact(native_product_detail(
-            "codegen_backend_unsupported_artifact",
-        )),
+        Kind::CodegenBackendUnsupportedArtifact(native_product_detail("codegen_backend_unsupported_artifact")),
         Kind::CodegenBackendInvalidConfiguration,
         Kind::CodegenBackendResourceExhausted,
-        Kind::CodegenBackendLibraryFailure(native_product_detail(
-            "codegen_backend_library_failure",
-        )),
+        Kind::CodegenBackendLibraryFailure(native_product_detail("codegen_backend_library_failure")),
         Kind::CodegenBackendToolFailure(native_product_detail("codegen_backend_tool_failure")),
-        Kind::CodegenBackendArtifactConstruction(native_product_detail(
-            "codegen_backend_artifact_construction",
-        )),
+        Kind::CodegenBackendArtifactConstruction(native_product_detail("codegen_backend_artifact_construction")),
         Kind::CodegenBackendUnavailable,
         Kind::CodegenMirCapacityExceeded,
         Kind::CodegenInvalidAbiMapping(None),
@@ -187,9 +157,7 @@ fn native_product_failure_keys_are_unique_and_domain_named() {
         Kind::CodegenLayoutOverflow(native_product_detail("codegen_layout_overflow")),
     ];
 
-    let keys = failures
-        .each_ref()
-        .map(DiagnosticNativeProductFailureKind::as_str);
+    let keys = failures.each_ref().map(DiagnosticNativeProductFailureKind::as_str);
 
     let unique = keys.into_iter().collect::<BTreeSet<_>>();
 

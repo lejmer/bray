@@ -59,10 +59,7 @@ mod tests {
         assert_eq!(id.to_index(), Some(17));
 
         if usize::BITS > u32::BITS {
-            assert_eq!(
-                InterfaceSymbolId::try_from_index((u32::MAX as usize) + 1),
-                None
-            );
+            assert_eq!(InterfaceSymbolId::try_from_index((u32::MAX as usize) + 1), None);
         }
     }
 }

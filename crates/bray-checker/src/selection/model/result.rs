@@ -112,16 +112,23 @@ pub enum SelectionCandidateRejectionReason {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SelectionCallableArgumentRejection {
     /// A positional argument follows a named argument.
-    PositionalAfterNamed { ordinal: u64 },
+    PositionalAfterNamed {
+        ordinal: u64,
+    },
     /// A named argument does not occur in the callable surface.
     UnknownName {
         provided: bray_diagnostics::DiagnosticName,
         accepted: Arc<[bray_diagnostics::DiagnosticName]>,
     },
     /// A positional argument maps to no positional parameter.
-    PositionalUnavailable { ordinal: u64 },
+    PositionalUnavailable {
+        ordinal: u64,
+    },
     /// The same parameter is supplied more than once.
-    Duplicate { name: Option<bray_diagnostics::DiagnosticName>, ordinal: u64 },
+    Duplicate {
+        name: Option<bray_diagnostics::DiagnosticName>,
+        ordinal: u64,
+    },
     /// One argument has the wrong value type.
     Type {
         name: Option<bray_diagnostics::DiagnosticName>,
@@ -192,10 +199,7 @@ pub struct SelectionRejectedCandidate {
 
 impl SelectionRejectedCandidate {
     /// Creates one rejected candidate from its identity, surface, and exact mismatch.
-    pub const fn new(
-        candidate: SelectionFailureCandidate,
-        reason: SelectionCandidateRejectionReason,
-    ) -> Self {
+    pub const fn new(candidate: SelectionFailureCandidate, reason: SelectionCandidateRejectionReason) -> Self {
         Self { candidate, reason }
     }
 

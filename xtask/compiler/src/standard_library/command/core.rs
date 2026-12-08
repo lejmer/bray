@@ -4,27 +4,22 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use bray_compilation::{
-    BuildConfiguration, CompilationProfileReport, ProductEmissionInputs, SelectedTarget,
-    WorkerBudget,
+    BuildConfiguration, CompilationProfileReport, ProductEmissionInputs, SelectedTarget, WorkerBudget,
 };
 use bray_emitter::{
-    ArtifactKind, ArtifactRequirement, EmissionRequest, EmissionStatus,
-    ManagedFilesystemDestination, ManagedOutputDirectory, OutputSink, ReplacementPolicy,
-    RequestedArtifact, RequestedArtifactDestination,
+    ArtifactKind, ArtifactRequirement, EmissionRequest, EmissionStatus, ManagedFilesystemDestination,
+    ManagedOutputDirectory, OutputSink, ReplacementPolicy, RequestedArtifact, RequestedArtifactDestination,
 };
 use bray_linker::NativeExternalToolHost;
 use bray_project::{ProjectGraph, ProjectProduct, load_standard_library_project_graph};
 use bray_standard_library::{
     PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY,
     STANDARD_LIBRARY_MANIFEST_FILE_NAME, StandardLibraryArtifact, StandardLibraryArtifactKind,
-    StandardLibraryBundleManifest, StandardLibraryTargetArtifacts,
-    decode_standard_library_manifest, encode_standard_library_manifest,
-    standard_library_target_artifact_directory,
+    StandardLibraryBundleManifest, StandardLibraryTargetArtifacts, decode_standard_library_manifest,
+    encode_standard_library_manifest, standard_library_target_artifact_directory,
 };
 use bray_symbols::{NativeLinkRequirement, PackageIdentity, PackageVersion, ProductKind};
-use bray_target::{
-    NativeTarget, TargetIdentity, TargetOutputDescription, TargetOutputKind, TargetOutputName,
-};
+use bray_target::{NativeTarget, TargetIdentity, TargetOutputDescription, TargetOutputKind, TargetOutputName};
 use bray_tooling::{load_llvm_compilation, native_linker};
 
 use super::error::BuildError;
@@ -87,8 +82,8 @@ fn native_test_options(
             "--part" => {
                 let value = required_argument(arguments, "--part")?;
 
-                let value = super::super::native::TestPart::parse(&value)
-                    .ok_or(BuildError::UnexpectedArgument(value))?;
+                let value =
+                    super::super::native::TestPart::parse(&value).ok_or(BuildError::UnexpectedArgument(value))?;
 
                 if !parts.contains(&value) {
                     parts.push(value);
@@ -104,10 +99,7 @@ fn native_test_options(
     let profile_output = profile_output
         .map(|path| {
             std::path::absolute(&path).map_err(|error| {
-                BuildError::conformance(
-                    "native profile",
-                    format!("could not resolve output: {error}"),
-                )
+                BuildError::conformance("native profile", format!("could not resolve output: {error}"))
             })
         })
         .transpose()?;
@@ -115,10 +107,7 @@ fn native_test_options(
     Ok((parts, profile_output))
 }
 
-pub(in crate::standard_library) fn compare_bundles(
-    first: &Path,
-    second: &Path,
-) -> Result<(), BuildError> {
+pub(in crate::standard_library) fn compare_bundles(first: &Path, second: &Path) -> Result<(), BuildError> {
     let first_manifest_bytes = read_manifest_bytes(first)?;
     let second_manifest_bytes = read_manifest_bytes(second)?;
 
@@ -139,9 +128,7 @@ pub(in crate::standard_library) fn compare_bundles(
     Ok(())
 }
 
-pub(in crate::standard_library) fn read_manifest(
-    root: &Path,
-) -> Result<StandardLibraryBundleManifest, BuildError> {
+pub(in crate::standard_library) fn read_manifest(root: &Path) -> Result<StandardLibraryBundleManifest, BuildError> {
     let bytes = read_manifest_bytes(root)?;
 
     decode_manifest(&bytes)
@@ -154,37 +141,25 @@ fn read_manifest_bytes(root: &Path) -> Result<Vec<u8>, BuildError> {
 }
 
 fn decode_manifest(bytes: &[u8]) -> Result<StandardLibraryBundleManifest, BuildError> {
-    decode_standard_library_manifest(bytes)
-        .map_err(|error| BuildError::Manifest(format!("{error:?}")))
+    decode_standard_library_manifest(bytes).map_err(|error| BuildError::Manifest(format!("{error:?}")))
 }
 
-fn compare_artifact(
-    first: &Path,
-    second: &Path,
-    artifact: &StandardLibraryArtifact,
-) -> Result<(), BuildError> {
+fn compare_artifact(first: &Path, second: &Path, artifact: &StandardLibraryArtifact) -> Result<(), BuildError> {
     let first_path = artifact.beneath(first);
     let second_path = artifact.beneath(second);
 
-    let first_bytes =
-        fs::read(&first_path).map_err(|error| BuildError::read(&first_path, error))?;
+    let first_bytes = fs::read(&first_path).map_err(|error| BuildError::read(&first_path, error))?;
 
-    let second_bytes =
-        fs::read(&second_path).map_err(|error| BuildError::read(&second_path, error))?;
+    let second_bytes = fs::read(&second_path).map_err(|error| BuildError::read(&second_path, error))?;
 
     if first_bytes != second_bytes {
-        return Err(BuildError::NonReproducibleArtifact(
-            artifact.path().to_owned(),
-        ));
+        return Err(BuildError::NonReproducibleArtifact(artifact.path().to_owned()));
     }
 
     Ok(())
 }
 
-pub(in crate::standard_library) fn build(
-    source: &Path,
-    output: &Path,
-) -> Result<PathBuf, BuildError> {
+pub(in crate::standard_library) fn build(source: &Path, output: &Path) -> Result<PathBuf, BuildError> {
     build_selected_targets(source, output, None, None)
 }
 
@@ -194,38 +169,25 @@ pub(super) fn build_selected_targets(
     target: Option<NativeTarget>,
     profile: Option<&BuildProfileOptions>,
 ) -> Result<PathBuf, BuildError> {
-    crate::standard_library::unicode_data::verify_source(source)
-        .map_err(BuildError::UnicodeData)?;
+    crate::standard_library::unicode_data::verify_source(source).map_err(BuildError::UnicodeData)?;
 
-    let graph = load_standard_library_project_graph(source)
-        .map_err(|error| BuildError::Project(format!("{error:?}")))?;
+    let graph =
+        load_standard_library_project_graph(source).map_err(|error| BuildError::Project(format!("{error:?}")))?;
 
     let product = standard_library_product(&graph)?;
     let version = standard_library_version(&graph)?;
 
     match target {
         Some(target) => {
-            let target =
-                TargetIdentity::try_new(target.as_str()).ok_or(BuildError::InvalidIdentity)?;
+            let target = TargetIdentity::try_new(target.as_str()).ok_or(BuildError::InvalidIdentity)?;
 
-            build_product_bundle(
-                product,
-                version,
-                source,
-                output,
-                std::slice::from_ref(&target),
-                profile,
-            )
+            build_product_bundle(product, version, source, output, std::slice::from_ref(&target), profile)
         }
         None => build_product_bundle(product, version, source, output, product.targets(), profile),
     }
 }
 
-pub(crate) fn build_target_bundle(
-    source: &Path,
-    output: &Path,
-    target: NativeTarget,
-) -> Result<PathBuf, String> {
+pub(crate) fn build_target_bundle(source: &Path, output: &Path, target: NativeTarget) -> Result<PathBuf, String> {
     build_selected_targets(source, output, Some(target), None).map_err(|error| error.to_string())
 }
 
@@ -238,9 +200,7 @@ fn build_product_bundle(
     profile: Option<&BuildProfileOptions>,
 ) -> Result<PathBuf, BuildError> {
     if profile.is_none()
-        && super::reuse::current(output, targets, |targets| {
-            super::reuse::input_identity(source, targets)
-        })?
+        && super::reuse::current(output, targets, |targets| super::reuse::input_identity(source, targets))?
     {
         xtask::progress::message("Reusing standard library bundle");
 
@@ -249,8 +209,7 @@ fn build_product_bundle(
 
     let input = super::reuse::input_identity(source, targets)?;
 
-    let publication = DirectoryPublication::begin(output, "bray-standard-library-")
-        .map_err(BuildError::Publication)?;
+    let publication = DirectoryPublication::begin(output, "bray-standard-library-").map_err(BuildError::Publication)?;
 
     let (manifest, profiles) = build_bundle(
         product,
@@ -265,11 +224,9 @@ fn build_product_bundle(
     let bundle = publication.contents();
     let manifest_path = bundle.join(STANDARD_LIBRARY_MANIFEST_FILE_NAME);
 
-    let manifest_bytes = encode_standard_library_manifest(&manifest)
-        .map_err(|error| BuildError::Manifest(format!("{error:?}")))?;
+    let manifest_bytes = encode_standard_library_manifest(&manifest);
 
-    fs::write(&manifest_path, manifest_bytes)
-        .map_err(|error| BuildError::write(&manifest_path, error))?;
+    fs::write(&manifest_path, manifest_bytes).map_err(|error| BuildError::write(&manifest_path, error))?;
 
     crate::input_identity::write_digest(bundle, &input).map_err(BuildError::InputIdentity)?;
 
@@ -290,18 +247,8 @@ fn build_bundle(
     work: &Path,
     bundle: &Path,
     profile: Option<&BuildProfileOptions>,
-) -> Result<
-    (
-        StandardLibraryBundleManifest,
-        Vec<(TargetIdentity, CompilationProfileReport)>,
-    ),
-    BuildError,
-> {
-    let source_paths: Vec<_> = product
-        .sources()
-        .iter()
-        .map(|source| source.beneath(workspace_root))
-        .collect();
+) -> Result<(StandardLibraryBundleManifest, Vec<(TargetIdentity, CompilationProfileReport)>), BuildError> {
+    let source_paths: Vec<_> = product.sources().iter().map(|source| source.beneath(workspace_root)).collect();
 
     let mut built_targets = Vec::new();
     let mut profiles = Vec::new();
@@ -309,13 +256,13 @@ fn build_bundle(
     let root = workspace::root().map_err(BuildError::Workspace)?;
     let temporal_provenance_path = root.join("third-party/temporal/provenance.json");
 
-    let temporal_provenance = fs::read(&temporal_provenance_path)
-        .map_err(|error| BuildError::read(&temporal_provenance_path, error))?;
+    let temporal_provenance =
+        fs::read(&temporal_provenance_path).map_err(|error| BuildError::read(&temporal_provenance_path, error))?;
 
     let unicode_metadata_path = root.join("standard-library/targets/unicode/metadata.json");
 
-    let unicode_metadata = fs::read(&unicode_metadata_path)
-        .map_err(|error| BuildError::read(&unicode_metadata_path, error))?;
+    let unicode_metadata =
+        fs::read(&unicode_metadata_path).map_err(|error| BuildError::read(&unicode_metadata_path, error))?;
 
     for (index, target) in targets.iter().enumerate() {
         xtask::progress::item(
@@ -324,10 +271,9 @@ fn build_bundle(
             &format!("Building the {} standard library", target.as_str()),
         );
 
-        let built = xtask::progress::run(
-            &format!("Compiling the {} standard library", target.as_str()),
-            || build_target(product, version, &source_paths, target, work, profile),
-        )?;
+        let built = xtask::progress::run(&format!("Compiling the {} standard library", target.as_str()), || {
+            build_target(product, version, &source_paths, target, work, profile)
+        })?;
 
         let BuiltTarget {
             selected,
@@ -376,18 +322,16 @@ fn build_bundle(
         let compiler_support_archive = crate::native_archive::target_compiler_support(native)
             .map_err(|error| BuildError::NativeArchive(error.to_string()))?;
 
-        let compiler_support_bytes = fs::read(&compiler_support_archive)
-            .map_err(|error| BuildError::read(&compiler_support_archive, error))?;
+        let compiler_support_bytes =
+            fs::read(&compiler_support_archive).map_err(|error| BuildError::read(&compiler_support_archive, error))?;
 
         // Product links seed this package by its identity. Foreign packages prefix `native.`.
         let compiler_support_name = bray_standard_library::COMPILER_SUPPORT_PACKAGE_IDENTITY
             .strip_prefix("native.")
             .expect("compiler support is a foreign native package");
 
-        let compiler_support_path = format!(
-            "{target_path}/{}",
-            platform_abi_archive_name(native, compiler_support_name)?
-        );
+        let compiler_support_path =
+            format!("{target_path}/{}", platform_abi_archive_name(native, compiler_support_name)?);
 
         let compiler_support = publish_bundle_artifact(
             bundle,
@@ -429,10 +373,7 @@ fn build_bundle(
             .bitcode_toolchain()
             .expect("compiler bitcode publication must identify its LLVM revision");
 
-        let foreign_package = |name: &str,
-                               archive: &[u8],
-                               bitcode: Option<&[u8]>,
-                               links: &[NativeLinkRequirement]| {
+        let foreign_package = |name: &str, archive: &[u8], bitcode: Option<&[u8]>, links: &[NativeLinkRequirement]| {
             let bytes = crate::native_package::publish(
                 name,
                 published.identity().configuration().clone(),
@@ -447,16 +388,11 @@ fn build_bundle(
 
             write_bundle_artifact(bundle, &path, &bytes)?;
 
-            StandardLibraryArtifact::try_for_bytes(
-                StandardLibraryArtifactKind::NativeDependency,
-                path,
-                &bytes,
-            )
-            .map_err(|error| BuildError::Manifest(format!("{error:?}")))
+            StandardLibraryArtifact::try_for_bytes(StandardLibraryArtifactKind::NativeDependency, path, &bytes)
+                .map_err(|error| BuildError::Manifest(format!("{error:?}")))
         };
 
-        let support_package =
-            foreign_package(compiler_support_name, &compiler_support_bytes, None, &[])?;
+        let support_package = foreign_package(compiler_support_name, &compiler_support_bytes, None, &[])?;
 
         let implementation = publish_bundle_artifact(
             bundle,
@@ -467,11 +403,7 @@ fn build_bundle(
 
         let native_implementation_path = format!("{target_path}/std-native.brayimpl");
 
-        write_bundle_artifact(
-            bundle,
-            &native_implementation_path,
-            &native_implementation_bytes,
-        )?;
+        write_bundle_artifact(bundle, &native_implementation_path, &native_implementation_bytes)?;
 
         let native_implementation = StandardLibraryArtifact::try_for_bytes(
             StandardLibraryArtifactKind::NativeImplementation,
@@ -567,22 +499,19 @@ fn build_target(
         ));
     }
 
-    let selected = SelectedTarget::for_identity(target)
-        .ok_or_else(|| BuildError::UnsupportedTarget(target.clone()))?;
+    let selected = SelectedTarget::for_identity(target).ok_or_else(|| BuildError::UnsupportedTarget(target.clone()))?;
 
     let native = selected
         .native_target()
         .ok_or_else(|| BuildError::UnsupportedTarget(target.clone()))?;
 
-    let native_links =
-        crate::standard_library::os_bindings::native_links(selected.profile().identity())
-            .map_err(BuildError::OsBindings)?;
+    let native_links = crate::standard_library::os_bindings::native_links(selected.profile().identity())
+        .map_err(BuildError::OsBindings)?;
 
     let root = workspace::root().map_err(BuildError::Workspace)?;
     let output = work.join(target.as_str());
 
-    let output_directory =
-        ManagedOutputDirectory::try_new(target.as_str()).ok_or(BuildError::InvalidIdentity)?;
+    let output_directory = ManagedOutputDirectory::try_new(target.as_str()).ok_or(BuildError::InvalidIdentity)?;
 
     let destination = ManagedFilesystemDestination::new(work, output_directory);
 
@@ -610,11 +539,12 @@ fn build_target(
 
     let compilation = load_llvm_compilation(request).map_err(BuildError::CompilerUnavailable)?;
 
-    let linker =
-        native_linker(native, None, work, Arc::new(NativeExternalToolHost::default())).map_err(|error| BuildError::LinkerUnavailable {
+    let linker = native_linker(native, None, work, Arc::new(NativeExternalToolHost::default())).map_err(|error| {
+        BuildError::LinkerUnavailable {
             target: target.clone(),
             detail: format!("{error:?}"),
-        })?;
+        }
+    })?;
 
     let native_plan = xtask::progress::run("Planning the standard library native product", || {
         compilation.native_product_plan(
@@ -622,10 +552,7 @@ fn build_target(
             BuildConfiguration::ObjectRelease,
             None,
             [],
-            Some((
-                linker.linker(),
-                bray_linker::LinkedProductKind::StaticLibrary,
-            )),
+            Some((linker.linker(), bray_linker::LinkedProductKind::StaticLibrary)),
         )
     })
     .map_err(|error| {
@@ -658,27 +585,17 @@ fn build_target(
         target.clone(),
         RequestedArtifactDestination::FilesystemDirectory(destination),
         [
-            RequestedArtifact::new(
-                ArtifactKind::PackageInterface,
-                ArtifactRequirement::Required,
-            ),
-            RequestedArtifact::new(
-                ArtifactKind::PackageImplementation,
-                ArtifactRequirement::Required,
-            ),
+            RequestedArtifact::new(ArtifactKind::PackageInterface, ArtifactRequirement::Required),
+            RequestedArtifact::new(ArtifactKind::PackageImplementation, ArtifactRequirement::Required),
             RequestedArtifact::new(ArtifactKind::StaticLibrary, ArtifactRequirement::Required),
-            RequestedArtifact::new(
-                ArtifactKind::PackageNativeImplementation,
-                ArtifactRequirement::Required,
-            ),
+            RequestedArtifact::new(ArtifactKind::PackageNativeImplementation, ArtifactRequirement::Required),
         ],
         ReplacementPolicy::RequireAbsent,
     )
     .map_err(|error| BuildError::EmissionRequest(format!("{error:?}")))?
     .with_storage_profile(BuildConfiguration::ObjectRelease.as_str());
 
-    let inputs = ProductEmissionInputs::new(&output_description)
-        .with_native_product(&native_plan, linker.linker());
+    let inputs = ProductEmissionInputs::new(&output_description).with_native_product(&native_plan, linker.linker());
 
     let outcome = xtask::progress::run("Emitting standard library artifacts", || {
         compilation.emit_product(request, inputs).map_err(|error| {
@@ -719,17 +636,15 @@ fn build_target(
     let archive_path = required_path(ArtifactKind::StaticLibrary)?;
     let native_implementation_path = required_path(ArtifactKind::PackageNativeImplementation)?;
 
-    let interface_bytes =
-        fs::read(&interface_path).map_err(|error| BuildError::read(&interface_path, error))?;
+    let interface_bytes = fs::read(&interface_path).map_err(|error| BuildError::read(&interface_path, error))?;
 
-    let implementation_bytes = fs::read(&implementation_path)
-        .map_err(|error| BuildError::read(&implementation_path, error))?;
+    let implementation_bytes =
+        fs::read(&implementation_path).map_err(|error| BuildError::read(&implementation_path, error))?;
 
-    let archive_bytes =
-        fs::read(&archive_path).map_err(|error| BuildError::read(&archive_path, error))?;
+    let archive_bytes = fs::read(&archive_path).map_err(|error| BuildError::read(&archive_path, error))?;
 
-    let native_implementation_bytes = fs::read(&native_implementation_path)
-        .map_err(|error| BuildError::read(&native_implementation_path, error))?;
+    let native_implementation_bytes =
+        fs::read(&native_implementation_path).map_err(|error| BuildError::read(&native_implementation_path, error))?;
 
     Ok(BuiltTarget {
         selected,
@@ -763,8 +678,8 @@ fn emitted_paths(outcome: &bray_emitter::EmissionOutcome, kind: ArtifactKind) ->
 pub(in crate::standard_library) fn standard_library_version(
     graph: &ProjectGraph,
 ) -> Result<&PackageVersion, BuildError> {
-    let package = PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
-        .ok_or(BuildError::InvalidIdentity)?;
+    let package =
+        PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY).ok_or(BuildError::InvalidIdentity)?;
 
     graph
         .package(&package)
@@ -775,15 +690,16 @@ pub(in crate::standard_library) fn standard_library_version(
 pub(in crate::standard_library) fn standard_library_product(
     graph: &ProjectGraph,
 ) -> Result<&ProjectProduct, BuildError> {
-    let package = PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
-        .ok_or(BuildError::InvalidIdentity)?;
+    let package =
+        PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY).ok_or(BuildError::InvalidIdentity)?;
 
     graph
         .package(&package)
         .and_then(|package| {
-            package.products().iter().find(|product| {
-                product.identity().name() == PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY
-            })
+            package
+                .products()
+                .iter()
+                .find(|product| product.identity().name() == PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY)
         })
         .ok_or(BuildError::MissingProduct)
 }
@@ -826,8 +742,8 @@ mod tests {
     use bray_target::NativeTarget;
 
     use super::{
-        BuildError, build, compare_bundles, native_test_options, platform_abi_archive_name,
-        read_manifest, standard_library_archive_name,
+        BuildError, build, compare_bundles, native_test_options, platform_abi_archive_name, read_manifest,
+        standard_library_archive_name,
     };
 
     #[test]
@@ -893,11 +809,8 @@ mod tests {
         );
 
         assert_eq!(
-            platform_abi_archive_name(
-                NativeTarget::X86_64WindowsMsvc,
-                "bray_platform_standard_streams",
-            )
-            .unwrap_or_else(|error| panic!("Windows platform archive must be valid: {error}")),
+            platform_abi_archive_name(NativeTarget::X86_64WindowsMsvc, "bray_platform_standard_streams",)
+                .unwrap_or_else(|error| panic!("Windows platform archive must be valid: {error}")),
             "bray_platform_standard_streams.lib"
         );
 
@@ -915,11 +828,9 @@ mod tests {
         let first = directory.path().join("first");
         let second = directory.path().join("second");
 
-        fs::create_dir(&first)
-            .unwrap_or_else(|error| panic!("first bundle root must exist: {error}"));
+        fs::create_dir(&first).unwrap_or_else(|error| panic!("first bundle root must exist: {error}"));
 
-        fs::create_dir(&second)
-            .unwrap_or_else(|error| panic!("second bundle root must exist: {error}"));
+        fs::create_dir(&second).unwrap_or_else(|error| panic!("second bundle root must exist: {error}"));
 
         fs::write(first.join(STANDARD_LIBRARY_MANIFEST_FILE_NAME), [0])
             .unwrap_or_else(|error| panic!("first manifest must exist: {error}"));
@@ -936,19 +847,17 @@ mod tests {
     #[test]
     #[ignore = "builds every production standard-library target"]
     fn production_standard_library_build_emits_a_complete_bundle() {
-        let workspace = xtask::workspace::root()
-            .unwrap_or_else(|error| panic!("workspace root must be available: {error}"));
+        let workspace =
+            xtask::workspace::root().unwrap_or_else(|error| panic!("workspace root must be available: {error}"));
 
         let directory = xtask::workspace::temporary_directory();
 
         let source = workspace.join("standard-library");
         let output = directory.path().join("bundle");
 
-        build(&source, &output)
-            .unwrap_or_else(|error| panic!("production standard library must build: {error}"));
+        build(&source, &output).unwrap_or_else(|error| panic!("production standard library must build: {error}"));
 
-        let manifest = read_manifest(&output)
-            .unwrap_or_else(|error| panic!("built manifest must decode: {error}"));
+        let manifest = read_manifest(&output).unwrap_or_else(|error| panic!("built manifest must decode: {error}"));
 
         assert!(!manifest.targets().is_empty());
 

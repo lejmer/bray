@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation};
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn publishing_a_static_address_only_exposes_that_static() {
@@ -160,7 +160,7 @@ fn storing_address_bits_does_not_bind_destination_initialization_to_the_pointee(
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            &after,
+            after,
         );
     }
 }
@@ -266,7 +266,7 @@ fn address_guarantees_follow_derived_values_without_revoking_independent_markers
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            &body,
+            body,
         );
     }
 }
@@ -318,15 +318,11 @@ fn input_postconditions_expire_only_their_address_access() {
                 true,
             ),
             (
-                format!(
-                    "let returned = {{ let payload: u32 = 0; yield {call}; }}; observe(receipt.pointer);"
-                ),
+                format!("let returned = {{ let payload: u32 = 0; yield {call}; }}; observe(receipt.pointer);"),
                 false,
             ),
             (
-                format!(
-                    "let returned = {{ let payload: u32 = 0; yield {call}; }}; observe_marker(&receipt);"
-                ),
+                format!("let returned = {{ let payload: u32 = 0; yield {call}; }}; observe_marker(&receipt);"),
                 true,
             ),
         ] {

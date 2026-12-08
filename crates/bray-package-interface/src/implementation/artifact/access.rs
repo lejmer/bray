@@ -5,13 +5,11 @@ use bray_symbols::{AnySymbolId, InterfaceSymbolId};
 
 use crate::implementation::codec::configuration_identity;
 use crate::implementation::payload::{
-    decode_native_binding, decode_native_boundary, decode_pre_specialized_mir,
-    specialization_discriminator,
+    decode_native_binding, decode_native_boundary, decode_pre_specialized_mir, specialization_discriminator,
 };
 use crate::implementation::{
-    InterfaceConstantCallableBody, InterfaceExecutableTemplate, InterfaceNativeBinding,
-    InterfaceNativeBoundary, PackageImplementationConfiguration,
-    PackageImplementationSpecializationKey, PreSpecializedMirDecodeError,
+    InterfaceConstantCallableBody, InterfaceExecutableTemplate, InterfaceNativeBinding, InterfaceNativeBoundary,
+    PackageImplementationConfiguration, PackageImplementationSpecializationKey, PreSpecializedMirDecodeError,
 };
 use crate::semantic::decode_template_payload;
 use crate::{
@@ -19,11 +17,10 @@ use crate::{
     InterfaceValidationError, PackageInterfaceSurface, ValidatedPackageInterface,
 };
 
-use super::construction::validate_body_owner;
+use super::construction::is_body_owner;
 use super::decoding::decode_entry_payload;
 use super::{
-    ImplementationDirectoryEntry, ImplementationPayloadKind, PackageImplementationArtifact,
-    executable_discriminator,
+    ImplementationDirectoryEntry, ImplementationPayloadKind, PackageImplementationArtifact, executable_discriminator,
 };
 
 impl PackageImplementationArtifact {
@@ -73,17 +70,11 @@ impl PackageImplementationArtifact {
     }
 
     pub(crate) fn verify_digest(&self, expected: [u8; 32]) -> Result<(), InterfaceValidationError> {
-        let identity = self
-            .directory
-            .first()
-            .expect("validated artifacts contain an identity");
+        let identity = self.directory.first().expect("validated artifacts contain an identity");
 
-        let directory_offset =
-            self.storage.len() - self.directory.len() * super::DIRECTORY_ENTRY_LENGTH;
+        let directory_offset = self.storage.len() - self.directory.len() * super::DIRECTORY_ENTRY_LENGTH;
 
-        let actual = self
-            .storage
-            .digest(directory_offset, self.artifact_hash, identity)?;
+        let actual = self.storage.digest(directory_offset, self.artifact_hash, identity)?;
 
         if actual != expected {
             return Err(InterfaceValidationError::ArtifactHashMismatch {
@@ -101,8 +92,7 @@ impl PackageImplementationArtifact {
 
         let header = self.storage.read(0..super::HEADER_LENGTH)?;
 
-        let directory_offset =
-            self.storage.len() - self.directory.len() * super::DIRECTORY_ENTRY_LENGTH;
+        let directory_offset = self.storage.len() - self.directory.len() * super::DIRECTORY_ENTRY_LENGTH;
 
         let directory = self.storage.read(directory_offset..self.storage.len())?;
 
@@ -139,13 +129,9 @@ impl PackageImplementationArtifact {
         &self,
         discriminator: [u8; 32],
     ) -> Result<Option<Arc<[u8]>>, InterfaceValidationError> {
-        self.entry(
-            InterfaceSymbolId::new(0),
-            ImplementationPayloadKind::NativeIndex,
-            discriminator,
-        )
-        .map(|(index, entry)| self.payload(index, entry))
-        .transpose()
+        self.entry(InterfaceSymbolId::new(0), ImplementationPayloadKind::NativeIndex, discriminator)
+            .map(|(index, entry)| self.payload(index, entry))
+            .transpose()
     }
 
     /// Returns one native unit by its exact content identity.
@@ -153,11 +139,8 @@ impl PackageImplementationArtifact {
         &self,
         digest: [u8; 32],
     ) -> Result<Option<Arc<[u8]>>, super::native::PackageNativeArtifactError> {
-        let Some((index, entry)) = self.entry(
-            InterfaceSymbolId::new(0),
-            ImplementationPayloadKind::NativeUnit,
-            digest,
-        ) else {
+        let Some((index, entry)) = self.entry(InterfaceSymbolId::new(0), ImplementationPayloadKind::NativeUnit, digest)
+        else {
             return Ok(None);
         };
 
@@ -200,20 +183,16 @@ impl PackageImplementationArtifact {
         owner: InterfaceSymbolId,
         surface: &PackageInterfaceSurface,
     ) -> Result<Option<InterfaceConstantCallableBody>, InterfaceValidationError> {
-        let Some((index, entry)) = self.entry(
-            owner,
-            ImplementationPayloadKind::ConstantCallableBody,
-            [0; 32],
-        ) else {
+        let Some((index, entry)) = self.entry(owner, ImplementationPayloadKind::ConstantCallableBody, [0; 32]) else {
             return Ok(None);
         };
 
         let payload = self.payload(index, entry)?;
         let template = decode_template_payload(&payload, self.limits)?;
 
-        validate_body_owner(surface, owner, &template).map_err(|_| {
-            crate::implementation::invalid_value(crate::InterfaceValidationField::Value)
-        })?;
+        if !is_body_owner(surface, owner, &template) {
+            return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Owner));
+        }
 
         Ok(Some(InterfaceConstantCallableBody::new(owner, template)))
     }
@@ -231,8 +210,7 @@ impl PackageImplementationArtifact {
             executable_discriminator(identity.raw()),
         )
         .map(|(_, entry)| {
-            bray_ir::MirImportedExecutableKey::new(owner, identity)
-                .with_platform_service(entry.platform_service)
+            bray_ir::MirImportedExecutableKey::new(owner, identity).with_platform_service(entry.platform_service)
         })
     }
 
@@ -255,9 +233,7 @@ impl PackageImplementationArtifact {
         InterfaceExecutableTemplate::new(owner, identity, entry.family_size, payload)
             .map(|template| template.with_platform_service(entry.platform_service))
             .map(Some)
-            .ok_or(crate::implementation::invalid_value(
-                crate::InterfaceValidationField::Value,
-            ))
+            .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Value))
     }
 
     /// Returns the native symbol boundary of one declaration, when present.
@@ -265,9 +241,7 @@ impl PackageImplementationArtifact {
         &self,
         owner: InterfaceSymbolId,
     ) -> Result<Option<InterfaceNativeBoundary>, InterfaceValidationError> {
-        let Some((index, entry)) =
-            self.entry(owner, ImplementationPayloadKind::NativeBoundary, [0; 32])
-        else {
+        let Some((index, entry)) = self.entry(owner, ImplementationPayloadKind::NativeBoundary, [0; 32]) else {
             return Ok(None);
         };
 
@@ -313,9 +287,7 @@ impl PackageImplementationArtifact {
             1,
             mir.shared_payload(),
         )
-        .ok_or(crate::implementation::invalid_value(
-            crate::InterfaceValidationField::Value,
-        ))?;
+        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Value))?;
 
         let unit = crate::implementation::decode_executable_template(
             &template,
@@ -340,12 +312,10 @@ impl PackageImplementationArtifact {
         let identity = self.identity();
 
         if identity.interface() != surface.identity() {
-            return Err(
-                InterfaceValidationError::ImplementationInterfaceIdentityMismatch {
-                    expected: Box::new(surface.identity().clone()),
-                    actual: Box::new(identity.interface().clone()),
-                },
-            );
+            return Err(InterfaceValidationError::ImplementationInterfaceIdentityMismatch {
+                expected: Box::new(surface.identity().clone()),
+                actual: Box::new(identity.interface().clone()),
+            });
         }
 
         if identity.interface_content_hash() != interface.header().content_hash() {
@@ -368,12 +338,7 @@ impl PackageImplementationArtifact {
                 .iter()
                 .zip(surface.dependencies())
                 .position(|(actual, expected)| actual != expected)
-                .unwrap_or_else(|| {
-                    identity
-                        .dependencies()
-                        .len()
-                        .min(surface.dependencies().len())
-                });
+                .unwrap_or_else(|| identity.dependencies().len().min(surface.dependencies().len()));
 
             return Err(InterfaceValidationError::ImplementationDependencyMismatch {
                 index: index as u64,
@@ -391,12 +356,10 @@ impl PackageImplementationArtifact {
         configuration: &PackageImplementationConfiguration,
     ) -> Result<(), InterfaceValidationError> {
         if self.identity.configuration() != configuration {
-            return Err(
-                InterfaceValidationError::ImplementationConfigurationMismatch {
-                    expected: configuration_identity(configuration),
-                    actual: configuration_identity(self.identity.configuration()),
-                },
-            );
+            return Err(InterfaceValidationError::ImplementationConfigurationMismatch {
+                expected: configuration_identity(configuration),
+                actual: configuration_identity(self.identity.configuration()),
+            });
         }
 
         Ok(())
@@ -424,10 +387,7 @@ impl PackageImplementationArtifact {
             .clone()
     }
 
-    fn read_payload(
-        &self,
-        entry: &ImplementationDirectoryEntry,
-    ) -> Result<Arc<[u8]>, InterfaceValidationError> {
+    fn read_payload(&self, entry: &ImplementationDirectoryEntry) -> Result<Arc<[u8]>, InterfaceValidationError> {
         let bytes = self.storage.read(entry.payload.clone())?;
         let decoded = decode_entry_payload(bytes, entry, self.limits)?;
 

@@ -1,8 +1,6 @@
 use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue};
 
-use super::diagnostic_context::{
-    boolean_field, count_field, key_field, key_list_field, name_field, target_endianness,
-};
+use super::diagnostic_context::{boolean_field, count_field, key_field, key_list_field, name_field, target_endianness};
 
 struct TargetPropertyFieldNames {
     name: &'static str,
@@ -27,10 +25,7 @@ pub(crate) fn push_selected_target_properties(
     );
 }
 
-pub(crate) fn push_target_profile(
-    context: &mut Vec<DiagnosticFailureField>,
-    target: &bray_target::TargetProfile,
-) {
+pub(crate) fn push_target_profile(context: &mut Vec<DiagnosticFailureField>, target: &bray_target::TargetProfile) {
     let machine = target.machine();
 
     context.extend([
@@ -38,18 +33,12 @@ pub(crate) fn push_target_profile(
         key_field("target_architecture", machine.architecture().as_str()),
         key_field("target_object_format", machine.object_format().as_str()),
         key_field("target_endianness", target_endianness(machine.endianness())),
-        count_field(
-            "target_pointer_width_bits",
-            u64::from(machine.pointer_width_bits().get()),
-        ),
+        count_field("target_pointer_width_bits", u64::from(machine.pointer_width_bits().get())),
         count_field(
             "target_pointer_alignment_bytes",
             u64::from(machine.pointer_alignment_bytes().get()),
         ),
-        count_field(
-            "target_stack_alignment_bytes",
-            u64::from(machine.stack_alignment_bytes().get()),
-        ),
+        count_field("target_stack_alignment_bytes", u64::from(machine.stack_alignment_bytes().get())),
     ]);
 
     push_selected_target_properties(context, target.properties());
@@ -68,12 +57,7 @@ fn push_target_properties_with_names(
     for scalar in bray_target::TargetScalarKind::ALL {
         let scalar_name = scalar.as_str();
 
-        push_boolean_property(
-            context,
-            names,
-            ["scalar", scalar_name, "available"],
-            scalars.supports(scalar),
-        );
+        push_boolean_property(context, names, ["scalar", scalar_name, "available"], scalars.supports(scalar));
 
         push_natural_property(
             context,
@@ -86,21 +70,11 @@ fn push_target_properties_with_names(
     push_atomic_properties(context, names, properties.atomics());
     push_abi_properties(context, names, "c", properties.abis().c_contract());
 
-    push_abi_properties(
-        context,
-        names,
-        "system",
-        properties.abis().system_contract(),
-    );
+    push_abi_properties(context, names, "system", properties.abis().system_contract());
 
     push_c_properties(context, names, properties.c_abi());
 
-    push_boolean_property(
-        context,
-        names,
-        ["address_space", "host"],
-        properties.address_spaces().host(),
-    );
+    push_boolean_property(context, names, ["address_space", "host"], properties.address_spaces().host());
 
     push_boolean_property(
         context,
@@ -125,19 +99,9 @@ fn push_target_properties_with_names(
 
     let operations = properties.operations();
 
-    push_boolean_property(
-        context,
-        names,
-        ["operation", "raw_memory"],
-        operations.raw_memory(),
-    );
+    push_boolean_property(context, names, ["operation", "raw_memory"], operations.raw_memory());
 
-    push_boolean_property(
-        context,
-        names,
-        ["operation", "allocation"],
-        operations.allocation(),
-    );
+    push_boolean_property(context, names, ["operation", "allocation"], operations.allocation());
 
     push_boolean_property(
         context,
@@ -152,33 +116,13 @@ fn push_target_properties_with_names(
 
     push_boolean_property(context, names, ["native_symbol", "versions"], symbols.versions());
 
-    push_boolean_property(
-        context,
-        names,
-        ["native_symbol", "weak_binding"],
-        symbols.weak_binding(),
-    );
+    push_boolean_property(context, names, ["native_symbol", "weak_binding"], symbols.weak_binding());
 
-    push_boolean_property(
-        context,
-        names,
-        ["native_symbol", "optional_data"],
-        symbols.optional_data(),
-    );
+    push_boolean_property(context, names, ["native_symbol", "optional_data"], symbols.optional_data());
 
-    push_boolean_property(
-        context,
-        names,
-        ["platform", "dynamic_loading"],
-        properties.dynamic_loading(),
-    );
+    push_boolean_property(context, names, ["platform", "dynamic_loading"], properties.dynamic_loading());
 
-    push_boolean_property(
-        context,
-        names,
-        ["platform", "native_threads"],
-        properties.native_threads(),
-    );
+    push_boolean_property(context, names, ["platform", "native_threads"], properties.native_threads());
 }
 
 fn push_atomic_properties(
@@ -198,12 +142,7 @@ fn push_atomic_properties(
             ("fetch_arithmetic", operations.fetch_arithmetic()),
             ("fetch_bitwise", operations.fetch_bitwise()),
         ] {
-            push_boolean_property(
-                context,
-                names,
-                ["atomic", representation_name, operation_name],
-                available,
-            );
+            push_boolean_property(context, names, ["atomic", representation_name, operation_name], available);
         }
 
         push_natural_property(
@@ -242,12 +181,7 @@ fn push_abi_properties(
     abi_name: &'static str,
     contract: Option<bray_target::TargetForeignAbiContract>,
 ) {
-    push_boolean_property(
-        context,
-        names,
-        ["abi", abi_name, "available"],
-        contract.is_some(),
-    );
+    push_boolean_property(context, names, ["abi", abi_name, "available"], contract.is_some());
 
     let Some(contract) = contract else {
         return;
@@ -289,20 +223,10 @@ fn push_c_properties(
         let c_name = scalar.as_str();
         let mapping = model.mapping(scalar);
 
-        push_boolean_property(
-            context,
-            names,
-            ["c", c_name, "available"],
-            mapping.is_some(),
-        );
+        push_boolean_property(context, names, ["c", c_name, "available"], mapping.is_some());
 
         if let Some(mapping) = mapping {
-            push_key_property(
-                context,
-                names,
-                ["c", c_name, "mapping"],
-                mapping.as_str(),
-            );
+            push_key_property(context, names, ["c", c_name, "mapping"], mapping.as_str());
         }
     }
 }
@@ -407,16 +331,11 @@ mod tests {
         );
     }
 
-    fn property_value<'a>(
-        fields: &'a [DiagnosticFailureField],
-        property: &[&str],
-    ) -> &'a DiagnosticFailureValue {
+    fn property_value<'a>(fields: &'a [DiagnosticFailureField], property: &[&str]) -> &'a DiagnosticFailureValue {
         fields
             .windows(2)
             .find_map(|fields| match (fields[0].name(), fields[0].value()) {
-                ("target_property_name", DiagnosticFailureValue::KeyList(path))
-                    if path.as_ref() == property =>
-                {
+                ("target_property_name", DiagnosticFailureValue::KeyList(path)) if path.as_ref() == property => {
                     Some(fields[1].value())
                 }
                 _ => None,

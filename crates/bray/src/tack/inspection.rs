@@ -1,6 +1,5 @@
 use bray_diagnostics::{
-    DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation,
+    DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
 };
 use bray_project::{PackageRole, ProjectGraph};
 use bray_tooling::OutputFormat;

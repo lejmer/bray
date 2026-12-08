@@ -4,9 +4,8 @@ use bray_bound_tree::BoundUnitKey;
 use bray_symbols::{AnySymbolId, CallableDefinitionId, ProductIdentity};
 
 use crate::{
-    MirBlock, MirBlockId, MirCleanupPhase, MirFrameDescriptor, MirHelperReference, MirOperation,
-    MirOperationId, MirSourceOrigin, MirStorage, MirStorageId, MirTargetContract, MirUnitId,
-    MirUnitKind, MirValue, MirValueId,
+    MirBlock, MirBlockId, MirCleanupPhase, MirFrameDescriptor, MirHelperReference, MirOperation, MirOperationId,
+    MirSourceOrigin, MirStorage, MirStorageId, MirTargetContract, MirUnitId, MirUnitKind, MirValue, MirValueId,
 };
 
 /// Stable role of one generated lifecycle definition.
@@ -31,16 +30,10 @@ impl MirGeneratedLifecycleRole {
 
         match self {
             MirGeneratedLifecycleRole::StaticFinalize => LifecyclePhase::Finalize,
-            MirGeneratedLifecycleRole::Destroy(_) | MirGeneratedLifecycleRole::ReleaseBuffer => {
-                LifecyclePhase::Destroy
-            }
+            MirGeneratedLifecycleRole::Destroy(_) | MirGeneratedLifecycleRole::ReleaseBuffer => LifecyclePhase::Destroy,
             MirGeneratedLifecycleRole::Quiesce => LifecyclePhase::Quiesce,
-            MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::TaskCancellation) => {
-                LifecyclePhase::Cancel
-            }
-            MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::LifecycleResolution) => {
-                LifecyclePhase::Resolve
-            }
+            MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::TaskCancellation) => LifecyclePhase::Cancel,
+            MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::LifecycleResolution) => LifecyclePhase::Resolve,
         }
     }
 
@@ -87,8 +80,7 @@ mod tests {
     fn generated_lifecycle_identity_uses_role_and_structural_type_identity() {
         let identity = [7; 32];
 
-        let finalize =
-            MirGeneratedLifecycleKey::new(MirGeneratedLifecycleRole::StaticFinalize, identity);
+        let finalize = MirGeneratedLifecycleKey::new(MirGeneratedLifecycleRole::StaticFinalize, identity);
 
         let destroy = MirGeneratedLifecycleKey::new(
             MirGeneratedLifecycleRole::Destroy(crate::MirDestructionDisposition::Dynamic),
@@ -103,13 +95,11 @@ mod tests {
         assert_ne!(finalize, destroy);
         assert_ne!(destroy, cleanup);
 
-        let equivalent_type =
-            MirGeneratedLifecycleKey::new(MirGeneratedLifecycleRole::StaticFinalize, identity);
+        let equivalent_type = MirGeneratedLifecycleKey::new(MirGeneratedLifecycleRole::StaticFinalize, identity);
 
         assert_eq!(finalize, equivalent_type);
 
-        let other_type_identity =
-            MirGeneratedLifecycleKey::new(MirGeneratedLifecycleRole::StaticFinalize, [8; 32]);
+        let other_type_identity = MirGeneratedLifecycleKey::new(MirGeneratedLifecycleRole::StaticFinalize, [8; 32]);
 
         assert_ne!(finalize, other_type_identity);
     }
@@ -178,18 +168,11 @@ pub struct MirImportedExecutableKey {
 impl MirImportedExecutableKey {
     /// Creates one imported executable identity within a declaration-owned template family.
     pub const fn new(owner: AnySymbolId, template: MirExecutableTemplateId) -> Self {
-        Self {
-            owner,
-            template,
-            platform_service: None,
-        }
+        Self { owner, template, platform_service: None }
     }
 
     /// Returns an imported executable associated with a private platform-service role.
-    pub const fn with_platform_service(
-        mut self,
-        role: Option<bray_runtime_interface::PlatformServiceRole>,
-    ) -> Self {
+    pub const fn with_platform_service(mut self, role: Option<bray_runtime_interface::PlatformServiceRole>) -> Self {
         self.platform_service = role;
 
         self
@@ -251,8 +234,12 @@ pub struct MirUnit {
 
 impl MirUnit {
     /// Verifies the complete structural contract of a unit at an explicit boundary.
-    pub fn is_valid(&self) -> bool {
-        super::validation::validate_unit(self).is_some()
+    ///
+    /// # Errors
+    ///
+    /// Returns the first broken rule and the unit part where validation found it.
+    pub fn validate(&self) -> Result<(), crate::MirValidationError> {
+        super::validation::validate_unit(self)
     }
 
     /// Returns the stable semantic unit key.
@@ -328,9 +315,7 @@ impl MirUnit {
     }
 
     /// Iterates blocks with their unit-local identities.
-    pub fn blocks_with_ids(
-        &self,
-    ) -> impl ExactSizeIterator<Item = (MirBlockId, &MirBlock)> + Clone {
+    pub fn blocks_with_ids(&self) -> impl ExactSizeIterator<Item = (MirBlockId, &MirBlock)> + Clone {
         self.blocks.iter().enumerate().map(|(index, block)| {
             let slot = u32::try_from(index).unwrap_or(u32::MAX);
 
@@ -344,17 +329,12 @@ impl MirUnit {
     }
 
     /// Iterates operations with their unit-local identities.
-    pub fn operations_with_ids(
-        &self,
-    ) -> impl ExactSizeIterator<Item = (MirOperationId, &MirOperation)> {
-        self.operations
-            .iter()
-            .enumerate()
-            .map(|(index, operation)| {
-                let slot = u32::try_from(index).unwrap_or(u32::MAX);
+    pub fn operations_with_ids(&self) -> impl ExactSizeIterator<Item = (MirOperationId, &MirOperation)> {
+        self.operations.iter().enumerate().map(|(index, operation)| {
+            let slot = u32::try_from(index).unwrap_or(u32::MAX);
 
-                (MirOperationId::from_slot(self.unit, slot), operation)
-            })
+            (MirOperationId::from_slot(self.unit, slot), operation)
+        })
     }
 
     /// Returns storage allocations in deterministic construction order.

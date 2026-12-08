@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bray_diagnostics::{
-    DiagnosticBag, DiagnosticIoErrorKind, DiagnosticPathRequirement,
-    DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectSelectionProblem,
+    DiagnosticBag, DiagnosticIoErrorKind, DiagnosticPathRequirement, DiagnosticProjectCommandFailure,
+    DiagnosticProjectOperation, DiagnosticProjectSelectionProblem,
 };
 use bray_platform::{NativeExitStatus, NativeProcessCommand};
 use bray_project::ProjectPath;
@@ -31,13 +31,11 @@ pub(crate) fn install_git_repository(
     )?;
 
     if !status.success() {
-        return Err(operation_diagnostics(
-            DiagnosticProjectCommandFailure::ProcessExit {
-                operation: DiagnosticProjectOperation::GitCloneStatus,
-                program: PathBuf::from("git"),
-                code: status.code(),
-            },
-        ));
+        return Err(operation_diagnostics(DiagnosticProjectCommandFailure::ProcessExit {
+            operation: DiagnosticProjectOperation::GitCloneStatus,
+            program: PathBuf::from("git"),
+            code: status.code(),
+        }));
     }
 
     Ok(())
@@ -52,13 +50,11 @@ fn prepare_install_destination(plan: &GitInstallPlan) -> Result<(), DiagnosticBa
 fn require_owned_directory(path: &Path) -> Result<(), DiagnosticBag> {
     match std::fs::symlink_metadata(path) {
         Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => Ok(()),
-        Ok(_) => Err(operation_diagnostics(
-            DiagnosticProjectCommandFailure::PathContract {
-                operation: DiagnosticProjectOperation::VendorDirectory,
-                path: path.to_owned(),
-                requirement: DiagnosticPathRequirement::OwnedDirectory,
-            },
-        )),
+        Ok(_) => Err(operation_diagnostics(DiagnosticProjectCommandFailure::PathContract {
+            operation: DiagnosticProjectOperation::VendorDirectory,
+            path: path.to_owned(),
+            requirement: DiagnosticPathRequirement::OwnedDirectory,
+        })),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             std::fs::create_dir(path).map_err(|error| {
                 operation_diagnostics(DiagnosticProjectCommandFailure::Io {
@@ -79,13 +75,11 @@ fn require_owned_directory(path: &Path) -> Result<(), DiagnosticBag> {
             if metadata.is_dir() && !metadata.file_type().is_symlink() {
                 Ok(())
             } else {
-                Err(operation_diagnostics(
-                    DiagnosticProjectCommandFailure::PathContract {
-                        operation: DiagnosticProjectOperation::VendorDirectory,
-                        path: path.to_owned(),
-                        requirement: DiagnosticPathRequirement::OwnedDirectory,
-                    },
-                ))
+                Err(operation_diagnostics(DiagnosticProjectCommandFailure::PathContract {
+                    operation: DiagnosticProjectOperation::VendorDirectory,
+                    path: path.to_owned(),
+                    requirement: DiagnosticPathRequirement::OwnedDirectory,
+                }))
             }
         }
         Err(error) => Err(operation_diagnostics(DiagnosticProjectCommandFailure::Io {
@@ -99,13 +93,11 @@ fn require_owned_directory(path: &Path) -> Result<(), DiagnosticBag> {
 fn require_missing_path(path: &Path) -> Result<(), DiagnosticBag> {
     match std::fs::symlink_metadata(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Ok(_) => Err(operation_diagnostics(
-            DiagnosticProjectCommandFailure::PathContract {
-                operation: DiagnosticProjectOperation::VendorDirectory,
-                path: path.to_owned(),
-                requirement: DiagnosticPathRequirement::Missing,
-            },
-        )),
+        Ok(_) => Err(operation_diagnostics(DiagnosticProjectCommandFailure::PathContract {
+            operation: DiagnosticProjectOperation::VendorDirectory,
+            path: path.to_owned(),
+            requirement: DiagnosticPathRequirement::Missing,
+        })),
         Err(error) => Err(operation_diagnostics(DiagnosticProjectCommandFailure::Io {
             operation: DiagnosticProjectOperation::VendorDirectory,
             path: path.to_owned(),
@@ -132,10 +124,7 @@ pub(crate) fn run_project_process(
         return Ok(ExitCode::SUCCESS);
     }
 
-    let code = status
-        .code()
-        .and_then(|code| u8::try_from(code).ok())
-        .unwrap_or(1);
+    let code = status.code().and_then(|code| u8::try_from(code).ok()).unwrap_or(1);
 
     Ok(ExitCode::from(code))
 }
@@ -146,9 +135,8 @@ fn native_process_status(
     working_directory: &Path,
     operation: DiagnosticProjectOperation,
 ) -> Result<NativeExitStatus, DiagnosticBag> {
-    let mut command = NativeProcessCommand::new(program).map_err(|error| {
-        operation_diagnostics(process_failure(operation, PathBuf::from(program), error))
-    })?;
+    let mut command = NativeProcessCommand::new(program)
+        .map_err(|error| operation_diagnostics(process_failure(operation, PathBuf::from(program), error)))?;
 
     for argument in arguments {
         command.arg(argument);
@@ -156,13 +144,13 @@ fn native_process_status(
 
     command.current_dir(working_directory);
 
-    let mut child = command.spawn().map_err(|error| {
-        operation_diagnostics(process_failure(operation, PathBuf::from(program), error))
-    })?;
+    let mut child = command
+        .spawn()
+        .map_err(|error| operation_diagnostics(process_failure(operation, PathBuf::from(program), error)))?;
 
-    child.wait().map_err(|error| {
-        operation_diagnostics(process_failure(operation, PathBuf::from(program), error))
-    })
+    child
+        .wait()
+        .map_err(|error| operation_diagnostics(process_failure(operation, PathBuf::from(program), error)))
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -174,11 +162,7 @@ struct GitInstallPlan {
 }
 
 impl GitInstallPlan {
-    fn new(
-        workspace_root: &Path,
-        name: &CommandLineText,
-        repository: &str,
-    ) -> Result<Self, DiagnosticBag> {
+    fn new(workspace_root: &Path, name: &CommandLineText, repository: &str) -> Result<Self, DiagnosticBag> {
         let invalid_name = || {
             selection_diagnostics(DiagnosticProjectSelectionProblem::InvalidInstallName(
                 bray_diagnostics::DiagnosticSnippet::of(name),
@@ -189,8 +173,7 @@ impl GitInstallPlan {
             return Err(invalid_name());
         }
 
-        let portable = ProjectPath::try_relative(format!("vendor/{}", name.as_str()))
-            .ok_or_else(invalid_name)?;
+        let portable = ProjectPath::try_relative(format!("vendor/{}", name.as_str())).ok_or_else(invalid_name)?;
 
         let name = name.as_str();
 
@@ -252,8 +235,12 @@ mod tests {
         let directory = bray_testing::temporary_directory();
         let workspace = directory.path();
 
-        let plan = GitInstallPlan::new(&workspace, &crate::test_support::command_line_text("math"), "https://example.invalid/math.git")
-            .unwrap_or_else(|error| panic!("install plan should be valid: {error:?}"));
+        let plan = GitInstallPlan::new(
+            workspace,
+            &crate::test_support::command_line_text("math"),
+            "https://example.invalid/math.git",
+        )
+        .unwrap_or_else(|error| panic!("install plan should be valid: {error:?}"));
 
         assert_eq!(
             plan.arguments(),
@@ -272,10 +259,25 @@ mod tests {
         let directory = bray_testing::temporary_directory();
         let workspace = directory.path();
 
-        assert!(GitInstallPlan::new(Path::new("project"), &crate::test_support::command_line_text("math"), "repository").is_err());
-        assert!(GitInstallPlan::new(&workspace, &crate::test_support::command_line_text("../math"), "repository").is_err());
-        assert!(GitInstallPlan::new(&workspace, &crate::test_support::command_line_text("math/tools"), "repository").is_err());
-        assert!(GitInstallPlan::new(&workspace, &crate::test_support::command_line_text("math"), "").is_err());
+        assert!(
+            GitInstallPlan::new(
+                Path::new("project"),
+                &crate::test_support::command_line_text("math"),
+                "repository"
+            )
+            .is_err()
+        );
+
+        assert!(
+            GitInstallPlan::new(workspace, &crate::test_support::command_line_text("../math"), "repository").is_err()
+        );
+
+        assert!(
+            GitInstallPlan::new(workspace, &crate::test_support::command_line_text("math/tools"), "repository")
+                .is_err()
+        );
+
+        assert!(GitInstallPlan::new(workspace, &crate::test_support::command_line_text("math"), "").is_err());
 
         std::fs::create_dir(workspace.join("vendor"))
             .unwrap_or_else(|error| panic!("test vendor directory should be created: {error:?}"));
@@ -283,7 +285,7 @@ mod tests {
         std::fs::create_dir(workspace.join("vendor").join("math"))
             .unwrap_or_else(|error| panic!("test destination should be created: {error:?}"));
 
-        let plan = GitInstallPlan::new(&workspace, &crate::test_support::command_line_text("math"), "repository")
+        let plan = GitInstallPlan::new(workspace, &crate::test_support::command_line_text("math"), "repository")
             .unwrap_or_else(|error| panic!("install plan should be valid: {error:?}"));
 
         assert!(prepare_install_destination(&plan).is_err());
@@ -295,8 +297,7 @@ mod tests {
         let workspace = directory.path().join("workspace");
         let external = directory.path().join("external");
 
-        std::fs::create_dir(&workspace)
-            .unwrap_or_else(|error| panic!("test workspace should be created: {error:?}"));
+        std::fs::create_dir(&workspace).unwrap_or_else(|error| panic!("test workspace should be created: {error:?}"));
 
         std::fs::create_dir(&external)
             .unwrap_or_else(|error| panic!("external directory should be created: {error:?}"));

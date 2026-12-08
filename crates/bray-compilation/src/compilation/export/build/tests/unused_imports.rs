@@ -49,12 +49,7 @@ fn unused_imports(compilation: &Compilation) -> Vec<String> {
     diagnostics
         .iter()
         .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingUnusedUsing)
-        .map(|diagnostic| {
-            DiagnosticRenderer::english()
-                .render(diagnostic)
-                .message()
-                .to_owned()
-        })
+        .map(|diagnostic| DiagnosticRenderer::english().render(diagnostic).message().to_owned())
         .collect()
 }
 
@@ -73,34 +68,19 @@ func run() {}
     let compilation = compilation_from_sources([API, source]);
     let diagnostics = compilation.check_diagnostics();
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        diagnostics,
-        DiagnosticKind::BindingUnusedUsing,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::BindingUnusedUsing);
 
     assert_eq!(diagnostics.len(), 1);
 
-    let diagnostic = diagnostics
-        .iter()
-        .next()
-        .expect("unused using produces a warning");
+    let diagnostic = diagnostics.iter().next().expect("unused using produces a warning");
 
-    let span = diagnostic
-        .primary_span()
-        .expect("warning locates its using declaration");
+    let span = diagnostic.primary_span().expect("warning locates its using declaration");
 
-    let snapshot = compilation
-        .source(span.source_id())
-        .expect("warning source exists");
+    let snapshot = compilation.source(span.source_id()).expect("warning source exists");
 
     let rendered = DiagnosticRenderer::english().render(diagnostic);
 
-    assert_eq!(
-        snapshot
-            .text_slice(span.range())
-            .expect("span belongs to source"),
-        "using api;"
-    );
+    assert_eq!(snapshot.text_slice(span.range()).expect("span belongs to source"), "using api;");
 
     assert_eq!(diagnostic.severity(), SeverityKind::Warning);
     assert_eq!(rendered.labels()[0].span(), span);
@@ -111,7 +91,11 @@ fn declaration_paths_count_as_source_and_imported_dependency_usage() {
     let provider = compilation(API);
 
     for imported in [false, true] {
-        let prefix = if imported { "example.package." } else { "" };
+        let prefix = if imported {
+            "example.package."
+        } else {
+            ""
+        };
 
         for reference in [
             r#"
@@ -284,17 +268,22 @@ func run() -> i32
 "#,
     ]);
 
-    assert_eq!(
-        unused_imports(&consumer),
-        ["using declaration for 'api' is unused"]
-    );
+    assert_eq!(unused_imports(&consumer), ["using declaration for 'api' is unused"]);
 
-    let source = consumer.sources().iter().find(|source| source.text() == unused)
+    let source = consumer
+        .sources()
+        .iter()
+        .find(|source| source.text() == unused)
         .expect("the independent app contribution remains available");
 
-    assert!(consumer.check_diagnostics().by_kind(DiagnosticKind::BindingUnusedUsing).any(|diagnostic|
-        crate::test_support::diagnostic_at_call(diagnostic, source.source_id(), unused, "using api")
-    ));
+    assert!(
+        consumer
+            .check_diagnostics()
+            .by_kind(DiagnosticKind::BindingUnusedUsing)
+            .any(|diagnostic| {
+                crate::test_support::diagnostic_at_call(diagnostic, source.source_id(), unused, "using api")
+            })
+    );
 }
 
 #[test]
@@ -314,18 +303,12 @@ func run() -> i32
 "#,
     ]);
 
-    assert_eq!(
-        unused_imports(&consumer),
-        ["using declaration for 'api' is unused"]
-    );
+    assert_eq!(unused_imports(&consumer), ["using declaration for 'api' is unused"]);
 }
 
 #[test]
 fn using_targets_do_not_count_as_dependency_usage() {
-    let consumer = compilation_from_sources([
-        API,
-        USING_API_AND_ITEM,
-    ]);
+    let consumer = compilation_from_sources([API, USING_API_AND_ITEM]);
 
     assert_eq!(
         unused_imports(&consumer),
@@ -483,10 +466,7 @@ func run(pos example: &Local) -> i32
 "#,
     );
 
-    assert_eq!(
-        unused_imports(&consumer),
-        ["using declaration for 'example.package' is unused"]
-    );
+    assert_eq!(unused_imports(&consumer), ["using declaration for 'example.package' is unused"]);
 }
 
 #[test]
@@ -500,13 +480,19 @@ using missing;
     let consumer = compilation(source);
     let diagnostics = consumer.check_diagnostics();
 
-    let source_id = consumer.sources().iter().next()
+    let source_id = consumer
+        .sources()
+        .iter()
+        .next()
         .expect("the unresolved using source remains available")
         .source_id();
 
-    assert!(diagnostics.by_kind(DiagnosticKind::BindingUnresolvedName).any(|diagnostic|
-        crate::test_support::diagnostic_at_call(diagnostic, source_id, source, "missing")
-    ), "{diagnostics:?}");
+    assert!(
+        diagnostics
+            .by_kind(DiagnosticKind::BindingUnresolvedName)
+            .any(|diagnostic| crate::test_support::diagnostic_at_call(diagnostic, source_id, source, "missing")),
+        "{diagnostics:?}"
+    );
 
     assert!(
         !diagnostics
@@ -528,10 +514,7 @@ func run<api>(pos value: api) {}
 "#,
     ]);
 
-    assert_eq!(
-        unused_imports(&consumer),
-        ["using declaration for 'api' is unused"]
-    );
+    assert_eq!(unused_imports(&consumer), ["using declaration for 'api' is unused"]);
 }
 
 #[test]
@@ -553,21 +536,26 @@ func run(pos value: &api.Value) {}
         for workers in [1, 2] {
             for demand_references in [false, true] {
                 let consumer = crate::test_support::compilation_with_sources_and_worker_budget(
-                &sources,
-                crate::WorkerBudget::new(workers).expect("positive worker budget"),
-            );
+                    &sources,
+                    crate::WorkerBudget::new(workers).expect("positive worker budget"),
+                );
 
                 if demand_references {
-                    let declaration = consumer.sources().iter().find(|source| source.text() == API)
+                    let declaration = consumer
+                        .sources()
+                        .iter()
+                        .find(|source| source.text() == API)
                         .expect("the referenced type's source is available");
 
                     let offset = API.find("struct Value").expect("the fixture declares Value") + "struct ".len();
 
-                    let position = bray_source::TextSize::new(
-                        u32::try_from(offset).expect("fixture offset fits source"),
-                    );
+                    let position =
+                        bray_source::TextSize::new(u32::try_from(offset).expect("fixture offset fits source"));
 
-                    let use_source = consumer.sources().iter().find(|source| source.text() == second)
+                    let use_source = consumer
+                        .sources()
+                        .iter()
+                        .find(|source| source.text() == second)
                         .expect("the referencing source is available");
 
                     let references = consumer
@@ -583,15 +571,14 @@ func run(pos value: &api.Value) {}
                         panic!("the fixture must resolve references to Value");
                     };
 
-                    assert!(references.iter().any(|reference|
-                        reference.syntax().source_id() == use_source.source_id()
-                    ));
+                    assert!(
+                        references
+                            .iter()
+                            .any(|reference| reference.syntax().source_id() == use_source.source_id())
+                    );
                 }
 
-                assert_eq!(
-                    unused_imports(&consumer),
-                    ["using declaration for 'api2' is unused"]
-                );
+                assert_eq!(unused_imports(&consumer), ["using declaration for 'api2' is unused"]);
             }
         }
     }

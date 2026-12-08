@@ -2,8 +2,8 @@ use bray_bound_tree::StorageInvalidation;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpressionId, CheckedPatterns, PatternPredicate, Refinement,
-    RefinementKind, StorageAccessId, StoragePlan,
+    AnyBoundNodeId, BoundExpressionId, CheckedPatterns, PatternPredicate, Refinement, RefinementKind, StorageAccessId,
+    StoragePlan,
 };
 use bray_diagnostics::{DiagnosticRefinementCapacity, DiagnosticRefinementCapacitySurface};
 
@@ -11,8 +11,7 @@ use crate::{CheckerRequestContext, CheckerUnitView};
 
 use super::super::model::{AnalysisPropagationOutcome, AnalysisRefinement, ControlFlowGraph};
 use super::evidence::{
-    condition_refinements, equivalent_pattern_accesses, expression_dependencies,
-    pattern_refinements,
+    condition_refinements, equivalent_pattern_accesses, expression_dependencies, pattern_refinements,
 };
 use super::set::RefinementSet;
 
@@ -132,9 +131,7 @@ impl RefinementUniverse {
 
                 vec![Refinement::new(
                     RefinementKind::Pattern {
-                        subject: invocation
-                            .expression()
-                            .expect("protocol result has an expression owner"),
+                        subject: invocation.expression().expect("protocol result has an expression owner"),
                         access,
                         predicate: PatternPredicate::NullablePresent,
                         value,
@@ -144,7 +141,8 @@ impl RefinementUniverse {
             }
             AnalysisRefinement::InvocationBoolean(_, _) => Vec::new(),
             AnalysisRefinement::InvocationVariant(invocation, variant) => {
-                let access = storage.invocation_result(invocation)
+                let access = storage
+                    .invocation_result(invocation)
                     .expect("variant edge selects the actual invocation result");
 
                 vec![Refinement::new(
@@ -157,26 +155,18 @@ impl RefinementUniverse {
                     [access],
                 )]
             }
-            AnalysisRefinement::PropagationOutcome {
-                expression,
-                outcome,
-            } => {
+            AnalysisRefinement::PropagationOutcome { expression, outcome } => {
                 let Some(bray_bound_tree::SemanticSelection::Propagation(selection)) =
                     expressions.selections().expression(expression)
                 else {
                     unreachable!("checked propagation edge retains its selection");
                 };
 
-                let Some(bray_bound_tree::BoundExpression::Structured(operation)) =
-                    view.expression(expression)
-                else {
+                let Some(bray_bound_tree::BoundExpression::Structured(operation)) = view.expression(expression) else {
                     unreachable!("checked propagation retains its structured expression");
                 };
 
-                let subject = *operation
-                    .operands()
-                    .first()
-                    .expect("propagation retains its operand");
+                let subject = *operation.operands().first().expect("propagation retains its operand");
 
                 let Some((variant, matches)) = outcome.variant(selection) else {
                     return Ok(vec![Refinement::new(
@@ -196,11 +186,7 @@ impl RefinementUniverse {
 
                 storage
                     .node_plans((subject).into())
-                    .filter(|plan| {
-                        storage
-                            .access(plan.access())
-                            .is_some_and(|access| access.reached_type() == ty)
-                    })
+                    .filter(|plan| storage.access(plan.access()).is_some_and(|access| access.reached_type() == ty))
                     .map(|plan| {
                         Refinement::new(
                             RefinementKind::Pattern {
@@ -217,11 +203,9 @@ impl RefinementUniverse {
             AnalysisRefinement::Condition { expression, value } => {
                 condition_refinements(view, patterns, storage, dependencies, expression, value)
             }
-            AnalysisRefinement::PatternOutcome {
-                subject,
-                pattern,
-                value,
-            } => pattern_refinements(view, patterns, storage, subject, pattern, value),
+            AnalysisRefinement::PatternOutcome { subject, pattern, value } => {
+                pattern_refinements(view, patterns, storage, subject, pattern, value)
+            }
             AnalysisRefinement::TrustBoundary(expression) => {
                 let refinement = Refinement::new(RefinementKind::TrustBoundary(expression), []);
 
@@ -235,18 +219,8 @@ impl RefinementUniverse {
     }
 
     fn intern(&mut self, mut refinement: Refinement) -> Result<usize, RefinementUniverseError> {
-        let pattern_key = if let RefinementKind::Pattern {
-            subject,
-            predicate,
-            access,
-            value,
-        } = refinement.kind()
-        {
-            let access = self
-                .equivalent_accesses
-                .get(&access)
-                .copied()
-                .unwrap_or(access);
+        let pattern_key = if let RefinementKind::Pattern { subject, predicate, access, value } = refinement.kind() {
+            let access = self.equivalent_accesses.get(&access).copied().unwrap_or(access);
 
             let key = (access, predicate, value);
 
@@ -254,15 +228,7 @@ impl RefinementUniverse {
                 return Ok(*index);
             }
 
-            refinement = Refinement::new(
-                RefinementKind::Pattern {
-                    subject,
-                    predicate,
-                    access,
-                    value,
-                },
-                [access],
-            );
+            refinement = Refinement::new(RefinementKind::Pattern { subject, predicate, access, value }, [access]);
 
             Some(key)
         } else {
@@ -312,10 +278,7 @@ impl RefinementUniverse {
         })
     }
 
-    pub(crate) fn edge_facts(
-        &self,
-        refinement: AnalysisRefinement,
-    ) -> impl Iterator<Item = &Refinement> {
+    pub(crate) fn edge_facts(&self, refinement: AnalysisRefinement) -> impl Iterator<Item = &Refinement> {
         self.edge_refinements
             .get(&refinement)
             .into_iter()
@@ -323,11 +286,7 @@ impl RefinementUniverse {
             .map(|index| &self.refinements[*index])
     }
 
-    pub(crate) fn insert_refinement(
-        &self,
-        set: &mut RefinementSet,
-        refinement: AnalysisRefinement,
-    ) {
+    pub(crate) fn insert_refinement(&self, set: &mut RefinementSet, refinement: AnalysisRefinement) {
         let Some(indexes) = self.edge_refinements.get(&refinement) else {
             return;
         };
@@ -355,10 +314,7 @@ impl RefinementUniverse {
         set: &mut RefinementSet,
         storage: &StoragePlan,
         invalidation: Option<&StorageInvalidation>,
-        discriminants: &BTreeMap<
-            bray_bound_tree::StorageIdentityId,
-            BTreeSet<bray_bound_tree::StoragePath>,
-        >,
+        discriminants: &BTreeMap<bray_bound_tree::StorageIdentityId, BTreeSet<bray_bound_tree::StoragePath>>,
     ) {
         let Some(mutations) = invalidation else {
             return;
@@ -418,28 +374,22 @@ pub(crate) fn capacity_error(
     actual: usize,
     maximum: usize,
 ) -> RefinementUniverseError {
-    let actual = u64::try_from(actual)
-        .expect("refinement demand must fit the diagnostic count representation");
+    let actual = u64::try_from(actual).expect("refinement demand must fit the diagnostic count representation");
 
-    let maximum = u64::try_from(maximum)
-        .expect("refinement limit must fit the diagnostic count representation");
+    let maximum = u64::try_from(maximum).expect("refinement limit must fit the diagnostic count representation");
 
-    let capacity = DiagnosticRefinementCapacity::try_new(surface, actual, maximum)
-        .unwrap_or_else(|| panic!("refinement capacity rejection requires demand {actual} to exceed limit {maximum} for {surface:?}"));
+    let capacity = DiagnosticRefinementCapacity::try_new(surface, actual, maximum).unwrap_or_else(|| {
+        panic!("refinement capacity rejection requires demand {actual} to exceed limit {maximum} for {surface:?}")
+    });
 
     RefinementUniverseError::CapacityExceeded(capacity)
 }
 
-fn direct_expression_dependencies(
-    storage: &StoragePlan,
-) -> BTreeMap<BoundExpressionId, BTreeSet<StorageAccessId>> {
+fn direct_expression_dependencies(storage: &StoragePlan) -> BTreeMap<BoundExpressionId, BTreeSet<StorageAccessId>> {
     let mut dependencies = BTreeMap::<BoundExpressionId, BTreeSet<StorageAccessId>>::new();
 
     for plan in storage.access_plans() {
-        dependencies
-            .entry(plan.expression())
-            .or_default()
-            .insert(plan.access());
+        dependencies.entry(plan.expression()).or_default().insert(plan.access());
     }
 
     dependencies
@@ -448,24 +398,12 @@ fn direct_expression_dependencies(
 fn refinements_conflict(left: RefinementKind, right: RefinementKind) -> bool {
     match (left, right) {
         (
-            RefinementKind::Condition {
-                expression: left,
-                value: left_value,
-            },
-            RefinementKind::Condition {
-                expression: right,
-                value: right_value,
-            },
+            RefinementKind::Condition { expression: left, value: left_value },
+            RefinementKind::Condition { expression: right, value: right_value },
         ) => left == right && left_value != right_value,
         (
-            RefinementKind::NullablePresence {
-                expression: left,
-                is_present: left_present,
-            },
-            RefinementKind::NullablePresence {
-                expression: right,
-                is_present: right_present,
-            },
+            RefinementKind::NullablePresence { expression: left, is_present: left_present },
+            RefinementKind::NullablePresence { expression: right, is_present: right_present },
         ) => left == right && left_present != right_present,
         (
             RefinementKind::Pattern {
@@ -482,9 +420,7 @@ fn refinements_conflict(left: RefinementKind, right: RefinementKind) -> bool {
             },
         ) if left == right => {
             (left_predicate == right_predicate && left_value != right_value)
-                || (left_value
-                    && right_value
-                    && predicates_conflict(left_predicate, right_predicate))
+                || (left_value && right_value && predicates_conflict(left_predicate, right_predicate))
         }
         _ => false,
     }
@@ -493,13 +429,8 @@ fn refinements_conflict(left: RefinementKind, right: RefinementKind) -> bool {
 const fn predicates_conflict(left: PatternPredicate, right: PatternPredicate) -> bool {
     matches!(
         (left, right),
-        (
-            PatternPredicate::NullableAbsent,
-            PatternPredicate::NullablePresent
-        ) | (
-            PatternPredicate::NullablePresent,
-            PatternPredicate::NullableAbsent
-        )
+        (PatternPredicate::NullableAbsent, PatternPredicate::NullablePresent)
+            | (PatternPredicate::NullablePresent, PatternPredicate::NullableAbsent)
     ) || matches!(
         (left, right),
         (
@@ -512,8 +443,8 @@ const fn predicates_conflict(left: PatternPredicate, right: PatternPredicate) ->
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        BoundErrorExpression, BoundExpression, BoundNodeOrigin, BoundTreeBuilder, BoundUnitId,
-        Refinement, RefinementKind,
+        BoundErrorExpression, BoundExpression, BoundNodeOrigin, BoundTreeBuilder, BoundUnitId, Refinement,
+        RefinementKind,
     };
 
     use super::refinements_conflict;
@@ -530,21 +461,9 @@ mod tests {
             panic!("one test expression must fit");
         };
 
-        let positive = Refinement::new(
-            RefinementKind::Condition {
-                expression,
-                value: true,
-            },
-            [],
-        );
+        let positive = Refinement::new(RefinementKind::Condition { expression, value: true }, []);
 
-        let negative = Refinement::new(
-            RefinementKind::Condition {
-                expression,
-                value: false,
-            },
-            [],
-        );
+        let negative = Refinement::new(RefinementKind::Condition { expression, value: false }, []);
 
         assert!(refinements_conflict(positive.kind(), negative.kind()));
         assert_ne!(positive, negative);

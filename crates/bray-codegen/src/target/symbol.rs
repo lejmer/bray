@@ -51,11 +51,7 @@ impl TargetSymbolConvention {
             return Err(TargetSymbolConventionBuildError::MissingLinkages);
         }
 
-        Ok(Self {
-            global_prefix,
-            private_prefix,
-            supported_linkages,
-        })
+        Ok(Self { global_prefix, private_prefix, supported_linkages })
     }
 
     /// Returns the prefix applied to external target symbols.

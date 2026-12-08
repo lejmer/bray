@@ -2,15 +2,14 @@ use std::hash::Hash;
 
 use bray_base::StableDigestHasher;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirPatternPredicate, MirSourceAnchor, MirTargetContract,
-    MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
+    MirBlockId, MirBlockKind, MirPatternPredicate, MirSourceAnchor, MirTargetContract, MirTerminatorKind, MirUnit,
+    MirUnitBuilder, MirUnitKind,
 };
 use bray_runtime_interface::{
     BinarySymbolName, ExecutableEntryResult, ExecutableHostContract, ExecutableHostContractBuilder,
-    ExecutableHostEntry, PanicAbiIdentity, ProtectedAsyncFrameId, ProtectedFrameAbiVersions,
-    RootExecution, RuntimeAbiRole, RuntimeAbiVersion, RuntimeArtifactId, RuntimeCapability,
-    RuntimeContract, RuntimeIdentity, RuntimeRequirements, RuntimeRoleBinding,
-    RuntimeRoleImplementation,
+    ExecutableHostEntry, PanicAbiIdentity, ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RootExecution,
+    RuntimeAbiRole, RuntimeAbiVersion, RuntimeArtifactId, RuntimeCapability, RuntimeContract, RuntimeIdentity,
+    RuntimeRequirements, RuntimeRoleBinding, RuntimeRoleImplementation,
 };
 use bray_symbols::{PackageIdentity, ProductIdentity, SemanticValueStore, TypeData, TypeId};
 use bray_target::TargetIdentity;
@@ -19,17 +18,15 @@ use crate::test_bound_unit_with_declaration;
 
 /// Returns the present and absent targets of the first nullable presence branch in `unit`.
 pub fn nullable_presence_branch(unit: &MirUnit) -> Option<(MirBlockId, MirBlockId)> {
-    unit.blocks()
-        .iter()
-        .find_map(|block| match block.terminator().kind() {
-            MirTerminatorKind::PatternBranch {
-                predicate: MirPatternPredicate::NullablePresent,
-                matched,
-                unmatched,
-                ..
-            } => Some((matched.target(), unmatched.target())),
-            _ => None,
-        })
+    unit.blocks().iter().find_map(|block| match block.terminator().kind() {
+        MirTerminatorKind::PatternBranch {
+            predicate: MirPatternPredicate::NullablePresent,
+            matched,
+            unmatched,
+            ..
+        } => Some((matched.target(), unmatched.target())),
+        _ => None,
+    })
 }
 
 /// Hashes exact test MIR when no semantic value context is available.
@@ -57,11 +54,7 @@ pub fn test_mir_unit_with_declaration(unit: u32, declaration: u32) -> MirUnit {
 }
 
 /// Builds one valid single-block MIR unit with caller-selected declaration and target identities.
-pub fn test_mir_unit_with_declaration_for_target(
-    unit: u32,
-    declaration: u32,
-    target: MirTargetContract,
-) -> MirUnit {
+pub fn test_mir_unit_with_declaration_for_target(unit: u32, declaration: u32, target: MirTargetContract) -> MirUnit {
     let bound = test_bound_unit_with_declaration(unit, declaration);
     let source = MirSourceAnchor::from(bound.key().source());
 
@@ -76,24 +69,14 @@ pub fn test_mir_unit_with_declaration_for_target(
         panic!("test MIR block must be valid");
     };
 
-    builder.set_terminator(
-        entry,
-        source,
-        MirTerminatorKind::Return {
-            value: None,
-            report: None,
-        },
-    );
+    builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
 
     builder.finish(entry)
 }
 
 /// Returns deterministic target properties for MIR tests.
 pub fn test_mir_target() -> MirTargetContract {
-    MirTargetContract::new(
-        bray_target::test_support::test_target_profile(),
-        RuntimeAbiVersion::new(1, 0),
-    )
+    MirTargetContract::new(bray_target::test_support::test_target_profile(), RuntimeAbiVersion::new(1, 0))
 }
 
 /// Builds one valid deterministic compiler-generated executable-host contract.
@@ -102,23 +85,12 @@ pub fn test_executable_host_contract() -> ExecutableHostContract {
 }
 
 /// Builds one valid deterministic synchronous host contract for supplied identities.
-pub fn test_executable_host_contract_for(
-    product: ProductIdentity,
-    target: TargetIdentity,
-) -> ExecutableHostContract {
-    test_host_contract(
-        product,
-        target,
-        RootExecution::Synchronous,
-        ExecutableEntryResult::Unit,
-        None,
-    )
+pub fn test_executable_host_contract_for(product: ProductIdentity, target: TargetIdentity) -> ExecutableHostContract {
+    test_host_contract(product, target, RootExecution::Synchronous, ExecutableEntryResult::Unit, None)
 }
 
 /// Builds one valid deterministic synchronous host with a caller-selected result contract.
-pub fn test_executable_host_contract_with_result(
-    result: ExecutableEntryResult,
-) -> ExecutableHostContract {
+pub fn test_executable_host_contract_with_result(result: ExecutableEntryResult) -> ExecutableHostContract {
     test_host_contract(
         test_product(),
         test_mir_target().identity().clone(),
@@ -134,11 +106,7 @@ pub fn test_async_executable_host_contract() -> ExecutableHostContract {
         panic!("test runtime artifact identity must be valid");
     };
 
-    test_async_executable_host_contract_for(
-        test_product(),
-        test_mir_target().identity().clone(),
-        runtime,
-    )
+    test_async_executable_host_contract_for(test_product(), test_mir_target().identity().clone(), runtime)
 }
 
 /// Builds one valid deterministic asynchronous host contract for supplied identities.
@@ -147,12 +115,7 @@ pub fn test_async_executable_host_contract_for(
     target: TargetIdentity,
     runtime: RuntimeArtifactId,
 ) -> ExecutableHostContract {
-    test_async_executable_host_contract_for_frame(
-        product,
-        target,
-        runtime,
-        ProtectedAsyncFrameId::new([7; 32]),
-    )
+    test_async_executable_host_contract_for_frame(product, target, runtime, ProtectedAsyncFrameId::new([7; 32]))
 }
 
 /// Builds one valid deterministic asynchronous host contract for a supplied frame.
@@ -195,9 +158,7 @@ fn test_host_contract(
 
     let host_entry = match root {
         RootExecution::Synchronous => ExecutableHostEntry::synchronous(entry_result),
-        RootExecution::Asynchronous { frame } => {
-            ExecutableHostEntry::asynchronous(frame, entry_result)
-        }
+        RootExecution::Asynchronous { frame } => ExecutableHostEntry::asynchronous(frame, entry_result),
     };
 
     let mut builder = ExecutableHostContractBuilder::new(
@@ -208,10 +169,7 @@ fn test_host_contract(
     );
 
     for role in roles {
-        builder.push_role_binding(test_role_binding(
-            role,
-            RuntimeRoleImplementation::CompilerLowering,
-        ));
+        builder.push_role_binding(test_role_binding(role, RuntimeRoleImplementation::CompilerLowering));
     }
 
     if let Some(runtime) = runtime {
@@ -255,8 +213,7 @@ fn test_runtime_requirements(target: TargetIdentity, is_async: bool) -> RuntimeR
 
     let runtime = is_async.then(test_runtime_identity);
 
-    let frame_abi =
-        is_async.then(|| ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0)));
+    let frame_abi = is_async.then(|| ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0)));
 
     let roles = is_async
         .then_some([
@@ -303,32 +260,19 @@ fn test_runtime_contract(target: TargetIdentity, artifact: RuntimeArtifactId) ->
             RuntimeCapability::MainThreadLane,
         ],
         [
-            test_role_binding(
-                RuntimeAbiRole::MainThreadLaneStartup,
-                RuntimeRoleImplementation::BrayRuntime,
-            ),
-            test_role_binding(
-                RuntimeAbiRole::MainThreadLaneDrive,
-                RuntimeRoleImplementation::BrayRuntime,
-            ),
-            test_role_binding(
-                RuntimeAbiRole::TestEntrySelection,
-                RuntimeRoleImplementation::BrayRuntime,
-            ),
+            test_role_binding(RuntimeAbiRole::MainThreadLaneStartup, RuntimeRoleImplementation::BrayRuntime),
+            test_role_binding(RuntimeAbiRole::MainThreadLaneDrive, RuntimeRoleImplementation::BrayRuntime),
+            test_role_binding(RuntimeAbiRole::TestEntrySelection, RuntimeRoleImplementation::BrayRuntime),
         ],
     )
     .unwrap_or_else(|error| panic!("test runtime contract must be valid: {error:?}"))
 }
 
 fn test_runtime_identity() -> RuntimeIdentity {
-    RuntimeIdentity::try_new("bray.runtime.test")
-        .unwrap_or_else(|| panic!("test runtime identity must be valid"))
+    RuntimeIdentity::try_new("bray.runtime.test").unwrap_or_else(|| panic!("test runtime identity must be valid"))
 }
 
-fn test_role_binding(
-    role: RuntimeAbiRole,
-    implementation: RuntimeRoleImplementation,
-) -> RuntimeRoleBinding {
+fn test_role_binding(role: RuntimeAbiRole, implementation: RuntimeRoleImplementation) -> RuntimeRoleBinding {
     let Some(symbol_name) = BinarySymbolName::try_new(format!("role_{role:?}")) else {
         panic!("test runtime role symbol name must be valid");
     };

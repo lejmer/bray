@@ -1,8 +1,7 @@
 use crate::node::{child_nodes, define_source_syntax_node};
 use crate::{
-    CallableBodyBlockExpressionSyntax, CallableDirectivesSyntax, CallableModifiersSyntax,
-    CallableResultClauseSyntax, EnsuresClauseSyntax, ParameterListSyntax, RequiresClauseSyntax,
-    SyntaxKind, UsesClauseSyntax, WithClauseSyntax,
+    CallableBodyBlockExpressionSyntax, CallableDirectivesSyntax, CallableModifiersSyntax, CallableResultClauseSyntax,
+    EnsuresClauseSyntax, ParameterListSyntax, RequiresClauseSyntax, SyntaxKind, UsesClauseSyntax, WithClauseSyntax,
 };
 
 define_source_syntax_node! {
@@ -140,12 +139,10 @@ impl LambdaExpressionSyntax {
 mod tests {
     use bray_source::{TextRange, TextSize};
 
-    use crate::test_support::{
-        callable_body_block_expression, keyword, snapshot as test_snapshot, token,
-    };
+    use crate::test_support::{callable_body_block_expression, keyword, snapshot as test_snapshot, token};
     use crate::{
-        CallableDirectivesSyntax, CallableModifiersSyntax, LambdaExpressionSyntax,
-        ParameterListSyntax, SyntaxKind, SyntaxText, SyntaxTrivia,
+        CallableDirectivesSyntax, CallableModifiersSyntax, LambdaExpressionSyntax, ParameterListSyntax, SyntaxKind,
+        SyntaxText, SyntaxTrivia,
     };
 
     #[test]
@@ -160,25 +157,19 @@ mod tests {
 
         parameters.push_open_paren_token(token(SyntaxKind::OpenParenToken, 13, 14));
 
-        parameters.push_close_paren_token(
-            token(SyntaxKind::CloseParenToken, 14, 15).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(15), TextSize::new(16))),
-            ]),
-        );
+        parameters.push_close_paren_token(token(SyntaxKind::CloseParenToken, 14, 15).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(15), TextSize::new(16))),
+        ]));
 
         let mut builder = LambdaExpressionSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        builder.push_callable_directives(
-            CallableDirectivesSyntax::builder(snapshot.clone(), TextSize::ZERO).build(),
-        );
+        builder.push_callable_directives(CallableDirectivesSyntax::builder(snapshot.clone(), TextSize::ZERO).build());
 
         builder.push_callable_modifiers(modifiers.build());
         builder.push_lambda_keyword(keyword(SyntaxKind::LambdaKeyword, 6, 12, false));
         builder.push_parameter_list(parameters.build());
 
-        builder.push_callable_body_block_expression(callable_body_block_expression(
-            snapshot, 16, false,
-        ));
+        builder.push_callable_body_block_expression(callable_body_block_expression(snapshot, 16, false));
 
         let expression = builder.build();
 
@@ -187,9 +178,6 @@ mod tests {
         assert_eq!(expression.parameter_list().full_text(), "() ");
         assert!(expression.callable_result_clause().is_none());
 
-        assert_eq!(
-            expression.callable_body_block_expression().full_text(),
-            "{}"
-        );
+        assert_eq!(expression.callable_body_block_expression().full_text(), "{}");
     }
 }

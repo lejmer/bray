@@ -1,16 +1,14 @@
 use bray_syntax::{
     AbsenceExpressionSyntax, AccessExpressionSyntax, ExpressionSyntax, GroupedExpressionSyntax,
-    LeadingDotVariantExpressionSyntax, LiteralExpressionSyntax, PrimaryExpressionSyntax,
-    SyntaxKind, SyntaxToken, TupleExpressionSyntax, TupleExpressionSyntaxBuilder,
-    UnitExpressionSyntax,
+    LeadingDotVariantExpressionSyntax, LiteralExpressionSyntax, PrimaryExpressionSyntax, SyntaxKind, SyntaxToken,
+    TupleExpressionSyntax, TupleExpressionSyntaxBuilder, UnitExpressionSyntax,
 };
 
 use crate::diagnostic;
 use crate::parser::state::Parser;
 
 use super::grammar::{
-    EXPRESSION_START_KINDS, at_access_expression_start, at_literal_expression_start,
-    at_primary_hard_boundary,
+    EXPRESSION_START_KINDS, at_access_expression_start, at_literal_expression_start, at_primary_hard_boundary,
 };
 
 impl Parser {
@@ -26,9 +24,7 @@ impl Parser {
             kind if at_literal_expression_start(kind) => self.parse_literal_primary_expression(),
             SyntaxKind::UnitKeyword => self.parse_unit_primary_expression(),
             SyntaxKind::NoneKeyword => self.parse_absence_primary_expression(),
-            kind if at_access_expression_start(kind) => {
-                self.parse_access_primary_expression(at_boundary)
-            }
+            kind if at_access_expression_start(kind) => self.parse_access_primary_expression(at_boundary),
             SyntaxKind::OpenParenToken => self.parse_parenthesized_primary_expression(at_boundary),
             SyntaxKind::OpenBracketToken => self.parse_array_primary_expression(at_boundary),
             SyntaxKind::OpenBraceToken if self.should_parse_general_generator_expression() => {
@@ -53,17 +49,13 @@ impl Parser {
             SyntaxKind::CatchKeyword => self.parse_catch_primary_expression(at_boundary),
             SyntaxKind::AwaitKeyword => self.parse_await_primary_expression(at_boundary),
             SyntaxKind::BoxKeyword => self.parse_type_form_construction_primary_expression(),
-            SyntaxKind::AllKeyword | SyntaxKind::AnyKeyword => {
-                self.parse_boolean_fold_primary_expression()
-            }
+            SyntaxKind::AllKeyword | SyntaxKind::AnyKeyword => self.parse_boolean_fold_primary_expression(),
             SyntaxKind::YieldKeyword => self.parse_yield_primary_expression(at_boundary),
             SyntaxKind::ReturnKeyword => self.parse_return_primary_expression(at_boundary),
             SyntaxKind::PanicKeyword => self.parse_panic_primary_expression(),
             SyntaxKind::BreakKeyword => self.parse_break_primary_expression(at_boundary),
             SyntaxKind::ContinueKeyword => self.parse_continue_primary_expression(),
-            kind if EXPRESSION_START_KINDS.contains(&kind) => {
-                self.parse_invalid_primary_expression_start(at_boundary)
-            }
+            kind if EXPRESSION_START_KINDS.contains(&kind) => self.parse_invalid_primary_expression_start(at_boundary),
             _ => self.parse_unknown_primary_expression(at_boundary),
         }
     }
@@ -155,15 +147,9 @@ impl Parser {
         let mut primary = PrimaryExpressionSyntax::builder(self.syntax_source(), start);
 
         if self.at(SyntaxKind::CommaToken) || self.at_parenthesized_tuple_missing_separator() {
-            primary.push_tuple_expression(self.parse_tuple_expression_tail(
-                open_paren,
-                expression,
-                at_boundary,
-            ));
+            primary.push_tuple_expression(self.parse_tuple_expression_tail(open_paren, expression, at_boundary));
         } else {
-            primary.push_grouped_expression(
-                self.parse_grouped_expression_tail(open_paren, expression),
-            );
+            primary.push_grouped_expression(self.parse_grouped_expression_tail(open_paren, expression));
         }
 
         primary.build()
@@ -213,9 +199,7 @@ impl Parser {
                 break;
             }
 
-            if !self.at(SyntaxKind::CommaToken)
-                && !self.at_parenthesized_tuple_missing_separator()
-                && at_boundary(self)
+            if !self.at(SyntaxKind::CommaToken) && !self.at_parenthesized_tuple_missing_separator() && at_boundary(self)
             {
                 break;
             }
@@ -369,9 +353,7 @@ impl Parser {
         let start = self.peek().full_range().start();
         let mut primary = PrimaryExpressionSyntax::builder(self.syntax_source(), start);
 
-        primary.push_result_propagation_expression(
-            self.parse_result_propagation_expression(at_boundary),
-        );
+        primary.push_result_propagation_expression(self.parse_result_propagation_expression(at_boundary));
 
         primary.build()
     }
@@ -404,8 +386,7 @@ impl Parser {
         let start = self.peek().full_range().start();
         let mut primary = PrimaryExpressionSyntax::builder(self.syntax_source(), start);
 
-        primary
-            .push_type_form_construction_expression(self.parse_type_form_construction_expression());
+        primary.push_type_form_construction_expression(self.parse_type_form_construction_expression());
 
         primary.build()
     }
@@ -486,9 +467,7 @@ impl Parser {
 
         self.record_syntax_diagnostic(diagnostic::expected_expression(&source, &actual));
 
-        self.recover_current_and_until_predicate(&mut builder, |parser| {
-            parser.at_primary_tail_boundary(at_boundary)
-        });
+        self.recover_current_and_until_predicate(&mut builder, |parser| parser.at_primary_tail_boundary(at_boundary));
 
         builder.build()
     }
@@ -504,9 +483,7 @@ impl Parser {
 
         self.record_syntax_diagnostic(diagnostic::expected_expression(&source, &actual));
 
-        self.recover_current_and_until_predicate(&mut builder, |parser| {
-            parser.at_primary_tail_boundary(at_boundary)
-        });
+        self.recover_current_and_until_predicate(&mut builder, |parser| parser.at_primary_tail_boundary(at_boundary));
 
         builder.build()
     }
@@ -518,9 +495,7 @@ impl Parser {
         let start = self.peek().full_range().start();
         let mut builder = PrimaryExpressionSyntax::builder(self.syntax_source(), start);
 
-        self.recover_until_predicate(&mut builder, |parser| {
-            parser.at_primary_tail_boundary(at_boundary)
-        });
+        self.recover_until_predicate(&mut builder, |parser| parser.at_primary_tail_boundary(at_boundary));
 
         let primary = builder.build();
 
@@ -535,9 +510,7 @@ impl Parser {
             let start = self.peek().full_range().start();
             let mut builder = AccessExpressionSyntax::builder(self.syntax_source(), start);
 
-            self.recover_until_predicate(&mut builder, |parser| {
-                parser.at_primary_tail_boundary(at_boundary)
-            });
+            self.recover_until_predicate(&mut builder, |parser| parser.at_primary_tail_boundary(at_boundary));
 
             return builder.build();
         }
@@ -592,9 +565,7 @@ impl Parser {
                     builder.push_member_access_operation(self.parse_member_access_operation());
                 }
                 SyntaxKind::OpenBracketToken if !self.should_parse_slice_index_operation() => {
-                    builder.push_element_index_operation(
-                        self.parse_element_index_operation(at_boundary),
-                    );
+                    builder.push_element_index_operation(self.parse_element_index_operation(at_boundary));
                 }
                 _ => break,
             }
@@ -607,9 +578,7 @@ impl Parser {
         self.primary_to_expression(primary)
     }
 
-    pub(in crate::parser::expression) fn missing_primary_expression(
-        &mut self,
-    ) -> PrimaryExpressionSyntax {
+    pub(in crate::parser::expression) fn missing_primary_expression(&mut self) -> PrimaryExpressionSyntax {
         let start = self.peek().full_range().start();
         let mut builder = PrimaryExpressionSyntax::builder(self.syntax_source(), start);
 
@@ -667,32 +636,12 @@ mod tests {
     fn parser_parses_grouped_tuple_array_literals_structs_and_leading_dot_variants() {
         let cases = [
             ("(value);", "(value)", SyntaxKind::GroupedExpression),
-            (
-                "(value, next,);",
-                "(value, next,)",
-                SyntaxKind::TupleExpression,
-            ),
-            (
-                "[value, next,];",
-                "[value, next,]",
-                SyntaxKind::ArrayExpression,
-            ),
+            ("(value, next,);", "(value, next,)", SyntaxKind::TupleExpression),
+            ("[value, next,];", "[value, next,]", SyntaxKind::ArrayExpression),
             ("[value; 3];", "[value; 3]", SyntaxKind::ArrayExpression),
-            (
-                "Point { x = 1, };",
-                "Point { x = 1, }",
-                SyntaxKind::StructConstructionBody,
-            ),
-            (
-                "{ x = 1 };",
-                "{ x = 1 }",
-                SyntaxKind::StructConstructionBody,
-            ),
-            (
-                ".Some(1);",
-                ".Some(1)",
-                SyntaxKind::LeadingDotVariantExpression,
-            ),
+            ("Point { x = 1, };", "Point { x = 1, }", SyntaxKind::StructConstructionBody),
+            ("{ x = 1 };", "{ x = 1 }", SyntaxKind::StructConstructionBody),
+            (".Some(1);", ".Some(1)", SyntaxKind::LeadingDotVariantExpression),
             ("true;", "true", SyntaxKind::LiteralExpression),
             ("unit;", "unit", SyntaxKind::UnitExpression),
             ("none;", "none", SyntaxKind::AbsenceExpression),
@@ -704,22 +653,15 @@ mod tests {
             assert_eq!(expression.full_text(), expected_text, "{source_text}");
 
             assert!(
-                expression
-                    .tokens()
-                    .next()
-                    .is_some_and(|token| !token.is_missing()),
+                expression.tokens().next().is_some_and(|token| !token.is_missing()),
                 "{source_text}"
             );
 
-            assert!(
-                first_primary_expression(&expression).is_some(),
-                "{source_text}"
-            );
+            assert!(first_primary_expression(&expression).is_some(), "{source_text}");
 
             assert!(
-                first_primary_expression(&expression).is_some_and(|primary| {
-                    primary_contains_child_kind_for_test(&primary, expected_kind)
-                }),
+                first_primary_expression(&expression)
+                    .is_some_and(|primary| { primary_contains_child_kind_for_test(&primary, expected_kind) }),
                 "{source_text}"
             );
 
@@ -771,21 +713,14 @@ mod tests {
         assert_eq!(expression.full_text(), "@value");
         assert_eq!(skipped.full_text(), "@value");
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &diagnostics,
-            DiagnosticKind::SyntaxExpectedExpression,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::SyntaxExpectedExpression);
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedExpression]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedExpression]);
     }
 
     #[test]
     fn parser_reports_expected_expression_for_unknown_primary_expression_start() {
-        let (expression, diagnostics) =
-            parse_expression_until_semicolon_for_test("consume output.write(borrowed);");
+        let (expression, diagnostics) = parse_expression_until_semicolon_for_test("consume output.write(borrowed);");
 
         let primary = expression
             .primary_expression()
@@ -799,10 +734,7 @@ mod tests {
 
         assert_eq!(skipped.full_text(), "consume output.write(borrowed");
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedExpression]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedExpression]);
     }
 
     #[test]
@@ -812,30 +744,21 @@ mod tests {
         assert_eq!(expression.full_text(), "internal 5");
         assert!(expression.is_recovered());
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]
     fn parser_rejects_removed_async_block_syntax() {
-        let (expression, diagnostics) =
-            parse_expression_until_semicolon_for_test("async { return value; };");
+        let (expression, diagnostics) = parse_expression_until_semicolon_for_test("async { return value; };");
 
         assert!(expression.is_recovered());
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedExpression]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedExpression]);
     }
 
     fn first_primary_expression(expression: &ExpressionSyntax) -> Option<PrimaryExpressionSyntax> {
-        expression.primary_expression().or_else(|| {
-            expression
-                .expressions()
-                .find_map(|child| first_primary_expression(&child))
-        })
+        expression
+            .primary_expression()
+            .or_else(|| expression.expressions().find_map(|child| first_primary_expression(&child)))
     }
 }

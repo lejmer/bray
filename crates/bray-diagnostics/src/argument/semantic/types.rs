@@ -24,10 +24,7 @@ impl DiagnosticBorrowKind {
 impl DiagnosticArg {
     /// Creates an expected semantic-type argument.
     pub const fn expected_type(ty: DiagnosticType) -> Self {
-        Self::new(
-            DiagnosticArgName::ExpectedType,
-            DiagnosticArgValue::Type(ty),
-        )
+        Self::new(DiagnosticArgName::ExpectedType, DiagnosticArgValue::Type(ty))
     }
 
     /// Creates an actual semantic-type argument.

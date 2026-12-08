@@ -5,9 +5,8 @@ use bray_binder::SymbolQueryProvider;
 use bray_checker::{ExecutionCallEvidence, ExecutionCallProof, ExecutionCondition, TypeNormalizer};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableInstanceData, CheckedConstraintKind, GenericConstraintsQuery, GenericOwnerId,
-    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
-    SymbolQueryRequest,
+    CallableInstanceData, CheckedConstraintKind, GenericConstraintsQuery, GenericOwnerId, ImplementationInstanceId,
+    ImplementationRequirementKey, ImplementationSelection, SymbolQueryRequest,
 };
 
 use crate::compilation::{Compilation, binder::binding_query_error};
@@ -24,7 +23,11 @@ impl Compilation {
         bray_checker::map_execution_condition_references(
             condition,
             &Ok,
-            &|place| Ok(ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(place.clone()))),
+            &|place| {
+                Ok(ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(
+                    place.clone(),
+                )))
+            },
             &|value| Ok(Arc::clone(value)),
             &mut |callable, dispatch, witnesses, operands, returned| {
                 let values = self.semantic_value_store()?;
@@ -35,11 +38,7 @@ impl Compilation {
                     .map(|witness| values.intern_implementation_instance(witness))
                     .collect::<Result<Vec<_>, _>>()?;
 
-                let available = captured
-                    .iter()
-                    .copied()
-                    .chain(available.iter().copied())
-                    .collect::<Vec<_>>();
+                let available = captured.iter().copied().chain(available.iter().copied()).collect::<Vec<_>>();
 
                 let context = self
                     .checker_context(cancellation)?
@@ -73,7 +72,9 @@ impl Compilation {
                         .collect::<Vec<_>>()
                         .into(),
                     operands.into(),
-                    returned.map(|returned| returned.map(values, |ty| normalizer.normalize_type(ty))).transpose()?,
+                    returned
+                        .map(|returned| returned.map(values, |ty| normalizer.normalize_type(ty)))
+                        .transpose()?,
                 )))
             },
         )
@@ -107,45 +108,32 @@ impl Compilation {
         let mut normalizer = TypeNormalizer::new(&context, Some(callable.substitution()));
 
         for constraint in constraints.value().constraints() {
-            let CheckedConstraintKind::TraitSatisfaction {
-                subject,
-                application,
-            } = constraint.kind()
-            else {
+            let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
                 continue;
             };
 
             let requirement = ImplementationRequirementKey::new(
-                normalizer
-                    .normalize_type(values.substitute_type(subject, callable.substitution())?)?,
+                normalizer.normalize_type(values.substitute_type(subject, callable.substitution())?)?,
                 normalizer.normalize_trait_application(
                     values.substitute_trait_application(application, callable.substitution())?,
                 )?,
             );
 
-            if bray_checker::built_in_trait_operation(
-                &context,
-                requirement.subject(),
-                requirement.trait_application(),
-            )
-            .is_some()
+            if bray_checker::built_in_trait_operation(&context, requirement.subject(), requirement.trait_application())
+                .is_some()
             {
                 continue;
             }
 
-            let saved = crate::compilation::implementation::matching_implementation_witness(
-                &binding,
-                requirement,
-                available,
-            )?;
+            let saved =
+                crate::compilation::implementation::matching_implementation_witness(&binding, requirement, available)?;
 
             if let Some(witness) = saved {
                 witnesses.insert(witness);
                 continue;
             }
 
-            let selected =
-                self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
+            let selected = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
 
             diagnostics.add_range(selected.diagnostics().iter().cloned());
 

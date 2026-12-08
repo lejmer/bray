@@ -10,8 +10,7 @@ mod template;
 mod ty;
 
 pub use model::{
-    ImportedGenericDeclaration, ImportedImplementation, ImportedRuntimeRequirement,
-    ImportedSemanticRecord, ImportedSemantics, ImportedSourceProvenance,
-    InterfaceSemanticInternError, InterfaceSymbolResolver,
+    ImportedGenericDeclaration, ImportedImplementation, ImportedRuntimeRequirement, ImportedSemanticRecord,
+    ImportedSemantics, ImportedSourceProvenance, InterfaceSemanticInternError, InterfaceSymbolResolver,
 };
 pub(super) use state::InternState;

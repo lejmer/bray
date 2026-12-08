@@ -1,10 +1,12 @@
 use std::path::Path;
 
 use super::super::corpus::Workload;
+use super::super::model::CompilationKind;
+use super::compiler::BuildArguments;
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "the measurement requires the exact compiler and application inputs"
+    reason = "this function derives the source and output paths, so its callers have no build arguments to pass yet"
 )]
 pub(super) fn measure(
     compiler: &Path,
@@ -28,45 +30,33 @@ pub(super) fn measure(
     std::fs::write(&source, workload.source)
         .map_err(|error| format!("could not write {}: {error}", source.display()))?;
 
-    let process_arguments = super::compiler::application_arguments(
+    let build = BuildArguments {
+        kind: CompilationKind::Application,
         package,
         product,
-        &source,
-        &process_output,
+        source: &source,
+        output: &process_output,
         target,
         standard_library,
         runtime,
-        None,
-        None,
-    );
+        profile: None,
+        linker_map: None,
+    };
 
-    let process = super::super::compiler_timing::bray_process(
-        compiler,
-        &process_arguments,
-        "measuring Bray compiler process",
-    )?;
+    let process_arguments = build.to_arguments();
 
-    let profiled_arguments = super::compiler::application_arguments(
-        package,
-        product,
-        &source,
-        &profiled_output,
-        target,
-        standard_library,
-        runtime,
-        Some(&profile),
-        None,
-    );
+    let process =
+        super::super::compiler_timing::bray_process(compiler, &process_arguments, "measuring Bray compiler process")?;
 
-    let compiler_work = super::super::compiler_timing::bray(
-        compiler,
-        &profiled_arguments,
-        &profile,
-        "measuring Bray compiler work",
-    )?;
+    let profiled_arguments = BuildArguments {
+        output: &profiled_output,
+        profile: Some(&profile),
+        ..build
+    }
+    .to_arguments();
 
-    Ok(super::super::compiler_timing::report(
-        process,
-        compiler_work,
-    ))
+    let compiler_work =
+        super::super::compiler_timing::bray(compiler, &profiled_arguments, &profile, "measuring Bray compiler work")?;
+
+    Ok(super::super::compiler_timing::report(process, compiler_work))
 }

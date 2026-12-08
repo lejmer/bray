@@ -10,14 +10,11 @@ use bray_native_artifact::{
     NativeArtifactIndex, NativeContentDigest, NativeUnit, NativeUnitKind, scan_object_unit_summary,
 };
 use bray_runtime_interface::{
-    PlatformServiceRole, RuntimeAbiRole, RuntimeArtifactMetadata, RuntimeArtifactPurpose,
-    RuntimeNativeIndexMetadata,
+    PlatformServiceRole, RuntimeAbiRole, RuntimeArtifactMetadata, RuntimeArtifactPurpose, RuntimeNativeIndexMetadata,
 };
 use bray_source::{SourceIdentity, SourceInput};
 use bray_standard_library::StandardLibraryRoot;
-use bray_symbols::{
-    NativeLinkKind, NativeLinkRequirement, PackageIdentity, ProductIdentity, ProductKind,
-};
+use bray_symbols::{NativeLinkKind, NativeLinkRequirement, PackageIdentity, ProductIdentity, ProductKind};
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 use bray_tooling::load_llvm_compilation;
 use sha2::{Digest, Sha256};
@@ -52,11 +49,8 @@ pub(super) fn audit(
 
     fs::create_dir(&output).map_err(|error| BuildError::write(&output, error))?;
 
-    let compiler =
-        bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)
-            .map_err(|error| {
-                BuildError::conformance(CHECK, format!("compiler unavailable: {error}"))
-            })?;
+    let compiler = bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)
+        .map_err(|error| BuildError::conformance(CHECK, format!("compiler unavailable: {error}")))?;
 
     let object = output.join("provider.o");
 
@@ -70,17 +64,14 @@ pub(super) fn audit(
 
     let library_name = "bray_platform_fixture";
 
-    let archive_name =
-        TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)
-            .file_name(library_name)
-            .ok_or(BuildError::InvalidIdentity)?;
+    let archive_name = TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)
+        .file_name(library_name)
+        .ok_or(BuildError::InvalidIdentity)?;
 
     let archive_path = output.join(archive_name);
 
     let archiver = bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::Archiver)
-        .map_err(|error| {
-            BuildError::conformance(CHECK, format!("archiver unavailable: {error}"))
-        })?;
+        .map_err(|error| BuildError::conformance(CHECK, format!("archiver unavailable: {error}")))?;
 
     let mut command = Command::new(archiver);
 
@@ -92,14 +83,11 @@ pub(super) fn audit(
     let runtime = runtime_with_provider(runtime, &output, &object, target)?;
     let source_path = root.join("xtask/fixtures/platform-provider-override.bray");
 
-    let source =
-        fs::read_to_string(&source_path).map_err(|error| BuildError::read(&source_path, error))?;
+    let source = fs::read_to_string(&source_path).map_err(|error| BuildError::read(&source_path, error))?;
 
-    let package = PackageIdentity::try_new("bray.platform_provider_fixture")
-        .ok_or(BuildError::InvalidIdentity)?;
+    let package = PackageIdentity::try_new("bray.platform_provider_fixture").ok_or(BuildError::InvalidIdentity)?;
 
-    let product = ProductIdentity::try_new(package.clone(), "platform-provider")
-        .ok_or(BuildError::InvalidIdentity)?;
+    let product = ProductIdentity::try_new(package.clone(), "platform-provider").ok_or(BuildError::InvalidIdentity)?;
 
     let options = CompilationOptions::new(
         WorkerBudget::default(),
@@ -126,9 +114,8 @@ pub(super) fn audit(
     )
     .with_standard_library_root(root);
 
-    let compilation = load_llvm_compilation(request).map_err(|error| {
-        BuildError::conformance(CHECK, format!("compiler unavailable: {error}"))
-    })?;
+    let compilation = load_llvm_compilation(request)
+        .map_err(|error| BuildError::conformance(CHECK, format!("compiler unavailable: {error}")))?;
 
     let native_output = output.join("native-product");
 
@@ -141,9 +128,8 @@ pub(super) fn audit(
         &runtime,
         &native_output,
         [
-            LinkSearchPath::try_new(LinkSearchPathKind::Library, &output).map_err(|error| {
-                BuildError::conformance(CHECK, format!("provider search path: {error:?}"))
-            })?,
+            LinkSearchPath::try_new(LinkSearchPathKind::Library, &output)
+                .map_err(|error| BuildError::conformance(CHECK, format!("provider search path: {error:?}")))?,
         ],
         None,
     )
@@ -186,8 +172,7 @@ fn runtime_with_provider(
 
     let index_path = source.join(product_index.file_name());
 
-    let index_bytes =
-        fs::read(&index_path).map_err(|error| BuildError::read(&index_path, error))?;
+    let index_bytes = fs::read(&index_path).map_err(|error| BuildError::read(&index_path, error))?;
 
     let index = NativeArtifactIndex::decode(&index_bytes, product_index.digest(), target)
         .map_err(|error| BuildError::conformance(CHECK, format!("runtime index: {error:?}")))?;
@@ -198,8 +183,7 @@ fn runtime_with_provider(
     let summary = scan_object_unit_summary(&object_bytes)
         .map_err(|error| BuildError::conformance(CHECK, format!("provider object: {error}")))?;
 
-    let links = super::native_links(&target.identity())
-        .map_err(|error| BuildError::conformance(CHECK, error))?;
+    let links = super::native_links(&target.identity()).map_err(|error| BuildError::conformance(CHECK, error))?;
 
     let unit = NativeUnit::new(digest, NativeUnitKind::Object, summary, links);
 
@@ -215,9 +199,9 @@ fn runtime_with_provider(
         revised = revised.with_bitcode_toolchain(revision);
     }
 
-    let revised_bytes = revised.encode().map_err(|error| {
-        BuildError::conformance(CHECK, format!("provider index encoding: {error:?}"))
-    })?;
+    let revised_bytes = revised
+        .encode()
+        .map_err(|error| BuildError::conformance(CHECK, format!("provider index encoding: {error:?}")))?;
 
     let revised_digest = NativeContentDigest::new(Sha256::digest(&revised_bytes).into());
     let destination = output.join("runtime");
@@ -225,9 +209,7 @@ fn runtime_with_provider(
 
     fs::create_dir_all(&payloads).map_err(|error| BuildError::write(&payloads, error))?;
 
-    for entry in fs::read_dir(source.join("native"))
-        .map_err(|error| BuildError::read(&source.join("native"), error))?
-    {
+    for entry in fs::read_dir(source.join("native")).map_err(|error| BuildError::read(&source.join("native"), error))? {
         let entry = entry.map_err(|error| BuildError::read(source, error))?;
         let target_path = payloads.join(entry.file_name());
 
@@ -238,8 +220,7 @@ fn runtime_with_provider(
 
     let provider_path = payloads.join(NativeUnitKind::Object.file_name(digest, target));
 
-    fs::write(&provider_path, object_bytes)
-        .map_err(|error| BuildError::write(&provider_path, error))?;
+    fs::write(&provider_path, object_bytes).map_err(|error| BuildError::write(&provider_path, error))?;
 
     let mut indexes = Vec::new();
 
@@ -250,18 +231,11 @@ fn runtime_with_provider(
             fs::write(&path, &revised_bytes).map_err(|error| BuildError::write(&path, error))?;
 
             indexes.push(
-                RuntimeNativeIndexMetadata::try_new(
-                    index.purpose(),
-                    index.file_name(),
-                    revised_digest,
-                )
-                .map_err(|error| {
-                    BuildError::conformance(CHECK, format!("runtime index metadata: {error:?}"))
-                })?,
+                RuntimeNativeIndexMetadata::try_new(index.purpose(), index.file_name(), revised_digest)
+                    .map_err(|error| BuildError::conformance(CHECK, format!("runtime index metadata: {error:?}")))?,
             );
         } else {
-            fs::copy(source.join(index.file_name()), &path)
-                .map_err(|error| BuildError::write(&path, error))?;
+            fs::copy(source.join(index.file_name()), &path).map_err(|error| BuildError::write(&path, error))?;
 
             indexes.push(index.clone());
         }
@@ -275,9 +249,7 @@ fn runtime_with_provider(
         .cloned()
         .map(|component| {
             if component.purpose() == RuntimeArtifactPurpose::Product
-                && component
-                    .roles()
-                    .contains(&RuntimeAbiRole::RuntimeInitialization)
+                && component.roles().contains(&RuntimeAbiRole::RuntimeInitialization)
             {
                 found = true;
 
@@ -296,17 +268,11 @@ fn runtime_with_provider(
         .collect::<Vec<_>>();
 
     if !found {
-        return Err(BuildError::conformance(
-            CHECK,
-            "product runtime host is missing",
-        ));
+        return Err(BuildError::conformance(CHECK, "product runtime host is missing"));
     }
 
-    let revised =
-        RuntimeArtifactMetadata::try_new(metadata.contract().clone(), components, indexes)
-            .map_err(|error| {
-                BuildError::conformance(CHECK, format!("provider runtime metadata: {error:?}"))
-            })?;
+    let revised = RuntimeArtifactMetadata::try_new(metadata.contract().clone(), components, indexes)
+        .map_err(|error| BuildError::conformance(CHECK, format!("provider runtime metadata: {error:?}")))?;
 
     let bytes = revised
         .encode_json()

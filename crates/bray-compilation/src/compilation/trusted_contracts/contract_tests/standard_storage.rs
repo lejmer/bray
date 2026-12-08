@@ -1,17 +1,20 @@
-use bray_diagnostics::{DiagnosticKind};
-use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
-use crate::test_support::{source_function_body_key};
 use super::fixtures::{assert_lowers_without_errors, production_host_compilation};
+use crate::test_support::source_function_body_key;
+use bray_diagnostics::DiagnosticKind;
+use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
 
 #[test]
 fn production_byte_copy_does_not_publish_its_input_addresses() {
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), "module app;");
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     let key = source_function_body_key(&compilation, "copy_spare_raw_bytes");
     let lowered = compilation.lowered_unit(key).expect("production byte copy lowers");
 
-    let mir = lowered.value().as_ref().and_then(bray_lowering::LoweredUnit::mir)
+    let mir = lowered
+        .value()
+        .as_ref()
+        .and_then(bray_lowering::LoweredUnit::mir)
         .expect("admitted byte copy has MIR");
 
     assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
@@ -19,14 +22,19 @@ fn production_byte_copy_does_not_publish_its_input_addresses() {
             bray_bound_tree::CheckedMemoryOperationKind::Copy { kind: bray_bound_tree::MemoryCopyKind::Overlapping, .. }))),
         "the production wrapper must execute its checked byte copy");
 
-    let dependencies = crate::compilation::result_dependencies::source_function_dependencies(
-        &compilation, "copy_spare_raw_bytes");
+    let dependencies =
+        crate::compilation::result_dependencies::source_function_dependencies(&compilation, "copy_spare_raw_bytes");
 
-    assert!(!dependencies.effects().iter().any(|effect| matches!(effect,
-        DependencyStorageEffect::Escape
-        | DependencyStorageEffect::Direct { kind: DependencyMutationKind::Escape, .. }
-        | DependencyStorageEffect::Indirect { kind: DependencyMutationKind::Escape, .. })),
-        "{:?}", dependencies.effects());
+    assert!(
+        !dependencies.effects().iter().any(|effect| matches!(
+            effect,
+            DependencyStorageEffect::Escape
+                | DependencyStorageEffect::Direct { kind: DependencyMutationKind::Escape, .. }
+                | DependencyStorageEffect::Indirect { kind: DependencyMutationKind::Escape, .. }
+        )),
+        "{:?}",
+        dependencies.effects()
+    );
 }
 
 #[test]
@@ -46,12 +54,13 @@ fn releasing_a_plain_buffer_keeps_total_execution() {
         }
     "#;
 
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), source);
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), source);
 
     let key = source_function_body_key(&compilation, "caller");
 
-    let lowered = compilation.lowered_unit(key)
+    let lowered = compilation
+        .lowered_unit(key)
         .expect("a released plain buffer retains its checked transition");
 
     // The release only deallocates, and the standard deallocation is total.
@@ -61,7 +70,8 @@ fn releasing_a_plain_buffer_keeps_total_execution() {
 #[test]
 fn absent_buffer_cleanup_preserves_unrelated_input_facts() {
     for value in ["none", "absent_buffer()"] {
-        let source = format!(r#"
+        let source = format!(
+            r#"
             trusted module probe;
 
             using core.memory;
@@ -85,14 +95,16 @@ fn absent_buffer_cleanup_preserves_unrelated_input_facts() {
 
                 observe(pointer);
             }}
-        "#);
+        "#
+        );
 
-        let compilation = crate::test_support::production_standard_library_compilation(
-            crate::SelectedTarget::baseline(), &source);
+        let compilation =
+            crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), &source);
 
         let key = source_function_body_key(&compilation, "caller");
 
-        let lowered = compilation.lowered_unit(key)
+        let lowered = compilation
+            .lowered_unit(key)
             .expect("conditional buffer disposal retains its checked transition");
 
         assert!(!lowered.diagnostics().has_errors(), "{value}: {:?}", lowered.diagnostics());
@@ -101,22 +113,35 @@ fn absent_buffer_cleanup_preserves_unrelated_input_facts() {
 
 #[test]
 fn production_awaited_writer_does_not_return_its_completed_receiver_loan() {
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), "module app;");
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     let key = crate::test_support::source_type_callable_member_body_key(&compilation, "into_sink_async");
 
-    let lowered = compilation.lowered_unit(key.clone())
+    let lowered = compilation
+        .lowered_unit(key.clone())
         .expect("the consuming async writer publishes its checked completion");
 
     assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
 
-    let flow = compilation.storage_flow(key).expect("the writer publishes its portable reports");
+    let flow = compilation
+        .storage_flow(key)
+        .expect("the writer publishes its portable reports");
 
     let dependencies = flow.value().dependencies();
 
-    for reports in dependencies.captured_values().iter().filter_map(|outcome| outcome.report.as_deref())
-        .chain(dependencies.failure_outcomes().into_iter().flatten().filter_map(|row| row.report.as_deref())) {
+    for reports in dependencies
+        .captured_values()
+        .iter()
+        .filter_map(|outcome| outcome.report.as_deref())
+        .chain(
+            dependencies
+                .failure_outcomes()
+                .into_iter()
+                .flatten()
+                .filter_map(|row| row.report.as_deref()),
+        )
+    {
         assert!(!reports.iter().any(|requirement| matches!(requirement,
             bray_symbols::DependencyRequirement::Direct { subject, kind: bray_symbols::DependencyRequirementKind::StorageAlive }
                 if subject.subject_root() == bray_symbols::DependencySubjectRoot::Receiver)),
@@ -128,26 +153,38 @@ fn production_awaited_writer_does_not_return_its_completed_receiver_loan() {
 fn production_native_paths_preserve_their_admitted_input_contracts() {
     let mut failures = Vec::new();
 
-    for target in [bray_target::NativeTarget::X86_64LinuxGnu, bray_target::NativeTarget::X86_64WindowsMsvc] {
+    for target in [
+        bray_target::NativeTarget::X86_64LinuxGnu,
+        bray_target::NativeTarget::X86_64WindowsMsvc,
+    ] {
         let compilation = crate::test_support::production_standard_library_compilation(
-            crate::SelectedTarget::for_native(target), "module app;");
+            crate::SelectedTarget::for_native(target),
+            "module app;",
+        );
 
-        let posix_text = (target == bray_target::NativeTarget::X86_64LinuxGnu)
-            .then_some("copy_native_text_entry");
+        let posix_text = (target == bray_target::NativeTarget::X86_64LinuxGnu).then_some("copy_native_text_entry");
 
-        for name in ["prepare_native_path", "prepare_file_open", "prepare_dynamic_library_open_path", "platform_path_rename"]
-            .into_iter().chain(posix_text)
+        for name in [
+            "prepare_native_path",
+            "prepare_file_open",
+            "prepare_dynamic_library_open_path",
+            "platform_path_rename",
+        ]
+        .into_iter()
+        .chain(posix_text)
         {
             let key = source_function_body_key(&compilation, name);
 
-            let lowered = compilation.lowered_unit(key.clone())
+            let lowered = compilation
+                .lowered_unit(key.clone())
                 .expect("the native path wrapper publishes its checked source contract");
 
             if lowered.diagnostics().has_errors() {
                 failures.push((target, name, "lowering", lowered.diagnostics().clone()));
             }
 
-            let output = compilation.source_output_unit(key, &crate::CancellationToken::new())
+            let output = compilation
+                .source_output_unit(key, &crate::CancellationToken::new())
                 .expect("the native path wrapper completes the production Source-output boundary");
 
             if output.has_errors() {
@@ -161,30 +198,32 @@ fn production_native_paths_preserve_their_admitted_input_contracts() {
 
 #[test]
 fn production_formatted_bytes_retain_the_buffer_owner() {
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), "module app;");
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     assert_lowers_without_errors(&compilation, "bytes");
 }
 
 #[test]
 fn production_formatting_checks_repeated_indexed_writes() {
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), "module app;");
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     let key = source_function_body_key(&compilation, "real_big_decimal");
     let lowered = compilation.lowered_unit(key).expect("the decimal conversion lowers");
 
     assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
 
-    assert!(lowered.value().as_ref().and_then(bray_lowering::LoweredUnit::mir).is_some(),
-        "the indexed loop produces a lowered body");
+    assert!(
+        lowered.value().as_ref().and_then(bray_lowering::LoweredUnit::mir).is_some(),
+        "the indexed loop produces a lowered body"
+    );
 }
 
 #[test]
 fn production_buffer_views_retain_external_storage() {
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), "module app;");
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     let symbols = compilation.symbol_graph().expect("production symbols are available");
     let mut failures = Vec::new();
@@ -196,7 +235,8 @@ fn production_buffer_views_retain_external_storage() {
 
         assert_eq!(symbols.member_name(owner).map(|name| name.as_str()), Some("Buffer"));
 
-        let lowered = compilation.lowered_unit(key)
+        let lowered = compilation
+            .lowered_unit(key)
             .expect("production buffer view reports its checked source contract");
 
         if lowered.diagnostics().has_errors() {
@@ -209,8 +249,8 @@ fn production_buffer_views_retain_external_storage() {
 
 #[test]
 fn production_dynamic_outputs_preserve_their_write_contracts() {
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), "module app;");
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     let mut failures = Vec::new();
 
@@ -234,7 +274,11 @@ fn production_buffer_range_contracts_survive_pointer_staging() {
     let compilation = production_host_compilation("module app;");
     let mut failures = Vec::new();
 
-    for name in ["fill_spare_bytes", "copy_spare_bytes", "copy_bytes_from_pointer"] {
+    for name in [
+        "fill_spare_bytes",
+        "copy_spare_bytes",
+        "copy_bytes_from_pointer",
+    ] {
         let lowered = crate::test_support::source_function_lowering(&compilation, name);
 
         if lowered.diagnostics().has_errors() {
@@ -247,8 +291,8 @@ fn production_buffer_range_contracts_survive_pointer_staging() {
 
 #[test]
 fn production_channel_storage_publishes_its_taken_pending_value() {
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), "module app;");
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     let key = crate::test_support::source_type_callable_member_body_key(&compilation, "store_message");
 
@@ -257,14 +301,19 @@ fn production_channel_storage_publishes_its_taken_pending_value() {
 
 #[test]
 fn production_bounded_channel_creation_retains_its_cleanup_evidence() {
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), "module app;");
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     let key = source_function_body_key(&compilation, "bounded");
-    let properties = compilation.execution_properties(key.clone()).expect("channel creation is certified");
+
+    let properties = compilation
+        .execution_properties(key.clone())
+        .expect("channel creation is certified");
+
     let body = compilation.lowered_unit(key.clone()).expect("channel creation lowers");
 
-    let output = compilation.source_output_unit(key, &crate::CancellationToken::new())
+    let output = compilation
+        .source_output_unit(key, &crate::CancellationToken::new())
         .expect("channel creation publishes Source output");
 
     assert!(!properties.diagnostics().has_errors(), "{:?}", properties.diagnostics());
@@ -274,37 +323,53 @@ fn production_bounded_channel_creation_retains_its_cleanup_evidence() {
 
 #[test]
 fn production_channel_endpoints_preserve_loop_and_cleanup_authority() {
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), "module app;");
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     let symbols = compilation.symbol_graph().expect("production symbols are available");
     let mut failures = Vec::new();
     let mut bodies = 0;
 
-    for key in compilation.declared_unit_keys_for_test().expect("production bodies are declared") {
+    for key in compilation
+        .declared_unit_keys_for_test()
+        .expect("production bodies are declared")
+    {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody {
             continue;
         }
 
-        let Some(owner) = symbols.symbol_for_key(key.declared_owner()) else { continue; };
+        let Some(owner) = symbols.symbol_for_key(key.declared_owner()) else {
+            continue;
+        };
 
         let member = symbols.member_name(owner).map(|name| name.as_str());
-        let ty = symbols.containing_symbol(owner).and_then(|ty| symbols.member_name(ty)).map(|name| name.as_str());
 
-        if !matches!((ty, member), (Some("Sender"), Some("send")) | (Some("Receiver"), Some("receive"))) {
+        let ty = symbols
+            .containing_symbol(owner)
+            .and_then(|ty| symbols.member_name(ty))
+            .map(|name| name.as_str());
+
+        if !matches!(
+            (ty, member),
+            (Some("Sender"), Some("send")) | (Some("Receiver"), Some("receive"))
+        ) {
             continue;
         }
 
         bodies += 1;
 
-        let properties = compilation.execution_properties(key.clone()).expect("endpoint execution is certified");
+        let properties = compilation
+            .execution_properties(key.clone())
+            .expect("endpoint execution is certified");
 
         if properties.diagnostics().has_errors() {
             failures.push((key, properties.diagnostics().clone()));
         } else {
             let body = compilation.lowered_unit(key.clone()).expect("endpoint body lowers");
 
-            if body.diagnostics().has_errors() { failures.push((key, body.diagnostics().clone())); }
+            if body.diagnostics().has_errors() {
+                failures.push((key, body.diagnostics().clone()));
+            }
         }
     }
 
@@ -314,8 +379,8 @@ fn production_channel_endpoints_preserve_loop_and_cleanup_authority() {
 
 #[test]
 fn production_byte_reads_keep_their_loop_entry_evidence() {
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), "module app;");
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     let key = source_function_body_key(&compilation, "read_native_u64");
 
@@ -324,8 +389,8 @@ fn production_byte_reads_keep_their_loop_entry_evidence() {
 
 #[test]
 fn bounded_collection_storage_effects_keep_their_physical_scope() {
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), "module app;");
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     for name in ["hash_table_clear_storage", "ordered_tree_clear_storage"] {
         let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&compilation, name);
@@ -339,25 +404,34 @@ fn bounded_collection_storage_effects_keep_their_physical_scope() {
 
 #[test]
 fn production_collection_destructors_release_transferred_backing() {
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), "module app;");
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     let symbols = compilation.symbol_graph().expect("production symbols are available");
     let mut failures = Vec::new();
     let mut bodies = 0;
 
-    for key in compilation.declared_unit_keys_for_test().expect("production bodies are declared") {
+    for key in compilation
+        .declared_unit_keys_for_test()
+        .expect("production bodies are declared")
+    {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody
             || key.declared_owner().kind() != bray_symbols::SymbolKind::Destructor
-            || !symbols.symbol_for_key(key.declared_owner()).and_then(|owner| symbols.containing_symbol(owner))
+            || !symbols
+                .symbol_for_key(key.declared_owner())
+                .and_then(|owner| symbols.containing_symbol(owner))
                 .and_then(|owner| symbols.member_name(owner))
-                .is_some_and(|name| matches!(name.as_str(), "HashTable" | "OrderedTree")) {
+                .is_some_and(|name| matches!(name.as_str(), "HashTable" | "OrderedTree"))
+        {
             continue;
         }
 
         bodies += 1;
 
-        let properties = compilation.execution_properties(key.clone()).expect("collection cleanup is certified");
+        let properties = compilation
+            .execution_properties(key.clone())
+            .expect("collection cleanup is certified");
+
         let body = compilation.lowered_unit(key.clone()).expect("collection cleanup lowers");
 
         if properties.diagnostics().has_errors() || body.diagnostics().has_errors() {
@@ -381,18 +455,12 @@ fn production_buffer_views_keep_nested_allocations_bounded() {
             .storage_flow(key)
             .expect("production getter retains its storage analysis");
 
-        assert!(
-            !flow.diagnostics().has_errors(),
-            "{name}: {:?}",
-            flow.diagnostics()
-        );
+        assert!(!flow.diagnostics().has_errors(), "{name}: {:?}", flow.diagnostics());
 
         assert!(!flow.value().is_recovered(), "{name}: {:?}", flow.value());
 
         assert!(
-            flow.value()
-                .dependencies()
-                .preserves_storage_on_normal_return(),
+            flow.value().dependencies().preserves_storage_on_normal_return(),
             "{name}: {:?}",
             flow.value().dependencies()
         );
@@ -401,8 +469,8 @@ fn production_buffer_views_keep_nested_allocations_bounded() {
 
 #[test]
 fn production_spare_fill_preserves_its_descriptor_bound() {
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), "module app;");
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     let key = source_function_body_key(&compilation, "fill_spare_bytes");
 
@@ -412,13 +480,20 @@ fn production_spare_fill_preserves_its_descriptor_bound() {
 #[test]
 fn production_windows_environment_storage_retains_its_cleanup_evidence() {
     let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::for_native(bray_target::NativeTarget::X86_64WindowsMsvc), "module app;");
+        crate::SelectedTarget::for_native(bray_target::NativeTarget::X86_64WindowsMsvc),
+        "module app;",
+    );
 
     let key = source_function_body_key(&compilation, "environment_storage");
-    let properties = compilation.execution_properties(key.clone()).expect("environment storage is certified");
+
+    let properties = compilation
+        .execution_properties(key.clone())
+        .expect("environment storage is certified");
+
     let body = compilation.lowered_unit(key.clone()).expect("environment storage lowers");
 
-    let output = compilation.source_output_unit(key, &crate::CancellationToken::new())
+    let output = compilation
+        .source_output_unit(key, &crate::CancellationToken::new())
         .expect("environment storage publishes Source output");
 
     assert!(!properties.diagnostics().has_errors(), "{:?}", properties.diagnostics());
@@ -458,17 +533,10 @@ fn cleanup_backing_requires_the_live_allocation_and_its_exact_layout() {
         let compilation = production_host_compilation(&caller);
 
         let lowered = compilation
-            .lowered_unit(source_function_body_key(
-                &compilation,
-                "probe",
-            ))
+            .lowered_unit(source_function_body_key(&compilation, "probe"))
             .expect("fixture callable must lower successfully");
 
-        assert_eq!(
-            !lowered.diagnostics().has_errors(),
-            valid,
-            "{body}: {lowered:#?}"
-        );
+        assert_eq!(!lowered.diagnostics().has_errors(), valid, "{body}: {lowered:#?}");
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
@@ -482,7 +550,8 @@ fn cleanup_backing_requires_the_live_allocation_and_its_exact_layout() {
 #[test]
 fn allocation_disposal_retires_its_backing_without_reaching_another_owner() {
     for (selected, valid) in [("retained.pointer", true), ("retired", false)] {
-        let source = format!(r#"
+        let source = format!(
+            r#"
             trusted module app;
 
             using core.memory;
@@ -517,23 +586,32 @@ fn allocation_disposal_retires_its_backing_without_reaching_another_owner() {
 
                 observe({selected});
             }}
-        "#);
+        "#
+        );
 
-        let compilation = crate::test_support::production_standard_library_compilation(
-            crate::SelectedTarget::baseline(), &source);
+        let compilation =
+            crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), &source);
 
         let checked = crate::test_support::source_function_lowering(&compilation, "caller");
 
-        bray_testing::assert_goal_state_diagnostic_outcome(checked.diagnostics(),
-            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven), &source);
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            checked.diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
+        );
 
         if !valid {
             let source_id = source_function_body_key(&compilation, "caller").source().syntax().source_id();
 
-            assert!(checked.diagnostics().iter()
-                .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven)
-                .all(|diagnostic| super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, "observe(")),
-                "retired allocation must fail at its observation: {:?}", checked.diagnostics());
+            assert!(
+                checked
+                    .diagnostics()
+                    .iter()
+                    .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven)
+                    .all(|diagnostic| super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, "observe(")),
+                "retired allocation must fail at its observation: {:?}",
+                checked.diagnostics()
+            );
         }
     }
 }

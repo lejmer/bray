@@ -16,7 +16,7 @@ pub enum DiagnosticRuntimeArtifactProblem {
     /// Metadata exceeds its fixed decoding resource limit.
     MetadataSizeLimitExceeded,
     /// Metadata does not match the serialized schema.
-    MalformedMetadata,
+    MalformedMetadata(crate::DiagnosticDocumentParseKind),
     /// Metadata declares an unsupported format identity or revision.
     UnsupportedFormat,
     /// Metadata declares an invalid runtime identity.
@@ -107,7 +107,7 @@ impl DiagnosticRuntimeArtifactProblem {
     pub const fn as_str(&self) -> &'static str {
         match self {
             Self::MetadataSizeLimitExceeded => "metadata_size_limit_exceeded",
-            Self::MalformedMetadata => "malformed_metadata",
+            Self::MalformedMetadata(_) => "malformed_metadata",
             Self::UnsupportedFormat => "unsupported_format",
             Self::InvalidRuntimeIdentity => "invalid_runtime_identity",
             Self::InvalidArtifactIdentity => "invalid_artifact_identity",

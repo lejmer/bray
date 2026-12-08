@@ -2,9 +2,9 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 use bray_runtime_abi::{
-    NativeActivationDescriptor, NativeCleanupStorageShape, NativeFrameAffinity, NativeFrameExit,
-    NativeFrameProgress, NativeFrameProgressKind, NativeFrameState, NativeLaneRequirements,
-    NativeRunState, NativeRuntimeConfiguration, NativeRuntimeStatus,
+    NativeActivationDescriptor, NativeCleanupStorageShape, NativeFrameAffinity, NativeFrameExit, NativeFrameProgress,
+    NativeFrameProgressKind, NativeFrameState, NativeLaneRequirements, NativeRunState, NativeRuntimeConfiguration,
+    NativeRuntimeStatus,
 };
 
 use crate::native::{activation, fixtures, implementation, state};
@@ -35,10 +35,7 @@ fn cancellation_before_dispatch_is_idempotent_and_does_not_publish_completion() 
     assert!(!task.cancellation().is_requested());
     drop(task);
 
-    assert_eq!(
-        implementation::bray_runtime_execution_shutdown(),
-        NativeRuntimeStatus::SUCCESS
-    );
+    assert_eq!(implementation::bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
 }
 
 #[test]
@@ -68,10 +65,7 @@ fn cancellation_requested_by_a_running_callback_survives_dispatch_release() {
     finish(&task);
     drop(task);
 
-    assert_eq!(
-        implementation::bray_runtime_execution_shutdown(),
-        NativeRuntimeStatus::SUCCESS
-    );
+    assert_eq!(implementation::bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
 }
 
 #[test]
@@ -114,10 +108,7 @@ fn nested_native_shields_preserve_requests_until_the_outer_leave() {
     finish(&task);
     drop(task);
 
-    assert_eq!(
-        implementation::bray_runtime_execution_shutdown(),
-        NativeRuntimeStatus::SUCCESS
-    );
+    assert_eq!(implementation::bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
 }
 
 #[test]
@@ -126,18 +117,14 @@ fn terminal_delivery_between_registration_and_suspension_retains_the_wake() {
 
     extern "C-unwind" fn register_then_resolve(output: &mut NativeFrameProgress, context: usize) {
         if let Some(handle) = CALLBACK_ADMISSION.take() {
-            let parent = crate::current_task_execution_context()
-                .expect("producer retains its parent context");
+            let parent = crate::current_task_execution_context().expect("producer retains its parent context");
 
             let child = fixtures::task(handle);
 
             assert_eq!(
                 report_provider::bray_runtime_task_control_wait(
                     child.reference(),
-                    parent
-                        .native_owner()
-                        .expect("Source native task is retained")
-                        .reference(),
+                    parent.native_owner().expect("Source native task is retained").reference(),
                     0
                 ),
                 NativeRuntimeStatus::PENDING
@@ -181,10 +168,7 @@ fn terminal_delivery_between_registration_and_suspension_retains_the_wake() {
     drop(parent);
     drop(child);
 
-    assert_eq!(
-        implementation::bray_runtime_execution_shutdown(),
-        NativeRuntimeStatus::SUCCESS
-    );
+    assert_eq!(implementation::bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
 }
 
 #[test]
@@ -202,32 +186,21 @@ fn committed_delivery_prevents_an_unpopped_waiter_from_withdrawing() {
 
         // Another notification is already committed to this parent. Its
         // registration must survive this attempted resumption until its pop.
-        let (status, _) = dispatch(
-            &parent,
-            reenter_dispatch,
-            &mut bray_runtime_abi::NativeWorkerFailure::default(),
-        );
+        let (status, _) = dispatch(&parent, reenter_dispatch, &mut bray_runtime_abi::NativeWorkerFailure::default());
 
         assert_eq!(status, NativeRuntimeStatus::PENDING.code());
         assert_eq!(fixtures::snapshot(&parent).phase, 1);
 
         let shield = parent.cancellation().shield();
 
-        let mut failure = bray_runtime_abi::NativeWorkerFailure {
-            stage: 1,
-            category: 1,
-            native_code: 0,
-        };
+        let mut failure = bray_runtime_abi::NativeWorkerFailure { stage: 1, category: 1, native_code: 0 };
 
         let (status, _) = dispatch(&parent, reenter_dispatch, &mut failure);
 
         assert_eq!(status, NativeRuntimeStatus::PENDING.code());
         assert_eq!(fixtures::snapshot(&parent).phase, 1);
 
-        assert_eq!(
-            failure.stage, 1,
-            "an unacquired dispatch cannot consume failure"
-        );
+        assert_eq!(failure.stage, 1, "an unacquired dispatch cannot consume failure");
 
         drop(shield);
     }
@@ -246,11 +219,7 @@ fn committed_delivery_prevents_an_unpopped_waiter_from_withdrawing() {
 
     for parent in &parents {
         assert_eq!(
-            report_provider::bray_runtime_task_control_wait(
-                child.reference(),
-                parent.reference(),
-                0
-            ),
+            report_provider::bray_runtime_task_control_wait(child.reference(), parent.reference(), 0),
             NativeRuntimeStatus::PENDING
         );
     }
@@ -268,10 +237,7 @@ fn committed_delivery_prevents_an_unpopped_waiter_from_withdrawing() {
     drop(parents);
     drop(child);
 
-    assert_eq!(
-        implementation::bray_runtime_execution_shutdown(),
-        NativeRuntimeStatus::SUCCESS
-    );
+    assert_eq!(implementation::bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
 }
 
 #[test]
@@ -305,10 +271,7 @@ fn unobserved_retirement_does_not_claim_the_parents_wait_link() {
     drop(child);
     drop(parent);
 
-    assert_eq!(
-        implementation::bray_runtime_execution_shutdown(),
-        NativeRuntimeStatus::SUCCESS
-    );
+    assert_eq!(implementation::bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
 }
 
 #[test]
@@ -330,11 +293,7 @@ fn resumption_withdraws_head_middle_and_tail_links_before_reusing_the_owner() {
 
     for parent in &parents {
         assert_eq!(
-            report_provider::bray_runtime_task_control_wait(
-                first.reference(),
-                parent.reference(),
-                0
-            ),
+            report_provider::bray_runtime_task_control_wait(first.reference(), parent.reference(), 0),
             NativeRuntimeStatus::PENDING
         );
     }
@@ -353,11 +312,7 @@ fn resumption_withdraws_head_middle_and_tail_links_before_reusing_the_owner() {
         );
 
         assert_eq!(
-            report_provider::bray_runtime_task_control_wait(
-                second.reference(),
-                parents[index].reference(),
-                0
-            ),
+            report_provider::bray_runtime_task_control_wait(second.reference(), parents[index].reference(), 0),
             NativeRuntimeStatus::PENDING
         );
     }
@@ -373,10 +328,7 @@ fn resumption_withdraws_head_middle_and_tail_links_before_reusing_the_owner() {
     drop(first);
     drop(second);
 
-    assert_eq!(
-        implementation::bray_runtime_execution_shutdown(),
-        NativeRuntimeStatus::SUCCESS
-    );
+    assert_eq!(implementation::bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
 }
 
 #[test]
@@ -384,8 +336,7 @@ fn committed_delivery_retains_the_cell_after_reentrant_source_resolution() {
     let _isolation = state::test_runtime_isolation();
 
     extern "C" fn resolve_during_wake(identity: u64) {
-        let handle =
-            bray_runtime_abi::NativeTaskHandle::new(identity).expect("waiter identity is live");
+        let handle = bray_runtime_abi::NativeTaskHandle::new(identity).expect("waiter identity is live");
 
         let task = fixtures::task(handle);
 
@@ -434,19 +385,14 @@ fn committed_delivery_retains_the_cell_after_reentrant_source_resolution() {
     assert_eq!(replacement, parent_handle);
     assert!(implementation::bray_runtime_task_destruction(replacement).is_success());
 
-    let admitted = CALLBACK_ADMISSION
-        .take()
-        .expect("callback records its temporary admission");
+    let admitted = CALLBACK_ADMISSION.take().expect("callback records its temporary admission");
 
     assert!(implementation::bray_runtime_task_destruction(admitted).is_success());
 
     finish(&child);
     drop(child);
 
-    assert_eq!(
-        implementation::bray_runtime_execution_shutdown(),
-        NativeRuntimeStatus::SUCCESS
-    );
+    assert_eq!(implementation::bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
 }
 
 // Exercise the Source task-control boundary with a deliberately reentrant wake
@@ -471,10 +417,7 @@ fn dispatch(
         unused: &mut bray_runtime_abi::NativeReportRecords,
         incidents: &mut bray_runtime_abi::NativeReportRecords,
     ) {
-        assert_eq!(
-            incidents.count, 0,
-            "these cancellation callbacks emit no incidents"
-        );
+        assert_eq!(incidents.count, 0, "these cancellation callbacks emit no incidents");
 
         let records = std::mem::take(unused);
 
@@ -503,8 +446,7 @@ fn dispatch(
         cancel_wait,
     };
 
-    let thread =
-        crate::bootstrap::current_runtime_thread().expect("fixture retains its Main attachment");
+    let thread = crate::bootstrap::current_runtime_thread().expect("fixture retains its Main attachment");
 
     let lane = crate::ExecutionLane::new(
         crate::ExecutionLanePlacement::MainThread(thread.id()),
@@ -536,11 +478,7 @@ fn dispatch(
 }
 
 fn drive_with_wake(task: &Arc<Resources>, wake: extern "C" fn(u64)) {
-    let (status, progress) = dispatch(
-        task,
-        wake,
-        &mut bray_runtime_abi::NativeWorkerFailure::default(),
-    );
+    let (status, progress) = dispatch(task, wake, &mut bray_runtime_abi::NativeWorkerFailure::default());
 
     assert_eq!(status, 1);
     assert_eq!(progress.kind(), NativeFrameProgressKind::CANCELLED);
@@ -557,9 +495,7 @@ fn start() -> Arc<Resources> {
     start_with_resume(suspend)
 }
 
-fn start_with_resume(
-    resume: extern "C-unwind" fn(&mut NativeFrameProgress, usize),
-) -> Arc<Resources> {
+fn start_with_resume(resume: extern "C-unwind" fn(&mut NativeFrameProgress, usize)) -> Arc<Resources> {
     let frame = fixtures::admit(
         0,
         NativeActivationDescriptor {
@@ -586,12 +522,7 @@ fn start_with_resume(
     let mut outcome = bray_runtime_abi::NativeRunOutcome::new(NativeRunState::PENDING, 0);
 
     assert!(
-        implementation::bray_runtime_task_start(
-            handle,
-            std::ptr::from_ref(&frame).addr(),
-            &mut outcome
-        )
-        .is_success()
+        implementation::bray_runtime_task_start(handle, std::ptr::from_ref(&frame).addr(), &mut outcome).is_success()
     );
 
     fixtures::task(handle)
@@ -600,19 +531,13 @@ fn start_with_resume(
 fn finish(task: &Resources) {
     task.cancellation().request();
 
-    assert_eq!(
-        fixtures::observe(task.reference().task()).state(),
-        NativeRunState::CANCELLED
-    );
+    assert_eq!(fixtures::observe(task.reference().task()).state(), NativeRunState::CANCELLED);
 
     assert!(fixtures::complete(task.reference().task()).is_success());
 }
 
 extern "C" fn frame_state(_: usize, _: u32, _: u32, _: usize) -> NativeFrameState {
-    NativeFrameState::new(
-        NativeFrameAffinity::MAIN_THREAD,
-        NativeLaneRequirements::MAIN_THREAD,
-    )
+    NativeFrameState::new(NativeFrameAffinity::MAIN_THREAD, NativeLaneRequirements::MAIN_THREAD)
 }
 
 extern "C-unwind" fn suspend(output: &mut NativeFrameProgress, _: usize) {

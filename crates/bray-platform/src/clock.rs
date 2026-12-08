@@ -18,17 +18,11 @@ impl WallClockTimestamp {
     /// Converts a host wall-clock value when its whole seconds fit the platform ABI.
     pub fn from_system_time(time: SystemTime) -> Option<Self> {
         let (seconds, nanoseconds) = match time.duration_since(UNIX_EPOCH) {
-            Ok(duration) => (
-                i64::try_from(duration.as_secs()).ok()?,
-                duration.subsec_nanos(),
-            ),
+            Ok(duration) => (i64::try_from(duration.as_secs()).ok()?, duration.subsec_nanos()),
             Err(error) => timestamp_before_epoch(error.duration())?,
         };
 
-        Some(Self {
-            seconds,
-            nanoseconds,
-        })
+        Some(Self { seconds, nanoseconds })
     }
 
     /// Returns whole seconds relative to the Unix epoch.
@@ -49,10 +43,7 @@ fn timestamp_before_epoch(duration: Duration) -> Option<(i64, u32)> {
     if nanoseconds == 0 {
         Some((-seconds, 0))
     } else {
-        Some((
-            seconds.checked_neg()?.checked_sub(1)?,
-            1_000_000_000 - nanoseconds,
-        ))
+        Some((seconds.checked_neg()?.checked_sub(1)?, 1_000_000_000 - nanoseconds))
     }
 }
 
@@ -145,28 +136,19 @@ mod tests {
 
     #[test]
     fn scalar_clock_readings_preserve_clock_contracts() {
-        let first = MonotonicClock
-            .ticks()
-            .unwrap_or_else(|| panic!("reading must fit"));
+        let first = MonotonicClock.ticks().unwrap_or_else(|| panic!("reading must fit"));
 
-        let second = MonotonicClock
-            .ticks()
-            .unwrap_or_else(|| panic!("reading must fit"));
+        let second = MonotonicClock.ticks().unwrap_or_else(|| panic!("reading must fit"));
 
         assert!(second >= first);
 
-        let wall = WallClock
-            .now()
-            .unwrap_or_else(|| panic!("wall time must fit"));
+        let wall = WallClock.now().unwrap_or_else(|| panic!("wall time must fit"));
 
         assert!(wall.nanoseconds() < 1_000_000_000);
     }
 
     #[test]
     fn wall_clock_conversion_normalizes_pre_epoch_values() {
-        assert_eq!(
-            timestamp_before_epoch(Duration::from_nanos(1)),
-            Some((-1, 999_999_999))
-        );
+        assert_eq!(timestamp_before_epoch(Duration::from_nanos(1)), Some((-1, 999_999_999)));
     }
 }

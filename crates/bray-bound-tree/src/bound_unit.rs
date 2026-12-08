@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bray_symbols::{AnonymousCallableSymbolId, CallableExecution, LocalSymbolSnapshot};
 
 use crate::{
-    AnyBoundNodeId, BoundBlockId, BoundCallableBodyId, BoundExpressionId, BoundTree, BoundUnitId,
-    BoundUnitIdentity, BoundUnitKey, BoundUnitKind, BoundUnitView,
+    AnyBoundNodeId, BoundBlockId, BoundCallableBodyId, BoundExpressionId, BoundTree, BoundUnitId, BoundUnitIdentity,
+    BoundUnitKey, BoundUnitKind, BoundUnitView,
 };
 
 /// One immutable bound semantic unit and its exact root.
@@ -84,10 +84,7 @@ impl BoundUnit {
     /// Returns the complete declaration expression selected inside a source clause.
     /// Parentheses and postfix syntax may give the bound root a narrower source range.
     /// Returns `None` for callable bodies or a clause absent from an expression sequence.
-    pub fn declaration_expression(
-        &self,
-        syntax: bray_declarations::SyntaxAnchor,
-    ) -> Option<BoundExpressionId> {
+    pub fn declaration_expression(&self, syntax: bray_declarations::SyntaxAnchor) -> Option<BoundExpressionId> {
         let block = match self.root {
             BoundUnitRoot::Expression(root) => return Some(root),
             BoundUnitRoot::ExpressionSequence(block) => block,
@@ -109,8 +106,7 @@ impl BoundUnit {
                     .source_anchor()
                     .syntax();
 
-                source.source_id() == syntax.source_id()
-                    && syntax.full_range().contains_range(source.full_range())
+                source.source_id() == syntax.source_id() && syntax.full_range().contains_range(source.full_range())
             })
     }
 
@@ -148,28 +144,19 @@ pub enum BoundUnitRoot {
 impl From<BoundUnitRoot> for AnyBoundNodeId {
     fn from(root: BoundUnitRoot) -> Self {
         match root {
-            BoundUnitRoot::CallableBody { body, .. }
-            | BoundUnitRoot::AnonymousCallable { body, .. } => Self::CallableBody(body),
+            BoundUnitRoot::CallableBody { body, .. } | BoundUnitRoot::AnonymousCallable { body, .. } => {
+                Self::CallableBody(body)
+            }
             BoundUnitRoot::Expression(expression) => Self::Expression(expression),
             BoundUnitRoot::ExpressionSequence(block) => Self::Block(block),
         }
     }
 }
 
-fn assert_root(
-    kind: BoundUnitKind,
-    tree: &BoundTree,
-    local_symbols: &LocalSymbolSnapshot,
-    root: BoundUnitRoot,
-) {
+fn assert_root(kind: BoundUnitKind, tree: &BoundTree, local_symbols: &LocalSymbolSnapshot, root: BoundUnitRoot) {
     let exists = match (kind, root) {
-        (BoundUnitKind::CallableBody, BoundUnitRoot::CallableBody { body, .. }) => {
-            tree.callable_body(body).is_some()
-        }
-        (
-            BoundUnitKind::AnonymousCallable,
-            BoundUnitRoot::AnonymousCallable { callable, body, .. },
-        ) => {
+        (BoundUnitKind::CallableBody, BoundUnitRoot::CallableBody { body, .. }) => tree.callable_body(body).is_some(),
+        (BoundUnitKind::AnonymousCallable, BoundUnitRoot::AnonymousCallable { callable, body, .. }) => {
             assert!(
                 local_symbols.anonymous_callable(callable).is_some(),
                 "anonymous root {callable:?} must belong to local snapshot {:?}",
@@ -186,33 +173,27 @@ fn assert_root(
             | BoundUnitKind::TargetGate,
             BoundUnitRoot::Expression(expression),
         ) => tree.expression(expression).is_some(),
-        (
-            BoundUnitKind::Constraint | BoundUnitKind::ContractClause,
-            BoundUnitRoot::ExpressionSequence(block),
-        ) => tree.block(block).is_some(),
+        (BoundUnitKind::Constraint | BoundUnitKind::ContractClause, BoundUnitRoot::ExpressionSequence(block)) => {
+            tree.block(block).is_some()
+        }
         _ => panic!("bound root {root:?} must match unit kind {kind:?}"),
     };
 
-    assert!(
-        exists,
-        "bound root {root:?} must be committed in unit {:?}",
-        tree.unit()
-    );
+    assert!(exists, "bound root {root:?} must be committed in unit {:?}", tree.unit());
 }
 
 #[cfg(test)]
 mod tests {
     use bray_source::TextSize;
     use bray_symbols::{
-        LocalScopeBoundary, LocalSymbolRegionId, LocalSymbolRegionKey, LocalSymbolRegionRole,
-        LocalSymbolSnapshot, LocalSymbolSnapshotBuilder, SymbolKind,
+        LocalScopeBoundary, LocalSymbolRegionId, LocalSymbolRegionKey, LocalSymbolRegionRole, LocalSymbolSnapshot,
+        LocalSymbolSnapshotBuilder, SymbolKind,
     };
 
     use super::{BoundUnit, BoundUnitRoot};
     use crate::test_support::{source_anchor, source_anchor_with_version, symbol_key};
     use crate::{
-        BoundCallableBody, BoundCallableBodyId, BoundNodeOrigin, BoundTree, BoundTreeBuilder,
-        BoundUnitId, BoundUnitKey,
+        BoundCallableBody, BoundCallableBodyId, BoundNodeOrigin, BoundTree, BoundTreeBuilder, BoundUnitId, BoundUnitKey,
     };
 
     #[test]
@@ -302,14 +283,7 @@ mod tests {
         );
     }
 
-    fn callable_parts(
-        unit: u32,
-    ) -> (
-        BoundUnitKey,
-        BoundTree,
-        LocalSymbolSnapshot,
-        BoundCallableBodyId,
-    ) {
+    fn callable_parts(unit: u32) -> (BoundUnitKey, BoundTree, LocalSymbolSnapshot, BoundCallableBodyId) {
         let owner = symbol_key(SymbolKind::Function, 0);
 
         let Some(key) = BoundUnitKey::callable_body(owner.clone(), source_anchor()) else {
@@ -330,20 +304,14 @@ mod tests {
     fn local_snapshot(unit: u32, owner: bray_symbols::SymbolKey) -> LocalSymbolSnapshot {
         let anchor = source_anchor().syntax();
 
-        let Some(key) = LocalSymbolRegionKey::try_new(
-            owner,
-            LocalSymbolRegionRole::CallableBody,
-            [anchor],
-            None,
-        ) else {
+        let Some(key) = LocalSymbolRegionKey::try_new(owner, LocalSymbolRegionRole::CallableBody, [anchor], None)
+        else {
             panic!("test local region key must be valid");
         };
 
         let mut builder = LocalSymbolSnapshotBuilder::new(LocalSymbolRegionId::new(unit), key);
 
-        if let Err(error) =
-            builder.push_scope(None, LocalScopeBoundary::Root, anchor, TextSize::ZERO)
-        {
+        if let Err(error) = builder.push_scope(None, LocalScopeBoundary::Root, anchor, TextSize::ZERO) {
             panic!("test root scope must be valid: {error:?}");
         }
 

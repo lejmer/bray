@@ -5,29 +5,22 @@ use bray_ir::MirTargetContract;
 use bray_runtime_interface::{BinarySymbolName, EXECUTION_ABI_VERSION, PanicAbiIdentity};
 use bray_symbols::{CallableAbi, PackageIdentity};
 use bray_target::test_support::test_target_profile;
-use bray_target::{
-    CodeModel, NativeTarget, RelocationModel, TargetLayoutContract, TargetProfile,
-    TargetValueLayout,
-};
+use bray_target::{CodeModel, NativeTarget, RelocationModel, TargetLayoutContract, TargetProfile, TargetValueLayout};
 use bray_testing::{test_mir_type, test_mir_unit_for_target};
 
 use crate::mapping::demanded_debug_sources;
 use crate::{
-    ArtifactContent, BackendArtifactContribution, BackendArtifactId, BackendArtifactKind,
-    BackendArtifactRequest, BackendArtifactRequestEntry, BackendArtifactRequirement,
-    BackendCapabilities, BackendCapabilityRevision, BackendIdentity,
-    BackendOptimizationCapabilities, BackendOutputCapabilities, BackendRuntimeCapabilities,
-    BackendSerializationOptions, BackendTargetCapabilities, BackendTargetConfiguration,
-    CallableAbiMapping, CodegenCallableSignature, CodegenDebugLocation,
-    CodegenDefinitionVisibility, CodegenLinkage, CodegenMappings, CodegenOptions,
-    CodegenPartitionCompatibility, CodegenPartitionPolicy, CodegenRequest, CodegenResultMapping,
-    CodegenSourceFile, CodegenSymbolKey, CodegenSymbolMapping, CodegenTarget, CodegenTypeKind,
-    CodegenTypeMapping, CodegenUnit, CodegenUnitKey, DebugInformationMode,
-    DebugInformationOutputMode, LinkableArtifactKind, LinkableArtifactRequirement,
-    OptimizationLevel, ReproducibilityLevel, SizePreference, TargetAbi, TargetAddressSpace,
-    TargetAddressSpaceKind, TargetCallingConvention, TargetCompatibility, TargetContract,
-    TargetDataLayout, TargetMachineSelection, TargetScalarKind, TargetScalarLayout,
-    TargetSymbolConvention,
+    ArtifactContent, BackendArtifactContribution, BackendArtifactId, BackendArtifactKind, BackendArtifactRequest,
+    BackendArtifactRequestEntry, BackendArtifactRequirement, BackendCapabilities, BackendCapabilityRevision,
+    BackendIdentity, BackendOptimizationCapabilities, BackendOutputCapabilities, BackendRuntimeCapabilities,
+    BackendSerializationOptions, BackendTargetCapabilities, BackendTargetConfiguration, CallableAbiMapping,
+    CodegenCallableSignature, CodegenDebugLocation, CodegenDefinitionVisibility, CodegenLinkage, CodegenMappings,
+    CodegenOptions, CodegenPartitionCompatibility, CodegenPartitionPolicy, CodegenRequest, CodegenResultMapping,
+    CodegenSourceFile, CodegenSymbolKey, CodegenSymbolMapping, CodegenTarget, CodegenTypeKind, CodegenTypeMapping,
+    CodegenUnit, CodegenUnitKey, DebugInformationMode, DebugInformationOutputMode, LinkableArtifactKind,
+    LinkableArtifactRequirement, OptimizationLevel, ReproducibilityLevel, SizePreference, TargetAbi,
+    TargetAddressSpace, TargetAddressSpaceKind, TargetCallingConvention, TargetCompatibility, TargetContract,
+    TargetDataLayout, TargetMachineSelection, TargetScalarKind, TargetScalarLayout, TargetSymbolConvention,
 };
 
 /// Complete validated code generation request fixture.
@@ -132,32 +125,19 @@ impl CodegenRequestFixture {
 
     /// Returns the fixture with one required and one optional summarized bitcode contribution.
     pub fn with_thin_lto_bitcode(mut self) -> Self {
-        self.required_artifact = BackendArtifactId::new(
-            self.unit.key().clone(),
-            BackendArtifactKind::BackendBitcode,
-            0,
-        );
+        self.required_artifact =
+            BackendArtifactId::new(self.unit.key().clone(), BackendArtifactKind::BackendBitcode, 0);
 
-        self.optional_artifact = BackendArtifactId::new(
-            self.unit.key().clone(),
-            BackendArtifactKind::BackendBitcode,
-            1,
-        );
+        self.optional_artifact =
+            BackendArtifactId::new(self.unit.key().clone(), BackendArtifactKind::BackendBitcode, 1);
 
         let entries = [
-            BackendArtifactRequestEntry::new(
-                self.required_artifact.clone(),
-                BackendArtifactRequirement::Required,
-            ),
-            BackendArtifactRequestEntry::new(
-                self.optional_artifact.clone(),
-                BackendArtifactRequirement::Optional,
-            ),
+            BackendArtifactRequestEntry::new(self.required_artifact.clone(), BackendArtifactRequirement::Required),
+            BackendArtifactRequestEntry::new(self.optional_artifact.clone(), BackendArtifactRequirement::Optional),
         ];
 
-        let serialization =
-            BackendSerializationOptions::new(crate::AssemblySyntaxKind::TargetDefault)
-                .with_bitcode_semantics(crate::BackendBitcodeSemantics::ThinLto);
+        let serialization = BackendSerializationOptions::new(crate::AssemblySyntaxKind::TargetDefault)
+            .with_bitcode_semantics(crate::BackendBitcodeSemantics::ThinLto);
 
         self.artifacts = BackendArtifactRequest::new(
             self.unit.key().clone(),
@@ -185,20 +165,14 @@ pub fn codegen_request_for_backend(backend: BackendIdentity) -> CodegenRequestFi
 }
 
 /// Creates a complete request fixture for one unit seed and backend identity.
-pub fn codegen_request_for_seed_and_backend(
-    seed: u8,
-    backend: BackendIdentity,
-) -> CodegenRequestFixture {
+pub fn codegen_request_for_seed_and_backend(seed: u8, backend: BackendIdentity) -> CodegenRequestFixture {
     let target = codegen_target();
 
     codegen_request_for_seed_target_and_backend(seed, target, backend)
 }
 
 /// Creates a complete request fixture for one native target and backend.
-pub fn codegen_request_for_target_and_backend(
-    target: NativeTarget,
-    backend: BackendIdentity,
-) -> CodegenRequestFixture {
+pub fn codegen_request_for_target_and_backend(target: NativeTarget, backend: BackendIdentity) -> CodegenRequestFixture {
     codegen_request_for_seed_target_and_backend(1, CodegenTarget::for_native(target), backend)
 }
 
@@ -220,13 +194,7 @@ pub fn codegen_request_for_unit(
     mappings: CodegenMappings,
     backend: BackendIdentity,
 ) -> CodegenRequestFixture {
-    codegen_request_for_unit_with_debug_information(
-        unit,
-        target,
-        mappings,
-        backend,
-        DebugInformationMode::None,
-    )
+    codegen_request_for_unit_with_debug_information(unit, target, mappings, backend, DebugInformationMode::None)
 }
 
 /// Creates a complete generation fixture with explicit source debug information.
@@ -237,27 +205,13 @@ pub fn codegen_request_for_unit_with_debug_information(
     backend: BackendIdentity,
     debug_information: DebugInformationMode,
 ) -> CodegenRequestFixture {
-    let required_artifact = BackendArtifactId::new(
-        unit.key().clone(),
-        BackendArtifactKind::RelocatableObject,
-        0,
-    );
+    let required_artifact = BackendArtifactId::new(unit.key().clone(), BackendArtifactKind::RelocatableObject, 0);
 
-    let optional_artifact = BackendArtifactId::new(
-        unit.key().clone(),
-        BackendArtifactKind::RelocatableObject,
-        1,
-    );
+    let optional_artifact = BackendArtifactId::new(unit.key().clone(), BackendArtifactKind::RelocatableObject, 1);
 
     let entries = [
-        BackendArtifactRequestEntry::new(
-            required_artifact.clone(),
-            BackendArtifactRequirement::Required,
-        ),
-        BackendArtifactRequestEntry::new(
-            optional_artifact.clone(),
-            BackendArtifactRequirement::Optional,
-        ),
+        BackendArtifactRequestEntry::new(required_artifact.clone(), BackendArtifactRequirement::Required),
+        BackendArtifactRequestEntry::new(optional_artifact.clone(), BackendArtifactRequirement::Optional),
     ];
 
     let serialization = BackendSerializationOptions::new(crate::AssemblySyntaxKind::TargetDefault);
@@ -267,9 +221,7 @@ pub fn codegen_request_for_unit_with_debug_information(
         entries,
         match debug_information {
             DebugInformationMode::None => DebugInformationOutputMode::Omit,
-            DebugInformationMode::LineTables | DebugInformationMode::Full => {
-                DebugInformationOutputMode::Embedded
-            }
+            DebugInformationMode::LineTables | DebugInformationMode::Full => DebugInformationOutputMode::Embedded,
         },
         Some(LinkableArtifactRequirement::new(
             LinkableArtifactKind::RelocatableObject,
@@ -339,22 +291,14 @@ fn codegen_mappings(unit: &CodegenUnit, target: &CodegenTarget) -> CodegenMappin
     let symbols = unit
         .instances()
         .iter()
-        .map(|instance| {
-            (
-                CodegenSymbolKey::Instance(instance.key().clone()),
-                CodegenLinkage::Internal,
-            )
-        })
-        .chain(unit.external_instances().iter().map(|instance| {
-            (
-                CodegenSymbolKey::Instance(instance.clone()),
-                CodegenLinkage::Import,
-            )
-        }))
+        .map(|instance| (CodegenSymbolKey::Instance(instance.key().clone()), CodegenLinkage::Internal))
+        .chain(
+            unit.external_instances()
+                .iter()
+                .map(|instance| (CodegenSymbolKey::Instance(instance.clone()), CodegenLinkage::Import)),
+        )
         .enumerate()
-        .map(|(ordinal, (key, linkage))| {
-            instance_symbol(key, linkage, ordinal, signature_result.clone())
-        });
+        .map(|(ordinal, (key, linkage))| instance_symbol(key, linkage, ordinal, signature_result.clone()));
 
     let Some(file) = CodegenSourceFile::try_new("test.bray") else {
         panic!("test source file must be valid");
@@ -366,21 +310,7 @@ fn codegen_mappings(unit: &CodegenUnit, target: &CodegenTarget) -> CodegenMappin
         .into_iter()
         .map(|anchor| CodegenDebugLocation::new(anchor, file.clone(), one, one));
 
-    CodegenMappings::new(
-        unit,
-        target,
-        types,
-        [],
-        symbols,
-        [],
-        [],
-        [],
-        [],
-        [],
-        [],
-        [],
-        debug_locations,
-    )
+    CodegenMappings::new(unit, target, types, [], symbols, [], [], [], [], [], [], [], debug_locations)
 }
 
 fn instance_symbol(
@@ -445,23 +375,18 @@ fn codegen_unit(seed: u8, target: &CodegenTarget) -> CodegenUnit {
 
 /// Creates the ordinary compatibility identity used by code generation fixtures.
 pub fn codegen_partition_compatibility() -> CodegenPartitionCompatibility {
-    let package = PackageIdentity::try_new("test.package")
-        .unwrap_or_else(|| panic!("test package identity must be valid"));
+    let package =
+        PackageIdentity::try_new("test.package").unwrap_or_else(|| panic!("test package identity must be valid"));
 
-    CodegenPartitionCompatibility::new(
-        package,
-        [0; 32],
-        CodegenLinkage::Internal,
-        CodegenDefinitionVisibility::Product,
-    )
+    CodegenPartitionCompatibility::new(package, [0; 32], CodegenLinkage::Internal, CodegenDefinitionVisibility::Product)
 }
 
 /// Creates complete capabilities for test code generation targets and requests.
 pub fn codegen_backend_capabilities() -> BackendCapabilities {
     let target = codegen_target();
 
-    let revision = BackendCapabilityRevision::try_new(1)
-        .unwrap_or_else(|| panic!("test capability revision must be valid"));
+    let revision =
+        BackendCapabilityRevision::try_new(1).unwrap_or_else(|| panic!("test capability revision must be valid"));
 
     BackendCapabilities::new(
         revision,
@@ -576,11 +501,7 @@ fn target_data_layout() -> TargetDataLayout {
 
     let scalar_inputs = [
         (TargetScalarKind::Boolean, byte, byte),
-        (
-            TargetScalarKind::Integer(integer_width),
-            four_bytes,
-            four_bytes,
-        ),
+        (TargetScalarKind::Integer(integer_width), four_bytes, four_bytes),
     ];
 
     let scalars = scalar_inputs.into_iter().map(|(kind, size, alignment)| {

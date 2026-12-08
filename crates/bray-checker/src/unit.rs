@@ -2,12 +2,11 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    BoundBlockId, BoundCallableBodyId, BoundExpressionId, BoundUnit, BoundUnitKey, BoundUnitRoot,
-    BoundUnitView,
+    BoundBlockId, BoundCallableBodyId, BoundExpressionId, BoundUnit, BoundUnitKey, BoundUnitRoot, BoundUnitView,
 };
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, CallableSymbolId, SemanticValueStore, SymbolGraph,
-    SymbolQueryContract, SymbolQueryRequest,
+    AvailableCompilerKnownSymbols, CallableSymbolId, SemanticValueStore, SymbolGraph, SymbolQueryContract,
+    SymbolQueryRequest,
 };
 use bray_target::TargetProfile;
 
@@ -25,13 +24,11 @@ where
     semantic_context: &'view SemanticUnitContext,
     context: &'view C,
     recursive_results: Option<&'view std::collections::BTreeSet<CallableSymbolId>>,
-    static_dependencies:
-        Option<&'view BTreeMap<bray_symbols::StaticSymbolId, bray_symbols::DependencySubjectRoot>>,
+    static_dependencies: Option<&'view BTreeMap<bray_symbols::StaticSymbolId, bray_symbols::DependencySubjectRoot>>,
     source_snapshot: Option<&'view bray_source::SourceSnapshot>,
     unwind: Option<&'view bray_bound_tree::CheckedUnwind>,
     trusted_contracts: Option<&'view crate::TrustedContractInputs>,
-    result_dependencies:
-        Option<&'view BTreeMap<ResultDependencyOwner, bray_symbols::DependencyContractTemplateId>>,
+    result_dependencies: Option<&'view BTreeMap<ResultDependencyOwner, bray_symbols::DependencyContractTemplateId>>,
 }
 
 impl<C> Clone for CheckerUnitView<'_, C>
@@ -69,8 +66,9 @@ pub enum CheckerUnitRoot {
 impl CheckerUnitRoot {
     const fn from_bound_root(root: BoundUnitRoot) -> Self {
         match root {
-            BoundUnitRoot::CallableBody { body, .. }
-            | BoundUnitRoot::AnonymousCallable { body, .. } => Self::CallableBody(body),
+            BoundUnitRoot::CallableBody { body, .. } | BoundUnitRoot::AnonymousCallable { body, .. } => {
+                Self::CallableBody(body)
+            }
             BoundUnitRoot::Expression(expression) => Self::Expression(expression),
             BoundUnitRoot::ExpressionSequence(block) => Self::ExpressionSequence(block),
         }
@@ -84,11 +82,7 @@ where
     /// Creates a read-only checker view over one canonical bound unit.
     ///
     /// The semantic context must describe the supplied bound unit.
-    pub fn new(
-        unit: &'view BoundUnit,
-        semantic_context: &'view SemanticUnitContext,
-        context: &'view C,
-    ) -> Self {
+    pub fn new(unit: &'view BoundUnit, semantic_context: &'view SemanticUnitContext, context: &'view C) -> Self {
         assert_eq!(
             semantic_context.kind(),
             unit.key().kind(),
@@ -138,10 +132,7 @@ where
     /// may select additional external declarations whose summaries remain normal queries.
     pub fn with_result_dependencies(
         mut self,
-        dependencies: &'view BTreeMap<
-            ResultDependencyOwner,
-            bray_symbols::DependencyContractTemplateId,
-        >,
+        dependencies: &'view BTreeMap<ResultDependencyOwner, bray_symbols::DependencyContractTemplateId>,
         recursive: &'view std::collections::BTreeSet<CallableSymbolId>,
     ) -> Self {
         self.result_dependencies = Some(dependencies);
@@ -168,8 +159,7 @@ where
     }
 
     pub(crate) fn is_recursive_result(self, callable: CallableSymbolId) -> bool {
-        self.recursive_results
-            .is_some_and(|members| members.contains(&callable))
+        self.recursive_results.is_some_and(|members| members.contains(&callable))
     }
 
     pub(crate) fn callable_result_dependencies(
@@ -190,11 +180,7 @@ where
         key: &BoundUnitKey,
     ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId, C::UpstreamError> {
         self.result_dependencies
-            .and_then(|dependencies| {
-                dependencies
-                    .get(&ResultDependencyOwner::Anonymous(key.clone()))
-                    .copied()
-            })
+            .and_then(|dependencies| dependencies.get(&ResultDependencyOwner::Anonymous(key.clone())).copied())
             .map_or_else(|| self.context.anonymous_result_dependencies(key), Ok)
     }
 
@@ -232,25 +218,19 @@ where
     }
 
     pub(crate) fn call_cannot_unwind(self, expression: BoundExpressionId) -> bool {
-        self.unwind
-            .is_some_and(|unwind| unwind.call_cannot_unwind(expression))
+        self.unwind.is_some_and(|unwind| unwind.call_cannot_unwind(expression))
     }
 
     pub(crate) fn call_cannot_cancel(self, expression: BoundExpressionId) -> bool {
-        self.unwind
-            .is_some_and(|unwind| unwind.call_cannot_cancel(expression))
+        self.unwind.is_some_and(|unwind| unwind.call_cannot_cancel(expression))
     }
 
     pub(crate) fn target_cannot_unwind(self, target: bray_bound_tree::BoundCallableTarget) -> bool {
-        self.unwind
-            .is_some_and(|unwind| unwind.target_cannot_unwind(target))
+        self.unwind.is_some_and(|unwind| unwind.target_cannot_unwind(target))
     }
 
     /// Supplies normalized trusted predicate contracts for body checking.
-    pub const fn with_trusted_contracts(
-        mut self,
-        contracts: &'view crate::TrustedContractInputs,
-    ) -> Self {
+    pub const fn with_trusted_contracts(mut self, contracts: &'view crate::TrustedContractInputs) -> Self {
         self.trusted_contracts = Some(contracts);
 
         self
@@ -281,12 +261,14 @@ where
     pub(crate) fn is_contract_assertion(self, expression: bray_bound_tree::BoundExpressionId) -> bool {
         matches!(self.view().expression(expression), Some(bray_bound_tree::BoundExpression::Structured(structured))
                 if structured.kind() == bray_bound_tree::BoundStructuredExpressionKind::Assertion)
-            && matches!(self.unit.key().source().syntax().syntax_kind(),
-                bray_syntax::SyntaxKind::RequiresClause | bray_syntax::SyntaxKind::EnsuresClause)
+            && matches!(
+                self.unit.key().source().syntax().syntax_kind(),
+                bray_syntax::SyntaxKind::RequiresClause | bray_syntax::SyntaxKind::EnsuresClause
+            )
             && matches!(self.root(), CheckerUnitRoot::ExpressionSequence(block)
-                if self.view().block(block).is_some_and(|block| {
-                    block.items().iter().any(|item| item.expression() == Some(expression))
-                }))
+            if self.view().block(block).is_some_and(|block| {
+                block.items().iter().any(|item| item.expression() == Some(expression))
+            }))
     }
 
     /// Returns the category-specific semantic inputs active at unit entry.
@@ -335,10 +317,7 @@ where
         self,
         owner: bray_symbols::AnySymbolId,
         name: &str,
-    ) -> CheckerQueryResult<
-        bray_symbols::MemberLookupResult<bray_symbols::AnySymbolId>,
-        C::UpstreamError,
-    > {
+    ) -> CheckerQueryResult<bray_symbols::MemberLookupResult<bray_symbols::AnySymbolId>, C::UpstreamError> {
         self.context.lookup_member(owner, name)
     }
 
@@ -373,8 +352,7 @@ where
     pub(crate) fn union_payload_field(
         self,
         id: bray_symbols::UnionPayloadFieldSymbolId,
-    ) -> CheckerQueryResult<Option<&'view bray_symbols::UnionPayloadFieldSymbol>, C::UpstreamError>
-    {
+    ) -> CheckerQueryResult<Option<&'view bray_symbols::UnionPayloadFieldSymbol>, C::UpstreamError> {
         self.context.union_payload_field(id)
     }
 
@@ -417,10 +395,7 @@ where
     pub(crate) fn checked_constant_expression(
         self,
         occurrence: bray_symbols::ConstantExpressionOccurrence,
-    ) -> CheckerQueryResult<
-        bray_diagnostics::DiagnosticResult<bray_symbols::ConstantTermId>,
-        C::UpstreamError,
-    > {
+    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ConstantTermId>, C::UpstreamError> {
         self.context.checked_constant_expression(occurrence)
     }
 
@@ -428,10 +403,7 @@ where
     pub(crate) fn generic_constraints(
         self,
         obligation: bray_symbols::GenericConstraintObligationKey,
-    ) -> CheckerQueryResult<
-        bray_diagnostics::DiagnosticResult<bray_symbols::ProofOutcome>,
-        C::UpstreamError,
-    > {
+    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ProofOutcome>, C::UpstreamError> {
         self.context.generic_constraints(obligation)
     }
 
@@ -439,10 +411,8 @@ where
         self,
         requirement: bray_symbols::ImplementationRequirementKey,
         evidence: &[(bray_symbols::TypeId, bray_symbols::TraitApplicationId)],
-    ) -> CheckerQueryResult<
-        bray_diagnostics::DiagnosticResult<bray_symbols::ImplementationSelection>,
-        C::UpstreamError,
-    > {
+    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ImplementationSelection>, C::UpstreamError>
+    {
         self.context
             .implementation_selection_with_constraint_evidence(requirement, evidence)
     }
@@ -468,10 +438,7 @@ where
     pub(crate) fn declared_type_lifecycle(
         self,
         subject: bray_symbols::NamedTypeSymbolId,
-    ) -> CheckerQueryResult<
-        bray_diagnostics::DiagnosticResult<bray_symbols::TypeLifecycle>,
-        C::UpstreamError,
-    > {
+    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::TypeLifecycle>, C::UpstreamError> {
         self.context.declared_type_lifecycle(subject)
     }
 
@@ -479,10 +446,7 @@ where
     pub(crate) fn checked_constant_terms(
         self,
         template: &bray_symbols::TypeExpressionTemplate,
-    ) -> CheckerQueryResult<
-        bray_diagnostics::DiagnosticResult<crate::CheckedConstantTerms>,
-        C::UpstreamError,
-    > {
+    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<crate::CheckedConstantTerms>, C::UpstreamError> {
         let mut terms = BTreeMap::new();
         let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
 
@@ -495,15 +459,10 @@ where
         }
 
         let checked = crate::CheckedConstantTerms::try_from_terms(terms).unwrap_or_else(|error| {
-            panic!(
-                "checked_constant_terms must satisfy its checked construction contract: {error:?}"
-            )
+            panic!("checked_constant_terms must satisfy its checked construction contract: {error:?}")
         });
 
-        Ok(bray_diagnostics::DiagnosticResult::new(
-            checked,
-            diagnostics,
-        ))
+        Ok(bray_diagnostics::DiagnosticResult::new(checked, diagnostics))
     }
 
     /// Resolves a bound source anchor without exposing its source snapshot.
@@ -561,20 +520,14 @@ where
 
 pub(crate) fn assert_unit_inputs<C, const N: usize>(
     request: CheckerUnitView<'_, C>,
-    inputs: [(
-        &str,
-        (bray_bound_tree::BoundUnitId, bray_bound_tree::BoundUnitKind),
-    ); N],
+    inputs: [(&str, (bray_bound_tree::BoundUnitId, bray_bound_tree::BoundUnitKind)); N],
 ) where
     C: CheckerRequestContext + ?Sized,
 {
     let expected = (request.unit().unit(), request.unit().key().kind());
 
     for (input, actual) in inputs {
-        assert_eq!(
-            actual, expected,
-            "checker input {input} must describe the requested bound unit"
-        );
+        assert_eq!(actual, expected, "checker input {input} must describe the requested bound unit");
     }
 }
 
@@ -593,10 +546,7 @@ where
         }
 
         let Some(bound) = request.view().expression(expression) else {
-            panic!(
-                "expression {:?} must have a committed node and inference input",
-                expression
-            );
+            panic!("expression {:?} must have a committed node and inference input", expression);
         };
 
         for block in bound.child_blocks() {

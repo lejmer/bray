@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 
 use bray_codegen::{
-    CodegenAbiPiece, CodegenAbiScalar, CodegenAggregateCoercion, CodegenIndirectParameterKind,
-    CodegenTarget, CodegenTypeKind, CodegenTypeMapping,
+    CodegenAbiPiece, CodegenAbiScalar, CodegenAggregateCoercion, CodegenIndirectParameterKind, CodegenTarget,
+    CodegenTypeKind, CodegenTypeMapping,
 };
 use bray_symbols::{CallableAbi, TypeId};
 use bray_target::TargetValueLayout;
@@ -13,16 +13,11 @@ use super::layout::pointer_layout;
 pub(in crate::compilation::product::realization) fn is_aggregate(kind: &CodegenTypeKind) -> bool {
     matches!(
         kind,
-        CodegenTypeKind::Aggregate(_)
-            | CodegenTypeKind::Array { .. }
-            | CodegenTypeKind::Union { .. }
+        CodegenTypeKind::Aggregate(_) | CodegenTypeKind::Array { .. } | CodegenTypeKind::Union { .. }
     )
 }
 
-fn windows_x64_abi(
-    abi: CallableAbi,
-    target: &CodegenTarget,
-) -> bool {
+fn windows_x64_abi(abi: CallableAbi, target: &CodegenTarget) -> bool {
     abi != CallableAbi::Bray
         && matches!(
             bray_target::NativeTarget::for_profile(target.profile()),

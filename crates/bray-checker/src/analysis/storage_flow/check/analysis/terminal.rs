@@ -1,11 +1,7 @@
 use std::collections::BTreeSet;
 
-use bray_bound_tree::{
-    CheckedMemoryOperationKind, StorageAccessPurpose, StoragePath, StorageRelationship,
-};
-use bray_diagnostics::{
-    Diagnostic, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
-};
+use bray_bound_tree::{CheckedMemoryOperationKind, StorageAccessPurpose, StoragePath, StorageRelationship};
+use bray_diagnostics::{Diagnostic, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind};
 use bray_symbols::{DependencyMutationKind, DependencyStorageEffect, TypeId};
 
 use super::core::StorageFlowCollector;
@@ -16,9 +12,7 @@ use crate::analysis::storage_flow::model::{StorageFlowInput, StorageFlowState};
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 impl StorageFlowInput {
-    pub(in crate::analysis::storage_flow) fn prepare_terminal_ownership<
-        C: CheckerRequestContext + ?Sized,
-    >(
+    pub(in crate::analysis::storage_flow) fn prepare_terminal_ownership<C: CheckerRequestContext + ?Sized>(
         &mut self,
         shapes: &mut crate::asynchronous::CleanupShapeResolver<'_, C>,
         request: CheckerUnitView<'_, C>,
@@ -58,11 +52,7 @@ impl StorageFlowInput {
         for effect in dependencies
             .calls()
             .values()
-            .flat_map(|call| {
-                call.effects()
-                    .iter()
-                    .chain(call.deferred_effects().into_iter().flatten())
-            })
+            .flat_map(|call| call.effects().iter().chain(call.deferred_effects().into_iter().flatten()))
             .chain(
                 dependencies
                     .lifecycle_dependencies()
@@ -70,18 +60,9 @@ impl StorageFlowInput {
                     .flat_map(|contract| contract.effects()),
             )
         {
-            if let DependencyStorageEffect::Direct {
-                kind: DependencyMutationKind::Replace(ty),
-                ..
-            }
-            | DependencyStorageEffect::Indirect {
-                kind: DependencyMutationKind::Replace(ty),
-                ..
-            }
-            | DependencyStorageEffect::UnboundedMutation {
-                kind: DependencyMutationKind::Replace(ty),
-                ..
-            } = effect
+            if let DependencyStorageEffect::Direct { kind: DependencyMutationKind::Replace(ty), .. }
+            | DependencyStorageEffect::Indirect { kind: DependencyMutationKind::Replace(ty), .. }
+            | DependencyStorageEffect::UnboundedMutation { kind: DependencyMutationKind::Replace(ty), .. } = effect
             {
                 types.insert(*ty);
             }
@@ -112,7 +93,10 @@ impl StorageFlowInput {
 }
 
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
-    #[expect(clippy::too_many_arguments, reason = "terminal checking uses resolved destinations, effects and reachability")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "terminal checking uses resolved destinations, effects and reachability"
+    )]
     pub(super) fn check_terminal_operation(
         &mut self,
         state: &StorageFlowState,
@@ -129,13 +113,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         if let Some(mutation) = mutation {
             if let Some(effects) = assignment {
-                self.check_terminal_effects(
-                    state,
-                    operation,
-                    Some(effects),
-                    [],
-                    escaped,
-                );
+                self.check_terminal_effects(state, operation, Some(effects), [], escaped);
             } else if matches!(mutation, DependencyMutationKind::Replace(ty) if self.input.graceful_types.contains(&ty))
             {
                 // Without a physical destination, a lifetime anchor cannot prove that
@@ -145,13 +123,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
 
         if effects.is_some() || self.call_attempt(operation).is_some() {
-            self.check_terminal_effects(
-                state,
-                operation,
-                effects,
-                roots.iter().cloned(),
-                escaped,
-            );
+            self.check_terminal_effects(state, operation, effects, roots.iter().cloned(), escaped);
         }
     }
 
@@ -163,12 +135,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         roots: impl IntoIterator<Item = Target>,
         escaped: &BTreeSet<Target>,
     ) {
-        let Some(receiver) = self
-            .input
-            .terminal_receiver
-            .as_ref()
-            .filter(|_| self.publish)
-        else {
+        let Some(receiver) = self.input.terminal_receiver.as_ref().filter(|_| self.publish) else {
             return;
         };
 
@@ -176,18 +143,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         // Unknown writes and opaque cleanup still need a reachability proof.
         let relevant = effects.is_none_or(|effects| {
             effects.iter().any(|effect| match effect {
-                Effect::Mutation { kind: DependencyMutationKind::Replace(ty), .. } | Effect::UnboundedMutation { kind: DependencyMutationKind::Replace(ty), .. } => {
+                Effect::Mutation { kind: DependencyMutationKind::Replace(ty), .. }
+                | Effect::UnboundedMutation { kind: DependencyMutationKind::Replace(ty), .. } => {
                     self.input.graceful_types.contains(ty)
                 }
                 Effect::Mutation { kind, .. } | Effect::UnboundedMutation { kind, .. } => {
-                    matches!(kind, DependencyMutationKind::Write | DependencyMutationKind::Escape) || kind.cleanup_type().is_some()
+                    matches!(kind, DependencyMutationKind::Write | DependencyMutationKind::Escape)
+                        || kind.cleanup_type().is_some()
                 }
                 Effect::Escape(_)
                 | Effect::Unknown
                 | Effect::Invocation { .. }
                 | Effect::Ambient
-                | Effect::CapturedCleanup { .. }
-                => true,
+                | Effect::CapturedCleanup { .. } => true,
                 _ => false,
             })
         });
@@ -198,44 +166,51 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let memory = &state.memory;
 
-        let (protected, unknown) =
-            memory.transitive_regions([Target::storage(receiver.clone())], |_, slot| {
-                self.input.terminal_dependencies
-                    && !state.initialization.is_fully_moved(receiver.root)
-                    && slot.observation_path().is_none_or(|path| {
-                        !self.input.opaque_values.get(&path).is_some_and(|kind| kind.is_immutable_inline())
-                            && !state.is_path_absent(&path)
-                    })
-            });
+        let (protected, unknown) = memory.transitive_regions([Target::storage(receiver.clone())], |_, slot| {
+            self.input.terminal_dependencies
+                && !state.initialization.is_fully_moved(receiver.root)
+                && slot.observation_path().is_none_or(|path| {
+                    !self
+                        .input
+                        .opaque_values
+                        .get(&path)
+                        .is_some_and(|kind| kind.is_immutable_inline())
+                        && !state.is_path_absent(&path)
+                })
+        });
 
         let overlaps = |target: &Target| {
             unknown && memory.unknown_reference_may_reach(target)
-                || protected.iter().any(|part| {
-                    memory.target_relationship(target, part) != StorageRelationship::Disjoint
-                })
+                || protected
+                    .iter()
+                    .any(|part| memory.target_relationship(target, part) != StorageRelationship::Disjoint)
         };
 
         let unbounded_overlap = unknown || protected.iter().any(|part| memory.unknown_reference_may_reach(part));
 
-        let introduced = effects
-            .into_iter()
-            .flatten()
-            .find_map(|effect| match effect {
-                Effect::Mutation { footprint: target, kind: DependencyMutationKind::Replace(ty), .. }
-                    if self.input.graceful_types.contains(ty) && overlaps(target) =>
-                {
-                    Some(*ty)
-                }
-                Effect::UnboundedMutation { kind: DependencyMutationKind::Replace(ty), .. }
-                    if self.input.graceful_types.contains(ty) && unbounded_overlap => Some(*ty),
-                _ => None,
-            });
+        let introduced = effects.into_iter().flatten().find_map(|effect| match effect {
+            Effect::Mutation {
+                footprint: target,
+                kind: DependencyMutationKind::Replace(ty),
+                ..
+            } if self.input.graceful_types.contains(ty) && overlaps(target) => Some(*ty),
+            Effect::UnboundedMutation { kind: DependencyMutationKind::Replace(ty), .. }
+                if self.input.graceful_types.contains(ty) && unbounded_overlap =>
+            {
+                Some(*ty)
+            }
+            _ => None,
+        });
 
         let opaque = effects.is_none_or(|effects| {
             effects.iter().any(|effect| {
                 matches!(
                     effect,
-                    Effect::Unknown | Effect::Invocation { .. } | Effect::Ambient | Effect::Escape(None) | Effect::UnboundedMutation { .. }
+                    Effect::Unknown
+                        | Effect::Invocation { .. }
+                        | Effect::Ambient
+                        | Effect::Escape(None)
+                        | Effect::UnboundedMutation { .. }
                 )
             })
         });
@@ -279,37 +254,32 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
     }
 
-    fn report_terminal_operation(
-        &mut self,
-        operation: AnalysisOperationKind,
-        introduced: Option<TypeId>,
-    ) {
+    fn report_terminal_operation(&mut self, operation: AnalysisOperationKind, introduced: Option<TypeId>) {
         let origin = crate::diagnostic::bound_node_origin(self.request, operation.node())
             .expect("checked destructor operation retains its source");
 
-        let kind = if introduced.is_some() {
-            DiagnosticKind::CheckingDestructorOwnershipIntroduction
-        } else {
-            DiagnosticKind::CheckingUnprovedDestructorEffects
+        // An ownership introduction names the introduced type, so the kind and its argument come together.
+        let (kind, argument) = match introduced {
+            Some(ty) => (
+                DiagnosticKind::CheckingDestructorOwnershipIntroduction,
+                Some(DiagnosticArgument::ActualType(ty)),
+            ),
+            None => (DiagnosticKind::CheckingUnprovedDestructorEffects, None),
         };
 
         let span = self.request.source(origin.source_anchor()).span();
 
-        let diagnostic = Diagnostic::new(
-            bray_diagnostics::DiagnosticId::new(0),
-            kind,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::DestructorOwnershipOperation,
-            span,
-        ));
+        let diagnostic = Diagnostic::new(bray_diagnostics::DiagnosticId::new(0), kind, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(
+                DiagnosticLabelKind::DestructorOwnershipOperation,
+                span,
+            ));
 
         self.diagnostics.record_with_argument(
             DiagnosticSubject::Terminal(operation.occurrence()),
             diagnostic,
-            introduced.map(DiagnosticArgument::ActualType),
+            argument,
         );
     }
 }

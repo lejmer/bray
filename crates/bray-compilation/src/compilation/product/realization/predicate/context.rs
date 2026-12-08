@@ -7,9 +7,9 @@ use bray_bound_tree::{CheckedTemplate, CheckedTemplateIndexCall};
 use bray_ir::{MirCall, MirCallTarget, MirCallableReference, MirOperand, MirPredicateReference};
 use bray_lowering::PredicateLoweringContext;
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignatureQuery,
-    ConstantTermData, ConstantTermId, ConstantValueId, GenericSubstitutionId,
-    ImplementationInstanceId, PredicateDefinitionSymbolId, SymbolQueryRequest, TypeId,
+    AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignatureQuery, ConstantTermData, ConstantTermId,
+    ConstantValueId, GenericSubstitutionId, ImplementationInstanceId, PredicateDefinitionSymbolId, SymbolQueryRequest,
+    TypeId,
 };
 use std::sync::Arc;
 
@@ -26,14 +26,9 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             .implementation_hook(callable.definition().symbol())
             .map_err(FactQueryError::from)?;
 
-        Ok(hook
-            .filter(|hook| hook.is_available())
-            .map(|hook| hook.hook()))
+        Ok(hook.filter(|hook| hook.is_available()).map(|hook| hook.hook()))
     }
-    fn predicate_input_ordinal(
-        &self,
-        field: bray_bound_tree::ConstructionInputId,
-    ) -> Result<u32, Self::Error> {
+    fn predicate_input_ordinal(&self, field: bray_bound_tree::ConstructionInputId) -> Result<u32, Self::Error> {
         let binding = self.compilation.binding_context(self.cancellation)?;
 
         Ok(match field {
@@ -54,41 +49,28 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
                 .ordinal(),
         })
     }
-    fn predicate_template(
-        &self,
-        reference: &MirPredicateReference,
-    ) -> Result<Arc<CheckedTemplate>, Self::Error> {
-        self.compilation
-            .predicate_checked_template(reference, self.cancellation)
+    fn predicate_template(&self, reference: &MirPredicateReference) -> Result<Arc<CheckedTemplate>, Self::Error> {
+        self.compilation.predicate_checked_template(reference, self.cancellation)
     }
     fn predicate_type(&self, ty: TypeId) -> Result<TypeId, Self::Error> {
         let instance = self
             .realization
             .expect("predicate lowering retains its selected specialization");
 
-        self.compilation.concrete_codegen_type(
-            ty,
-            instance.substitution(),
-            Some(instance),
-            self.cancellation,
-        )
+        self.compilation
+            .concrete_codegen_type(ty, instance.substitution(), Some(instance), self.cancellation)
     }
     fn predicate_constant(&self, term: ConstantTermId) -> Result<ConstantValueId, Self::Error> {
-        let term = self.compilation.substitute_codegen_constant_term(
-            term,
-            self.realization,
-            self.cancellation,
-        )?;
+        let term = self
+            .compilation
+            .substitute_codegen_constant_term(term, self.realization, self.cancellation)?;
 
         let data = self.values.constant_term_data(term);
 
         match data {
             ConstantTermData::Value(value) => Ok(*value),
             ConstantTermData::Typed { term, .. } => self.predicate_constant(*term),
-            _ => panic!(
-                "checked native OpenConstantTerm contract failed: {:?}",
-                term
-            ),
+            _ => panic!("checked native OpenConstantTerm contract failed: {:?}", term),
         }
     }
     fn predicate_declaration(
@@ -103,10 +85,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
                 .intern_constant_term(ConstantTermData::Parameter(parameter))
                 .map_err(FactQueryError::SemanticValueStore)?;
 
-            return Ok(MirOperand::Constant {
-                value: self.predicate_constant(term)?,
-                ty,
-            });
+            return Ok(MirOperand::Constant { value: self.predicate_constant(term)?, ty });
         }
 
         if let AnySymbolId::UnionVariant(variant) = symbol {
@@ -127,10 +106,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
         let substitution = crate::compilation::substitution::substitution_for_owner(
             self.values,
             definition.into_any(),
-            substitution.or_else(|| {
-                self.realization
-                    .and_then(|instance| instance.substitution())
-            }),
+            substitution.or_else(|| self.realization.and_then(|instance| instance.substitution())),
         )?;
 
         let checked = self.compilation.constant_instance_with_cancellation(
@@ -139,15 +115,10 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
         )?;
 
         if checked.diagnostics().has_errors() {
-            return Err(CodegenPreparationError::Diagnostics(
-                checked.diagnostics().clone(),
-            ));
+            return Err(CodegenPreparationError::Diagnostics(checked.diagnostics().clone()));
         }
 
-        Ok(MirOperand::Constant {
-            value: checked.value().value(),
-            ty,
-        })
+        Ok(MirOperand::Constant { value: checked.value().value(), ty })
     }
     fn predicate_call(
         &self,
@@ -160,9 +131,8 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
         let witnesses = saved_witnesses
             .iter()
             .map(|(implementation, substitution)| {
-                let definition =
-                    bray_symbols::ImplementationSymbolId::try_from_any(*implementation)
-                        .expect("checked witness retains its implementation");
+                let definition = bray_symbols::ImplementationSymbolId::try_from_any(*implementation)
+                    .expect("checked witness retains its implementation");
 
                 self.values
                     .intern_implementation_instance(bray_symbols::ImplementationInstanceData::new(
@@ -175,24 +145,16 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             .collect::<Result<Vec<_>, _>>()?;
 
         if let Some(provider) = bray_symbols::DefaultValueProvider::try_from_symbol(symbol) {
-            return self.predicate_default_call(
-                provider,
-                substitution,
-                dispatch,
-                &witnesses,
-                inputs,
-            );
+            return self.predicate_default_call(provider, substitution, dispatch, &witnesses, inputs);
         }
 
         if let Some(predicate) = PredicateDefinitionSymbolId::try_from_any(symbol) {
-            return self.predicate_application(
-                bray_symbols::PredicateInstanceData::new(predicate, substitution),
-                inputs,
-            );
+            return self
+                .predicate_application(bray_symbols::PredicateInstanceData::new(predicate, substitution), inputs);
         }
 
-        let definition = CallableDefinitionId::try_new(symbol)
-            .expect("checked predicate call retains a callable declaration");
+        let definition =
+            CallableDefinitionId::try_new(symbol).expect("checked predicate call retains a callable declaration");
 
         let implementation = dispatch
             .and_then(|dispatch| match dispatch {
@@ -202,18 +164,15 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
                 _ => None,
             })
             .map(|(implementation, substitution)| {
-                let definition =
-                    bray_symbols::ImplementationSymbolId::try_from_any(*implementation)
-                        .expect("checked dispatch retains its implementation");
+                let definition = bray_symbols::ImplementationSymbolId::try_from_any(*implementation)
+                    .expect("checked dispatch retains its implementation");
 
                 self.values
                     .intern_implementation_instance(bray_symbols::ImplementationInstanceData::new(
                         definition,
                         *substitution,
                     ))
-                    .map_err(|cause| {
-                        CodegenPreparationError::from(FactQueryError::SemanticValueStore(cause))
-                    })
+                    .map_err(|cause| CodegenPreparationError::from(FactQueryError::SemanticValueStore(cause)))
             })
             .transpose()?;
 
@@ -255,13 +214,8 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
                 let ty = self.predicate_type(ty)?;
 
                 self.values
-                    .intern_type(bray_symbols::TypeData::Borrow {
-                        kind: bray_symbols::BorrowKind::Shared,
-                        target: ty,
-                    })
-                    .map_err(|cause| {
-                        CodegenPreparationError::from(FactQueryError::SemanticValueStore(cause))
-                    })
+                    .intern_type(bray_symbols::TypeData::Borrow { kind: bray_symbols::BorrowKind::Shared, target: ty })
+                    .map_err(|cause| CodegenPreparationError::from(FactQueryError::SemanticValueStore(cause)))
             })
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -269,9 +223,8 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             MirCall::protocol(
                 MirCallTarget::Predicate(reference),
                 bray_bound_tree::BoundCallResult::Immediate(
-                    self.compilation.codegen_representation_type(
-                        bray_compiler_known::RepresentationRole::ScalarBool,
-                    )?,
+                    self.compilation
+                        .codegen_representation_type(bray_compiler_known::RepresentationRole::ScalarBool)?,
                 ),
                 inputs,
                 [],
@@ -291,17 +244,13 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
         let binding = self.compilation.binding_context(self.cancellation)?;
 
         let contracts = binding
-            .resolve_symbol_query(
-                SymbolQueryRequest::<bray_symbols::CallableContractsQuery>::new(
-                    callable.definition().callable_symbol(),
-                ),
-            )
+            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableContractsQuery>::new(
+                callable.definition().callable_symbol(),
+            ))
             .map_err(binding_query_error)?;
 
         if contracts.diagnostics().has_errors() {
-            return Err(CodegenPreparationError::Diagnostics(
-                contracts.diagnostics().clone(),
-            ));
+            return Err(CodegenPreparationError::Diagnostics(contracts.diagnostics().clone()));
         }
 
         let data = self.values.type_data(signature.callable_type());
@@ -328,10 +277,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
                 arguments,
                 contracts.value().phase_behaviors().clone(),
                 None,
-                implementation_witnesses
-                    .iter()
-                    .copied()
-                    .chain(implementation),
+                implementation_witnesses.iter().copied().chain(implementation),
                 None,
                 [],
             )
@@ -339,25 +285,18 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             parameters,
         ))
     }
-    fn predicate_index_bound_type(
-        &self,
-        selected: &CheckedTemplateIndexCall,
-    ) -> Result<TypeId, Self::Error> {
-        let definition = CallableDefinitionId::try_new(selected.callable)
-            .expect("checked index retains a callable declaration");
+    fn predicate_index_bound_type(&self, selected: &CheckedTemplateIndexCall) -> Result<TypeId, Self::Error> {
+        let definition =
+            CallableDefinitionId::try_new(selected.callable).expect("checked index retains a callable declaration");
 
         let binding = self.compilation.binding_context(self.cancellation)?;
 
         let signature = binding
-            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(
-                definition.callable_symbol(),
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(definition.callable_symbol()))
             .map_err(binding_query_error)?;
 
         if signature.diagnostics().has_errors() {
-            return Err(CodegenPreparationError::Diagnostics(
-                signature.diagnostics().clone(),
-            ));
+            return Err(CodegenPreparationError::Diagnostics(signature.diagnostics().clone()));
         }
 
         let parameters = signature
@@ -366,20 +305,14 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             .expect("checked slice signature exposes its parameter templates");
 
         let bound = self.compilation.resolve_codegen_type(
-            parameters
-                .first()
-                .expect("checked custom slice has bound parameters"),
+            parameters.first().expect("checked custom slice has bound parameters"),
             selected.substitution,
             self.cancellation,
         )?;
 
         self.predicate_type(bound)
     }
-    fn predicate_field_type(
-        &self,
-        subject: TypeId,
-        field: bray_ir::MirFieldReference,
-    ) -> Result<TypeId, Self::Error> {
+    fn predicate_field_type(&self, subject: TypeId, field: bray_ir::MirFieldReference) -> Result<TypeId, Self::Error> {
         let symbol = match field {
             bray_ir::MirFieldReference::Struct(field) => field.into(),
             bray_ir::MirFieldReference::UnionPayload(field) => field.into(),
@@ -391,9 +324,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             .expect("checked projection field retains its type template");
 
         if template.diagnostics().has_errors() {
-            return Err(CodegenPreparationError::Diagnostics(
-                template.diagnostics().clone(),
-            ));
+            return Err(CodegenPreparationError::Diagnostics(template.diagnostics().clone()));
         }
 
         let data = self.values.type_data(subject);
@@ -402,11 +333,9 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             panic!("checked field projection retains its named subject");
         };
 
-        let ty = self.compilation.resolve_codegen_type(
-            template.value(),
-            *substitution,
-            self.cancellation,
-        )?;
+        let ty = self
+            .compilation
+            .resolve_codegen_type(template.value(), *substitution, self.cancellation)?;
 
         self.predicate_type(ty)
     }

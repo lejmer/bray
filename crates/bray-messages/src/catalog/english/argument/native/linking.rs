@@ -50,31 +50,28 @@ const fn english_link_kind(kind: bray_diagnostics::DiagnosticNativeLinkKind) -> 
     }
 }
 
-pub(crate) const fn format_english_link_optimization_report_problem(
+pub(crate) fn format_english_link_optimization_report_problem(
     problem: DiagnosticLinkOptimizationReportProblem,
-) -> &'static str {
+) -> String {
     match problem {
-        DiagnosticLinkOptimizationReportProblem::Missing => "the report was not produced",
-        DiagnosticLinkOptimizationReportProblem::Inaccessible => {
-            "the report could not be read or removed"
-        }
-        DiagnosticLinkOptimizationReportProblem::Malformed => {
-            "its JSON or required fields are malformed"
-        }
-        DiagnosticLinkOptimizationReportProblem::UnsupportedFormat => {
-            "its format number is unsupported"
-        }
+        DiagnosticLinkOptimizationReportProblem::Missing => "the report was not produced".to_owned(),
+        DiagnosticLinkOptimizationReportProblem::Inaccessible => "the report could not be read or removed".to_owned(),
+        DiagnosticLinkOptimizationReportProblem::Malformed(kind) => format!(
+            "its JSON or required fields are malformed: found {}",
+            super::document::format_english_document_parse_kind(kind)
+        ),
+        DiagnosticLinkOptimizationReportProblem::UnsupportedFormat => "its format number is unsupported".to_owned(),
         DiagnosticLinkOptimizationReportProblem::ToolchainMismatch => {
-            "its LLVM toolchain revision differs from the selected linker"
+            "its LLVM toolchain revision differs from the selected linker".to_owned()
         }
         DiagnosticLinkOptimizationReportProblem::DriverMismatch => {
-            "its LLD driver flavor differs from the selected linker"
+            "its LLD driver flavor differs from the selected linker".to_owned()
         }
         DiagnosticLinkOptimizationReportProblem::InconsistentCacheOutcomes => {
-            "its cache outcome counters contradict each other"
+            "its cache outcome counters contradict each other".to_owned()
         }
         DiagnosticLinkOptimizationReportProblem::MissingResourceMeasurement => {
-            "its peak resident memory measurement is absent"
+            "its peak resident memory measurement is absent".to_owned()
         }
     }
 }
@@ -109,12 +106,8 @@ pub(crate) fn format_english_link_requirement(requirement: &DiagnosticLinkRequir
         Requirement::LinkModelDynamic => "dynamic linkage".to_owned(),
         Requirement::DeadStripPreserve => "preserve unreachable code".to_owned(),
         Requirement::DeadStripRemoveUnreachable => "remove unreachable code".to_owned(),
-        Requirement::SectionGarbageCollectionPreserve => {
-            "preserve unreferenced sections".to_owned()
-        }
-        Requirement::SectionGarbageCollectionRemoveUnreferenced => {
-            "remove unreferenced sections".to_owned()
-        }
+        Requirement::SectionGarbageCollectionPreserve => "preserve unreferenced sections".to_owned(),
+        Requirement::SectionGarbageCollectionRemoveUnreferenced => "remove unreferenced sections".to_owned(),
         Requirement::DebugNone => "omit debug information".to_owned(),
         Requirement::DebugEmbedded => "embed debug information".to_owned(),
         Requirement::DebugCompanion => "emit separate debug information".to_owned(),
@@ -142,14 +135,13 @@ mod tests {
 
     #[test]
     fn native_link_input_failures_translate_machine_keys() {
-        let requirement = format_english_native_link_input_failure(
-            &DiagnosticNativeLinkInputFailure::InvalidRequirement {
+        let requirement =
+            format_english_native_link_input_failure(&DiagnosticNativeLinkInputFailure::InvalidRequirement {
                 name: crate::test_support::snippet("ssl"),
                 link_kind: bray_diagnostics::DiagnosticNativeLinkKind::Dynamic,
                 provenance_kind: "platform_provider",
                 provenance_identity: Some(crate::test_support::name("system")),
-            },
-        );
+            });
 
         assert!(requirement.contains("ssl"));
         assert!(requirement.contains("system"));

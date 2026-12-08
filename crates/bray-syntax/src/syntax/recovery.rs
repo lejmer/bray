@@ -21,11 +21,7 @@ impl SkippedSyntax {
     pub(crate) fn from_green(source: SourceSnapshot, node: GreenNode, start: TextSize) -> Self {
         assert_eq!(node.kind(), SyntaxKind::SkippedSyntax);
 
-        Self {
-            source,
-            node,
-            start,
-        }
+        Self { source, node, start }
     }
 
     /// Returns whether this node is explicit syntax recovery.

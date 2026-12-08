@@ -61,14 +61,7 @@ pub struct NativeSourceAnchor {
 impl NativeSourceAnchor {
     /// Creates one source anchor from its stable scalar ABI fields.
     pub const fn new(namespace: [u8; 32], source: u32, start: u32, end: u32, version: u64) -> Self {
-        Self {
-            present: 1,
-            source,
-            start,
-            end,
-            version,
-            namespace,
-        }
+        Self { present: 1, source, start, end, version, namespace }
     }
 
     /// Creates an anchor for generated or imported code without local source coordinates.
@@ -136,15 +129,13 @@ impl NativeSourceAnchor {
 }
 
 /// Copies a bounded range of retained message bytes into caller-owned storage.
-pub type NativePanicMessageCopy =
-    extern "C" fn(usize, usize, *mut u8, usize) -> NativeRuntimeStatus;
+pub type NativePanicMessageCopy = extern "C" fn(usize, usize, *mut u8, usize) -> NativeRuntimeStatus;
 
 /// Releases message backing and publishes any contained disposal failure.
 pub type NativePanicMessageRelease = extern "C" fn(usize, usize, &mut crate::NativeRunOutcome);
 
 /// Consumes a report and its detached records, optionally reporting each primary.
-pub type NativePanicReportConsumer =
-    extern "C" fn(&mut NativePanicReport, u32) -> NativeRuntimeStatus;
+pub type NativePanicReportConsumer = extern "C" fn(&mut NativePanicReport, u32) -> NativeRuntimeStatus;
 
 /// Immutable message bytes and their owning provider's operations.
 #[repr(C)]
@@ -159,12 +150,7 @@ pub struct NativePanicMessage {
 impl NativePanicMessage {
     /// Creates an empty message without backing ownership.
     pub const fn empty() -> Self {
-        Self {
-            address: 0,
-            length: 0,
-            copy: None,
-            release: None,
-        }
+        Self { address: 0, length: 0, copy: None, release: None }
     }
 
     /// Adopts immutable bytes. The provider keeps its callbacks and backing valid until release.
@@ -174,12 +160,7 @@ impl NativePanicMessage {
         copy: Option<NativePanicMessageCopy>,
         release: Option<NativePanicMessageRelease>,
     ) -> Self {
-        Self {
-            address,
-            length,
-            copy,
-            release,
-        }
+        Self { address, length, copy, release }
     }
 
     /// Returns the number of retained bytes.
@@ -202,15 +183,9 @@ impl NativePanicMessage {
             return NativeRuntimeStatus::SUCCESS;
         }
 
-        self.copy
-            .map_or(NativeRuntimeStatus::INVALID_ARGUMENT, |copy| {
-                copy(
-                    self.address,
-                    offset,
-                    destination.as_mut_ptr(),
-                    destination.len(),
-                )
-            })
+        self.copy.map_or(NativeRuntimeStatus::INVALID_ARGUMENT, |copy| {
+            copy(self.address, offset, destination.as_mut_ptr(), destination.len())
+        })
     }
 
     /// Releases owned backing and returns any failure contained by its provider.
@@ -247,11 +222,7 @@ pub struct NativePanicPrimary {
 
 impl NativePanicPrimary {
     /// Adopts a message and its exact structured cause and source occurrence.
-    pub const fn new(
-        cause: NativePanicCause,
-        source: NativeSourceAnchor,
-        message: NativePanicMessage,
-    ) -> Self {
+    pub const fn new(cause: NativePanicCause, source: NativeSourceAnchor, message: NativePanicMessage) -> Self {
         assert!(
             cause.0 != NativePanicCause::WORKER_FORMATION_FAILURE.0,
             "worker formation reports require their original typed failure context"
@@ -261,11 +232,7 @@ impl NativePanicPrimary {
             cause,
             source,
             present: 1,
-            worker_failure: crate::NativeWorkerFailure {
-                stage: 0,
-                category: 0,
-                native_code: 0,
-            },
+            worker_failure: crate::NativeWorkerFailure { stage: 0, category: 0, native_code: 0 },
             message,
             provider: crate::NativeProviderOwner::resident(),
         }
@@ -385,10 +352,7 @@ impl NativePanicReport {
     }
 
     /// Adopts a detached record chain without introducing an inline panic.
-    pub const fn from_records(
-        records: crate::NativeReportRecords,
-        consume: NativePanicReportConsumer,
-    ) -> Self {
+    pub const fn from_records(records: crate::NativeReportRecords, consume: NativePanicReportConsumer) -> Self {
         Self {
             primary: NativePanicPrimary::empty(),
             head: records.head,
@@ -406,10 +370,7 @@ impl NativePanicReport {
 
     /// Transfers detached record ownership into this report.
     pub fn set_outgoing(&mut self, head: usize, tail: usize, count: usize) {
-        assert_eq!(
-            self.count, 0,
-            "report destination must not already own outgoing records"
-        );
+        assert_eq!(self.count, 0, "report destination must not already own outgoing records");
 
         self.head = head;
         self.tail = tail;
@@ -418,10 +379,7 @@ impl NativePanicReport {
 
     /// Retains one admitted record for attaching this primary after its producer exits.
     pub fn set_reserved(&mut self, reserved: usize) {
-        assert_eq!(
-            self.reserved, 0,
-            "primary reservation transfers exactly once"
-        );
+        assert_eq!(self.reserved, 0, "primary reservation transfers exactly once");
 
         self.reserved = reserved;
     }
@@ -459,9 +417,7 @@ impl NativePanicReport {
 
         self.consume
             .take()
-            .map_or(NativeRuntimeStatus::SUCCESS, |consume| {
-                consume(self, u32::from(report))
-            })
+            .map_or(NativeRuntimeStatus::SUCCESS, |consume| consume(self, u32::from(report)))
     }
 
     /// Publishes the originating provider for a primary or a chain-only report.
@@ -509,10 +465,7 @@ mod tests {
 
     #[test]
     fn absent_primary_is_distinct_from_an_empty_panic_message() {
-        extern "C" fn consume(
-            report: &mut NativePanicReport,
-            _: u32,
-        ) -> crate::NativeRuntimeStatus {
+        extern "C" fn consume(report: &mut NativePanicReport, _: u32) -> crate::NativeRuntimeStatus {
             drop(report.take_parts());
 
             crate::NativeRuntimeStatus::SUCCESS
@@ -543,10 +496,7 @@ mod tests {
 
     #[test]
     fn chain_only_report_transfers_all_records_to_its_consumer_once() {
-        extern "C" fn consume(
-            report: &mut NativePanicReport,
-            _: u32,
-        ) -> crate::NativeRuntimeStatus {
+        extern "C" fn consume(report: &mut NativePanicReport, _: u32) -> crate::NativeRuntimeStatus {
             let (primary, head, tail, count, reserved) = report.take_parts();
 
             if primary.is_none() && (head, tail, count, reserved) == (11, 13, 3, 0) {
@@ -556,14 +506,8 @@ mod tests {
             }
         }
 
-        let mut report = NativePanicReport::from_records(
-            crate::NativeReportRecords {
-                head: 11,
-                tail: 13,
-                count: 3,
-            },
-            consume,
-        );
+        let mut report =
+            NativePanicReport::from_records(crate::NativeReportRecords { head: 11, tail: 13, count: 3 }, consume);
 
         assert!(!report.has_primary());
         assert!(!report.has_reservation());

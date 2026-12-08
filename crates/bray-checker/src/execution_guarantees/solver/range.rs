@@ -15,9 +15,15 @@ impl Range {
 
     /// Whether every integer of this range is in the other one.
     pub(crate) fn fits(&self, other: &Self) -> bool {
-        let low = other.minimum.as_ref().is_none_or(|limit| self.minimum.as_ref().is_some_and(|value| value >= limit));
+        let low = other
+            .minimum
+            .as_ref()
+            .is_none_or(|limit| self.minimum.as_ref().is_some_and(|value| value >= limit));
 
-        low && other.maximum.as_ref().is_none_or(|limit| self.maximum.as_ref().is_some_and(|value| value <= limit))
+        low && other
+            .maximum
+            .as_ref()
+            .is_none_or(|limit| self.maximum.as_ref().is_some_and(|value| value <= limit))
     }
 
     /// The only integer in the range.
@@ -52,27 +58,40 @@ impl End {
     }
 
     fn map(&self, apply: impl Fn(&BigInt) -> BigInt) -> Self {
-        if let Self::Integer(value) = self { Self::Integer(apply(value)) } else { self.clone() }
+        if let Self::Integer(value) = self {
+            Self::Integer(apply(value))
+        } else {
+            self.clone()
+        }
     }
 
     fn negate(&self) -> Self {
-        if let Self::Integer(value) = self { Self::Integer(-value) } else { Self::unlimited(-self.sign()) }
+        if let Self::Integer(value) = self {
+            Self::Integer(-value)
+        } else {
+            Self::unlimited(-self.sign())
+        }
     }
 }
 
 /// Larger integers would need too much memory, so they count as missing ends.
-fn largest_size() -> u64 { crate::ConstantEvaluationLimits::default().integer_bits().into() }
+fn largest_size() -> u64 {
+    crate::ConstantEvaluationLimits::default().integer_bits().into()
+}
 
 /// The smallest range with every result of an operation on operands from these ranges.
 pub(super) fn operation_range(operator: Operator, operands: &[Range]) -> Option<Range> {
-    let ends = |range: &Range| [
-        range.minimum.clone().map_or(End::Lowest, End::Integer),
-        range.maximum.clone().map_or(End::Highest, End::Integer),
-    ];
+    let ends = |range: &Range| {
+        [
+            range.minimum.clone().map_or(End::Lowest, End::Integer),
+            range.maximum.clone().map_or(End::Highest, End::Integer),
+        ]
+    };
 
     let results = match operands {
-        [operand] if operator == Operator::BitwiseNot =>
-            ends(operand).map(|end| end.negate().map(|value| value - 1)).to_vec(),
+        [operand] if operator == Operator::BitwiseNot => {
+            ends(operand).map(|end| end.negate().map(|value| value - 1)).to_vec()
+        }
         [left, right] => results(operator, &ends(left), &ends(right))?,
         _ => return None,
     };
@@ -96,8 +115,9 @@ fn results(operator: Operator, left: &[End; 2], right: &[End; 2]) -> Option<Vec<
 
     Some(match operator {
         Operator::Multiply => corners(left, right, |left, right| match (left, right) {
-            (End::Integer(left), End::Integer(right)) if left.bits() + right.bits() <= largest_size() + 1 =>
-                End::Integer(left * right),
+            (End::Integer(left), End::Integer(right)) if left.bits() + right.bits() <= largest_size() + 1 => {
+                End::Integer(left * right)
+            }
             _ => End::unlimited(left.sign() * right.sign()),
         }),
         // The result changes its direction where the divisor changes its sign.
@@ -107,22 +127,41 @@ fn results(operator: Operator, left: &[End; 2], right: &[End; 2]) -> Option<Vec<
             _ => End::unlimited(left.sign() * right.sign()),
         }),
         Operator::Remainder => {
-            let divisor = divisors(right).into_iter().map(|end| if end.sign() < 0 { end.negate() } else { end });
+            let divisor = divisors(right).into_iter().map(|end| {
+                if end.sign() < 0 {
+                    end.negate()
+                } else {
+                    end
+                }
+            });
 
             let (smallest, largest) = (divisor.clone().min()?, divisor.max()?);
 
             let parts = [left.clone(), [left[1].negate(), left[0].negate()]];
 
-            parts.into_iter().enumerate().filter(|(_, [_, high])| *high >= zero).flat_map(|(negative, [low, high])| {
-                let ends = match (&low.max(zero.clone()), &high, &smallest) {
-                    (End::Integer(low), End::Integer(high), End::Integer(divisor))
-                        if smallest == largest && low / divisor == high / divisor =>
-                        [End::Integer(low % divisor), End::Integer(high % divisor)],
-                    _ => [zero.clone(), high.min(largest.map(|value| value - 1))],
-                };
+            parts
+                .into_iter()
+                .enumerate()
+                .filter(|(_, [_, high])| *high >= zero)
+                .flat_map(|(negative, [low, high])| {
+                    let ends = match (&low.max(zero.clone()), &high, &smallest) {
+                        (End::Integer(low), End::Integer(high), End::Integer(divisor))
+                            if smallest == largest && low / divisor == high / divisor =>
+                        {
+                            [End::Integer(low % divisor), End::Integer(high % divisor)]
+                        }
+                        _ => [zero.clone(), high.min(largest.map(|value| value - 1))],
+                    };
 
-                ends.map(|end| if negative == 1 { end.negate() } else { end })
-            }).collect()
+                    ends.map(|end| {
+                        if negative == 1 {
+                            end.negate()
+                        } else {
+                            end
+                        }
+                    })
+                })
+                .collect()
         }
         Operator::ShiftLeft | Operator::ShiftRight | Operator::Exponentiate => {
             let first = match &right[0] {
@@ -135,18 +174,24 @@ fn results(operator: Operator, left: &[End; 2], right: &[End; 2]) -> Option<Vec<
                 _ => (&first).max(&largest_size().into()) + 2,
             };
 
-            if last < first { return None; }
+            if last < first {
+                return None;
+            }
 
             match operator {
                 Operator::ShiftLeft => corners(left, &[first, last], shift_left),
-                Operator::ShiftRight => corners(left, &[first, last], |value, count| value.map(|value| {
-                    // Nothing changes after the last bit is gone.
-                    value >> u64::try_from(count).map_or(value.bits(), |count| count.min(value.bits()))
-                })),
+                Operator::ShiftRight => corners(left, &[first, last], |value, count| {
+                    value.map(|value| {
+                        // Nothing changes after the last bit is gone.
+                        value >> u64::try_from(count).map_or(value.bits(), |count| count.min(value.bits()))
+                    })
+                }),
                 _ => {
                     // A negative number changes its sign with each exponent. Its square is smallest at zero.
-                    let exponents = [first.clone(), last.clone(), &first + 1, &last - 1].into_iter()
-                        .filter(|exponent| (&first..=&last).contains(&exponent)).collect::<Vec<_>>();
+                    let exponents = [first.clone(), last.clone(), &first + 1, &last - 1]
+                        .into_iter()
+                        .filter(|exponent| (&first..=&last).contains(&exponent))
+                        .collect::<Vec<_>>();
 
                     let middle = (left[0] < zero && left[1] > zero).then_some(zero);
 
@@ -156,35 +201,52 @@ fn results(operator: Operator, left: &[End; 2], right: &[End; 2]) -> Option<Vec<
         }
         Operator::BitwiseAnd | Operator::BitwiseOr | Operator::BitwiseXor => {
             // One more bit than the known ends have shows whether a result is unlimited.
-            let size = left.iter().chain(right).map(|end| if let End::Integer(value) = end { value.bits() } else { 0 })
-                .max().unwrap_or(0);
+            let size = left
+                .iter()
+                .chain(right)
+                .map(|end| {
+                    if let End::Integer(value) = end {
+                        value.bits()
+                    } else {
+                        0
+                    }
+                })
+                .max()
+                .unwrap_or(0);
 
             let outside = BigInt::from(1) << size;
 
-            let ends = [left, right].map(|ends| ends.clone().map(|end| match end {
-                End::Lowest => &outside * -2,
-                End::Integer(value) => value,
-                End::Highest => &outside * 2 - 1,
-            }));
+            let ends = [left, right].map(|ends| {
+                ends.clone().map(|end| match end {
+                    End::Lowest => &outside * -2,
+                    End::Integer(value) => value,
+                    End::Highest => &outside * 2 - 1,
+                })
+            });
 
-            [false, true].map(|largest| match bitwise_end(operator, ends.each_ref(), largest) {
-                end if end >= outside => End::Highest,
-                end if end < -&outside => End::Lowest,
-                end => End::Integer(end),
-            }).to_vec()
+            [false, true]
+                .map(|largest| match bitwise_end(operator, ends.each_ref(), largest) {
+                    end if end >= outside => End::Highest,
+                    end if end < -&outside => End::Lowest,
+                    end => End::Integer(end),
+                })
+                .to_vec()
         }
         _ => return None,
     })
 }
 
 fn corners<T>(left: &[End], right: &[T], apply: impl Fn(&End, &T) -> End) -> Vec<End> {
-    left.iter().flat_map(|left| right.iter().map(|right| apply(left, right))).collect()
+    left.iter()
+        .flat_map(|left| right.iter().map(|right| apply(left, right)))
+        .collect()
 }
 
 fn shift_left(value: &End, count: &BigInt) -> End {
     match (value, u64::try_from(count)) {
-        (End::Integer(value), Ok(count)) if value.bits().saturating_add(count) <= largest_size() =>
-            End::Integer(value << count),
+        (End::Integer(value), Ok(count)) if value.bits().saturating_add(count) <= largest_size() => {
+            End::Integer(value << count)
+        }
         _ => End::unlimited(value.sign()),
     }
 }
@@ -197,8 +259,9 @@ fn power(base: &End, exponent: &BigInt) -> End {
     match (base, small) {
         (_, Some(0)) => End::Integer(BigInt::from(1)),
         (End::Integer(base), _) if base.bits() <= 1 => End::Integer(base.pow(2 - parity)),
-        (End::Integer(base), Some(exponent)) if (base.bits() - 1) * u64::from(exponent) <= largest_size() =>
-            End::Integer(base.pow(exponent)),
+        (End::Integer(base), Some(exponent)) if (base.bits() - 1) * u64::from(exponent) <= largest_size() => {
+            End::Integer(base.pow(exponent))
+        }
         _ => End::unlimited(base.sign().pow(2 - parity)),
     }
 }
@@ -207,8 +270,15 @@ fn power(base: &End, exponent: &BigInt) -> End {
 fn divisors([low, high]: &[End; 2]) -> Vec<End> {
     let one = BigInt::from(1);
 
-    [low.clone(), End::Integer(-&one), End::Integer(one), high.clone()].into_iter()
-        .filter(|divisor| divisor.sign() != 0 && low <= divisor && divisor <= high).collect()
+    [
+        low.clone(),
+        End::Integer(-&one),
+        End::Integer(one),
+        high.clone(),
+    ]
+    .into_iter()
+    .filter(|divisor| divisor.sign() != 0 && low <= divisor && divisor <= high)
+    .collect()
 }
 
 /// Chooses the best bit of the result at each position, from the highest to the lowest.
@@ -220,23 +290,28 @@ fn bitwise_end(operator: Operator, ends: [&[BigInt; 2]; 2], largest: bool) -> Bi
     let mut result = BigInt::ZERO;
 
     for position in (0..width).rev() {
-        let mut next = [std::collections::BTreeSet::new(), std::collections::BTreeSet::new()];
+        let mut next = [
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ];
 
         for state in &states {
             for bits in [[false, false], [false, true], [true, false], [true, true]] {
                 let mut state = *state;
 
-                let possible = (0..2).all(|operand| (0..2).all(|end| {
-                    let bit = ends[operand][end].bit(position);
+                let possible = (0..2).all(|operand| {
+                    (0..2).all(|end| {
+                        let bit = ends[operand][end].bit(position);
 
-                    // A set sign bit makes a number smaller.
-                    let inside = bits[operand] == bit || (bits[operand] == (end == 0)) != (position == width - 1);
-                    let possible = !state[operand][end] || inside;
+                        // A set sign bit makes a number smaller.
+                        let inside = bits[operand] == bit || (bits[operand] == (end == 0)) != (position == width - 1);
+                        let possible = !state[operand][end] || inside;
 
-                    state[operand][end] &= bits[operand] == bit;
+                        state[operand][end] &= bits[operand] == bit;
 
-                    possible
-                }));
+                        possible
+                    })
+                });
 
                 let bit = match operator {
                     Operator::BitwiseAnd => bits[0] && bits[1],
@@ -244,20 +319,28 @@ fn bitwise_end(operator: Operator, ends: [&[BigInt; 2]; 2], largest: bool) -> Bi
                     _ => bits[0] != bits[1],
                 };
 
-                if possible { next[usize::from(bit)].insert(state); }
+                if possible {
+                    next[usize::from(bit)].insert(state);
+                }
             }
         }
 
         let mut bit = largest != (position == width - 1);
 
-        if next[usize::from(bit)].is_empty() { bit = !bit; }
+        if next[usize::from(bit)].is_empty() {
+            bit = !bit;
+        }
 
         states = std::mem::take(&mut next[usize::from(bit)]);
 
         if bit {
             let value = BigInt::from(1) << position;
 
-            if position == width - 1 { result -= value; } else { result += value; }
+            if position == width - 1 {
+                result -= value;
+            } else {
+                result += value;
+            }
         }
     }
 
@@ -272,32 +355,54 @@ mod tests {
     use super::{Range, operation_range};
 
     fn range(minimum: impl Into<Option<i64>>, maximum: impl Into<Option<i64>>) -> Range {
-        Range { minimum: minimum.into().map(BigInt::from), maximum: maximum.into().map(BigInt::from) }
+        Range {
+            minimum: minimum.into().map(BigInt::from),
+            maximum: maximum.into().map(BigInt::from),
+        }
     }
 
     /// Every result of the operation on integers from the two ranges.
     fn results(operator: Operator, left: [i64; 2], right: [i64; 2]) -> Vec<i64> {
-        (left[0]..=left[1]).flat_map(|left| (right[0]..=right[1]).filter_map(move |right| Some(match operator {
-            Operator::Multiply => left * right,
-            Operator::Divide => left.checked_div(right)?,
-            Operator::Remainder => left.checked_rem(right)?,
-            Operator::ShiftLeft => left * 2_i64.pow(u32::try_from(right).ok()?),
-            Operator::ShiftRight => left >> right,
-            Operator::Exponentiate => left.pow(u32::try_from(right).ok()?),
-            Operator::BitwiseAnd => left & right,
-            Operator::BitwiseOr => left | right,
-            Operator::BitwiseXor => left ^ right,
-            _ => unreachable!("the test lists the operators"),
-        }))).collect()
+        (left[0]..=left[1])
+            .flat_map(|left| {
+                (right[0]..=right[1]).filter_map(move |right| {
+                    Some(match operator {
+                        Operator::Multiply => left * right,
+                        Operator::Divide => left.checked_div(right)?,
+                        Operator::Remainder => left.checked_rem(right)?,
+                        Operator::ShiftLeft => left * 2_i64.pow(u32::try_from(right).ok()?),
+                        Operator::ShiftRight => left >> right,
+                        Operator::Exponentiate => left.pow(u32::try_from(right).ok()?),
+                        Operator::BitwiseAnd => left & right,
+                        Operator::BitwiseOr => left | right,
+                        Operator::BitwiseXor => left ^ right,
+                        _ => unreachable!("the test lists the operators"),
+                    })
+                })
+            })
+            .collect()
     }
 
     #[test]
     fn ranges_contain_every_result_and_nothing_more() {
-        for operator in [Operator::Multiply, Operator::Divide, Operator::Remainder, Operator::ShiftLeft,
-            Operator::ShiftRight, Operator::Exponentiate, Operator::BitwiseAnd, Operator::BitwiseOr, Operator::BitwiseXor]
-        {
+        for operator in [
+            Operator::Multiply,
+            Operator::Divide,
+            Operator::Remainder,
+            Operator::ShiftLeft,
+            Operator::ShiftRight,
+            Operator::Exponentiate,
+            Operator::BitwiseAnd,
+            Operator::BitwiseOr,
+            Operator::BitwiseXor,
+        ] {
             let counts = matches!(operator, Operator::ShiftLeft | Operator::ShiftRight | Operator::Exponentiate);
-            let first = if counts { 0 } else { -5 };
+
+            let first = if counts {
+                0
+            } else {
+                -5
+            };
 
             for left in (-5..=5).flat_map(|low| (low..=5).map(move |high| [low, high])) {
                 for right in (first..=5).flat_map(|low| (low..=5).map(move |high| [low, high])) {
@@ -329,19 +434,30 @@ mod tests {
         // No result of known ends is as large as the results of the number that a missing end stands for.
         let (far, limit) = (1_i64 << 12, 1_i64 << 8);
 
-        for operator in [Operator::Multiply, Operator::Divide, Operator::Remainder, Operator::ShiftRight,
-            Operator::BitwiseAnd, Operator::BitwiseOr, Operator::BitwiseXor]
-        {
+        for operator in [
+            Operator::Multiply,
+            Operator::Divide,
+            Operator::Remainder,
+            Operator::ShiftRight,
+            Operator::BitwiseAnd,
+            Operator::BitwiseOr,
+            Operator::BitwiseXor,
+        ] {
             for end in -4..=4 {
                 for known in (-4..=4).flat_map(|low| (low..=4).map(move |high| [low, high])) {
-                    for (open, open_range) in [([end, far], range(end, None)), ([-far, end], range(None, end))] {
+                    for (open, open_range) in [
+                        ([end, far], range(end, None)),
+                        ([-far, end], range(None, end)),
+                    ] {
                         let known_range = range(known[0], known[1]);
 
                         for (left, right, ranges) in [
                             (open, known, [open_range.clone(), known_range.clone()]),
                             (known, open, [known_range, open_range]),
                         ] {
-                            if operator == Operator::ShiftRight && (right == open || right[0] < 0) { continue; }
+                            if operator == Operator::ShiftRight && (right == open || right[0] < 0) {
+                                continue;
+                            }
 
                             let results = results(operator, left, right);
 
@@ -352,8 +468,10 @@ mod tests {
                             let actual = operation_range(operator, &ranges);
 
                             if operator == Operator::Remainder && right == open {
-                                assert!(exact.zip(actual).is_some_and(|(exact, actual)| exact.fits(&actual)),
-                                    "{left:?} {right:?}");
+                                assert!(
+                                    exact.zip(actual).is_some_and(|(exact, actual)| exact.fits(&actual)),
+                                    "{left:?} {right:?}"
+                                );
                             } else {
                                 assert_eq!(actual, exact, "{operator:?} {left:?} {right:?}");
                             }
@@ -378,7 +496,10 @@ mod tests {
             (Operator::Exponentiate, range(-1, 1), range(-1, 1)),
         ] {
             for counts in &counts {
-                assert_eq!(operation_range(operator, &[base.clone(), counts.clone()]), Some(expected.clone()));
+                assert_eq!(
+                    operation_range(operator, &[base.clone(), counts.clone()]),
+                    Some(expected.clone())
+                );
             }
         }
 

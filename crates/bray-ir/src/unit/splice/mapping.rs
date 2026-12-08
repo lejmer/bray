@@ -4,8 +4,8 @@ use bray_symbols::TypeId;
 
 use super::super::local_id_remap::MirLocalIdMapping;
 use crate::{
-    MirBlockId, MirCapacityError, MirOperand, MirOperationId, MirStorageId, MirStorageKind,
-    MirUnit, MirUnitBuilder, MirUnitId, MirValueId,
+    MirBlockId, MirCapacityError, MirOperand, MirOperationId, MirStorageId, MirStorageKind, MirUnit, MirUnitBuilder,
+    MirUnitId, MirValueId,
 };
 
 pub(super) fn concrete_type(ty: TypeId, types: &BTreeMap<TypeId, TypeId>) -> TypeId {
@@ -20,8 +20,7 @@ pub(super) struct LocalIds<'a> {
     pub(super) values: Vec<Option<MirValueId>>,
     pub(super) parameters: BTreeMap<MirStorageId, MirValueId>,
     pub(super) places: BTreeMap<MirStorageId, crate::MirPlace>,
-    pub(super) callables:
-        Option<&'a BTreeMap<crate::MirCallableReference, crate::MirCallableReference>>,
+    pub(super) callables: Option<&'a BTreeMap<crate::MirCallableReference, crate::MirCallableReference>>,
 }
 
 impl<'a> LocalIds<'a> {
@@ -39,10 +38,7 @@ impl<'a> LocalIds<'a> {
     }
 
     fn resolve<T: Copy>(&self, unit: MirUnitId, index: Option<usize>, table: &[Option<T>]) -> T {
-        assert_eq!(
-            unit, self.unit,
-            "MIR splice identity belongs to another unit"
-        );
+        assert_eq!(unit, self.unit, "MIR splice identity belongs to another unit");
 
         table[index.expect("valid MIR local slot")].expect("MIR splice identity must be mapped")
     }
@@ -68,10 +64,7 @@ impl MirLocalIdMapping for LocalIds<'_> {
     }
 
     fn callable(&self, old: crate::MirCallableReference) -> crate::MirCallableReference {
-        self.callables
-            .and_then(|callables| callables.get(&old))
-            .copied()
-            .unwrap_or(old)
+        self.callables.and_then(|callables| callables.get(&old)).copied().unwrap_or(old)
     }
 
     fn remap_operand(&self, operand: &mut MirOperand) {
@@ -111,18 +104,15 @@ pub(super) fn copy_unit_layout<'unit>(
             kind => kind,
         };
 
-        ids.blocks[old.to_index().expect("valid block")] =
-            Some(builder.push_block(block.source().clone(), kind)?);
+        ids.blocks[old.to_index().expect("valid block")] = Some(builder.push_block(block.source().clone(), kind)?);
     }
 
     for (old, storage) in storages {
         let mapped = match ids.places.get(&old) {
             Some(place) => place.storage(),
-            None => builder.push_storage(
-                storage.source().clone(),
-                storage_kind(storage.kind()),
-                ids.ty(storage.ty()),
-            )?,
+            None => {
+                builder.push_storage(storage.source().clone(), storage_kind(storage.kind()), ids.ty(storage.ty()))?
+            }
         };
 
         ids.storages[old.to_index().expect("valid storage")] = Some(mapped);
@@ -133,11 +123,7 @@ pub(super) fn copy_unit_layout<'unit>(
             let value = unit.value(*parameter).expect("valid parameter");
 
             ids.values[parameter.to_index().expect("valid value")] =
-                Some(builder.push_block_parameter(
-                    ids.block(old),
-                    value.source().clone(),
-                    ids.ty(value.ty()),
-                )?);
+                Some(builder.push_block_parameter(ids.block(old), value.source().clone(), ids.ty(value.ty()))?);
         }
     }
 
@@ -163,16 +149,10 @@ pub(super) fn predict_results(
                 continue;
             }
 
-            if let Some(result) = unit
-                .operation(*operation_id)
-                .expect("valid operation")
-                .result()
-            {
-                let slot =
-                    u32::try_from(*next).map_err(|_| MirCapacityError::IdentityCapacityExceeded)?;
+            if let Some(result) = unit.operation(*operation_id).expect("valid operation").result() {
+                let slot = u32::try_from(*next).map_err(|_| MirCapacityError::IdentityCapacityExceeded)?;
 
-                ids.values[result.to_index().expect("valid result")] =
-                    Some(MirValueId::from_slot(output_unit, slot));
+                ids.values[result.to_index().expect("valid result")] = Some(MirValueId::from_slot(output_unit, slot));
 
                 *next += 1;
             }

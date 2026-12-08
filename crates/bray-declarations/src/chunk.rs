@@ -13,10 +13,7 @@ pub struct DeclarationChunk {
 
 impl DeclarationChunk {
     pub(crate) fn new(source_id: SourceId, module_parts: Box<[DiscoveredModulePart]>) -> Self {
-        Self {
-            source_id,
-            module_parts,
-        }
+        Self { source_id, module_parts }
     }
 
     /// Returns the source snapshot this chunk was discovered from.
@@ -46,12 +43,7 @@ impl DiscoveredModulePart {
         surface: DeclarationSurface,
         declarations: Box<[DiscoveredDeclaration]>,
     ) -> Self {
-        Self {
-            path,
-            syntax,
-            surface,
-            declarations,
-        }
+        Self { path, syntax, surface, declarations }
     }
 
     /// Returns the syntactic module path for this part.
@@ -113,13 +105,7 @@ impl DiscoveredDeclaration {
         surface: DeclarationSurface,
         children: Box<[DiscoveredDeclaration]>,
     ) -> Self {
-        Self {
-            kind,
-            name,
-            syntax,
-            surface,
-            children,
-        }
+        Self { kind, name, syntax, surface, children }
     }
 
     /// Returns this declaration's syntax-level kind.

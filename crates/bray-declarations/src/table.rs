@@ -3,9 +3,7 @@ use std::hash::{Hash, Hasher};
 
 use crate::id::{ContainerId, DeclarationId, ModulePartId};
 use crate::name::ModulePath;
-use crate::record::{
-    ContainerKind, ContainerRecord, DeclarationKind, DeclarationRecord, ModulePartRecord,
-};
+use crate::record::{ContainerKind, ContainerRecord, DeclarationKind, DeclarationRecord, ModulePartRecord};
 
 /// Immutable declaration discovery table for one compilation input set.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -137,8 +135,7 @@ mod tests {
             .map(|index| {
                 let source = bray_testing::test_source_at(
                     &sources,
-                    u32::try_from(index)
-                        .expect("fixture value must fit the requested representation"),
+                    u32::try_from(index).expect("fixture value must fit the requested representation"),
                 );
 
                 let syntax = crate::test_support::parse_valid_source_unit_for_test(source);
@@ -147,9 +144,7 @@ mod tests {
             })
             .collect::<Vec<_>>();
 
-        crate::merge_declaration_chunks(chunks.iter())
-            .into_parts()
-            .0
+        crate::merge_declaration_chunks(chunks.iter()).into_parts().0
     }
 
     #[test]
@@ -195,26 +190,17 @@ mod tests {
                 .iter()
                 .copied()
                 .filter(|id| {
-                    table
-                        .declaration(*id)
-                        .expect("fixture `declaration` call must succeed")
-                        .kind()
+                    table.declaration(*id).expect("fixture `declaration` call must succeed").kind()
                         == DeclarationKind::Using
                 })
                 .collect::<Vec<_>>();
 
-            assert_eq!(
-                table.using_declarations(part.id()),
-                Some(expected.as_slice())
-            );
+            assert_eq!(table.using_declarations(part.id()), Some(expected.as_slice()));
         }
 
         assert_eq!(table.using_declarations(ModulePartId::new(u32::MAX)), None);
 
-        assert_eq!(
-            table.using_declarations(ModulePartId::new(2)),
-            Some([].as_slice())
-        );
+        assert_eq!(table.using_declarations(ModulePartId::new(2)), Some([].as_slice()));
     }
 
     #[test]
@@ -273,11 +259,7 @@ mod tests {
             DeclarationKind::Using
         );
 
-        assert!(
-            table
-                .module_container(&crate::ModulePath::new(["app", "disabled"]))
-                .is_none()
-        );
+        assert!(table.module_container(&crate::ModulePath::new(["app", "disabled"])).is_none());
     }
 
     #[test]
@@ -321,10 +303,7 @@ mod tests {
             table.module_index,
         );
 
-        assert_eq!(
-            table.using_declarations(ModulePartId::new(0)),
-            Some(candidates.as_slice())
-        );
+        assert_eq!(table.using_declarations(ModulePartId::new(0)), Some(candidates.as_slice()));
     }
 
     #[test]

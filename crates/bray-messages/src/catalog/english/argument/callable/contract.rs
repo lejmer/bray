@@ -1,17 +1,14 @@
 use super::super::selection::format_english_callable_abi;
 use super::super::source::{format_english_quoted_text, format_english_type};
 use bray_diagnostics::{
-    DiagnosticCallableBehaviorComponent, DiagnosticCallableBehaviorPhase,
-    DiagnosticCallableConstness, DiagnosticCallableContractClauseCategory,
-    DiagnosticCallableContractMismatch, DiagnosticCallableContractSurface,
-    DiagnosticCallableExecution, DiagnosticCallableParameterMode, DiagnosticCallablePosition,
-    DiagnosticCallableTrust, DiagnosticConstraintCategory, DiagnosticGenericConstraintMismatch,
-    DiagnosticGenericParameterCategory, DiagnosticReceiverMode, DiagnosticTraitFulfillmentMismatch,
+    DiagnosticCallableBehaviorComponent, DiagnosticCallableBehaviorPhase, DiagnosticCallableConstness,
+    DiagnosticCallableContractClauseCategory, DiagnosticCallableContractMismatch, DiagnosticCallableContractSurface,
+    DiagnosticCallableExecution, DiagnosticCallableParameterMode, DiagnosticCallablePosition, DiagnosticCallableTrust,
+    DiagnosticConstraintCategory, DiagnosticGenericConstraintMismatch, DiagnosticGenericParameterCategory,
+    DiagnosticReceiverMode, DiagnosticTraitFulfillmentMismatch,
 };
 
-pub(crate) fn format_english_trait_fulfillment_mismatch(
-    mismatch: &DiagnosticTraitFulfillmentMismatch,
-) -> String {
+pub(crate) fn format_english_trait_fulfillment_mismatch(mismatch: &DiagnosticTraitFulfillmentMismatch) -> String {
     let ordinal = |ordinal: u64| ordinal.saturating_add(1);
 
     match mismatch {
@@ -22,30 +19,22 @@ pub(crate) fn format_english_trait_fulfillment_mismatch(
             "the trait member is generic but the fulfillment is not".to_owned()
         }
         DiagnosticTraitFulfillmentMismatch::GenericParameterCount { required, provided } => {
-            format!(
-                "the trait requires {required} generic parameters but the fulfillment declares {provided}"
-            )
+            format!("the trait requires {required} generic parameters but the fulfillment declares {provided}")
         }
-        DiagnosticTraitFulfillmentMismatch::GenericParameterCategory {
-            ordinal: index,
-            required,
-            provided,
-        } => format!(
+        DiagnosticTraitFulfillmentMismatch::GenericParameterCategory { ordinal: index, required, provided } => format!(
             "generic parameter {} is {}, but the trait requires {}",
             ordinal(*index),
             format_english_generic_parameter_category(*provided),
             format_english_generic_parameter_category(*required),
         ),
-        DiagnosticTraitFulfillmentMismatch::GenericConstantParameterType {
-            ordinal: index,
-            required,
-            provided,
-        } => format!(
-            "generic constant parameter {} has type {}, but the trait requires {}",
-            ordinal(*index),
-            format_english_type(provided),
-            format_english_type(required),
-        ),
+        DiagnosticTraitFulfillmentMismatch::GenericConstantParameterType { ordinal: index, required, provided } => {
+            format!(
+                "generic constant parameter {} has type {}, but the trait requires {}",
+                ordinal(*index),
+                format_english_type(provided),
+                format_english_type(required),
+            )
+        }
         DiagnosticTraitFulfillmentMismatch::GenericConstraints(mismatch) => {
             format_english_generic_constraint_mismatch(mismatch)
         }
@@ -75,45 +64,29 @@ pub(crate) fn format_english_trait_fulfillment_mismatch(
             format_english_callable_abi(*required),
         ),
         DiagnosticTraitFulfillmentMismatch::CallableParameterCount { required, provided } => {
-            format!(
-                "the trait requires {required} callable parameters but the fulfillment declares {provided}"
-            )
+            format!("the trait requires {required} callable parameters but the fulfillment declares {provided}")
         }
-        DiagnosticTraitFulfillmentMismatch::CallableParameterName {
-            ordinal: index,
-            required,
-            provided,
-        } => format!(
+        DiagnosticTraitFulfillmentMismatch::CallableParameterName { ordinal: index, required, provided } => format!(
             "callable parameter {} is named {}, but the trait requires {}",
             ordinal(*index),
             format_english_quoted_text(provided.as_str()),
             format_english_quoted_text(required.as_str()),
         ),
-        DiagnosticTraitFulfillmentMismatch::CallableParameterPosition {
-            ordinal: index,
-            required,
-            provided,
-        } => format!(
-            "callable parameter {} is {}, but the trait requires {}",
-            ordinal(*index),
-            format_english_callable_position(*provided),
-            format_english_callable_position(*required),
-        ),
-        DiagnosticTraitFulfillmentMismatch::CallableParameterMode {
-            ordinal: index,
-            required,
-            provided,
-        } => format!(
+        DiagnosticTraitFulfillmentMismatch::CallableParameterPosition { ordinal: index, required, provided } => {
+            format!(
+                "callable parameter {} is {}, but the trait requires {}",
+                ordinal(*index),
+                format_english_callable_position(*provided),
+                format_english_callable_position(*required),
+            )
+        }
+        DiagnosticTraitFulfillmentMismatch::CallableParameterMode { ordinal: index, required, provided } => format!(
             "callable parameter {} is {}, but the trait requires {}",
             ordinal(*index),
             format_english_callable_parameter_mode(*provided),
             format_english_callable_parameter_mode(*required),
         ),
-        DiagnosticTraitFulfillmentMismatch::CallableParameterType {
-            ordinal: index,
-            required,
-            provided,
-        } => format!(
+        DiagnosticTraitFulfillmentMismatch::CallableParameterType { ordinal: index, required, provided } => format!(
             "callable parameter {} has type {}, but the trait requires {}",
             ordinal(*index),
             format_english_type(provided),
@@ -124,11 +97,7 @@ pub(crate) fn format_english_trait_fulfillment_mismatch(
             format_english_type(provided),
             format_english_type(required),
         ),
-        DiagnosticTraitFulfillmentMismatch::CallableParameterDefault {
-            ordinal: index,
-            required,
-            provided,
-        } => format!(
+        DiagnosticTraitFulfillmentMismatch::CallableParameterDefault { ordinal: index, required, provided } => format!(
             "callable parameter {} {} a runtime default, but the trait member {}",
             ordinal(*index),
             if *provided {
@@ -136,7 +105,11 @@ pub(crate) fn format_english_trait_fulfillment_mismatch(
             } else {
                 "does not declare"
             },
-            if *required { "does" } else { "does not" },
+            if *required {
+                "does"
+            } else {
+                "does not"
+            },
         ),
         DiagnosticTraitFulfillmentMismatch::CallableContract(mismatch) => {
             format_english_callable_contract_mismatch(mismatch)
@@ -151,29 +124,27 @@ pub(crate) fn format_english_trait_fulfillment_mismatch(
         }
         DiagnosticTraitFulfillmentMismatch::PredicateTrust { required, provided } => format!(
             "the predicate is {}, but the trait requires {}",
-            if *provided { "trusted" } else { "untrusted" },
-            if *required { "trusted" } else { "untrusted" },
+            if *provided {
+                "trusted"
+            } else {
+                "untrusted"
+            },
+            if *required {
+                "trusted"
+            } else {
+                "untrusted"
+            },
         ),
         DiagnosticTraitFulfillmentMismatch::PredicateParameterCount { required, provided } => {
-            format!(
-                "the trait predicate requires {required} parameters but the fulfillment declares {provided}"
-            )
+            format!("the trait predicate requires {required} parameters but the fulfillment declares {provided}")
         }
-        DiagnosticTraitFulfillmentMismatch::PredicateParameterName {
-            ordinal: index,
-            required,
-            provided,
-        } => format!(
+        DiagnosticTraitFulfillmentMismatch::PredicateParameterName { ordinal: index, required, provided } => format!(
             "predicate parameter {} is named {}, but the trait requires {}",
             ordinal(*index),
             format_english_quoted_text(provided.as_str()),
             format_english_quoted_text(required.as_str()),
         ),
-        DiagnosticTraitFulfillmentMismatch::PredicateParameterType {
-            ordinal: index,
-            required,
-            provided,
-        } => format!(
+        DiagnosticTraitFulfillmentMismatch::PredicateParameterType { ordinal: index, required, provided } => format!(
             "predicate parameter {} has type {}, but the trait requires {}",
             ordinal(*index),
             format_english_type(provided),
@@ -182,9 +153,7 @@ pub(crate) fn format_english_trait_fulfillment_mismatch(
     }
 }
 
-const fn format_english_generic_parameter_category(
-    category: DiagnosticGenericParameterCategory,
-) -> &'static str {
+const fn format_english_generic_parameter_category(category: DiagnosticGenericParameterCategory) -> &'static str {
     match category {
         DiagnosticGenericParameterCategory::Type => "a type parameter",
         DiagnosticGenericParameterCategory::Constant => "a constant parameter",
@@ -208,9 +177,7 @@ const fn format_english_callable_constness(value: DiagnosticCallableConstness) -
     }
 }
 
-pub(crate) const fn format_english_callable_execution(
-    value: DiagnosticCallableExecution,
-) -> &'static str {
+pub(crate) const fn format_english_callable_execution(value: DiagnosticCallableExecution) -> &'static str {
     match value {
         DiagnosticCallableExecution::Synchronous => "synchronous",
         DiagnosticCallableExecution::Asynchronous => "asynchronous",
@@ -231,64 +198,52 @@ const fn format_english_callable_position(value: DiagnosticCallablePosition) -> 
     }
 }
 
-const fn format_english_callable_parameter_mode(
-    value: DiagnosticCallableParameterMode,
-) -> &'static str {
+const fn format_english_callable_parameter_mode(value: DiagnosticCallableParameterMode) -> &'static str {
     match value {
         DiagnosticCallableParameterMode::Immutable => "immutable",
         DiagnosticCallableParameterMode::Mutable => "mutable",
     }
 }
 
-fn format_english_generic_constraint_mismatch(
-    mismatch: &DiagnosticGenericConstraintMismatch,
-) -> String {
+fn format_english_generic_constraint_mismatch(mismatch: &DiagnosticGenericConstraintMismatch) -> String {
     let ordinal = |index: u64| index.saturating_add(1);
 
     match mismatch {
-        DiagnosticGenericConstraintMismatch::Count { required, provided } => format!(
-            "the trait requires {required} generic constraints but the fulfillment declares {provided}"
-        ),
-        DiagnosticGenericConstraintMismatch::Ordinal(index) => format!(
-            "generic constraint {} appears in a different declaration position",
-            ordinal(*index),
-        ),
-        DiagnosticGenericConstraintMismatch::Category {
-            index,
-            required,
-            provided,
-        } => format!(
+        DiagnosticGenericConstraintMismatch::Count { required, provided } => {
+            format!("the trait requires {required} generic constraints but the fulfillment declares {provided}")
+        }
+        DiagnosticGenericConstraintMismatch::Ordinal(index) => {
+            format!(
+                "generic constraint {} appears in a different declaration position",
+                ordinal(*index),
+            )
+        }
+        DiagnosticGenericConstraintMismatch::Category { index, required, provided } => format!(
             "generic constraint {} is {}, but the trait requires {}",
             ordinal(*index),
             format_english_constraint_category(*provided),
             format_english_constraint_category(*required),
         ),
-        DiagnosticGenericConstraintMismatch::PredicateDependencies(index) => format!(
-            "generic predicate constraint {} depends on different values",
-            ordinal(*index),
-        ),
-        DiagnosticGenericConstraintMismatch::TraitSatisfaction(index) => format!(
-            "generic trait constraint {} has a different subject or trait application",
-            ordinal(*index),
-        ),
-        DiagnosticGenericConstraintMismatch::TypeEquality(index) => format!(
-            "generic type-equality constraint {} compares different types",
-            ordinal(*index),
-        ),
+        DiagnosticGenericConstraintMismatch::PredicateDependencies(index) => {
+            format!("generic predicate constraint {} depends on different values", ordinal(*index),)
+        }
+        DiagnosticGenericConstraintMismatch::TraitSatisfaction(index) => {
+            format!(
+                "generic trait constraint {} has a different subject or trait application",
+                ordinal(*index),
+            )
+        }
+        DiagnosticGenericConstraintMismatch::TypeEquality(index) => {
+            format!("generic type-equality constraint {} compares different types", ordinal(*index),)
+        }
     }
 }
 
-fn format_english_callable_contract_mismatch(
-    mismatch: &DiagnosticCallableContractMismatch,
-) -> String {
+fn format_english_callable_contract_mismatch(mismatch: &DiagnosticCallableContractMismatch) -> String {
     let ordinal = |index: u64| index.saturating_add(1);
 
     match mismatch {
-        DiagnosticCallableContractMismatch::ClauseCount {
-            surface,
-            required,
-            provided,
-        } => format!(
+        DiagnosticCallableContractMismatch::ClauseCount { surface, required, provided } => format!(
             "the trait requires {required} {} but the fulfillment declares {provided}",
             format_english_callable_contract_surface(*surface),
         ),
@@ -302,12 +257,7 @@ fn format_english_callable_contract_mismatch(
             format_english_callable_contract_surface(*surface),
             ordinal(*index),
         ),
-        DiagnosticCallableContractMismatch::ClauseCategory {
-            surface,
-            index,
-            required,
-            provided,
-        } => format!(
+        DiagnosticCallableContractMismatch::ClauseCategory { surface, index, required, provided } => format!(
             "{} clause {} is {}, but the trait requires {}",
             format_english_callable_contract_surface(*surface),
             ordinal(*index),
@@ -348,27 +298,21 @@ const fn format_english_constraint_category(value: DiagnosticConstraintCategory)
     }
 }
 
-const fn format_english_callable_clause_category(
-    value: DiagnosticCallableContractClauseCategory,
-) -> &'static str {
+const fn format_english_callable_clause_category(value: DiagnosticCallableContractClauseCategory) -> &'static str {
     match value {
         DiagnosticCallableContractClauseCategory::Predicate => "a predicate",
         DiagnosticCallableContractClauseCategory::TraitSatisfaction => "a trait requirement",
     }
 }
 
-const fn format_english_callable_behavior_phase(
-    value: DiagnosticCallableBehaviorPhase,
-) -> &'static str {
+const fn format_english_callable_behavior_phase(value: DiagnosticCallableBehaviorPhase) -> &'static str {
     match value {
         DiagnosticCallableBehaviorPhase::Invocation => "invocation",
         DiagnosticCallableBehaviorPhase::DeferredExecution => "deferred execution",
     }
 }
 
-const fn format_english_callable_behavior_component(
-    value: DiagnosticCallableBehaviorComponent,
-) -> &'static str {
+const fn format_english_callable_behavior_component(value: DiagnosticCallableBehaviorComponent) -> &'static str {
     match value {
         DiagnosticCallableBehaviorComponent::Effects => "effects",
         DiagnosticCallableBehaviorComponent::Capabilities => "capabilities",
@@ -379,9 +323,7 @@ const fn format_english_callable_behavior_component(
     }
 }
 
-const fn format_english_callable_contract_surface(
-    value: DiagnosticCallableContractSurface,
-) -> &'static str {
+const fn format_english_callable_contract_surface(value: DiagnosticCallableContractSurface) -> &'static str {
     match value {
         DiagnosticCallableContractSurface::InvocationPreconditions => "invocation preconditions",
         DiagnosticCallableContractSurface::StaticConstraints => "compile-time constraints",

@@ -27,11 +27,7 @@ impl Lowerer<'_> {
             return source_type;
         };
 
-        projections.push(MirProjection::new(
-            MirProjectionKind::Dereference,
-            source_type,
-            *target,
-        ));
+        projections.push(MirProjection::new(MirProjectionKind::Dereference, source_type, *target));
 
         *target
     }
@@ -56,11 +52,7 @@ impl Lowerer<'_> {
             return source_type;
         }
 
-        projections.push(MirProjection::new(
-            MirProjectionKind::Dereference,
-            source_type,
-            reached_type,
-        ));
+        projections.push(MirProjection::new(MirProjectionKind::Dereference, source_type, reached_type));
 
         reached_type
     }
@@ -93,8 +85,7 @@ impl Lowerer<'_> {
             Some(kind) => kind,
             None => match projection {
                 StorageProjection::Element(selector) => {
-                    let Some((continuation, selector)) = self.lower_selector(selector, current)?
-                    else {
+                    let Some((continuation, selector)) = self.lower_selector(selector, current)? else {
                         return Ok(None);
                     };
 
@@ -103,15 +94,11 @@ impl Lowerer<'_> {
                     MirProjectionKind::Index(selector)
                 }
                 StorageProjection::SliceRange { start, end } => {
-                    let Some((continuation, start)) =
-                        self.lower_optional_selector(start, current)?
-                    else {
+                    let Some((continuation, start)) = self.lower_optional_selector(start, current)? else {
                         return Ok(None);
                     };
 
-                    let Some((continuation, end)) =
-                        self.lower_optional_selector(end, continuation)?
-                    else {
+                    let Some((continuation, end)) = self.lower_optional_selector(end, continuation)? else {
                         return Ok(None);
                     };
 

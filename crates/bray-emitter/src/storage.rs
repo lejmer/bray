@@ -17,16 +17,13 @@ pub(crate) use accounting::StorageAccounting;
 pub use error::{StorageError, StorageErrorKind, StorageOperation};
 pub(crate) use files::open_lock;
 pub(crate) use files::{
-    create_managed_path, managed_directory_exists, read_owned_file, require_directory,
-    require_file, stage_owned_copy, write_owned_json,
+    create_managed_path, managed_directory_exists, read_owned_file, require_directory, require_file, stage_owned_copy,
+    write_owned_json,
 };
 pub(crate) use index::ManagedStore;
 pub(crate) use lease::StorageLease;
 pub use policy::StoragePolicy;
-pub use report::{
-    StorageCategory, StorageEntryReport, StorageKind, StorageSelection, clean_storage,
-    inspect_storage,
-};
+pub use report::{StorageCategory, StorageEntryReport, StorageKind, StorageSelection, clean_storage, inspect_storage};
 pub(crate) use resource::prepare_store;
 pub use resource::{ManagedCache, ManagedOperation};
 pub(crate) use tree::{check_cancelled, children, remove_owned_tree};

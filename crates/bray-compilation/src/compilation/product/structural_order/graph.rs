@@ -16,9 +16,7 @@ pub(in crate::compilation::product) fn dependency_order<K: Clone + Ord>(
                 .get_mut(provider)
                 .expect("retained static must retain its lifecycle providers");
 
-            *count = count
-                .checked_add(1)
-                .expect("static dependency count must fit usize");
+            *count = count.checked_add(1).expect("static dependency count must fit usize");
         }
     }
 
@@ -31,13 +29,9 @@ pub(in crate::compilation::product) fn dependency_order<K: Clone + Ord>(
 
     while let Some((_, key)) = ready.pop_first() {
         for provider in &dependencies[&key] {
-            let count = incoming
-                .get_mut(provider)
-                .expect("static provider must have a counter");
+            let count = incoming.get_mut(provider).expect("static provider must have a counter");
 
-            *count = count
-                .checked_sub(1)
-                .expect("static dependency edge must be consumed once");
+            *count = count.checked_sub(1).expect("static dependency edge must be consumed once");
 
             if *count == 0 {
                 ready.insert((order_keys[provider], provider.clone()));

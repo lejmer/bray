@@ -71,10 +71,7 @@ impl CodegenImplementationWitness {
             return None;
         }
 
-        Some(Self {
-            definition,
-            specialization,
-        })
+        Some(Self { definition, specialization })
     }
 
     /// Returns the selected implementation definition.
@@ -119,10 +116,7 @@ impl CodegenInstanceKey {
     }
 
     /// Selects the implementation witness that supplies contextual `Self` for a trait default body.
-    pub fn try_with_contextual_self_witness(
-        self,
-        witness: CodegenImplementationWitness,
-    ) -> Option<Self> {
+    pub fn try_with_contextual_self_witness(self, witness: CodegenImplementationWitness) -> Option<Self> {
         if !self.0.witnesses.contains(&witness) {
             return None;
         }
@@ -138,12 +132,7 @@ impl CodegenInstanceKey {
 
     /// Creates the identity of a non-generic MIR definition without implementation witnesses.
     pub fn non_generic(unit: &MirUnit) -> Self {
-        Self::new(
-            unit.key().clone(),
-            CodegenSpecialization::NonGeneric,
-            [],
-            unit.target().clone(),
-        )
+        Self::new(unit.key().clone(), CodegenSpecialization::NonGeneric, [], unit.target().clone())
     }
 
     /// Returns the MIR template identity.
@@ -246,11 +235,7 @@ impl CodegenInstance {
             return Err(CodegenInstanceBuildError::DependencyTargetMismatch);
         }
 
-        Ok(Self {
-            key,
-            mir,
-            dependencies,
-        })
+        Ok(Self { key, mir, dependencies })
     }
 
     /// Creates one non-generic definition with no generated-definition dependencies.
@@ -276,17 +261,9 @@ impl CodegenInstance {
 
     /// Replaces the MIR with its realized form while retaining identity and dependencies.
     pub fn with_realized_mir(mut self, mir: MirUnit) -> Self {
-        assert_eq!(
-            mir.key(),
-            self.mir.key(),
-            "realized MIR keeps the instance template"
-        );
+        assert_eq!(mir.key(), self.mir.key(), "realized MIR keeps the instance template");
 
-        assert_eq!(
-            mir.target(),
-            self.mir.target(),
-            "realized MIR keeps the instance target"
-        );
+        assert_eq!(mir.target(), self.mir.target(), "realized MIR keeps the instance target");
 
         self.mir = Arc::new(mir);
 
@@ -329,20 +306,17 @@ pub enum CodegenInstanceBuildError {
 #[cfg(test)]
 mod tests {
     use bray_ir::{
-        MirBlockKind, MirFrameDescriptor, MirFrameState, MirFrameStateId, MirSourceAnchor,
-        MirTargetContract, MirTerminatorKind, MirUnitBuilder, MirUnitKind,
+        MirBlockKind, MirFrameDescriptor, MirFrameState, MirFrameStateId, MirSourceAnchor, MirTargetContract,
+        MirTerminatorKind, MirUnitBuilder, MirUnitKind,
     };
-    use bray_runtime_interface::{
-        ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiVersion,
-    };
+    use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiVersion};
     use bray_symbols::{SemanticValueStore, TypeData};
     use bray_target::{TargetIdentity, TargetProfile};
     use bray_testing::{test_mir_unit, test_mir_unit_with_declaration};
 
     use super::{
-        CodegenGenericArgument, CodegenInstance, CodegenInstanceBuildError,
-        CodegenInstanceDependency, CodegenInstanceDependencyKind, CodegenInstanceKey,
-        CodegenSpecialization, CodegenValueKey,
+        CodegenGenericArgument, CodegenInstance, CodegenInstanceBuildError, CodegenInstanceDependency,
+        CodegenInstanceDependencyKind, CodegenInstanceKey, CodegenSpecialization, CodegenValueKey,
     };
 
     #[test]
@@ -350,12 +324,8 @@ mod tests {
         let mir = test_mir_unit(4);
         let other = test_mir_unit_with_declaration(8, 1);
 
-        let wrong_template = CodegenInstanceKey::new(
-            other.key().clone(),
-            CodegenSpecialization::NonGeneric,
-            [],
-            mir.target().clone(),
-        );
+        let wrong_template =
+            CodegenInstanceKey::new(other.key().clone(), CodegenSpecialization::NonGeneric, [], mir.target().clone());
 
         assert_eq!(
             CodegenInstance::try_new(wrong_template, mir.clone(), []),
@@ -364,8 +334,7 @@ mod tests {
 
         let key = CodegenInstanceKey::non_generic(&mir);
 
-        let dependency =
-            CodegenInstanceDependency::definition(CodegenInstanceKey::non_generic(&other));
+        let dependency = CodegenInstanceDependency::definition(CodegenInstanceKey::non_generic(&other));
 
         assert!(CodegenInstance::try_new(key, mir, [dependency]).is_ok());
     }
@@ -380,9 +349,7 @@ mod tests {
 
         let key = CodegenInstanceKey::non_generic(&mir);
 
-        let Ok(instance) =
-            CodegenInstance::try_new(key, mir, [dependency.clone(), dependency.clone()])
-        else {
+        let Ok(instance) = CodegenInstance::try_new(key, mir, [dependency.clone(), dependency.clone()]) else {
             panic!("matching instance inputs must validate");
         };
 
@@ -394,19 +361,14 @@ mod tests {
         let mir = test_mir_unit(4);
         let dependency = CodegenInstanceKey::non_generic(&test_mir_unit_with_declaration(8, 1));
 
-        let direct = CodegenInstanceDependency::new(
-            CodegenInstanceDependencyKind::DirectAwaitedFrame,
-            dependency.clone(),
-        );
+        let direct =
+            CodegenInstanceDependency::new(CodegenInstanceDependencyKind::DirectAwaitedFrame, dependency.clone());
 
-        let started =
-            CodegenInstanceDependency::new(CodegenInstanceDependencyKind::StartedTask, dependency);
+        let started = CodegenInstanceDependency::new(CodegenInstanceDependencyKind::StartedTask, dependency);
 
-        let Ok(instance) = CodegenInstance::try_new(
-            CodegenInstanceKey::non_generic(&mir),
-            mir,
-            [direct.clone(), started.clone()],
-        ) else {
+        let Ok(instance) =
+            CodegenInstance::try_new(CodegenInstanceKey::non_generic(&mir), mir, [direct.clone(), started.clone()])
+        else {
             panic!("matching frame dependencies must validate");
         };
 
@@ -432,12 +394,8 @@ mod tests {
 
         let alternate_target = MirTargetContract::new(profile, mir.target().runtime_abi());
 
-        let alternate = CodegenInstanceKey::new(
-            mir.key().clone(),
-            CodegenSpecialization::NonGeneric,
-            [],
-            alternate_target,
-        );
+        let alternate =
+            CodegenInstanceKey::new(mir.key().clone(), CodegenSpecialization::NonGeneric, [], alternate_target);
 
         assert_ne!(original, alternate);
 
@@ -518,10 +476,7 @@ mod tests {
             panic!("second async specialization must validate");
         };
 
-        assert_ne!(
-            first.protected_frame_identity(),
-            second.protected_frame_identity()
-        );
+        assert_ne!(first.protected_frame_identity(), second.protected_frame_identity());
     }
 
     fn protected_frame_mir(frame: ProtectedAsyncFrameId) -> bray_ir::MirUnit {
@@ -541,20 +496,9 @@ mod tests {
             panic!("test protected-frame block must validate");
         };
 
-        builder.set_terminator(
-            entry,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
 
-        let state = MirFrameState::new(
-            MirFrameStateId::new(0),
-            entry,
-            bray_ir::MirFrameRetention::new(entry, [], []),
-        );
+        let state = MirFrameState::new(MirFrameStateId::new(0), entry, bray_ir::MirFrameRetention::new(entry, [], []));
 
         let Ok(descriptor) = MirFrameDescriptor::new(
             frame,

@@ -39,12 +39,7 @@ where
             .or_else(|| {
                 next_module_prefix(
                     self.binding_context().symbols(),
-                    ModuleOwnerId::from(
-                        self.binding_context()
-                            .symbols()
-                            .compiler_known_environment()
-                            .id(),
-                    ),
+                    ModuleOwnerId::from(self.binding_context().symbols().compiler_known_environment().id()),
                     None,
                     &references,
                     context.access(),
@@ -52,15 +47,10 @@ where
             })
             .map(|(_, length, lookup)| (lookup, length, context.access()));
 
-        let components = references
-            .iter()
-            .map(NameReference::text)
-            .collect::<Vec<_>>();
+        let components = references.iter().map(NameReference::text).collect::<Vec<_>>();
 
         let imported = match context.module() {
-            Some(module) => {
-                visible_imported_path_root(self.binding_context(), module, &components)?
-            }
+            Some(module) => visible_imported_path_root(self.binding_context(), module, &components)?,
             None => None,
         }
         .and_then(|root| {
@@ -83,10 +73,7 @@ where
             (Some(local), Some(imported)) => {
                 let local_priority = (matches!(local.0, MemberLookupResult::Found(_)), local.1);
 
-                let imported_priority = (
-                    matches!(imported.0, MemberLookupResult::Found(_)),
-                    imported.1,
-                );
+                let imported_priority = (matches!(imported.0, MemberLookupResult::Found(_)), imported.1);
 
                 Some(if imported_priority > local_priority {
                     imported
@@ -99,9 +86,7 @@ where
         };
 
         Ok(selected.map(|(result, length, access)| {
-            let reference_index = length
-                .saturating_sub(1)
-                .min(references.len().saturating_sub(1));
+            let reference_index = length.saturating_sub(1).min(references.len().saturating_sub(1));
 
             let reference = references.into_iter().nth(reference_index);
 

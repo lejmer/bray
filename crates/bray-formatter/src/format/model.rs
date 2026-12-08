@@ -49,10 +49,7 @@ impl SourceSyntaxErrors {
             source.origin()
         );
 
-        Self {
-            source,
-            diagnostics,
-        }
+        Self { source, diagnostics }
     }
 
     /// Returns the unformatted source.

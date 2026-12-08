@@ -4,10 +4,9 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundNodeOrigin, StorageCleanupPart, StorageCleanupProjectionKind};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirAggregate, MirAggregateKind, MirAsyncOperation, MirBlockId, MirCapacityError,
-    MirCleanupPhase, MirEdge, MirImmediateValue, MirOperand, MirOperationCommit, MirOperationKind,
-    MirPlace, MirProjection, MirProjectionKind, MirSourceAnchor, MirStorageId, MirStorageKind,
-    MirStoreKind, MirTerminatorKind, MirUnitBuilder,
+    MirAggregate, MirAggregateKind, MirAsyncOperation, MirBlockId, MirCapacityError, MirCleanupPhase, MirEdge,
+    MirImmediateValue, MirOperand, MirOperationCommit, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
+    MirSourceAnchor, MirStorageId, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnitBuilder,
 };
 use bray_symbols::{TypeData, TypeId};
 
@@ -45,10 +44,7 @@ impl Lowerer<'_> {
             let storage = self.input.storage_plan();
 
             let identity = storage.root_identity(access).unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingStorageIdentity {value:?}",
-                    value = access
-                )
+                panic!("lowering contract violation: MissingStorageIdentity {value:?}", value = access)
             });
 
             let record = storage.identity(identity).unwrap_or_else(|| {
@@ -74,8 +70,7 @@ impl Lowerer<'_> {
                 )
             });
 
-            let place =
-                self.place_for_identity(identity, ty, BoundNodeOrigin::source(access.source()))?;
+            let place = self.place_for_identity(identity, ty, BoundNodeOrigin::source(access.source()))?;
 
             let guard = self.new_initialization_guard(entry, source, boolean, &[], initialized)?;
             let mut parts = Vec::new();
@@ -86,13 +81,8 @@ impl Lowerer<'_> {
                     let mut element = boolean;
 
                     for projection in part.projections().iter().rev() {
-                        if let StorageCleanupProjectionKind::ArrayElements(length) =
-                            projection.projection()
-                        {
-                            element = self
-                                .input
-                                .semantic_values()
-                                .intern_type(TypeData::Array { element, length })?;
+                        if let StorageCleanupProjectionKind::ArrayElements(length) = projection.projection() {
+                            element = self.input.semantic_values().intern_type(TypeData::Array { element, length })?;
 
                             array_types.push(element);
                         }
@@ -100,13 +90,7 @@ impl Lowerer<'_> {
 
                     array_types.reverse();
 
-                    let flag = self.new_initialization_guard(
-                        entry,
-                        source,
-                        boolean,
-                        &array_types,
-                        initialized,
-                    )?;
+                    let flag = self.new_initialization_guard(entry, source, boolean, &array_types, initialized)?;
 
                     parts.push(InitializedPart {
                         plan: part.clone(),
@@ -133,20 +117,13 @@ impl Lowerer<'_> {
     ) -> Result<MirPlace, MirCapacityError> {
         let ty = array_types.first().copied().unwrap_or(boolean);
 
-        let flag =
-            self.builder
-                .push_storage(Self::retained_source(source), MirStorageKind::Local, ty)?;
+        let flag = self
+            .builder
+            .push_storage(Self::retained_source(source), MirStorageKind::Local, ty)?;
 
         let flag = MirPlace::new(flag, [], ty);
 
-        let value = initialization_value(
-            &mut self.builder,
-            entry,
-            source,
-            boolean,
-            array_types,
-            initialized,
-        )?;
+        let value = initialization_value(&mut self.builder, entry, source, boolean, array_types, initialized)?;
 
         self.builder.push_operation(
             entry,
@@ -194,9 +171,7 @@ impl Lowerer<'_> {
         result_type: Option<TypeId>,
     ) -> Result<MirOperationCommit, MirCapacityError> {
         if self.initialization_guards.is_empty() {
-            return self
-                .builder
-                .push_operation(block, source, kind, result_type);
+            return self.builder.push_operation(block, source, kind, result_type);
         }
 
         let mut moved = Vec::new();
@@ -216,14 +191,10 @@ impl Lowerer<'_> {
         }
 
         match &kind {
-            MirOperationKind::Async(MirAsyncOperation::MoveInactiveFrame {
-                source: place, ..
-            })
+            MirOperationKind::Async(MirAsyncOperation::MoveInactiveFrame { source: place, .. })
             | MirOperationKind::Destroy { place, .. }
             | MirOperationKind::Cleanup {
-                phase: MirCleanupPhase::LifecycleResolution,
-                place,
-                ..
+                phase: MirCleanupPhase::LifecycleResolution, place, ..
             } => {
                 self.set_storage_initialized(block, &source, place, false)?;
             }
@@ -232,18 +203,15 @@ impl Lowerer<'_> {
 
         let initialized = match &kind {
             MirOperationKind::Store { destination, .. }
-            | MirOperationKind::Async(MirAsyncOperation::MoveInactiveFrame {
-                destination, ..
-            }) => Some(Self::retained_place(destination)),
+            | MirOperationKind::Async(MirAsyncOperation::MoveInactiveFrame { destination, .. }) => {
+                Some(Self::retained_place(destination))
+            }
             _ => None,
         };
 
-        let commit = self.builder.push_operation(
-            block,
-            Self::retained_source(&source),
-            kind,
-            result_type,
-        )?;
+        let commit = self
+            .builder
+            .push_operation(block, Self::retained_source(&source), kind, result_type)?;
 
         if let Some(place) = initialized {
             self.set_storage_initialized(block, &source, &place, true)?;
@@ -287,12 +255,8 @@ impl Lowerer<'_> {
                     value,
                 };
 
-                self.builder.push_operation(
-                    block,
-                    Self::retained_source(source),
-                    operation,
-                    None,
-                )?;
+                self.builder
+                    .push_operation(block, Self::retained_source(source), operation, None)?;
             }
         }
 
@@ -328,19 +292,13 @@ impl Lowerer<'_> {
         Ok(())
     }
 
-    fn guard_edge_moves(
-        &mut self,
-        source: &MirSourceAnchor,
-        edge: &mut MirEdge,
-    ) -> Result<(), MirCapacityError> {
+    fn guard_edge_moves(&mut self, source: &MirSourceAnchor, edge: &mut MirEdge) -> Result<(), MirCapacityError> {
         let mut moved = Vec::new();
 
         for argument in edge.arguments() {
             argument.for_each_operand(|operand| {
                 if let MirOperand::Move(place) = operand
-                    && self
-                        .initialization_guards
-                        .contains_key(&self.ownership_place(place).storage())
+                    && self.initialization_guards.contains_key(&self.ownership_place(place).storage())
                     && !moved.contains(place)
                 {
                     moved.push(Self::retained_place(place));
@@ -352,70 +310,45 @@ impl Lowerer<'_> {
             return Ok(());
         }
 
-        let bridge = self.builder.push_block(
-            Self::retained_source(source),
-            self.builder.block_kind(edge.target()),
-        )?;
+        let bridge = self
+            .builder
+            .push_block(Self::retained_source(source), self.builder.block_kind(edge.target()))?;
 
         let mut arguments = Vec::with_capacity(edge.arguments().len());
 
         for argument in edge.arguments() {
             let ty = self.builder.operand_type(argument);
 
-            let parameter =
-                self.builder
-                    .push_block_parameter(bridge, Self::retained_source(source), ty)?;
+            let parameter = self.builder.push_block_parameter(bridge, Self::retained_source(source), ty)?;
 
             arguments.push(MirOperand::Value(parameter));
         }
 
-        let mut incoming = edge
-            .arguments()
-            .iter()
-            .map(Self::retained_operand)
-            .collect::<Vec<_>>();
+        let mut incoming = edge.arguments().iter().map(Self::retained_operand).collect::<Vec<_>>();
 
         for place in moved {
             let mut projections = Vec::with_capacity(place.projections().len());
 
             for projection in place.projections() {
                 let kind = match projection.kind() {
-                    MirProjectionKind::Index(index) => MirProjectionKind::Index(
-                        self.forward_cleanup_selector(bridge, source, index, &mut incoming)?,
-                    ),
+                    MirProjectionKind::Index(index) => {
+                        MirProjectionKind::Index(self.forward_cleanup_selector(bridge, source, index, &mut incoming)?)
+                    }
                     MirProjectionKind::Slice { start, end } => MirProjectionKind::Slice {
                         start: start
                             .as_ref()
-                            .map(|operand| {
-                                self.forward_cleanup_selector(
-                                    bridge,
-                                    source,
-                                    operand,
-                                    &mut incoming,
-                                )
-                            })
+                            .map(|operand| self.forward_cleanup_selector(bridge, source, operand, &mut incoming))
                             .transpose()?,
                         end: end
                             .as_ref()
-                            .map(|operand| {
-                                self.forward_cleanup_selector(
-                                    bridge,
-                                    source,
-                                    operand,
-                                    &mut incoming,
-                                )
-                            })
+                            .map(|operand| self.forward_cleanup_selector(bridge, source, operand, &mut incoming))
                             .transpose()?,
                     },
                     // Non-selector projections contain only compact checked identities.
                     kind => kind.clone(),
                 };
 
-                projections.push(MirProjection::new(
-                    kind,
-                    projection.source_type(),
-                    projection.result_type(),
-                ));
+                projections.push(MirProjection::new(kind, projection.source_type(), projection.result_type()));
             }
 
             let selected = MirPlace::new(place.storage(), projections, place.ty());
@@ -443,9 +376,7 @@ impl Lowerer<'_> {
     ) -> Result<MirOperand, MirCapacityError> {
         let ty = self.builder.operand_type(selector);
 
-        let parameter =
-            self.builder
-                .push_block_parameter(bridge, Self::retained_source(source), ty)?;
+        let parameter = self.builder.push_block_parameter(bridge, Self::retained_source(source), ty)?;
 
         incoming.push(Self::retained_operand(selector));
 
@@ -463,20 +394,11 @@ impl Lowerer<'_> {
             return Ok(());
         };
 
-        for (flag, array_types) in std::iter::once((&state.guard, &[][..])).chain(
-            state
-                .parts
-                .iter()
-                .map(|part| (&part.guard, part.array_types.as_ref())),
-        ) {
-            let value = initialization_value(
-                &mut self.builder,
-                block,
-                source,
-                state.guard.ty(),
-                array_types,
-                initialized,
-            )?;
+        for (flag, array_types) in std::iter::once((&state.guard, &[][..]))
+            .chain(state.parts.iter().map(|part| (&part.guard, part.array_types.as_ref())))
+        {
+            let value =
+                initialization_value(&mut self.builder, block, source, state.guard.ty(), array_types, initialized)?;
 
             let operation = MirOperationKind::Store {
                 kind: MirStoreKind::Assign,
@@ -509,18 +431,11 @@ fn initialization_value(
         let commit = builder.push_operation(
             block,
             Lowerer::retained_source(source),
-            MirOperationKind::Aggregate(MirAggregate::new(
-                MirAggregateKind::RepeatedArray,
-                [value],
-            )),
+            MirOperationKind::Aggregate(MirAggregate::new(MirAggregateKind::RepeatedArray, [value])),
             Some(*ty),
         )?;
 
-        value = MirOperand::Value(
-            commit
-                .result()
-                .expect("value-producing MIR operation must publish a result"),
-        );
+        value = MirOperand::Value(commit.result().expect("value-producing MIR operation must publish a result"));
     }
 
     Ok(value)
@@ -545,25 +460,16 @@ pub(super) fn part_guard_for_place(
                     return None;
                 }
             }
-            StorageCleanupProjectionKind::Component(_)
-            | StorageCleanupProjectionKind::UnionPayloadElement { .. } => {
-                if static_cleanup_projection_kind(planned.projection()).as_ref()
-                    != Some(actual.kind())
-                {
+            StorageCleanupProjectionKind::Component(_) | StorageCleanupProjectionKind::UnionPayloadElement { .. } => {
+                if static_cleanup_projection_kind(planned.projection()).as_ref() != Some(actual.kind()) {
                     return None;
                 }
             }
             StorageCleanupProjectionKind::ArrayElements(_) => {
                 let kind = match actual.kind() {
-                    MirProjectionKind::Index(index) => {
-                        MirProjectionKind::Index(Lowerer::retained_operand(index))
-                    }
-                    MirProjectionKind::ElementFromStart(index) => {
-                        MirProjectionKind::ElementFromStart(*index)
-                    }
-                    MirProjectionKind::ElementFromEnd(index) => {
-                        MirProjectionKind::ElementFromEnd(*index)
-                    }
+                    MirProjectionKind::Index(index) => MirProjectionKind::Index(Lowerer::retained_operand(index)),
+                    MirProjectionKind::ElementFromStart(index) => MirProjectionKind::ElementFromStart(*index),
+                    MirProjectionKind::ElementFromEnd(index) => MirProjectionKind::ElementFromEnd(*index),
                     _ => return None,
                 };
 
@@ -580,8 +486,5 @@ pub(super) fn part_guard_for_place(
 
     let ty = part.array_types.get(dimensions).copied().unwrap_or(boolean);
 
-    Some((
-        MirPlace::new(part.guard.storage(), guard_projections, ty),
-        dimensions,
-    ))
+    Some((MirPlace::new(part.guard.storage(), guard_projections, ty), dimensions))
 }

@@ -4,8 +4,8 @@ use std::time::Duration;
 use bray_base::shared_str;
 
 use crate::{
-    AssertionFailure, CapturedStream, ExplicitTestFailure, TestCapturePolicy, TestCatalogDigest,
-    TestIdentity, TestSourceAnchor,
+    AssertionFailure, CapturedStream, ExplicitTestFailure, TestCapturePolicy, TestCatalogDigest, TestIdentity,
+    TestSourceAnchor,
 };
 
 /// Unique identity of one admitted native host command.
@@ -149,16 +149,8 @@ pub struct TestPanicReport {
 
 impl TestPanicReport {
     /// Creates a panic report without rendering user-facing prose.
-    pub fn new(
-        cause: TestPanicCause,
-        source: Option<TestSourceAnchor>,
-        message: impl Into<Arc<str>>,
-    ) -> Self {
-        Self {
-            cause,
-            source,
-            message: shared_str(message),
-        }
+    pub fn new(cause: TestPanicCause, source: Option<TestSourceAnchor>, message: impl Into<Arc<str>>) -> Self {
+        Self { cause, source, message: shared_str(message) }
     }
 
     /// Returns the stable panic category.
@@ -177,6 +169,12 @@ impl TestPanicReport {
     }
 }
 
+/// Exit status of a test host that could not read the runner's command, its only channel before a result exists.
+pub const TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE: i32 = 121;
+
+/// Exit status of a test host that could not write its result for the runner.
+pub const TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE: i32 = 122;
+
 /// Stable category for a test-host or runner infrastructure failure.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum TestInfrastructureFailureKind {
@@ -194,6 +192,18 @@ pub enum TestInfrastructureFailureKind {
     Cleanup,
     /// The host process required forced termination.
     ForcedTermination,
+    /// The host could not read the runner's command, so the runner and host disagree on the protocol.
+    HostCommandUnreadable,
+    /// The host could not write its result for the runner.
+    HostResultUnwritable,
+    /// The host's result file is not a valid result record.
+    ResultMalformed,
+    /// A text field of the host's result is not UTF-8. The detail code is the byte offset in that field.
+    ResultInvalidUtf8,
+    /// The host's result uses a protocol version this runner does not support. The detail code is that version.
+    ResultUnsupportedVersion,
+    /// The host's result exceeds a protocol size limit.
+    ResultResourceLimit,
     /// Execution services for a test timeout could not be formed or retained.
     TimeoutRuntime,
     /// A timeout's native cancellation callback backing could not be admitted.
@@ -214,14 +224,8 @@ pub enum TestInfrastructureFailureKind {
 
 /// Native termination observed after a test host stopped.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-#[cfg_attr(
-    feature = "serialization",
-    derive(serde::Serialize, serde::Deserialize)
-)]
-#[cfg_attr(
-    feature = "serialization",
-    serde(tag = "kind", rename_all = "snake_case")
-)]
+#[cfg_attr(feature = "serialization", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serialization", serde(tag = "kind", rename_all = "snake_case"))]
 pub enum TestHostTermination {
     /// The host returned a native exit code.
     ExitCode {
@@ -235,12 +239,41 @@ pub enum TestHostTermination {
     },
 }
 
+/// A host-process operation that the runner performs for one invocation.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum TestHostOperation {
+    /// Starting the host process.
+    Start,
+    /// Sending the invocation command to the host.
+    SendCommand,
+    /// Checking whether the host has exited.
+    CheckStatus,
+    /// Stopping a host that did not exit by itself.
+    Stop,
+    /// Waiting for a stopped host to exit.
+    Wait,
+    /// Creating the file the host writes its result to.
+    CreateResultFile,
+    /// Reading the file the host wrote its result to.
+    ReadResultFile,
+}
+
+/// A host-process operation that failed on the runner side, with the platform's failure.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct TestHostOperationFailure {
+    /// The operation that failed.
+    pub operation: TestHostOperation,
+    /// The failure the platform reported.
+    pub failure: bray_diagnostics::DiagnosticProjectProcessFailure,
+}
+
 /// Structured infrastructure failure without rendered user-facing text.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct TestInfrastructureFailure {
     kind: TestInfrastructureFailureKind,
     detail_code: Option<u64>,
     host_termination: Option<TestHostTermination>,
+    host_operation: Option<TestHostOperationFailure>,
 }
 
 impl TestInfrastructureFailure {
@@ -250,15 +283,30 @@ impl TestInfrastructureFailure {
             kind,
             detail_code,
             host_termination: None,
+            host_operation: None,
         }
+    }
+
+    /// Creates the runner's failure for a host-process operation that failed.
+    ///
+    /// The runner creates this failure itself, so the host protocol never encodes it.
+    pub const fn host_operation(failure: TestHostOperationFailure) -> Self {
+        Self {
+            kind: TestInfrastructureFailureKind::Host,
+            detail_code: None,
+            host_termination: None,
+            host_operation: Some(failure),
+        }
+    }
+
+    /// Returns the runner-side host operation that failed, when one caused this failure.
+    pub const fn failed_host_operation(self) -> Option<TestHostOperationFailure> {
+        self.host_operation
     }
 
     /// Retains native termination alongside the failure that prevented a host result.
     pub const fn with_host_termination(self, termination: TestHostTermination) -> Self {
-        Self {
-            host_termination: Some(termination),
-            ..self
-        }
+        Self { host_termination: Some(termination), ..self }
     }
 
     /// Returns the native termination when the runner observed a stopped host.
@@ -444,28 +492,15 @@ impl TestHostResult {
 
     /// Attaches the runner-owned stable identity.
     pub fn into_invocation_result(self, identity: TestIdentity) -> TestInvocationResult {
-        TestInvocationResult::after_cleanup(
-            identity,
-            self.outcome,
-            self.standard_output,
-            self.standard_error,
-        )
-        .with_suppressed(self.suppressed)
+        TestInvocationResult::after_cleanup(identity, self.outcome, self.standard_output, self.standard_error)
+            .with_suppressed(self.suppressed)
     }
 }
 
 impl TestInvocationPlan {
     /// Creates one invocation plan after selection and admission policy are known.
-    pub const fn new(
-        identity: TestIdentity,
-        timeout: TestTimeoutPolicy,
-        capture: TestCapturePolicy,
-    ) -> Self {
-        Self {
-            identity,
-            timeout,
-            capture,
-        }
+    pub const fn new(identity: TestIdentity, timeout: TestTimeoutPolicy, capture: TestCapturePolicy) -> Self {
+        Self { identity, timeout, capture }
     }
 
     /// Returns the selected test identity.
@@ -568,8 +603,8 @@ mod tests {
 
     #[test]
     fn invocation_plans_retain_typed_timeout_and_capture_policy() {
-        let module = ModulePathKey::try_new(["example", "tests"])
-            .unwrap_or_else(|| panic!("test module path must be valid"));
+        let module =
+            ModulePathKey::try_new(["example", "tests"]).unwrap_or_else(|| panic!("test module path must be valid"));
 
         let name = SymbolName::try_new("runs").unwrap_or_else(|| panic!("test name must be valid"));
 
@@ -585,9 +620,6 @@ mod tests {
         assert_eq!(plan.identity(), &identity);
         assert_eq!(plan.timeout(), TestTimeoutPolicy::Limit(timeout));
 
-        assert_eq!(
-            plan.capture(),
-            TestCapturePolicy::Captured(TestCaptureLimits::new(4096, 6144))
-        );
+        assert_eq!(plan.capture(), TestCapturePolicy::Captured(TestCaptureLimits::new(4096, 6144)));
     }
 }

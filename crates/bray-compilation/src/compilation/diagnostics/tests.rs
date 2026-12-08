@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use bray_checker::semantic_unit_context;
 use bray_bound_tree::{BoundUnitKind, BoundUnitRoot};
 use bray_checker::SemanticUnitContext;
+use bray_checker::semantic_unit_context;
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_messages::{DiagnosticRenderer, RenderedDiagnostic};
 use bray_source::TextSize;
@@ -11,8 +11,8 @@ use bray_target::NativeTarget;
 
 use crate::fact::{CancellationToken, FactCellTestEvent};
 use crate::test_support::{
-    FactTestGate, compilation, compilation_with_sources_and_worker_budget, diagnostic_kinds,
-    source_callable_body_key, source_input,
+    FactTestGate, compilation, compilation_with_sources_and_worker_budget, diagnostic_kinds, source_callable_body_key,
+    source_input,
 };
 use crate::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 
@@ -33,19 +33,13 @@ func main() {}
 
     let error = SemanticQueryFailure::contract(
         SemanticQueryContext::Unit(key.clone()),
-        SemanticQueryViolation::CapacityExceeded {
-            data: SemanticDataKind::Type,
-            value: usize::MAX,
-        },
+        SemanticQueryViolation::CapacityExceeded { data: SemanticDataKind::Type, value: usize::MAX },
     )
     .into();
 
     let diagnostics = super::unit::semantic_query_failure_diagnostics(&key, &error);
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        &diagnostics,
-        DiagnosticKind::CheckingCapacityExceeded,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::CheckingCapacityExceeded);
 
     assert_eq!(diagnostics.len(), 1);
 
@@ -108,15 +102,9 @@ fn diagnostics_share_body_work_beyond_the_query_cache_working_set() {
     let first = source_function_body_key(&compilation, "item0000");
     let last = source_function_body_key(&compilation, "item4099");
 
-    assert_eq!(
-        compilation.state.body_semantics.is_published(&first),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.body_semantics.is_published(&first), Ok(false));
 
-    assert_eq!(
-        compilation.state.body_semantics.is_published(&last),
-        Ok(true)
-    );
+    assert_eq!(compilation.state.body_semantics.is_published(&last), Ok(true));
 }
 
 #[test]
@@ -213,10 +201,7 @@ fn static_directive_arguments_are_not_initializer_units() {
         .and_then(|offset| u32::try_from(offset).ok())
         .map(TextSize::from);
 
-    assert_eq!(
-        Some(key.source().syntax().full_range().start()),
-        initializer_start
-    );
+    assert_eq!(Some(key.source().syntax().full_range().start()), initializer_start);
 }
 
 #[test]
@@ -231,10 +216,7 @@ fn recovered_static_construction_preserves_its_binding_diagnostic() {
 
     let diagnostics = compilation.check_diagnostics();
 
-    assert_eq!(
-        diagnostic_kinds(diagnostics),
-        [DiagnosticKind::BindingUnresolvedName]
-    );
+    assert_eq!(diagnostic_kinds(diagnostics), [DiagnosticKind::BindingUnresolvedName]);
 }
 
 #[test]
@@ -255,9 +237,7 @@ fn static_initializers_do_not_prevent_constant_pattern_analysis() {
 
     let diagnostics = compilation
         .semantic_diagnostics_with_cancellation(&compilation.state.cancellation)
-        .unwrap_or_else(|error| {
-            panic!("static and constant diagnostics must be available: {error:?}")
-        });
+        .unwrap_or_else(|error| panic!("static and constant diagnostics must be available: {error:?}"));
 
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
@@ -301,8 +281,8 @@ static OUTPUT_LOCK: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
 static ERROR_LOCK: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
 "#;
 
-    let package = PackageIdentity::try_new("std")
-        .unwrap_or_else(|| panic!("standard library package identity must be valid"));
+    let package =
+        PackageIdentity::try_new("std").unwrap_or_else(|| panic!("standard library package identity must be valid"));
 
     let options = CompilationOptions::new(
         WorkerBudget::serial(),
@@ -331,11 +311,7 @@ static ERROR_LOCK: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
             .static_instance_template(declaration)
             .unwrap_or_else(|error| panic!("atomic static template must publish: {error:?}"));
 
-        assert!(
-            template.diagnostics().is_empty(),
-            "{:#?}",
-            template.diagnostics()
-        );
+        assert!(template.diagnostics().is_empty(), "{:#?}", template.diagnostics());
     }
 }
 
@@ -361,25 +337,13 @@ fn check_diagnostics_lazily_request_and_cache_semantics() {
 
     assert_eq!(compilation.state.bound_units.is_published(key), Ok(false));
 
-    assert_eq!(
-        compilation.state.checked_control_flow.is_published(key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.checked_control_flow.is_published(key), Ok(false));
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(key), Ok(false));
 
-    assert_eq!(
-        compilation.state.body_semantics.is_published(key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.body_semantics.is_published(key), Ok(false));
 
-    assert_eq!(
-        compilation.state.checked_body_behaviors.is_published(key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.checked_body_behaviors.is_published(key), Ok(false));
 
     let first = compilation.check_diagnostics();
     let second = compilation.check_diagnostics();
@@ -387,27 +351,15 @@ fn check_diagnostics_lazily_request_and_cache_semantics() {
     assert!(std::ptr::eq(first, second));
     assert_eq!(compilation.state.bound_units.is_published(key), Ok(true));
 
-    assert_eq!(
-        compilation.state.checked_control_flow.is_published(key),
-        Ok(true)
-    );
+    assert_eq!(compilation.state.checked_control_flow.is_published(key), Ok(true));
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(key),
-        Ok(true)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(key), Ok(true));
 
     assert_eq!(compilation.state.body_semantics.is_published(key), Ok(true));
 
-    assert_eq!(
-        compilation.state.checked_body_behaviors.is_published(key),
-        Ok(true)
-    );
+    assert_eq!(compilation.state.checked_body_behaviors.is_published(key), Ok(true));
 
-    assert_eq!(
-        diagnostic_kinds(first),
-        [DiagnosticKind::BindingNameAlreadyDefined]
-    );
+    assert_eq!(diagnostic_kinds(first), [DiagnosticKind::BindingNameAlreadyDefined]);
 }
 
 #[test]
@@ -465,8 +417,7 @@ fn check_diagnostics_request_embedded_constant_expressions() {
     assert!(!checked.diagnostics().is_empty());
 
     assert!(
-        diagnostic_kinds(compilation.check_diagnostics())
-            .contains(&DiagnosticKind::CheckingIncompatibleExpressionType)
+        diagnostic_kinds(compilation.check_diagnostics()).contains(&DiagnosticKind::CheckingIncompatibleExpressionType)
     );
 }
 
@@ -575,22 +526,14 @@ fn package_diagnostics_include_nested_unit_diagnostics() {
 
 #[test]
 fn package_diagnostics_bind_every_contract_clause_expression() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "func check() requires(true, missing)\n",
-        "{\n",
-        "}\n",
-    ));
+    let compilation = compilation(concat!("module app;\n", "func check() requires(true, missing)\n", "{\n", "}\n",));
 
     let keys = match compilation.declared_unit_keys_for_test() {
         Ok(keys) => keys,
         Err(error) => panic!("contract-clause key must be discoverable: {error:?}"),
     };
 
-    let Some(key) = keys
-        .into_iter()
-        .find(|key| key.kind() == BoundUnitKind::ContractClause)
-    else {
+    let Some(key) = keys.into_iter().find(|key| key.kind() == BoundUnitKind::ContractClause) else {
         panic!("test source must produce a contract-clause key");
     };
 
@@ -632,10 +575,7 @@ fn postcondition_result_reaches_the_semantic_unit_context() {
         Err(error) => panic!("contract-clause key must be discoverable: {error:?}"),
     };
 
-    let Some(key) = keys
-        .into_iter()
-        .find(|key| key.kind() == BoundUnitKind::ContractClause)
-    else {
+    let Some(key) = keys.into_iter().find(|key| key.kind() == BoundUnitKind::ContractClause) else {
         panic!("test source must produce a contract-clause key");
     };
 
@@ -696,10 +636,7 @@ fn contract_clause_entries_preserve_kind_and_exact_result_availability() {
 
     let mut entries = Vec::new();
 
-    for key in keys
-        .into_iter()
-        .filter(|key| key.kind() == BoundUnitKind::ContractClause)
-    {
+    for key in keys.into_iter().filter(|key| key.kind() == BoundUnitKind::ContractClause) {
         let source_start = key.source().syntax().full_range().start();
 
         let bound = match compilation.bound_unit(key) {
@@ -746,20 +683,14 @@ fn declarations_without_semantic_units_do_not_force_binding() {
         "}\n",
     ));
 
-    assert!(
-        compilation
-            .declared_unit_keys_for_test()
-            .is_ok_and(|keys| keys.is_empty())
-    );
+    assert!(compilation.declared_unit_keys_for_test().is_ok_and(|keys| keys.is_empty()));
 
     assert!(compilation.check_diagnostics().is_empty());
 }
 
 #[test]
 fn malformed_predicate_parameters_stop_before_signature_binding() {
-    let compilation = compilation(
-        "trusted module app;\ntrusted predicate readable(pos pointer: DataPointer<u8>);\n",
-    );
+    let compilation = compilation("trusted module app;\ntrusted predicate readable(pos pointer: DataPointer<u8>);\n");
 
     assert!(compilation.syntax_tree_result().diagnostics().has_errors());
     assert!(compilation.check_diagnostics().has_errors());
@@ -812,21 +743,11 @@ fn malformed_bodies_publish_recovered_semantics_without_panicking() {
 
 #[test]
 fn concurrent_package_diagnostic_requests_publish_one_cached_result() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "func main()\n",
-        "{\n",
-        "    missing;\n",
-        "}\n",
-    ));
+    let compilation = compilation(concat!("module app;\n", "func main()\n", "{\n", "    missing;\n", "}\n",));
 
     let gate = FactTestGate::holding(FactCellTestEvent::Computing);
 
-    if let Err(error) = compilation
-        .state
-        .check_diagnostics
-        .set_test_observer(gate.observer())
-    {
+    if let Err(error) = compilation.state.check_diagnostics.set_test_observer(gate.observer()) {
         panic!("package diagnostic source must accept a test observer: {error:?}");
     }
 
@@ -846,17 +767,9 @@ fn concurrent_package_diagnostic_requests_publish_one_cached_result() {
         })
     });
 
-    assert!(
-        diagnostics
-            .iter()
-            .skip(1)
-            .all(|result| std::ptr::eq(diagnostics[0], *result))
-    );
+    assert!(diagnostics.iter().skip(1).all(|result| std::ptr::eq(diagnostics[0], *result)));
 
-    assert_eq!(
-        diagnostic_kinds(diagnostics[0]),
-        [DiagnosticKind::BindingUnresolvedName]
-    );
+    assert_eq!(diagnostic_kinds(diagnostics[0]), [DiagnosticKind::BindingUnresolvedName]);
 }
 
 #[test]
@@ -870,13 +783,7 @@ fn semantic_diagnostics_ignore_serial_parallel_and_reversed_demand_order() {
             "    let value = 2;\n",
             "}\n",
         ),
-        concat!(
-            "module app;\n",
-            "func second()\n",
-            "{\n",
-            "    missing;\n",
-            "}\n",
-        ),
+        concat!("module app;\n", "func second()\n", "{\n", "    missing;\n", "}\n",),
     ];
 
     let serial = compilation_with_sources_and_worker_budget(&sources, WorkerBudget::serial());
@@ -913,11 +820,7 @@ fn semantic_diagnostics_ignore_serial_parallel_and_reversed_demand_order() {
         .map(|key| {
             let gate = FactTestGate::holding(FactCellTestEvent::Computing);
 
-            if let Err(error) = parallel
-                .state
-                .checked_control_flow
-                .set_test_observer(key, gate.observer())
-            {
+            if let Err(error) = parallel.state.checked_control_flow.set_test_observer(key, gate.observer()) {
                 panic!("control-flow source must accept a test observer: {error:?}");
             }
 

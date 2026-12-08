@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use bray_compilation::WorkerBudget;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind,
-    DiagnosticProjectSelectionProblem, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
+    DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectSelectionProblem, SeverityKind,
 };
 use bray_lsp::LanguageServer;
 use bray_project::load_project_graph;
@@ -29,18 +29,14 @@ fn main() -> ExitCode {
     let graph = match load_project_graph(&cli.workspace) {
         Ok(graph) => graph,
         Err(error) => {
-            return write_failure(DiagnosticBag::single(
-                error.into_diagnostic(DiagnosticId::new(0)),
-            ));
+            return write_failure(DiagnosticBag::single(error.into_diagnostic(DiagnosticId::new(0))));
         }
     };
 
     let target = graph
         .targets()
         .iter()
-        .find(|target| {
-            target.name() == cli.target.as_str() || target.identity().as_str() == cli.target.as_str()
-        })
+        .find(|target| target.name() == cli.target.as_str() || target.identity().as_str() == cli.target.as_str())
         .map(|target| target.identity().clone());
 
     let Some(target) = target else {
@@ -51,9 +47,7 @@ fn main() -> ExitCode {
                 SeverityKind::Error,
             )
             .with_arg(DiagnosticArg::project_selection_problem(
-                DiagnosticProjectSelectionProblem::UnknownTarget(bray_diagnostics::DiagnosticSnippet::of(
-                    &cli.target,
-                )),
+                DiagnosticProjectSelectionProblem::UnknownTarget(bray_diagnostics::DiagnosticSnippet::of(&cli.target)),
             )),
         ));
     };
@@ -62,7 +56,13 @@ fn main() -> ExitCode {
 
     match server.run(Box::new(io::stdin()), &mut io::stdout().lock()) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(_) => ExitCode::FAILURE,
+        Err(error) => write_failure(DiagnosticBag::single(
+            DiagnosticProjectCommandFailure::HostIo {
+                operation: DiagnosticProjectOperation::LanguageServerProcess,
+                error: DiagnosticIoErrorKind::from(error.kind()),
+            }
+            .diagnostic(DiagnosticId::new(0)),
+        )),
     }
 }
 
@@ -70,13 +70,7 @@ fn write_failure(diagnostics: DiagnosticBag) -> ExitCode {
     let mut stdout = io::stdout().lock();
     let mut stderr = io::stderr().lock();
 
-    let _ = write_diagnostics(
-        &diagnostics,
-        None,
-        OutputFormat::Text,
-        &mut stdout,
-        &mut stderr,
-    );
+    let _ = write_diagnostics(&diagnostics, None, OutputFormat::Text, &mut stdout, &mut stderr);
 
     ExitCode::FAILURE
 }

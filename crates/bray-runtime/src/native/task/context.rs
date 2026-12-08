@@ -1,33 +1,26 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use bray_runtime_abi::{
-    NativeActivationInvocation, NativeRuntimeStatus, NativeSchedulerLane, NativeTaskReference,
-};
+use bray_runtime_abi::{NativeActivationInvocation, NativeRuntimeStatus, NativeSchedulerLane, NativeTaskReference};
 use bray_runtime_model::ProtectedFrameStateId;
 
 use crate::TaskExecutionContext;
 use crate::event::{NativeCallback, Resources};
 
 /// Transfers one Source storage reference into its native callback owner.
-pub extern "C" fn bray_runtime_execution_context_admission(
-    reference: NativeTaskReference,
-    root: u32,
-) -> u32 {
-    assert!(
-        root <= 1,
-        "Source admission identifies a root or child call"
-    );
+pub extern "C" fn bray_runtime_execution_context_admission(reference: NativeTaskReference, root: u32) -> u32 {
+    assert!(root <= 1, "Source admission identifies a root or child call");
 
     catch_unwind(AssertUnwindSafe(|| {
         let cancellation = crate::CancellationContext::native(reference);
 
-        let output_context = if root != 0 {
-            super::super::host::with_output(crate::context::current_task_output)
+        // A root task writes to the host's run output. A child keeps its parent's output.
+        let admission = if root != 0 {
+            super::super::host::with_output(|| NativeCallback::admit(cancellation))
         } else {
-            crate::context::current_task_output()
+            NativeCallback::admit(cancellation)
         };
 
-        let callback = match NativeCallback::admit(cancellation, output_context) {
+        let callback = match admission {
             Ok(callback) => callback,
             Err(status) => return status.code(),
         };
@@ -70,13 +63,9 @@ pub extern "C" fn bray_runtime_execution_invocation(
                 super::super::activation::invoke_producer(invocation);
             });
         } else if let Some(owner) = owner.as_ref() {
-            with_disposal_resources(owner, || {
-                super::super::activation::invoke_producer(invocation)
-            });
+            with_disposal_resources(owner, || super::super::activation::invoke_producer(invocation));
         } else {
-            super::super::host::with_output(|| {
-                super::super::activation::invoke_producer(invocation)
-            });
+            super::super::host::with_output(|| super::super::activation::invoke_producer(invocation));
         }
     });
 }

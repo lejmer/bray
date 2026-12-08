@@ -20,12 +20,11 @@ pub(crate) mod operator;
 mod template;
 mod template_evaluation;
 
-pub use array::{ArrayLengthError, check_array_length};
 pub(crate) use array::known_array_length;
+pub use array::{ArrayLengthError, check_array_length};
 pub use call::{
-    ConstantCallContract, ConstantCallRequest, ConstantCallResolution, ConstantCallResolver,
-    ConstantCallTarget, ConstantContractEntry, ConstantTemplateResolver, EvaluatedConstantCall,
-    constant_invocation_targets,
+    ConstantCallContract, ConstantCallRequest, ConstantCallResolution, ConstantCallResolver, ConstantCallTarget,
+    ConstantContractEntry, ConstantTemplateResolver, EvaluatedConstantCall, constant_invocation_targets,
 };
 pub(crate) use equality::constant_values_equal;
 pub use evaluation::EvaluatedConstant;
@@ -33,18 +32,13 @@ pub(crate) use evaluation::check_constant_term;
 pub(crate) use evaluation::{evaluate_constant, evaluate_constant_with_references};
 pub use input::{ConstantEvaluationInput, ConstantReferenceResolution};
 pub use integer::ConstantSpelling;
-pub(crate) use integer::{
-    fits_integer_representation, from_big_integer, integer_to_usize, to_big_integer,
-};
+pub(crate) use integer::{fits_integer_representation, from_big_integer, integer_to_usize, to_big_integer};
 pub use limits::{ConstantEvaluationLimits, ConstantEvaluationUsage};
 pub use literal::{ConstantLiteralError, check_constant_literal, normalize_integer_literal};
 pub(crate) use literal::{
-    check_byte_string_literal, check_negated_integer_operand_literal, literal_diagnostic_kind,
-    parse_byte_string,
+    check_byte_string_literal, check_negated_integer_operand_literal, literal_diagnostic_kind, parse_byte_string,
 };
-pub use machine::{
-    fold_machine_integer_binary, fold_machine_integer_truncate, fold_machine_integer_unary,
-};
+pub use machine::{fold_machine_integer_binary, fold_machine_integer_truncate, fold_machine_integer_unary};
 pub(crate) use operation::{fold_binary, fold_numeric_sign};
 pub(crate) use template::checked_substituted_type;
 pub use template::{

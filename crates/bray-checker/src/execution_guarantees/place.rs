@@ -19,8 +19,12 @@ pub(crate) trait ExecutionValues<Root = PlaceRoot> {
             };
 
             if let Some(value) = self.get_value(&prefix) {
-                return Some(place.projections[length..].iter().copied()
-                    .fold(value.clone(), super::ExecutionCondition::project));
+                return Some(
+                    place.projections[length..]
+                        .iter()
+                        .copied()
+                        .fold(value.clone(), super::ExecutionCondition::project),
+                );
             }
         }
 
@@ -34,7 +38,9 @@ pub(crate) trait ExecutionValues<Root = PlaceRoot> {
             return None;
         }
 
-        Some(super::ExecutionCondition::new(super::ExecutionConditionKind::Input(ValueName::initial(place))))
+        Some(super::ExecutionCondition::new(super::ExecutionConditionKind::Input(
+            ValueName::initial(place),
+        )))
     }
 }
 
@@ -142,7 +148,10 @@ impl ValueName {
 
     /// Returns the place that held this value initially.
     pub(crate) fn initial_place(&self) -> Option<ExecutionPlace> {
-        Some(ExecutionPlace { root: self.initial_root()?.clone(), projections: Arc::clone(&self.projections) })
+        Some(ExecutionPlace {
+            root: self.initial_root()?.clone(),
+            projections: Arc::clone(&self.projections),
+        })
     }
 
     pub(crate) const fn initial_root(&self) -> Option<&PlaceRoot> {
@@ -159,7 +168,10 @@ impl ValueName {
     /// Whether this is a constant whose value is only known for each instance.
     pub(crate) fn is_constant(&self) -> bool {
         self.constant_term().is_some()
-            || matches!(self.reference(), Some(BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(_))))
+            || matches!(
+                self.reference(),
+                Some(BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(_)))
+            )
     }
 
     /// Returns the binding whose initial value roots this name, when one does.
@@ -177,7 +189,8 @@ impl ExecutionPlace {
     pub(crate) fn slot(slot: u32) -> Self {
         BoundReferenceTarget::Surface(
             bray_symbols::StaticSymbolId::from_symbol_id(bray_symbols::SymbolId::new(slot)).into(),
-        ).into()
+        )
+        .into()
     }
 }
 
@@ -234,7 +247,8 @@ impl ExecutionPlace {
             _ => None,
         };
 
-        let producer = identity.and_then(|identity| storage.identity(identity))
+        let producer = identity
+            .and_then(|identity| storage.identity(identity))
             .and_then(|identity| identity.definition_occurrence());
 
         PlaceRoot::Pointee { target: target.clone(), ty, producer }.into()
@@ -261,7 +275,9 @@ impl ExecutionPlace {
         for projection in path.projections.iter().copied() {
             let actual = place.value_in(values);
 
-            if actual.as_ref().and_then(super::ExecutionCondition::ownership_identity)
+            if actual
+                .as_ref()
+                .and_then(super::ExecutionCondition::ownership_identity)
                 .is_some_and(|(kind, _)| kind == super::ExecutionObservationKind::Reference)
             {
                 return Some(ExecutionStorageSelection::Reached);
@@ -271,7 +287,8 @@ impl ExecutionPlace {
                 Some(projection)
             } else {
                 match projection {
-                    StorageProjection::ElementFromEnd(offset) => actual.as_ref()
+                    StorageProjection::ElementFromEnd(offset) => actual
+                        .as_ref()
                         .and_then(literal_array_extent)
                         .and_then(|length| length.checked_sub(usize::try_from(offset.raw()).ok()?.checked_add(1)?))
                         .and_then(|index| u32::try_from(index).ok())
@@ -279,7 +296,8 @@ impl ExecutionPlace {
                         .or_else(|| index(&place, projection)),
                     StorageProjection::Element(_) => index(&place, projection),
                     _ => None,
-                }.map(StorageProjection::ElementFromStart)
+                }
+                .map(StorageProjection::ElementFromStart)
             };
 
             let Some(projection) = projection else {
@@ -335,8 +353,7 @@ impl ExecutionPlace {
         storage: &bray_bound_tree::StoragePlan,
         access: bray_bound_tree::StorageAccessId,
     ) -> Option<Self> {
-        Self::storage_identity(storage, storage.root_identity(access)?)?
-            .project(storage.resolved_projections(access)?)
+        Self::storage_identity(storage, storage.root_identity(access)?)?.project(storage.resolved_projections(access)?)
     }
 
     pub(crate) fn storage_path(
@@ -352,7 +369,11 @@ impl ExecutionPlace {
         storage: &bray_bound_tree::StoragePlan,
         path: &bray_bound_tree::StoragePath,
     ) -> Option<Self> {
-        Some(Self::storage_identity(storage, path.root)?.project_observation(&path.projections).0)
+        Some(
+            Self::storage_identity(storage, path.root)?
+                .project_observation(&path.projections)
+                .0,
+        )
     }
 
     pub(crate) fn storage_identity(
@@ -363,32 +384,29 @@ impl ExecutionPlace {
             bray_bound_tree::StorageIdentity::Static(selection) => {
                 return Some(PlaceRoot::Static(selection).into());
             }
-            bray_bound_tree::StorageIdentity::Parameter(parameter) => {
-                BoundReferenceTarget::Surface(parameter.into())
-            }
+            bray_bound_tree::StorageIdentity::Parameter(parameter) => BoundReferenceTarget::Surface(parameter.into()),
             bray_bound_tree::StorageIdentity::PredicateParameter(parameter) => {
                 BoundReferenceTarget::Surface(parameter.into())
             }
-            bray_bound_tree::StorageIdentity::Receiver(receiver) => {
-                BoundReferenceTarget::Surface(receiver.into())
-            }
+            bray_bound_tree::StorageIdentity::Receiver(receiver) => BoundReferenceTarget::Surface(receiver.into()),
             bray_bound_tree::StorageIdentity::ContractParameter(parameter) => {
                 BoundReferenceTarget::Local(parameter.into())
             }
             bray_bound_tree::StorageIdentity::AnonymousParameter(parameter) => {
                 BoundReferenceTarget::Local(parameter.into())
             }
-            bray_bound_tree::StorageIdentity::PostconditionResult(result) => {
-                BoundReferenceTarget::Local(result.into())
-            }
+            bray_bound_tree::StorageIdentity::PostconditionResult(result) => BoundReferenceTarget::Local(result.into()),
             kind => {
                 if let Some(reference) = storage
                     .binding_targets(bray_bound_tree::StorageBinding::Identity(identity))
                     .find_map(bray_bound_tree::StorageBindingTarget::reference_target)
-                    .or_else(|| storage.root_access(identity).and_then(|access| {
-                        storage.binding_targets(bray_bound_tree::StorageBinding::Access(access))
-                            .find_map(bray_bound_tree::StorageBindingTarget::reference_target)
-                    }))
+                    .or_else(|| {
+                        storage.root_access(identity).and_then(|access| {
+                            storage
+                                .binding_targets(bray_bound_tree::StorageBinding::Access(access))
+                                .find_map(bray_bound_tree::StorageBindingTarget::reference_target)
+                        })
+                    })
                 {
                     reference
                 } else if Self::tracks_local_storage(&kind) {
@@ -403,7 +421,8 @@ impl ExecutionPlace {
     }
 
     pub(crate) fn tracks_local_storage(kind: &bray_bound_tree::StorageIdentity) -> bool {
-        matches!(kind,
+        matches!(
+            kind,
             bray_bound_tree::StorageIdentity::LocalOwned(_)
                 | bray_bound_tree::StorageIdentity::Temporary(_)
                 | bray_bound_tree::StorageIdentity::Evaluated(_)
@@ -417,27 +436,18 @@ impl ExecutionPlace {
 }
 
 impl<Root: Clone> ComponentPath<Root> {
-    pub(crate) fn value_in(
-        &self,
-        values: &(impl ExecutionValues<Root> + ?Sized),
-    ) -> Option<super::ExecutionCondition> {
+    pub(crate) fn value_in(&self, values: &(impl ExecutionValues<Root> + ?Sized)) -> Option<super::ExecutionCondition> {
         values.value_at(self)
     }
 
-    pub(crate) fn project(
-        self,
-        projections: &[StorageProjection],
-    ) -> Option<Self> {
+    pub(crate) fn project(self, projections: &[StorageProjection]) -> Option<Self> {
         let (place, observed) = self.project_observation(projections);
 
         (observed.len() == projections.len()).then_some(place)
     }
 
     /// Selects the nearest observable prefix of a checked physical path.
-    pub(crate) fn project_observation<'path>(
-        self,
-        path: &'path [StorageProjection],
-    ) -> (Self, &'path [StorageProjection]) {
+    pub(crate) fn project_observation(self, path: &[StorageProjection]) -> (Self, &[StorageProjection]) {
         if path.is_empty() {
             return (self, path);
         }
@@ -452,12 +462,7 @@ impl<Root: Clone> ComponentPath<Root> {
     pub(crate) fn component(mut self, projection: StorageProjection) -> Self {
         assert!(projection.names_component(), "{projection:?} does not name one component");
 
-        self.projections = self
-            .projections
-            .iter()
-            .copied()
-            .chain([projection])
-            .collect();
+        self.projections = self.projections.iter().copied().chain([projection]).collect();
 
         self
     }
@@ -473,11 +478,7 @@ impl<Root: Clone> ComponentPath<Root> {
     where
         Root: Ord,
     {
-        if places
-            .range(self.clone()..)
-            .next()
-            .is_some_and(|place| self.contains(place))
-        {
+        if places.range(self.clone()..).next().is_some_and(|place| self.contains(place)) {
             return true;
         }
 
@@ -501,13 +502,20 @@ impl<Root: Clone> ComponentPath<Root> {
 fn literal_array_extent(mut value: &super::ExecutionCondition) -> Option<usize> {
     loop {
         match value.kind() {
-            super::ExecutionConditionKind::CapturedValue { value: contents, .. } | super::ExecutionConditionKind::DeferredValue { value: contents, .. } => value = contents,
-            super::ExecutionConditionKind::Observation { contents, kind: super::ExecutionObservationKind::Owned | super::ExecutionObservationKind::Scalar, .. } => value = contents,
+            super::ExecutionConditionKind::CapturedValue { value: contents, .. }
+            | super::ExecutionConditionKind::DeferredValue { value: contents, .. } => value = contents,
+            super::ExecutionConditionKind::Observation {
+                contents,
+                kind: super::ExecutionObservationKind::Owned | super::ExecutionObservationKind::Scalar,
+                ..
+            } => value = contents,
             super::ExecutionConditionKind::Constructed(base, _) => value = base,
-            super::ExecutionConditionKind::Literal(value) => return match value.kind() {
-                bray_symbols::ConstantValueKind::Array(elements) => Some(elements.len()),
-                _ => None,
-            },
+            super::ExecutionConditionKind::Literal(value) => {
+                return match value.kind() {
+                    bray_symbols::ConstantValueKind::Array(elements) => Some(elements.len()),
+                    _ => None,
+                };
+            }
             _ => return None,
         }
     }

@@ -32,13 +32,17 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let wrapping = if matches!(invocation, InvocationOutputs::Call { .. }) {
                 self.invocation_wrapping(occurrence, root)
-            } else { Vec::new() };
+            } else {
+                Vec::new()
+            };
 
             let adaptation = if input.starts_with(wrapping.as_slice()) {
                 &[][..]
             } else {
                 // Returning the complete adapted owner also returns its wrapper.
-                let Some(adaptation) = wrapping.strip_prefix(input) else { continue; };
+                let Some(adaptation) = wrapping.strip_prefix(input) else {
+                    continue;
+                };
 
                 output.extend_from_slice(adaptation);
 
@@ -53,27 +57,42 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             } else {
                 let captured = match invocation {
                     InvocationOutputs::Call { .. } => self.execution.invocation_capture(entry, occurrence, root),
-                    InvocationOutputs::Frame { has_receiver, .. } => root.input_ordinal(*has_receiver)
+                    InvocationOutputs::Frame { has_receiver, .. } => root
+                        .input_ordinal(*has_receiver)
                         .and_then(|ordinal| entry.argument_storage(ordinal)),
                     InvocationOutputs::Lifecycle { .. } => unreachable!("cleanup has no returned owner"),
                 };
 
-                let Some(captured) = captured else { continue; };
+                let Some(captured) = captured else {
+                    continue;
+                };
 
                 if route.is_borrowed() {
                     let input = input.strip_prefix(wrapping.as_slice()).unwrap_or_default();
-                    let captured = input.iter().fold(captured.clone(), |captured, projection| captured.project(*projection));
+
+                    let captured = input
+                        .iter()
+                        .fold(captured.clone(), |captured, projection| captured.project(*projection));
 
                     vec![Source::Captured(captured)]
                 } else if adaptation.is_empty() {
-                    let path = if wrapping.is_empty() { std::borrow::Cow::Borrowed(path) }
-                        else {
-                            let Some(path) = self.invocation_reference_path(occurrence, root, path) else { continue; };
-
-                            path
+                    let path = if wrapping.is_empty() {
+                        std::borrow::Cow::Borrowed(path)
+                    } else {
+                        let Some(path) = self.invocation_reference_path(occurrence, root, path) else {
+                            continue;
                         };
 
-                    let Some(sources) = state.memory.captured_reference_sources(self.request.semantic_values(), captured, &path) else { continue; };
+                        path
+                    };
+
+                    let Some(sources) =
+                        state
+                            .memory
+                            .captured_reference_sources(self.request.semantic_values(), captured, &path)
+                    else {
+                        continue;
+                    };
 
                     sources
                 } else {
@@ -100,7 +119,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let preservation = preservation.subtree(adaptation);
 
         for source in sources {
-            state.memory.stage_preserved_value(occurrence, &source, output.clone(), &preservation);
+            state
+                .memory
+                .stage_preserved_value(occurrence, &source, output.clone(), &preservation);
         }
     }
 
@@ -108,10 +129,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         &mut self,
         candidates: bray_symbols::DependencyOwnedResult<
             bray_bound_tree::StorageProjection,
-            (
-                bray_symbols::ConstantTermId,
-                crate::analysis::guarantee::OwnedReturnCondition,
-            ),
+            (bray_symbols::ConstantTermId, crate::analysis::guarantee::OwnedReturnCondition),
         >,
     ) -> crate::CheckerQueryResult<bray_symbols::DependencyOwnedResult, C::UpstreamError> {
         use bray_symbols::ConstantTermData;
@@ -122,10 +140,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             &mut |candidate| {
                 let (input, shape) = candidate.input();
 
-                let transfer = bray_symbols::DependencyOwnedTransfer::new(
-                    input,
-                    candidate.output().iter().copied(),
-                ).with_preservation(candidate.preservation().clone());
+                let transfer = bray_symbols::DependencyOwnedTransfer::new(input, candidate.output().iter().copied())
+                    .with_preservation(candidate.preservation().clone());
 
                 use crate::analysis::guarantee::OwnedReturnCondition;
 
@@ -134,27 +150,22 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 let mut projections = Vec::new();
 
                 let ordinal = loop {
-                    match self
-                        .request
-                        .semantic_values()
-                        .constant_term_data(term)
-                    {
+                    match self.request.semantic_values().constant_term_data(term) {
                         ConstantTermData::CallableArgument(ordinal) => break ordinal.raw(),
                         ConstantTermData::Projection(projection) => {
                             projections.push(projection.kind());
                             term = projection.subject();
                         }
-                        _ => unreachable!(
-                            "inferred ownership source contains only input projections"
-                        ),
+                        _ => unreachable!("inferred ownership source contains only input projections"),
                     }
                 };
 
-                let inputs = self.request.trusted_contracts()
+                let inputs = self
+                    .request
+                    .trusted_contracts()
                     .expect("owned transfer inference retains formal inputs");
 
-                let input = inputs.inputs
-                    [usize::try_from(ordinal).expect("formal input ordinal fits the target")];
+                let input = inputs.inputs[usize::try_from(ordinal).expect("formal input ordinal fits the target")];
 
                 let target = bray_bound_tree::StorageBindingTarget::from_reference_target(input)
                     .expect("formal ownership input has a storage binding role");
@@ -223,18 +234,31 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                                     .expect("owned result retains a portable output projection")
                             }),
                         )
-                        .with_preservation(transfer.preservation().try_map_projections(&mut |projection| {
-                            Ok::<_, std::convert::Infallible>(crate::storage::constant_projection(*projection)
-                                .expect("owned retained data has a portable projection"))
-                        }).expect("checked owned data projection mapping is infallible")),
+                        .with_preservation(
+                            transfer
+                                .preservation()
+                                .try_map_projections(&mut |projection| {
+                                    Ok::<_, std::convert::Infallible>(
+                                        crate::storage::constant_projection(*projection)
+                                            .expect("owned retained data has a portable projection"),
+                                    )
+                                })
+                                .expect("checked owned data projection mapping is infallible"),
+                        ),
                     );
 
-                    let Some(condition) = condition else { return Ok(transfer); };
+                    let Some(condition) = condition else {
+                        return Ok(transfer);
+                    };
 
-                    let inactive = self.request.semantic_values().intern_constant_term(ConstantTermData::Unary {
-                        operation: bray_symbols::ConstantUnaryOperation::LogicalNot,
-                        operand: condition,
-                    }).expect("checked payload guard belongs to its semantic store");
+                    let inactive = self
+                        .request
+                        .semantic_values()
+                        .intern_constant_term(ConstantTermData::Unary {
+                            operation: bray_symbols::ConstantUnaryOperation::LogicalNot,
+                            operand: condition,
+                        })
+                        .expect("checked payload guard belongs to its semantic store");
 
                     return Ok(bray_symbols::DependencyOwnedResult::choice([
                         bray_symbols::DependencyOwnedResult::case(condition, transfer),
@@ -276,10 +300,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         use bray_bound_tree::StorageProjection;
         use bray_symbols::{ConstantValueData, ConstantValueKind};
 
-        let inputs = self
-            .request
-            .trusted_contracts()
-            .expect("owned result retains formal inputs");
+        let inputs = self.request.trusted_contracts().expect("owned result retains formal inputs");
 
         let result = match self
             .storage
@@ -302,10 +323,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             let condition = match projection {
                 StorageProjection::NullableValue => {
                     assert!(
-                        matches!(
-                            self.request.semantic_values().type_data(ty),
-                            TypeData::Nullable(_)
-                        ),
+                        matches!(self.request.semantic_values().type_data(ty), TypeData::Nullable(_)),
                         "inactive nullable output retains its nullable type"
                     );
 
@@ -327,10 +345,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             if let Some(condition) = condition {
                 guard = Some(match guard {
-                    Some(previous) => ExecutionCondition::operation(
-                        BoundOperator::LogicalAnd,
-                        vec![previous, condition],
-                    ),
+                    Some(previous) => {
+                        ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![previous, condition])
+                    }
                     None => condition,
                 });
             }

@@ -6,10 +6,9 @@ pub(super) fn has_conditions(requirements: &[DependencyRequirement]) -> bool {
     requirements.iter().any(|requirement| match requirement {
         DependencyRequirement::CleanupDependencies { .. } => true,
         DependencyRequirement::Guarded(guarded) => has_conditions(guarded.requirements()),
-        DependencyRequirement::FixedPoint {
-            definitions,
-            result,
-        } => definitions.iter().any(|items| has_conditions(items)) || has_conditions(result),
+        DependencyRequirement::FixedPoint { definitions, result } => {
+            definitions.iter().any(|items| has_conditions(items)) || has_conditions(result)
+        }
         DependencyRequirement::ResultCall { inputs, .. } => inputs
             .iter()
             .any(|input| has_conditions(input.values()) || has_conditions(input.storage())),
@@ -55,12 +54,7 @@ pub(super) fn exact_predicate_requirements<C: CheckerRequestContext + ?Sized>(
 
     let mut cleanup = crate::asynchronous::CleanupShapeResolver::new(request);
 
-    let parts = crate::asynchronous::full_cleanup_parts(
-        &mut cleanup,
-        ty,
-        request.unit().key().source(),
-        false,
-    )?;
+    let parts = crate::asynchronous::full_cleanup_parts(&mut cleanup, ty, request.unit().key().source(), false)?;
 
     if parts.diagnostics().has_errors() {
         return Ok(vec![DependencyRequirement::cleanup_dependencies(ty, [])]);

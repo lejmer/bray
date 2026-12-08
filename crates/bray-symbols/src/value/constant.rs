@@ -5,9 +5,8 @@ use bray_base::{shared_slice, shared_str};
 use bray_symbols_derive::SemanticValue;
 
 use crate::{
-    AnyConstantDefinitionId, ConstantSymbolId, GenericConstParameterSymbolId, SemanticIds,
-    StructFieldSymbolId, SymbolIds, SymbolOrdinal, TraitConstantMemberSymbolId,
-    UnionPayloadFieldSymbolId, UnionVariantSymbolId,
+    AnyConstantDefinitionId, ConstantSymbolId, GenericConstParameterSymbolId, SemanticIds, StructFieldSymbolId,
+    SymbolIds, SymbolOrdinal, TraitConstantMemberSymbolId, UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
 use super::{CallableInstanceId, ConstantTermId, ConstantValueId, ImplementationInstanceId, TypeId};
@@ -44,8 +43,7 @@ impl IntegerConstant {
     pub fn magnitude_bits(&self) -> usize {
         self.magnitude.first().map_or(0, |first| {
             self.magnitude.len() * 8
-                - usize::try_from(first.leading_zeros())
-                    .expect("one byte's bit count fits the host")
+                - usize::try_from(first.leading_zeros()).expect("one byte's bit count fits the host")
         })
     }
 
@@ -56,10 +54,7 @@ impl IntegerConstant {
 
     /// Creates a canonical integer from a sign and big-endian unsigned magnitude.
     pub fn new(sign: IntegerSign, magnitude: impl IntoIterator<Item = u8>) -> Self {
-        let magnitude: Vec<_> = magnitude
-            .into_iter()
-            .skip_while(|byte| *byte == 0)
-            .collect();
+        let magnitude: Vec<_> = magnitude.into_iter().skip_while(|byte| *byte == 0).collect();
 
         let sign = if magnitude.is_empty() {
             IntegerSign::NonNegative
@@ -67,18 +62,26 @@ impl IntegerConstant {
             sign
         };
 
-        Self {
-            sign,
-            magnitude: shared_slice(magnitude),
-        }
+        Self { sign, magnitude: shared_slice(magnitude) }
     }
 
     /// Reads a canonical sign and magnitude, rejecting leading zero bytes and negative zero.
-    pub(super) fn from_canonical(negative: bool, magnitude: Arc<[u8]>) -> Option<Self> {
-        let canonical = magnitude.first().map_or(!negative, |first| *first != 0);
+    pub(super) fn from_canonical(
+        negative: bool,
+        magnitude: Arc<[u8]>,
+    ) -> Result<Self, bray_diagnostics::DiagnosticSemanticValueDefect> {
+        match magnitude.first() {
+            Some(0) => return Err(bray_diagnostics::DiagnosticSemanticValueDefect::IntegerLeadingZero),
+            None if negative => return Err(bray_diagnostics::DiagnosticSemanticValueDefect::IntegerNegativeZero),
+            Some(_) | None => {}
+        }
 
-        canonical.then_some(Self {
-            sign: if negative { IntegerSign::Negative } else { IntegerSign::NonNegative },
+        Ok(Self {
+            sign: if negative {
+                IntegerSign::Negative
+            } else {
+                IntegerSign::NonNegative
+            },
             magnitude,
         })
     }
@@ -91,10 +94,7 @@ impl IntegerConstant {
             IntegerSign::Negative
         };
 
-        Self {
-            sign,
-            magnitude: Arc::clone(&self.magnitude),
-        }
+        Self { sign, magnitude: Arc::clone(&self.magnitude) }
     }
 
     /// Returns this integer's canonical sign.
@@ -128,9 +128,9 @@ impl IntegerConstant {
             return None;
         }
 
-        self.magnitude.iter().try_fold(0_u128, |value, byte| {
-            value.checked_mul(256)?.checked_add(u128::from(*byte))
-        })
+        self.magnitude
+            .iter()
+            .try_fold(0_u128, |value, byte| value.checked_mul(256)?.checked_add(u128::from(*byte)))
     }
 }
 
@@ -187,7 +187,7 @@ impl RealConstantBits {
 
 /// The closed payload of one typed constant-evaluation value.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-#[semantic(family = Constant, check = is_portable)]
+#[semantic(family = Constant, check = validate)]
 pub enum ConstantValueKind<I: SemanticIds = SymbolIds> {
     /// The single canonical recovery value.
     #[semantic(tag = 1)]
@@ -237,6 +237,10 @@ pub enum ConstantValueKind<I: SemanticIds = SymbolIds> {
     #[semantic(tag = 14)]
     Array(Arc<[I::ConstantValue]>),
     /// Ordered fields of a product value.
+    #[expect(
+        clippy::type_complexity,
+        reason = "the SemanticValue derive reads the structure of this variant from its spelled type, so an alias would hide it"
+    )]
     #[semantic(tag = 15)]
     Product(Arc<[(I::Symbol<StructFieldSymbolId>, I::ConstantValue)]>),
     /// An active union variant and its ordered payload values.
@@ -245,6 +249,10 @@ pub enum ConstantValueKind<I: SemanticIds = SymbolIds> {
         /// Exact active variant.
         variant: I::Symbol<UnionVariantSymbolId>,
         /// Ordered payload values.
+        #[expect(
+            clippy::type_complexity,
+            reason = "the SemanticValue derive reads the structure of this field from its spelled type, so an alias would hide it"
+        )]
         fields: Arc<[(I::Symbol<UnionPayloadFieldSymbolId>, I::ConstantValue)]>,
     },
 }
@@ -254,6 +262,14 @@ impl<I: SemanticIds> ConstantValueKind<I> {
     /// evaluation-time observations stay inside one compilation.
     pub const fn is_portable(&self) -> bool {
         !matches!(self, Self::Error | Self::StaticAddress(_) | Self::Borrowed(_))
+    }
+
+    const fn validate(&self) -> Result<(), bray_diagnostics::DiagnosticSemanticValueDefect> {
+        if self.is_portable() {
+            Ok(())
+        } else {
+            Err(bray_diagnostics::DiagnosticSemanticValueDefect::ConstantValueNotPortable)
+        }
     }
 }
 
@@ -274,9 +290,7 @@ impl ConstantValueKind {
     }
 
     /// Creates an ordered product constant payload.
-    pub fn product(
-        fields: impl IntoIterator<Item = (StructFieldSymbolId, ConstantValueId)>,
-    ) -> Self {
+    pub fn product(fields: impl IntoIterator<Item = (StructFieldSymbolId, ConstantValueId)>) -> Self {
         Self::Product(shared_slice(fields))
     }
 
@@ -285,10 +299,7 @@ impl ConstantValueKind {
         variant: UnionVariantSymbolId,
         fields: impl IntoIterator<Item = (UnionPayloadFieldSymbolId, ConstantValueId)>,
     ) -> Self {
-        Self::Union {
-            variant,
-            fields: shared_slice(fields),
-        }
+        Self::Union { variant, fields: shared_slice(fields) }
     }
 }
 
@@ -484,10 +495,7 @@ impl Copy for ConstantProjection {}
 
 impl<I: SemanticIds> ConstantProjection<I> {
     /// Creates a checked constant projection.
-    pub const fn new(
-        subject: I::ConstantTerm,
-        kind: ConstantProjectionKind<I>,
-    ) -> Self {
+    pub const fn new(subject: I::ConstantTerm, kind: ConstantProjectionKind<I>) -> Self {
         Self { subject, kind }
     }
 
@@ -586,6 +594,10 @@ pub enum ConstantTermData<I: SemanticIds = SymbolIds> {
         count: I::ConstantTerm,
     },
     /// Ordered product fields whose values may remain open.
+    #[expect(
+        clippy::type_complexity,
+        reason = "the SemanticValue derive reads the structure of this variant from its spelled type, so an alias would hide it"
+    )]
     #[semantic(tag = 15)]
     Product(Arc<[(I::Symbol<StructFieldSymbolId>, I::ConstantTerm)]>),
     /// An active union variant whose payload values may remain open.
@@ -594,6 +606,10 @@ pub enum ConstantTermData<I: SemanticIds = SymbolIds> {
         /// Exact active variant.
         variant: I::Symbol<UnionVariantSymbolId>,
         /// Ordered payload fields.
+        #[expect(
+            clippy::type_complexity,
+            reason = "the SemanticValue derive reads the structure of this field from its spelled type, so an alias would hide it"
+        )]
         fields: Arc<[(I::Symbol<UnionPayloadFieldSymbolId>, I::ConstantTerm)]>,
     },
     /// A trait constant whose implementation is selected after its subject is instantiated.
@@ -666,9 +682,7 @@ impl ConstantTermData {
     }
 
     /// Creates an ordered product constant term.
-    pub fn product(
-        fields: impl IntoIterator<Item = (StructFieldSymbolId, ConstantTermId)>,
-    ) -> Self {
+    pub fn product(fields: impl IntoIterator<Item = (StructFieldSymbolId, ConstantTermId)>) -> Self {
         Self::Product(shared_slice(fields))
     }
 
@@ -677,10 +691,7 @@ impl ConstantTermData {
         variant: UnionVariantSymbolId,
         fields: impl IntoIterator<Item = (UnionPayloadFieldSymbolId, ConstantTermId)>,
     ) -> Self {
-        Self::Union {
-            variant,
-            fields: shared_slice(fields),
-        }
+        Self::Union { variant, fields: shared_slice(fields) }
     }
 
     /// Creates a checked constant-call term.
@@ -703,10 +714,7 @@ impl ConstantTermData {
         predicate: crate::PredicateInstanceData,
         arguments: impl IntoIterator<Item = ConstantTermId>,
     ) -> Self {
-        Self::PredicateCall {
-            predicate,
-            arguments: shared_slice(arguments),
-        }
+        Self::PredicateCall { predicate, arguments: shared_slice(arguments) }
     }
 }
 
@@ -735,10 +743,8 @@ mod tests {
         let overflow = IntegerConstant::new(IntegerSign::NonNegative, [1, 0, 0, 0, 0, 0, 0, 0, 0]);
         let maximum_u128 = IntegerConstant::new(IntegerSign::NonNegative, [0xff; 16]);
 
-        let overflow_u128 = IntegerConstant::new(
-            IntegerSign::NonNegative,
-            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        );
+        let overflow_u128 =
+            IntegerConstant::new(IntegerSign::NonNegative, [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 
         let negative = IntegerConstant::new(IntegerSign::Negative, [1]);
 

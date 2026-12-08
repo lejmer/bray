@@ -3,13 +3,11 @@ use std::hash::Hasher;
 use std::path::{Path, PathBuf};
 
 use bray_base::StableDigestHasher;
-use bray_diagnostics::{
-    DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
-};
+use bray_diagnostics::{DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation};
 use bray_emitter::ManagedOperation;
 use bray_test_protocol::{
-    TestCatalog, TestCatalogDecodeError, TestCatalogDigest, TestCatalogEntryId, TestProtocolError,
-    decode_test_catalog, protocol_version,
+    TestCatalog, TestCatalogDecodeError, TestCatalogDigest, TestCatalogEntryId, TestProtocolError, decode_test_catalog,
+    protocol_version,
 };
 
 #[derive(Clone, Copy)]
@@ -34,27 +32,18 @@ impl BuiltTestHost {
     ) -> Result<Self, DiagnosticProjectCommandFailure> {
         let (_, publication) = read_host(&executable, &catalog_path)?;
 
-        Ok(Self {
-            executable,
-            catalog_path,
-            publication,
-            scratch,
-        })
+        Ok(Self { executable, catalog_path, publication, scratch })
     }
 
     pub(super) fn load(self) -> Result<LoadedTestHost, DiagnosticProjectCommandFailure> {
         let (catalog, publication) = read_host(&self.executable, &self.catalog_path)?;
 
         if publication.catalog != self.publication.catalog {
-            return Err(DiagnosticProjectCommandFailure::TestHostChanged {
-                path: self.catalog_path,
-            });
+            return Err(DiagnosticProjectCommandFailure::TestHostChanged { path: self.catalog_path });
         }
 
         if publication.executable != self.publication.executable {
-            return Err(DiagnosticProjectCommandFailure::TestHostChanged {
-                path: self.executable,
-            });
+            return Err(DiagnosticProjectCommandFailure::TestHostChanged { path: self.executable });
         }
 
         Ok(LoadedTestHost {
@@ -98,10 +87,8 @@ fn read_host(
     let bytes = read(catalog_path)?;
 
     let (catalog, catalog_digest) = decode_test_catalog(&bytes).map_err(|error| match error {
-        TestCatalogDecodeError::Protocol(TestProtocolError::Malformed) => {
-            DiagnosticProjectCommandFailure::MalformedTestCatalog {
-                path: catalog_path.to_path_buf(),
-            }
+        TestCatalogDecodeError::Protocol(TestProtocolError::Malformed | TestProtocolError::InvalidUtf8(_)) => {
+            DiagnosticProjectCommandFailure::MalformedTestCatalog { path: catalog_path.to_path_buf() }
         }
         TestCatalogDecodeError::Entries(cause) => match cause {
             bray_test_protocol::TestCatalogBuildError::DuplicateIdentity(identity) => {
@@ -128,12 +115,10 @@ fn read_host(
             }
         }
         TestCatalogDecodeError::Protocol(TestProtocolError::ResourceLimit) => {
-            DiagnosticProjectCommandFailure::TestCatalogCapacityExceeded {
-                path: catalog_path.to_path_buf(),
-            }
+            DiagnosticProjectCommandFailure::TestCatalogCapacityExceeded { path: catalog_path.to_path_buf() }
         }
-        TestCatalogDecodeError::Protocol(TestProtocolError::Io) => {
-            panic!("in-memory test catalog decoding cannot perform host I/O: {catalog_path:?}")
+        TestCatalogDecodeError::Protocol(TestProtocolError::Io(kind)) => {
+            panic!("in-memory test catalog decoding cannot perform host I/O ({kind:?}): {catalog_path:?}")
         }
     })?;
 
@@ -158,8 +143,7 @@ mod tests {
     use super::BuiltTestHost;
     use crate::tack::error::operation_diagnostics;
     use bray_diagnostics::{
-        DiagnosticIoErrorKind, DiagnosticKind, DiagnosticProjectCommandFailure,
-        DiagnosticProjectOperation,
+        DiagnosticIoErrorKind, DiagnosticKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
     };
 
     #[test]
@@ -187,18 +171,30 @@ mod tests {
                 let (executable, catalog_path) = write_empty_test_host(directory.path());
 
                 let host = after_publication.then(|| {
-                    BuiltTestHost::try_new(executable.clone(), catalog_path.clone(), scratch_operation(directory.path()))
-                        .unwrap_or_else(|failure| panic!("valid publication: {failure:?}"))
+                    BuiltTestHost::try_new(
+                        executable.clone(),
+                        catalog_path.clone(),
+                        scratch_operation(directory.path()),
+                    )
+                    .unwrap_or_else(|failure| panic!("valid publication: {failure:?}"))
                 });
 
-                let missing = if catalog { &catalog_path } else { &executable };
+                let missing = if catalog {
+                    &catalog_path
+                } else {
+                    &executable
+                };
 
-                std::fs::rename(missing, missing.with_extension("saved"))
-                    .expect("move the owned fixture file aside");
+                std::fs::rename(missing, missing.with_extension("saved")).expect("move the owned fixture file aside");
 
                 let failure = match host {
                     Some(host) => host.load().err(),
-                    None => BuiltTestHost::try_new(executable.clone(), catalog_path.clone(), scratch_operation(directory.path())).err(),
+                    None => BuiltTestHost::try_new(
+                        executable.clone(),
+                        catalog_path.clone(),
+                        scratch_operation(directory.path()),
+                    )
+                    .err(),
                 }
                 .expect("missing host file must remain an operational failure");
 
@@ -241,8 +237,7 @@ mod tests {
             if malformed {
                 bytes.clear();
             } else {
-                bytes[VERSION_OFFSET..VERSION_OFFSET + size_of::<u32>()]
-                    .copy_from_slice(&actual.to_le_bytes());
+                bytes[VERSION_OFFSET..VERSION_OFFSET + size_of::<u32>()].copy_from_slice(&actual.to_le_bytes());
             }
 
             std::fs::write(&catalog_path, bytes).expect("replace owned catalog contents");

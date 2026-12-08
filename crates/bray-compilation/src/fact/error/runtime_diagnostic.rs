@@ -4,17 +4,11 @@ use super::diagnostic_context::{count_field, identity_field, key_field, natural_
 
 use crate::fact::{CompilationFactKey, FactRuntimeError, FactRuntimeFailure};
 
-pub(crate) fn diagnostic_fact_runtime_failure(
-    error: &FactRuntimeError,
-) -> DiagnosticFactRuntimeFailure {
+pub(crate) fn diagnostic_fact_runtime_failure(error: &FactRuntimeError) -> DiagnosticFactRuntimeFailure {
     use FactRuntimeFailure as Failure;
 
     let (reason, context) = match error.cause() {
-        Failure::CapacityExhausted {
-            resource,
-            fact,
-            task,
-        } => {
+        Failure::CapacityExhausted { resource, fact, task } => {
             let mut context = vec![key_field("resource", capacity_resource_key(*resource))];
 
             push_optional_fact(&mut context, "fact_kind", "fact_identity", fact.as_ref());
@@ -26,10 +20,7 @@ pub(crate) fn diagnostic_fact_runtime_failure(
             "unit_source_capacity_exhausted",
             vec![natural_field("source_count", *source_count)],
         ),
-        Failure::UnitIdentityCapacityExhausted {
-            unit,
-            source_ordinal,
-        } => (
+        Failure::UnitIdentityCapacityExhausted { unit, source_ordinal } => (
             "unit_identity_capacity_exhausted",
             vec![
                 identity_field("unit", unit),
@@ -121,9 +112,7 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::CheckedBodyBehavior(_) => "checked_body_behavior",
         Value::SourceOutputUnit(_) => "source_output_unit",
         Value::ExecutionGuaranteeDiagnostics => "execution_guarantee_diagnostics",
-        Value::ImportedStandardLibraryRecognition => {
-            "imported_standard_library_recognition"
-        }
+        Value::ImportedStandardLibraryRecognition => "imported_standard_library_recognition",
         Value::LoweredUnit(_) => "lowered_unit",
         Value::CodegenArtifact(_) => "codegen_artifact",
         Value::OptimizedMir(_) => "optimized_mir",

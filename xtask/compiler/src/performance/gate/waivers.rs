@@ -17,9 +17,7 @@ pub(super) fn apply(
         validate(waiver, today, report.policy.maximum_waiver_days)?;
 
         if !scopes.insert((&waiver.workload, &waiver.metric, &waiver.target)) {
-            return Err(
-                "performance waivers repeat a workload, metric, and target scope".to_owned(),
-            );
+            return Err("performance waivers repeat a workload, metric, and target scope".to_owned());
         }
 
         let known_scope = report
@@ -43,10 +41,7 @@ pub(super) fn apply(
         }
 
         if !issue_is_open(&waiver.issue)? {
-            return Err(format!(
-                "waiver tracking issue is not open: {}",
-                waiver.issue
-            ));
+            return Err(format!("waiver tracking issue is not open: {}", waiver.issue));
         }
 
         for decision in &mut report.decisions {
@@ -55,12 +50,10 @@ pub(super) fn apply(
                 && report.candidate_identity.target == waiver.target
             {
                 if decision.candidate > waiver.maximum_value
-                    || decision.candidate.saturating_sub(decision.baseline)
-                        > waiver.maximum_increase
+                    || decision.candidate.saturating_sub(decision.baseline) > waiver.maximum_increase
                     || decision.confirmation.is_some_and(|evidence| {
                         evidence.candidate > waiver.maximum_value
-                            || evidence.candidate.saturating_sub(evidence.baseline)
-                                > waiver.maximum_increase
+                            || evidence.candidate.saturating_sub(evidence.baseline) > waiver.maximum_increase
                     })
                 {
                     return Err(format!(
@@ -76,11 +69,12 @@ pub(super) fn apply(
         report.active_waivers.push(waiver.clone());
     }
 
-    report.blocking =
-        report.decisions.iter().any(|decision| {
-            decision.state == State::ConfirmedRegression && decision.waiver.is_none()
-        }) || !report.comparison.baseline_conformance_failures.is_empty()
-            || !report.comparison.candidate_conformance_failures.is_empty();
+    report.blocking = report
+        .decisions
+        .iter()
+        .any(|decision| decision.state == State::ConfirmedRegression && decision.waiver.is_none())
+        || !report.comparison.baseline_conformance_failures.is_empty()
+        || !report.comparison.candidate_conformance_failures.is_empty();
 
     Ok(())
 }
@@ -106,7 +100,9 @@ fn validate(waiver: &Waiver, today: u64, maximum_days: u64) -> Result<(), String
             .and_then(|identity| bray_target::NativeTarget::for_identity(&identity))
             .is_none()
     {
-        return Err("waiver requires an exact scope, owner, rationale, approver, and repository PR approval URL".to_owned());
+        return Err(
+            "waiver requires an exact scope, owner, rationale, approver, and repository PR approval URL".to_owned(),
+        );
     }
 
     issue_identifier(&waiver.issue)?;
@@ -114,8 +110,7 @@ fn validate(waiver: &Waiver, today: u64, maximum_days: u64) -> Result<(), String
     let approved = date(&waiver.approved_on)?;
     let expiry = date(&waiver.expires_on)?;
 
-    if approved > today || expiry <= today || expiry <= approved || expiry - approved > maximum_days
-    {
+    if approved > today || expiry <= today || expiry <= approved || expiry - approved > maximum_days {
         return Err(format!(
             "waiver is expired or outside its approved time limit: {}",
             waiver.expires_on
@@ -134,6 +129,7 @@ pub(super) fn today() -> Result<u64, String> {
 
 pub(super) fn date(value: &str) -> Result<u64, String> {
     let invalid = || format!("invalid waiver date, expected YYYY-MM-DD: {value}");
+    let invalid_number = |error: std::num::ParseIntError| format!("{}: {error}", invalid());
 
     if value.len() != 10
         || !value.bytes().enumerate().all(|(index, byte)| {
@@ -147,17 +143,19 @@ pub(super) fn date(value: &str) -> Result<u64, String> {
         return Err(invalid());
     }
 
-    let year: u64 = value[..4].parse().map_err(|_| invalid())?;
-    let month: usize = value[5..7].parse().map_err(|_| invalid())?;
-    let day: u64 = value[8..].parse().map_err(|_| invalid())?;
+    let year: u64 = value[..4].parse().map_err(invalid_number)?;
+    let month: usize = value[5..7].parse().map_err(invalid_number)?;
+    let day: u64 = value[8..].parse().map_err(invalid_number)?;
 
-    let leap = |year: u64| {
-        year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
-    };
+    let leap = |year: u64| year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
 
     let months = [
         31,
-        if leap(year) { 29 } else { 28 },
+        if leap(year) {
+            29
+        } else {
+            28
+        },
         31,
         30,
         31,
@@ -170,16 +168,18 @@ pub(super) fn date(value: &str) -> Result<u64, String> {
         31,
     ];
 
-    if !(1970..=9999).contains(&year)
-        || !(1..=12).contains(&month)
-        || day == 0
-        || day > months[month - 1]
-    {
+    if !(1970..=9999).contains(&year) || !(1..=12).contains(&month) || day == 0 || day > months[month - 1] {
         return Err(invalid());
     }
 
     Ok((1970..year)
-        .map(|year| if leap(year) { 366 } else { 365 })
+        .map(|year| {
+            if leap(year) {
+                366
+            } else {
+                365
+            }
+        })
         .sum::<u64>()
         + months[..month - 1].iter().sum::<u64>()
         + day
@@ -193,9 +193,7 @@ fn issue_identifier(url: &str) -> Result<&str, String> {
         .ok_or_else(|| "waiver requires a Bray Linear issue URL".to_owned())?;
 
     if !identifier.strip_prefix("BRA-").is_some_and(|number| {
-        !number.is_empty()
-            && number.bytes().all(|byte| byte.is_ascii_digit())
-            && !number.starts_with('0')
+        !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) && !number.starts_with('0')
     }) {
         return Err("waiver requires an exact Bray Linear issue identifier".to_owned());
     }
@@ -206,8 +204,11 @@ fn issue_identifier(url: &str) -> Result<&str, String> {
 pub(super) fn live_issue_is_open(url: &str) -> Result<bool, String> {
     let identifier = issue_identifier(url)?;
 
-    let token = std::env::var("LINEAR_API_KEY").map_err(|_| {
-        "active waivers require LINEAR_API_KEY for live issue-state validation".to_owned()
+    let token = std::env::var("LINEAR_API_KEY").map_err(|error| match error {
+        std::env::VarError::NotPresent => {
+            "active waivers require LINEAR_API_KEY for live issue-state validation".to_owned()
+        }
+        std::env::VarError::NotUnicode(_) => "LINEAR_API_KEY must be valid Unicode".to_owned(),
     })?;
 
     if token.is_empty() || token.bytes().any(|byte| byte.is_ascii_control()) {
@@ -295,8 +296,8 @@ pub(super) fn issue_response_is_open(identifier: &str, bytes: &[u8]) -> Result<b
         r#type: String,
     }
 
-    let response: Response = serde_json::from_slice(bytes)
-        .map_err(|error| format!("invalid live Linear issue response: {error}"))?;
+    let response: Response =
+        serde_json::from_slice(bytes).map_err(|error| format!("invalid live Linear issue response: {error}"))?;
 
     if response.errors.is_some() {
         return Err("Linear rejected live waiver issue validation".to_owned());
@@ -309,8 +310,5 @@ pub(super) fn issue_response_is_open(identifier: &str, bytes: &[u8]) -> Result<b
 
     Ok(issue.identifier == identifier
         && issue.archived_at.is_none()
-        && matches!(
-            issue.state.r#type.as_str(),
-            "triage" | "backlog" | "unstarted" | "started"
-        ))
+        && matches!(issue.state.r#type.as_str(), "triage" | "backlog" | "unstarted" | "started"))
 }

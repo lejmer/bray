@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_symbols::{
-    CallableCapabilityRequirement, CallableEffectRequirement, CallableExecutionRequirement,
-    CurrentRunCancellation, LifecycleObligationKind, StaticSymbolId, TrustedCapabilitySymbolId,
+    CallableCapabilityRequirement, CallableEffectRequirement, CallableExecutionRequirement, CurrentRunCancellation,
+    LifecycleObligationKind, StaticSymbolId, TrustedCapabilitySymbolId,
 };
 
 use crate::{BoundCallableTarget, BoundSourceAnchor, BoundUnitId, BoundUnitKey, BoundUnitKind};
@@ -32,12 +32,7 @@ pub struct BodyBehaviorCall {
 impl BodyBehaviorCall {
     /// Creates one exact callable-phase contribution.
     pub const fn new(target: BoundCallableTarget, phase: BodyBehaviorPhase) -> Self {
-        Self {
-            target,
-            phase,
-            source: None,
-            anonymous_unit: None,
-        }
+        Self { target, phase, source: None, anonymous_unit: None }
     }
 
     /// Retains the source expression that selected this callable contribution.
@@ -95,10 +90,7 @@ pub struct TrustedCapabilityUse {
 
 impl TrustedCapabilityUse {
     /// Creates one use summary with canonical, duplicate-free source origins.
-    pub fn new(
-        capability: TrustedCapabilitySymbolId,
-        sources: impl IntoIterator<Item = BoundSourceAnchor>,
-    ) -> Self {
+    pub fn new(capability: TrustedCapabilitySymbolId, sources: impl IntoIterator<Item = BoundSourceAnchor>) -> Self {
         Self {
             capability,
             sources: sorted_unique_shared_slice(sources),
@@ -137,10 +129,7 @@ impl BodyBehaviorContributions {
     }
 
     /// Appends the execution contributions selected when checked lazy bodies are driven.
-    pub fn with_deferred_calls(
-        mut self,
-        calls: impl IntoIterator<Item = BodyBehaviorCall>,
-    ) -> Self {
+    pub fn with_deferred_calls(mut self, calls: impl IntoIterator<Item = BodyBehaviorCall>) -> Self {
         let mut calls = calls.into_iter().peekable();
 
         if calls.peek().is_some() {
@@ -239,20 +228,14 @@ impl CheckedBodyBehavior {
     }
 
     /// Returns checked behavior with source origins for direct trusted-capability use.
-    pub fn with_trusted_capability_uses(
-        mut self,
-        uses: impl IntoIterator<Item = TrustedCapabilityUse>,
-    ) -> Self {
+    pub fn with_trusted_capability_uses(mut self, uses: impl IntoIterator<Item = TrustedCapabilityUse>) -> Self {
         self.trusted_capability_uses = uses.into_iter().collect();
 
         self
     }
 
     /// Retains static storage needed by this body and its reachable calls.
-    pub fn with_static_dependencies(
-        mut self,
-        dependencies: impl IntoIterator<Item = StaticSymbolId>,
-    ) -> Self {
+    pub fn with_static_dependencies(mut self, dependencies: impl IntoIterator<Item = StaticSymbolId>) -> Self {
         self.static_dependencies = sorted_unique_shared_slice(dependencies);
 
         self
@@ -317,9 +300,8 @@ impl CheckedBodyBehavior {
 #[cfg(test)]
 mod tests {
     use bray_symbols::{
-        AnySymbolId, CallableCapabilityRequirement, CallableEffectRequirement,
-        CallableExecutionRequirement, CurrentRunCancellation, FunctionSymbolId,
-        LifecycleObligationKind, SymbolId, TrustedCapabilitySymbolId,
+        AnySymbolId, CallableCapabilityRequirement, CallableEffectRequirement, CallableExecutionRequirement,
+        CurrentRunCancellation, FunctionSymbolId, LifecycleObligationKind, SymbolId, TrustedCapabilitySymbolId,
     };
 
     use super::CheckedBodyBehavior;
@@ -362,9 +344,6 @@ mod tests {
         assert_eq!(behavior.execution_requirements().len(), 1);
         assert_eq!(behavior.lifecycle_obligations().len(), 1);
 
-        assert_eq!(
-            behavior.current_run_cancellation(),
-            CurrentRunCancellation::MayEnter
-        );
+        assert_eq!(behavior.current_run_cancellation(), CurrentRunCancellation::MayEnter);
     }
 }

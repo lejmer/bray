@@ -4,8 +4,8 @@ use std::sync::Arc;
 use crate::RepresentationRole;
 
 use super::super::{
-    CatalogDeclarationKind, CatalogDiagnostic, CatalogDiagnosticKind, CatalogEntryKind,
-    CatalogKeyDomain, CatalogRelatedKey, CatalogSourceInventory, CatalogSurfaceContext,
+    CatalogDeclarationKind, CatalogDiagnostic, CatalogDiagnosticKind, CatalogEntryKind, CatalogKeyDomain,
+    CatalogRelatedKey, CatalogSourceInventory, CatalogSurfaceContext,
 };
 use super::CatalogFragmentValidator;
 use super::model::{RawDeclaration, ValidatedDeclarationOwner, ValidatedScope};
@@ -29,14 +29,7 @@ pub(super) fn resolve_declarations(
     let mut states = vec![VisitState::Unvisited; declarations.len()];
 
     for index in 0..declarations.len() {
-        resolve_kind(
-            index,
-            declarations,
-            inventory,
-            validator,
-            diagnostics,
-            &mut states,
-        );
+        resolve_kind(index, declarations, inventory, validator, diagnostics, &mut states);
     }
 }
 
@@ -63,14 +56,11 @@ fn resolve_owners(
                 Some(index) => Some(ValidatedDeclarationOwner::Declaration(*index)),
                 None => {
                     diagnostics.push(
-                        CatalogDiagnostic::new(
-                            declaration.anchor,
-                            CatalogDiagnosticKind::UnknownOwner,
-                        )
-                        .with_related_keys([CatalogRelatedKey::new(
-                            declaration_domain(declaration),
-                            Arc::clone(owner_key),
-                        )]),
+                        CatalogDiagnostic::new(declaration.anchor, CatalogDiagnosticKind::UnknownOwner)
+                            .with_related_keys([CatalogRelatedKey::new(
+                                declaration_domain(declaration),
+                                Arc::clone(owner_key),
+                            )]),
                     );
 
                     None
@@ -98,11 +88,9 @@ fn resolve_kind(
             let declaration = declarations.get(index)?;
 
             diagnostics.push(
-                CatalogDiagnostic::new(declaration.anchor, CatalogDiagnosticKind::OwnershipCycle)
-                    .with_related_keys([CatalogRelatedKey::new(
-                        declaration_domain(declaration),
-                        Arc::clone(&declaration.key),
-                    )]),
+                CatalogDiagnostic::new(declaration.anchor, CatalogDiagnosticKind::OwnershipCycle).with_related_keys([
+                    CatalogRelatedKey::new(declaration_domain(declaration), Arc::clone(&declaration.key)),
+                ]),
             );
 
             return None;
@@ -121,14 +109,8 @@ fn resolve_kind(
     let context = match owner {
         Some(ValidatedDeclarationOwner::Scope(_)) => CatalogSurfaceContext::Scope,
         Some(ValidatedDeclarationOwner::Declaration(owner_index)) => {
-            let Some(owner_kind) = resolve_kind(
-                owner_index,
-                declarations,
-                inventory,
-                validator,
-                diagnostics,
-                states,
-            ) else {
+            let Some(owner_kind) = resolve_kind(owner_index, declarations, inventory, validator, diagnostics, states)
+            else {
                 states[index] = VisitState::Complete;
 
                 return None;
@@ -147,13 +129,8 @@ fn resolve_kind(
 
     let kind = match validator.validate_declaration_surface(*source, surface, context) {
         Ok(surface_kind) => match declarations[index].declared_kind {
-            Some(CatalogDeclarationKind::TrustedCapability)
-                if surface_kind != CatalogDeclarationKind::Predicate =>
-            {
-                diagnostics.push(CatalogDiagnostic::new(
-                    anchor,
-                    CatalogDiagnosticKind::InvalidDeclarationSurface,
-                ));
+            Some(CatalogDeclarationKind::TrustedCapability) if surface_kind != CatalogDeclarationKind::Predicate => {
+                diagnostics.push(CatalogDiagnostic::new(anchor, CatalogDiagnosticKind::InvalidDeclarationSurface));
 
                 None
             }
@@ -175,10 +152,7 @@ fn resolve_kind(
         {
             diagnostics.push(CatalogDiagnostic::new(
                 anchor,
-                CatalogDiagnosticKind::IncompatibleImplementationHook {
-                    hook,
-                    declaration: kind,
-                },
+                CatalogDiagnosticKind::IncompatibleImplementationHook { hook, declaration: kind },
             ));
         }
 
@@ -270,18 +244,12 @@ fn validate_declaration_representation(
             | RepresentationRole::NoneValue
     );
 
-    let type_declaration = matches!(
-        kind,
-        CatalogDeclarationKind::Struct | CatalogDeclarationKind::Union
-    );
+    let type_declaration = matches!(kind, CatalogDeclarationKind::Struct | CatalogDeclarationKind::Union);
 
     if value_role || !type_declaration {
         diagnostics.push(CatalogDiagnostic::new(
             anchor,
-            CatalogDiagnosticKind::IncompatibleRepresentationRole {
-                role,
-                entry: CatalogEntryKind::Declaration,
-            },
+            CatalogDiagnosticKind::IncompatibleRepresentationRole { role, entry: CatalogEntryKind::Declaration },
         ));
     }
 }
@@ -289,8 +257,6 @@ fn validate_declaration_representation(
 fn declaration_domain(declaration: &RawDeclaration) -> CatalogKeyDomain {
     match declaration.catalog_kind {
         super::super::CatalogKind::CompilerKnown => CatalogKeyDomain::CompilerKnownDeclaration,
-        super::super::CatalogKind::RecognizedStandardLibrary => {
-            CatalogKeyDomain::RecognizedStandardLibraryDeclaration
-        }
+        super::super::CatalogKind::RecognizedStandardLibrary => CatalogKeyDomain::RecognizedStandardLibraryDeclaration,
     }
 }

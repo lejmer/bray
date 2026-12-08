@@ -12,7 +12,10 @@ use bray_tooling::llvm_tool_path;
 use super::command::{CommandError, Package, PackageComponent, RuntimeArchiveKind};
 
 const PANIC_REPORT_SOURCE: &str = include_str!("../../../fixtures/runtime-panic-report.rs");
-const SMOKE_SOURCE: &str = include_str!("../../../fixtures/runtime-smoke.rs");
+const SMOKE_SOURCE: &str = concat!(
+    include_str!("../../../fixtures/runtime-smoke-abi.rs"),
+    include_str!("../../../fixtures/runtime-smoke.rs"),
+);
 const SYNC_SMOKE_SOURCE: &str = include_str!("../../../fixtures/runtime-sync-smoke.rs");
 const ALLOCATION_PROBE_SMOKE_SOURCE: &str = concat!(
     include_str!("../../../fixtures/runtime-allocation-probe.c"),
@@ -29,11 +32,7 @@ const BOOTSTRAP_SMOKE_SOURCE: &str = concat!(
     include_str!("../../../fixtures/runtime-root-smoke.c"),
 );
 
-pub(super) fn smoke_test(
-    package: &Package,
-    target: NativeTarget,
-    directory: &Path,
-) -> Result<(), CommandError> {
+pub(super) fn smoke_test(package: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
     xtask::progress::message("Compiling the allocation probe smoke executable");
 
     let (executable, _) = compile_c_smoke(
@@ -48,14 +47,8 @@ pub(super) fn smoke_test(
 
     xtask::progress::message("Running the allocation probe smoke executable");
 
-    let output = xtask::validation_process::success(
-        Exec::cmd(&executable),
-        xtask::validation_process::TIMEOUT,
-    )
-    .map_err(|error| CommandError::SmokeExecution {
-        name: "allocation probe",
-        error,
-    })?;
+    let output = xtask::validation_process::success(Exec::cmd(&executable), xtask::validation_process::TIMEOUT)
+        .map_err(|error| CommandError::SmokeExecution { name: "allocation probe", error })?;
 
     print!("{}", String::from_utf8_lossy(&output.stdout));
 
@@ -85,14 +78,8 @@ pub(super) fn smoke_test(
 
     xtask::progress::message("Running the asynchronous runtime smoke executable");
 
-    let output = xtask::validation_process::success(
-        Exec::cmd(&executable),
-        xtask::validation_process::TIMEOUT,
-    )
-    .map_err(|error| CommandError::SmokeExecution {
-        name: "asynchronous",
-        error,
-    })?;
+    let output = xtask::validation_process::success(Exec::cmd(&executable), xtask::validation_process::TIMEOUT)
+        .map_err(|error| CommandError::SmokeExecution { name: "asynchronous", error })?;
 
     let stderr = String::from_utf8_lossy(&output.stderr);
 
@@ -127,10 +114,7 @@ pub(super) fn smoke_test(
     xtask::progress::message("Running the synchronous runtime smoke executable");
 
     xtask::validation_process::success(Exec::cmd(&executable), xtask::validation_process::TIMEOUT)
-        .map_err(|error| CommandError::SmokeExecution {
-            name: "synchronous",
-            error,
-        })?;
+        .map_err(|error| CommandError::SmokeExecution { name: "synchronous", error })?;
 
     audit_synchronous_link_map(&map)?;
 
@@ -181,22 +165,13 @@ pub(super) fn add_package_dependencies(
                 None,
             )
             .load_implementation()
-            .map_err(|error| {
-                CommandError::Bootstrap(format!(
-                    "foreign host owned package could not load: {error:?}"
-                ))
-            })
+            .map_err(|error| CommandError::Bootstrap(format!("foreign host owned package could not load: {error:?}")))
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    let (inputs, links) = crate::native_package::standard_library_inputs(
-        &owned,
-        target,
-        standard_library.path(),
-        [],
-        directory,
-    )
-    .map_err(CommandError::Bootstrap)?;
+    let (inputs, links) =
+        crate::native_package::standard_library_inputs(&owned, target, standard_library.path(), [], directory)
+            .map_err(CommandError::Bootstrap)?;
 
     let bundled = package
         .components
@@ -205,20 +180,14 @@ pub(super) fn add_package_dependencies(
         .map(RuntimeArchiveKind::archive_stem)
         .collect::<std::collections::BTreeSet<_>>();
 
-    package.native_links = links
-        .into_iter()
-        .filter(|link| !bundled.contains(link.name()))
-        .collect();
+    package.native_links = links.into_iter().filter(|link| !bundled.contains(link.name())).collect();
 
     // An owned fallback provider links only beside its component's archive, because it may
     // reference that component's other units.
-    let (owned, inputs): (Vec<_>, Vec<_>) =
-        inputs.into_iter().partition(|input| input.owner.is_some());
+    let (owned, inputs): (Vec<_>, Vec<_>) = inputs.into_iter().partition(|input| input.owner.is_some());
 
     package.components.extend(owned.into_iter().map(|input| {
-        let owner = input
-            .owner
-            .expect("partitioned input belongs to an owned component");
+        let owner = input.owner.expect("partitioned input belongs to an owned component");
 
         PackageComponent {
             kind: Some(super::bootstrap::BrayRuntimeComponent::ALL[owner].archive_kind()),
@@ -237,13 +206,11 @@ pub(super) fn add_package_dependencies(
     if !objects.is_empty() {
         let members = objects
             .iter()
-            .map(|input| {
-                fs::read(&input.path).map_err(|error| CommandError::read(&input.path, error))
-            })
+            .map(|input| fs::read(&input.path).map_err(|error| CommandError::read(&input.path, error)))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let archiver = llvm_tool_path(DiagnosticLlvmToolRole::Archiver)
-            .map_err(CommandError::NativeCompilerToolUnavailable)?;
+        let archiver =
+            llvm_tool_path(DiagnosticLlvmToolRole::Archiver).map_err(CommandError::NativeCompilerToolUnavailable)?;
 
         let bytes = crate::native_archive::archive_bytes(&archiver, &members, "o")
             .map_err(CommandError::RuntimePartitionTool)?;
@@ -256,27 +223,19 @@ pub(super) fn add_package_dependencies(
 
         fs::write(&archive, bytes).map_err(|error| CommandError::write(&archive, error))?;
 
-        package.components.push(PackageComponent {
-            kind: None,
-            archive,
-        });
+        package.components.push(PackageComponent { kind: None, archive });
     }
 
-    package
-        .components
-        .extend(inputs.into_iter().map(|input| PackageComponent {
-            kind: None,
-            archive: input.path,
-        }));
+    package.components.extend(
+        inputs
+            .into_iter()
+            .map(|input| PackageComponent { kind: None, archive: input.path }),
+    );
 
     Ok(())
 }
 
-fn smoke_test_bootstrap(
-    package: &Package,
-    target: NativeTarget,
-    directory: &Path,
-) -> Result<(), CommandError> {
+fn smoke_test_bootstrap(package: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
     xtask::progress::message("Preparing the bootstrap smoke executable");
 
     let resident = resident_host_object(target, directory)?;
@@ -306,25 +265,16 @@ fn smoke_test_bootstrap(
         Exec::cmd(&executable).env("BRAY_NUMERIC_VECTORS", numeric_vectors),
         xtask::validation_process::TIMEOUT,
     )
-    .map_err(|error| CommandError::SmokeExecution {
-        name: "bootstrap",
-        error,
-    })?;
+    .map_err(|error| CommandError::SmokeExecution { name: "bootstrap", error })?;
 
-    let mut expected = (0..16385)
-        .map(|index| b'a' + (index % 26) as u8)
-        .collect::<Vec<_>>();
+    let mut expected = (0..16385).map(|index| b'a' + (index % 26) as u8).collect::<Vec<_>>();
 
     expected.extend_from_slice(b"\nentry returned an error\n");
     expected.extend_from_slice(b"cleanup_incident ordinal=7 task=19 frame=");
     expected.extend_from_slice("05".repeat(32).as_bytes());
     expected.extend_from_slice(b" state=23\nassertion failed\n");
 
-    if !output
-        .stderr
-        .windows(expected.len())
-        .any(|bytes| bytes == expected)
-    {
+    if !output.stderr.windows(expected.len()).any(|bytes| bytes == expected) {
         return Err(CommandError::BootstrapSmokeOutput);
     }
 
@@ -333,16 +283,12 @@ fn smoke_test_bootstrap(
     audit_bootstrap_link_map(&map)
 }
 
-pub(super) fn resident_host_object(
-    target: NativeTarget,
-    directory: &Path,
-) -> Result<PathBuf, CommandError> {
+pub(super) fn resident_host_object(target: NativeTarget, directory: &Path) -> Result<PathBuf, CommandError> {
     let root = xtask::workspace::root().map_err(CommandError::Workspace)?;
     let object = directory.join("runtime-resident-host.o");
 
-    let compiler =
-        bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)
-            .map_err(CommandError::NativeCompilerToolUnavailable)?;
+    let compiler = bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)
+        .map_err(CommandError::NativeCompilerToolUnavailable)?;
 
     let mut command = Command::new(compiler);
 
@@ -382,9 +328,8 @@ pub(super) fn compile_c_smoke(
 
     fs::write(&source, source_text).map_err(|error| CommandError::write(&source, error))?;
 
-    let compiler =
-        bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)
-            .map_err(CommandError::NativeCompilerToolUnavailable)?;
+    let compiler = bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)
+        .map_err(CommandError::NativeCompilerToolUnavailable)?;
 
     let mut command = Command::new(compiler);
 
@@ -415,9 +360,7 @@ pub(super) fn compile_c_smoke(
             continue;
         }
 
-        if target.object_format() == bray_target::ObjectFormat::Elf
-            && link.kind() == NativeLinkKind::Static
-        {
+        if target.object_format() == bray_target::ObjectFormat::Elf && link.kind() == NativeLinkKind::Static {
             command.arg(format!("-l:lib{}.a", link.name()));
             continue;
         }
@@ -434,14 +377,10 @@ pub(super) fn compile_c_smoke(
 
     match target.object_format() {
         bray_target::ObjectFormat::Coff => {
-            command
-                .arg("-Xlinker")
-                .arg(linker_map_argument(target, &map)?);
+            command.arg("-Xlinker").arg(linker_map_argument(target, &map)?);
         }
         bray_target::ObjectFormat::Elf | bray_target::ObjectFormat::MachO => {
-            command
-                .arg("-pthread")
-                .arg(linker_map_argument(target, &map)?);
+            command.arg("-pthread").arg(linker_map_argument(target, &map)?);
         }
         bray_target::ObjectFormat::WebAssembly | bray_target::ObjectFormat::Xcoff => {
             return Err(CommandError::HostTarget);
@@ -488,9 +427,7 @@ fn compile_smoke(
 
     command.args(["--edition", "2024", "--target", target.as_str()]);
 
-    command
-        .arg("-C")
-        .arg(format!("link-arg={}", resident.display()));
+    command.arg("-C").arg(format!("link-arg={}", resident.display()));
 
     for archive in archives {
         let archive = archive.to_str().ok_or(CommandError::NonUtf8Path)?;
@@ -503,21 +440,15 @@ fn compile_smoke(
         .filter_map(|archive| archive.parent())
         .collect::<std::collections::BTreeSet<_>>()
     {
-        command
-            .arg("-L")
-            .arg(format!("native={}", directory.display()));
+        command.arg("-L").arg(format!("native={}", directory.display()));
     }
 
     for link in native_links {
-        command
-            .arg("-l")
-            .arg(crate::rust_native_link_argument(link));
+        command.arg("-l").arg(crate::rust_native_link_argument(link));
     }
 
     if let Some(map) = map {
-        command
-            .arg("-C")
-            .arg(format!("link-arg={}", linker_map_argument(target, map)?));
+        command.arg("-C").arg(format!("link-arg={}", linker_map_argument(target, map)?));
     }
 
     let status = command
@@ -602,13 +533,10 @@ fn audit_synchronous_link_map(map: &Path) -> Result<(), CommandError> {
         "bray_runtime_character_scalar_value",
     ];
 
-    audit_link_symbols(&contents, &required, &forbidden)
-        .map_err(CommandError::SynchronousLinkMapBoundary)?;
+    audit_link_symbols(&contents, &required, &forbidden).map_err(CommandError::SynchronousLinkMapBoundary)?;
 
     if contents.contains("blake3") {
-        return Err(CommandError::SynchronousLinkMapBoundary(
-            "retained blake3".to_owned(),
-        ));
+        return Err(CommandError::SynchronousLinkMapBoundary("retained blake3".to_owned()));
     }
 
     Ok(())
@@ -671,8 +599,7 @@ fn audit_bootstrap_link_map(map: &Path) -> Result<(), CommandError> {
         "rust_eh_personality",
     ];
 
-    audit_link_symbols(&contents, &required, &forbidden)
-        .map_err(CommandError::BootstrapLinkMapBoundary)?;
+    audit_link_symbols(&contents, &required, &forbidden).map_err(CommandError::BootstrapLinkMapBoundary)?;
 
     for archive in [
         "bray_runtime_common",
@@ -685,20 +612,14 @@ fn audit_bootstrap_link_map(map: &Path) -> Result<(), CommandError> {
         "std",
     ] {
         if crate::link_map::contains_archive(&contents, archive) {
-            return Err(CommandError::BootstrapLinkMapBoundary(format!(
-                "retained {archive}"
-            )));
+            return Err(CommandError::BootstrapLinkMapBoundary(format!("retained {archive}")));
         }
     }
 
     Ok(())
 }
 
-pub(super) fn audit_link_symbols(
-    contents: &str,
-    required: &[&str],
-    forbidden: &[&str],
-) -> Result<(), String> {
+pub(super) fn audit_link_symbols(contents: &str, required: &[&str], forbidden: &[&str]) -> Result<(), String> {
     if let Some(symbol) = required
         .iter()
         .find(|symbol| !crate::link_map::contains_symbol(contents, symbol))

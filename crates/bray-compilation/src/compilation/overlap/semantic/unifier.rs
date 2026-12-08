@@ -1,10 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_symbols::{
-    CallableParameterData, ConstantTermData, ConstantTermId, GenericArgument,
-    GenericArgumentTemplate, GenericConstParameterSymbolId, GenericParameterSymbolId,
-    GenericTypeParameterSymbolId, SemanticReference, SemanticValueStore, TraitApplicationId,
-    TypeData, TypeExpressionTemplate, TypeId,
+    CallableParameterData, ConstantTermData, ConstantTermId, GenericArgument, GenericArgumentTemplate,
+    GenericConstParameterSymbolId, GenericParameterSymbolId, GenericTypeParameterSymbolId, SemanticReference,
+    SemanticValueStore, TraitApplicationId, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 pub(in crate::compilation::overlap) struct SemanticUnifier<'values> {
@@ -28,11 +27,7 @@ impl<'values> SemanticUnifier<'values> {
         }
     }
 
-    pub(in crate::compilation::overlap) fn types_may_overlap(
-        &mut self,
-        left: TypeId,
-        right: TypeId,
-    ) -> bool {
+    pub(in crate::compilation::overlap) fn types_may_overlap(&mut self, left: TypeId, right: TypeId) -> bool {
         if left == right {
             return true;
         }
@@ -86,26 +81,16 @@ impl<'values> SemanticUnifier<'values> {
                     member: right_member,
                 },
             ) => {
-                if left_member != right_member
-                    || !self.types_may_overlap(*left_subject, *right_subject)
-                {
+                if left_member != right_member || !self.types_may_overlap(*left_subject, *right_subject) {
                     return false;
                 }
 
                 self.trait_applications_may_overlap(*left_application, *right_application)
             }
-            (TypeData::Tuple(left), TypeData::Tuple(right)) => {
-                self.type_lists_may_overlap(left, right)
-            }
+            (TypeData::Tuple(left), TypeData::Tuple(right)) => self.type_lists_may_overlap(left, right),
             (
-                TypeData::Array {
-                    element: left_element,
-                    length: left_length,
-                },
-                TypeData::Array {
-                    element: right_element,
-                    length: right_length,
-                },
+                TypeData::Array { element: left_element, length: left_length },
+                TypeData::Array { element: right_element, length: right_length },
             ) => {
                 if !self.types_may_overlap(*left_element, *right_element) {
                     return false;
@@ -115,18 +100,10 @@ impl<'values> SemanticUnifier<'values> {
             }
             (TypeData::Slice(left), TypeData::Slice(right))
             | (TypeData::Generator(left), TypeData::Generator(right))
-            | (TypeData::Nullable(left), TypeData::Nullable(right)) => {
-                self.types_may_overlap(*left, *right)
-            }
+            | (TypeData::Nullable(left), TypeData::Nullable(right)) => self.types_may_overlap(*left, *right),
             (
-                TypeData::Borrow {
-                    kind: left_kind,
-                    target: left_target,
-                },
-                TypeData::Borrow {
-                    kind: right_kind,
-                    target: right_target,
-                },
+                TypeData::Borrow { kind: left_kind, target: left_target },
+                TypeData::Borrow { kind: right_kind, target: right_target },
             ) => {
                 if left_kind != right_kind {
                     return false;
@@ -138,14 +115,8 @@ impl<'values> SemanticUnifier<'values> {
                 self.trait_applications_may_overlap(*left, *right)
             }
             (
-                TypeData::OwnedIndirection {
-                    storage: left_storage,
-                    target: left_target,
-                },
-                TypeData::OwnedIndirection {
-                    storage: right_storage,
-                    target: right_target,
-                },
+                TypeData::OwnedIndirection { storage: left_storage, target: left_target },
+                TypeData::OwnedIndirection { storage: right_storage, target: right_target },
             ) => {
                 if !self.types_may_overlap(*left_storage, *right_storage) {
                     return false;
@@ -153,9 +124,7 @@ impl<'values> SemanticUnifier<'values> {
 
                 self.types_may_overlap(*left_target, *right_target)
             }
-            (TypeData::Callable(left), TypeData::Callable(right)) => {
-                self.callables_may_overlap(left, right)
-            }
+            (TypeData::Callable(left), TypeData::Callable(right)) => self.callables_may_overlap(left, right),
             _ => false,
         }
     }
@@ -181,50 +150,36 @@ impl<'values> SemanticUnifier<'values> {
                     ..
                 },
             ) => {
-                if left_definition != right_definition
-                    || left_arguments.len() != right_arguments.len()
-                {
+                if left_definition != right_definition || left_arguments.len() != right_arguments.len() {
                     return false;
                 }
 
                 for (left, right) in left_arguments.iter().zip(right_arguments.iter()) {
                     match (left, right) {
-                        (
-                            GenericArgumentTemplate::Resolved(left),
-                            GenericArgumentTemplate::Resolved(right),
-                        ) if left != right => return false,
+                        (GenericArgumentTemplate::Resolved(left), GenericArgumentTemplate::Resolved(right))
+                            if left != right =>
+                        {
+                            return false;
+                        }
                         (
                             GenericArgumentTemplate::Resolved(GenericArgument::Type(left)),
                             GenericArgumentTemplate::Type(right),
-                        ) if !self.type_templates_may_overlap(
-                            &TypeExpressionTemplate::Resolved(*left),
-                            right,
-                        ) =>
-                        {
+                        ) if !self.type_templates_may_overlap(&TypeExpressionTemplate::Resolved(*left), right) => {
                             return false;
                         }
                         (
                             GenericArgumentTemplate::Type(left),
                             GenericArgumentTemplate::Resolved(GenericArgument::Type(right)),
-                        ) if !self.type_templates_may_overlap(
-                            left,
-                            &TypeExpressionTemplate::Resolved(*right),
-                        ) =>
+                        ) if !self.type_templates_may_overlap(left, &TypeExpressionTemplate::Resolved(*right)) => {
+                            return false;
+                        }
+                        (GenericArgumentTemplate::Type(left), GenericArgumentTemplate::Type(right))
+                            if !self.type_templates_may_overlap(left, right) =>
                         {
                             return false;
                         }
-                        (
-                            GenericArgumentTemplate::Type(left),
-                            GenericArgumentTemplate::Type(right),
-                        ) if !self.type_templates_may_overlap(left, right) => return false,
-                        (
-                            GenericArgumentTemplate::Type(_),
-                            GenericArgumentTemplate::Constant(_),
-                        )
-                        | (
-                            GenericArgumentTemplate::Constant(_),
-                            GenericArgumentTemplate::Type(_),
-                        )
+                        (GenericArgumentTemplate::Type(_), GenericArgumentTemplate::Constant(_))
+                        | (GenericArgumentTemplate::Constant(_), GenericArgumentTemplate::Type(_))
                         | (
                             GenericArgumentTemplate::Resolved(GenericArgument::Type(_)),
                             GenericArgumentTemplate::Constant(_),
@@ -259,9 +214,7 @@ impl<'values> SemanticUnifier<'values> {
                     member: right_member,
                 },
             ) => {
-                if left_member != right_member
-                    || left_application.definition() != right_application.definition()
-                {
+                if left_member != right_member || left_application.definition() != right_application.definition() {
                     return false;
                 }
 
@@ -289,14 +242,8 @@ impl<'values> SemanticUnifier<'values> {
                 self.type_templates_may_overlap(left, right)
             }
             (
-                TypeExpressionTemplate::Borrow {
-                    kind: left_kind,
-                    target: left_target,
-                },
-                TypeExpressionTemplate::Borrow {
-                    kind: right_kind,
-                    target: right_target,
-                },
+                TypeExpressionTemplate::Borrow { kind: left_kind, target: left_target },
+                TypeExpressionTemplate::Borrow { kind: right_kind, target: right_target },
             ) => {
                 if left_kind != right_kind {
                     return false;
@@ -308,14 +255,8 @@ impl<'values> SemanticUnifier<'values> {
                 left.definition() == right.definition()
             }
             (
-                TypeExpressionTemplate::OwnedIndirection {
-                    storage: left_storage,
-                    target: left_target,
-                },
-                TypeExpressionTemplate::OwnedIndirection {
-                    storage: right_storage,
-                    target: right_target,
-                },
+                TypeExpressionTemplate::OwnedIndirection { storage: left_storage, target: left_target },
+                TypeExpressionTemplate::OwnedIndirection { storage: right_storage, target: right_target },
             ) => {
                 if !self.type_templates_may_overlap(left_storage, right_storage) {
                     return false;
@@ -324,9 +265,7 @@ impl<'values> SemanticUnifier<'values> {
                 self.type_templates_may_overlap(left_target, right_target)
             }
             (TypeExpressionTemplate::Callable(left), TypeExpressionTemplate::Callable(right)) => {
-                if left.parameters().len() != right.parameters().len()
-                    || left.is_variadic() != right.is_variadic()
-                {
+                if left.parameters().len() != right.parameters().len() || left.is_variadic() != right.is_variadic() {
                     return false;
                 }
 
@@ -342,18 +281,12 @@ impl<'values> SemanticUnifier<'values> {
 
                 self.type_templates_may_overlap(left.result(), right.result())
             }
-            (TypeExpressionTemplate::Resolved(_), _) | (_, TypeExpressionTemplate::Resolved(_)) => {
-                true
-            }
+            (TypeExpressionTemplate::Resolved(_), _) | (_, TypeExpressionTemplate::Resolved(_)) => true,
             _ => false,
         }
     }
 
-    fn bind_type_parameter(
-        &mut self,
-        parameter: GenericTypeParameterSymbolId,
-        value: TypeId,
-    ) -> bool {
+    fn bind_type_parameter(&mut self, parameter: GenericTypeParameterSymbolId, value: TypeId) -> bool {
         if self.contains_parameter(SemanticReference::Type(value), parameter.into()) {
             return false;
         }
@@ -368,9 +301,7 @@ impl<'values> SemanticUnifier<'values> {
 
         match ty {
             TypeData::TypeParameter(parameter)
-                if self
-                    .parameters
-                    .contains(&GenericParameterSymbolId::Type(*parameter)) =>
+                if self.parameters.contains(&GenericParameterSymbolId::Type(*parameter)) =>
             {
                 Some(*parameter)
             }
@@ -406,9 +337,7 @@ impl<'values> SemanticUnifier<'values> {
         }
 
         for (left, right) in left.bindings().iter().zip(right.bindings()) {
-            if left.parameter() != right.parameter()
-                || !self.arguments_may_overlap(left.argument(), right.argument())
-            {
+            if left.parameter() != right.parameter() || !self.arguments_may_overlap(left.argument(), right.argument()) {
                 return false;
             }
         }
@@ -418,9 +347,7 @@ impl<'values> SemanticUnifier<'values> {
 
     fn arguments_may_overlap(&mut self, left: GenericArgument, right: GenericArgument) -> bool {
         match (left, right) {
-            (GenericArgument::Type(left), GenericArgument::Type(right)) => {
-                self.types_may_overlap(left, right)
-            }
+            (GenericArgument::Type(left), GenericArgument::Type(right)) => self.types_may_overlap(left, right),
             (GenericArgument::Constant(left), GenericArgument::Constant(right)) => {
                 self.constants_may_overlap(left, right)
             }
@@ -469,27 +396,15 @@ impl<'values> SemanticUnifier<'values> {
         match (left, right) {
             (ConstantTermData::Value(left), ConstantTermData::Value(right)) => left == right,
             (
-                ConstantTermData::IntegerLiteral {
-                    ty: left_type,
-                    value: left_value,
-                },
-                ConstantTermData::IntegerLiteral {
-                    ty: right_type,
-                    value: right_value,
-                },
+                ConstantTermData::IntegerLiteral { ty: left_type, value: left_value },
+                ConstantTermData::IntegerLiteral { ty: right_type, value: right_value },
             ) => left_type == right_type && left_value == right_value,
-            (ConstantTermData::Parameter(left), ConstantTermData::Parameter(right)) => {
-                left == right
-            }
+            (ConstantTermData::Parameter(left), ConstantTermData::Parameter(right)) => left == right,
             _ => true,
         }
     }
 
-    fn bind_const_parameter(
-        &mut self,
-        parameter: GenericConstParameterSymbolId,
-        value: ConstantTermId,
-    ) -> bool {
+    fn bind_const_parameter(&mut self, parameter: GenericConstParameterSymbolId, value: ConstantTermId) -> bool {
         if self.contains_parameter(SemanticReference::ConstantTerm(value), parameter.into()) {
             return false;
         }
@@ -499,17 +414,12 @@ impl<'values> SemanticUnifier<'values> {
         true
     }
 
-    fn header_const_parameter(
-        &self,
-        term: ConstantTermId,
-    ) -> Option<GenericConstParameterSymbolId> {
+    fn header_const_parameter(&self, term: ConstantTermId) -> Option<GenericConstParameterSymbolId> {
         let term = self.values.constant_term_data(term);
 
         match term {
             ConstantTermData::Parameter(parameter)
-                if self
-                    .parameters
-                    .contains(&GenericParameterSymbolId::Const(*parameter)) =>
+                if self.parameters.contains(&GenericParameterSymbolId::Const(*parameter)) =>
             {
                 Some(*parameter)
             }
@@ -542,15 +452,8 @@ impl<'values> SemanticUnifier<'values> {
         self.types_may_overlap(left.result(), right.result())
     }
 
-    fn callable_parameters_may_overlap(
-        &mut self,
-        left: &CallableParameterData,
-        right: &CallableParameterData,
-    ) -> bool {
-        if left.name() != right.name()
-            || left.position() != right.position()
-            || left.mode() != right.mode()
-        {
+    fn callable_parameters_may_overlap(&mut self, left: &CallableParameterData, right: &CallableParameterData) -> bool {
+        if left.name() != right.name() || left.position() != right.position() || left.mode() != right.mode() {
             return false;
         }
 

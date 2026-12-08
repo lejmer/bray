@@ -2,21 +2,16 @@ use bray_binder::{BindingError, BindingQueryError};
 
 use crate::fact::FactQueryError;
 
-pub(in crate::compilation) type BindingQueryResult<T> =
-    bray_binder::BindingQueryResult<T, FactQueryError>;
+pub(in crate::compilation) type BindingQueryResult<T> = bray_binder::BindingQueryResult<T, FactQueryError>;
 
-pub(in crate::compilation) fn binding_query_error<Upstream>(
-    error: BindingQueryError<Upstream>,
-) -> FactQueryError
+pub(in crate::compilation) fn binding_query_error<Upstream>(error: BindingQueryError<Upstream>) -> FactQueryError
 where
     Upstream: Into<FactQueryError> + std::fmt::Debug,
 {
     binding_error(error.into())
 }
 
-pub(in crate::compilation) fn binding_error<Upstream>(
-    error: BindingError<Upstream>,
-) -> FactQueryError
+pub(in crate::compilation) fn binding_error<Upstream>(error: BindingError<Upstream>) -> FactQueryError
 where
     Upstream: Into<FactQueryError> + std::fmt::Debug,
 {
@@ -27,14 +22,11 @@ where
         BindingError::Construction(error) => FactQueryError::BindingCapacity(error),
         BindingError::CallableSignature(error) => error.into(),
         BindingError::GenericSubstitution(cause) => {
-            crate::compilation::SemanticQueryFailure::GenericSubstitution { owner: None, cause }
-                .into()
+            crate::compilation::SemanticQueryFailure::GenericSubstitution { owner: None, cause }.into()
         }
-        BindingError::IdentityCapacityExceeded => {
-            FactQueryError::BindingCapacity(bray_binder::BoundUnitConstructionError::LocalSymbol(
-                bray_symbols::LocalSymbolBuildError::CapacityExceeded,
-            ))
-        }
+        BindingError::IdentityCapacityExceeded => FactQueryError::BindingCapacity(
+            bray_binder::BoundUnitConstructionError::LocalSymbol(bray_symbols::LocalSymbolBuildError::CapacityExceeded),
+        ),
         cause @ (BindingError::DependencyUnavailable
         | BindingError::MissingSyntax { .. }
         | BindingError::MissingOwner { .. }
@@ -78,9 +70,7 @@ pub(in crate::compilation) fn semantic_contract_binding_error(
     context: crate::compilation::SemanticQueryContext,
     violation: crate::compilation::SemanticQueryViolation,
 ) -> BindingQueryError<FactQueryError> {
-    BindingQueryError::Upstream(
-        crate::compilation::SemanticQueryFailure::contract(context, violation).into(),
-    )
+    BindingQueryError::Upstream(crate::compilation::SemanticQueryFailure::contract(context, violation).into())
 }
 
 pub(in crate::compilation) fn symbol_query_contract_binding_error(
@@ -89,9 +79,7 @@ pub(in crate::compilation) fn symbol_query_contract_binding_error(
     violation: crate::compilation::SemanticQueryViolation,
 ) -> BindingQueryError<FactQueryError> {
     semantic_contract_binding_error(
-        crate::compilation::SemanticQueryContext::SymbolQuery(crate::fact::SymbolQueryKey::new(
-            symbol, kind,
-        )),
+        crate::compilation::SemanticQueryContext::SymbolQuery(crate::fact::SymbolQueryKey::new(symbol, kind)),
         violation,
     )
 }
@@ -100,8 +88,7 @@ pub(in crate::compilation) fn symbol_query_contract_binding_error(
 mod tests {
 
     use bray_symbols::{
-        FunctionSymbolId, PackageIdentity, SemanticValueKind, SemanticValueStoreError, SymbolId,
-        SymbolQueryKind,
+        FunctionSymbolId, PackageIdentity, SemanticValueKind, SemanticValueStoreError, SymbolId, SymbolQueryKind,
     };
 
     use super::{binding_error, binding_query_error, symbol_query_contract_binding_error};
@@ -110,14 +97,10 @@ mod tests {
 
     #[test]
     fn semantic_value_causes_survive_binding_query_boundaries() {
-        let cause = SemanticValueStoreError::CapacityExhausted {
-            kind: SemanticValueKind::Type,
-        };
+        let cause = SemanticValueStoreError::CapacityExhausted { kind: SemanticValueKind::Type };
 
         assert_eq!(
-            binding_query_error(
-                bray_binder::BindingQueryError::<FactQueryError>::SemanticValue(cause,)
-            ),
+            binding_query_error(bray_binder::BindingQueryError::<FactQueryError>::SemanticValue(cause,)),
             FactQueryError::SemanticValueStore(cause)
         );
     }
@@ -125,12 +108,10 @@ mod tests {
     #[test]
     fn checked_import_relationship_failures_panic_at_binding_boundary() {
         let cause = bray_binder::BindingError::<FactQueryError>::ImportedPackageUnavailable(
-            PackageIdentity::try_new("dependency.package")
-                .expect("fixture package identity must be valid"),
+            PackageIdentity::try_new("dependency.package").expect("fixture package identity must be valid"),
         );
 
-        let panic = std::panic::catch_unwind(|| binding_error(cause))
-            .expect_err("compiler invariant must panic");
+        let panic = std::panic::catch_unwind(|| binding_error(cause)).expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 

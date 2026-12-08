@@ -1,23 +1,20 @@
 use std::fs;
 use std::path::Path;
 
-use bray_compilation::{
-    Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget,
-};
+use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 use bray_diagnostics::DiagnosticKind;
 use bray_native_artifact::{NativeUnitKind, NativeUnitSummary};
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind,
-    InterfaceValidationPolicy, ValidatedPackageInterface,
+    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, InterfaceValidationPolicy,
+    ValidatedPackageInterface,
 };
 use bray_project::{PACKAGE_MANIFEST_FILE_NAME, WORKSPACE_MANIFEST_FILE_NAME};
 use bray_runtime_interface::RuntimeAbiVersion;
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 use bray_standard_library::{
     PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY,
-    PUBLIC_STANDARD_LIBRARY_SURFACE_IDENTITY, STANDARD_LIBRARY_MANIFEST_FILE_NAME,
-    StandardLibraryBundleManifest, StandardLibraryLoadError, StandardLibraryResolver,
-    StandardLibraryRoot,
+    PUBLIC_STANDARD_LIBRARY_SURFACE_IDENTITY, STANDARD_LIBRARY_MANIFEST_FILE_NAME, StandardLibraryBundleManifest,
+    StandardLibraryLoadError, StandardLibraryResolver, StandardLibraryRoot,
 };
 use bray_symbols::{PackageIdentity, ProductKind};
 use bray_target::{NativeTarget, TargetIdentity};
@@ -31,10 +28,7 @@ pub(super) fn verify(scratch: &Path) -> Result<(), BuildError> {
     let root = xtask::workspace::root().map_err(BuildError::Workspace)?;
 
     let target = NativeTarget::current().ok_or_else(|| {
-        BuildError::conformance(
-            "production-build",
-            "the compiler host has no supported native target",
-        )
+        BuildError::conformance("production-build", "the compiler host has no supported native target")
     })?;
 
     super::optimization::verify_relocated_native_modules(&root, scratch, target)?;
@@ -60,10 +54,7 @@ fn verify_bundle(bundle: &Path, scratch: &Path) -> Result<(), BuildError> {
     verify_artifact_integrity(bundle, &scratch.join("corrupted-artifact"), &manifest)
 }
 
-fn verify_unicode_metadata(
-    bundle: &Path,
-    manifest: &StandardLibraryBundleManifest,
-) -> Result<(), BuildError> {
+fn verify_unicode_metadata(bundle: &Path, manifest: &StandardLibraryBundleManifest) -> Result<(), BuildError> {
     let root = xtask::workspace::root().map_err(BuildError::Workspace)?;
     let path = root.join("standard-library/targets/unicode/metadata.json");
     let expected = fs::read(&path).map_err(|error| BuildError::read(&path, error))?;
@@ -74,10 +65,7 @@ fn verify_unicode_metadata(
             .iter()
             .find(|artifact| artifact.path().ends_with("/unicode-data.json"))
             .ok_or_else(|| {
-                BuildError::conformance(
-                    "Unicode metadata",
-                    "target is missing Unicode dependency metadata",
-                )
+                BuildError::conformance("Unicode metadata", "target is missing Unicode dependency metadata")
             })?;
 
         let path = artifact.beneath(bundle);
@@ -96,10 +84,7 @@ fn verify_unicode_metadata(
 
 fn write_synthetic_project(root: &Path) -> Result<(), BuildError> {
     let target = NativeTarget::current().ok_or_else(|| {
-        BuildError::conformance(
-            "production-build",
-            "the compiler host has no supported native target",
-        )
+        BuildError::conformance("production-build", "the compiler host has no supported native target")
     })?;
 
     write_file(
@@ -160,42 +145,34 @@ fn verify_native_indexes(
                     continue;
                 }
 
-                let package =
-                    bray_package_interface::PackageImplementationArtifact::try_from_bytes(
-                        input.shared_bytes(),
-                        bray_package_interface::InterfaceValidationLimits::default(),
-                    )
-                    .map_err(|error| {
-                        BuildError::conformance("native-index", format!("{error:?}"))
-                    })?;
+                let package = bray_package_interface::PackageImplementationArtifact::try_from_bytes(
+                    input.shared_bytes(),
+                    bray_package_interface::InterfaceValidationLimits::default(),
+                )
+                .map_err(|error| BuildError::conformance("native-index", format!("{error:?}")))?;
 
-                if package.identity().interface().package().as_str()
-                    != PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY
-                {
+                if package.identity().interface().package().as_str() != PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY {
                     continue;
                 }
 
-                if let Some(index) = package.native_variant(kind).map_err(|error| {
-                    BuildError::conformance("native-index", format!("{error:?}"))
-                })? {
+                if let Some(index) = package
+                    .native_variant(kind)
+                    .map_err(|error| BuildError::conformance("native-index", format!("{error:?}")))?
+                {
                     return Ok(index);
                 }
 
                 if kind == NativeUnitKind::Object
-                    && artifact_kind
-                        == bray_standard_library::StandardLibraryArtifactKind::PackageImplementation
-                    && let Some(index) = package.native_artifact().map_err(|error| {
-                        BuildError::conformance("native-index", format!("{error:?}"))
-                    })?
+                    && artifact_kind == bray_standard_library::StandardLibraryArtifactKind::PackageImplementation
+                    && let Some(index) = package
+                        .native_artifact()
+                        .map_err(|error| BuildError::conformance("native-index", format!("{error:?}")))?
                 {
                     return Ok(index);
                 }
             }
 
-            Err(BuildError::conformance(
-                "native-index",
-                format!("{kind:?} index is missing"),
-            ))
+            Err(BuildError::conformance("native-index", format!("{kind:?} index is missing")))
         };
 
         let objects = read(NativeUnitKind::Object)?;
@@ -207,11 +184,10 @@ fn verify_native_indexes(
         ] {
             let units = index.units();
 
-            if !units.iter().any(|unit| {
-                unit.kind() == kind && matches!(unit.summary(), NativeUnitSummary::Exact { .. })
-            }) && !units
+            if !units
                 .iter()
-                .any(|unit| unit.kind() == NativeUnitKind::OpaqueArchive)
+                .any(|unit| unit.kind() == kind && matches!(unit.summary(), NativeUnitSummary::Exact { .. }))
+                && !units.iter().any(|unit| unit.kind() == NativeUnitKind::OpaqueArchive)
             {
                 return Err(BuildError::conformance(
                     "native-index",
@@ -236,17 +212,11 @@ fn write_file(path: &Path, contents: &str) -> Result<(), BuildError> {
     };
 
     fs::create_dir_all(parent).map_err(|error| {
-        BuildError::conformance(
-            "production-build",
-            format!("could not create {}: {error}", parent.display()),
-        )
+        BuildError::conformance("production-build", format!("could not create {}: {error}", parent.display()))
     })?;
 
     fs::write(path, contents).map_err(|error| {
-        BuildError::conformance(
-            "production-build",
-            format!("could not write {}: {error}", path.display()),
-        )
+        BuildError::conformance("production-build", format!("could not write {}: {error}", path.display()))
     })
 }
 
@@ -267,10 +237,7 @@ fn verify_package_interfaces(
     Ok(())
 }
 
-fn verify_package_interface(
-    bytes: std::sync::Arc<[u8]>,
-    policy: InterfaceValidationPolicy,
-) -> Result<(), BuildError> {
+fn verify_package_interface(bytes: std::sync::Arc<[u8]>, policy: InterfaceValidationPolicy) -> Result<(), BuildError> {
     let validated = ValidatedPackageInterface::try_new(bytes, policy)
         .map_err(|error| BuildError::conformance("package-interface", format!("{error:?}")))?;
 
@@ -366,14 +333,10 @@ fn verify_target_selection(
         }
     }
 
-    let unavailable = TargetIdentity::try_new("bray-conformance-unavailable-target")
-        .ok_or(BuildError::InvalidIdentity)?;
+    let unavailable =
+        TargetIdentity::try_new("bray-conformance-unavailable-target").ok_or(BuildError::InvalidIdentity)?;
 
-    if manifest
-        .targets()
-        .iter()
-        .any(|selected| selected.target() == &unavailable)
-    {
+    if manifest.targets().iter().any(|selected| selected.target() == &unavailable) {
         return Err(BuildError::conformance(
             "target-selection",
             "the conformance-only unavailable target appears in the bundle",
@@ -433,10 +396,7 @@ fn verify_artifact_integrity(
     let mut bytes = fs::read(&source).map_err(|error| BuildError::read(&source, error))?;
 
     let Some(first) = bytes.first_mut() else {
-        return Err(BuildError::conformance(
-            "artifact-integrity",
-            "the selected artifact is empty",
-        ));
+        return Err(BuildError::conformance("artifact-integrity", "the selected artifact is empty"));
     };
 
     *first ^= u8::MAX;
@@ -461,14 +421,10 @@ fn verify_artifact_integrity(
 
 fn compilation(bundle: &Path) -> Result<Compilation, BuildError> {
     let target = NativeTarget::current().ok_or_else(|| {
-        BuildError::conformance(
-            "configured-root",
-            "the compiler host has no supported native target",
-        )
+        BuildError::conformance("configured-root", "the compiler host has no supported native target")
     })?;
 
-    let package =
-        PackageIdentity::try_new("bray.conformance").ok_or(BuildError::InvalidIdentity)?;
+    let package = PackageIdentity::try_new("bray.conformance").ok_or(BuildError::InvalidIdentity)?;
 
     let source = SourceInput::virtual_text(
         SourceIdentity::new(0),
@@ -486,39 +442,28 @@ fn compilation(bundle: &Path) -> Result<Compilation, BuildError> {
     let request = CompilationRequest::with_options(package, [source].into(), options)
         .with_standard_library_root(standard_library_root(bundle)?);
 
-    Compilation::load(request)
-        .map_err(|error| BuildError::conformance("configured-root", format!("{error:?}")))
+    Compilation::load(request).map_err(|error| BuildError::conformance("configured-root", format!("{error:?}")))
 }
 
 fn standard_library_interface_result(
     compilation: &Compilation,
-) -> Result<
-    &bray_diagnostics::DiagnosticResult<Option<bray_package_interface::PackageInterfaceSurface>>,
-    BuildError,
-> {
-    let package = PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
-        .ok_or(BuildError::InvalidIdentity)?;
+) -> Result<&bray_diagnostics::DiagnosticResult<Option<bray_package_interface::PackageInterfaceSurface>>, BuildError> {
+    let package =
+        PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY).ok_or(BuildError::InvalidIdentity)?;
 
     let product = InterfaceProductIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY)
         .ok_or(BuildError::InvalidIdentity)?;
 
-    let interface = compilation
-        .dependency_interface_id(&package, &product)
-        .ok_or_else(|| {
-            BuildError::conformance(
-                "configured-root",
-                "the compilation did not register the std:library dependency",
-            )
-        })?;
+    let interface = compilation.dependency_interface_id(&package, &product).ok_or_else(|| {
+        BuildError::conformance("configured-root", "the compilation did not register the std:library dependency")
+    })?;
 
-    compilation
-        .dependency_interface_result(interface)
-        .ok_or_else(|| {
-            BuildError::conformance(
-                "configured-root",
-                "the compilation did not publish a standard library interface result",
-            )
-        })
+    compilation.dependency_interface_result(interface).ok_or_else(|| {
+        BuildError::conformance(
+            "configured-root",
+            "the compilation did not publish a standard library interface result",
+        )
+    })
 }
 
 fn write_manifest(bundle: &Path, destination: &Path) -> Result<(), BuildError> {
@@ -533,19 +478,12 @@ fn resolver(bundle: &Path) -> Result<StandardLibraryResolver, BuildError> {
 }
 
 fn standard_library_root(bundle: &Path) -> Result<StandardLibraryRoot, BuildError> {
-    StandardLibraryRoot::try_new(bundle).ok_or_else(|| {
-        BuildError::conformance(
-            "configured-root",
-            "the synthetic bundle root is not absolute",
-        )
-    })
+    StandardLibraryRoot::try_new(bundle)
+        .ok_or_else(|| BuildError::conformance("configured-root", "the synthetic bundle root is not absolute"))
 }
 
 fn diagnostic_kinds(diagnostics: &bray_diagnostics::DiagnosticBag) -> Vec<DiagnosticKind> {
-    diagnostics
-        .iter()
-        .map(bray_diagnostics::Diagnostic::kind)
-        .collect()
+    diagnostics.iter().map(bray_diagnostics::Diagnostic::kind).collect()
 }
 
 fn incompatible_runtime_abi(actual: RuntimeAbiVersion) -> RuntimeAbiVersion {
@@ -566,7 +504,6 @@ mod tests {
     fn synthetic_standard_library_bundles_satisfy_conformance() {
         let directory = xtask::workspace::temporary_directory();
 
-        verify(directory.path())
-            .unwrap_or_else(|error| panic!("synthetic bundle must conform: {error}"));
+        verify(directory.path()).unwrap_or_else(|error| panic!("synthetic bundle must conform: {error}"));
     }
 }

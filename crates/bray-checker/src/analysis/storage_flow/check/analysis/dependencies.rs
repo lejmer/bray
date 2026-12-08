@@ -1,8 +1,7 @@
 use bray_bound_tree::{
-    BoundDependencyContract, BoundDependencyGuard, BoundDependencyRequirement,
-    BoundDependencyRequirementKind, BoundDependencySubject,
-    PatternPredicate, Refinement, RefinementKind, StorageAccessId, StoragePlan,
-    StorageOrigin, StorageRelationship, StorageTarget,
+    BoundDependencyContract, BoundDependencyGuard, BoundDependencyRequirement, BoundDependencyRequirementKind,
+    BoundDependencySubject, PatternPredicate, Refinement, RefinementKind, StorageAccessId, StorageOrigin, StoragePlan,
+    StorageRelationship, StorageTarget,
 };
 use bray_symbols::{BorrowKind, SemanticValueStore, TypeData};
 
@@ -19,14 +18,7 @@ pub(super) fn collect_unsatisfied_dependencies<'refinement>(
     unsatisfied: &mut Vec<UnsatisfiedDependency>,
 ) {
     for requirement in contract.requirements() {
-        collect_unsatisfied_dependency_subjects(
-            values,
-            storage,
-            refinements.clone(),
-            state,
-            requirement,
-            unsatisfied,
-        );
+        collect_unsatisfied_dependency_subjects(values, storage, refinements.clone(), state, requirement, unsatisfied);
     }
 }
 
@@ -53,12 +45,7 @@ fn collect_unsatisfied_dependency_subjects<'refinement>(
             }
         }
         BoundDependencyRequirement::Guarded(guarded) => {
-            if !dependency_guard_may_apply(
-                storage,
-                refinements.clone(),
-                state,
-                guarded.guard(),
-            ) {
+            if !dependency_guard_may_apply(storage, refinements.clone(), state, guarded.guard()) {
                 return;
             }
 
@@ -97,34 +84,59 @@ pub(super) fn reached_dependency_is_satisfied(
 
     let (alive, initialized) = if matches!(target.origin, StorageOrigin::Static { .. }) {
         (true, true)
-    } else if matches!(target.origin, StorageOrigin::Storage(_) |
-        StorageOrigin::Entry { kind: bray_symbols::DependencyReferenceKind::Borrow, .. })
-        && let Some(path) = target.inline_state_path()
+    } else if matches!(
+        target.origin,
+        StorageOrigin::Storage(_)
+            | StorageOrigin::Entry {
+                kind: bray_symbols::DependencyReferenceKind::Borrow,
+                ..
+            }
+    ) && let Some(path) = target.inline_state_path()
     {
         let moved = state.initialization.moves(None).any(|(moved, _)| {
-            !moved.access_id(storage).is_some_and(|source| access_is_borrow_value(values, storage, source))
+            !moved
+                .access_id(storage)
+                .is_some_and(|source| access_is_borrow_value(values, storage, source))
                 && storage.path_relationship(&path, moved) != StorageRelationship::Disjoint
         });
 
-        (state.initialization.is_live(path.root), state.initialization.is_initialized(path.root) && !moved)
+        (
+            state.initialization.is_live(path.root),
+            state.initialization.is_initialized(path.root) && !moved,
+        )
     } else {
         physical
     };
 
     match kind {
         BoundDependencyRequirementKind::StorageAlive => alive,
-        BoundDependencyRequirementKind::StorageInitialized | BoundDependencyRequirementKind::ValueDependencies => alive && initialized,
+        BoundDependencyRequirementKind::StorageInitialized | BoundDependencyRequirementKind::ValueDependencies => {
+            alive && initialized
+        }
         BoundDependencyRequirementKind::BorrowCapabilityActive(_) => {
-            alive && loan.is_some_and(|loan| {
-                    dependency_subject_is_satisfied(values, storage, state, BoundDependencySubject::BorrowCapability(loan), kind)
+            alive
+                && loan.is_some_and(|loan| {
+                    dependency_subject_is_satisfied(
+                        values,
+                        storage,
+                        state,
+                        BoundDependencySubject::BorrowCapability(loan),
+                        kind,
+                    )
                 })
         }
         BoundDependencyRequirementKind::ExclusiveMutationAuthority => {
-            alive && initialized && loan.is_some_and(|loan| {
-                dependency_subject_has_exclusive_access(
-                    values, storage, state, BoundDependencySubject::BorrowCapability(loan), Some(target),
-                )
-            })
+            alive
+                && initialized
+                && loan.is_some_and(|loan| {
+                    dependency_subject_has_exclusive_access(
+                        values,
+                        storage,
+                        state,
+                        BoundDependencySubject::BorrowCapability(loan),
+                        Some(target),
+                    )
+                })
         }
         BoundDependencyRequirementKind::ScopedCapabilityLive
         | BoundDependencyRequirementKind::LifecycleObligationAttached(_) => false,
@@ -151,11 +163,9 @@ pub(super) fn dependency_subject_is_satisfied(
             | BoundDependencySubject::ImplementationWitness(_)
             | BoundDependencySubject::ImplementationRequirement(_)
             | BoundDependencySubject::LifecycleObligation(_) => false,
-            BoundDependencySubject::ProductStatic(_)
-            | BoundDependencySubject::ExactThreadStatic(_) => true,
+            BoundDependencySubject::ProductStatic(_) | BoundDependencySubject::ExactThreadStatic(_) => true,
         },
-        BoundDependencyRequirementKind::StorageInitialized
-        | BoundDependencyRequirementKind::ValueDependencies => {
+        BoundDependencyRequirementKind::StorageInitialized | BoundDependencyRequirementKind::ValueDependencies => {
             dependency_subject_is_initialized(values, storage, state, subject)
         }
         BoundDependencyRequirementKind::BorrowCapabilityActive(expected) => {
@@ -207,12 +217,8 @@ fn dependency_subject_is_initialized(
 
             true
         }
-        BoundDependencySubject::BorrowCapability(capability) => {
-            state.definitely_active_borrows.contains(&capability)
-        }
-        BoundDependencySubject::ProductStatic(_) | BoundDependencySubject::ExactThreadStatic(_) => {
-            true
-        }
+        BoundDependencySubject::BorrowCapability(capability) => state.definitely_active_borrows.contains(&capability),
+        BoundDependencySubject::ProductStatic(_) | BoundDependencySubject::ExactThreadStatic(_) => true,
         BoundDependencySubject::ScopedCapability(_)
         | BoundDependencySubject::ImplementationWitness(_)
         | BoundDependencySubject::ImplementationRequirement(_)
@@ -255,30 +261,41 @@ fn dependency_subject_has_exclusive_access(
 
     if !authorizing_borrows.iter().all(|&borrow| {
         state.definitely_active_borrows.contains(&borrow)
-            && storage.borrow_capability(borrow).is_some_and(|loan| loan.kind() == BorrowKind::Mutable)
+            && storage
+                .borrow_capability(borrow)
+                .is_some_and(|loan| loan.kind() == BorrowKind::Mutable)
     }) {
         return false;
     }
 
     let loan_address = match (reached, subject) {
-        (None, BoundDependencySubject::BorrowCapability(loan)) =>
-            state.memory.borrow_address(loan).filter(|address| !address.is_unknown() && !address.is_displaced()),
+        (None, BoundDependencySubject::BorrowCapability(loan)) => state
+            .memory
+            .borrow_address(loan)
+            .filter(|address| !address.is_unknown() && !address.is_displaced()),
         _ => None,
     };
 
-    let targets = reached.into_iter().chain(loan_address.into_iter().flat_map(|address| &address.targets));
+    let targets = reached
+        .into_iter()
+        .chain(loan_address.into_iter().flat_map(|address| &address.targets));
+
     let located = reached.is_some() || loan_address.is_some_and(bray_bound_tree::StorageAddressValue::has_values);
 
-    (reached.is_some() || dependency_subject_is_initialized(values, storage, state, BoundDependencySubject::StorageAccess(access)))
-        && overlapping_borrow_conflict(storage, state, access, Some((targets, located)),
-            BorrowKind::Mutable, &authorizing_borrows).is_none()
+    (reached.is_some()
+        || dependency_subject_is_initialized(values, storage, state, BoundDependencySubject::StorageAccess(access)))
+        && overlapping_borrow_conflict(
+            storage,
+            state,
+            access,
+            Some((targets, located)),
+            BorrowKind::Mutable,
+            &authorizing_borrows,
+        )
+        .is_none()
 }
 
-fn access_is_borrow_value(
-    values: &SemanticValueStore,
-    storage: &StoragePlan,
-    access: StorageAccessId,
-) -> bool {
+fn access_is_borrow_value(values: &SemanticValueStore, storage: &StoragePlan, access: StorageAccessId) -> bool {
     let Some(access) = storage.access(access) else {
         return false;
     };
@@ -298,9 +315,7 @@ fn dependency_guard_may_apply<'refinement>(
         BoundDependencyGuard::NullablePresent(access) => {
             refinement_guard_value(storage, refinements, access, |kind| match kind {
                 RefinementKind::NullablePresence { is_present, .. } => Some(is_present),
-                RefinementKind::Pattern {
-                    predicate, value, ..
-                } => match predicate {
+                RefinementKind::Pattern { predicate, value, .. } => match predicate {
                     PatternPredicate::NullableAbsent => Some(!value),
                     PatternPredicate::NullablePresent => Some(value),
                     PatternPredicate::Literal(_)
@@ -337,9 +352,7 @@ fn dependency_guard_may_apply<'refinement>(
             })
             .unwrap_or(true)
         }
-        BoundDependencyGuard::BorrowCapabilityActive(capability) => {
-            state.active_borrows.contains(&capability)
-        }
+        BoundDependencyGuard::BorrowCapabilityActive(capability) => state.active_borrows.contains(&capability),
         BoundDependencyGuard::ScopedCapabilityLive(_) => true,
     }
 }
@@ -351,10 +364,7 @@ fn refinement_guard_value<'refinement>(
     value: impl Fn(RefinementKind) -> Option<bool>,
 ) -> Option<bool> {
     refinements.find_map(|refinement| {
-        if let RefinementKind::Pattern {
-            access: subject, ..
-        } = refinement.kind()
-        {
+        if let RefinementKind::Pattern { access: subject, .. } = refinement.kind() {
             return (storage.relationship(subject, access) == StorageRelationship::Identical)
                 .then(|| value(refinement.kind()))
                 .flatten();
@@ -363,9 +373,7 @@ fn refinement_guard_value<'refinement>(
         refinement
             .dependencies()
             .iter()
-            .any(|dependency| {
-                storage.relationship(*dependency, access) != StorageRelationship::Disjoint
-            })
+            .any(|dependency| storage.relationship(*dependency, access) != StorageRelationship::Disjoint)
             .then(|| value(refinement.kind()))
             .flatten()
     })
@@ -374,9 +382,9 @@ fn refinement_guard_value<'refinement>(
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        BorrowCapabilityOrigin, BoundDependencySubject, BoundErrorExpression, BoundExpression,
-        BoundNodeOrigin, BoundTreeBuilder, BoundUnitId, BoundUnitKind, PlannedBorrowCapability,
-        StorageAccess, StorageAccessRoot, StorageIdentity, StoragePlanBuilder,
+        BorrowCapabilityOrigin, BoundDependencySubject, BoundErrorExpression, BoundExpression, BoundNodeOrigin,
+        BoundTreeBuilder, BoundUnitId, BoundUnitKind, PlannedBorrowCapability, StorageAccess, StorageAccessRoot,
+        StorageIdentity, StoragePlanBuilder,
     };
     use bray_symbols::{BorrowKind, TypeData};
 
@@ -398,10 +406,7 @@ mod tests {
         let mut builder = StoragePlanBuilder::new(unit, BoundUnitKind::CallableBody);
 
         let borrow_type = semantic_values()
-            .intern_type(TypeData::Borrow {
-                kind: BorrowKind::Mutable,
-                target: error_type(),
-            })
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: error_type() })
             .unwrap_or_else(|error| panic!("test borrow type must intern: {error:?}"));
 
         let identity = builder
@@ -411,7 +416,9 @@ mod tests {
         let access = builder
             .push_access(StorageAccess::new(
                 StorageAccessRoot::Storage(identity),
-                [bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0))],
+                [bray_bound_tree::StorageProjection::TupleElement(
+                    bray_symbols::SymbolOrdinal::new(0),
+                )],
                 borrow_type,
                 source,
                 false,

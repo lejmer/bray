@@ -27,11 +27,7 @@ impl LldFlavor {
         (TargetArchitecture::Arm, ObjectFormat::Coff, Self::Coff),
         (TargetArchitecture::Aarch64, ObjectFormat::Coff, Self::Coff),
         (TargetArchitecture::X86_64, ObjectFormat::MachO, Self::MachO),
-        (
-            TargetArchitecture::Aarch64,
-            ObjectFormat::MachO,
-            Self::MachO,
-        ),
+        (TargetArchitecture::Aarch64, ObjectFormat::MachO, Self::MachO),
     ];
 
     pub(crate) const fn object_format(self) -> ObjectFormat {
@@ -48,8 +44,7 @@ impl LldFlavor {
         }
 
         Self::TARGETS.iter().find_map(|candidate| {
-            (candidate.0 == target.architecture() && candidate.1 == target.object_format())
-                .then_some(candidate.2)
+            (candidate.0 == target.architecture() && candidate.1 == target.object_format()).then_some(candidate.2)
         })
     }
 
@@ -73,21 +68,9 @@ mod tests {
     #[test]
     fn target_object_formats_select_compatible_lld_flavors() {
         let cases = [
-            (
-                TargetArchitecture::X86_64,
-                ObjectFormat::Elf,
-                Some(LldFlavor::Elf),
-            ),
-            (
-                TargetArchitecture::Aarch64,
-                ObjectFormat::Coff,
-                Some(LldFlavor::Coff),
-            ),
-            (
-                TargetArchitecture::Aarch64,
-                ObjectFormat::MachO,
-                Some(LldFlavor::MachO),
-            ),
+            (TargetArchitecture::X86_64, ObjectFormat::Elf, Some(LldFlavor::Elf)),
+            (TargetArchitecture::Aarch64, ObjectFormat::Coff, Some(LldFlavor::Coff)),
+            (TargetArchitecture::Aarch64, ObjectFormat::MachO, Some(LldFlavor::MachO)),
             (TargetArchitecture::PowerPc64, ObjectFormat::Xcoff, None),
             (TargetArchitecture::Wasm32, ObjectFormat::WebAssembly, None),
         ];
@@ -95,10 +78,7 @@ mod tests {
         for (architecture, object_format, expected) in cases {
             let target = target(architecture, object_format);
 
-            assert_eq!(
-                LldFlavor::for_target(&target, LinkedProductKind::Executable),
-                expected
-            );
+            assert_eq!(LldFlavor::for_target(&target, LinkedProductKind::Executable), expected);
         }
     }
 
@@ -106,9 +86,6 @@ mod tests {
     fn lld_does_not_claim_static_archive_construction() {
         let target = target(TargetArchitecture::X86_64, ObjectFormat::Elf);
 
-        assert_eq!(
-            LldFlavor::for_target(&target, LinkedProductKind::StaticLibrary),
-            None
-        );
+        assert_eq!(LldFlavor::for_target(&target, LinkedProductKind::StaticLibrary), None);
     }
 }

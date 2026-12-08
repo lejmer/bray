@@ -1,6 +1,4 @@
-use bray_bound_tree::{
-    BoundBlockExpression, BoundBlockId, BoundBlockItem, BoundExpressionId, BoundLocalBinding,
-};
+use bray_bound_tree::{BoundBlockExpression, BoundBlockId, BoundBlockItem, BoundExpressionId, BoundLocalBinding};
 use bray_ir::{MirBlockId, MirEdge, MirOperand, MirSourceAnchor};
 use bray_symbols::TypeId;
 
@@ -13,24 +11,12 @@ pub(super) struct LoweredExpression {
     pub(super) source: MirSourceAnchor,
 }
 impl LoweredExpression {
-    pub(super) const fn continuing(
-        block: MirBlockId,
-        value: Option<MirOperand>,
-        source: MirSourceAnchor,
-    ) -> Self {
-        Self {
-            block: Some(block),
-            value,
-            source,
-        }
+    pub(super) const fn continuing(block: MirBlockId, value: Option<MirOperand>, source: MirSourceAnchor) -> Self {
+        Self { block: Some(block), value, source }
     }
 
     pub(super) const fn terminated(source: MirSourceAnchor) -> Self {
-        Self {
-            block: None,
-            value: None,
-            source,
-        }
+        Self { block: None, value: None, source }
     }
 }
 
@@ -43,17 +29,10 @@ impl Lowerer<'_> {
     ) -> Result<LoweredExpression, LoweringError> {
         let source = self.source(expression.origin());
 
-        let (join, result, result_type) =
-            self.push_result_join(expression_id, expression.origin())?;
+        let (join, result, result_type) = self.push_result_join(expression_id, expression.origin())?;
 
-        let completion = self.lower_yielding_block(
-            expression.block(),
-            current,
-            join,
-            result_type,
-            self.active_scopes.len(),
-            None,
-        )?;
+        let completion =
+            self.lower_yielding_block(expression.block(), current, join, result_type, self.active_scopes.len(), None)?;
 
         self.finish_result_edge(completion, join, result_type)?;
 
@@ -65,28 +44,21 @@ impl Lowerer<'_> {
         id: BoundBlockId,
         mut current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
-        let block = self.input.unit().view().block(id).unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: MissingBoundNode {value:?}",
-                value = id
-            )
-        });
+        let block = self
+            .input
+            .unit()
+            .view()
+            .block(id)
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingBoundNode {value:?}", value = id));
 
         if block.is_recovered() {
-            panic!(
-                "lowering contract violation: RecoveredBoundNode {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: RecoveredBoundNode {value:?}", value = id);
         }
 
         let source = self.source(block.origin());
 
         if !self.input.storage_flow().is_block_reachable(id) {
-            self.set_terminator(
-                current,
-                Self::retained_source(&source),
-                bray_ir::MirTerminatorKind::Unreachable,
-            )?;
+            self.set_terminator(current, Self::retained_source(&source), bray_ir::MirTerminatorKind::Unreachable)?;
 
             return Ok(LoweredExpression::terminated(source));
         }
@@ -100,28 +72,18 @@ impl Lowerer<'_> {
                 _ => panic!("protected source frame has a callable body"),
             };
 
-            self.initial_broadcast = Some(self.frame_broadcast(
-                &source,
-                bray_bound_tree::BoundExecutionSite::Node(body.into()),
-                true,
-            )?);
+            self.initial_broadcast =
+                Some(self.frame_broadcast(&source, bray_bound_tree::BoundExecutionSite::Node(body.into()), true)?);
 
             self.capture_cleanup = self.frame_capture_cleanup(&source, body.into())?;
 
-            let cancellation =
-                self.suspension_cleanup_edge(&source, body.into(), self.initial_frame_retention())?;
+            let cancellation = self.suspension_cleanup_edge(&source, body.into(), self.initial_frame_retention())?;
 
-            let resume = self.builder.push_block(
-                Self::retained_source(&source),
-                bray_ir::MirBlockKind::Ordinary,
-            )?;
+            let resume = self
+                .builder
+                .push_block(Self::retained_source(&source), bray_ir::MirBlockKind::Ordinary)?;
 
-            self.branch_frame_cancellation(
-                current,
-                &source,
-                MirEdge::new(resume, []),
-                cancellation,
-            )?;
+            self.branch_frame_cancellation(current, &source, MirEdge::new(resume, []), cancellation)?;
 
             current = resume;
         }
@@ -133,15 +95,11 @@ impl Lowerer<'_> {
 
             for item in block.items() {
                 let lowered = match item {
-                    BoundBlockItem::LocalBinding(binding) => {
-                        self.lower_local_binding(binding, current)?
-                    }
+                    BoundBlockItem::LocalBinding(binding) => self.lower_local_binding(binding, current)?,
                     BoundBlockItem::LocalConstant(_) => {
                         LoweredExpression::continuing(current, None, Self::retained_source(&source))
                     }
-                    BoundBlockItem::Expression(expression) => {
-                        self.lower_expression(*expression, current)?
-                    }
+                    BoundBlockItem::Expression(expression) => self.lower_expression(*expression, current)?,
                 };
 
                 let Some(continuation) = lowered.block else {
@@ -163,13 +121,8 @@ impl Lowerer<'_> {
                 .filter(|target| target.syntax() == block.origin().source_anchor().syntax())
                 .cloned()
             {
-                let value = self.construct_result(
-                    current,
-                    &source,
-                    result_type,
-                    true,
-                    self.unit_operand(success_type),
-                )?;
+                let value =
+                    self.construct_result(current, &source, result_type, true, self.unit_operand(success_type))?;
 
                 self.finish_exit_to_block(
                     current,
@@ -187,10 +140,8 @@ impl Lowerer<'_> {
             // for a unit result. Every inner scope is already finished here.
             current = if self.active_scopes.len() == 1
                 && self.input.expression_types().callable_result_type().is_some_and(|result| {
-                    self.type_representation(result)
-                        == Some(bray_compiler_known::RepresentationRole::Unit)
-                })
-            {
+                    self.type_representation(result) == Some(bray_compiler_known::RepresentationRole::Unit)
+                }) {
                 self.finish_body_fallthrough(id.into(), current, &source, id.into())?
             } else {
                 self.finish_scope(id.into(), current, &source, id.into())?
@@ -219,12 +170,7 @@ impl Lowerer<'_> {
             .view()
             .block(id)
             .map(|block| block.origin().source_anchor().syntax())
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingBoundNode {value:?}",
-                    value = id
-                )
-            });
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingBoundNode {value:?}", value = id));
 
         self.yield_targets.push(YieldTarget::Result {
             syntax,
@@ -259,11 +205,7 @@ impl Lowerer<'_> {
             return Ok(initializer);
         };
 
-        if self
-            .input
-            .observed_generator(binding.initializer())
-            .is_some()
-        {
+        if self.input.observed_generator(binding.initializer()).is_some() {
             return Ok(initializer);
         }
 

@@ -4,8 +4,10 @@ use std::sync::Arc;
 use crate::analysis::guarantee::ExecutionJoin;
 use crate::analysis::id::AnalysisBlockId;
 use crate::analysis::model::{AnalysisCallPhase, AnalysisOperation, AnalysisOperationKind};
+use crate::analysis::outcomes::{
+    FlowOutcomes, OutcomePath, OutcomeStep, apply_call_rows, continue_cleanup, extend_path,
+};
 use crate::analysis::storage_flow::check::StorageFlowCollector;
-use crate::analysis::outcomes::{FlowOutcomes, OutcomePath, OutcomeStep, apply_call_rows, continue_cleanup, extend_path};
 use crate::{CheckerRequestContext, ExecutionDeferredValue};
 
 use super::StorageFlowState;
@@ -21,8 +23,17 @@ struct LaneRun<'analysis, C: CheckerRequestContext + ?Sized> {
     outputs: Vec<LaneInput>,
 }
 
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a slot holds a pending lane (3428 bytes) or a finished one (2404 bytes) for its whole life, so boxing the pending lane would add an allocation per lane and still leave the slot at 2404 bytes"
+)]
 enum LaneSlot<'analysis, C: CheckerRequestContext + ?Sized> {
-    Pending(StorageFlowCollector<'analysis, C>, Option<OutcomePath>, StorageFlowState, Option<LaneInput>),
+    Pending(
+        StorageFlowCollector<'analysis, C>,
+        Option<OutcomePath>,
+        StorageFlowState,
+        Option<LaneInput>,
+    ),
     Running,
     Finished(LaneRun<'analysis, C>, Option<LaneInput>),
 }
@@ -55,21 +66,27 @@ impl StorageFlowOutcomes {
         operation: &AnalysisOperation,
     ) {
         for (budget, incoming) in self.0.take() {
-            for (path, state) in Self::apply_lanes(collector, block, operation, budget, incoming) {
+            for (path, state) in Self::apply_lanes(collector, operation, budget, incoming) {
                 self.merge(Some(block), path, Cow::Owned(state));
             }
         }
 
         let captured = std::mem::take(&mut collector.captured_cleanup);
 
-        continue_cleanup(operation.id(), captured, |continued, next| {
-            collector.resume_cleanup(continued, operation);
-            next.append(&mut collector.cleanup_continuations);
+        continue_cleanup(
+            operation.id(),
+            captured,
+            |continued, next| {
+                collector.resume_cleanup(continued, operation);
+                next.append(&mut collector.cleanup_continuations);
 
-            true
-        }, |current, incoming| current.merge(incoming, None), |path, continued| {
-            self.merge(Some(block), path, Cow::Owned(continued));
-        });
+                true
+            },
+            |current, incoming| current.merge(incoming, None),
+            |path, continued| {
+                self.merge(Some(block), path, Cow::Owned(continued));
+            },
+        );
     }
 
     /// Applies one operation to each lane of an outcome group and returns the
@@ -82,7 +99,6 @@ impl StorageFlowOutcomes {
     /// remainder. Lane records then merge in lane order.
     fn apply_lanes<'analysis, C: CheckerRequestContext + ?Sized>(
         collector: &mut StorageFlowCollector<'analysis, C>,
-        block: AnalysisBlockId,
         operation: &AnalysisOperation,
         budget: usize,
         incoming: Vec<(Option<OutcomePath>, StorageFlowState)>,
@@ -93,7 +109,7 @@ impl StorageFlowOutcomes {
             let mut budget = budget;
 
             for (path, state) in incoming {
-                Self::apply_path(collector, block, operation, &mut budget, path, state, &mut outputs);
+                Self::apply_path(collector, operation, &mut budget, path, state, &mut outputs);
             }
 
             return outputs;
@@ -103,9 +119,13 @@ impl StorageFlowOutcomes {
             let mut remaining = budget;
             let mut outputs = Vec::new();
 
-            Self::apply_path(&mut lane, block, operation, &mut remaining, path, state, &mut outputs);
+            Self::apply_path(&mut lane, operation, &mut remaining, path, state, &mut outputs);
 
-            LaneRun { spent: budget - remaining, collector: lane, outputs }
+            LaneRun {
+                spent: budget - remaining,
+                collector: lane,
+                outputs,
+            }
         };
 
         // A retained input lets a lane run again when an earlier lane spends budget first.
@@ -156,10 +176,8 @@ impl StorageFlowOutcomes {
         outputs
     }
 
-    #[expect(clippy::too_many_arguments, reason = "one lane applies an operation with its own collector, budget and output")]
     fn apply_path<C: CheckerRequestContext + ?Sized>(
         collector: &mut StorageFlowCollector<'_, C>,
-        block: AnalysisBlockId,
         operation: &AnalysisOperation,
         budget: &mut usize,
         path: Option<OutcomePath>,
@@ -171,18 +189,19 @@ impl StorageFlowOutcomes {
 
         apply_call_rows(state, path, invocation, &rows, budget, |mut branch, path, row, budget| {
             if let Some(row) = row {
-                branch.execution.as_mut().expect("a bound output has an execution state")
+                branch
+                    .execution
+                    .as_mut()
+                    .expect("a bound output has an execution state")
                     .select_call_output(invocation, row);
             }
 
-            Self::apply_selected(collector, block, operation, path, branch, budget, outputs);
+            Self::apply_selected(collector, operation, path, branch, budget, outputs);
         });
     }
 
-    #[expect(clippy::too_many_arguments, reason = "one lane applies an operation with its own collector, budget and output")]
     fn apply_selected<C: CheckerRequestContext + ?Sized>(
         collector: &mut StorageFlowCollector<'_, C>,
-        block: AnalysisBlockId,
         operation: &AnalysisOperation,
         path: Option<OutcomePath>,
         mut state: StorageFlowState,
@@ -197,11 +216,17 @@ impl StorageFlowOutcomes {
             Some((frame, alternatives)) if alternatives.len() - 1 <= *budget => {
                 *budget -= alternatives.len() - 1;
 
-                collector.execution.visit_deferred_alternatives(state, kind, (frame, alternatives), operation_execution, |producer, branch| {
-                    let path = Some(extend_path(path.as_ref(), OutcomeStep::Frame(site, producer)));
+                collector.execution.visit_deferred_alternatives(
+                    state,
+                    kind,
+                    (frame, alternatives),
+                    operation_execution,
+                    |producer, branch| {
+                        let path = Some(extend_path(path.as_ref(), OutcomeStep::Frame(site, producer)));
 
-                    Self::apply_selected(collector, block, operation, path, branch, budget, outputs);
-                });
+                        Self::apply_selected(collector, operation, path, branch, budget, outputs);
+                    },
+                );
 
                 return;
             }
@@ -211,7 +236,10 @@ impl StorageFlowOutcomes {
         if let Some((frame, producer, rows)) = collector.execution.direct_await_outputs(execution, kind) {
             apply_call_rows(state, path, site, &rows, budget, |mut branch, path, row, _| {
                 if let Some(row) = row {
-                    branch.execution.as_mut().expect("selected await retains execution facts")
+                    branch
+                        .execution
+                        .as_mut()
+                        .expect("selected await retains execution facts")
                         .select_frame_output(&frame, &producer, row);
                 }
 
@@ -223,19 +251,23 @@ impl StorageFlowOutcomes {
         }
 
         if let Some(mut alternatives) = collector.execution.split_task_completion(execution, kind, *budget + 1) {
-            let Some(last) = alternatives.pop() else { return; };
+            let Some(last) = alternatives.pop() else {
+                return;
+            };
 
             *budget -= alternatives.len();
             state.execution = None;
 
-            let mut apply = |mut branch: StorageFlowState, (selected, execution): (crate::analysis::guarantee::TaskSelection, _)| {
-                branch.execution = Some(execution);
+            let mut apply =
+                |mut branch: StorageFlowState,
+                 (selected, execution): (crate::analysis::guarantee::TaskSelection, _)| {
+                    branch.execution = Some(execution);
 
-                let path = Some(extend_path(path.as_ref(), OutcomeStep::TaskCompletion(site, selected.outcome)));
-                let branch = Self::apply_refined(collector, operation, branch, Some(selected));
+                    let path = Some(extend_path(path.as_ref(), OutcomeStep::TaskCompletion(site, selected.outcome)));
+                    let branch = Self::apply_refined(collector, operation, branch, Some(selected));
 
-                outputs.push((path, branch));
-            };
+                    outputs.push((path, branch));
+                };
 
             for alternative in alternatives {
                 // Task result siblings each own their physical transition.
@@ -248,7 +280,11 @@ impl StorageFlowOutcomes {
         }
 
         let branch = Self::apply_widened(collector, operation, state, frames, None);
-        let continuations = collector.cleanup_continuations.drain(..).map(|continued| (path.clone(), continued));
+
+        let continuations = collector
+            .cleanup_continuations
+            .drain(..)
+            .map(|continued| (path.clone(), continued));
 
         collector.captured_cleanup.extend(continuations);
         outputs.push((path, branch));
@@ -286,27 +322,36 @@ impl StorageFlowOutcomes {
         let mut merged = StorageFlowState::default();
 
         // Keep the nested merge at this producer before returning to the enclosing frame.
-        collector.execution.visit_deferred_alternatives(state, kind, frames, operation_execution, |_, branch| {
-            let mut branch = Self::apply_refined(collector, operation, branch, task.clone());
+        collector
+            .execution
+            .visit_deferred_alternatives(state, kind, frames, operation_execution, |_, branch| {
+                let mut branch = Self::apply_refined(collector, operation, branch, task.clone());
 
-            if !merged.reachable {
-                merged = branch;
-            } else if matches!(kind, AnalysisOperationKind::Call { phase: AnalysisCallPhase::Completion, .. }) {
-                let expression = kind.occurrence().expression().expect("deferred completion retains its await expression");
+                if !merged.reachable {
+                    merged = branch;
+                } else if matches!(kind, AnalysisOperationKind::Call { phase: AnalysisCallPhase::Completion, .. }) {
+                    let expression = kind
+                        .occurrence()
+                        .expression()
+                        .expect("deferred completion retains its await expression");
 
-                collector.merge_completed(&mut merged, &mut branch, expression);
-            } else {
-                let join = if matches!(kind,
-                    AnalysisOperationKind::Call { phase: AnalysisCallPhase::Attempt, .. } | AnalysisOperationKind::Bound(_))
-                {
-                    ExecutionJoin::Production(kind.occurrence().expression().expect("frame attempt retains its result"))
+                    collector.merge_completed(&mut merged, &mut branch, expression);
                 } else {
-                    ExecutionJoin::Boundary
-                };
+                    let join = if matches!(
+                        kind,
+                        AnalysisOperationKind::Call { phase: AnalysisCallPhase::Attempt, .. }
+                            | AnalysisOperationKind::Bound(_)
+                    ) {
+                        ExecutionJoin::Production(
+                            kind.occurrence().expression().expect("frame attempt retains its result"),
+                        )
+                    } else {
+                        ExecutionJoin::Boundary
+                    };
 
-                merged.merge(&branch, join);
-            }
-        });
+                    merged.merge(&branch, join);
+                }
+            });
 
         merged
     }

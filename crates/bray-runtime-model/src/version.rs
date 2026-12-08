@@ -85,21 +85,13 @@ impl ProtectedFrameAbiVersions {
     pub fn first_incompatible(self, required: Self) -> Option<ProtectedFrameAbiOperation> {
         ProtectedFrameAbiOperation::ALL
             .into_iter()
-            .find(|operation| {
-                !self
-                    .operation(*operation)
-                    .supports(required.operation(*operation))
-            })
+            .find(|operation| !self.operation(*operation).supports(required.operation(*operation)))
     }
 
     /// Combines two compatible version requirements at their strongest minor versions.
     pub fn merge(self, other: Self) -> Result<Self, ProtectedFrameAbiOperation> {
         Ok(Self::new(
-            merge_version(
-                self.resume,
-                other.resume,
-                ProtectedFrameAbiOperation::Resume,
-            )?,
+            merge_version(self.resume, other.resume, ProtectedFrameAbiOperation::Resume)?,
             merge_version(
                 self.task_broadcast,
                 other.task_broadcast,
@@ -115,11 +107,7 @@ impl ProtectedFrameAbiVersions {
                 other.completion_move,
                 ProtectedFrameAbiOperation::CompletionMove,
             )?,
-            merge_version(
-                self.destruction,
-                other.destruction,
-                ProtectedFrameAbiOperation::Destruction,
-            )?,
+            merge_version(self.destruction, other.destruction, ProtectedFrameAbiOperation::Destruction)?,
         ))
     }
 }
@@ -133,8 +121,5 @@ fn merge_version(
         return Err(operation);
     }
 
-    Ok(RuntimeAbiVersion::new(
-        left.major(),
-        left.minor().max(right.minor()),
-    ))
+    Ok(RuntimeAbiVersion::new(left.major(), left.minor().max(right.minor())))
 }

@@ -4,9 +4,9 @@ use bray_base::Cancellation;
 use bray_declarations::DeclarationTable;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    AnySymbolId, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId,
-    ImportedSymbolSkeleton, MemberLookupResult, ModuleSurface, ModuleSymbolId, NamedTypeSymbolId,
-    SemanticValueStore, SymbolGraph, SymbolKey, TypeAssociatedSurface, TypeExpressionTemplate,
+    AnySymbolId, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, ImportedSymbolSkeleton,
+    MemberLookupResult, ModuleSurface, ModuleSymbolId, NamedTypeSymbolId, SemanticValueStore, SymbolGraph, SymbolKey,
+    TypeAssociatedSurface, TypeExpressionTemplate,
 };
 use bray_syntax::SyntaxTree;
 use bray_target::TargetProfile;
@@ -28,10 +28,7 @@ pub trait BindingQueryContext: Send + Sync {
         _owner: AnySymbolId,
         _syntax: bray_syntax::SyntaxNodeView<'_>,
         _callable: &TypeExpressionTemplate,
-    ) -> BindingQueryResult<
-        DiagnosticResult<bray_symbols::CallablePhaseBehaviors>,
-        Self::UpstreamError,
-    > {
+    ) -> BindingQueryResult<DiagnosticResult<bray_symbols::CallablePhaseBehaviors>, Self::UpstreamError> {
         Err(crate::BindingQueryError::DependencyUnavailable)
     }
 
@@ -45,26 +42,17 @@ pub trait BindingQueryContext: Send + Sync {
     fn symbols(&self) -> &SymbolGraph;
 
     /// Returns one exact symbol's stable semantic key across supported origins.
-    fn symbol_key(
-        &self,
-        symbol: AnySymbolId,
-    ) -> BindingQueryResult<Option<&SymbolKey>, Self::UpstreamError> {
+    fn symbol_key(&self, symbol: AnySymbolId) -> BindingQueryResult<Option<&SymbolKey>, Self::UpstreamError> {
         Ok(self.symbols().symbol_key(symbol))
     }
 
     /// Returns whether recovery contributed to one exact symbol's surface.
-    fn symbol_is_recovered(
-        &self,
-        symbol: AnySymbolId,
-    ) -> BindingQueryResult<Option<bool>, Self::UpstreamError> {
+    fn symbol_is_recovered(&self, symbol: AnySymbolId) -> BindingQueryResult<Option<bool>, Self::UpstreamError> {
         Ok(self.symbols().symbol_is_recovered(symbol))
     }
 
     /// Returns one exact symbol's immediate semantic owner across supported origins.
-    fn containing_symbol(
-        &self,
-        symbol: AnySymbolId,
-    ) -> BindingQueryResult<Option<AnySymbolId>, Self::UpstreamError> {
+    fn containing_symbol(&self, symbol: AnySymbolId) -> BindingQueryResult<Option<AnySymbolId>, Self::UpstreamError> {
         Ok(self.symbols().containing_symbol(symbol))
     }
 
@@ -72,8 +60,7 @@ pub trait BindingQueryContext: Send + Sync {
     fn callable_parameter_default_provider(
         &self,
         parameter: CallableParameterSymbolId,
-    ) -> BindingQueryResult<Option<CallableParameterDefaultProviderSymbolId>, Self::UpstreamError>
-    {
+    ) -> BindingQueryResult<Option<CallableParameterDefaultProviderSymbolId>, Self::UpstreamError> {
         Ok(self
             .symbols()
             .callable_parameter(parameter)
@@ -104,9 +91,7 @@ pub trait BindingQueryContext: Send + Sync {
     ) -> BindingQueryResult<Option<ImportedPathRoot<'_>>, Self::UpstreamError>;
 
     /// Returns the selected dependencies' immutable imported symbol surface.
-    fn imported_symbols(
-        &self,
-    ) -> BindingQueryResult<Option<&ImportedSymbolSkeleton>, Self::UpstreamError>;
+    fn imported_symbols(&self) -> BindingQueryResult<Option<&ImportedSymbolSkeleton>, Self::UpstreamError>;
 
     /// Returns the type template named by a callable contract or an implementation type member.
     ///
@@ -115,10 +100,7 @@ pub trait BindingQueryContext: Send + Sync {
     fn type_definition_value(
         &self,
         definition: AnySymbolId,
-    ) -> BindingQueryResult<
-        Option<Arc<DiagnosticResult<TypeExpressionTemplate>>>,
-        Self::UpstreamError,
-    >;
+    ) -> BindingQueryResult<Option<Arc<DiagnosticResult<TypeExpressionTemplate>>>, Self::UpstreamError>;
 
     /// Returns the checked lexical imports and re-exports of one source module.
     fn module_surface(
@@ -142,17 +124,10 @@ pub trait BindingQueryContext: Send + Sync {
 
             let imported = self.imported_symbols()?;
 
-            return Ok(surface
-                .value()
-                .lookup_with_access(name, |member, visibility| {
-                    access.allows(visibility, bray_symbols::SymbolOrigin::Source)
-                        && crate::lookup::can_access_symbol(
-                            Some(self.symbols()),
-                            imported,
-                            member,
-                            access,
-                        )
-                }));
+            return Ok(surface.value().lookup_with_access(name, |member, visibility| {
+                access.allows(visibility, bray_symbols::SymbolOrigin::Source)
+                    && crate::lookup::can_access_symbol(Some(self.symbols()), imported, member, access)
+            }));
         }
 
         let Some(subject) = NamedTypeSymbolId::try_from_any(owner) else {
@@ -218,10 +193,7 @@ mod tests {
 
         assert_eq!(context.semantic_values().id(), fixture.semantic_values.id());
 
-        assert_eq!(
-            context.selected_target().identity().as_str(),
-            "x86_64-unknown-linux-gnu"
-        );
+        assert_eq!(context.selected_target().identity().as_str(), "x86_64-unknown-linux-gnu");
 
         assert!(!context.is_cancelled());
     }

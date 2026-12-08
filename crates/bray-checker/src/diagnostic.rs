@@ -1,14 +1,11 @@
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundPatternId,
-    BoundStructuredExpressionKind,
+    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundPatternId, BoundStructuredExpressionKind,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticExpressionCategory, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticName,
-    DiagnosticLabelKind, DiagnosticNamedType, DiagnosticNote, DiagnosticNoteKind,
-    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType,
-    DiagnosticTypeArgument, SeverityKind,
+    Diagnostic, DiagnosticExpressionCategory, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticName, DiagnosticNamedType, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind, DiagnosticType, DiagnosticTypeArgument, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -19,9 +16,7 @@ use bray_syntax::SyntaxKind;
 
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
-pub(crate) const fn expression_category(
-    expression: &BoundExpression,
-) -> DiagnosticExpressionCategory {
+pub(crate) const fn expression_category(expression: &BoundExpression) -> DiagnosticExpressionCategory {
     match expression {
         BoundExpression::Block(_) => DiagnosticExpressionCategory::Block,
         BoundExpression::Literal(_) => DiagnosticExpressionCategory::Literal,
@@ -32,9 +27,7 @@ pub(crate) const fn expression_category(
         BoundExpression::Unary(_) => DiagnosticExpressionCategory::UnaryOperation,
         BoundExpression::Binary(_) => DiagnosticExpressionCategory::BinaryOperation,
         BoundExpression::Assignment(_) => DiagnosticExpressionCategory::Assignment,
-        BoundExpression::Call(_) | BoundExpression::ErrorCall(_) => {
-            DiagnosticExpressionCategory::Call
-        }
+        BoundExpression::Call(_) | BoundExpression::ErrorCall(_) => DiagnosticExpressionCategory::Call,
         BoundExpression::Conversion(_) | BoundExpression::ErrorConversion(_) => {
             DiagnosticExpressionCategory::Conversion
         }
@@ -47,14 +40,13 @@ pub(crate) const fn expression_category(
             | BoundStructuredExpressionKind::Range
             | BoundStructuredExpressionKind::Unit
             | BoundStructuredExpressionKind::Absence => DiagnosticExpressionCategory::Aggregate,
-            BoundStructuredExpressionKind::ElementIndex
-            | BoundStructuredExpressionKind::SliceIndex => DiagnosticExpressionCategory::Indexing,
-            BoundStructuredExpressionKind::NullablePropagation
-            | BoundStructuredExpressionKind::ResultPropagation => {
+            BoundStructuredExpressionKind::ElementIndex | BoundStructuredExpressionKind::SliceIndex => {
+                DiagnosticExpressionCategory::Indexing
+            }
+            BoundStructuredExpressionKind::NullablePropagation | BoundStructuredExpressionKind::ResultPropagation => {
                 DiagnosticExpressionCategory::Propagation
             }
-            BoundStructuredExpressionKind::ArrayGenerator
-            | BoundStructuredExpressionKind::GeneralGenerator => {
+            BoundStructuredExpressionKind::ArrayGenerator | BoundStructuredExpressionKind::GeneralGenerator => {
                 DiagnosticExpressionCategory::Generator
             }
             BoundStructuredExpressionKind::PatternTest
@@ -78,19 +70,16 @@ pub(crate) const fn expression_category(
         | BoundExpression::UnqualifiedVariant(_) => DiagnosticExpressionCategory::Construction,
         BoundExpression::MemberAccess(_) => DiagnosticExpressionCategory::MemberAccess,
         BoundExpression::TraitQualifiedMember(_) => DiagnosticExpressionCategory::TraitMemberAccess,
-        BoundExpression::ControlTransfer(_)
-        | BoundExpression::For(_)
-        | BoundExpression::Match(_) => DiagnosticExpressionCategory::ControlFlow,
+        BoundExpression::ControlTransfer(_) | BoundExpression::For(_) | BoundExpression::Match(_) => {
+            DiagnosticExpressionCategory::ControlFlow
+        }
         BoundExpression::Generator(_) => DiagnosticExpressionCategory::Generator,
         BoundExpression::Error(_) => DiagnosticExpressionCategory::Recovered,
     }
 }
 
 /// Describes one semantic type through the stable diagnostic vocabulary.
-pub fn diagnostic_type<C>(
-    context: &C,
-    ty: TypeId,
-) -> Result<DiagnosticType, CheckerQueryError<C::UpstreamError>>
+pub fn diagnostic_type<C>(context: &C, ty: TypeId) -> Result<DiagnosticType, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -116,16 +105,12 @@ where
             panic!("post-checking exact intermediate has no source-visible diagnostic type: {ty:?}")
         }
         TypeData::Error => DiagnosticType::Error,
-        TypeData::Named {
-            definition,
-            substitution,
-        } => match diagnostic_named_representation(
-            context.available_compiler_known_symbols(),
-            *definition,
-        ) {
-            Some(diagnostic) => diagnostic,
-            None => diagnostic_named_application(context, *definition, *substitution, depth + 1)?,
-        },
+        TypeData::Named { definition, substitution } => {
+            match diagnostic_named_representation(context.available_compiler_known_symbols(), *definition) {
+                Some(diagnostic) => diagnostic,
+                None => diagnostic_named_application(context, *definition, *substitution, depth + 1)?,
+            }
+        }
         TypeData::TypeParameter(_) => DiagnosticType::TypeParameter,
         TypeData::ContextualSelf(_) => DiagnosticType::ContextualSelf,
         TypeData::TypeValuedMemberProjection { .. } => DiagnosticType::TypeValuedMember,
@@ -145,12 +130,18 @@ where
         TypeData::TraitView(_) => DiagnosticType::TraitView,
         TypeData::OwnedIndirection { .. } => DiagnosticType::OwnedIndirection,
         TypeData::Callable(callable) => DiagnosticType::Callable {
-            parameters: callable.parameters().iter().map(|parameter| {
-                Ok(bray_symbols::diagnostic_callable_parameter(
-                    parameter.name(), parameter.position(), parameter.mode(),
-                    diagnostic_type_at_depth(context, parameter.ty(), depth + 1)?,
-                ))
-            }).collect::<Result<_, CheckerQueryError<C::UpstreamError>>>()?,
+            parameters: callable
+                .parameters()
+                .iter()
+                .map(|parameter| {
+                    Ok(bray_symbols::diagnostic_callable_parameter(
+                        parameter.name(),
+                        parameter.position(),
+                        parameter.mode(),
+                        diagnostic_type_at_depth(context, parameter.ty(), depth + 1)?,
+                    ))
+                })
+                .collect::<Result<_, CheckerQueryError<C::UpstreamError>>>()?,
             variadic: callable.is_variadic(),
             result: Box::new(diagnostic_type_at_depth(context, callable.result(), depth + 1)?),
             constness: bray_symbols::diagnostic_callable_constness(callable.constness()),
@@ -171,18 +162,12 @@ pub const fn diagnostic_borrow_kind(kind: bray_symbols::BorrowKind) -> bray_diag
     }
 }
 
-pub(crate) fn expression_span<C>(
-    request: CheckerUnitView<'_, C>,
-    expression: BoundExpressionId,
-) -> SourceSpan
+pub(crate) fn expression_span<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> SourceSpan
 where
     C: CheckerRequestContext + ?Sized,
 {
     let Some(expression) = request.view().expression(expression) else {
-        panic!(
-            "expression {:?} must have a committed node and inference input",
-            expression
-        );
+        panic!("expression {:?} must have a committed node and inference input", expression);
     };
 
     source_span(request, expression.origin())
@@ -190,7 +175,8 @@ where
 
 /// Returns the source text of a whole expression.
 pub(crate) fn expression_snippet<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>, expression: BoundExpressionId,
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
 ) -> bray_diagnostics::DiagnosticSnippet {
     let Some(expression) = request.view().expression(expression) else {
         panic!("expression {expression:?} must belong to the checked unit");
@@ -199,26 +185,14 @@ pub(crate) fn expression_snippet<C: CheckerRequestContext + ?Sized>(
     request.source(expression.origin().source_anchor()).snippet()
 }
 
-pub(crate) fn bound_node_origin<C>(
-    request: CheckerUnitView<'_, C>,
-    node: AnyBoundNodeId,
-) -> Option<BoundNodeOrigin>
+pub(crate) fn bound_node_origin<C>(request: CheckerUnitView<'_, C>, node: AnyBoundNodeId) -> Option<BoundNodeOrigin>
 where
     C: CheckerRequestContext + ?Sized,
 {
     match node {
-        AnyBoundNodeId::Expression(expression) => request
-            .view()
-            .expression(expression)
-            .map(BoundExpression::origin),
-        AnyBoundNodeId::Pattern(pattern) => request
-            .view()
-            .pattern(pattern)
-            .map(bray_bound_tree::BoundPattern::origin),
-        AnyBoundNodeId::Block(block) => request
-            .view()
-            .block(block)
-            .map(bray_bound_tree::BoundBlock::origin),
+        AnyBoundNodeId::Expression(expression) => request.view().expression(expression).map(BoundExpression::origin),
+        AnyBoundNodeId::Pattern(pattern) => request.view().pattern(pattern).map(bray_bound_tree::BoundPattern::origin),
+        AnyBoundNodeId::Block(block) => request.view().block(block).map(bray_bound_tree::BoundBlock::origin),
         AnyBoundNodeId::CallableBody(body) => request
             .view()
             .callable_body(body)
@@ -227,18 +201,12 @@ where
     }
 }
 
-pub(crate) fn pattern_span<C>(
-    request: CheckerUnitView<'_, C>,
-    pattern: BoundPatternId,
-) -> SourceSpan
+pub(crate) fn pattern_span<C>(request: CheckerUnitView<'_, C>, pattern: BoundPatternId) -> SourceSpan
 where
     C: CheckerRequestContext + ?Sized,
 {
     let Some(pattern) = request.view().pattern(pattern) else {
-        panic!(
-            "bound node {:?} must belong to the committed tree and checked inputs",
-            pattern
-        );
+        panic!("bound node {:?} must belong to the committed tree and checked inputs", pattern);
     };
 
     source_span(request, pattern.origin())
@@ -264,19 +232,15 @@ fn diagnostic_named_application<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(Some(name)) = available_diagnostic_value(context.member_name(definition.into_any()))?
-    else {
+    let Some(Some(name)) = available_diagnostic_value(context.member_name(definition.into_any()))? else {
         return Ok(DiagnosticType::Unknown);
     };
 
-    let Some(Some(key)) = available_diagnostic_value(context.symbol_key(definition.into_any()))?
-    else {
+    let Some(Some(key)) = available_diagnostic_value(context.symbol_key(definition.into_any()))? else {
         return Ok(DiagnosticType::Unknown);
     };
 
-    let substitution = context
-        .semantic_values()
-        .generic_substitution_data(substitution);
+    let substitution = context.semantic_values().generic_substitution_data(substitution);
 
     let path = diagnostic_symbol_path(key, name);
 
@@ -284,16 +248,12 @@ where
         .bindings()
         .iter()
         .map(|binding| match binding.argument() {
-            GenericArgument::Type(ty) => {
-                diagnostic_type_at_depth(context, ty, depth).map(DiagnosticTypeArgument::Type)
-            }
+            GenericArgument::Type(ty) => diagnostic_type_at_depth(context, ty, depth).map(DiagnosticTypeArgument::Type),
             GenericArgument::Constant(_) => Ok(DiagnosticTypeArgument::Constant),
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    Ok(DiagnosticType::Named(DiagnosticNamedType::new(
-        path, arguments,
-    )))
+    Ok(DiagnosticType::Named(DiagnosticNamedType::new(path, arguments)))
 }
 
 /// The path that names a declaration in a message. Constructors and lifecycle members are named after their type.
@@ -303,22 +263,34 @@ pub fn declaration_path<C: CheckerRequestContext + ?Sized>(
 ) -> Result<Vec<DiagnosticName>, CheckerQueryError<C::UpstreamError>> {
     let lifecycle = match symbol {
         AnySymbolId::Constructor(_) => Some(None),
-        AnySymbolId::Finalizer(_) | AnySymbolId::TraitFinalizerRequirement(_) => Some(Some(SyntaxKind::FinalizeKeyword)),
-        AnySymbolId::Destructor(_) | AnySymbolId::TraitDestructorRequirement(_) => Some(Some(SyntaxKind::DestructKeyword)),
-        AnySymbolId::ScopeEnter(_) | AnySymbolId::TraitScopeEnterRequirement(_) | AnySymbolId::TraitScopeEnterFulfillment(_) => Some(Some(SyntaxKind::EnterKeyword)),
-        AnySymbolId::ScopeExit(_) | AnySymbolId::TraitScopeExitRequirement(_) | AnySymbolId::TraitScopeExitFulfillment(_) => Some(Some(SyntaxKind::ExitKeyword)),
+        AnySymbolId::Finalizer(_) | AnySymbolId::TraitFinalizerRequirement(_) => {
+            Some(Some(SyntaxKind::FinalizeKeyword))
+        }
+        AnySymbolId::Destructor(_) | AnySymbolId::TraitDestructorRequirement(_) => {
+            Some(Some(SyntaxKind::DestructKeyword))
+        }
+        AnySymbolId::ScopeEnter(_)
+        | AnySymbolId::TraitScopeEnterRequirement(_)
+        | AnySymbolId::TraitScopeEnterFulfillment(_) => Some(Some(SyntaxKind::EnterKeyword)),
+        AnySymbolId::ScopeExit(_)
+        | AnySymbolId::TraitScopeExitRequirement(_)
+        | AnySymbolId::TraitScopeExitFulfillment(_) => Some(Some(SyntaxKind::ExitKeyword)),
         _ => None,
     };
 
     if let Some(keyword) = lifecycle {
-        let owner = context.enclosing_self_type_context(symbol)?
+        let owner = context
+            .enclosing_self_type_context(symbol)?
             .unwrap_or_else(|| panic!("condition lifecycle {symbol:?} retains its source/imported Self context"));
 
         let owner = match owner {
             SelfTypeContext::Implementation(implementation) => {
                 let subject = context.implementation_subject_type(implementation)?;
 
-                assert!(!subject.diagnostics().has_errors(), "checked lifecycle belongs to valid implementation {implementation:?}");
+                assert!(
+                    !subject.diagnostics().has_errors(),
+                    "checked lifecycle belongs to valid implementation {implementation:?}"
+                );
 
                 let subject = context.semantic_values().unborrowed_type(*subject.value());
 
@@ -340,10 +312,13 @@ pub fn declaration_path<C: CheckerRequestContext + ?Sized>(
         return Ok(path);
     }
 
-    let name = context.member_name(symbol)?
+    let name = context
+        .member_name(symbol)?
         .unwrap_or_else(|| panic!("checked named condition symbol {symbol:?} retains its name"));
 
-    let key = context.symbol_key(symbol)?.expect("checked named condition symbol retains its key");
+    let key = context
+        .symbol_key(symbol)?
+        .expect("checked named condition symbol retains its key");
 
     Ok(diagnostic_symbol_path(key, name))
 }
@@ -374,8 +349,9 @@ fn symbol_module_path(key: &SymbolKey) -> Option<&bray_symbols::ModulePathKey> {
 fn external_symbol_module_path(key: &ExternalSymbolKey) -> Option<&bray_symbols::ModulePathKey> {
     match key.data() {
         ExternalSymbolKeyData::Module { path, .. } => Some(path),
-        ExternalSymbolKeyData::Declaration { owner, .. }
-        | ExternalSymbolKeyData::Synthesized { owner, .. } => external_symbol_module_path(owner),
+        ExternalSymbolKeyData::Declaration { owner, .. } | ExternalSymbolKeyData::Synthesized { owner, .. } => {
+            external_symbol_module_path(owner)
+        }
         ExternalSymbolKeyData::Package(_) => None,
     }
 }
@@ -398,9 +374,7 @@ fn diagnostic_named_representation(
         return None;
     };
 
-    available
-        .symbol_representation(definition)
-        .and_then(diagnostic_representation)
+    available.symbol_representation(definition).and_then(diagnostic_representation)
 }
 
 pub(crate) const fn diagnostic_representation(role: RepresentationRole) -> Option<DiagnosticType> {
@@ -454,23 +428,17 @@ pub(crate) fn escaping_storage_dependency_diagnostic(
     primary: SourceSpan,
     dependency: SourceSpan,
 ) -> Diagnostic {
-    Diagnostic::new(
-        id,
-        DiagnosticKind::CheckingEscapingStorageDependency,
-        SeverityKind::Error,
-    )
-    .with_primary_span(primary)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::EscapingStorageDependency,
-        primary,
-    ))
-    .with_related_location(DiagnosticRelatedLocation::new(
-        DiagnosticRelatedLocationKind::DependencyStorageOrigin,
-        dependency,
-    ))
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::EscapingStorageDependencyResolution,
-    ))
+    Diagnostic::new(id, DiagnosticKind::CheckingEscapingStorageDependency, SeverityKind::Error)
+        .with_primary_span(primary)
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::EscapingStorageDependency,
+            primary,
+        ))
+        .with_related_location(DiagnosticRelatedLocation::new(
+            DiagnosticRelatedLocationKind::DependencyStorageOrigin,
+            dependency,
+        ))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::EscapingStorageDependencyResolution))
 }
 
 /// Attaches caller context to diagnostics that have no more specific source location.
@@ -479,10 +447,7 @@ pub(crate) fn anchor_diagnostics(
     label: DiagnosticLabelKind,
     source: impl FnOnce() -> Option<SourceSpan>,
 ) {
-    if !diagnostics
-        .iter()
-        .any(|diagnostic| diagnostic.primary_span().is_none())
-    {
+    if !diagnostics.iter().any(|diagnostic| diagnostic.primary_span().is_none()) {
         return;
     }
 
@@ -517,17 +482,15 @@ pub(crate) fn report_cleanup_recursion_limit<C: crate::CheckerRequestContext + ?
     let source = request.unit().key().source().syntax();
     let span = SourceSpan::new(source.source_id(), source.range());
 
-    let name = owner
-        .and_then(|owner| request.symbols().member_name(owner))
-        .map_or_else(
-            || {
-                DiagnosticArg::new(
-                    DiagnosticArgName::DeclarationName,
-                    DiagnosticArgValue::SyntaxKind(source.syntax_kind()),
-                )
-            },
-            |name| DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::of(&name)),
-        );
+    let name = owner.and_then(|owner| request.symbols().member_name(owner)).map_or_else(
+        || {
+            DiagnosticArg::new(
+                DiagnosticArgName::DeclarationName,
+                DiagnosticArgValue::SyntaxKind(source.syntax_kind()),
+            )
+        },
+        |name| DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::of(&name)),
+    );
 
     diagnostics.add(
         Diagnostic::new(
@@ -547,17 +510,13 @@ pub(crate) fn report_cleanup_recursion_limit<C: crate::CheckerRequestContext + ?
         .with_arg(DiagnosticArg::maximum_count(
             u64::try_from(maximum).expect("semantic recursion limit fits diagnostic count"),
         ))
-        .with_note(DiagnosticNote::new(
-            DiagnosticNoteKind::SimplifyRecursiveCleanup,
-        )),
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::SimplifyRecursiveCleanup)),
     );
 }
 
 #[cfg(test)]
 mod tests {
-    use bray_symbols::{
-        ExternalSymbolKey, ModulePathKey, PackageIdentity, SymbolKey, SymbolKind, SymbolName,
-    };
+    use bray_symbols::{ExternalSymbolKey, ModulePathKey, PackageIdentity, SymbolKey, SymbolKind, SymbolName};
 
     use super::diagnostic_symbol_path;
 
@@ -572,23 +531,20 @@ mod tests {
     }
 
     fn imported_type_path(package: &str) -> Vec<bray_diagnostics::DiagnosticName> {
-        let package = PackageIdentity::try_new(package)
-            .unwrap_or_else(|| panic!("test package identity must be valid"));
+        let package =
+            PackageIdentity::try_new(package).unwrap_or_else(|| panic!("test package identity must be valid"));
 
-        let module = ModulePathKey::try_new(["shared"])
-            .unwrap_or_else(|| panic!("test module path must be valid"));
+        let module = ModulePathKey::try_new(["shared"]).unwrap_or_else(|| panic!("test module path must be valid"));
 
         let module = ExternalSymbolKey::module(ExternalSymbolKey::package(package), module)
             .unwrap_or_else(|| panic!("test module key must be valid"));
 
-        let name = SymbolName::try_new("Value")
-            .unwrap_or_else(|| panic!("test symbol name must be valid"));
+        let name = SymbolName::try_new("Value").unwrap_or_else(|| panic!("test symbol name must be valid"));
 
         let declaration = ExternalSymbolKey::named(module, SymbolKind::Struct, name)
             .unwrap_or_else(|| panic!("test declaration key must be valid"));
 
-        let name = SymbolName::try_new("Value")
-            .unwrap_or_else(|| panic!("test symbol name must be valid"));
+        let name = SymbolName::try_new("Value").unwrap_or_else(|| panic!("test symbol name must be valid"));
 
         diagnostic_symbol_path(&SymbolKey::external(declaration), &name)
     }

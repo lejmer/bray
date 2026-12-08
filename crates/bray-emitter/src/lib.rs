@@ -17,45 +17,39 @@ mod storage;
 mod test_support;
 
 pub use artifact::{
-    ArtifactContribution, ArtifactId, ArtifactKind, ArtifactProducer, ArtifactRequirement,
-    ArtifactRole, BackendContributionMergeError, BackendContributionMergeErrorKind,
-    BackendContributionSet, DependencyMetadataProducerId, EmittedArtifact, EmittedArtifactSet,
-    LinkerProducerId,
+    ArtifactContribution, ArtifactId, ArtifactKind, ArtifactProducer, ArtifactRequirement, ArtifactRole,
+    BackendContributionMergeError, BackendContributionMergeErrorKind, BackendContributionSet,
+    DependencyMetadataProducerId, EmittedArtifact, EmittedArtifactSet, LinkerProducerId,
 };
 pub use bray_runtime_interface::ExecutableHostContract;
 pub use bray_symbols::{ProductIdentity, ProductKind};
 pub use build_identity::{
-    BuildInputDigestError, ProductBuildIdentity, ProductBuildIdentityPart, build_input_path_digest,
-    path_digest, toolchain_path_digest,
+    BuildInputDigestError, ProductBuildIdentity, ProductBuildIdentityPart, build_input_path_digest, path_digest,
+    toolchain_path_digest,
 };
 pub use generation::{ProductGenerationIdentity, PublishedProductGeneration};
 pub use link::{
-    LinkOutputStaging, LinkOutputStagingBuildError, LinkPlanConstructionError, LinkStaging,
-    LinkStagingError, ProductLinkInputs, StagedArtifact, StagedArtifactBuildError,
-    construct_link_plan, construct_package_archive_plan,
+    LinkOutputStaging, LinkOutputStagingBuildError, LinkPlanConstructionError, LinkStaging, LinkStagingError,
+    ProductLinkInputs, StagedArtifact, StagedArtifactBuildError, construct_link_plan, construct_package_archive_plan,
 };
 pub use outcome::{EmissionFailure, EmissionOutcome, EmissionStatus};
 pub use plan::{
-    BackendEmissionPolicy, EmissionBackend, EmissionPlan, EmissionPlanner, EmissionPlanningError,
-    PlannedArtifact, PlannedArtifactDestination,
+    BackendEmissionPolicy, EmissionBackend, EmissionPlan, EmissionPlanner, EmissionPlanningError, PlannedArtifact,
+    PlannedArtifactDestination,
 };
 pub use publication::{ArtifactPublisher, PublicationValidator};
 pub use publication::{
-    PublishedArtifact, PublishedGenerationReadError, PublishedProductReadGuard,
-    RetainedProductGeneration, lock_published_product, resolve_published_artifact,
-    retain_published_generation,
+    PublishedArtifact, PublishedGenerationReadError, PublishedProductReadGuard, RetainedProductGeneration,
+    lock_published_product, resolve_published_artifact, retain_published_generation,
 };
 pub use request::{
-    EmissionRequest, EmissionRequestBuildError, ManagedFilesystemDestination,
-    ManagedOutputDirectory, RequestedArtifact, RequestedArtifactDestination,
+    EmissionRequest, EmissionRequestBuildError, ManagedFilesystemDestination, ManagedOutputDirectory,
+    RequestedArtifact, RequestedArtifactDestination,
 };
 pub use sink::{
-    IndirectOutputSink, ManagedArtifactPath, OutputSink, OutputSinkId, OutputSinkResolver,
-    OutputSinkTransaction, ReplacementPolicy,
+    IndirectOutputSink, ManagedArtifactPath, OutputSink, OutputSinkId, OutputSinkResolver, OutputSinkTransaction,
+    ReplacementPolicy,
 };
 pub use storage::{ManagedCache, ManagedOperation};
-pub use storage::{
-    StorageCategory, StorageEntryReport, StorageKind, StorageSelection, clean_storage,
-    inspect_storage,
-};
+pub use storage::{StorageCategory, StorageEntryReport, StorageKind, StorageSelection, clean_storage, inspect_storage};
 pub use storage::{StorageError, StorageErrorKind, StorageOperation, StoragePolicy};

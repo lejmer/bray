@@ -4,9 +4,8 @@ use bray_checker::check_generic_arguments;
 use bray_diagnostics::DiagnosticBag;
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableInstanceData, GenericDeclarationTemplateQuery,
-    GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId, StaticSymbolId,
-    SymbolQueryRequest,
+    AnySymbolId, CallableDefinitionId, CallableInstanceData, GenericDeclarationTemplateQuery, GenericOwnerId,
+    GenericSubstitutionData, GenericSubstitutionId, StaticSymbolId, SymbolQueryRequest,
 };
 use bray_syntax::GenericArgumentListSyntax;
 
@@ -38,17 +37,12 @@ impl Compilation {
     ) -> Result<(Vec<SemanticSelectionEntry>, DiagnosticBag), FactQueryError> {
         let binding_context = self.binding_context_for(key, cancellation)?;
 
-        let owner = binding_context
-            .symbols()
-            .symbol_for_key(key.declared_owner())
-            .ok_or_else(|| {
-                unit_contract_failure(
-                    key,
-                    crate::compilation::SemanticQueryViolation::Missing(
-                        crate::compilation::SemanticDataKind::Symbol,
-                    ),
-                )
-            })?;
+        let owner = binding_context.symbols().symbol_for_key(key.declared_owner()).ok_or_else(|| {
+            unit_contract_failure(
+                key,
+                crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::Symbol),
+            )
+        })?;
 
         let unit = bray_checker::CheckerUnitView::new(bound, semantic_context, checker_context);
 
@@ -84,28 +78,19 @@ impl Compilation {
                 }
             };
 
-            let Some(substitution) = self.named_reference_substitution(
-                &binding_context,
-                owner,
-                symbol,
-                *name,
-                unit,
-                &mut diagnostics,
-            )?
+            let Some(substitution) =
+                self.named_reference_substitution(&binding_context, owner, symbol, *name, unit, &mut diagnostics)?
             else {
                 if name.generic_argument_list().is_none()
                     && !callees.contains(&expression)
                     && types.expression(expression).is_some()
                 {
-                    let generic_owner = GenericOwnerId::try_new(symbol)
-                        .expect("checked named reference retains its generic owner");
+                    let generic_owner =
+                        GenericOwnerId::try_new(symbol).expect("checked named reference retains its generic owner");
 
-                    let declaration =
-                        binding_context
-                            .resolve_symbol_query(SymbolQueryRequest::<
-                                GenericDeclarationTemplateQuery,
-                            >::new(generic_owner))
-                            .map_err(binding_query_error)?;
+                    let declaration = binding_context
+                        .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(generic_owner))
+                        .map_err(binding_query_error)?;
 
                     diagnostics.add(self.generic_reference_arity_diagnostic(
                         *name,
@@ -120,14 +105,12 @@ impl Compilation {
 
             if matches!(reference, NamedReference::Callable(_)) && !callees.contains(&expression) {
                 let obligation = bray_symbols::GenericConstraintObligationKey::new(
-                    GenericOwnerId::try_new(symbol)
-                        .expect("callable reference has a generic owner"),
+                    GenericOwnerId::try_new(symbol).expect("callable reference has a generic owner"),
                     substitution,
                 );
 
-                let outcome =
-                    bray_checker::generic_constraint_outcome(unit, obligation, &mut diagnostics)
-                        .map_err(FactQueryError::from)?;
+                let outcome = bray_checker::generic_constraint_outcome(unit, obligation, &mut diagnostics)
+                    .map_err(FactQueryError::from)?;
 
                 if outcome != bray_symbols::ProofOutcome::Proven {
                     if outcome != bray_symbols::ProofOutcome::Recovered {
@@ -144,9 +127,9 @@ impl Compilation {
             }
 
             let selection = match reference {
-                NamedReference::Callable(definition) => SemanticSelection::CallableReference(
-                    CallableInstanceData::new(definition, substitution),
-                ),
+                NamedReference::Callable(definition) => {
+                    SemanticSelection::CallableReference(CallableInstanceData::new(definition, substitution))
+                }
                 NamedReference::Static(declaration) => {
                     let (selection, selection_diagnostics) = self.static_reference_selection(
                         declaration,
@@ -170,20 +153,15 @@ impl Compilation {
                 && !callees.contains(&expression)
                 && let Some(expected) = types.expression(expression)
                 && !expected.is_recovered()
-                && let Some(actual) = self.resolve_callable_instance_signature(
-                    &binding_context,
-                    *instance,
-                    &mut diagnostics,
-                )?
+                && let Some(actual) =
+                    self.resolve_callable_instance_signature(&binding_context, *instance, &mut diagnostics)?
             {
                 let values = binding_context.semantic_values();
                 let mut actual = actual;
                 let expected_type = values.type_data(expected.ty());
 
                 let needs_execution_promises = match expected_type {
-                    bray_symbols::TypeData::Callable(callable) => {
-                        callable.phase_behaviors().promises_execution()
-                    }
+                    bray_symbols::TypeData::Callable(callable) => callable.phase_behaviors().promises_execution(),
                     _ => false,
                 };
 
@@ -205,11 +183,7 @@ impl Compilation {
                         .map_err(FactQueryError::from)?;
                 }
 
-                if bray_checker::callable_contract_conversion_is_valid(
-                    values,
-                    actual.callable_type(),
-                    expected.ty(),
-                ) {
+                if bray_checker::callable_contract_conversion_is_valid(values, actual.callable_type(), expected.ty()) {
                     entries.push(SemanticSelectionEntry::new(expression, selection));
                     continue;
                 }
@@ -228,9 +202,10 @@ impl Compilation {
                         bray_diagnostics::DiagnosticLabelKind::IncompatibleExpressionType,
                         span,
                     ))
-                    .with_arg(bray_diagnostics::DiagnosticArg::expected_type(
-                        bray_checker::diagnostic_type(checker_context, expected.ty())?,
-                    ))
+                    .with_arg(bray_diagnostics::DiagnosticArg::expected_type(bray_checker::diagnostic_type(
+                        checker_context,
+                        expected.ty(),
+                    )?))
                     .with_arg(bray_diagnostics::DiagnosticArg::actual_type(
                         bray_checker::diagnostic_type(checker_context, actual.callable_type())?,
                     )),
@@ -256,14 +231,13 @@ impl Compilation {
             panic!("bound name reference {anchor:?} must belong to a compilation source");
         };
 
-        bray_binder::generic_argument_count_diagnostic(source, anchor.range(), expected, actual)
-            .map_err(|cause| {
-                crate::compilation::SemanticQueryFailure::GenericSubstitution {
-                    owner: GenericOwnerId::try_new(symbol),
-                    cause,
-                }
-                .into()
-            })
+        bray_binder::generic_argument_count_diagnostic(source, anchor.range(), expected, actual).map_err(|cause| {
+            crate::compilation::SemanticQueryFailure::GenericSubstitution {
+                owner: GenericOwnerId::try_new(symbol),
+                cause,
+            }
+            .into()
+        })
     }
 
     fn named_reference_substitution<C>(
@@ -290,9 +264,7 @@ impl Compilation {
         })?;
 
         let declaration = binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(
-                generic_owner,
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(generic_owner))
             .map_err(binding_query_error)?;
 
         *diagnostics = diagnostics.merged(declaration.diagnostics());
@@ -352,13 +324,9 @@ impl Compilation {
         };
 
         let substitution =
-            GenericSubstitutionData::try_new(generic_owner, parameters.iter().copied(), resolved)
-                .map_err(
-                |cause| crate::compilation::SemanticQueryFailure::GenericSubstitution {
-                    owner: Some(generic_owner),
-                    cause,
-                },
-            )?;
+            GenericSubstitutionData::try_new(generic_owner, parameters.iter().copied(), resolved).map_err(|cause| {
+                crate::compilation::SemanticQueryFailure::GenericSubstitution { owner: Some(generic_owner), cause }
+            })?;
 
         binding_context
             .semantic_values()
@@ -368,9 +336,7 @@ impl Compilation {
     }
 }
 
-pub(super) fn static_constraint_diagnostic(
-    source: Option<SourceSpan>,
-) -> bray_diagnostics::Diagnostic {
+pub(super) fn static_constraint_diagnostic(source: Option<SourceSpan>) -> bray_diagnostics::Diagnostic {
     let mut diagnostic = bray_diagnostics::Diagnostic::new(
         bray_diagnostics::DiagnosticId::new(source.map_or(0, |span| span.start().bytes())),
         bray_diagnostics::DiagnosticKind::CheckingStaticConstraintUnsatisfied,
@@ -378,12 +344,12 @@ pub(super) fn static_constraint_diagnostic(
     );
 
     if let Some(span) = source {
-        diagnostic = diagnostic.with_primary_span(span).with_label(
-            bray_diagnostics::DiagnosticLabel::primary(
+        diagnostic = diagnostic
+            .with_primary_span(span)
+            .with_label(bray_diagnostics::DiagnosticLabel::primary(
                 bray_diagnostics::DiagnosticLabelKind::InvalidConstantExpression,
                 span,
-            ),
-        );
+            ));
     }
 
     diagnostic

@@ -4,15 +4,11 @@ use bray_binder::SymbolQueryProvider;
 
 use bray_bound_tree::{BoundCallableTarget, BoundUnitKey};
 use bray_checker::{
-    CheckerRequestContext, ExecutionCallEvidence, ExecutionDependencyTarget, ExecutionObligation,
-    ExecutionProperty,
+    CheckerRequestContext, ExecutionCallEvidence, ExecutionDependencyTarget, ExecutionObligation, ExecutionProperty,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{
-    CallableExecutionTarget, CallableInstanceId, GenericSubstitutionId,
-    ImplementationRequirementKey,
-};
+use bray_symbols::{CallableExecutionTarget, CallableInstanceId, GenericSubstitutionId, ImplementationRequirementKey};
 
 use super::imported::{ExecutionProofGraph, ExecutionProofOwner};
 use crate::compilation::{Compilation, implementation};
@@ -57,25 +53,19 @@ impl Compilation {
             ExecutionDependencyTarget::Requirement { callable, dispatch } => {
                 let binding = self.binding_context(cancellation)?;
 
-                let requirement = implementation::dispatch_requirement(&binding, dispatch)
-                    .map_err(FactQueryError::from)?;
+                let requirement =
+                    implementation::dispatch_requirement(&binding, dispatch).map_err(FactQueryError::from)?;
 
                 let requirement = if let Some(parent) = substitution {
                     ImplementationRequirementKey::new(
                         values.substitute_type(requirement.subject(), parent)?,
-                        values.substitute_trait_application(
-                            requirement.trait_application(),
-                            parent,
-                        )?,
+                        values.substitute_trait_application(requirement.trait_application(), parent)?,
                     )
                 } else {
                     requirement
                 };
 
-                Some(CallableExecutionTarget::Requirement {
-                    callable: map_callable(callable)?,
-                    requirement,
-                })
+                Some(CallableExecutionTarget::Requirement { callable: map_callable(callable)?, requirement })
             }
             ExecutionDependencyTarget::Callable(
                 BoundCallableTarget::Predicate(_) | BoundCallableTarget::Anonymous(_),
@@ -97,23 +87,19 @@ impl Compilation {
             return Ok(false);
         };
 
-        let callable = *self
-            .semantic_value_store()?
-            .callable_instance_data(callable);
+        let callable = *self.semantic_value_store()?.callable_instance_data(callable);
 
         let binding = self.binding_context(cancellation)?;
 
         let contracts = binding
-            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                bray_symbols::CallableContractsQuery,
-            >::new(callable.definition().callable_symbol()))
+            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<bray_symbols::CallableContractsQuery>::new(
+                callable.definition().callable_symbol(),
+            ))
             .map_err(crate::compilation::binder::binding_query_error)?;
 
         diagnostics.add_range(contracts.diagnostics().iter().cloned());
 
-        if contracts.diagnostics().has_errors()
-            || !contracts.value().invocation_preconditions().is_empty()
-        {
+        if contracts.diagnostics().has_errors() || !contracts.value().invocation_preconditions().is_empty() {
             return Ok(false);
         }
 
@@ -141,30 +127,18 @@ impl Compilation {
         assertions: &mut BTreeSet<(SyntaxAnchor, ExecutionProperty)>,
         diagnostics: &mut DiagnosticBag,
         cancellation: &CancellationToken,
-    ) -> Result<
-        Option<(
-            ExecutionProofOwner,
-            ExecutionObligation,
-            Option<BoundUnitKey>,
-        )>,
-        FactQueryError,
-    > {
+    ) -> Result<Option<(ExecutionProofOwner, ExecutionObligation, Option<BoundUnitKey>)>, FactQueryError> {
         let values = self.semantic_value_store()?;
 
         let callable = match target {
             CallableExecutionTarget::Callable(callable) => *values.callable_instance_data(callable),
-            CallableExecutionTarget::Requirement {
-                callable,
-                requirement,
-            } => {
+            CallableExecutionTarget::Requirement { callable, requirement } => {
                 let binding = self.binding_context(cancellation)?;
 
                 let context = crate::compilation::checker::CompilationCheckerContext::new(binding);
 
                 let witnesses = match &entry {
-                    ExecutionProofEntry::Invocation(Some(evidence)) => {
-                        evidence.implementation_witnesses()
-                    }
+                    ExecutionProofEntry::Invocation(Some(evidence)) => evidence.implementation_witnesses(),
                     _ => &[],
                 };
 
@@ -184,12 +158,7 @@ impl Compilation {
                     Some((callable, _, _)) => callable,
                     None if promised
                         || (permit_premises && required.is_internal())
-                        || self.requirement_promises(
-                            callable,
-                            required,
-                            diagnostics,
-                            cancellation,
-                        )? =>
+                        || self.requirement_promises(callable, required, diagnostics, cancellation)? =>
                     {
                         let owner = ExecutionProofOwner::Premise(callable, requirement);
 
@@ -244,10 +213,7 @@ impl Compilation {
                                         )
                                     })
                                     .transpose()
-                                    .map(|condition| {
-                                        condition
-                                            .unwrap_or(bray_checker::ExecutionCondition::unknown())
-                                    })
+                                    .map(|condition| condition.unwrap_or(bray_checker::ExecutionCondition::unknown()))
                             })
                             .collect::<Result<Vec<_>, _>>()
                     };
@@ -289,10 +255,7 @@ impl Compilation {
         };
 
         if self.intrinsic_projection_obligation(callable, required, cancellation)? {
-            let owner = match self
-                .symbol_graph()?
-                .declaration_syntax_anchor(callable.definition().symbol())
-            {
+            let owner = match self.symbol_graph()?.declaration_syntax_anchor(callable.definition().symbol()) {
                 Some(anchor) => ExecutionProofOwner::Source(anchor, None),
                 None => ExecutionProofOwner::Imported(callable),
             };
@@ -302,14 +265,6 @@ impl Compilation {
             return Ok(Some((owner, required, None)));
         }
 
-        self.declared_execution_dependency(
-            callable,
-            required,
-            entry,
-            graph,
-            assertions,
-            diagnostics,
-            cancellation,
-        )
+        self.declared_execution_dependency(callable, required, entry, graph, assertions, diagnostics, cancellation)
     }
 }

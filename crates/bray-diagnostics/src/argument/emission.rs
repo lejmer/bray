@@ -3,10 +3,8 @@ mod backend;
 mod product;
 
 pub use artifact::{DiagnosticArtifactRequirement, DiagnosticEmissionArtifactOperation};
-pub use backend::{
-    DiagnosticAssemblySyntaxKind, DiagnosticDebugInformationMode, DiagnosticDebugOutputMode,
-};
+pub use backend::{DiagnosticAssemblySyntaxKind, DiagnosticDebugInformationMode, DiagnosticDebugOutputMode};
 pub use product::{
-    DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
-    DiagnosticNativeProductFailureKind, DiagnosticProductKind,
+    DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind,
+    DiagnosticProductKind,
 };

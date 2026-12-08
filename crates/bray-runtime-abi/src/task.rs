@@ -1,6 +1,6 @@
 use crate::{
-    NativeActivationExecution, NativeCleanupStorageShape, NativeFrameState, NativeInactiveFrame,
-    NativeReportRecords, NativeRunOutcome, NativeTaskHandle, NativeValueCleanupCallback,
+    NativeActivationExecution, NativeCleanupStorageShape, NativeFrameState, NativeInactiveFrame, NativeReportRecords,
+    NativeRunOutcome, NativeTaskHandle, NativeValueCleanupCallback,
 };
 
 /// Constructs one typed cleanup frame without executing its body. The caller
@@ -53,11 +53,7 @@ pub struct NativeTaskReference {
 impl NativeTaskReference {
     /// Creates an empty destination for a Bray producer. It owns no cell.
     pub const fn empty() -> Self {
-        Self {
-            address: 0,
-            runtime: 0,
-            handle: 0,
-        }
+        Self { address: 0, runtime: 0, handle: 0 }
     }
 
     /// Returns the task identity without creating another resolution claim.
@@ -100,11 +96,7 @@ pub struct NativeTaskDispatchServices {
     /// Checks the active execution lane without changing the frame.
     pub ready: for<'a> extern "C" fn(&mut crate::NativeActivationInvocation<'a>),
     /// Transfers admitted incident records and releases unused records.
-    pub transfer: extern "C" fn(
-        &NativeActivationExecution,
-        &mut NativeReportRecords,
-        &mut NativeReportRecords,
-    ),
+    pub transfer: extern "C" fn(&NativeActivationExecution, &mut NativeReportRecords, &mut NativeReportRecords),
     /// Delivers a registered task's wake notification.
     pub wake: extern "C" fn(&NativeTaskReference, u32) -> u32,
     /// Withdraws the suspended native wait when Source abandons ordinary work.
@@ -113,10 +105,7 @@ pub struct NativeTaskDispatchServices {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        NativeTaskDispatchServices, NativeTaskObservationGlue, NativeTaskReference,
-        NativeTaskSnapshot,
-    };
+    use super::{NativeTaskDispatchServices, NativeTaskObservationGlue, NativeTaskReference, NativeTaskSnapshot};
 
     #[test]
     fn observation_glue_matches_bray_metadata() {

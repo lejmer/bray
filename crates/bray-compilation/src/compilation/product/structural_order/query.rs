@@ -12,14 +12,9 @@ impl Compilation {
     ) -> Result<Vec<u8>, CodegenPreparationError> {
         let context = self.binding_context(cancellation)?;
 
-        let encoder = OrderEncoder {
-            compilation: self,
-            context: &context,
-        };
+        let encoder = OrderEncoder { compilation: self, context: &context };
 
-        Ok(super::encoding::sequence_prefix([
-            encoder.symbol(declaration.into())?
-        ]))
+        Ok(super::encoding::sequence_prefix([encoder.symbol(declaration.into())?]))
     }
 
     pub(in crate::compilation::product) fn static_cleanup_order_key(
@@ -29,10 +24,7 @@ impl Compilation {
     ) -> Result<Arc<[u8]>, CodegenPreparationError> {
         let context = self.binding_context(cancellation)?;
 
-        let encoder = OrderEncoder {
-            compilation: self,
-            context: &context,
-        };
+        let encoder = OrderEncoder { compilation: self, context: &context };
 
         let declaration = instance.template().declaration();
         let template = self.static_instance_template(declaration)?;

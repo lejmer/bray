@@ -7,8 +7,8 @@ use std::process::Command;
 use crate::process::output_detail;
 
 use super::source::{
-    COMPRESSION_SOURCES, disable_compression_libraries, instrument_instruction_sinking_source,
-    instrument_lto_source, prepare_sources, write_native_sources,
+    COMPRESSION_SOURCES, disable_compression_libraries, instrument_instruction_sinking_source, instrument_lto_source,
+    prepare_sources, write_native_sources,
 };
 
 const BUILD_DIRECTORY: &str = "bray-lld-build";
@@ -26,18 +26,15 @@ pub(crate) fn install(
     let build = toolchain.join(BUILD_DIRECTORY);
 
     if build.exists() {
-        fs::remove_dir_all(&build)
-            .map_err(|error| InstrumentationError::io("remove", &build, error))?;
+        fs::remove_dir_all(&build).map_err(|error| InstrumentationError::io("remove", &build, error))?;
     }
 
-    fs::create_dir_all(&build)
-        .map_err(|error| InstrumentationError::io("create", &build, error))?;
+    fs::create_dir_all(&build).map_err(|error| InstrumentationError::io("create", &build, error))?;
 
     let result = prepare_sources(&build, source_archive, version)
         .and_then(|source| build_linker(toolchain, &source, &build, identity));
 
-    let cleanup = fs::remove_dir_all(&build)
-        .map_err(|error| InstrumentationError::io("remove", &build, error));
+    let cleanup = fs::remove_dir_all(&build).map_err(|error| InstrumentationError::io("remove", &build, error));
 
     match (result, cleanup) {
         (Ok(()), Ok(())) => Ok(()),
@@ -50,12 +47,7 @@ pub(crate) fn install(
     }
 }
 
-fn build_linker(
-    toolchain: &Path,
-    source: &Path,
-    build: &Path,
-    identity: &str,
-) -> Result<(), InstrumentationError> {
+fn build_linker(toolchain: &Path, source: &Path, build: &Path, identity: &str) -> Result<(), InstrumentationError> {
     write_native_sources(build)?;
 
     let assembly_writer = source.join("llvm/lib/IR/AsmWriter.cpp");
@@ -74,12 +66,7 @@ fn build_linker(
     let include = toolchain.join("include");
 
     for candidate in HostFlavor::ALL {
-        instrument_lto_source(
-            &source
-                .join("lld")
-                .join(candidate.source_directory())
-                .join("LTO.cpp"),
-        )?;
+        instrument_lto_source(&source.join("lld").join(candidate.source_directory()).join("LTO.cpp"))?;
     }
 
     run(
@@ -131,14 +118,7 @@ fn build_linker(
         ("lto", lto_source),
         ("instruction_combining", combining_source),
     ] {
-        objects.push(compile(
-            toolchain,
-            source,
-            build,
-            name,
-            &source_path,
-            identity,
-        )?);
+        objects.push(compile(toolchain, source, build, name, &source_path, identity)?);
     }
 
     run_native_tests(toolchain, source, build, identity, &support_objects)?;
@@ -166,9 +146,20 @@ fn compile(
     source: &Path,
     identity: &str,
 ) -> Result<PathBuf, InstrumentationError> {
-    let extension = if cfg!(windows) { "obj" } else { "o" };
+    let extension = if cfg!(windows) {
+        "obj"
+    } else {
+        "o"
+    };
+
     let object = build.join(format!("{name}.{extension}"));
-    let compiler = if cfg!(windows) { "clang-cl" } else { "clang++" };
+
+    let compiler = if cfg!(windows) {
+        "clang-cl"
+    } else {
+        "clang++"
+    };
+
     let mut command = Command::new(tool(toolchain, compiler));
 
     if cfg!(windows) {
@@ -228,14 +219,7 @@ fn run_native_tests(
         ("definition-sizes-test", "definition_sizes_test"),
         ("instruction-sinking-test", "instruction_sinking_test"),
     ] {
-        let object = compile(
-            toolchain,
-            source,
-            build,
-            stem,
-            &build.join(format!("{stem}.cpp")),
-            identity,
-        )?;
+        let object = compile(toolchain, source, build, stem, &build.join(format!("{stem}.cpp")), identity)?;
 
         let binary = build.join(executable(name));
 
@@ -260,20 +244,12 @@ fn include_directories(toolchain: &Path, source: &Path, build: &Path) -> [PathBu
     ]
 }
 
-fn link(
-    toolchain: &Path,
-    build: &Path,
-    flavor: HostFlavor,
-    objects: &[PathBuf],
-) -> Result<(), InstrumentationError> {
+fn link(toolchain: &Path, build: &Path, flavor: HostFlavor, objects: &[PathBuf]) -> Result<(), InstrumentationError> {
     let output = build.join(executable(flavor.executable()));
 
     link_objects(toolchain, &output, Some(flavor), objects)?;
 
-    publish_linker(
-        &output,
-        &toolchain.join("bin").join(executable(flavor.executable())),
-    )
+    publish_linker(&output, &toolchain.join("bin").join(executable(flavor.executable())))
 }
 
 fn link_objects(
@@ -282,7 +258,12 @@ fn link_objects(
     flavor: Option<HostFlavor>,
     objects: &[PathBuf],
 ) -> Result<(), InstrumentationError> {
-    let compiler = if cfg!(windows) { "clang-cl" } else { "clang++" };
+    let compiler = if cfg!(windows) {
+        "clang-cl"
+    } else {
+        "clang++"
+    };
+
     let library_directory = toolchain.join("lib");
     let mut command = Command::new(tool(toolchain, compiler));
 
@@ -339,12 +320,10 @@ fn is_unshipped_windows_library(library: &str) -> bool {
 
 fn publish_linker(source: &Path, destination: &Path) -> Result<(), InstrumentationError> {
     if destination.exists() {
-        fs::remove_file(destination)
-            .map_err(|error| InstrumentationError::io("remove", destination, error))?;
+        fs::remove_file(destination).map_err(|error| InstrumentationError::io("remove", destination, error))?;
     }
 
-    fs::rename(source, destination)
-        .map_err(|error| InstrumentationError::rename(source, destination, error))
+    fs::rename(source, destination).map_err(|error| InstrumentationError::rename(source, destination, error))
 }
 
 fn llvm_libraries(toolchain: &Path) -> Result<Vec<String>, InstrumentationError> {
@@ -355,25 +334,16 @@ fn llvm_libraries(toolchain: &Path) -> Result<Vec<String>, InstrumentationError>
 }
 
 fn system_libraries(toolchain: &Path) -> Result<Vec<String>, InstrumentationError> {
-    command_words(
-        Command::new(tool(toolchain, "llvm-config")).arg("--system-libs"),
-        "llvm-config",
-    )
+    command_words(Command::new(tool(toolchain, "llvm-config")).arg("--system-libs"), "llvm-config")
 }
 
-fn command_words(
-    command: &mut Command,
-    program: &'static str,
-) -> Result<Vec<String>, InstrumentationError> {
+fn command_words(command: &mut Command, program: &'static str) -> Result<Vec<String>, InstrumentationError> {
     let output = command
         .output()
         .map_err(|error| InstrumentationError::ProcessStart { program, error })?;
 
     if !output.status.success() {
-        return Err(InstrumentationError::ProcessFailed {
-            program,
-            detail: output_detail(&output),
-        });
+        return Err(InstrumentationError::ProcessFailed { program, detail: output_detail(&output) });
     }
 
     Ok(String::from_utf8_lossy(&output.stdout)
@@ -382,20 +352,17 @@ fn command_words(
         .collect())
 }
 
-pub(super) fn run(
-    command: &mut Command,
-    program: &'static str,
-) -> Result<(), InstrumentationError> {
+pub(super) fn run(command: &mut Command, program: &'static str) -> Result<(), InstrumentationError> {
     let output = command
         .output()
         .map_err(|error| InstrumentationError::ProcessStart { program, error })?;
 
     if !output.status.success() {
-        return Err(InstrumentationError::ProcessFailed {
-            program,
-            detail: output_detail(&output),
-        });
+        return Err(InstrumentationError::ProcessFailed { program, detail: output_detail(&output) });
     }
+
+    // A successful compiler run can still warn. Show it rather than discard it.
+    eprint!("{}", String::from_utf8_lossy(&output.stderr));
 
     Ok(())
 }
@@ -495,11 +462,7 @@ pub(crate) enum InstrumentationError {
 
 impl InstrumentationError {
     pub(super) fn io(action: &'static str, path: &Path, error: io::Error) -> Self {
-        Self::Io {
-            action,
-            path: path.to_path_buf(),
-            error,
-        }
+        Self::Io { action, path: path.to_path_buf(), error }
     }
 
     fn rename(source: &Path, destination: &Path, error: io::Error) -> Self {
@@ -514,11 +477,7 @@ impl InstrumentationError {
 impl fmt::Display for InstrumentationError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Io {
-                action,
-                path,
-                error,
-            } => write!(formatter, "failed to {action} {}: {error}", path.display()),
+            Self::Io { action, path, error } => write!(formatter, "failed to {action} {}: {error}", path.display()),
             Self::ProcessStart { program, error } => {
                 write!(formatter, "failed to start {program}: {error}")
             }
@@ -530,28 +489,21 @@ impl fmt::Display for InstrumentationError {
                 "pinned LLVM/LLD source does not match the instrumentation contract at {}",
                 path.display()
             ),
-            Self::MissingOutput(path) => write!(
-                formatter,
-                "instrumented LLD output is missing at {}",
-                path.display()
-            ),
-            Self::Rename {
-                source,
-                destination,
-                error,
-            } => write!(
-                formatter,
-                "failed to rename {} to {}: {error}",
-                source.display(),
-                destination.display()
-            ),
-            Self::Cleanup {
-                installation,
-                cleanup,
-            } => write!(
-                formatter,
-                "instrumented LLD build failed ({installation}) and cleanup failed ({cleanup})"
-            ),
+            Self::MissingOutput(path) => write!(formatter, "instrumented LLD output is missing at {}", path.display()),
+            Self::Rename { source, destination, error } => {
+                write!(
+                    formatter,
+                    "failed to rename {} to {}: {error}",
+                    source.display(),
+                    destination.display()
+                )
+            }
+            Self::Cleanup { installation, cleanup } => {
+                write!(
+                    formatter,
+                    "instrumented LLD build failed ({installation}) and cleanup failed ({cleanup})"
+                )
+            }
         }
     }
 }
@@ -607,10 +559,7 @@ mod tests {
         assert_eq!(identity.len(), 64);
         assert_ne!(identity, super::super::source::identity("22.1.9", &source));
 
-        assert_ne!(
-            identity,
-            super::super::source::identity("22.1.8", &"b".repeat(64))
-        );
+        assert_ne!(identity, super::super::source::identity("22.1.8", &"b".repeat(64)));
     }
 
     #[test]
@@ -630,15 +579,9 @@ mod tests {
 
     #[test]
     fn every_pinned_lld_flavor_has_one_instrumentation_contract() {
-        assert_eq!(
-            HostFlavor::ALL.map(HostFlavor::source_directory),
-            ["COFF", "ELF", "MachO"]
-        );
+        assert_eq!(HostFlavor::ALL.map(HostFlavor::source_directory), ["COFF", "ELF", "MachO"]);
 
-        assert_eq!(
-            HostFlavor::ALL.map(HostFlavor::executable),
-            ["lld-link", "ld.lld", "ld64.lld"]
-        );
+        assert_eq!(HostFlavor::ALL.map(HostFlavor::executable), ["lld-link", "ld.lld", "ld64.lld"]);
     }
 
     #[test]
@@ -653,11 +596,10 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test source must be written: {error}"));
 
-        instrument_lto_source(&path)
-            .unwrap_or_else(|error| panic!("pinned source must be instrumented: {error}"));
+        instrument_lto_source(&path).unwrap_or_else(|error| panic!("pinned source must be instrumented: {error}"));
 
-        let source = std::fs::read_to_string(&path)
-            .unwrap_or_else(|error| panic!("instrumented source must be read: {error}"));
+        let source =
+            std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("instrumented source must be read: {error}"));
 
         assert!(source.contains("#include \"telemetry.h\""));
         assert!(source.contains("bray::lld::configure_telemetry(c)"));

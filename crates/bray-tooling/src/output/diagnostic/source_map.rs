@@ -10,17 +10,11 @@ pub(crate) struct DiagnosticSourceMap<'source> {
 impl<'source> DiagnosticSourceMap<'source> {
     pub(crate) fn new(sources: Option<&'source SourceStore>) -> Self {
         let line_indexes = match sources {
-            Some(sources) => sources
-                .iter()
-                .map(|snapshot| LineIndex::new(snapshot.text()).ok())
-                .collect(),
+            Some(sources) => sources.iter().map(|snapshot| LineIndex::new(snapshot.text()).ok()).collect(),
             None => Vec::new(),
         };
 
-        Self {
-            sources,
-            line_indexes,
-        }
+        Self { sources, line_indexes }
     }
 
     pub(crate) fn resolve(&self, span: SourceSpan) -> Option<SourceLocation<'_>> {
@@ -36,11 +30,7 @@ impl<'source> DiagnosticSourceMap<'source> {
         let line_index = self.line_indexes.get(index)?.as_ref()?;
         let location = SourceLocation::resolve(snapshot, line_index, span)?;
 
-        Some(ResolvedSourceSpan {
-            snapshot,
-            line_index,
-            location,
-        })
+        Some(ResolvedSourceSpan { snapshot, line_index, location })
     }
 
     pub(crate) fn source_origin(&self, span: SourceSpan) -> Option<SourceOriginOutput> {

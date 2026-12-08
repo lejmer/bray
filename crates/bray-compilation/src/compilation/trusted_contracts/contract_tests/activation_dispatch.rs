@@ -1,18 +1,24 @@
-use crate::test_support::{source_function_body_key};
+use crate::test_support::source_function_body_key;
 
 #[test]
 #[ignore = "tier:proof"]
 fn inactive_exit_authority_requires_the_unchanged_whole_owner() {
     let cases = [
         ("inspect(&selected);", true),
-        (r#"
+        (
+            r#"
             let moved = selected;
             inspect(&moved);
-        "#, true),
-        (r#"
+        "#,
+            true,
+        ),
+        (
+            r#"
             selected.cleanup = none;
             inspect(&selected);
-        "#, false),
+        "#,
+            false,
+        ),
         (
             r#"
                 let fake: AttachmentExit =
@@ -25,7 +31,10 @@ fn inactive_exit_authority_requires_the_unchanged_whole_owner() {
             "#,
             false,
         ),
-    ].into_iter().enumerate().map(|(case, (body, valid))| {
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(case, (body, valid))| {
         let body = body.replace("inspect(", &format!("inspect_{case}("));
 
         let caller = format!(
@@ -45,8 +54,12 @@ fn inactive_exit_authority_requires_the_unchanged_whole_owner() {
         "#
         );
 
-        (caller, (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-            "inspect_", "attachment_exit_inactive")
+        (
+            caller,
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            "inspect_",
+            "attachment_exit_inactive",
+        )
     });
 
     super::fixtures::assert_production_contracts(cases);
@@ -161,13 +174,11 @@ fn native_activation_dispatch_requires_both_exact_callback_addresses() {
 #[test]
 #[ignore = "tier:proof"]
 fn activation_callback_requires_one_exact_authorized_invocation() {
-    let authorized =
-        "trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &owner.acquisition)";
+    let authorized = "trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &owner.acquisition)";
 
     let outputs = "trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &owner.acquisition)";
 
-    let other_authorized =
-        "trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &other.acquisition)";
+    let other_authorized = "trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &other.acquisition)";
 
     let other_outputs = "trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &other.acquisition)";
     let invoke = "_ = bray.runtime.bootstrap.activation.callback.invoke(callback, owner);";
@@ -182,8 +193,20 @@ fn activation_callback_requires_one_exact_authorized_invocation() {
         (String::new(), invoke, Some(requirement), invoke, "authorized|outputs_owned"),
         (authorized.to_owned(), invoke, Some(requirement), invoke, "outputs_owned"),
         (outputs.to_owned(), invoke, Some(requirement), invoke, "authorized"),
-        (format!("{other_authorized}, {outputs}"), invoke, Some(requirement), invoke, "authorized"),
-        (format!("{authorized}, {other_outputs}"), invoke, Some(requirement), invoke, "outputs_owned"),
+        (
+            format!("{other_authorized}, {outputs}"),
+            invoke,
+            Some(requirement),
+            invoke,
+            "authorized",
+        ),
+        (
+            format!("{authorized}, {other_outputs}"),
+            invoke,
+            Some(requirement),
+            invoke,
+            "outputs_owned",
+        ),
         (format!("{authorized}, {outputs}"), invoke, None, invoke, ""),
         (
             format!("{authorized}, {outputs}"),
@@ -210,15 +233,18 @@ fn activation_callback_requires_one_exact_authorized_invocation() {
 
     let double_invocation = contracts.len();
 
-    let cases = contracts.into_iter().enumerate().map(|(case, (requirements, body, expected, site, predicate))| {
-        let requirements = if requirements.is_empty() {
-            requirements
-        } else {
-            format!(", {requirements}")
-        };
+    let cases = contracts
+        .into_iter()
+        .enumerate()
+        .map(|(case, (requirements, body, expected, site, predicate))| {
+            let requirements = if requirements.is_empty() {
+                requirements
+            } else {
+                format!(", {requirements}")
+            };
 
-        let caller = format!(
-            r#"
+            let caller = format!(
+                r#"
             trusted internal module bray.runtime.bootstrap;
 
             using internal bray.runtime.bootstrap.activation;
@@ -233,12 +259,13 @@ fn activation_callback_requires_one_exact_authorized_invocation() {
                 {body}
             }}
             "#
-        );
+            );
 
-        (caller, expected, site, predicate)
-    });
+            (caller, expected, site, predicate)
+        });
 
-    let caller = format!(r#"
+    let caller = format!(
+        r#"
         trusted internal module bray.runtime.bootstrap;
 
         using internal bray.runtime.bootstrap.activation;
@@ -256,7 +283,8 @@ fn activation_callback_requires_one_exact_authorized_invocation() {
             _ = trusted bray.runtime.bootstrap.activation.callback.invoke(callback, owner);
             _ = trusted bray.runtime.bootstrap.activation.callback.invoke(callback, owner);
         }}
-    "#);
+    "#
+    );
 
     let double_invocation = (
         caller,

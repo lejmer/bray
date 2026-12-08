@@ -24,10 +24,7 @@ func compare(pos left: Value, pos right: Value) -> bool
 
     assert!(lowered.value().is_none());
 
-    assert_goal_state_diagnostic_kind(
-        lowered.diagnostics(),
-        DiagnosticKind::CheckingNoApplicableCandidate,
-    );
+    assert_goal_state_diagnostic_kind(lowered.diagnostics(), DiagnosticKind::CheckingNoApplicableCandidate);
 }
 
 #[test]
@@ -53,10 +50,7 @@ func create() -> Value
         .semantic_selections(key.clone())
         .unwrap_or_else(|error| panic!("invalid structure call must be selectable: {error:?}"));
 
-    assert_goal_state_diagnostic_kind(
-        selections.diagnostics(),
-        DiagnosticKind::CheckingNoApplicableCandidate,
-    );
+    assert_goal_state_diagnostic_kind(selections.diagnostics(), DiagnosticKind::CheckingNoApplicableCandidate);
 
     let lowered = compilation
         .lowered_unit(key)
@@ -64,10 +58,7 @@ func create() -> Value
 
     assert!(lowered.value().is_none());
 
-    assert_goal_state_diagnostic_kind(
-        lowered.diagnostics(),
-        DiagnosticKind::CheckingNoApplicableCandidate,
-    );
+    assert_goal_state_diagnostic_kind(lowered.diagnostics(), DiagnosticKind::CheckingNoApplicableCandidate);
 }
 
 #[test]
@@ -88,11 +79,7 @@ func compare(pos left: i32, pos right: i32) -> bool
 
     assert!(lowered.value().is_some());
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 }
 
 #[test]
@@ -126,19 +113,13 @@ fn custom_operator_output_does_not_constrain_its_operand_to_a_scalar() {
 
     let key = crate::test_support::source_function_body_key(&compilation, "selected");
 
-    let lowered = compilation
-        .lowered_unit(key)
-        .expect("fixture callable must lower successfully");
+    let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
-    assert!(
-        !lowered.diagnostics().has_errors(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(!lowered.diagnostics().has_errors(), "{:#?}", lowered.diagnostics());
 
     let mir = crate::test_support::lowered_mir(&lowered);
 
-    assert!(mir.is_valid());
+    assert_eq!(mir.validate(), Ok(()));
 
     assert!(
         mir.operations()

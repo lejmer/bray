@@ -87,11 +87,7 @@ where
     }
 
     fn full_range(&self) -> TextRange {
-        full_range_from_width(
-            self.start(),
-            self.green_node().full_width(),
-            self.range_description(),
-        )
+        full_range_from_width(self.start(), self.green_node().full_width(), self.range_description())
     }
 
     fn range(&self) -> TextRange {
@@ -116,16 +112,11 @@ where
     }
 
     fn write_full_text_from(&self, source_text: &str, writer: &mut dyn Write) -> fmt::Result {
-        self.green_node()
-            .write_source_text(source_text, self.start(), writer)
+        self.green_node().write_source_text(source_text, self.start(), writer)
     }
 }
 
-pub(crate) fn full_range_from_width(
-    start: TextSize,
-    width: TextSize,
-    node_description: &'static str,
-) -> TextRange {
+pub(crate) fn full_range_from_width(start: TextSize, width: TextSize, node_description: &'static str) -> TextRange {
     match TextRange::with_len(start, width) {
         Some(range) => range,
         None => panic!("green {node_description} width must fit in TextRange"),

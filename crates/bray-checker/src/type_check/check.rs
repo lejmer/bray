@@ -1,13 +1,13 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedExpressionTypes,
-    ExpressionTypeEntry, SelectedIterationSource,
+    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedExpressionTypes, ExpressionTypeEntry,
+    SelectedIterationSource,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticType, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticType, SeverityKind,
 };
 use bray_symbols::TypeId;
 
@@ -49,9 +49,7 @@ fn prepare_expression_types<'view, C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(mut session) =
-        ExpressionTypeSession::begin(request, input.operation_selections()).into_value()
-    else {
+    let Some(mut session) = ExpressionTypeSession::begin(request, input.operation_selections()).into_value() else {
         return SessionProgress::Cancelled;
     };
 
@@ -108,11 +106,7 @@ where
             std::mem::swap(&mut expected, &mut actual);
         }
 
-        conflicts.push(DiagnosticConflict {
-            expression: conflict.expression,
-            expected,
-            actual,
-        });
+        conflicts.push(DiagnosticConflict { expression: conflict.expression, expected, actual });
     }
 
     conflicts.sort_unstable();
@@ -130,10 +124,7 @@ where
                 SeverityKind::Error,
             )
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::IncompatibleExpressionType,
-                span,
-            ))
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatibleExpressionType, span))
             .with_arg(DiagnosticArg::expected_type(conflict.expected))
             .with_arg(DiagnosticArg::actual_type(conflict.actual)),
         );
@@ -141,10 +132,7 @@ where
 
     for expression in finished.unresolved {
         let Some(bound_expression) = request.view().expression(expression) else {
-            panic!(
-                "expression {:?} must have a committed node and inference input",
-                expression
-            );
+            panic!("expression {:?} must have a committed node and inference input", expression);
         };
 
         if deferred.contains(&expression) || is_compile_time_path_expression(bound_expression) {
@@ -160,16 +148,9 @@ where
                 SeverityKind::Error,
             )
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::UnconstrainedExpression,
-                span,
-            ))
-            .with_arg(DiagnosticArg::expression_category(expression_category(
-                bound_expression,
-            )))
-            .with_note(DiagnosticNote::new(
-                DiagnosticNoteKind::TypeInferenceNeedsConstraint,
-            )),
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnconstrainedExpression, span))
+            .with_arg(DiagnosticArg::expression_category(expression_category(bound_expression)))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::TypeInferenceNeedsConstraint)),
         );
     }
 
@@ -178,18 +159,12 @@ where
             continue;
         }
 
-        let Some(BoundExpression::Structured(structured)) = request.view().expression(*expression)
-        else {
+        let Some(BoundExpression::Structured(structured)) = request.view().expression(*expression) else {
             continue;
         };
 
         if structured.kind() == BoundStructuredExpressionKind::RepeatedArray {
-            if let Err(error) = check_repeated_array_copyability(
-                request,
-                *expression,
-                result.ty(),
-                &mut diagnostics,
-            ) {
+            if let Err(error) = check_repeated_array_copyability(request, *expression, result.ty(), &mut diagnostics) {
                 return CheckerOutcome::from_query_error(error);
             }
 
@@ -200,23 +175,17 @@ where
             continue;
         }
 
-        let Some(element) = request
-            .available_compiler_known_symbols()
-            .unary_representation_argument(
-                request.semantic_values(),
-                RepresentationRole::Range,
-                result.ty(),
-            )
-        else {
+        let Some(element) = request.available_compiler_known_symbols().unary_representation_argument(
+            request.semantic_values(),
+            RepresentationRole::Range,
+            result.ty(),
+        ) else {
             continue;
         };
 
         let role = type_representation(request, element);
 
-        if role
-            .and_then(RepresentationRole::integer_representation)
-            .is_some()
-        {
+        if role.and_then(RepresentationRole::integer_representation).is_some() {
             continue;
         }
 
@@ -234,10 +203,7 @@ where
                 SeverityKind::Error,
             )
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::InvalidRangeElementType,
-                span,
-            ))
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidRangeElementType, span))
             .with_arg(DiagnosticArg::actual_type(actual)),
         );
     }
@@ -247,8 +213,7 @@ where
         .iter()
         .map(|(expression, result)| ExpressionTypeEntry::new(*expression, *result));
 
-    let checked_types =
-        CheckedExpressionTypes::new(request.view().unit(), request.view().kind(), entries);
+    let checked_types = CheckedExpressionTypes::new(request.view().unit(), request.view().kind(), entries);
 
     let checked_types = match finished.callable_result_type {
         Some(ty) => checked_types.with_callable_result_type(ty),
@@ -265,11 +230,10 @@ where
         Err(error) => return CheckerOutcome::from_query_error(error),
     }
 
-    let unproven_generators =
-        match unproven_array_generators(request, &checked_types, iteration_sources) {
-            Ok(expressions) => expressions,
-            Err(error) => return CheckerOutcome::from_query_error(error),
-        };
+    let unproven_generators = match unproven_array_generators(request, &checked_types, iteration_sources) {
+        Ok(expressions) => expressions,
+        Err(error) => return CheckerOutcome::from_query_error(error),
+    };
 
     for unproven in unproven_generators {
         let span = expression_span(request, unproven.expression);
@@ -285,12 +249,8 @@ where
                 DiagnosticLabelKind::UnprovenArrayGeneratorCardinality,
                 span,
             ))
-            .with_arg(DiagnosticArg::array_generator_cardinality_problem(
-                unproven.problem,
-            ))
-            .with_note(DiagnosticNote::new(
-                DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement,
-            )),
+            .with_arg(DiagnosticArg::array_generator_cardinality_problem(unproven.problem))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement)),
         );
     }
 
@@ -318,11 +278,10 @@ where
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        BoundAssignmentExpression, BoundBlockItem, BoundControlTransferExpression,
-        BoundControlTransferKind, BoundExpression, BoundForExpression, BoundGeneratorExpression,
-        BoundIterationSource, BoundMatchArm, BoundMatchExpression, BoundNodeOrigin, BoundPattern,
-        BoundPatternKind, BoundPatternMode, BoundStructuredExpression,
-        BoundStructuredExpressionKind, BoundTreeBuilder, BoundTypeReference, BoundUnitId,
+        BoundAssignmentExpression, BoundBlockItem, BoundControlTransferExpression, BoundControlTransferKind,
+        BoundExpression, BoundForExpression, BoundGeneratorExpression, BoundIterationSource, BoundMatchArm,
+        BoundMatchExpression, BoundNodeOrigin, BoundPattern, BoundPatternKind, BoundPatternMode,
+        BoundStructuredExpression, BoundStructuredExpressionKind, BoundTreeBuilder, BoundTypeReference, BoundUnitId,
         ExpressionTypeResult, ExpressionTypeStatus, IterationSourceMode,
     };
     use bray_compiler_known::RepresentationRole;
@@ -333,22 +292,18 @@ mod tests {
     use super::super::session::{ExpressionTypeSession, SessionProgress};
     use crate::test_support::{
         callable_entry, callable_key, callable_unit, completed_expression_check as completed_check,
-        distinct_source_origins, error_type, expression_unit,
-        integer_literal_expression as literal, nullable_type, push_block, push_callable,
-        push_expression, semantic_values, test_source_origins, tuple_type, type_data,
+        distinct_source_origins, error_type, expression_unit, integer_literal_expression as literal, nullable_type,
+        push_block, push_callable, push_expression, semantic_values, test_source_origins, tuple_type, type_data,
         unselected_name_expression as unselected_name,
     };
     use crate::{
-        CheckerOutcome, CheckerUnitView, DefaultExpressionTypeChecker, ExpressionTypeChecker,
-        ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput,
+        CheckerOutcome, CheckerUnitView, DefaultExpressionTypeChecker, ExpressionTypeChecker, ExpressionTypeEvidence,
+        ExpressionTypeExpectation, ExpressionTypeInput,
     };
 
     fn two_element_tuple_unit(
         unit: BoundUnitId,
-    ) -> (
-        bray_bound_tree::BoundUnit,
-        [bray_bound_tree::BoundExpressionId; 3],
-    ) {
+    ) -> (bray_bound_tree::BoundUnit, [bray_bound_tree::BoundExpressionId; 3]) {
         let (unit, expressions) = expression_unit(unit, |tree, origin| {
             let first = push_expression(tree, literal(origin, None));
             let second = push_expression(tree, literal(origin, None));
@@ -399,10 +354,7 @@ mod tests {
 
         assert_eq!(tuple.status(), ExpressionTypeStatus::Valid);
 
-        assert_eq!(
-            type_data(tuple.ty()),
-            TypeData::tuple([first_type, second_type])
-        );
+        assert_eq!(type_data(tuple.ty()), TypeData::tuple([first_type, second_type]));
     }
 
     #[test]
@@ -448,8 +400,7 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let SessionProgress::Complete(mut session) = ExpressionTypeSession::begin(request, &[])
-        else {
+        let SessionProgress::Complete(mut session) = ExpressionTypeSession::begin(request, &[]) else {
             panic!("expression type session must start");
         };
 
@@ -458,9 +409,7 @@ mod tests {
         assert!(matches!(session.propagate(), SessionProgress::Complete(())));
 
         assert_eq!(
-            session
-                .expression_type(expressions[0])
-                .map(|result| result.ty()),
+            session.expression_type(expressions[0]).map(|result| result.ty()),
             Some(operand_type)
         );
 
@@ -499,11 +448,7 @@ mod tests {
             false,
         );
 
-        let block = push_block(
-            &mut tree,
-            origin,
-            [BoundBlockItem::LocalConstant(declaration)],
-        );
+        let block = push_block(&mut tree, origin, [BoundBlockItem::LocalConstant(declaration)]);
 
         let root = push_callable(&mut tree, origin, block);
         let unit = callable_unit(&key, tree.finish(), root);
@@ -512,10 +457,7 @@ mod tests {
 
         assert_eq!(result.diagnostics().len(), 1);
 
-        assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            DiagnosticKind::CheckingIncompatibleExpressionType,
-        );
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingIncompatibleExpressionType);
 
         assert_eq!(
             bray_testing::diagnostic_at(result.diagnostics(), 0).kind(),
@@ -524,10 +466,7 @@ mod tests {
 
         assert_eq!(
             result.value().expression(initializer),
-            Some(ExpressionTypeResult::new(
-                actual,
-                ExpressionTypeStatus::Recovered,
-            ))
+            Some(ExpressionTypeResult::new(actual, ExpressionTypeStatus::Recovered,))
         );
     }
 
@@ -550,10 +489,7 @@ mod tests {
 
         assert_eq!(
             result.value().expression(expressions[0]),
-            Some(ExpressionTypeResult::new(
-                actual,
-                ExpressionTypeStatus::Valid,
-            ))
+            Some(ExpressionTypeResult::new(actual, ExpressionTypeStatus::Valid,))
         );
     }
 
@@ -669,11 +605,7 @@ mod tests {
             )),
         );
 
-        let yield_block = push_block(
-            &mut tree,
-            yield_origin,
-            [BoundBlockItem::Expression(yielded)],
-        );
+        let yield_block = push_block(&mut tree, yield_origin, [BoundBlockItem::Expression(yielded)]);
 
         let diverging = push_expression(
             &mut tree,
@@ -688,11 +620,7 @@ mod tests {
             )),
         );
 
-        let never_block = push_block(
-            &mut tree,
-            never_origin,
-            [BoundBlockItem::Expression(diverging)],
-        );
+        let never_block = push_block(&mut tree, never_origin, [BoundBlockItem::Expression(diverging)]);
 
         let conditional = push_expression(
             &mut tree,
@@ -716,10 +644,7 @@ mod tests {
         assert!(result.diagnostics().is_empty());
 
         assert_eq!(
-            result
-                .value()
-                .expression(conditional)
-                .map(|result| result.ty()),
+            result.value().expression(conditional).map(|result| result.ty()),
             Some(result_type)
         );
     }
@@ -798,10 +723,7 @@ mod tests {
         );
 
         assert_eq!(
-            result
-                .value()
-                .expression(expressions[1])
-                .map(ExpressionTypeResult::status),
+            result.value().expression(expressions[1]).map(ExpressionTypeResult::status),
             Some(ExpressionTypeStatus::Recovered)
         );
     }
@@ -911,24 +833,18 @@ mod tests {
 
             let recovered = push_expression(
                 tree,
-                BoundExpression::Error(bray_bound_tree::BoundErrorExpression::new(
-                    origin,
-                    error_type(),
-                )),
+                BoundExpression::Error(bray_bound_tree::BoundErrorExpression::new(origin, error_type())),
             );
 
             vec![unresolved, supplied_error, recovered]
         });
 
-        let input = ExpressionTypeInput::new()
-            .with_evidence([ExpressionTypeEvidence::new(expressions[1], error_type())]);
+        let input =
+            ExpressionTypeInput::new().with_evidence([ExpressionTypeEvidence::new(expressions[1], error_type())]);
 
         let result = completed_check(&unit, &input);
 
-        assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            DiagnosticKind::CheckingCannotInferExpressionType,
-        );
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingCannotInferExpressionType);
 
         assert_eq!(
             result
@@ -1031,10 +947,7 @@ mod tests {
         assert!(result.diagnostics().is_empty());
 
         assert_eq!(
-            result
-                .value()
-                .expression(expressions[0])
-                .map(|result| result.ty()),
+            result.value().expression(expressions[0]).map(|result| result.ty()),
             Some(iterable_type)
         );
 
@@ -1042,14 +955,10 @@ mod tests {
         let entry = callable_entry(unit.key());
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let bool_type =
-            crate::representation::representation_type(request, RepresentationRole::ScalarBool);
+        let bool_type = crate::representation::representation_type(request, RepresentationRole::ScalarBool);
 
         assert_eq!(
-            result
-                .value()
-                .expression(expressions[1])
-                .map(|result| result.ty()),
+            result.value().expression(expressions[1]).map(|result| result.ty()),
             Some(bool_type)
         );
     }
@@ -1252,19 +1161,12 @@ mod tests {
 
         assert!(result.diagnostics().is_empty());
 
-        let Some(unit_type) = result
-            .value()
-            .expression(unit_expression)
-            .map(|result| result.ty())
-        else {
+        let Some(unit_type) = result.value().expression(unit_expression).map(|result| result.ty()) else {
             panic!("unit expression must have a type");
         };
 
         assert_eq!(
-            result
-                .value()
-                .expression(loop_expression)
-                .map(|result| result.ty()),
+            result.value().expression(loop_expression).map(|result| result.ty()),
             Some(unit_type)
         );
     }
@@ -1305,17 +1207,13 @@ mod tests {
             )),
         );
 
-        let root_block = push_block(
-            &mut tree,
-            origin,
-            [BoundBlockItem::Expression(loop_expression)],
-        );
+        let root_block = push_block(&mut tree, origin, [BoundBlockItem::Expression(loop_expression)]);
 
         let root = push_callable(&mut tree, origin, root_block);
         let unit = callable_unit(&key, tree.finish(), root);
 
-        let input = ExpressionTypeInput::new()
-            .with_expectations([ExpressionTypeExpectation::new(loop_expression, expected)]);
+        let input =
+            ExpressionTypeInput::new().with_expectations([ExpressionTypeExpectation::new(loop_expression, expected)]);
 
         let result = completed_check(&unit, &input);
 
@@ -1323,18 +1221,12 @@ mod tests {
 
         assert_eq!(
             result.value().expression(value),
-            Some(ExpressionTypeResult::new(
-                actual,
-                ExpressionTypeStatus::Valid,
-            ))
+            Some(ExpressionTypeResult::new(actual, ExpressionTypeStatus::Valid,))
         );
 
         assert_eq!(
             result.value().expression(loop_expression),
-            Some(ExpressionTypeResult::new(
-                expected,
-                ExpressionTypeStatus::Valid,
-            ))
+            Some(ExpressionTypeResult::new(expected, ExpressionTypeStatus::Valid,))
         );
     }
 
@@ -1364,11 +1256,7 @@ mod tests {
             )),
         );
 
-        let first_body = push_block(
-            &mut tree,
-            first_origin,
-            [BoundBlockItem::Expression(first_yield)],
-        );
+        let first_body = push_block(&mut tree, first_origin, [BoundBlockItem::Expression(first_yield)]);
 
         let second_value = push_expression(&mut tree, literal(second_origin, Some(result_type)));
 
@@ -1384,11 +1272,7 @@ mod tests {
             )),
         );
 
-        let second_body = push_block(
-            &mut tree,
-            second_origin,
-            [BoundBlockItem::Expression(second_yield)],
-        );
+        let second_body = push_block(&mut tree, second_origin, [BoundBlockItem::Expression(second_yield)]);
 
         let expression = push_expression(
             &mut tree,
@@ -1404,11 +1288,7 @@ mod tests {
             )),
         );
 
-        let root_block = push_block(
-            &mut tree,
-            root_origin,
-            [BoundBlockItem::Expression(expression)],
-        );
+        let root_block = push_block(&mut tree, root_origin, [BoundBlockItem::Expression(expression)]);
 
         let root = push_callable(&mut tree, root_origin, root_block);
         let unit = callable_unit(&key, tree.finish(), root);
@@ -1418,10 +1298,7 @@ mod tests {
         assert!(result.diagnostics().is_empty());
 
         assert_eq!(
-            result
-                .value()
-                .expression(expression)
-                .map(|result| result.ty()),
+            result.value().expression(expression).map(|result| result.ty()),
             Some(result_type)
         );
     }
@@ -1462,17 +1339,9 @@ mod tests {
             )),
         );
 
-        let first_body = push_block(
-            &mut tree,
-            first_origin,
-            [BoundBlockItem::Expression(first_yield)],
-        );
+        let first_body = push_block(&mut tree, first_origin, [BoundBlockItem::Expression(first_yield)]);
 
-        let second_body = push_block(
-            &mut tree,
-            second_origin,
-            [BoundBlockItem::Expression(second_yield)],
-        );
+        let second_body = push_block(&mut tree, second_origin, [BoundBlockItem::Expression(second_yield)]);
 
         let matched = push_expression(
             &mut tree,
@@ -1500,11 +1369,7 @@ mod tests {
             )),
         );
 
-        let root_block = push_block(
-            &mut tree,
-            root_origin,
-            [BoundBlockItem::Expression(returned)],
-        );
+        let root_block = push_block(&mut tree, root_origin, [BoundBlockItem::Expression(returned)]);
 
         let root = push_callable(&mut tree, root_origin, root_block);
         let unit = callable_unit(&key, tree.finish(), root);
@@ -1513,8 +1378,7 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let result_type =
-            crate::representation::representation_type(request, RepresentationRole::ScalarU8);
+        let result_type = crate::representation::representation_type(request, RepresentationRole::ScalarU8);
 
         let input = ExpressionTypeInput::new().with_callable_result_type(result_type);
 
@@ -1523,13 +1387,7 @@ mod tests {
         assert!(result.diagnostics().is_empty());
 
         for expression in [first_value, second_value, matched] {
-            assert_eq!(
-                result
-                    .value()
-                    .expression(expression)
-                    .map(|value| value.ty()),
-                Some(result_type)
-            );
+            assert_eq!(result.value().expression(expression).map(|value| value.ty()), Some(result_type));
         }
     }
 
@@ -1557,11 +1415,7 @@ mod tests {
             )),
         );
 
-        let body = push_block(
-            &mut tree,
-            body_origin,
-            [BoundBlockItem::Expression(transfer)],
-        );
+        let body = push_block(&mut tree, body_origin, [BoundBlockItem::Expression(transfer)]);
 
         let else_value = push_expression(&mut tree, literal(for_origin, Some(result_type)));
 
@@ -1577,11 +1431,7 @@ mod tests {
             )),
         );
 
-        let else_body = push_block(
-            &mut tree,
-            for_origin,
-            [BoundBlockItem::Expression(else_yield)],
-        );
+        let else_body = push_block(&mut tree, for_origin, [BoundBlockItem::Expression(else_yield)]);
 
         let expression = push_expression(
             &mut tree,
@@ -1596,11 +1446,7 @@ mod tests {
             )),
         );
 
-        let root_block = push_block(
-            &mut tree,
-            body_origin,
-            [BoundBlockItem::Expression(expression)],
-        );
+        let root_block = push_block(&mut tree, body_origin, [BoundBlockItem::Expression(expression)]);
 
         let root = push_callable(&mut tree, body_origin, root_block);
         let unit = callable_unit(&key, tree.finish(), root);
@@ -1610,10 +1456,7 @@ mod tests {
         assert!(result.diagnostics().is_empty());
 
         assert_eq!(
-            result
-                .value()
-                .expression(expression)
-                .map(|result| result.ty()),
+            result.value().expression(expression).map(|result| result.ty()),
             Some(result_type)
         );
     }
@@ -1637,32 +1480,22 @@ mod tests {
             panic!("general generator must have a type");
         };
 
-        assert_eq!(
-            type_data(generator_type.ty()),
-            TypeData::Generator(element_type)
-        );
+        assert_eq!(type_data(generator_type.ty()), TypeData::Generator(element_type));
 
         let entry = callable_entry(fixture.unit.key());
         let context = crate::test_support::TestCheckerContext::new(false);
 
         let request = CheckerUnitView::new(&fixture.unit, &entry, &context);
 
-        let unit_type =
-            crate::representation::representation_type(request, RepresentationRole::Unit);
+        let unit_type = crate::representation::representation_type(request, RepresentationRole::Unit);
 
         assert_eq!(
-            result
-                .value()
-                .expression(fixture.iteration)
-                .map(|result| result.ty()),
+            result.value().expression(fixture.iteration).map(|result| result.ty()),
             Some(unit_type)
         );
 
         assert_eq!(
-            result
-                .value()
-                .expression(fixture.yields[0])
-                .map(|result| result.ty()),
+            result.value().expression(fixture.yields[0]).map(|result| result.ty()),
             Some(unit_type)
         );
     }
@@ -1687,10 +1520,7 @@ mod tests {
         };
 
         assert_eq!(
-            result
-                .value()
-                .expression(fixture.generator)
-                .map(|result| result.ty()),
+            result.value().expression(fixture.generator).map(|result| result.ty()),
             Some(source_type.ty())
         );
     }
@@ -1770,8 +1600,7 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let panic_report =
-            crate::representation::representation_type(request, RepresentationRole::PanicReport);
+        let panic_report = crate::representation::representation_type(request, RepresentationRole::PanicReport);
 
         assert_eq!(error, panic_report);
     }
@@ -1833,11 +1662,7 @@ mod tests {
             yields.push(yielded);
         }
 
-        let body = push_block(
-            &mut tree,
-            body_origin,
-            yields.iter().copied().map(BoundBlockItem::Expression),
-        );
+        let body = push_block(&mut tree, body_origin, yields.iter().copied().map(BoundBlockItem::Expression));
 
         let iteration = push_expression(
             &mut tree,
@@ -1865,28 +1690,15 @@ mod tests {
             )),
         );
 
-        let root_block = push_block(
-            &mut tree,
-            region_origin,
-            [BoundBlockItem::Expression(generator)],
-        );
+        let root_block = push_block(&mut tree, region_origin, [BoundBlockItem::Expression(generator)]);
 
         let root = push_callable(&mut tree, region_origin, root_block);
         let unit = callable_unit(&key, tree.finish(), root);
 
-        GeneratorFixture {
-            unit,
-            source,
-            iteration,
-            generator,
-            yields,
-        }
+        GeneratorFixture { unit, source, iteration, generator, yields }
     }
 
-    fn push_wildcard_pattern(
-        tree: &mut BoundTreeBuilder,
-        origin: BoundNodeOrigin,
-    ) -> bray_bound_tree::BoundPatternId {
+    fn push_wildcard_pattern(tree: &mut BoundTreeBuilder, origin: BoundNodeOrigin) -> bray_bound_tree::BoundPatternId {
         let pattern = BoundPattern::new(
             origin,
             error_type(),
@@ -1911,8 +1723,7 @@ mod tests {
             vec![push_expression(tree, literal(origin, None))]
         });
 
-        let input = ExpressionTypeInput::new()
-            .with_evidence([ExpressionTypeEvidence::new(foreign[0], error_type())]);
+        let input = ExpressionTypeInput::new().with_evidence([ExpressionTypeEvidence::new(foreign[0], error_type())]);
 
         let key = unit.key();
         let entry = callable_entry(key);
@@ -1934,8 +1745,7 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let outcome = DefaultExpressionTypeChecker
-            .check_expression_types(request, &ExpressionTypeInput::new());
+        let outcome = DefaultExpressionTypeChecker.check_expression_types(request, &ExpressionTypeInput::new());
 
         assert!(outcome.is_cancelled());
         assert_eq!(outcome.result(), None);
@@ -1944,9 +1754,7 @@ mod tests {
     #[test]
     fn cancellation_during_constraint_construction_publishes_nothing() {
         let (unit, _) = expression_unit(BoundUnitId::new(53), |tree, origin| {
-            (0..32)
-                .map(|_| push_expression(tree, literal(origin, None)))
-                .collect()
+            (0..32).map(|_| push_expression(tree, literal(origin, None))).collect()
         });
 
         let entry = callable_entry(unit.key());
@@ -1954,8 +1762,7 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let outcome = DefaultExpressionTypeChecker
-            .check_expression_types(request, &ExpressionTypeInput::new());
+        let outcome = DefaultExpressionTypeChecker.check_expression_types(request, &ExpressionTypeInput::new());
 
         assert_eq!(outcome, CheckerOutcome::Cancelled);
     }

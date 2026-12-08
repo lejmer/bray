@@ -1,9 +1,7 @@
 use std::fmt::Write;
 
 use super::super::model::{InspectionMirOperation, InspectionMirSource, InspectionMirUnit};
-use super::support::{
-    attribute_text, operand_for, operand_text, place_for, place_text, source_annotation, type_for,
-};
+use super::support::{attribute_text, operand_for, operand_text, place_for, place_text, source_annotation, type_for};
 
 pub(super) fn render(
     output: &mut String,
@@ -28,11 +26,7 @@ pub(super) fn render(
 
     let source = source_annotation(&operation.source, block_source, include_source);
 
-    let _ = writeln!(
-        output,
-        "        {prefix}{};{source}",
-        operation_text(operation),
-    );
+    let _ = writeln!(output, "        {prefix}{};{source}", operation_text(operation),);
 }
 
 fn operation_text(operation: &InspectionMirOperation) -> String {
@@ -219,12 +213,10 @@ fn pattern_projection_operation(operation: &InspectionMirOperation) -> String {
         .find(|symbol| symbol.role == "projected_field")
         .map(|symbol| format!(".{}", symbol.symbol.display_name()))
         .or_else(|| {
-            attribute_text(operation, "projection_ordinal").map(|ordinal| {
-                match projection.as_str() {
-                    "tuple_element" => format!(".{ordinal}"),
-                    "element_from_end" => format!("[end - {ordinal}]"),
-                    _ => format!("[{ordinal}]"),
-                }
+            attribute_text(operation, "projection_ordinal").map(|ordinal| match projection.as_str() {
+                "tuple_element" => format!(".{ordinal}"),
+                "element_from_end" => format!("[end - {ordinal}]"),
+                _ => format!("[{ordinal}]"),
             })
         })
         .unwrap_or_default();
@@ -238,15 +230,11 @@ fn generator_operation(operation: &InspectionMirOperation) -> String {
 
     match step.as_str() {
         "begin" => {
-            let kind =
-                attribute_text(operation, "generator_kind").unwrap_or_else(|| "general".into());
+            let kind = attribute_text(operation, "generator_kind").unwrap_or_else(|| "general".into());
 
             format!("generator {kind} begin {destination}")
         }
-        "push" => format!(
-            "generator push {destination} <- {}",
-            operand_for(operation, "value")
-        ),
+        "push" => format!("generator push {destination} <- {}", operand_for(operation, "value")),
         "finish" => format!("generator finish {destination}"),
         "cleanup_broadcast" => format!("generator cleanup {destination}"),
         "destroy" => format!("generator destroy {destination}"),
@@ -361,12 +349,9 @@ fn async_operation(operation: &InspectionMirOperation) -> String {
                 let completion = type_for(operation, "completion").unwrap_or("<completion>");
                 let result = type_for(operation, "result").unwrap_or("<result>");
 
-                let cancellation = attribute_text(operation, "request_cancellation")
-                    .unwrap_or_else(|| "false".into());
+                let cancellation = attribute_text(operation, "request_cancellation").unwrap_or_else(|| "false".into());
 
-                format!(
-                    "async observe_task {task} -> {result} completion {completion} cancel={cancellation}"
-                )
+                format!("async observe_task {task} -> {result} completion {completion} cancel={cancellation}")
             } else {
                 let target = operation
                     .symbols
@@ -378,11 +363,13 @@ fn async_operation(operation: &InspectionMirOperation) -> String {
                 format!("async create_frame {target}")
             }
         }
-        "move_inactive_frame" => format!(
-            "async move_frame {} -> {}",
-            place_for(operation, "source"),
-            place_for(operation, "destination")
-        ),
+        "move_inactive_frame" => {
+            format!(
+                "async move_frame {} -> {}",
+                place_for(operation, "source"),
+                place_for(operation, "destination")
+            )
+        }
         "resume_frame" => format!(
             "async resume_frame state {}",
             attribute_text(operation, "state").unwrap_or_else(|| "<missing>".into())
@@ -411,14 +398,10 @@ fn async_operation(operation: &InspectionMirOperation) -> String {
         }
         "execute_cleanup_broadcast" => String::from("async execute_cleanup_broadcast"),
         "execute_lifecycle_resolution" => String::from("async execute_lifecycle_resolution"),
-        "transfer_cleanup_incident" => format!(
-            "async transfer_cleanup_incident {}",
-            operand_for(operation, "incident")
-        ),
-        "destroy_terminal_task" => format!(
-            "async destroy_terminal_task {}",
-            operand_for(operation, "task")
-        ),
+        "transfer_cleanup_incident" => {
+            format!("async transfer_cleanup_incident {}", operand_for(operation, "incident"))
+        }
+        "destroy_terminal_task" => format!("async destroy_terminal_task {}", operand_for(operation, "task")),
         _ => generic_operation(operation),
     }
 }
@@ -504,8 +487,8 @@ fn detail_items(operation: &InspectionMirOperation) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::super::super::model::{
-        InspectionMirAttribute, InspectionMirNamedOperand, InspectionMirOperand,
-        InspectionMirOperation, InspectionMirSource,
+        InspectionMirAttribute, InspectionMirNamedOperand, InspectionMirOperand, InspectionMirOperation,
+        InspectionMirSource,
     };
     use super::operation_text;
 
@@ -529,10 +512,7 @@ mod tests {
     }
 
     fn attribute(name: &str, value: &str) -> InspectionMirAttribute {
-        InspectionMirAttribute {
-            name: name.into(),
-            value: value.into(),
-        }
+        InspectionMirAttribute { name: name.into(), value: value.into() }
     }
 
     fn value(role: &str, value: u32) -> InspectionMirNamedOperand {
@@ -554,10 +534,7 @@ mod tests {
             vec![value("subject", 7)],
         );
 
-        assert_eq!(
-            operation_text(&operation),
-            "observe %7[2] [element_from_start]"
-        );
+        assert_eq!(operation_text(&operation), "observe %7[2] [element_from_start]");
     }
 
     #[test]
@@ -609,11 +586,7 @@ mod tests {
 
     #[test]
     fn message_less_assertions_have_no_placeholder_operand() {
-        let operation = operation(
-            "panic_report",
-            vec![attribute("cause", "assertion")],
-            Vec::new(),
-        );
+        let operation = operation("panic_report", vec![attribute("cause", "assertion")], Vec::new());
 
         assert_eq!(operation_text(&operation), "panic_report assertion");
     }

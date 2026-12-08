@@ -14,7 +14,11 @@ impl TaskId {
     }
 
     pub(crate) fn from_bray_handle(handle: bray_runtime_abi::NativeTaskHandle) -> Self {
-        assert_eq!(handle.raw() & BRAY_TASK_ID_TAG, 0, "Bray handles retain a distinct identity range");
+        assert_eq!(
+            handle.raw() & BRAY_TASK_ID_TAG,
+            0,
+            "Bray handles retain a distinct identity range"
+        );
 
         Self(NonZeroU64::new(handle.raw() | BRAY_TASK_ID_TAG).expect("tagged task identities are nonzero"))
     }
@@ -45,8 +49,7 @@ impl TaskAdmission {
     pub fn new() -> Result<Self, TaskStartError> {
         let id = next_task_id()?;
 
-        let outgoing = crate::outgoing::OutgoingRecords::admit(6)
-            .map_err(|_| TaskStartError::OutgoingStorageUnavailable)?;
+        let outgoing = crate::outgoing::OutgoingRecords::admit(6)?;
 
         Ok(Self { id, outgoing })
     }
@@ -59,7 +62,5 @@ fn next_task_id() -> Result<TaskId, TaskStartError> {
         })
         .map_err(|_| TaskStartError::IdentityExhausted)?;
 
-    NonZeroU64::new(id)
-        .map(TaskId)
-        .ok_or(TaskStartError::IdentityExhausted)
+    NonZeroU64::new(id).map(TaskId).ok_or(TaskStartError::IdentityExhausted)
 }

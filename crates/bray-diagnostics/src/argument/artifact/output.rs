@@ -5,10 +5,7 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates an output-sink argument.
     pub const fn output_sink(sink: DiagnosticOutputSink) -> Self {
-        Self::new(
-            DiagnosticArgName::OutputSink,
-            DiagnosticArgValue::OutputSink(sink),
-        )
+        Self::new(DiagnosticArgName::OutputSink, DiagnosticArgValue::OutputSink(sink))
     }
 }
 

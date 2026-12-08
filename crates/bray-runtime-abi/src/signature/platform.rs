@@ -165,17 +165,9 @@ mod tests {
         let symbol = crate::symbols::PLATFORM_STANDARD_OUTPUT_WRITE_SYMBOL;
         let parameters = [Type::PointerU8, Type::U64, Type::PointerU64];
 
-        assert!(platform_signature_matches(
-            symbol,
-            &parameters,
-            Type::Status
-        ));
+        assert!(platform_signature_matches(symbol, &parameters, Type::Status));
 
-        assert!(!platform_signature_matches(
-            symbol,
-            &parameters[..2],
-            Type::Status
-        ));
+        assert!(!platform_signature_matches(symbol, &parameters[..2], Type::Status));
 
         assert!(!platform_signature_matches(
             symbol,
@@ -185,11 +177,7 @@ mod tests {
 
         assert!(!platform_signature_matches(symbol, &parameters, Type::U32));
 
-        assert!(!platform_signature_matches(
-            "bray_platform_unknown",
-            &parameters,
-            Type::Status
-        ));
+        assert!(!platform_signature_matches("bray_platform_unknown", &parameters, Type::Status));
     }
 
     #[test]

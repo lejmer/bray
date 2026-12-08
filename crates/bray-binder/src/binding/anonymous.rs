@@ -33,9 +33,7 @@ where
         introduction_scope: LocalScopeId,
         syntax: &LambdaExpressionSyntax,
     ) -> BindingResult<AnonymousCallableBoundary, C::UpstreamError> {
-        self.bind_transaction(|binder| {
-            binder.bind_anonymous_callable_boundary_transaction(introduction_scope, syntax)
-        })
+        self.bind_transaction(|binder| binder.bind_anonymous_callable_boundary_transaction(introduction_scope, syntax))
     }
 
     fn bind_anonymous_callable_boundary_transaction(
@@ -88,10 +86,7 @@ where
     }
 
     fn anonymous_source(&self, syntax: &LambdaExpressionSyntax) -> BoundSourceAnchor {
-        BoundSourceAnchor::new(
-            SyntaxAnchor::from_node(syntax),
-            self.unit().key().source().source_version(),
-        )
+        BoundSourceAnchor::new(SyntaxAnchor::from_node(syntax), self.unit().key().source().source_version())
     }
 }
 
@@ -124,9 +119,7 @@ mod tests {
 
         let (mut binder, block) = crate::binding::test_support::binder_and_block(&binding_context);
 
-        let Some(lambda) =
-            crate::binding::test_support::first_descendant::<LambdaExpressionSyntax>(&block)
-        else {
+        let Some(lambda) = crate::binding::test_support::first_descendant::<LambdaExpressionSyntax>(&block) else {
             panic!("test block must contain a lambda expression");
         };
 
@@ -159,10 +152,7 @@ mod tests {
 
         let outer = binder.finish();
 
-        assert_eq!(
-            outer.dependencies(),
-            &[crate::BinderDependency::Unit(nested_key.clone())]
-        );
+        assert_eq!(outer.dependencies(), &[crate::BinderDependency::Unit(nested_key.clone())]);
 
         let nested_unit = match BoundUnitLocalBuilder::new(
             bray_bound_tree::BoundUnitId::new(31),
@@ -215,11 +205,7 @@ mod tests {
 
         let nested = binder.finish();
 
-        let Some(callable) = nested
-            .unit()
-            .local_symbols()
-            .anonymous_callable(boundary.callable())
-        else {
+        let Some(callable) = nested.unit().local_symbols().anonymous_callable(boundary.callable()) else {
             panic!("anonymous callable identity must be published");
         };
 

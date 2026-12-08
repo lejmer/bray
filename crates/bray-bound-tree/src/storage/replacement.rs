@@ -2,9 +2,7 @@ use std::{ops::Range, sync::Arc};
 
 use bray_base::sorted_unique_shared_slice;
 
-use crate::{
-    AsyncStorageCleanupRequirement, BoundExpressionId, StorageAccessId, StorageCleanupPart,
-};
+use crate::{AsyncStorageCleanupRequirement, BoundExpressionId, StorageAccessId, StorageCleanupPart};
 
 /// Old destination availability after evaluating the replacement value.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -58,8 +56,12 @@ impl StorageReplacementDecision {
         cleanup: AsyncStorageCleanupRequirement,
         parts: Option<(Arc<[StorageCleanupPart]>, Range<usize>)>,
     ) -> Self {
-        assert!(parts.as_ref().is_none_or(|(partition, range)| range.start < range.end && range.end <= partition.len()),
-            "selected replacement parts belong to the checked partition");
+        assert!(
+            parts
+                .as_ref()
+                .is_none_or(|(partition, range)| range.start < range.end && range.end <= partition.len()),
+            "selected replacement parts belong to the checked partition"
+        );
 
         self.cleanup = cleanup;
         self.parts = parts;
@@ -116,10 +118,7 @@ impl StorageReplacementDecision {
 #[cfg(test)]
 mod tests {
     use super::{StorageReplacementDecision, StorageReplacementState};
-    use crate::{
-        BoundExpressionId, BoundUnitId, BoundUnitKind, StorageAccessId, StorageFlow,
-        StorageFlowBuildError,
-    };
+    use crate::{BoundExpressionId, BoundUnitId, BoundUnitKind, StorageAccessId, StorageFlow, StorageFlowBuildError};
 
     #[test]
     fn replacement_state_retains_normalized_moves_after_rhs_evaluation() {
@@ -149,11 +148,10 @@ mod tests {
             )
         );
 
-        let flow =
-            StorageFlow::try_new(unit, BoundUnitKind::CallableBody, [], [], [], [], false)
-                .expect("fixture storage flow must be valid")
-                .with_replacements([decision.clone()])
-                .expect("fixture `with_replacements` call must succeed");
+        let flow = StorageFlow::try_new(unit, BoundUnitKind::CallableBody, [], [], [], [], false)
+            .expect("fixture storage flow must be valid")
+            .with_replacements([decision.clone()])
+            .expect("fixture `with_replacements` call must succeed");
 
         assert_eq!(decision.definitely_absent(), &[moved]);
         assert_eq!(flow.replacement(expression), Some(&decision));
@@ -167,14 +165,8 @@ mod tests {
         let expression = BoundExpressionId::from_slot(unit, 3);
         let access = StorageAccessId::from_slot(unit, 1);
 
-        let decision = StorageReplacementDecision::new(
-            expression,
-            access,
-            StorageReplacementState::Present,
-            [],
-            [],
-            false,
-        );
+        let decision =
+            StorageReplacementDecision::new(expression, access, StorageReplacementState::Present, [], [], false);
 
         let flow = || {
             StorageFlow::try_new(unit, BoundUnitKind::CallableBody, [], [], [], [], false)
@@ -187,16 +179,8 @@ mod tests {
         );
 
         for (expression, access, moved) in [
-            (
-                BoundExpressionId::from_slot(BoundUnitId::new(8), 3),
-                access,
-                Vec::new(),
-            ),
-            (
-                expression,
-                StorageAccessId::from_slot(BoundUnitId::new(8), 1),
-                Vec::new(),
-            ),
+            (BoundExpressionId::from_slot(BoundUnitId::new(8), 3), access, Vec::new()),
+            (expression, StorageAccessId::from_slot(BoundUnitId::new(8), 1), Vec::new()),
             (
                 expression,
                 access,
@@ -214,10 +198,7 @@ mod tests {
                 false,
             );
 
-            assert_eq!(
-                flow().with_replacements([decision]),
-                Err(StorageFlowBuildError::ForeignUnit)
-            );
+            assert_eq!(flow().with_replacements([decision]), Err(StorageFlowBuildError::ForeignUnit));
         }
     }
 }

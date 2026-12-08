@@ -154,10 +154,7 @@ impl NativeProcessCommand {
             writer
                 .join()
                 .map_err(|_| {
-                    PlatformError::new(
-                        PlatformOperation::ProcessWait,
-                        PlatformErrorKind::Io(std::io::ErrorKind::Other),
-                    )
+                    PlatformError::new(PlatformOperation::ProcessWait, PlatformErrorKind::SynchronizationPoisoned)
                 })?
                 .map_err(|error| PlatformError::from_io(PlatformOperation::ProcessWait, &error))?;
         }
@@ -321,9 +318,7 @@ impl NativePipeReader {
                 Self::Stderr(reader) => reader.num_ready_bytes()?,
             };
 
-            usize::try_from(ready)
-                .unwrap_or(usize::MAX)
-                .min(buffer.len())
+            usize::try_from(ready).unwrap_or(usize::MAX).min(buffer.len())
         };
 
         #[cfg(windows)]
@@ -414,7 +409,11 @@ mod tests {
 
         assert!(status.success());
 
-        let expected: &[u8] = if cfg!(target_os = "windows") { b"bray\r\n" } else { b"bray" };
+        let expected: &[u8] = if cfg!(target_os = "windows") {
+            b"bray\r\n"
+        } else {
+            b"bray"
+        };
 
         assert_eq!(bytes, expected);
     }
@@ -425,16 +424,11 @@ mod tests {
             let mut command = NativeProcessCommand::new("cmd")
                 .unwrap_or_else(|error| panic!("test command must be valid: {error:?}"));
 
-            command
-                .arg("/D")
-                .arg("/V:ON")
-                .arg("/C")
-                .arg("set /p input=& echo !input!");
+            command.arg("/D").arg("/V:ON").arg("/C").arg("set /p input=& echo !input!");
 
             command
         } else {
-            NativeProcessCommand::new("cat")
-                .unwrap_or_else(|error| panic!("test command must be valid: {error:?}"))
+            NativeProcessCommand::new("cat").unwrap_or_else(|error| panic!("test command must be valid: {error:?}"))
         };
 
         let output = command
@@ -443,7 +437,11 @@ mod tests {
 
         assert!(output.status().success());
 
-        let expected: &[u8] = if cfg!(target_os = "windows") { b"bray\r\n" } else { b"bray\n" };
+        let expected: &[u8] = if cfg!(target_os = "windows") {
+            b"bray\r\n"
+        } else {
+            b"bray\n"
+        };
 
         assert_eq!(output.stdout(), expected);
         assert!(output.stderr().is_empty());

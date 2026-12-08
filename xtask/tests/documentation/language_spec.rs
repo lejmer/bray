@@ -6,5 +6,9 @@ fn language_specification_exists() {
     let specification = root.join("docs/language");
 
     assert!(specification.is_dir(), "language specification directory is missing");
-    assert!(specification.join("index.md").is_file(), "language specification entry point is missing");
+
+    assert!(
+        specification.join("index.md").is_file(),
+        "language specification entry point is missing"
+    );
 }

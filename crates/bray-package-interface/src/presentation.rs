@@ -1,38 +1,31 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticName, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm,
-    DiagnosticId, DiagnosticInterfaceCompressionFailure, DiagnosticInterfaceDependency,
-    DiagnosticInterfaceIntegerTarget, DiagnosticInterfaceLimit, DiagnosticInterfaceMalformedCause,
-    DiagnosticInterfaceProductKind, DiagnosticInterfaceSection,
-    DiagnosticInterfaceSemanticRecordKind, DiagnosticInterfaceUtf8Failure,
-    DiagnosticInterfaceValidationContext, DiagnosticInterfaceValidationFailure,
-    DiagnosticInterfaceValidationField, DiagnosticKind, DiagnosticPackageInterfaceIdentity,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticId,
+    DiagnosticInterfaceCompressionFailure, DiagnosticInterfaceDependency, DiagnosticInterfaceIntegerTarget,
+    DiagnosticInterfaceLimit, DiagnosticInterfaceMalformedCause, DiagnosticInterfaceProductKind,
+    DiagnosticInterfaceSection, DiagnosticInterfaceSemanticRecordKind, DiagnosticInterfaceUtf8Failure,
+    DiagnosticInterfaceValidationContext, DiagnosticInterfaceValidationFailure, DiagnosticInterfaceValidationField,
+    DiagnosticKind, DiagnosticMirValidationSite, DiagnosticMirValidationSubject, DiagnosticName,
+    DiagnosticPackageInterfaceIdentity, SeverityKind,
 };
 
 use crate::{
-    CURRENT_FORMAT_REVISION, InterfaceCompressionFailure, InterfaceDependency,
-    InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceProductKind,
-    InterfaceSectionTag, InterfaceSemanticRecordKind, InterfaceUtf8Failure,
-    InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
+    CURRENT_FORMAT_REVISION, InterfaceCompressionFailure, InterfaceDependency, InterfaceIntegerTarget, InterfaceLimit,
+    InterfaceMalformedCause, InterfaceProductKind, InterfaceSectionTag, InterfaceSemanticRecordKind,
+    InterfaceUtf8Failure, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
     PackageInterfaceIdentity,
 };
 
-pub(crate) fn validation_diagnostic(
-    error: InterfaceValidationError,
-    id: DiagnosticId,
-) -> Diagnostic {
+pub(crate) fn validation_diagnostic(error: InterfaceValidationError, id: DiagnosticId) -> Diagnostic {
     let kind = diagnostic_kind(&error);
     let failure = diagnostic_failure(&error);
 
     if let InterfaceValidationError::Read { path, kind } = error {
-        return crate::PackageArtifactLoadError::Read(kind)
+        return crate::PackageArtifactLoadError::Read { path, kind }
             .into_diagnostic(id)
-            .with_arg(DiagnosticArg::file_path(path))
             .with_arg(DiagnosticArg::interface_validation_failure(failure));
     }
 
-    Diagnostic::new(id, kind, SeverityKind::Error)
-        .with_arg(DiagnosticArg::interface_validation_failure(failure))
+    Diagnostic::new(id, kind, SeverityKind::Error).with_arg(DiagnosticArg::interface_validation_failure(failure))
 }
 
 const fn diagnostic_kind(error: &InterfaceValidationError) -> DiagnosticKind {
@@ -46,9 +39,7 @@ const fn diagnostic_kind(error: &InterfaceValidationError) -> DiagnosticKind {
             DiagnosticKind::InterfaceUnsupportedLanguageRevision
         }
         InterfaceValidationError::UnsupportedByteOrder { .. }
-        | InterfaceValidationError::UnsupportedRequiredFlags { .. } => {
-            DiagnosticKind::InterfaceUnsupportedEncoding
-        }
+        | InterfaceValidationError::UnsupportedRequiredFlags { .. } => DiagnosticKind::InterfaceUnsupportedEncoding,
         InterfaceValidationError::Truncated { .. }
         | InterfaceValidationError::TrailingBytes { .. }
         | InterfaceValidationError::Malformed { .. }
@@ -59,6 +50,7 @@ const fn diagnostic_kind(error: &InterfaceValidationError) -> DiagnosticKind {
         | InterfaceValidationError::SurfaceBuild { .. }
         | InterfaceValidationError::SpecializationKeyMismatch { .. }
         | InterfaceValidationError::ImplementationConfigurationMismatch { .. }
+        | InterfaceValidationError::ExecutableTemplateTargetMismatch { .. }
         | InterfaceValidationError::ImplementationInterfaceIdentityMismatch { .. }
         | InterfaceValidationError::ImplementationDependencyMismatch { .. } => {
             DiagnosticKind::InterfaceValidationFailed
@@ -67,37 +59,27 @@ const fn diagnostic_kind(error: &InterfaceValidationError) -> DiagnosticKind {
         | InterfaceValidationError::ContentHashMismatch { .. }
         | InterfaceValidationError::NativeUnitDigestMismatch { .. }
         | InterfaceValidationError::PayloadContentHashMismatch { .. }
-        | InterfaceValidationError::UnknownSectionChecksumMismatch { .. } => {
-            DiagnosticKind::InterfaceHashMismatch
-        }
+        | InterfaceValidationError::UnknownSectionChecksumMismatch { .. } => DiagnosticKind::InterfaceHashMismatch,
         InterfaceValidationError::SectionChecksumMismatch { .. }
         | InterfaceValidationError::SectionContentHashMismatch { .. }
-        | InterfaceValidationError::PayloadChecksumMismatch { .. } => {
-            DiagnosticKind::InterfaceSectionChecksumMismatch
-        }
-        InterfaceValidationError::ResourceLimitExceeded { .. } => {
-            DiagnosticKind::InterfaceResourceLimitExceeded
-        }
+        | InterfaceValidationError::PayloadChecksumMismatch { .. } => DiagnosticKind::InterfaceSectionChecksumMismatch,
+        InterfaceValidationError::ResourceLimitExceeded { .. } => DiagnosticKind::InterfaceResourceLimitExceeded,
     }
 }
 
-pub(crate) fn diagnostic_failure(
-    error: &InterfaceValidationError,
-) -> DiagnosticInterfaceValidationFailure {
+pub(crate) fn diagnostic_failure(error: &InterfaceValidationError) -> DiagnosticInterfaceValidationFailure {
     match error {
-        InterfaceValidationError::Read { path, kind } => {
-            DiagnosticInterfaceValidationFailure::NativeArtifact {
-                cause: bray_diagnostics::DiagnosticNativeArtifactCause::ReadFailure,
-                unit: None,
-                expected: None,
-                actual: None,
-                owner: None,
-                expected_target: None,
-                actual_target: None,
-                path: Some(path.clone()),
-                io_error_kind: Some(bray_diagnostics::DiagnosticIoErrorKind::from(*kind)),
-            }
-        }
+        InterfaceValidationError::Read { path, kind } => DiagnosticInterfaceValidationFailure::NativeArtifact {
+            cause: bray_diagnostics::DiagnosticNativeArtifactCause::ReadFailure,
+            unit: None,
+            expected: None,
+            actual: None,
+            owner: None,
+            expected_target: None,
+            actual_target: None,
+            path: Some(path.clone()),
+            io_error_kind: Some(bray_diagnostics::DiagnosticIoErrorKind::from(*kind)),
+        },
         InterfaceValidationError::InvalidMagic { actual } => {
             DiagnosticInterfaceValidationFailure::InvalidMagic { actual: *actual }
         }
@@ -114,15 +96,10 @@ pub(crate) fn diagnostic_failure(
             }
         }
         InterfaceValidationError::UnsupportedByteOrder { expected, actual } => {
-            DiagnosticInterfaceValidationFailure::UnsupportedByteOrder {
-                expected: *expected,
-                actual: *actual,
-            }
+            DiagnosticInterfaceValidationFailure::UnsupportedByteOrder { expected: *expected, actual: *actual }
         }
         InterfaceValidationError::UnsupportedRequiredFlags { actual } => {
-            DiagnosticInterfaceValidationFailure::UnsupportedRequiredFlags {
-                actual: actual.bits(),
-            }
+            DiagnosticInterfaceValidationFailure::UnsupportedRequiredFlags { actual: actual.bits() }
         }
         InterfaceValidationError::Truncated {
             context,
@@ -137,60 +114,46 @@ pub(crate) fn diagnostic_failure(
             expected_length: *expected_length,
             actual_length: *actual_length,
         },
-        InterfaceValidationError::TrailingBytes {
-            context,
-            offset,
-            count,
-        } => DiagnosticInterfaceValidationFailure::TrailingBytes {
-            context: diagnostic_context(*context),
-            offset: *offset,
-            count: *count,
-        },
-        InterfaceValidationError::Malformed { context, cause } => {
-            DiagnosticInterfaceValidationFailure::Malformed {
+        InterfaceValidationError::TrailingBytes { context, offset, count } => {
+            DiagnosticInterfaceValidationFailure::TrailingBytes {
                 context: diagnostic_context(*context),
-                cause: diagnostic_malformed_cause(*cause),
+                offset: *offset,
+                count: *count,
             }
         }
-        InterfaceValidationError::InvalidUtf8 {
-            context,
-            field,
-            offset,
-            length,
-            cause,
-        } => DiagnosticInterfaceValidationFailure::InvalidUtf8 {
+        InterfaceValidationError::Malformed { context, cause } => DiagnosticInterfaceValidationFailure::Malformed {
             context: diagnostic_context(*context),
-            field: diagnostic_field(*field),
-            offset: *offset,
-            length: *length,
-            cause: diagnostic_utf8_failure(*cause),
+            cause: diagnostic_malformed_cause(*cause),
         },
-        InterfaceValidationError::Compression { context, cause } => {
-            DiagnosticInterfaceValidationFailure::Compression {
+        InterfaceValidationError::InvalidUtf8 { context, field, offset, length, cause } => {
+            DiagnosticInterfaceValidationFailure::InvalidUtf8 {
                 context: diagnostic_context(*context),
-                cause: diagnostic_compression_failure(*cause),
+                field: diagnostic_field(*field),
+                offset: *offset,
+                length: *length,
+                cause: diagnostic_utf8_failure(*cause),
             }
         }
+        InterfaceValidationError::Compression { context, cause } => DiagnosticInterfaceValidationFailure::Compression {
+            context: diagnostic_context(*context),
+            cause: diagnostic_compression_failure(*cause),
+        },
         InterfaceValidationError::DigestUnavailable { context, field } => {
             DiagnosticInterfaceValidationFailure::DigestUnavailable {
                 context: diagnostic_context(*context),
                 field: diagnostic_field(*field),
             }
         }
-        InterfaceValidationError::AllocationUnavailable {
-            context,
-            field,
-            requested,
-        } => DiagnosticInterfaceValidationFailure::AllocationUnavailable {
-            context: diagnostic_context(*context),
-            field: diagnostic_field(*field),
-            requested: *requested,
-        },
-        InterfaceValidationError::SurfaceBuild { cause } => {
-            DiagnosticInterfaceValidationFailure::SurfaceBuild {
-                cause: Box::new(crate::surface::diagnostic_surface_problem(cause)),
+        InterfaceValidationError::AllocationUnavailable { context, field, requested } => {
+            DiagnosticInterfaceValidationFailure::AllocationUnavailable {
+                context: diagnostic_context(*context),
+                field: diagnostic_field(*field),
+                requested: *requested,
             }
         }
+        InterfaceValidationError::SurfaceBuild { cause } => DiagnosticInterfaceValidationFailure::SurfaceBuild {
+            cause: Box::new(crate::surface::diagnostic_surface_problem(cause)),
+        },
         InterfaceValidationError::ArtifactHashMismatch { expected, actual } => {
             DiagnosticInterfaceValidationFailure::ArtifactHashMismatch {
                 expected: diagnostic_digest(*expected.as_bytes()),
@@ -203,68 +166,59 @@ pub(crate) fn diagnostic_failure(
                 actual: diagnostic_digest(*actual.as_bytes()),
             }
         }
-        InterfaceValidationError::SectionChecksumMismatch {
-            section,
-            expected,
-            actual,
-        } => DiagnosticInterfaceValidationFailure::SectionChecksumMismatch {
-            section: diagnostic_section(*section),
-            expected: diagnostic_digest(*expected.as_bytes()),
-            actual: diagnostic_digest(*actual.as_bytes()),
-        },
-        InterfaceValidationError::UnknownSectionChecksumMismatch {
-            raw_tag,
-            expected,
-            actual,
-        } => DiagnosticInterfaceValidationFailure::UnknownSectionChecksumMismatch {
-            raw_tag: *raw_tag,
-            expected: diagnostic_digest(*expected.as_bytes()),
-            actual: diagnostic_digest(*actual.as_bytes()),
-        },
-        InterfaceValidationError::SectionContentHashMismatch {
-            section,
-            expected,
-            actual,
-        } => DiagnosticInterfaceValidationFailure::SectionContentHashMismatch {
-            section: diagnostic_section(*section),
-            expected: diagnostic_digest(*expected),
-            actual: diagnostic_digest(*actual),
-        },
-        InterfaceValidationError::PayloadChecksumMismatch {
-            context,
-            expected,
-            actual,
-        } => DiagnosticInterfaceValidationFailure::PayloadChecksumMismatch {
-            context: diagnostic_context(*context),
-            expected: diagnostic_digest(*expected),
-            actual: diagnostic_digest(*actual),
-        },
+        InterfaceValidationError::SectionChecksumMismatch { section, expected, actual } => {
+            DiagnosticInterfaceValidationFailure::SectionChecksumMismatch {
+                section: diagnostic_section(*section),
+                expected: diagnostic_digest(*expected.as_bytes()),
+                actual: diagnostic_digest(*actual.as_bytes()),
+            }
+        }
+        InterfaceValidationError::UnknownSectionChecksumMismatch { raw_tag, expected, actual } => {
+            DiagnosticInterfaceValidationFailure::UnknownSectionChecksumMismatch {
+                raw_tag: *raw_tag,
+                expected: diagnostic_digest(*expected.as_bytes()),
+                actual: diagnostic_digest(*actual.as_bytes()),
+            }
+        }
+        InterfaceValidationError::SectionContentHashMismatch { section, expected, actual } => {
+            DiagnosticInterfaceValidationFailure::SectionContentHashMismatch {
+                section: diagnostic_section(*section),
+                expected: diagnostic_digest(*expected),
+                actual: diagnostic_digest(*actual),
+            }
+        }
+        InterfaceValidationError::PayloadChecksumMismatch { context, expected, actual } => {
+            DiagnosticInterfaceValidationFailure::PayloadChecksumMismatch {
+                context: diagnostic_context(*context),
+                expected: diagnostic_digest(*expected),
+                actual: diagnostic_digest(*actual),
+            }
+        }
         InterfaceValidationError::NativeUnitDigestMismatch { expected, actual } => {
-            crate::PackageNativeArtifactError::Index(
-                bray_native_artifact::NativeIndexError::PayloadDigestMismatch {
-                    expected: bray_native_artifact::NativeContentDigest::new(*expected),
-                    actual: bray_native_artifact::NativeContentDigest::new(*actual),
-                },
-            )
+            crate::PackageNativeArtifactError::Index(bray_native_artifact::NativeIndexError::PayloadDigestMismatch {
+                expected: bray_native_artifact::NativeContentDigest::new(*expected),
+                actual: bray_native_artifact::NativeContentDigest::new(*actual),
+            })
             .into_diagnostic_failure()
         }
-        InterfaceValidationError::PayloadContentHashMismatch {
-            context,
-            expected,
-            actual,
-        } => DiagnosticInterfaceValidationFailure::PayloadContentHashMismatch {
-            context: diagnostic_context(*context),
-            expected: diagnostic_digest(*expected),
-            actual: diagnostic_digest(*actual),
-        },
+        InterfaceValidationError::PayloadContentHashMismatch { context, expected, actual } => {
+            DiagnosticInterfaceValidationFailure::PayloadContentHashMismatch {
+                context: diagnostic_context(*context),
+                expected: diagnostic_digest(*expected),
+                actual: diagnostic_digest(*actual),
+            }
+        }
         InterfaceValidationError::SpecializationKeyMismatch { expected, actual } => {
-            DiagnosticInterfaceValidationFailure::SpecializationKeyMismatch {
+            DiagnosticInterfaceValidationFailure::SpecializationKeyMismatch { expected: *expected, actual: *actual }
+        }
+        InterfaceValidationError::ImplementationConfigurationMismatch { expected, actual } => {
+            DiagnosticInterfaceValidationFailure::ImplementationConfigurationMismatch {
                 expected: *expected,
                 actual: *actual,
             }
         }
-        InterfaceValidationError::ImplementationConfigurationMismatch { expected, actual } => {
-            DiagnosticInterfaceValidationFailure::ImplementationConfigurationMismatch {
+        InterfaceValidationError::ExecutableTemplateTargetMismatch { expected, actual } => {
+            DiagnosticInterfaceValidationFailure::ExecutableTemplateTargetMismatch {
                 expected: *expected,
                 actual: *actual,
             }
@@ -275,30 +229,24 @@ pub(crate) fn diagnostic_failure(
                 actual: Box::new(diagnostic_interface_identity(actual)),
             }
         }
-        InterfaceValidationError::ImplementationDependencyMismatch {
-            index,
-            expected,
-            actual,
-        } => DiagnosticInterfaceValidationFailure::ImplementationDependencyMismatch {
-            index: *index,
-            expected: expected.as_deref().map(diagnostic_dependency).map(Box::new),
-            actual: actual.as_deref().map(diagnostic_dependency).map(Box::new),
-        },
-        InterfaceValidationError::ResourceLimitExceeded {
-            limit,
-            actual,
-            maximum,
-        } => DiagnosticInterfaceValidationFailure::ResourceLimitExceeded {
-            limit: diagnostic_limit(*limit),
-            actual: *actual,
-            maximum: *maximum,
-        },
+        InterfaceValidationError::ImplementationDependencyMismatch { index, expected, actual } => {
+            DiagnosticInterfaceValidationFailure::ImplementationDependencyMismatch {
+                index: *index,
+                expected: expected.as_deref().map(diagnostic_dependency).map(Box::new),
+                actual: actual.as_deref().map(diagnostic_dependency).map(Box::new),
+            }
+        }
+        InterfaceValidationError::ResourceLimitExceeded { limit, actual, maximum } => {
+            DiagnosticInterfaceValidationFailure::ResourceLimitExceeded {
+                limit: diagnostic_limit(*limit),
+                actual: *actual,
+                maximum: *maximum,
+            }
+        }
     }
 }
 
-const fn diagnostic_context(
-    context: InterfaceValidationContext,
-) -> DiagnosticInterfaceValidationContext {
+const fn diagnostic_context(context: InterfaceValidationContext) -> DiagnosticInterfaceValidationContext {
     match context {
         InterfaceValidationContext::Artifact => DiagnosticInterfaceValidationContext::Artifact,
         InterfaceValidationContext::Header => DiagnosticInterfaceValidationContext::Header,
@@ -313,17 +261,12 @@ const fn diagnostic_context(
             DiagnosticInterfaceValidationContext::Section(diagnostic_section(section))
         }
         InterfaceValidationContext::Record { section, index } => {
-            DiagnosticInterfaceValidationContext::Record {
-                section: diagnostic_section(section),
-                index,
-            }
+            DiagnosticInterfaceValidationContext::Record { section: diagnostic_section(section), index }
         }
         InterfaceValidationContext::SemanticRecord { kind, index } => {
-            DiagnosticInterfaceValidationContext::SemanticRecord {
-                kind: diagnostic_semantic_record_kind(kind),
-                index,
-            }
+            DiagnosticInterfaceValidationContext::SemanticRecord { kind: diagnostic_semantic_record_kind(kind), index }
         }
+        InterfaceValidationContext::ExecutableTemplate => DiagnosticInterfaceValidationContext::ExecutableTemplate,
         InterfaceValidationContext::ExternalSymbolKey { component } => {
             DiagnosticInterfaceValidationContext::ExternalSymbolKey { component }
         }
@@ -390,94 +333,68 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::EntryEncoding => Diagnostic::EntryEncoding,
         Field::EntryKind => Diagnostic::EntryKind,
         Field::Ordering => Diagnostic::Ordering,
+        Field::ReservedBytes => Diagnostic::ReservedBytes,
+        Field::PayloadDiscriminator => Diagnostic::PayloadDiscriminator,
+        Field::FamilySize => Diagnostic::FamilySize,
+        Field::PlatformService => Diagnostic::PlatformService,
+        Field::ModulePath => Diagnostic::ModulePath,
+        Field::SymbolReferenceShape => Diagnostic::SymbolReferenceShape,
         Field::Value => Diagnostic::Value,
+        Field::ExecutableTemplate(field) => Diagnostic::ExecutableTemplate(field.diagnostic()),
     }
 }
 
-const fn diagnostic_malformed_cause(
-    cause: InterfaceMalformedCause,
-) -> DiagnosticInterfaceMalformedCause {
+const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> DiagnosticInterfaceMalformedCause {
     match cause {
-        InterfaceMalformedCause::Missing { field } => DiagnosticInterfaceMalformedCause::Missing {
-            field: diagnostic_field(field),
-        },
+        InterfaceMalformedCause::Missing { field } => {
+            DiagnosticInterfaceMalformedCause::Missing { field: diagnostic_field(field) }
+        }
         InterfaceMalformedCause::InvalidValue { field } => {
-            DiagnosticInterfaceMalformedCause::InvalidValue {
-                field: diagnostic_field(field),
-            }
+            DiagnosticInterfaceMalformedCause::InvalidValue { field: diagnostic_field(field) }
         }
         InterfaceMalformedCause::InvalidDiscriminant { field, actual } => {
-            DiagnosticInterfaceMalformedCause::InvalidDiscriminant {
-                field: diagnostic_field(field),
-                actual,
-            }
+            DiagnosticInterfaceMalformedCause::InvalidDiscriminant { field: diagnostic_field(field), actual }
         }
-        InterfaceMalformedCause::ValueMismatch {
-            field,
-            expected,
-            actual,
-        } => DiagnosticInterfaceMalformedCause::ValueMismatch {
-            field: diagnostic_field(field),
-            expected,
-            actual,
-        },
-        InterfaceMalformedCause::CountMismatch {
-            field,
-            expected,
-            actual,
-        } => DiagnosticInterfaceMalformedCause::CountMismatch {
-            field: diagnostic_field(field),
-            expected,
-            actual,
-        },
-        InterfaceMalformedCause::InvalidReference {
-            field,
-            index,
-            available,
-        } => DiagnosticInterfaceMalformedCause::InvalidReference {
-            field: diagnostic_field(field),
-            index,
-            available,
-        },
-        InterfaceMalformedCause::OrderingViolation {
-            field,
-            previous,
-            actual,
-        } => DiagnosticInterfaceMalformedCause::OrderingViolation {
-            field: diagnostic_field(field),
-            previous,
-            actual,
-        },
+        InterfaceMalformedCause::ValueMismatch { field, expected, actual } => {
+            DiagnosticInterfaceMalformedCause::ValueMismatch { field: diagnostic_field(field), expected, actual }
+        }
+        InterfaceMalformedCause::CountMismatch { field, expected, actual } => {
+            DiagnosticInterfaceMalformedCause::CountMismatch { field: diagnostic_field(field), expected, actual }
+        }
+        InterfaceMalformedCause::InvalidValueAt { field, index } => {
+            DiagnosticInterfaceMalformedCause::InvalidValueAt { field: diagnostic_field(field), index }
+        }
+        InterfaceMalformedCause::MissingAt { field, index } => {
+            DiagnosticInterfaceMalformedCause::MissingAt { field: diagnostic_field(field), index }
+        }
+        InterfaceMalformedCause::UndeclaredReference { field, index } => {
+            DiagnosticInterfaceMalformedCause::UndeclaredReference { field: diagnostic_field(field), index }
+        }
+        InterfaceMalformedCause::Unsupported { field } => {
+            DiagnosticInterfaceMalformedCause::Unsupported { field: diagnostic_field(field) }
+        }
+        InterfaceMalformedCause::InvalidReference { field, index, available } => {
+            DiagnosticInterfaceMalformedCause::InvalidReference { field: diagnostic_field(field), index, available }
+        }
+        InterfaceMalformedCause::OrderingViolation { field, previous, actual } => {
+            DiagnosticInterfaceMalformedCause::OrderingViolation { field: diagnostic_field(field), previous, actual }
+        }
         InterfaceMalformedCause::Duplicate { field, index } => {
-            DiagnosticInterfaceMalformedCause::Duplicate {
-                field: diagnostic_field(field),
-                index,
-            }
+            DiagnosticInterfaceMalformedCause::Duplicate { field: diagnostic_field(field), index }
         }
         InterfaceMalformedCause::Cycle { field, index } => {
-            DiagnosticInterfaceMalformedCause::Cycle {
+            DiagnosticInterfaceMalformedCause::Cycle { field: diagnostic_field(field), index }
+        }
+        InterfaceMalformedCause::NumericOverflow { field, value, target } => {
+            DiagnosticInterfaceMalformedCause::NumericOverflow {
                 field: diagnostic_field(field),
-                index,
+                value,
+                target: diagnostic_integer_target(target),
             }
         }
-        InterfaceMalformedCause::NumericOverflow {
-            field,
-            value,
-            target,
-        } => DiagnosticInterfaceMalformedCause::NumericOverflow {
-            field: diagnostic_field(field),
-            value,
-            target: diagnostic_integer_target(target),
-        },
-        InterfaceMalformedCause::InvalidAlignment {
-            field,
-            value,
-            alignment,
-        } => DiagnosticInterfaceMalformedCause::InvalidAlignment {
-            field: diagnostic_field(field),
-            value,
-            alignment,
-        },
+        InterfaceMalformedCause::InvalidAlignment { field, value, alignment } => {
+            DiagnosticInterfaceMalformedCause::InvalidAlignment { field: diagnostic_field(field), value, alignment }
+        }
         InterfaceMalformedCause::RangeOverflow { offset, length } => {
             DiagnosticInterfaceMalformedCause::RangeOverflow { offset, length }
         }
@@ -492,21 +409,54 @@ const fn diagnostic_malformed_cause(
             conflicting_offset,
             conflicting_length,
         },
-        InterfaceMalformedCause::LengthMismatch {
-            field,
-            expected,
-            actual,
-        } => DiagnosticInterfaceMalformedCause::LengthMismatch {
-            field: diagnostic_field(field),
-            expected,
-            actual,
+        InterfaceMalformedCause::LengthMismatch { field, expected, actual } => {
+            DiagnosticInterfaceMalformedCause::LengthMismatch { field: diagnostic_field(field), expected, actual }
+        }
+        InterfaceMalformedCause::InvalidSemanticValue { field, defect } => {
+            DiagnosticInterfaceMalformedCause::InvalidSemanticValue { field: diagnostic_field(field), defect }
+        }
+        InterfaceMalformedCause::UnitRule(error) => DiagnosticInterfaceMalformedCause::UnitRule {
+            rule: error.rule(),
+            site: diagnostic_unit_site(error.site()),
+            subject: diagnostic_unit_subject(error.subject()),
         },
     }
 }
 
-const fn diagnostic_integer_target(
-    target: InterfaceIntegerTarget,
-) -> DiagnosticInterfaceIntegerTarget {
+const fn diagnostic_unit_site(site: bray_ir::MirValidationSite) -> DiagnosticMirValidationSite {
+    use bray_ir::MirValidationSite as Site;
+
+    match site {
+        Site::Unit => DiagnosticMirValidationSite::Unit,
+        Site::Block(block) => DiagnosticMirValidationSite::Block(block.slot()),
+        Site::Terminator(block) => DiagnosticMirValidationSite::BlockEnd(block.slot()),
+        Site::Operation(operation) => DiagnosticMirValidationSite::Operation(operation.slot()),
+        Site::Value(value) => DiagnosticMirValidationSite::Value(value.slot()),
+        Site::Storage(storage) => DiagnosticMirValidationSite::Storage(storage.slot()),
+        Site::FrameState(state) => DiagnosticMirValidationSite::FrameState(state.raw()),
+    }
+}
+
+/// Runtime roles stay in developer text: user messages name no internal role.
+const fn diagnostic_unit_subject(
+    subject: Option<bray_ir::MirValidationSubject>,
+) -> Option<DiagnosticMirValidationSubject> {
+    use bray_ir::MirValidationSubject as Subject;
+
+    match subject {
+        None | Some(Subject::Role(_)) => None,
+        Some(Subject::Block(block)) => Some(DiagnosticMirValidationSubject::Block(block.slot())),
+        Some(Subject::Value(value)) => Some(DiagnosticMirValidationSubject::Value(value.slot())),
+        Some(Subject::Storage(storage)) => Some(DiagnosticMirValidationSubject::Storage(storage.slot())),
+        Some(Subject::Operation(operation)) => Some(DiagnosticMirValidationSubject::Operation(operation.slot())),
+        Some(Subject::FrameState(state)) => Some(DiagnosticMirValidationSubject::FrameState(state.raw())),
+        Some(Subject::HostEntry(entry)) => Some(DiagnosticMirValidationSubject::HostEntry(entry)),
+        Some(Subject::Operand(position)) => Some(DiagnosticMirValidationSubject::Operand(position)),
+        Some(Subject::Case(position)) => Some(DiagnosticMirValidationSubject::Case(position)),
+    }
+}
+
+const fn diagnostic_integer_target(target: InterfaceIntegerTarget) -> DiagnosticInterfaceIntegerTarget {
     match target {
         InterfaceIntegerTarget::U16 => DiagnosticInterfaceIntegerTarget::U16,
         InterfaceIntegerTarget::U32 => DiagnosticInterfaceIntegerTarget::U32,
@@ -520,32 +470,20 @@ const fn diagnostic_utf8_failure(cause: InterfaceUtf8Failure) -> DiagnosticInter
         InterfaceUtf8Failure::InvalidSequence { error_length } => {
             DiagnosticInterfaceUtf8Failure::InvalidSequence { error_length }
         }
-        InterfaceUtf8Failure::IncompleteSequence => {
-            DiagnosticInterfaceUtf8Failure::IncompleteSequence
-        }
+        InterfaceUtf8Failure::IncompleteSequence => DiagnosticInterfaceUtf8Failure::IncompleteSequence,
     }
 }
 
-const fn diagnostic_compression_failure(
-    cause: InterfaceCompressionFailure,
-) -> DiagnosticInterfaceCompressionFailure {
+const fn diagnostic_compression_failure(cause: InterfaceCompressionFailure) -> DiagnosticInterfaceCompressionFailure {
     match cause {
-        InterfaceCompressionFailure::EncoderInitialization => {
-            DiagnosticInterfaceCompressionFailure::EncoderInitialization
-        }
-        InterfaceCompressionFailure::EncoderConfiguration => {
-            DiagnosticInterfaceCompressionFailure::EncoderConfiguration
-        }
-        InterfaceCompressionFailure::Encoding => DiagnosticInterfaceCompressionFailure::Encoding,
-        InterfaceCompressionFailure::FrameLength => {
-            DiagnosticInterfaceCompressionFailure::FrameLength
+        InterfaceCompressionFailure::Encoding { code } => DiagnosticInterfaceCompressionFailure::Encoding { code },
+        InterfaceCompressionFailure::FrameLength { code } => {
+            DiagnosticInterfaceCompressionFailure::FrameLength { code }
         }
         InterfaceCompressionFailure::FrameLengthMismatch { expected, actual } => {
             DiagnosticInterfaceCompressionFailure::FrameLengthMismatch { expected, actual }
         }
-        InterfaceCompressionFailure::ContentSize => {
-            DiagnosticInterfaceCompressionFailure::ContentSize
-        }
+        InterfaceCompressionFailure::ContentSize => DiagnosticInterfaceCompressionFailure::ContentSize,
         InterfaceCompressionFailure::ContentSizeMismatch { expected, actual } => {
             DiagnosticInterfaceCompressionFailure::ContentSizeMismatch { expected, actual }
         }
@@ -561,13 +499,7 @@ const fn diagnostic_compression_failure(
         InterfaceCompressionFailure::WindowSizeExceeded { actual, maximum } => {
             DiagnosticInterfaceCompressionFailure::WindowSizeExceeded { actual, maximum }
         }
-        InterfaceCompressionFailure::DecoderInitialization => {
-            DiagnosticInterfaceCompressionFailure::DecoderInitialization
-        }
-        InterfaceCompressionFailure::DecoderConfiguration => {
-            DiagnosticInterfaceCompressionFailure::DecoderConfiguration
-        }
-        InterfaceCompressionFailure::Decoding => DiagnosticInterfaceCompressionFailure::Decoding,
+        InterfaceCompressionFailure::Decoding { code } => DiagnosticInterfaceCompressionFailure::Decoding { code },
         InterfaceCompressionFailure::DecodedLengthMismatch { expected, actual } => {
             DiagnosticInterfaceCompressionFailure::DecodedLengthMismatch { expected, actual }
         }
@@ -579,9 +511,7 @@ const fn diagnostic_limit(limit: InterfaceLimit) -> DiagnosticInterfaceLimit {
         InterfaceLimit::FileSize => DiagnosticInterfaceLimit::FileSize,
         InterfaceLimit::ImplementationFileSize => DiagnosticInterfaceLimit::ImplementationFileSize,
         InterfaceLimit::SectionCount => DiagnosticInterfaceLimit::SectionCount,
-        InterfaceLimit::ImplementationEntryCount => {
-            DiagnosticInterfaceLimit::ImplementationEntryCount
-        }
+        InterfaceLimit::ImplementationEntryCount => DiagnosticInterfaceLimit::ImplementationEntryCount,
         InterfaceLimit::RecordCount => DiagnosticInterfaceLimit::RecordCount,
         InterfaceLimit::StringLength => DiagnosticInterfaceLimit::StringLength,
         InterfaceLimit::BlobLength => DiagnosticInterfaceLimit::BlobLength,
@@ -605,52 +535,28 @@ const fn diagnostic_section(section: InterfaceSectionTag) -> DiagnosticInterface
         InterfaceSectionTag::Constants => DiagnosticInterfaceSection::Constants,
         InterfaceSectionTag::Contracts => DiagnosticInterfaceSection::Contracts,
         InterfaceSectionTag::DeclarationSemantics => DiagnosticInterfaceSection::Declarations,
-        InterfaceSectionTag::DeclarationTemplates => {
-            DiagnosticInterfaceSection::DeclarationTemplates
-        }
+        InterfaceSectionTag::DeclarationTemplates => DiagnosticInterfaceSection::DeclarationTemplates,
         InterfaceSectionTag::Implementations => DiagnosticInterfaceSection::Implementations,
         InterfaceSectionTag::TargetDependencies => DiagnosticInterfaceSection::TargetDependencies,
         InterfaceSectionTag::SourceProvenance => DiagnosticInterfaceSection::SourceProvenance,
     }
 }
 
-const fn diagnostic_semantic_record_kind(
-    kind: InterfaceSemanticRecordKind,
-) -> DiagnosticInterfaceSemanticRecordKind {
+const fn diagnostic_semantic_record_kind(kind: InterfaceSemanticRecordKind) -> DiagnosticInterfaceSemanticRecordKind {
     match kind {
-        InterfaceSemanticRecordKind::CallableSignature => {
-            DiagnosticInterfaceSemanticRecordKind::CallableSignature
-        }
-        InterfaceSemanticRecordKind::GenericDeclaration => {
-            DiagnosticInterfaceSemanticRecordKind::GenericDeclaration
-        }
+        InterfaceSemanticRecordKind::CallableSignature => DiagnosticInterfaceSemanticRecordKind::CallableSignature,
+        InterfaceSemanticRecordKind::GenericDeclaration => DiagnosticInterfaceSemanticRecordKind::GenericDeclaration,
         InterfaceSemanticRecordKind::CallableParameterDefault => {
             DiagnosticInterfaceSemanticRecordKind::CallableParameterDefault
         }
-        InterfaceSemanticRecordKind::PredicateDefinition => {
-            DiagnosticInterfaceSemanticRecordKind::PredicateDefinition
-        }
-        InterfaceSemanticRecordKind::DeclaredType => {
-            DiagnosticInterfaceSemanticRecordKind::DeclaredType
-        }
-        InterfaceSemanticRecordKind::TypeRepresentation => {
-            DiagnosticInterfaceSemanticRecordKind::TypeRepresentation
-        }
-        InterfaceSemanticRecordKind::GenericConstraint => {
-            DiagnosticInterfaceSemanticRecordKind::GenericConstraint
-        }
-        InterfaceSemanticRecordKind::CallableContracts => {
-            DiagnosticInterfaceSemanticRecordKind::CallableContracts
-        }
-        InterfaceSemanticRecordKind::DeclarationTemplate => {
-            DiagnosticInterfaceSemanticRecordKind::DeclarationTemplate
-        }
-        InterfaceSemanticRecordKind::Implementation => {
-            DiagnosticInterfaceSemanticRecordKind::Implementation
-        }
-        InterfaceSemanticRecordKind::TargetProperty => {
-            DiagnosticInterfaceSemanticRecordKind::TargetProperty
-        }
+        InterfaceSemanticRecordKind::PredicateDefinition => DiagnosticInterfaceSemanticRecordKind::PredicateDefinition,
+        InterfaceSemanticRecordKind::DeclaredType => DiagnosticInterfaceSemanticRecordKind::DeclaredType,
+        InterfaceSemanticRecordKind::TypeRepresentation => DiagnosticInterfaceSemanticRecordKind::TypeRepresentation,
+        InterfaceSemanticRecordKind::GenericConstraint => DiagnosticInterfaceSemanticRecordKind::GenericConstraint,
+        InterfaceSemanticRecordKind::CallableContracts => DiagnosticInterfaceSemanticRecordKind::CallableContracts,
+        InterfaceSemanticRecordKind::DeclarationTemplate => DiagnosticInterfaceSemanticRecordKind::DeclarationTemplate,
+        InterfaceSemanticRecordKind::Implementation => DiagnosticInterfaceSemanticRecordKind::Implementation,
+        InterfaceSemanticRecordKind::TargetProperty => DiagnosticInterfaceSemanticRecordKind::TargetProperty,
         InterfaceSemanticRecordKind::Abi => DiagnosticInterfaceSemanticRecordKind::Abi,
         InterfaceSemanticRecordKind::Runtime => DiagnosticInterfaceSemanticRecordKind::Runtime,
     }
@@ -660,9 +566,7 @@ const fn diagnostic_digest(bytes: [u8; 32]) -> DiagnosticArtifactDigest {
     DiagnosticArtifactDigest::new(DiagnosticArtifactDigestAlgorithm::Blake3, bytes)
 }
 
-fn diagnostic_interface_identity(
-    identity: &PackageInterfaceIdentity,
-) -> DiagnosticPackageInterfaceIdentity {
+fn diagnostic_interface_identity(identity: &PackageInterfaceIdentity) -> DiagnosticPackageInterfaceIdentity {
     DiagnosticPackageInterfaceIdentity::new(
         DiagnosticName::of(identity.package()),
         DiagnosticName::of(identity.version()),

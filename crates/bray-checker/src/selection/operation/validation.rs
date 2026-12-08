@@ -1,11 +1,11 @@
 use bray_bound_tree::{
-    BoundExpression, BoundStructuredExpressionKind, ConversionTarget, ExpressionTypeResult,
-    IndexTarget, OperatorTarget, SelectedConversion, SelectedOperation,
+    BoundExpression, BoundStructuredExpressionKind, ConversionTarget, ExpressionTypeResult, IndexTarget,
+    OperatorTarget, SelectedConversion, SelectedOperation,
 };
 use bray_compiler_known::CompilerKnownOperationRole;
 use bray_symbols::{
-    CallableInstanceData, CallableSignature, GenericArgument, ImplementationRequirementKey,
-    ImplementationSelection, ReceiverMode, TypeData, TypeId,
+    CallableInstanceData, CallableSignature, GenericArgument, ImplementationRequirementKey, ImplementationSelection,
+    ReceiverMode, TypeData, TypeId,
 };
 
 use crate::representation::named_type;
@@ -17,11 +17,7 @@ use super::role::compiler_known_operation_role;
 pub(super) fn validate_operation_instances(operation: &SelectedOperation) {
     if let Some(target) = operation.operator_target() {
         match target {
-            OperatorTarget::Trait {
-                member,
-                fulfillment,
-                ..
-            } => {
+            OperatorTarget::Trait { member, fulfillment, .. } => {
                 validate_trait_callable_instance(member);
                 validate_trait_callable_fulfillment(fulfillment);
             }
@@ -36,12 +32,7 @@ pub(super) fn validate_operation_instances(operation: &SelectedOperation) {
 
     match operation {
         SelectedOperation::Index {
-            target:
-                IndexTarget::Custom {
-                    member,
-                    fulfillment,
-                    ..
-                },
+            target: IndexTarget::Custom { member, fulfillment, .. },
             ..
         } => {
             validate_trait_callable_instance(*member);
@@ -69,11 +60,7 @@ fn validate_conversion_instances(conversion: &SelectedConversion) {
 
     while let Some(conversion) = pending.pop() {
         match conversion.target() {
-            ConversionTarget::Trait {
-                member,
-                fulfillment,
-                ..
-            } => {
+            ConversionTarget::Trait { member, fulfillment, .. } => {
                 validate_trait_callable_instance(*member);
                 validate_trait_callable_fulfillment(*fulfillment);
             }
@@ -114,10 +101,7 @@ pub(super) fn implementation_selections_match(
 
     evidence.sort_unstable_by_key(|item| item.requirement());
 
-    if evidence
-        .windows(2)
-        .any(|pair| pair[0].requirement() == pair[1].requirement())
-    {
+    if evidence.windows(2).any(|pair| pair[0].requirement() == pair[1].requirement()) {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in implementation_selections_match"
         );
@@ -169,10 +153,7 @@ where
 
     evidence.sort_unstable_by_key(|item| item.requirement());
 
-    if evidence
-        .windows(2)
-        .any(|pair| pair[0].requirement() == pair[1].requirement())
-    {
+    if evidence.windows(2).any(|pair| pair[0].requirement() == pair[1].requirement()) {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in compiler_known_operations_match"
         );
@@ -228,9 +209,7 @@ impl RequiredTraitOperation {
 
     const fn requirement(&self) -> ImplementationRequirementKey {
         match self {
-            Self::Callable { requirement, .. } | Self::Conversion { requirement, .. } => {
-                *requirement
-            }
+            Self::Callable { requirement, .. } | Self::Conversion { requirement, .. } => *requirement,
         }
     }
 }
@@ -244,21 +223,9 @@ fn collect_compiler_known_operations<C>(
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    if let (Some(target), Some(result_type)) =
-        (operation.operator_target(), operation.operator_value_type())
-    {
-        if let OperatorTarget::Trait {
-            operator,
-            member,
-            requirement,
-            ..
-        }
-        | OperatorTarget::TraitConstraint {
-            operator,
-            member,
-            requirement,
-            ..
-        } = target
+    if let (Some(target), Some(result_type)) = (operation.operator_target(), operation.operator_value_type()) {
+        if let OperatorTarget::Trait { operator, member, requirement, .. }
+        | OperatorTarget::TraitConstraint { operator, member, requirement, .. } = target
         {
             let Some((receiver, parameter_types)) = actual_types.split_first() else {
                 panic!(
@@ -291,18 +258,8 @@ fn collect_compiler_known_operations<C>(
     match operation {
         SelectedOperation::Index {
             target:
-                IndexTarget::Custom {
-                    borrow_kind,
-                    member,
-                    requirement,
-                    ..
-                }
-                | IndexTarget::TraitConstraint {
-                    borrow_kind,
-                    member,
-                    requirement,
-                    ..
-                },
+                IndexTarget::Custom { borrow_kind, member, requirement, .. }
+                | IndexTarget::TraitConstraint { borrow_kind, member, requirement, .. },
             result_type,
         } => {
             let Some((receiver, parameter_types)) = actual_types.split_first() else {
@@ -313,22 +270,18 @@ fn collect_compiler_known_operations<C>(
 
             let role = match expression {
                 BoundExpression::Structured(source) => match (source.kind(), borrow_kind) {
-                    (
-                        BoundStructuredExpressionKind::ElementIndex,
-                        bray_symbols::BorrowKind::Shared,
-                    ) => CompilerKnownOperationRole::ElementIndex,
-                    (
-                        BoundStructuredExpressionKind::ElementIndex,
-                        bray_symbols::BorrowKind::Mutable,
-                    ) => CompilerKnownOperationRole::MutableElementIndex,
-                    (
-                        BoundStructuredExpressionKind::SliceIndex,
-                        bray_symbols::BorrowKind::Shared,
-                    ) => CompilerKnownOperationRole::SliceIndex,
-                    (
-                        BoundStructuredExpressionKind::SliceIndex,
-                        bray_symbols::BorrowKind::Mutable,
-                    ) => CompilerKnownOperationRole::MutableSliceIndex,
+                    (BoundStructuredExpressionKind::ElementIndex, bray_symbols::BorrowKind::Shared) => {
+                        CompilerKnownOperationRole::ElementIndex
+                    }
+                    (BoundStructuredExpressionKind::ElementIndex, bray_symbols::BorrowKind::Mutable) => {
+                        CompilerKnownOperationRole::MutableElementIndex
+                    }
+                    (BoundStructuredExpressionKind::SliceIndex, bray_symbols::BorrowKind::Shared) => {
+                        CompilerKnownOperationRole::SliceIndex
+                    }
+                    (BoundStructuredExpressionKind::SliceIndex, bray_symbols::BorrowKind::Mutable) => {
+                        CompilerKnownOperationRole::MutableSliceIndex
+                    }
                     _ => {
                         panic!(
                             "Semantic-selection inputs do not describe the requested bound unit or operation category. in collect_compiler_known_operations"
@@ -341,8 +294,7 @@ fn collect_compiler_known_operations<C>(
             };
 
             let parameter_types = match role {
-                CompilerKnownOperationRole::SliceIndex
-                | CompilerKnownOperationRole::MutableSliceIndex => {
+                CompilerKnownOperationRole::SliceIndex | CompilerKnownOperationRole::MutableSliceIndex => {
                     custom_slice_parameter_types(request, *requirement)
                 }
                 _ => parameter_types.iter().map(|result| result.ty()).collect(),
@@ -357,9 +309,7 @@ fn collect_compiler_known_operations<C>(
 
             let mut receiver_type = receiver.ty();
 
-            while let TypeData::Borrow { target, .. } =
-                request.semantic_values().type_data(receiver_type)
-            {
+            while let TypeData::Borrow { target, .. } = request.semantic_values().type_data(receiver_type) {
                 receiver_type = *target;
             }
 
@@ -389,30 +339,21 @@ fn collect_compiler_known_operations<C>(
     }
 }
 
-fn collect_conversion_operations(
-    conversion: &SelectedConversion,
-    required: &mut Vec<RequiredTraitOperation>,
-) {
+fn collect_conversion_operations(conversion: &SelectedConversion, required: &mut Vec<RequiredTraitOperation>) {
     let mut pending = vec![conversion];
 
     while let Some(conversion) = pending.pop() {
         match conversion.target() {
-            ConversionTarget::Trait {
-                member,
-                requirement,
-                ..
+            ConversionTarget::Trait { member, requirement, .. }
+            | ConversionTarget::TraitConstraint { member, requirement, .. } => {
+                required.push(RequiredTraitOperation::Conversion {
+                    role: CompilerKnownOperationRole::PlainConversion,
+                    requirement: *requirement,
+                    callable: *member,
+                    source: conversion.source_type(),
+                    target: conversion.target_type(),
+                })
             }
-            | ConversionTarget::TraitConstraint {
-                member,
-                requirement,
-                ..
-            } => required.push(RequiredTraitOperation::Conversion {
-                role: CompilerKnownOperationRole::PlainConversion,
-                requirement: *requirement,
-                callable: *member,
-                source: conversion.source_type(),
-                target: conversion.target_type(),
-            }),
             ConversionTarget::Composite(children) => pending.extend(children.iter()),
             ConversionTarget::Identity
             | ConversionTarget::CallableContract
@@ -442,10 +383,7 @@ where
         return false;
     }
 
-    let Some(contract) = request
-        .available_compiler_known_symbols()
-        .operation_contract(required.role())
-    else {
+    let Some(contract) = request.available_compiler_known_symbols().operation_contract(required.role()) else {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in trait_operation_matches"
         );
@@ -484,21 +422,11 @@ where
                 }
             };
 
-            signature_matches(
-                evidence.signature(),
-                receiver,
-                &parameter_types,
-                callable_result,
-                receiver_mode,
-            )
+            signature_matches(evidence.signature(), receiver, &parameter_types, callable_result, receiver_mode)
         }
-        RequiredTraitOperation::Conversion { source, target, .. } => signature_matches(
-            evidence.signature(),
-            source,
-            &[],
-            target,
-            ReceiverMode::Consuming,
-        ),
+        RequiredTraitOperation::Conversion { source, target, .. } => {
+            signature_matches(evidence.signature(), source, &[], target, ReceiverMode::Consuming)
+        }
     }
 }
 
@@ -531,9 +459,7 @@ where
         .semantic_values()
         .trait_application_data(requirement.trait_application());
 
-    let substitution = request
-        .semantic_values()
-        .generic_substitution_data(application.substitution());
+    let substitution = request.semantic_values().generic_substitution_data(application.substitution());
 
     let [binding] = substitution.bindings() else {
         panic!(
@@ -557,20 +483,19 @@ where
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        BoundUnit, BoundUnitId, ConversionTarget, ExpressionTypeResult, ExpressionTypeStatus,
-        SelectedConversion, SelectedOperation,
+        BoundUnit, BoundUnitId, ConversionTarget, ExpressionTypeResult, ExpressionTypeStatus, SelectedConversion,
+        SelectedOperation,
     };
     use bray_compiler_known::CompilerKnownOperationRole;
     use bray_symbols::{
         CallableSignature, ImplementationRequirementKey, ImplementationSelection, ReceiverMode,
-        ReceiverParameterSignature, ReceiverParameterSymbolId, SymbolId,
-        TraitCallableFulfillmentSymbolId, TraitCallableMemberSymbolId, TraitSymbolId,
+        ReceiverParameterSignature, ReceiverParameterSymbolId, SymbolId, TraitCallableFulfillmentSymbolId,
+        TraitCallableMemberSymbolId, TraitSymbolId,
     };
 
     use crate::test_support::{
-        TestCheckerContext, callable_entry, callable_instance, compiler_known_symbol,
-        expression_unit, integer_literal_expression, push_expression, semantic_values,
-        trait_callable_instance, tuple_type,
+        TestCheckerContext, callable_entry, callable_instance, compiler_known_symbol, expression_unit,
+        integer_literal_expression, push_expression, semantic_values, trait_callable_instance, tuple_type,
     };
     use crate::{CheckerUnitView, CompilerKnownOperationEvidence, ImplementationSelectionEvidence};
 
@@ -584,8 +509,7 @@ mod tests {
 
         let request = CheckerUnitView::new(&fixture.unit, &entry, &context);
 
-        let Some(source_expression) = fixture.unit.view().expression(fixture.source_expression)
-        else {
+        let Some(source_expression) = fixture.unit.view().expression(fixture.source_expression) else {
             panic!("test source expression must be committed");
         };
 
@@ -610,19 +534,12 @@ mod tests {
             ImplementationSelection::Selected(fixture.other_witness),
         );
 
-        assert!(!implementation_selections_match(
-            &fixture.operation,
-            &[wrong_witness]
-        ));
+        assert!(!implementation_selections_match(&fixture.operation, &[wrong_witness]));
 
         let wrong_signature = CallableSignature::new(
             fixture.source_element,
             fixture.contract.signature().receiver().map(|receiver| {
-                ReceiverParameterSignature::new(
-                    receiver.parameter(),
-                    receiver.ty(),
-                    ReceiverMode::Shared,
-                )
+                ReceiverParameterSignature::new(receiver.parameter(), receiver.ty(), ReceiverMode::Shared)
             }),
             [],
             fixture.target_element,
@@ -687,8 +604,7 @@ mod tests {
 
         let trait_definition = compiler_known_symbol::<TraitSymbolId>("ConvertTo");
 
-        let callable_definition =
-            compiler_known_symbol::<TraitCallableMemberSymbolId>("ConvertToCall");
+        let callable_definition = compiler_known_symbol::<TraitCallableMemberSymbolId>("ConvertToCall");
 
         let requirement = bray_symbols::testing::implementation_requirement(
             semantic_values(),
@@ -699,9 +615,7 @@ mod tests {
 
         let callable = trait_callable_instance(callable_definition);
 
-        let fulfillment = callable_instance(
-            TraitCallableFulfillmentSymbolId::from_symbol_id(SymbolId::new(32)).into(),
-        );
+        let fulfillment = callable_instance(TraitCallableFulfillmentSymbolId::from_symbol_id(SymbolId::new(32)).into());
 
         let witness = bray_symbols::testing::implementation_instance(semantic_values(), 30);
         let other_witness = bray_symbols::testing::implementation_instance(semantic_values(), 31);
@@ -743,14 +657,11 @@ mod tests {
             signature,
         );
 
-        let implementation = ImplementationSelectionEvidence::new(
-            requirement,
-            ImplementationSelection::Selected(witness),
-        );
+        let implementation =
+            ImplementationSelectionEvidence::new(requirement, ImplementationSelection::Selected(witness));
 
         let (unit, expressions) = expression_unit(unit, |tree, origin| {
-            let expression =
-                push_expression(tree, integer_literal_expression(origin, Some(source)));
+            let expression = push_expression(tree, integer_literal_expression(origin, Some(source)));
 
             vec![expression]
         });

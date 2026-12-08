@@ -1,16 +1,10 @@
 use std::sync::Arc;
 
 use bray_base::{NonEmptySharedStr, shared_slice};
-use bray_runtime_interface::{
-    PanicAbiIdentity, RuntimeAbiVersion, RuntimeIdentity, RuntimeRequirements,
-};
-use bray_target::{
-    TargetIdentity, TargetMachineProperties, TargetPropertyKind, TargetPropertyValue,
-};
+use bray_runtime_interface::{PanicAbiIdentity, RuntimeAbiVersion, RuntimeIdentity, RuntimeRequirements};
+use bray_target::{TargetIdentity, TargetMachineProperties, TargetPropertyKind, TargetPropertyValue};
 
-use crate::{
-    InterfaceContentHash, InterfaceDependency, InterfaceLanguageRevision, PackageInterfaceIdentity,
-};
+use crate::{InterfaceContentHash, InterfaceDependency, InterfaceLanguageRevision, PackageInterfaceIdentity};
 
 use super::codec::runtime_requirements_identity;
 
@@ -51,12 +45,7 @@ impl PackageImplementationConfiguration {
         runtime_abi: RuntimeAbiVersion,
         panic_abi: PanicAbiIdentity,
     ) -> Self {
-        Self {
-            target,
-            runtime,
-            runtime_abi,
-            panic_abi,
-        }
+        Self { target, runtime, runtime_abi, panic_abi }
     }
 
     /// Creates configuration identity from the target properties embedded in executable MIR.
@@ -118,10 +107,7 @@ pub struct PackageImplementationTargetProperty {
 }
 
 impl PackageImplementationTargetProperty {
-    pub(crate) const fn new(
-        kind: TargetPropertyKind,
-        value: PackageImplementationTargetPropertyValue,
-    ) -> Self {
+    pub(crate) const fn new(kind: TargetPropertyKind, value: PackageImplementationTargetPropertyValue) -> Self {
         Self { kind, value }
     }
 
@@ -149,19 +135,12 @@ impl PackageImplementationTargetProperties {
     pub fn new(profile: &bray_target::TargetProfile) -> Self {
         let properties = TargetPropertyKind::ALL.iter().copied().map(|kind| {
             let value = match profile.property(kind) {
-                TargetPropertyValue::String(value) => {
-                    PackageImplementationTargetPropertyValue::String(
-                        NonEmptySharedStr::try_new(value).unwrap_or_else(|| {
-                            unreachable!("validated target properties are nonempty")
-                        }),
-                    )
-                }
-                TargetPropertyValue::Usize(value) => {
-                    PackageImplementationTargetPropertyValue::Usize(value)
-                }
-                TargetPropertyValue::Boolean(value) => {
-                    PackageImplementationTargetPropertyValue::Boolean(value)
-                }
+                TargetPropertyValue::String(value) => PackageImplementationTargetPropertyValue::String(
+                    NonEmptySharedStr::try_new(value)
+                        .unwrap_or_else(|| unreachable!("validated target properties are nonempty")),
+                ),
+                TargetPropertyValue::Usize(value) => PackageImplementationTargetPropertyValue::Usize(value),
+                TargetPropertyValue::Boolean(value) => PackageImplementationTargetPropertyValue::Boolean(value),
             };
 
             PackageImplementationTargetProperty::new(kind, value)
@@ -183,23 +162,15 @@ impl PackageImplementationTargetProperties {
         let properties = shared_slice(properties);
 
         if properties.len() != TargetPropertyKind::ALL.len()
-            || properties
-                .iter()
-                .zip(TargetPropertyKind::ALL)
-                .any(|(property, kind)| {
-                    property.kind() != *kind
-                        || !target_property_value_matches_kind(*kind, property.value())
-                })
+            || properties.iter().zip(TargetPropertyKind::ALL).any(|(property, kind)| {
+                property.kind() != *kind || !target_property_value_matches_kind(*kind, property.value())
+            })
             || !machine_properties_match(&identity, &machine, &properties)
         {
             return None;
         }
 
-        Some(Self {
-            identity,
-            machine,
-            properties,
-        })
+        Some(Self { identity, machine, properties })
     }
 
     /// Returns the exact compilation target identity.
@@ -387,8 +358,7 @@ impl PackageImplementationIdentity {
         runtime_requirements.sort_unstable();
         runtime_requirements.dedup();
 
-        let runtime_requirements_identity =
-            runtime_requirements_identity(runtime_requirements.iter());
+        let runtime_requirements_identity = runtime_requirements_identity(runtime_requirements.iter());
 
         Self {
             interface,

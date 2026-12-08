@@ -24,10 +24,7 @@ fn liveness_is_demanded_independently_and_reuses_its_publication() {
 
     let key = source_callable_body_key(&compilation);
 
-    assert_eq!(
-        compilation.state.body_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.body_semantics.is_published(&key), Ok(false));
 
     let first = match compilation.liveness(key.clone()) {
         Ok(analysis) => analysis,
@@ -61,18 +58,12 @@ fn liveness_is_demanded_independently_and_reuses_its_publication() {
         Err(error) => panic!("liveness dependencies must be readable: {error:?}"),
     };
 
-    assert!(
-        dependencies.contains(&crate::fact::CompilationFactKey::ResultDependencyComponent(
-            key.clone()
-        ))
-    );
+    assert!(dependencies.contains(&crate::fact::CompilationFactKey::ResultDependencyComponent(key.clone())));
 
     let dependencies = compilation
         .state
         .fact_runtime
-        .dependencies(&crate::fact::CompilationFactKey::ResultDependencyComponent(
-            key.clone(),
-        ))
+        .dependencies(&crate::fact::CompilationFactKey::ResultDependencyComponent(key.clone()))
         .expect("fixture `dependencies` call must succeed")
         .expect("the component owns this body's prerequisites");
 
@@ -92,10 +83,7 @@ fn dependency_contracts_reuse_the_body_semantic_publication() {
 
     let key = source_callable_body_key(&compilation);
 
-    assert_eq!(
-        compilation.state.body_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.body_semantics.is_published(&key), Ok(false));
 
     let first = match compilation.dependency_contracts(key.clone()) {
         Ok(analysis) => analysis,
@@ -139,26 +127,16 @@ fn dependency_contracts_reuse_the_body_semantic_publication() {
         Err(error) => panic!("dependency contract dependencies must be readable: {error:?}"),
     };
 
-    assert!(
-        dependencies.contains(&crate::fact::CompilationFactKey::ResultDependencyComponent(
-            key.clone()
-        ))
-    );
+    assert!(dependencies.contains(&crate::fact::CompilationFactKey::ResultDependencyComponent(key.clone())));
 
     let dependencies = compilation
         .state
         .fact_runtime
-        .dependencies(&crate::fact::CompilationFactKey::ResultDependencyComponent(
-            key.clone(),
-        ))
+        .dependencies(&crate::fact::CompilationFactKey::ResultDependencyComponent(key.clone()))
         .expect("fixture `dependencies` call must succeed")
         .expect("the component owns this body's prerequisites");
 
-    assert!(
-        dependencies.contains(&crate::fact::CompilationFactKey::ExpressionSemantics(
-            key.clone()
-        ))
-    );
+    assert!(dependencies.contains(&crate::fact::CompilationFactKey::ExpressionSemantics(key.clone())));
 
     assert!(dependencies.contains(&crate::fact::CompilationFactKey::StoragePlan(key.clone())));
     assert!(dependencies.contains(&crate::fact::CompilationFactKey::MemoryOperations(key)));
@@ -180,10 +158,7 @@ fn storage_flow_is_lazy_and_reports_overlapping_borrows() {
 
     let key = source_callable_body_key(&compilation);
 
-    assert_eq!(
-        compilation.state.body_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.body_semantics.is_published(&key), Ok(false));
 
     let analysis = match compilation.storage_flow(key.clone()) {
         Ok(analysis) => analysis,
@@ -191,9 +166,11 @@ fn storage_flow_is_lazy_and_reports_overlapping_borrows() {
     };
 
     assert!(
-        analysis.value().operations().iter().any(|operation| {
-            operation.status() == bray_bound_tree::StorageOperationStatus::ConflictingBorrow
-        }),
+        analysis
+            .value()
+            .operations()
+            .iter()
+            .any(|operation| { operation.status() == bray_bound_tree::StorageOperationStatus::ConflictingBorrow }),
         "{analysis:?}"
     );
 
@@ -205,10 +182,7 @@ fn storage_flow_is_lazy_and_reports_overlapping_borrows() {
 
     bray_testing::assert_goal_state_diagnostic(diagnostic);
 
-    assert_goal_state_diagnostic_kind(
-        analysis.diagnostics(),
-        DiagnosticKind::CheckingConflictingBorrow,
-    );
+    assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingConflictingBorrow);
 
     let repeated = match compilation.storage_flow(key.clone()) {
         Ok(analysis) => analysis,
@@ -227,36 +201,26 @@ fn storage_flow_is_lazy_and_reports_overlapping_borrows() {
         Err(error) => panic!("storage-flow dependencies must be readable: {error:?}"),
     };
 
-    assert!(
-        dependencies.contains(&crate::fact::CompilationFactKey::ResultDependencyComponent(
-            key.clone()
-        ))
-    );
+    assert!(dependencies.contains(&crate::fact::CompilationFactKey::ResultDependencyComponent(key.clone())));
 
     let dependencies = compilation
         .state
         .fact_runtime
-        .dependencies(&crate::fact::CompilationFactKey::ResultDependencyComponent(
-            key.clone(),
-        ))
+        .dependencies(&crate::fact::CompilationFactKey::ResultDependencyComponent(key.clone()))
         .expect("fixture `dependencies` call must succeed")
         .expect("the component owns this body's prerequisites");
 
     assert!(dependencies.contains(&crate::fact::CompilationFactKey::StoragePlan(key.clone())));
 
-    assert!(
-        dependencies.contains(&crate::fact::CompilationFactKey::ExpressionSemantics(
-            key.clone()
-        ))
-    );
+    assert!(dependencies.contains(&crate::fact::CompilationFactKey::ExpressionSemantics(key.clone())));
 
     assert!(dependencies.contains(&crate::fact::CompilationFactKey::MemoryOperations(key)));
 }
 
 #[test]
 fn repeated_and_concurrent_requests_share_production_semantics() {
-    let worker_budget = crate::WorkerBudget::new(2)
-        .unwrap_or_else(|error| panic!("test worker budget must be valid: {error:?}"));
+    let worker_budget =
+        crate::WorkerBudget::new(2).unwrap_or_else(|error| panic!("test worker budget must be valid: {error:?}"));
 
     let compilation = compilation_with_sources_and_worker_budget(
         &[r#"module app;
@@ -356,11 +320,7 @@ func main()
 
     let gate = FactTestGate::holding(FactCellTestEvent::Computing);
 
-    if let Err(error) = compilation
-        .state
-        .checked_control_flow
-        .set_test_observer(&key, gate.observer())
-    {
+    if let Err(error) = compilation.state.checked_control_flow.set_test_observer(&key, gate.observer()) {
         panic!("control-flow analysis must accept a test observer: {error:?}");
     }
 
@@ -385,12 +345,7 @@ func main()
         })
     });
 
-    assert!(
-        checked
-            .iter()
-            .skip(1)
-            .all(|result| Arc::ptr_eq(&checked[0], result))
-    );
+    assert!(checked.iter().skip(1).all(|result| Arc::ptr_eq(&checked[0], result)));
 }
 
 #[test]
@@ -400,11 +355,7 @@ fn cancelled_production_queries_publish_nothing_and_can_be_retried() {
     let bound_cancellation = CancellationToken::new();
     let bound_gate = FactTestGate::holding(FactCellTestEvent::Computed);
 
-    if let Err(error) = compilation
-        .state
-        .bound_units
-        .set_test_observer(&key, bound_gate.observer())
-    {
+    if let Err(error) = compilation.state.bound_units.set_test_observer(&key, bound_gate.observer()) {
         panic!("bound unit must accept a test observer: {error:?}");
     }
 
@@ -412,11 +363,7 @@ fn cancelled_production_queries_publish_nothing_and_can_be_retried() {
         let request_key = key.clone();
 
         let request = scope.spawn(|| {
-            compilation.bound_unit_with_priority(
-                request_key,
-                &bound_cancellation,
-                QueryPriority::Interactive,
-            )
+            compilation.bound_unit_with_priority(request_key, &bound_cancellation, QueryPriority::Interactive)
         });
 
         bound_gate.wait_until_observed(FactCellTestEvent::Computed, 1);
@@ -450,9 +397,7 @@ fn cancelled_production_queries_publish_nothing_and_can_be_retried() {
     let checked = std::thread::scope(|scope| {
         let request_key = key.clone();
 
-        let request = scope.spawn(|| {
-            compilation.control_flow_with_cancellation(request_key, &checked_cancellation)
-        });
+        let request = scope.spawn(|| compilation.control_flow_with_cancellation(request_key, &checked_cancellation));
 
         checked_gate.wait_until_observed(FactCellTestEvent::Computed, 1);
         checked_cancellation.cancel();
@@ -466,10 +411,7 @@ fn cancelled_production_queries_publish_nothing_and_can_be_retried() {
 
     assert!(matches!(checked, Err(FactQueryError::Cancelled)));
 
-    assert_eq!(
-        compilation.state.checked_control_flow.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.checked_control_flow.is_published(&key), Ok(false));
 
     assert!(compilation.control_flow(key.clone()).is_ok());
 
@@ -487,10 +429,8 @@ fn cancelled_production_queries_publish_nothing_and_can_be_retried() {
     let expression_semantics = std::thread::scope(|scope| {
         let request_key = key.clone();
 
-        let request = scope.spawn(|| {
-            compilation
-                .expression_semantics_with_cancellation(request_key, &expression_cancellation)
-        });
+        let request =
+            scope.spawn(|| compilation.expression_semantics_with_cancellation(request_key, &expression_cancellation));
 
         expression_gate.wait_until_observed(FactCellTestEvent::Computed, 1);
         expression_cancellation.cancel();
@@ -502,38 +442,20 @@ fn cancelled_production_queries_publish_nothing_and_can_be_retried() {
         }
     });
 
-    assert!(matches!(
-        expression_semantics,
-        Err(FactQueryError::Cancelled)
-    ));
+    assert!(matches!(expression_semantics, Err(FactQueryError::Cancelled)));
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 
     assert!(compilation.expression_types(key).is_ok());
 }
 
 #[test]
 fn recursive_callable_references_do_not_form_body_query_cycles() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "func recurse()\n",
-        "{\n",
-        "    recurse();\n",
-        "}\n",
-    ));
+    let compilation = compilation(concat!("module app;\n", "func recurse()\n", "{\n", "    recurse();\n", "}\n",));
 
     let key = source_callable_body_key(&compilation);
 
@@ -568,33 +490,21 @@ fn unit_queries_do_not_force_nested_units() {
         panic!("test callable must contain one nested semantic unit");
     };
 
-    assert_eq!(
-        compilation.state.checked_control_flow.is_published(nested),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.checked_control_flow.is_published(nested), Ok(false));
 
-    assert_eq!(
-        compilation.state.storage_plans.is_published(nested),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.storage_plans.is_published(nested), Ok(false));
 
     if let Err(error) = compilation.control_flow(key.clone()) {
         panic!("parent control-flow analysis must be available: {error:?}");
     }
 
-    assert_eq!(
-        compilation.state.checked_control_flow.is_published(nested),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.checked_control_flow.is_published(nested), Ok(false));
 
     if let Err(error) = compilation.storage_plan(key) {
         panic!("parent storage plan must be available: {error:?}");
     }
 
-    assert_eq!(
-        compilation.state.storage_plans.is_published(nested),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.storage_plans.is_published(nested), Ok(false));
 }
 
 #[test]
@@ -665,15 +575,9 @@ fn selected_call_inventory_precedes_flow_and_reuses_its_publication() {
 
     assert_eq!(first.result().value().calls().len(), 1);
 
-    assert_eq!(
-        compilation.state.body_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.body_semantics.is_published(&key), Ok(false));
 
-    assert_eq!(
-        compilation.state.storage_plans.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.storage_plans.is_published(&key), Ok(false));
 
     let checked = compilation
         .body_semantics_with_cancellation(key.clone(), &cancellation)
@@ -724,20 +628,11 @@ fn prepared_body_is_shared_by_ownership_unwind_and_execution_proofs() {
         prepared.result().diagnostics()
     );
 
-    assert_eq!(
-        compilation.state.body_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.body_semantics.is_published(&key), Ok(false));
 
-    assert_eq!(
-        compilation.state.unwind_candidates.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.unwind_candidates.is_published(&key), Ok(false));
 
-    assert_eq!(
-        compilation.state.execution_candidates.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.execution_candidates.is_published(&key), Ok(false));
 
     let mut pending = vec![crate::fact::CompilationFactKey::PreparedBodyAnalysis(
         key.clone(),
@@ -751,10 +646,7 @@ fn prepared_body_is_shared_by_ownership_unwind_and_execution_proofs() {
         }
 
         assert!(
-            !matches!(
-                dependency,
-                crate::fact::CompilationFactKey::ResultDependencyComponent(_)
-            ),
+            !matches!(dependency, crate::fact::CompilationFactKey::ResultDependencyComponent(_)),
             "structural preparation must not demand inferred reference summaries: {dependency:?}",
         );
 
@@ -785,10 +677,7 @@ fn prepared_body_is_shared_by_ownership_unwind_and_execution_proofs() {
         .execution_candidates_with_cancellation(key.clone(), &cancellation)
         .expect("fixture `execution_candidates_with_cancellation` call must succeed");
 
-    assert!(
-        !execution.result().diagnostics().has_errors(),
-        "{execution:#?}"
-    );
+    assert!(!execution.result().diagnostics().has_errors(), "{execution:#?}");
 
     let reused = compilation
         .prepared_body_analysis_with_cancellation(key.clone(), &cancellation)
@@ -809,9 +698,7 @@ fn prepared_body_is_shared_by_ownership_unwind_and_execution_proofs() {
             .expect("successful fixture query must contain its expected result");
 
         assert!(
-            dependencies.contains(&crate::fact::CompilationFactKey::PreparedBodyAnalysis(
-                key.clone()
-            )),
+            dependencies.contains(&crate::fact::CompilationFactKey::PreparedBodyAnalysis(key.clone())),
             "{consumer:?}: {dependencies:?}"
         );
     }
@@ -834,13 +721,9 @@ fn recursive_result_dependencies_share_one_component_publication() {
     );
 
     let members = ["first", "second"].map(|name| {
-        let callable: bray_symbols::CallableSymbolId =
-            crate::test_support::source_function(&application, name).into();
+        let callable: bray_symbols::CallableSymbolId = crate::test_support::source_function(&application, name).into();
 
-        (
-            callable,
-            crate::test_support::source_function_body_key(&application, name),
-        )
+        (callable, crate::test_support::source_function_body_key(&application, name))
     });
 
     let owner = members
@@ -868,9 +751,9 @@ fn recursive_result_dependencies_share_one_component_publication() {
 
                     bray_binder::SymbolQueryProvider::resolve_symbol_query(
                         &context,
-                        bray_symbols::SymbolQueryRequest::<
-                            bray_symbols::CallableResultDependenciesQuery,
-                        >::new(*callable),
+                        bray_symbols::SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(
+                            *callable,
+                        ),
                     )
                     .expect("fixture symbol query must resolve")
                 })
@@ -878,9 +761,7 @@ fn recursive_result_dependencies_share_one_component_publication() {
             .collect::<Vec<_>>();
 
         for handle in handles {
-            let result = handle
-                .join()
-                .expect("fixture worker must join successfully");
+            let result = handle.join().expect("fixture worker must join successfully");
 
             assert!(!result.diagnostics().has_errors(), "{result:?}");
         }
@@ -889,9 +770,7 @@ fn recursive_result_dependencies_share_one_component_publication() {
     let mut first = None;
 
     for (callable, body) in members.iter().rev() {
-        let request = bray_symbols::SymbolQueryRequest::<
-            bray_symbols::CallableResultDependenciesQuery,
-        >::new(*callable);
+        let request = bray_symbols::SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(*callable);
 
         let result = bray_binder::SymbolQueryProvider::resolve_symbol_query(&context, request)
             .expect("fixture symbol query must resolve");
@@ -919,17 +798,12 @@ fn recursive_result_dependencies_share_one_component_publication() {
                 .collect::<std::collections::BTreeSet<_>>(),
             members
                 .iter()
-                .map(
-                    |(callable, _)| bray_checker::ResultDependencyOwner::Declaration(
-                        callable.into_any()
-                    )
-                )
+                .map(|(callable, _)| bray_checker::ResultDependencyOwner::Declaration(callable.into_any()))
                 .collect()
         );
 
         assert_eq!(
-            published.result().value()
-                [&bray_checker::ResultDependencyOwner::Declaration(callable.into_any())]
+            published.result().value()[&bray_checker::ResultDependencyOwner::Declaration(callable.into_any())]
                 .dependencies,
             *result.value()
         );
@@ -944,8 +818,7 @@ fn recursive_result_dependencies_share_one_component_publication() {
 
         assert!(
             Arc::ptr_eq(
-                published.result().value()
-                    [&bray_checker::ResultDependencyOwner::Declaration(callable.into_any())]
+                published.result().value()[&bray_checker::ResultDependencyOwner::Declaration(callable.into_any())]
                     .body
                     .value(),
                 body_result.result().value()
@@ -958,19 +831,17 @@ fn recursive_result_dependencies_share_one_component_publication() {
         let dependencies = application
             .state
             .fact_runtime
-            .dependencies(&crate::fact::CompilationFactKey::from(
-                crate::fact::SymbolQueryKey::new(request.symbol(), request.kind()),
-            ))
+            .dependencies(&crate::fact::CompilationFactKey::from(crate::fact::SymbolQueryKey::new(
+                request.symbol(),
+                request.kind(),
+            )))
             .expect("fixture `dependencies` call must succeed")
             .expect("successful fixture query must contain its expected result");
 
         assert!(dependencies.contains(&key), "{dependencies:?}");
 
         assert_eq!(
-            application
-                .state
-                .result_dependency_components
-                .is_published(body),
+            application.state.result_dependency_components.is_published(body),
             Ok(body == &owner.1)
         );
     }
@@ -983,11 +854,7 @@ fn recursive_result_dependencies_share_one_component_publication() {
         .expect("successful fixture query must contain its expected result");
 
     for (_, body) in members {
-        assert!(
-            dependencies.contains(&crate::fact::CompilationFactKey::SelectedBodyBehavior(
-                body.clone()
-            ))
-        );
+        assert!(dependencies.contains(&crate::fact::CompilationFactKey::SelectedBodyBehavior(body.clone())));
 
         assert!(dependencies.contains(&crate::fact::CompilationFactKey::BoundUnit(body)));
     }
@@ -1009,8 +876,7 @@ fn recursive_runtime_default_and_callable_share_checked_component() {
         .binding_context(cancellation)
         .expect("fixture compilation must provide a binding context");
 
-    let callable: bray_symbols::CallableSymbolId =
-        crate::test_support::source_function(&application, "repeat").into();
+    let callable: bray_symbols::CallableSymbolId = crate::test_support::source_function(&application, "repeat").into();
 
     let body = crate::test_support::source_function_body_key(&application, "repeat");
 
@@ -1021,10 +887,7 @@ fn recursive_runtime_default_and_callable_share_checked_component() {
     let provider = behavior.result().value().defaults()[0];
 
     let default = application
-        .declared_unit_key(
-            provider.symbol(),
-            bray_bound_tree::BoundUnitKind::RuntimeDefault,
-        )
+        .declared_unit_key(provider.symbol(), bray_bound_tree::BoundUnitKind::RuntimeDefault)
         .expect("fixture `declared_unit_key` call must succeed")
         .expect("successful fixture query must contain its expected result");
 
@@ -1055,9 +918,7 @@ fn recursive_runtime_default_and_callable_share_checked_component() {
             .collect::<Vec<_>>();
 
         for handle in handles {
-            let body = handle
-                .join()
-                .expect("fixture worker must join successfully");
+            let body = handle.join().expect("fixture worker must join successfully");
 
             assert!(!body.result().diagnostics().has_errors(), "{body:?}");
         }
@@ -1078,15 +939,11 @@ fn recursive_runtime_default_and_callable_share_checked_component() {
     assert_eq!(published.result().value().len(), 2);
 
     let summary = crate::compilation::binder::default_result_dependencies(&context, provider)
-        .expect(
-            "fixture `crate::compilation::binder::default_result_dependencies` call must succeed",
-        );
+        .expect("fixture `crate::compilation::binder::default_result_dependencies` call must succeed");
 
     assert_eq!(
         summary,
-        published.result().value()
-            [&bray_checker::ResultDependencyOwner::Declaration(provider.symbol())]
-            .dependencies
+        published.result().value()[&bray_checker::ResultDependencyOwner::Declaration(provider.symbol())].dependencies
     );
 
     for (symbol, key) in &members {
@@ -1102,10 +959,7 @@ fn recursive_runtime_default_and_callable_share_checked_component() {
         ));
 
         assert_eq!(
-            application
-                .state
-                .result_dependency_components
-                .is_published(key),
+            application.state.result_dependency_components.is_published(key),
             Ok(key == &owner.1)
         );
     }
@@ -1141,7 +995,12 @@ fn dependency_component_discovery_visits_each_chain_body_once() {
             .expect("fixture compilation must provide a binding context");
 
         for step in 0..LENGTH {
-            let index = if reverse { LENGTH - step - 1 } else { step };
+            let index = if reverse {
+                LENGTH - step - 1
+            } else {
+                step
+            };
+
             let name = format!("link{index}");
 
             let callable: bray_symbols::CallableSymbolId =
@@ -1150,7 +1009,8 @@ fn dependency_component_discovery_visits_each_chain_body_once() {
             let summary = bray_binder::SymbolQueryProvider::resolve_symbol_query(
                 &context,
                 bray_symbols::SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(callable),
-            ).expect("fixture symbol query must resolve");
+            )
+            .expect("fixture symbol query must resolve");
 
             assert!(!summary.diagnostics().has_errors(), "{summary:?}");
 

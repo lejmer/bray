@@ -19,15 +19,11 @@ pub(super) fn calibrated_inner_iterations<'a>(
         .checked_mul(u128::from(target_interval_nanoseconds))
         .ok_or_else(|| "batch calibration count overflowed".to_owned())?;
 
-    let selected = numerator
-        .div_ceil(u128::from(fastest_typical_interval))
-        .max(1);
+    let selected = numerator.div_ceil(u128::from(fastest_typical_interval)).max(1);
 
-    let selected =
-        u64::try_from(selected).map_err(|_| "batch calibration count exceeds u64".to_owned())?;
+    let selected = u64::try_from(selected).map_err(|_| "batch calibration count exceeds u64".to_owned())?;
 
-    NonZeroU64::new(selected)
-        .ok_or_else(|| "batch calibration selected a zero repetition count".to_owned())
+    NonZeroU64::new(selected).ok_or_else(|| "batch calibration selected a zero repetition count".to_owned())
 }
 
 fn calibration_median(samples: &[u64]) -> Result<u64, String> {
@@ -49,10 +45,7 @@ pub(super) fn summarize(
     inner_iterations: u64,
     timer_resolution_nanoseconds: u64,
 ) -> Option<ExecutionStatistics> {
-    if raw_samples_nanoseconds.is_empty()
-        || inner_iterations == 0
-        || timer_resolution_nanoseconds == 0
-    {
+    if raw_samples_nanoseconds.is_empty() || inner_iterations == 0 || timer_resolution_nanoseconds == 0 {
         return None;
     }
 
@@ -110,8 +103,7 @@ pub(super) fn timer_resolution_nanoseconds() -> Result<u64, String> {
         let elapsed = current.duration_since(previous).as_nanos();
 
         if elapsed > 0 {
-            let elapsed = u64::try_from(elapsed)
-                .map_err(|_| "timer resolution is not representable".to_owned())?;
+            let elapsed = u64::try_from(elapsed).map_err(|_| "timer resolution is not representable".to_owned())?;
 
             minimum = Some(minimum.map_or(elapsed, |value: u64| value.min(elapsed)));
         }
@@ -141,8 +133,7 @@ mod tests {
     #[test]
     fn calibration_uses_the_fastest_median_and_ignores_one_short_outlier() {
         let selected = calibrated_inner_iterations(
-            NonZeroU64::new(1_000_000)
-                .unwrap_or_else(|| panic!("fixture calibration seed must be nonzero")),
+            NonZeroU64::new(1_000_000).unwrap_or_else(|| panic!("fixture calibration seed must be nonzero")),
             100_000_000,
             [
                 [1, 1_000_000, 1_000_000].as_slice(),
@@ -159,9 +150,7 @@ mod tests {
     fn calibration_rejects_missing_zero_and_unrepresentable_observations() {
         let seed = NonZeroU64::MIN;
 
-        assert!(
-            calibrated_inner_iterations(seed, 100_000_000, std::iter::empty::<&[u64]>(),).is_err()
-        );
+        assert!(calibrated_inner_iterations(seed, 100_000_000, std::iter::empty::<&[u64]>(),).is_err());
 
         assert!(calibrated_inner_iterations(seed, 100_000_000, [&[][..]]).is_err());
 

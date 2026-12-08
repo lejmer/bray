@@ -15,12 +15,7 @@ pub(crate) fn validate_role_exports(
     let known = RuntimeAbiRole::ALL
         .into_iter()
         .filter_map(RuntimeAbiRole::native_symbol)
-        .chain(
-            PlatformServiceRole::ALL
-                .iter()
-                .copied()
-                .map(PlatformServiceRole::native_symbol),
-        )
+        .chain(PlatformServiceRole::ALL.iter().copied().map(PlatformServiceRole::native_symbol))
         .collect::<BTreeSet<_>>();
 
     let mut definitions = BTreeMap::<&str, usize>::new();
@@ -38,9 +33,7 @@ pub(crate) fn validate_role_exports(
     let unexpected = definitions
         .keys()
         .filter(|symbol| {
-            (known.contains(**symbol)
-                || symbol.starts_with("bray_runtime_")
-                || symbol.starts_with("bray_platform_"))
+            (known.contains(**symbol) || symbol.starts_with("bray_runtime_") || symbol.starts_with("bray_platform_"))
                 && !required.contains(**symbol)
         })
         .map(|symbol| (*symbol).to_owned())
@@ -48,18 +41,12 @@ pub(crate) fn validate_role_exports(
 
     let duplicates = definitions
         .iter()
-        .filter(|(symbol, count)| {
-            **count > 1 && (known.contains(**symbol) || required.contains(**symbol))
-        })
+        .filter(|(symbol, count)| **count > 1 && (known.contains(**symbol) || required.contains(**symbol)))
         .map(|(symbol, _)| (*symbol).to_owned())
         .collect::<Vec<_>>();
 
     if !missing.is_empty() || !unexpected.is_empty() || !duplicates.is_empty() {
-        return Err(ExportMismatch {
-            missing,
-            unexpected,
-            duplicates,
-        });
+        return Err(ExportMismatch { missing, unexpected, duplicates });
     }
 
     Ok(())
@@ -104,10 +91,7 @@ pub(crate) fn defined_external_symbols(
         .args(["--defined-only", "--extern-only"])
         .arg(archive)
         .output()
-        .map_err(|source| InspectionError::Invocation {
-            tool: "llvm-nm",
-            source,
-        })?;
+        .map_err(|source| InspectionError::Invocation { tool: "llvm-nm", source })?;
 
     if !output.status.success() {
         return Err(InspectionError::Failed {
@@ -130,10 +114,7 @@ pub(crate) fn defined_external_symbols(
             .arg("--symbols")
             .arg(archive)
             .output()
-            .map_err(|source| InspectionError::Invocation {
-                tool: "llvm-readobj",
-                source,
-            })?;
+            .map_err(|source| InspectionError::Invocation { tool: "llvm-readobj", source })?;
 
         if !output.status.success() {
             return Err(InspectionError::Failed {
@@ -181,10 +162,7 @@ impl DefinedExternalSymbol {
     }
 }
 
-fn parse_external_symbols(
-    symbols: &str,
-    object_format: ObjectFormat,
-) -> Vec<DefinedExternalSymbol> {
+fn parse_external_symbols(symbols: &str, object_format: ObjectFormat) -> Vec<DefinedExternalSymbol> {
     symbols
         .lines()
         .filter_map(|line| {
@@ -228,10 +206,7 @@ fn parse_coff_comdat_external_symbols(inventory: &str) -> BTreeSet<String> {
         }
 
         if trimmed == "Symbol {" {
-            block = Some(CoffSymbolBlock::new(
-                file,
-                line.len() - line.trim_start().len(),
-            ));
+            block = Some(CoffSymbolBlock::new(file, line.len() - line.trim_start().len()));
 
             continue;
         }
@@ -315,9 +290,7 @@ impl CoffSymbolBlock {
     }
 
     fn section_key(&self) -> Option<(usize, String)> {
-        self.section
-            .as_ref()
-            .map(|section| (self.file, section.clone()))
+        self.section.as_ref().map(|section| (self.file, section.clone()))
     }
 }
 
@@ -341,11 +314,7 @@ impl fmt::Display for InspectionError {
             Self::Invocation { tool, source } => {
                 write!(formatter, "could not run {tool}: {source}")
             }
-            Self::Failed {
-                tool,
-                status,
-                detail,
-            } => {
+            Self::Failed { tool, status, detail } => {
                 write!(formatter, "{tool} failed with {status}: {}", detail.trim())
             }
             Self::Encoding(error) => {
@@ -357,9 +326,7 @@ impl fmt::Display for InspectionError {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        DefinedExternalSymbol, parse_coff_comdat_external_symbols, parse_external_symbols,
-    };
+    use super::{DefinedExternalSymbol, parse_coff_comdat_external_symbols, parse_external_symbols};
     use bray_target::ObjectFormat;
 
     #[test]

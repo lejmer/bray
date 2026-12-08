@@ -8,12 +8,10 @@ use serde::Serialize;
 use crate::OutputFormat;
 use crate::inspection::{
     InspectionOutput, InspectionTrivia, escaped_text, location_for_range, location_start_text,
-    push_indented_report_value, push_report_value, push_text_diagnostic, quoted_text, range_text,
-    render_pretty_json, trivia_entries, trivia_summary,
+    push_indented_report_value, push_report_value, push_text_diagnostic, quoted_text, range_text, render_pretty_json,
+    trivia_entries, trivia_summary,
 };
-use crate::output::{
-    DiagnosticJson, SourceLocationOutput, SourceOriginOutput, TextRangeOutput, diagnostic_jsons,
-};
+use crate::output::{DiagnosticJson, SourceLocationOutput, SourceOriginOutput, TextRangeOutput, diagnostic_jsons};
 
 #[derive(Debug)]
 pub(crate) enum TokenInspectionRenderError {
@@ -29,8 +27,7 @@ pub(crate) fn render_token_inspection(
 
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
-        OutputFormat::Json => render_pretty_json(&report)
-            .map_err(|error| TokenInspectionRenderError::Json(error))?,
+        OutputFormat::Json => render_pretty_json(&report).map_err(TokenInspectionRenderError::Json)?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))
@@ -45,15 +42,12 @@ struct TokenInspectionReport {
 }
 
 impl TokenInspectionReport {
-    fn from_compilation(
-        compilation: &Compilation,
-    ) -> Result<(Self, DiagnosticBag), TokenInspectionRenderError> {
+    fn from_compilation(compilation: &Compilation) -> Result<(Self, DiagnosticBag), TokenInspectionRenderError> {
         let mut sources = Vec::with_capacity(compilation.source_count());
         let mut diagnostic_bags = Vec::with_capacity(compilation.source_count());
 
         for snapshot in compilation.sources() {
-            let (source, diagnostics) =
-                TokenInspectionSource::from_snapshot(snapshot, compilation.sources())?;
+            let (source, diagnostics) = TokenInspectionSource::from_snapshot(snapshot, compilation.sources())?;
 
             sources.push(source);
             diagnostic_bags.push(diagnostics);
@@ -93,8 +87,7 @@ impl TokenInspectionSource {
         snapshot: &SourceSnapshot,
         sources: &SourceStore,
     ) -> Result<(Self, DiagnosticBag), TokenInspectionRenderError> {
-        let line_index = LineIndex::new(snapshot.text())
-            .map_err(TokenInspectionRenderError::SourceIndexOverflow)?;
+        let line_index = LineIndex::new(snapshot.text()).map_err(TokenInspectionRenderError::SourceIndexOverflow)?;
 
         let lex_result = lex_source_unit(snapshot);
 
@@ -192,11 +185,7 @@ fn push_text_source(output: &mut String, source: &TokenInspectionSource) {
 
     output.push_str("  tokens:\n");
 
-    let token_rows = source
-        .tokens
-        .iter()
-        .map(TokenTextRow::from_token)
-        .collect::<Vec<_>>();
+    let token_rows = source.tokens.iter().map(TokenTextRow::from_token).collect::<Vec<_>>();
 
     let column_widths = TokenColumnWidths::from_rows(&token_rows);
 
@@ -226,12 +215,7 @@ struct TokenColumnWidths {
 
 impl TokenColumnWidths {
     fn from_rows(rows: &[TokenTextRow]) -> Self {
-        let mut widths = Self {
-            location: 0,
-            span: 0,
-            kind: 0,
-            text: 0,
-        };
+        let mut widths = Self { location: 0, span: 0, kind: 0, text: 0 };
 
         for row in rows {
             widths.location = widths.location.max(row.location.len());
@@ -310,12 +294,7 @@ mod tests {
     #[test]
     fn text_inspection_renders_tokens_trivia_and_source_grouping() {
         let compilation = compilation_from_inputs(vec![
-            SourceInput::virtual_text(
-                SourceIdentity::new(0),
-                "first",
-                SourceVersion::new(0),
-                "  func // tail\nmain",
-            ),
+            SourceInput::virtual_text(SourceIdentity::new(0), "first", SourceVersion::new(0), "  func // tail\nmain"),
             SourceInput::virtual_text(SourceIdentity::new(1), "second", SourceVersion::new(0), "$"),
         ]);
 
@@ -326,12 +305,7 @@ mod tests {
 
         let (stdout, diagnostics) = output.into_parts();
 
-        assert_eq!(
-            diagnostics
-                .by_kind(DiagnosticKind::LexicalInvalidCharacter)
-                .count(),
-            1
-        );
+        assert_eq!(diagnostics.by_kind(DiagnosticKind::LexicalInvalidCharacter).count(), 1);
 
         assert!(stdout.contains("kind: token_inspection"));
         assert!(stdout.contains("source_count: 2"));
@@ -378,28 +352,19 @@ mod tests {
         assert_eq!(output_json["sources"][0]["origin"]["kind"], "virtual");
         assert_eq!(output_json["sources"][0]["display_name"], "main");
 
-        assert_eq!(
-            output_json["sources"][0]["tokens"][0]["kind"],
-            "func_keyword"
-        );
+        assert_eq!(output_json["sources"][0]["tokens"][0]["kind"], "func_keyword");
 
         assert_eq!(output_json["sources"][0]["tokens"][0]["text"], "func");
         assert_eq!(output_json["sources"][0]["tokens"][0]["span"]["start"], 0);
 
-        assert_eq!(
-            output_json["sources"][0]["tokens"][0]["location"]["start"]["line"],
-            1
-        );
+        assert_eq!(output_json["sources"][0]["tokens"][0]["location"]["start"]["line"], 1);
 
         assert_eq!(
             output_json["sources"][0]["tokens"][0]["trailing_trivia"][0]["kind"],
             "whitespace_trivia"
         );
 
-        assert_eq!(
-            output_json["sources"][0]["diagnostics"][0]["kind"],
-            "lexical_invalid_character"
-        );
+        assert_eq!(output_json["sources"][0]["diagnostics"][0]["kind"], "lexical_invalid_character");
 
         assert_eq!(output_json["sources"][0]["diagnostics"][0]["code"], 2001);
     }

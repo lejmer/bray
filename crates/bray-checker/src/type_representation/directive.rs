@@ -3,24 +3,23 @@ use std::collections::BTreeMap;
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticCopyContractProblem, DiagnosticId, DiagnosticKind,
-    DiagnosticLabel, DiagnosticLabelKind, DiagnosticLayoutOption, DiagnosticLayoutProblem,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
-    DiagnosticUnionTagProblem, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticCopyContractProblem, DiagnosticId, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, DiagnosticLayoutOption, DiagnosticLayoutProblem, DiagnosticNote, DiagnosticNoteKind,
+    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticUnionTagProblem, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    DeclarationExpressionTemplate, DeclaredCopyContract, DeclaredLayoutMode, DeclaredUnionTag,
-    DirectiveArgumentName, DirectiveKind, IntegerConstant, IntegerSign, NamedTypeSymbolId,
+    DeclarationExpressionTemplate, DeclaredCopyContract, DeclaredLayoutMode, DeclaredUnionTag, DirectiveArgumentName,
+    DirectiveKind, IntegerConstant, IntegerSign, NamedTypeSymbolId,
 };
 
 use crate::CheckerQueryResult;
 
-use super::check::{Copyability, MemberRepresentation, RepresentationChecker};
+use super::check::RepresentationChecker;
 use super::model::{DeclaredTypeDefinition, RepresentationIntegerType, TypeRepresentationContext};
+use super::representation::{Copyability, MemberRepresentation};
 
-type RepresentationQueryResult<C, T> =
-    CheckerQueryResult<T, <C as TypeRepresentationContext>::UpstreamError>;
+type RepresentationQueryResult<C, T> = CheckerQueryResult<T, <C as TypeRepresentationContext>::UpstreamError>;
 
 impl<C> RepresentationChecker<'_, C>
 where
@@ -74,42 +73,25 @@ where
                         }
                     };
                 }
-                DirectiveArgumentName::Named(name)
-                    if name.as_str() == "align" && alignment_spans.is_empty() =>
-                {
+                DirectiveArgumentName::Named(name) if name.as_str() == "align" && alignment_spans.is_empty() => {
                     alignment_spans.push(expression_span(argument.expression()));
 
-                    layout.alignment = self.check_power_of_two(
-                        argument.expression(),
-                        DiagnosticLayoutOption::Alignment,
-                        recovered,
-                    )?;
+                    layout.alignment =
+                        self.check_power_of_two(argument.expression(), DiagnosticLayoutOption::Alignment, recovered)?;
                 }
-                DirectiveArgumentName::Named(name)
-                    if name.as_str() == "pack" && packing_spans.is_empty() =>
-                {
+                DirectiveArgumentName::Named(name) if name.as_str() == "pack" && packing_spans.is_empty() => {
                     packing_spans.push(expression_span(argument.expression()));
 
-                    layout.packing = self.check_power_of_two(
-                        argument.expression(),
-                        DiagnosticLayoutOption::Packing,
-                        recovered,
-                    )?;
+                    layout.packing =
+                        self.check_power_of_two(argument.expression(), DiagnosticLayoutOption::Packing, recovered)?;
                 }
-                DirectiveArgumentName::Named(name)
-                    if name.as_str() == "size" && size_spans.is_empty() =>
-                {
+                DirectiveArgumentName::Named(name) if name.as_str() == "size" && size_spans.is_empty() => {
                     size_spans.push(expression_span(argument.expression()));
 
-                    layout.size = self.check_nonnegative_integer(
-                        argument.expression(),
-                        DiagnosticLayoutOption::Size,
-                        recovered,
-                    )?;
+                    layout.size =
+                        self.check_nonnegative_integer(argument.expression(), DiagnosticLayoutOption::Size, recovered)?;
                 }
-                DirectiveArgumentName::Named(name)
-                    if name.as_str() == "tag" && tag_spans.is_empty() =>
-                {
+                DirectiveArgumentName::Named(name) if name.as_str() == "tag" && tag_spans.is_empty() => {
                     tag_spans.push(expression_span(argument.expression()));
 
                     if self.argument_text(argument.expression())? == "none" {
@@ -142,15 +124,11 @@ where
                 DirectiveArgumentName::Named(name) => {
                     let (problem, previous) = match name.as_str() {
                         "align" => (
-                            DiagnosticLayoutProblem::DuplicateOption(
-                                DiagnosticLayoutOption::Alignment,
-                            ),
+                            DiagnosticLayoutProblem::DuplicateOption(DiagnosticLayoutOption::Alignment),
                             &mut alignment_spans,
                         ),
                         "pack" => (
-                            DiagnosticLayoutProblem::DuplicateOption(
-                                DiagnosticLayoutOption::Packing,
-                            ),
+                            DiagnosticLayoutProblem::DuplicateOption(DiagnosticLayoutOption::Packing),
                             &mut packing_spans,
                         ),
                         "size" => (
@@ -215,17 +193,13 @@ where
     ) -> RepresentationQueryResult<C, Option<u64>> {
         let result = self.context.unsigned_integer(expression)?;
 
-        self.diagnostics
-            .add_range(result.diagnostics().iter().cloned());
+        self.diagnostics.add_range(result.diagnostics().iter().cloned());
 
         match result.value() {
             Some(value) if value.is_power_of_two() => Ok(Some(*value)),
             Some(value) => {
                 self.add_layout_diagnostic(
-                    DiagnosticLayoutProblem::OptionNotPowerOfTwo {
-                        option,
-                        value: *value,
-                    },
+                    DiagnosticLayoutProblem::OptionNotPowerOfTwo { option, value: *value },
                     expression_span(expression),
                     &[],
                 );
@@ -258,8 +232,7 @@ where
     ) -> RepresentationQueryResult<C, Option<u64>> {
         let result = self.context.unsigned_integer(expression)?;
 
-        self.diagnostics
-            .add_range(result.diagnostics().iter().cloned());
+        self.diagnostics.add_range(result.diagnostics().iter().cloned());
 
         match result.value() {
             Some(value) => Ok(Some(*value)),
@@ -286,8 +259,7 @@ where
         tag_type: Option<RepresentationIntegerType>,
         tagless: bool,
         recovered: &mut bool,
-    ) -> RepresentationQueryResult<C, (Vec<DeclaredUnionTag>, Option<RepresentationIntegerType>)>
-    {
+    ) -> RepresentationQueryResult<C, (Vec<DeclaredUnionTag>, Option<RepresentationIntegerType>)> {
         if matches!(definition.subject(), NamedTypeSymbolId::Struct(_)) {
             return Ok((Vec::new(), None));
         }
@@ -345,8 +317,7 @@ where
                     let [argument] = directive.arguments() else {
                         self.add_union_tag_diagnostic(
                             DiagnosticUnionTagProblem::ArgumentCount {
-                                actual: u64::try_from(directive.arguments().len())
-                                    .unwrap_or(u64::MAX),
+                                actual: u64::try_from(directive.arguments().len()).unwrap_or(u64::MAX),
                             },
                             directive_span(directive.syntax()),
                             &[],
@@ -358,8 +329,7 @@ where
 
                     let result = self.context.integer_constant(argument.expression(), None)?;
 
-                    self.diagnostics
-                        .add_range(result.diagnostics().iter().cloned());
+                    self.diagnostics.add_range(result.diagnostics().iter().cloned());
 
                     let Some(value) = result.value() else {
                         if result.diagnostics().is_empty() {
@@ -385,11 +355,7 @@ where
             let previous = values.entry(value.clone()).or_default();
 
             if !previous.is_empty() {
-                self.add_union_tag_diagnostic(
-                    DiagnosticUnionTagProblem::DuplicateValue,
-                    variant.span(),
-                    previous,
-                );
+                self.add_union_tag_diagnostic(DiagnosticUnionTagProblem::DuplicateValue, variant.span(), previous);
 
                 *recovered = true;
             }
@@ -399,11 +365,7 @@ where
             if let Some(tag_type) = tag_type
                 && !tag_type.accepts(&value)
             {
-                self.add_union_tag_diagnostic(
-                    tag_value_outside_type_problem(tag_type, &value),
-                    variant.span(),
-                    &[],
-                );
+                self.add_union_tag_diagnostic(tag_value_outside_type_problem(tag_type, &value), variant.span(), &[]);
 
                 *recovered = true;
             }
@@ -426,11 +388,7 @@ where
 
         let tag_type = match tag_type {
             Some(tag_type) => Some(tag_type),
-            None if matches!(
-                layout,
-                DeclaredLayoutMode::Default | DeclaredLayoutMode::Stable
-            ) =>
-            {
+            None if matches!(layout, DeclaredLayoutMode::Default | DeclaredLayoutMode::Stable) => {
                 let Some(maximum) = tags.iter().map(DeclaredUnionTag::value).max() else {
                     return self
                         .context
@@ -456,8 +414,7 @@ where
                         None => {
                             self.add_union_tag_diagnostic(
                                 DiagnosticUnionTagProblem::InferredValueTooWide {
-                                    actual_bits: u64::try_from(maximum.magnitude_bits())
-                                        .unwrap_or(u64::MAX),
+                                    actual_bits: u64::try_from(maximum.magnitude_bits()).unwrap_or(u64::MAX),
                                     maximum_bits: 128,
                                 },
                                 definition.span(),
@@ -542,12 +499,7 @@ where
         }
     }
 
-    fn add_layout_diagnostic(
-        &mut self,
-        problem: DiagnosticLayoutProblem,
-        span: SourceSpan,
-        previous: &[SourceSpan],
-    ) {
+    fn add_layout_diagnostic(&mut self, problem: DiagnosticLayoutProblem, span: SourceSpan, previous: &[SourceSpan]) {
         let diagnostic = self.layout_diagnostic(problem, span, previous);
 
         self.diagnostics.add(diagnostic);
@@ -598,11 +550,7 @@ where
             .with_arg(argument)
             .with_note(DiagnosticNote::new(note));
 
-        for previous in previous
-            .iter()
-            .copied()
-            .filter(|previous| *previous != span)
-        {
+        for previous in previous.iter().copied().filter(|previous| *previous != span) {
             diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
                 DiagnosticRelatedLocationKind::FirstDirective,
                 previous,
@@ -612,16 +560,10 @@ where
         diagnostic
     }
 
-    fn copy_diagnostic(
-        &self,
-        problem: DiagnosticCopyContractProblem,
-        span: SourceSpan,
-    ) -> Diagnostic {
+    fn copy_diagnostic(&self, problem: DiagnosticCopyContractProblem, span: SourceSpan) -> Diagnostic {
         self.representation_diagnostic(DiagnosticKind::CheckingInvalidCopyContract, span)
             .with_arg(DiagnosticArg::copy_contract_problem(problem))
-            .with_note(DiagnosticNote::new(
-                DiagnosticNoteKind::CopyContractRequirements,
-            ))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::CopyContractRequirements))
     }
 
     fn representation_diagnostic(&self, kind: DiagnosticKind, span: SourceSpan) -> Diagnostic {
@@ -635,10 +577,7 @@ where
             ))
     }
 
-    fn argument_text(
-        &self,
-        expression: DeclarationExpressionTemplate,
-    ) -> RepresentationQueryResult<C, &str> {
+    fn argument_text(&self, expression: DeclarationExpressionTemplate) -> RepresentationQueryResult<C, &str> {
         Ok(self.context.source(expression.syntax()).text())
     }
 }
@@ -661,12 +600,8 @@ fn tag_value_outside_type_problem(
     let (signed, width_bits) = match tag_type.representation() {
         bray_compiler_known::IntegerRepresentation::Signed(bits) => (true, bits),
         bray_compiler_known::IntegerRepresentation::Unsigned(bits) => (false, bits),
-        bray_compiler_known::IntegerRepresentation::TargetSigned => {
-            (true, tag_type.target_width().get())
-        }
-        bray_compiler_known::IntegerRepresentation::TargetUnsigned => {
-            (false, tag_type.target_width().get())
-        }
+        bray_compiler_known::IntegerRepresentation::TargetSigned => (true, tag_type.target_width().get()),
+        bray_compiler_known::IntegerRepresentation::TargetUnsigned => (false, tag_type.target_width().get()),
     };
 
     DiagnosticUnionTagProblem::ValueOutsideSelectedType {
@@ -702,10 +637,7 @@ fn layout_problems(
         }
 
         for (present, option) in [
-            (
-                layout.alignment.is_some(),
-                DiagnosticLayoutOption::Alignment,
-            ),
+            (layout.alignment.is_some(), DiagnosticLayoutOption::Alignment),
             (layout.packing.is_some(), DiagnosticLayoutOption::Packing),
             (layout.size.is_some(), DiagnosticLayoutOption::Size),
             (layout.tag_type.is_some(), DiagnosticLayoutOption::Tag),
@@ -728,11 +660,7 @@ fn layout_problems(
         problems.push(DiagnosticLayoutProblem::TagRequiresUnion);
     }
 
-    if is_union
-        && layout.mode == DeclaredLayoutMode::C
-        && layout.tag_type.is_none()
-        && !layout.tagless
-    {
+    if is_union && layout.mode == DeclaredLayoutMode::C && layout.tag_type.is_none() && !layout.tagless {
         problems.push(DiagnosticLayoutProblem::CUnionRequiresTag);
     }
 
@@ -749,12 +677,7 @@ fn layout_problems(
             problems.push(DiagnosticLayoutProblem::BodylessStructRequiresSizeAndAlignment);
         }
 
-        if layout.size.is_some()
-            && !matches!(
-                layout.mode,
-                DeclaredLayoutMode::Stable | DeclaredLayoutMode::C
-            )
-        {
+        if layout.size.is_some() && !matches!(layout.mode, DeclaredLayoutMode::Stable | DeclaredLayoutMode::C) {
             problems.push(DiagnosticLayoutProblem::OpaqueStorageRequiresStableOrC);
         }
 

@@ -42,17 +42,12 @@ impl CandidateWinners {
                 ),
             ),
             controlled_mad: minimum_complete(
-                std::iter::once(Some(
+                std::iter::once(Some(workload.bray_execution.median_absolute_deviation_picoseconds)).chain(
                     workload
-                        .bray_execution
-                        .median_absolute_deviation_picoseconds,
-                ))
-                .chain(workload.peers.values().map(|peer| {
-                    Some(
-                        peer.controlled_execution
-                            .median_absolute_deviation_picoseconds,
-                    )
-                })),
+                        .peers
+                        .values()
+                        .map(|peer| Some(peer.controlled_execution.median_absolute_deviation_picoseconds)),
+                ),
             ),
             process_median: minimum_complete(
                 std::iter::once(Some(workload.process_execution.median_picoseconds)).chain(
@@ -71,12 +66,8 @@ impl CandidateWinners {
                 ),
             ),
             executable_bytes: minimum_complete(
-                std::iter::once(executable_bytes(&workload.artifacts)).chain(
-                    workload
-                        .peers
-                        .values()
-                        .map(|peer| executable_bytes(&peer.artifacts)),
-                ),
+                std::iter::once(executable_bytes(&workload.artifacts))
+                    .chain(workload.peers.values().map(|peer| executable_bytes(&peer.artifacts))),
             ),
             allocation_count: minimum_complete(
                 std::iter::once(observation_value(&workload.observations.allocation_count)).chain(

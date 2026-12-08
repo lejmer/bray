@@ -23,7 +23,7 @@ impl OutgoingRecords {
         }
 
         crate::frame::reserve_rust_panic_backings(&mut admitted)
-            .map_err(|_| TaskStartError::OutgoingStorageUnavailable)?;
+            .map_err(|_: std::collections::TryReserveError| TaskStartError::OutgoingStorageUnavailable)?;
 
         Ok(admitted)
     }
@@ -51,19 +51,12 @@ impl OutgoingRecords {
     }
 
     pub(crate) fn exchange(&mut self, primary: &mut NativePanicPrimary) {
-        assert_eq!(
-            self.len(),
-            1,
-            "one owned record is required for primary exchange"
-        );
+        assert_eq!(self.len(), 1, "one owned record is required for primary exchange");
 
         provider::bray_runtime_report_record_exchange(self.0.head, primary);
     }
 
-    pub(crate) fn take_rust_primary(
-        &mut self,
-        payload: Box<dyn std::any::Any + Send>,
-    ) -> (NativePanicPrimary, Self) {
+    pub(crate) fn take_rust_primary(&mut self, payload: Box<dyn std::any::Any + Send>) -> (NativePanicPrimary, Self) {
         let mut reserved = self.take(1);
         let mut primary = NativePanicPrimary::empty();
 

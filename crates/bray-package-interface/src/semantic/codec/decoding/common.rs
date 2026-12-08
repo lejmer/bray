@@ -9,9 +9,10 @@ pub(super) fn validate_record_count(
 
     for count in counts {
         total = total
-            .checked_add(u64::try_from(count).map_err(|_| {
-                crate::semantic::codec::invalid_value(crate::InterfaceValidationField::RecordCount)
-            })?)
+            .checked_add(
+                u64::try_from(count)
+                    .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::RecordCount))?,
+            )
             .ok_or(crate::semantic::codec::invalid_value(
                 crate::InterfaceValidationField::RecordCount,
             ))?;

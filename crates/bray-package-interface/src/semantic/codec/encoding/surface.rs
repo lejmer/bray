@@ -16,23 +16,19 @@ pub(super) fn encode_implementations(semantics: &InterfaceSemantics) -> EncodedS
 
     let mut encoder = WireEncoder::new();
 
-    encode_record_table(
-        &mut encoder,
-        &semantics.implementations,
-        |encoder, implementation| {
-            encode_value(encoder, implementation);
+    encode_record_table(&mut encoder, &semantics.implementations, |encoder, implementation| {
+        encode_value(encoder, implementation);
 
-            let coherence = coherence_by_implementation
-                .get(&implementation.implementation)
-                .map_or(&[][..], Vec::as_slice);
+        let coherence = coherence_by_implementation
+            .get(&implementation.implementation)
+            .map_or(&[][..], Vec::as_slice);
 
-            write_count(encoder, coherence.len());
+        write_count(encoder, coherence.len());
 
-            for index in coherence {
-                encoder.write_u32(*index);
-            }
-        },
-    );
+        for index in coherence {
+            encoder.write_u32(*index);
+        }
+    });
 
     encode_record_table(&mut encoder, &semantics.coherence, encode_value);
 
@@ -49,45 +45,39 @@ pub(super) fn encode_target_dependencies(semantics: &InterfaceSemantics) -> Enco
     encode_record_table(&mut encoder, &semantics.target_dependencies, encode_value);
     encode_record_table(&mut encoder, &semantics.abi_dependencies, encode_value);
 
-    encode_record_table(
-        &mut encoder,
-        &semantics.runtime_requirements,
-        |encoder, requirement| {
-            write_symbol_reference(encoder, requirement.owner());
-            write_count(encoder, requirement.frames().len());
+    encode_record_table(&mut encoder, &semantics.runtime_requirements, |encoder, requirement| {
+        write_symbol_reference(encoder, requirement.owner());
+        write_count(encoder, requirement.frames().len());
 
-            for frame in requirement.frames() {
-                encoder.write_bytes(&frame.digest());
-            }
+        for frame in requirement.frames() {
+            encoder.write_bytes(&frame.digest());
+        }
 
-            let requirements = requirement.requirements();
+        let requirements = requirement.requirements();
 
-            write_version(encoder, requirements.abi_version());
+        write_version(encoder, requirements.abi_version());
 
-            match requirements.frame_abi() {
-                Some(frame_abi) => {
-                    encoder.write_u32(1);
+        match requirements.frame_abi() {
+            Some(frame_abi) => {
+                encoder.write_u32(1);
 
-                    for operation in ProtectedFrameAbiOperation::ALL {
-                        write_version(encoder, frame_abi.operation(operation));
-                    }
+                for operation in ProtectedFrameAbiOperation::ALL {
+                    write_version(encoder, frame_abi.operation(operation));
                 }
-                None => encoder.write_u32(0),
             }
+            None => encoder.write_u32(0),
+        }
 
-            write_string(encoder, requirements.target().as_str());
-            write_string(encoder, requirements.panic_abi().as_str());
+        write_string(encoder, requirements.target().as_str());
+        write_string(encoder, requirements.panic_abi().as_str());
 
-            write_tags(encoder, requirements.capabilities());
-            write_tags(encoder, requirements.lanes());
-        },
-    );
+        write_tags(encoder, requirements.capabilities());
+        write_tags(encoder, requirements.lanes());
+    });
 
     section(
         InterfaceSectionTag::TargetDependencies,
-        semantics.target_dependencies.len()
-            + semantics.abi_dependencies.len()
-            + semantics.runtime_requirements.len(),
+        semantics.target_dependencies.len() + semantics.abi_dependencies.len() + semantics.runtime_requirements.len(),
         encoder,
     )
 }
@@ -116,9 +106,5 @@ pub(super) fn encode_provenance(semantics: &InterfaceSemantics) -> EncodedSemant
         encoder.write_u32(provenance.end);
     }
 
-    section(
-        InterfaceSectionTag::SourceProvenance,
-        semantics.provenance.len(),
-        encoder,
-    )
+    section(InterfaceSectionTag::SourceProvenance, semantics.provenance.len(), encoder)
 }

@@ -1,38 +1,23 @@
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{CheckedTemplateNodeId, CheckedTemplateOperation, StorageProjection};
-use bray_symbols::{
-    ConstantBinaryOperation, ConstantTermData, ConstantValueData, ConstantValueKind, TypeId,
-};
+use bray_symbols::{ConstantBinaryOperation, ConstantTermData, ConstantValueData, ConstantValueKind, TypeId};
 
 use super::build::SourceTemplateBuilder;
 use crate::fact::FactQueryError;
 
 impl SourceTemplateBuilder<'_, '_, '_> {
-    pub(super) fn integer_node(
-        &mut self,
-        ty: TypeId,
-        value: u64,
-    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        let value =
-            self.context
-                .semantic_values()
-                .intern_constant_value(ConstantValueData::new(
-                    ty,
-                    ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(value)),
-                ))?;
+    pub(super) fn integer_node(&mut self, ty: TypeId, value: u64) -> Result<CheckedTemplateNodeId, FactQueryError> {
+        let value = self.context.semantic_values().intern_constant_value(ConstantValueData::new(
+            ty,
+            ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(value)),
+        ))?;
 
         let term = self
             .context
             .semantic_values()
             .intern_constant_term(ConstantTermData::Value(value))?;
 
-        Ok(self.push_node(
-            CheckedTemplateOperation::Constant {
-                term,
-                usage: Default::default(),
-            },
-            ty,
-        ))
+        Ok(self.push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, ty))
     }
 
     pub(super) fn value_projection(
@@ -41,27 +26,20 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         projection: StorageProjection,
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
         Ok(match projection {
-            StorageProjection::ProductField(field) => CheckedTemplateOperation::Project {
-                subject,
-                member: field.into(),
-            },
+            StorageProjection::ProductField(field) => {
+                CheckedTemplateOperation::Project { subject, member: field.into() }
+            }
             StorageProjection::ActiveUnionPayloadField { field, .. } => {
-                CheckedTemplateOperation::Project {
-                    subject,
-                    member: field.into(),
-                }
+                CheckedTemplateOperation::Project { subject, member: field.into() }
             }
-            StorageProjection::TupleElement(index) => {
-                CheckedTemplateOperation::TupleElement { subject, index }
-            }
+            StorageProjection::TupleElement(index) => CheckedTemplateOperation::TupleElement { subject, index },
             StorageProjection::NullableValue => CheckedTemplateOperation::NullableValue { subject },
             StorageProjection::Element(index) => CheckedTemplateOperation::Index {
                 call: None,
                 subject,
                 index: self.expression(index)?,
             },
-            projection @ (StorageProjection::ElementFromStart(index)
-            | StorageProjection::ElementFromEnd(index)) => {
+            projection @ (StorageProjection::ElementFromStart(index) | StorageProjection::ElementFromEnd(index)) => {
                 let ty = self
                     .context
                     .compilation()
@@ -70,9 +48,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 let mut index = self.integer_node(ty, u64::from(index.raw()))?;
 
                 if matches!(projection, StorageProjection::ElementFromEnd(_)) {
-                    let source_type = self.nodes
-                        [usize::try_from(subject.raw()).expect("checked subject fits host")]
-                    .ty();
+                    let source_type =
+                        self.nodes[usize::try_from(subject.raw()).expect("checked subject fits host")].ty();
 
                     let source_type = self.context.semantic_values().unborrowed_type(source_type);
                     let data = self.context.semantic_values().type_data(source_type);
@@ -82,10 +59,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     };
 
                     let length = self.push_node(
-                        CheckedTemplateOperation::Constant {
-                            term: *length,
-                            usage: Default::default(),
-                        },
+                        CheckedTemplateOperation::Constant { term: *length, usage: Default::default() },
                         ty,
                     );
 
@@ -110,11 +84,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     );
                 }
 
-                CheckedTemplateOperation::Index {
-                    call: None,
-                    subject,
-                    index,
-                }
+                CheckedTemplateOperation::Index { call: None, subject, index }
             }
             StorageProjection::OwnedTarget
             | StorageProjection::AnyElement

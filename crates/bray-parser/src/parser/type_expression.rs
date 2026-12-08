@@ -3,8 +3,7 @@ use bray_syntax::{PathSyntax, SyntaxKind, SyntaxToken, TypeExpressionSyntax};
 use super::callable::CALLABLE_FORM_START_KINDS;
 use super::state::Parser;
 
-const ARRAY_SIZE_BOUNDARY_KINDS: [SyntaxKind; 2] =
-    [SyntaxKind::CloseBracketToken, SyntaxKind::EndOfFileToken];
+const ARRAY_SIZE_BOUNDARY_KINDS: [SyntaxKind; 2] = [SyntaxKind::CloseBracketToken, SyntaxKind::EndOfFileToken];
 
 impl Parser {
     pub(super) fn parse_type_expression_until(
@@ -49,8 +48,7 @@ impl Parser {
             _ => return self.parse_postfix_type_expression(at_boundary),
         };
 
-        let mut builder =
-            TypeExpressionSyntax::builder(self.syntax_source(), prefix.full_range().start());
+        let mut builder = TypeExpressionSyntax::builder(self.syntax_source(), prefix.full_range().start());
 
         if prefix.kind() == SyntaxKind::AmpersandToken {
             builder.push_ampersand_token(prefix);
@@ -94,16 +92,13 @@ impl Parser {
         builder.push_parameter_list(self.parse_parameter_list());
 
         if self.at(SyntaxKind::ArrowToken) {
-            builder.push_callable_result_clause(self.parse_callable_result_clause_until(
-                |parser| parser.at_callable_type_tail_boundary(at_boundary),
-            ));
+            builder.push_callable_result_clause(
+                self.parse_callable_result_clause_until(|parser| parser.at_callable_type_tail_boundary(at_boundary)),
+            );
         }
 
         if self.at_callable_contract_clause_start() {
-            self.parse_callable_contract_clauses(
-                &mut builder,
-                Parser::at_callable_type_contract_boundary,
-            );
+            self.parse_callable_contract_clauses(&mut builder, Parser::at_callable_type_contract_boundary);
         }
 
         builder.build()
@@ -141,10 +136,7 @@ impl Parser {
         expression
     }
 
-    fn parse_generic_type_operation(
-        &mut self,
-        expression: TypeExpressionSyntax,
-    ) -> TypeExpressionSyntax {
+    fn parse_generic_type_operation(&mut self, expression: TypeExpressionSyntax) -> TypeExpressionSyntax {
         let start = expression.full_range().start();
         let mut builder = TypeExpressionSyntax::builder(self.syntax_source(), start);
 
@@ -154,10 +146,7 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_nullable_type_operation(
-        &mut self,
-        expression: TypeExpressionSyntax,
-    ) -> TypeExpressionSyntax {
+    fn parse_nullable_type_operation(&mut self, expression: TypeExpressionSyntax) -> TypeExpressionSyntax {
         let start = expression.full_range().start();
         let mut builder = TypeExpressionSyntax::builder(self.syntax_source(), start);
 
@@ -167,10 +156,7 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_qualified_type_member_operation(
-        &mut self,
-        expression: TypeExpressionSyntax,
-    ) -> TypeExpressionSyntax {
+    fn parse_qualified_type_member_operation(&mut self, expression: TypeExpressionSyntax) -> TypeExpressionSyntax {
         let start = expression.full_range().start();
         let mut builder = TypeExpressionSyntax::builder(self.syntax_source(), start);
 
@@ -219,10 +205,7 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_path_type_expression(
-        &mut self,
-        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
-    ) -> TypeExpressionSyntax {
+    fn parse_path_type_expression(&mut self, at_boundary: &mut dyn FnMut(&mut Parser) -> bool) -> TypeExpressionSyntax {
         let start = self.peek().full_range().start();
         let mut builder = TypeExpressionSyntax::builder(self.syntax_source(), start);
 
@@ -241,9 +224,7 @@ impl Parser {
         builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
 
         builder.push_type_expression(
-            self.parse_type_expression_until(&mut |parser| {
-                parser.at_type_tuple_boundary(at_boundary)
-            }),
+            self.parse_type_expression_until(&mut |parser| parser.at_type_tuple_boundary(at_boundary)),
         );
 
         while self.at(SyntaxKind::CommaToken) {
@@ -253,9 +234,9 @@ impl Parser {
                 break;
             }
 
-            builder.push_type_expression(self.parse_type_expression_until(&mut |parser| {
-                parser.at_type_tuple_boundary(at_boundary)
-            }));
+            builder.push_type_expression(
+                self.parse_type_expression_until(&mut |parser| parser.at_type_tuple_boundary(at_boundary)),
+            );
         }
 
         builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
@@ -272,9 +253,9 @@ impl Parser {
 
         builder.push_open_bracket_token(self.expect(SyntaxKind::OpenBracketToken));
 
-        builder.push_type_expression(self.parse_type_expression_until(&mut |parser| {
-            parser.at_bracketed_type_boundary(at_boundary)
-        }));
+        builder.push_type_expression(
+            self.parse_type_expression_until(&mut |parser| parser.at_bracketed_type_boundary(at_boundary)),
+        );
 
         if self.at(SyntaxKind::SemicolonToken) {
             builder.push_semicolon_token(self.expect(SyntaxKind::SemicolonToken));
@@ -282,12 +263,9 @@ impl Parser {
             if self.at(SyntaxKind::DotDotToken) {
                 builder.push_dot_dot_token(self.expect(SyntaxKind::DotDotToken));
             } else {
-                let mut at_size_boundary =
-                    |parser: &mut Parser| parser.at_any(&ARRAY_SIZE_BOUNDARY_KINDS);
+                let mut at_size_boundary = |parser: &mut Parser| parser.at_any(&ARRAY_SIZE_BOUNDARY_KINDS);
 
-                builder.push_expression(
-                    self.parse_non_assignment_expression_until(&mut at_size_boundary),
-                );
+                builder.push_expression(self.parse_non_assignment_expression_until(&mut at_size_boundary));
             }
         }
 
@@ -324,19 +302,11 @@ impl Parser {
         self.at(SyntaxKind::CommaToken) || self.at(SyntaxKind::CloseParenToken) || at_boundary(self)
     }
 
-    fn at_bracketed_type_boundary(
-        &mut self,
-        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
-    ) -> bool {
-        self.at(SyntaxKind::SemicolonToken)
-            || self.at(SyntaxKind::CloseBracketToken)
-            || at_boundary(self)
+    fn at_bracketed_type_boundary(&mut self, at_boundary: &mut dyn FnMut(&mut Parser) -> bool) -> bool {
+        self.at(SyntaxKind::SemicolonToken) || self.at(SyntaxKind::CloseBracketToken) || at_boundary(self)
     }
 
-    fn at_callable_type_tail_boundary(
-        &mut self,
-        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
-    ) -> bool {
+    fn at_callable_type_tail_boundary(&mut self, at_boundary: &mut dyn FnMut(&mut Parser) -> bool) -> bool {
         self.at_callable_contract_clause_start() || at_boundary(self)
     }
 
@@ -402,9 +372,8 @@ mod tests {
             let sources = source_store([text]);
             let mut parser = Parser::new(source(&sources, 0));
 
-            let mut boundary = |parser: &mut Parser| {
-                parser.at_any(&[SyntaxKind::CloseParenToken, SyntaxKind::EndOfFileToken])
-            };
+            let mut boundary =
+                |parser: &mut Parser| parser.at_any(&[SyntaxKind::CloseParenToken, SyntaxKind::EndOfFileToken]);
 
             let expression = parser.parse_type_expression_until(&mut boundary);
             let diagnostics = parser.finish();
@@ -460,19 +429,9 @@ mod tests {
                 assert_eq!(parsed.source_unit().full_text(), text);
                 assert!(!parsed.source_unit().is_recovered(), "{text}");
 
-                assert!(
-                    parsed
-                        .source_unit()
-                        .function_declarations()
-                        .next()
-                        .is_some()
-                );
+                assert!(parsed.source_unit().function_declarations().next().is_some());
 
-                assert!(
-                    parsed.diagnostics().is_empty(),
-                    "{text}: {:?}",
-                    parsed.diagnostics()
-                );
+                assert!(parsed.diagnostics().is_empty(), "{text}: {:?}", parsed.diagnostics());
             }
         }
     }
@@ -515,13 +474,7 @@ mod tests {
                 layer = inner;
             }
 
-            assert_eq!(
-                layer
-                    .path()
-                    .expect("fixture `path` call must succeed")
-                    .full_text(),
-                "T"
-            );
+            assert_eq!(layer.path().expect("fixture `path` call must succeed").full_text(), "T");
 
             assert_eq!(parser.peek().kind(), SyntaxKind::EndOfFileToken);
             assert!(parser.finish().is_empty(), "{text}");
@@ -608,10 +561,7 @@ mod tests {
             assert_eq!(expression.full_text(), source_text);
             assert_eq!(expression.type_expressions().count(), nested_count);
 
-            assert_eq!(
-                expression.trait_applications().count(),
-                trait_application_count
-            );
+            assert_eq!(expression.trait_applications().count(), trait_application_count);
 
             assert_eq!(
                 expression
@@ -679,9 +629,7 @@ mod tests {
             panic!("expected type-form argument list: {type_form_argument_lists:?}");
         };
 
-        let arguments = type_form_arguments
-            .type_form_arguments()
-            .collect::<Vec<_>>();
+        let arguments = type_form_arguments.type_form_arguments().collect::<Vec<_>>();
 
         let [type_argument, constant_argument] = arguments.as_slice() else {
             panic!("expected two type-form arguments: {arguments:?}");
@@ -707,10 +655,7 @@ mod tests {
         let expression = parser.parse_type_expression_until(&mut boundary);
         let diagnostics = parser.finish();
 
-        assert_eq!(
-            expression.full_text(),
-            "func() requires(valid) uses(core.io)"
-        );
+        assert_eq!(expression.full_text(), "func() requires(valid) uses(core.io)");
 
         assert_eq!(expression.requires_clauses().count(), 1);
         assert_eq!(expression.uses_clauses().count(), 1);
@@ -730,19 +675,13 @@ mod tests {
         let expression = parser.parse_type_expression_until(&mut boundary);
         let diagnostics = parser.finish();
 
-        assert_eq!(
-            expression.full_text(),
-            "func() requires(valid ensures(done)"
-        );
+        assert_eq!(expression.full_text(), "func() requires(valid ensures(done)");
 
         assert_eq!(expression.requires_clauses().count(), 1);
         assert_eq!(expression.ensures_clauses().count(), 1);
         assert_eq!(expression.skipped_syntax().count(), 0);
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]
@@ -764,10 +703,7 @@ mod tests {
         assert_eq!(expression.full_text(), "[]");
         assert!(inner.path().is_some());
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]
@@ -786,9 +722,6 @@ mod tests {
 
         assert_eq!(expression.full_text(), "$");
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::LexicalInvalidCharacter]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::LexicalInvalidCharacter]);
     }
 }

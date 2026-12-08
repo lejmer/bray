@@ -6,8 +6,7 @@ const BASE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const CANDIDATE: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 fn policy() -> Policy {
-    serde_json::from_str(include_str!("../../../../performance-policy.json"))
-        .expect("repository-owned policy")
+    serde_json::from_str(include_str!("../../../../performance-policy.json")).expect("repository-owned policy")
 }
 
 fn report(revision: &str, median: u64, mad: u64) -> PerformanceReport {
@@ -59,16 +58,7 @@ fn gate(
     candidate: &PerformanceReport,
     confirmation: Option<(&PerformanceReport, &PerformanceReport)>,
 ) -> GateReport {
-    evaluate(
-        baseline,
-        candidate,
-        confirmation,
-        policy(),
-        BASE,
-        CANDIDATE,
-        None,
-    )
-    .expect("valid matched gate")
+    evaluate(baseline, candidate, confirmation, policy(), BASE, CANDIDATE, None).expect("valid matched gate")
 }
 
 #[test]
@@ -108,22 +98,14 @@ fn independent_confirmed_workload_regression_blocks() {
     confirm_base.identity.measured_at_unix_nanoseconds = 2;
     confirm_candidate.identity.measured_at_unix_nanoseconds = 3;
 
-    let gate = gate(
-        &baseline,
-        &candidate,
-        Some((&confirm_base, &confirm_candidate)),
-    );
+    let gate = gate(&baseline, &candidate, Some((&confirm_base, &confirm_candidate)));
 
     assert_eq!(gate.state, State::ConfirmedRegression);
     assert!(gate.blocking);
 
-    assert!(
-        gate.decisions
-            .iter()
-            .any(|decision| decision.workload == "small_output"
-                && decision.metric == "controlled_execution.picoseconds"
-                && decision.state == State::ConfirmedRegression)
-    );
+    assert!(gate.decisions.iter().any(|decision| decision.workload == "small_output"
+        && decision.metric == "controlled_execution.picoseconds"
+        && decision.state == State::ConfirmedRegression));
 }
 
 #[test]
@@ -308,9 +290,7 @@ fn expired_closed_missing_broadened_and_over_bound_waivers_fail() {
             "broad" => waiver.metric = "*".to_owned(),
             "bound" => waiver.maximum_value = 109,
             "approval" => waiver.approval.clear(),
-            "malformed-approval" => {
-                waiver.approval = "https://github.com/lejmer/bray/pull/invalid".to_owned()
-            }
+            "malformed-approval" => waiver.approval = "https://github.com/lejmer/bray/pull/invalid".to_owned(),
             "too-long" => waiver.expires_on = "2026-12-31".to_owned(),
             _ => {}
         }
@@ -351,9 +331,7 @@ fn waivers_never_override_conformance_failures_or_other_metrics() {
 fn policy_scope_and_strict_waiver_schema_reject_silent_extensions() {
     let mut policy = policy();
 
-    policy
-        .structural
-        .insert("invented_workload".to_owned(), Default::default());
+    policy.structural.insert("invented_workload".to_owned(), Default::default());
 
     assert!(super::evaluation::validate_policy(&policy).is_err());
 
@@ -373,33 +351,18 @@ fn structural_operations_count_executions_instead_of_profiled_time() {
     let operation_policy = || {
         let mut policy = policy();
 
-        policy
-            .structural
-            .get_mut("small_output")
-            .expect("workload policy")
-            .insert(
-                metric.to_owned(),
-                super::model::StructuralLimit {
-                    maximum_increase: 0,
-                    maximum_value: None,
-                },
-            );
+        policy.structural.get_mut("small_output").expect("workload policy").insert(
+            metric.to_owned(),
+            super::model::StructuralLimit { maximum_increase: 0, maximum_value: None },
+        );
 
         policy
     };
 
     candidate.workloads[0].compiler_profile.operations[0].self_nanoseconds += 1;
 
-    let initial = evaluate(
-        &baseline,
-        &candidate,
-        None,
-        operation_policy(),
-        BASE,
-        CANDIDATE,
-        None,
-    )
-    .expect("profiled time does not change the execution count");
+    let initial = evaluate(&baseline, &candidate, None, operation_policy(), BASE, CANDIDATE, None)
+        .expect("profiled time does not change the execution count");
 
     assert!(!initial.blocking);
 
@@ -413,16 +376,8 @@ fn structural_operations_count_executions_instead_of_profiled_time() {
             candidate.workloads[0].compiler_profile.operations.clear();
         }
 
-        let gate = evaluate(
-            &baseline,
-            &candidate,
-            None,
-            operation_policy(),
-            BASE,
-            CANDIDATE,
-            None,
-        )
-        .expect("known operations retain comparable counts");
+        let gate = evaluate(&baseline, &candidate, None, operation_policy(), BASE, CANDIDATE, None)
+            .expect("known operations retain comparable counts");
 
         let decision = gate
             .decisions
@@ -433,8 +388,7 @@ fn structural_operations_count_executions_instead_of_profiled_time() {
         assert_eq!((decision.baseline, decision.candidate), (1, executions));
         assert_eq!(gate.blocking, executions > 1);
 
-        candidate.workloads[0].compiler_profile.operations =
-            baseline.workloads[0].compiler_profile.operations.clone();
+        candidate.workloads[0].compiler_profile.operations = baseline.workloads[0].compiler_profile.operations.clone();
     }
 }
 
@@ -456,39 +410,21 @@ fn timing_metrics_cannot_bypass_confirmation_as_structural_rules() {
         .expect("workload policy")
         .insert(
             "compiler.metric.source_units".to_owned(),
-            super::model::StructuralLimit {
-                maximum_increase: 0,
-                maximum_value: None,
-            },
+            super::model::StructuralLimit { maximum_increase: 0, maximum_value: None },
         );
 
     assert!(
-        evaluate(
-            &baseline,
-            &candidate,
-            None,
-            policy_config,
-            BASE,
-            CANDIDATE,
-            None
-        )
-        .expect_err("timing is not a structural count")
-        .contains("no comparable measurement")
+        evaluate(&baseline, &candidate, None, policy_config, BASE, CANDIDATE, None)
+            .expect_err("timing is not a structural count")
+            .contains("no comparable measurement")
     );
 
     let mut policy = policy();
 
-    policy
-        .structural
-        .get_mut("small_output")
-        .expect("workload policy")
-        .insert(
-            "compiler.operation.compile".to_owned(),
-            super::model::StructuralLimit {
-                maximum_increase: 0,
-                maximum_value: None,
-            },
-        );
+    policy.structural.get_mut("small_output").expect("workload policy").insert(
+        "compiler.operation.compile".to_owned(),
+        super::model::StructuralLimit { maximum_increase: 0, maximum_value: None },
+    );
 
     assert!(
         evaluate(&baseline, &candidate, None, policy, BASE, CANDIDATE, None)
@@ -526,11 +462,8 @@ fn live_issue_responses_fail_closed_on_terminal_missing_and_invalid_states() {
         let response = serde_json::json!({"data": {"issue": {"identifier": "BRA-456", "archivedAt": null, "state": {"type": state}}}});
 
         assert_eq!(
-            super::waivers::issue_response_is_open(
-                "BRA-456",
-                &serde_json::to_vec(&response).expect("issue JSON")
-            )
-            .expect("valid response"),
+            super::waivers::issue_response_is_open("BRA-456", &serde_json::to_vec(&response).expect("issue JSON"))
+                .expect("valid response"),
             expected
         );
     }
@@ -553,11 +486,8 @@ fn live_issue_responses_fail_closed_on_terminal_missing_and_invalid_states() {
     let archived = serde_json::json!({"data": {"issue": {"identifier": "BRA-456", "archivedAt": "2026-10-23", "state": {"type": "started"}}}});
 
     assert!(
-        !super::waivers::issue_response_is_open(
-            "BRA-456",
-            &serde_json::to_vec(&archived).expect("archived issue")
-        )
-        .expect("archive status")
+        !super::waivers::issue_response_is_open("BRA-456", &serde_json::to_vec(&archived).expect("archived issue"))
+            .expect("archive status")
     );
 }
 
@@ -566,8 +496,7 @@ fn gate_command_uses_the_real_merge_base_and_publishes_failed_decisions() {
     let directory = xtask::workspace::temporary_directory();
     let root = directory.path();
 
-    let git =
-        |arguments: &[&str]| super::command::git(root, arguments).expect("fixture Git command");
+    let git = |arguments: &[&str]| super::command::git(root, arguments).expect("fixture Git command");
 
     git(&["init", "--initial-branch=main"]);
     std::fs::create_dir(root.join("xtask")).expect("policy directory");
@@ -630,14 +559,12 @@ fn gate_command_uses_the_real_merge_base_and_publishes_failed_decisions() {
         output.display().to_string(),
     ];
 
-    let failure =
-        super::command::execute(root, arguments.into_iter()).expect_err("structural gate failure");
+    let failure = super::command::execute(root, arguments.into_iter()).expect_err("structural gate failure");
 
     assert!(failure.contains("regression gate failed"));
 
     let retained: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(output.join("gate.json")).expect("failed report"))
-            .expect("gate JSON");
+        serde_json::from_slice(&std::fs::read(output.join("gate.json")).expect("failed report")).expect("gate JSON");
 
     assert_eq!(retained["merge_base"], base);
     assert_eq!(retained["candidate_revision"], revision);
@@ -678,13 +605,9 @@ fn workload_regression_is_not_hidden_by_faster_compiler_or_peer_aggregates() {
                 .sum::<u64>()
     );
 
-    candidate.workloads[0]
-        .compilation
-        .process_elapsed_nanoseconds = 1;
+    candidate.workloads[0].compilation.process_elapsed_nanoseconds = 1;
 
-    candidate.workloads[0]
-        .compilation
-        .compiler_elapsed_nanoseconds = 1;
+    candidate.workloads[0].compilation.compiler_elapsed_nanoseconds = 1;
 
     candidate.workloads[0]
         .compilation
@@ -698,24 +621,22 @@ fn workload_regression_is_not_hidden_by_faster_compiler_or_peer_aggregates() {
     confirm_base.identity.measured_at_unix_nanoseconds = 2;
     confirm_candidate.identity.measured_at_unix_nanoseconds = 3;
 
-    let gate = gate(
-        &baseline,
-        &candidate,
-        Some((&confirm_base, &confirm_candidate)),
-    );
+    let gate = gate(&baseline, &candidate, Some((&confirm_base, &confirm_candidate)));
 
     assert!(gate.blocking);
 
     assert!(
         gate.decisions
             .iter()
-            .any(|decision| decision.metric == "compiler_work.nanoseconds"
-                && decision.state == State::Pass)
+            .any(|decision| decision.metric == "compiler_work.nanoseconds" && decision.state == State::Pass)
     );
 
-    assert!(gate.decisions.iter().any(|decision| decision.metric
-        == "controlled_execution.picoseconds"
-        && decision.state == State::ConfirmedRegression));
+    assert!(
+        gate.decisions
+            .iter()
+            .any(|decision| decision.metric == "controlled_execution.picoseconds"
+                && decision.state == State::ConfirmedRegression)
+    );
 }
 
 fn append_borrowed_text(report: &mut PerformanceReport, median: u64) {
@@ -732,8 +653,7 @@ fn append_borrowed_text(report: &mut PerformanceReport, median: u64) {
     row.units = canonical.units.to_owned();
 
     row.expected_output_sha256 =
-        super::super::command::expected_output_digest(canonical.expected_output)
-            .expect("corpus output");
+        super::super::command::expected_output_digest(canonical.expected_output).expect("corpus output");
 
     row.peer_contract = super::super::peer::comparison_contract(canonical.id)
         .expect("peer contract")

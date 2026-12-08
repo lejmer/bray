@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use bray_bound_tree::BoundUnitKind;
 use bray_ir::{
-    MirAggregateKind, MirImmediateValue, MirOperand, MirOperationKind, MirProjectionKind,
-    MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirValueOrigin,
+    MirAggregateKind, MirImmediateValue, MirOperand, MirOperationKind, MirProjectionKind, MirStorageKind, MirStoreKind,
+    MirTerminatorKind, MirUnit, MirValueOrigin,
 };
 use bray_symbols::{BorrowKind, TypeData};
 
@@ -62,10 +62,10 @@ fn runtime_default_borrows_caller_owned_input_storage() {
 
     let mir = lowered_mir(&result);
 
-    assert!(mir.storages_with_ids().any(|(_, storage)| matches!(
-        storage.kind(),
-        bray_ir::MirStorageKind::BorrowedParameter(0)
-    )));
+    assert!(
+        mir.storages_with_ids()
+            .any(|(_, storage)| matches!(storage.kind(), bray_ir::MirStorageKind::BorrowedParameter(0)))
+    );
 
     assert!(
         !mir.storages_with_ids()
@@ -102,9 +102,7 @@ fn named_byte_extents_retain_checked_types_through_lowering() {
 
     assert!(!types.value().is_recovered(), "{:?}", types.value(),);
 
-    let result = compilation
-        .lowered_unit(key)
-        .expect("fixture callable must lower successfully");
+    let result = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
     let mir = lowered_mir(&result);
 
@@ -185,7 +183,10 @@ fn structured_values_lower_to_aggregates_construction_and_projections() {
         };
 
         construction.inputs().len() == 2
-            && construction.inputs().iter().all(|input| matches!(input.value(), MirOperand::Move(_)))
+            && construction
+                .inputs()
+                .iter()
+                .all(|input| matches!(input.value(), MirOperand::Move(_)))
     }));
 
     assert!(
@@ -352,9 +353,9 @@ func both_bounds(pos values: Values) -> i32
         let protocol_calls = mir
             .operations()
             .iter()
-            .filter(|operation| {
-                matches!(operation.kind(), MirOperationKind::Call(call) if !call.witnesses().is_empty())
-            })
+            .filter(
+                |operation| matches!(operation.kind(), MirOperationKind::Call(call) if !call.witnesses().is_empty()),
+            )
             .count();
 
         assert_eq!(protocol_calls, 1, "{function}: {mir:#?}");
@@ -462,19 +463,16 @@ func both_bounds(pos values: Values) -> i32
     let both_start = explicit_call_operand(both_start);
     let both_end = explicit_call_operand(both_end);
 
-    let lower_payload = nullable_payload(lower_only, lower_start)
-        .unwrap_or_else(|| panic!("lower-only start must be present"));
+    let lower_payload =
+        nullable_payload(lower_only, lower_start).unwrap_or_else(|| panic!("lower-only start must be present"));
 
-    let upper_payload = nullable_payload(upper_only, upper_end)
-        .unwrap_or_else(|| panic!("upper-only end must be present"));
+    let upper_payload =
+        nullable_payload(upper_only, upper_end).unwrap_or_else(|| panic!("upper-only end must be present"));
 
     assert_eq!(nullable_payload(lower_only, lower_end), None);
     assert_eq!(nullable_payload(upper_only, upper_start), None);
 
-    assert_eq!(
-        nullable_payload(both_bounds, both_start),
-        Some(lower_payload)
-    );
+    assert_eq!(nullable_payload(both_bounds, both_start), Some(lower_payload));
 
     assert_eq!(nullable_payload(both_bounds, both_end), Some(upper_payload));
 
@@ -544,9 +542,9 @@ func return_literal() -> i32?
     ] {
         let key = source_function_body_key(&compilation, name);
 
-        let lowered = compilation.lowered_unit(key).unwrap_or_else(|error| {
-            panic!("nullable initializer MIR for {name} must be available: {error:?}")
-        });
+        let lowered = compilation
+            .lowered_unit(key)
+            .unwrap_or_else(|error| panic!("nullable initializer MIR for {name} must be available: {error:?}"));
 
         let mir = lowered_mir(&lowered);
 
@@ -589,10 +587,8 @@ func main() -> i32?
 
     let mir = lowered_mir(&lowered);
 
-    let Some(MirTerminatorKind::Return {
-        value: Some(MirOperand::Copy(place)),
-        report: None,
-    }) = mir.blocks().last().map(|block| block.terminator().kind())
+    let Some(MirTerminatorKind::Return { value: Some(MirOperand::Copy(place)), report: None }) =
+        mir.blocks().last().map(|block| block.terminator().kind())
     else {
         panic!("nullable local constant must lower through typed storage: {mir:#?}");
     };
@@ -655,15 +651,9 @@ fn explicit_call_operand(argument: &bray_ir::MirCallArgument) -> &MirOperand {
     argument.value()
 }
 
-fn nullable_payload<'mir>(
-    mir: &'mir MirUnit,
-    operand: &'mir MirOperand,
-) -> Option<&'mir MirOperand> {
+fn nullable_payload<'mir>(mir: &'mir MirUnit, operand: &'mir MirOperand) -> Option<&'mir MirOperand> {
     match operand {
-        MirOperand::Immediate {
-            value: MirImmediateValue::NullableAbsent,
-            ..
-        } => None,
+        MirOperand::Immediate { value: MirImmediateValue::NullableAbsent, .. } => None,
         MirOperand::Value(value) => {
             let value = mir
                 .value(*value)
@@ -736,9 +726,14 @@ fn repeated_arrays_evaluate_the_element_once_even_when_empty() {
 
         let mir = lowered_mir(&result);
 
-        assert_eq!(mir.operations().iter().filter(|operation| matches!(
-            operation.kind(), MirOperationKind::Call(_)
-        )).count(), 1, "the effectful element is evaluated once for extent {count}");
+        assert_eq!(
+            mir.operations()
+                .iter()
+                .filter(|operation| matches!(operation.kind(), MirOperationKind::Call(_)))
+                .count(),
+            1,
+            "the effectful element is evaluated once for extent {count}"
+        );
 
         assert!(mir.operations().iter().any(|operation| matches!(
             operation.kind(), MirOperationKind::Aggregate(aggregate)
@@ -750,7 +745,8 @@ fn repeated_arrays_evaluate_the_element_once_even_when_empty() {
 #[test]
 fn repeated_arrays_preserve_nonreturning_element_evaluation() {
     for count in [0, 3] {
-        let compilation = compilation(&format!(r#"
+        let compilation = compilation(&format!(
+            r#"
             module app;
 
             func stop() -> never
@@ -767,17 +763,32 @@ fn repeated_arrays_preserve_nonreturning_element_evaluation() {
             {{
                 let items = [stop(); {count}];
             }}
-        "#));
+        "#
+        ));
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
 
         let result = crate::test_support::source_function_lowering(&compilation, "main");
 
         let mir = lowered_mir(&result);
 
-        assert_eq!(mir.operations().iter().filter(|operation| matches!(operation.kind(), MirOperationKind::Call(_))).count(), 1);
+        assert_eq!(
+            mir.operations()
+                .iter()
+                .filter(|operation| matches!(operation.kind(), MirOperationKind::Call(_)))
+                .count(),
+            1
+        );
 
-        assert!(!mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Aggregate(aggregate)
-            if aggregate.kind() == MirAggregateKind::RepeatedArray)));
+        assert!(
+            !mir.operations()
+                .iter()
+                .any(|operation| matches!(operation.kind(), MirOperationKind::Aggregate(aggregate)
+            if aggregate.kind() == MirAggregateKind::RepeatedArray))
+        );
     }
 }

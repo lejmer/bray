@@ -5,11 +5,7 @@ use inkwell::types::AnyType;
 
 use super::LlvmTypeMappings;
 
-pub(crate) fn enum_attribute(
-    name: &str,
-    value: u64,
-    context: &Context,
-) -> Result<Attribute, CodegenFailure> {
+pub(crate) fn enum_attribute(name: &str, value: u64, context: &Context) -> Result<Attribute, CodegenFailure> {
     let kind = attribute_kind(name)?;
 
     Ok(context.create_enum_attribute(kind, value))
@@ -35,9 +31,7 @@ pub(crate) fn type_attribute(
 fn attribute_kind(name: &str) -> Result<u32, CodegenFailure> {
     let kind = Attribute::get_named_enum_kind_id(name);
 
-    (kind != 0)
-        .then_some(kind)
-        .ok_or(CodegenFailure::UnsupportedTarget)
+    (kind != 0).then_some(kind).ok_or(CodegenFailure::UnsupportedTarget)
 }
 
 pub(crate) const fn value_attribute_name(attribute: CodegenValueAttribute) -> &'static str {

@@ -24,11 +24,7 @@ pub struct TargetValueLayout {
 impl TargetValueLayout {
     /// Creates a selected physical layout.
     pub const fn new(size: u64, alignment: NonZeroU64, contract: TargetLayoutContract) -> Self {
-        Self {
-            size,
-            alignment,
-            contract,
-        }
+        Self { size, alignment, contract }
     }
 
     /// Returns the represented size in bytes.
@@ -52,11 +48,7 @@ impl TargetValueLayout {
 pub fn allocation_count_limit(prefix: u64, stride: u64, maximum: u64) -> Option<u64> {
     let available = maximum.checked_sub(prefix)?;
 
-    Some(if stride == 0 {
-        maximum
-    } else {
-        available / stride
-    })
+    Some(available.checked_div(stride).unwrap_or(maximum))
 }
 
 #[cfg(test)]

@@ -77,9 +77,9 @@ impl WorkspaceError {
             | Self::InvalidDocumentPath { .. }
             | Self::MissingDocumentUri => LanguageServerMessage::InvalidDocumentUri,
             Self::InvalidEdit | Self::SourceEdit(_) => LanguageServerMessage::InvalidDocumentEdit,
-            Self::InvalidVersion { .. }
-            | Self::NonIncreasingVersion { .. }
-            | Self::VersionExhausted { .. } => LanguageServerMessage::InvalidDocumentVersion,
+            Self::InvalidVersion { .. } | Self::NonIncreasingVersion { .. } | Self::VersionExhausted { .. } => {
+                LanguageServerMessage::InvalidDocumentVersion
+            }
             Self::SourceIdentityExhausted { .. } => LanguageServerMessage::CompilationFailed,
             Self::ProductNotFound => LanguageServerMessage::ProductNotFound,
             Self::SourceTooLarge(_) => LanguageServerMessage::SourceTooLarge,

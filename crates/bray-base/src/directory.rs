@@ -4,18 +4,21 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::Duration;
 
-const PERMISSION_RETRIES: usize = if cfg!(windows) { 100 } else { 0 };
+const PERMISSION_RETRIES: usize = if cfg!(windows) {
+    100
+} else {
+    0
+};
 const PERMISSION_RETRY_INTERVAL: Duration = Duration::from_millis(50);
 
 /// Atomically renames one file or directory without replacing an existing destination.
+///
+/// An existing destination fails with [`io::ErrorKind::AlreadyExists`].
 pub fn atomic_rename_exclusive(source: &Path, destination: &Path) -> io::Result<()> {
     #[cfg(windows)]
-    let (source, destination) = (
-        windows_extended_path(source)?,
-        windows_extended_path(destination)?,
-    );
+    let (source, destination) = (&windows_extended_path(source)?, &windows_extended_path(destination)?);
 
-    retry_permission_denied(|| renamore::rename_exclusive(&source, &destination))
+    retry_permission_denied(|| renamore::rename_exclusive(source, destination))
 }
 
 #[cfg(windows)]
@@ -47,11 +50,7 @@ fn windows_extended_path(path: &Path) -> io::Result<PathBuf> {
 
 /// Retries a filesystem operation when the host temporarily denies access.
 pub fn retry_permission_denied<T>(mut operation: impl FnMut() -> io::Result<T>) -> io::Result<T> {
-    retry_permission_denied_with_policy(
-        &mut operation,
-        PERMISSION_RETRIES,
-        PERMISSION_RETRY_INTERVAL,
-    )
+    retry_permission_denied_with_policy(&mut operation, PERMISSION_RETRIES, PERMISSION_RETRY_INTERVAL)
 }
 
 fn retry_permission_denied_with_policy<T>(
@@ -85,8 +84,7 @@ mod tests {
         let source = root.path().join("private");
         let destination = root.path().join("published");
 
-        std::fs::create_dir(&source)
-            .unwrap_or_else(|error| panic!("private directory must be created: {error}"));
+        std::fs::create_dir(&source).unwrap_or_else(|error| panic!("private directory must be created: {error}"));
 
         std::fs::write(source.join("content"), b"original")
             .unwrap_or_else(|error| panic!("private content must be written: {error}"));
@@ -97,13 +95,15 @@ mod tests {
         assert!(!source.exists());
         assert!(destination.is_dir());
 
-        std::fs::create_dir(&source)
-            .unwrap_or_else(|error| panic!("replacement directory must be created: {error}"));
+        std::fs::create_dir(&source).unwrap_or_else(|error| panic!("replacement directory must be created: {error}"));
 
         std::fs::write(source.join("content"), b"replacement")
             .unwrap_or_else(|error| panic!("replacement content must be written: {error}"));
 
-        assert!(atomic_rename_exclusive(&source, &destination).is_err());
+        let collision =
+            atomic_rename_exclusive(&source, &destination).expect_err("an existing destination must not be replaced");
+
+        assert_eq!(collision.kind(), ErrorKind::AlreadyExists);
 
         assert_eq!(
             std::fs::read(destination.join("content"))
@@ -112,9 +112,8 @@ mod tests {
         );
 
         assert_eq!(
-            std::fs::read(source.join("content")).unwrap_or_else(|error| panic!(
-                "replacement content must remain readable: {error}"
-            )),
+            std::fs::read(source.join("content"))
+                .unwrap_or_else(|error| panic!("replacement content must remain readable: {error}")),
             b"replacement"
         );
     }

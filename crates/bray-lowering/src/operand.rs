@@ -1,7 +1,6 @@
 use bray_ir::MirOperand;
 use bray_symbols::{
-    ConstantValueData, ConstantValueKind, IntegerConstant, SemanticValueStore,
-    SemanticValueStoreError, TypeId,
+    ConstantValueData, ConstantValueKind, IntegerConstant, SemanticValueStore, SemanticValueStoreError, TypeId,
 };
 
 pub(crate) fn integer_constant(
@@ -26,53 +25,34 @@ pub(crate) fn branch_result(
     value: MirOperand,
     types: [TypeId; 2],
     representation: bray_symbols::CompilerKnownResultRepresentation,
-) -> Result<
-    (
-        bray_ir::MirTerminatorKind,
-        [(bray_ir::MirBlockId, MirOperand); 2],
-    ),
-    bray_ir::MirCapacityError,
-> {
+) -> Result<(bray_ir::MirTerminatorKind, [(bray_ir::MirBlockId, MirOperand); 2]), bray_ir::MirCapacityError> {
     let result_type = builder.operand_type(&value);
     let kind = builder.block_kind(current);
 
     let [success, error] = [
-        (
-            types[0],
-            representation.success_variant(),
-            representation.success_field(),
-        ),
-        (
-            types[1],
-            representation.error_variant(),
-            representation.error_field(),
-        ),
+        (types[0], representation.success_variant(), representation.success_field()),
+        (types[1], representation.error_variant(), representation.error_field()),
     ]
-    .map(
-        |(ty, variant, field)| -> Result<_, bray_ir::MirCapacityError> {
-            let block = builder.push_block(source.clone(), kind)?;
-            let parameter = builder.push_block_parameter(block, source.clone(), result_type)?;
+    .map(|(ty, variant, field)| -> Result<_, bray_ir::MirCapacityError> {
+        let block = builder.push_block(source.clone(), kind)?;
+        let parameter = builder.push_block_parameter(block, source.clone(), result_type)?;
 
-            let payload = builder
-                .push_operation(
-                    block,
-                    source.clone(),
-                    bray_ir::MirOperationKind::PatternProjection {
-                        subject: MirOperand::Value(parameter),
-                        projection: bray_bound_tree::PatternProjection::ActiveUnionPayloadField {
-                            variant,
-                            field,
-                        },
-                        operation: bray_bound_tree::PatternOperation::Consume,
-                    },
-                    Some(ty),
-                )?
-                .result()
-                .expect("Result payload projection produces its checked value");
+        let payload = builder
+            .push_operation(
+                block,
+                source.clone(),
+                bray_ir::MirOperationKind::PatternProjection {
+                    subject: MirOperand::Value(parameter),
+                    projection: bray_bound_tree::PatternProjection::ActiveUnionPayloadField { variant, field },
+                    operation: bray_bound_tree::PatternOperation::Consume,
+                },
+                Some(ty),
+            )?
+            .result()
+            .expect("Result payload projection produces its checked value");
 
-            Ok((block, MirOperand::Value(payload)))
-        },
-    );
+        Ok((block, MirOperand::Value(payload)))
+    });
 
     let (success, success_value) = success?;
 
@@ -81,9 +61,7 @@ pub(crate) fn branch_result(
     let branch = bray_ir::MirTerminatorKind::PatternBranch {
         // The branch forwards this owned value along exactly one successor.
         subject: value.clone(),
-        predicate: bray_ir::MirPatternPredicate::ActiveUnionVariant(
-            representation.success_variant(),
-        ),
+        predicate: bray_ir::MirPatternPredicate::ActiveUnionVariant(representation.success_variant()),
         matched: bray_ir::MirEdge::new(success, [value.clone()]),
         unmatched: bray_ir::MirEdge::new(error, [value]),
     };
@@ -97,16 +75,13 @@ pub(crate) fn nullable_presence(
     operand: &bray_ir::MirOperand,
 ) -> Option<bool> {
     match operand {
-        bray_ir::MirOperand::Constant { value, .. } => {
-            match values.constant_value_data(*value).kind() {
-                bray_symbols::ConstantValueKind::NullableAbsent => Some(false),
-                bray_symbols::ConstantValueKind::NullablePresent(_) => Some(true),
-                _ => None,
-            }
-        }
+        bray_ir::MirOperand::Constant { value, .. } => match values.constant_value_data(*value).kind() {
+            bray_symbols::ConstantValueKind::NullableAbsent => Some(false),
+            bray_symbols::ConstantValueKind::NullablePresent(_) => Some(true),
+            _ => None,
+        },
         bray_ir::MirOperand::Immediate {
-            value: bray_ir::MirImmediateValue::NullableAbsent,
-            ..
+            value: bray_ir::MirImmediateValue::NullableAbsent, ..
         } => Some(false),
         _ => None,
     }

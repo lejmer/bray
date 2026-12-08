@@ -4,22 +4,18 @@ use std::sync::Arc;
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationCoherenceQuery,
-    ImplementationSymbolId, InherentImplementationSymbol, InherentImplementationSymbolId,
-    NamedTypeSymbolId, StructSymbol, SymbolQueryRequest, TargetDependency,
-    TypeAssociatedImplementation, TypeAssociatedSurface, UnionSymbol,
+    GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationCoherenceQuery, ImplementationSymbolId,
+    InherentImplementationSymbol, InherentImplementationSymbolId, NamedTypeSymbolId, StructSymbol, SymbolQueryRequest,
+    TargetDependency, TypeAssociatedImplementation, TypeAssociatedSurface, UnionSymbol,
 };
 
 use super::aggregation::{collect_implementation_members, collect_named_type_members};
 use super::diagnostic::lifecycle_slot_diagnostics;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{self, CompilationBindingContext};
-use crate::compilation::source_graph::{
-    source_declaration_module_parts, source_symbol_contribution_gate,
-};
+use crate::compilation::source_graph::{source_declaration_module_parts, source_symbol_contribution_gate};
 use crate::compilation::{
-    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
-    SemanticSymbolCategory,
+    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory,
 };
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
@@ -43,10 +39,7 @@ impl Compilation {
             &self.state.fact_runtime,
             CompilationFactKey::TypeAssociatedSurface(subject),
             cancellation,
-            || {
-                self.compute_type_associated_surface(subject, cancellation)
-                    .map(Arc::new)
-            },
+            || self.compute_type_associated_surface(subject, cancellation).map(Arc::new),
         )?;
 
         // Exact results are Arc-backed so callers do not retain the cache-cell map lock.
@@ -73,13 +66,10 @@ impl Compilation {
         })?;
 
         let generic = binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(
-                generic_owner,
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(generic_owner))
             .map_err(binder::binding_query_error)?;
 
-        let (direct_members, direct_lifecycle) =
-            collect_named_type_members(&binding_context, record)?;
+        let (direct_members, direct_lifecycle) = collect_named_type_members(&binding_context, record)?;
 
         let implementation_ids = self
             .type_associated_implementation_index(cancellation)?
@@ -99,21 +89,18 @@ impl Compilation {
 
             let implementation_symbol = implementation.into();
 
-            let generic_owner =
-                GenericOwnerId::try_new(implementation_symbol).ok_or_else(|| {
-                    SemanticQueryFailure::contract(
-                        SemanticQueryContext::Symbol(implementation_symbol),
-                        SemanticQueryViolation::UnexpectedSymbolKind {
-                            expected: SemanticSymbolCategory::GenericOwner,
-                            actual: implementation_symbol.kind(),
-                        },
-                    )
-                })?;
+            let generic_owner = GenericOwnerId::try_new(implementation_symbol).ok_or_else(|| {
+                SemanticQueryFailure::contract(
+                    SemanticQueryContext::Symbol(implementation_symbol),
+                    SemanticQueryViolation::UnexpectedSymbolKind {
+                        expected: SemanticSymbolCategory::GenericOwner,
+                        actual: implementation_symbol.kind(),
+                    },
+                )
+            })?;
 
             let implementation_generic = binding_context
-                .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(
-                    generic_owner,
-                ))
+                .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(generic_owner))
                 .map_err(binder::binding_query_error)?;
 
             diagnostics.add_range(implementation_generic.diagnostics().iter().cloned());
@@ -125,8 +112,7 @@ impl Compilation {
 
             let record = inherent_implementation_record(&binding_context, implementation)?;
 
-            let (members, lifecycle_members) =
-                collect_implementation_members(&binding_context, record)?;
+            let (members, lifecycle_members) = collect_implementation_members(&binding_context, record)?;
 
             // The surface independently retains this immutable generic template publication.
             implementations.push(TypeAssociatedImplementation::new(
@@ -153,11 +139,7 @@ impl Compilation {
             )
         });
 
-        diagnostics.add_range(
-            lifecycle_slot_diagnostics(&binding_context, &surface)?
-                .iter()
-                .cloned(),
-        );
+        diagnostics.add_range(lifecycle_slot_diagnostics(&binding_context, &surface)?.iter().cloned());
 
         Ok(DiagnosticResult::new(surface, diagnostics))
     }
@@ -172,9 +154,7 @@ fn named_type_record<'binding_context>(
     binding_context: &'binding_context CompilationBindingContext<'_>,
     subject: NamedTypeSymbolId,
 ) -> Result<NamedTypeRecord<'binding_context>, FactQueryError> {
-    let imported = binding_context
-        .imported_symbols()
-        .map_err(binder::binding_query_error)?;
+    let imported = binding_context.imported_symbols().map_err(binder::binding_query_error)?;
 
     match subject {
         NamedTypeSymbolId::Struct(id) => binding_context
@@ -201,10 +181,7 @@ fn inherent_implementation_record<'binding_context>(
     binding_context: &'binding_context CompilationBindingContext<'_>,
     implementation: InherentImplementationSymbolId,
 ) -> Result<&'binding_context InherentImplementationSymbol, FactQueryError> {
-    if let Some(record) = binding_context
-        .symbols()
-        .inherent_implementation(implementation)
-    {
+    if let Some(record) = binding_context.symbols().inherent_implementation(implementation) {
         return Ok(record);
     }
 
@@ -224,23 +201,17 @@ fn inherent_implementation_record<'binding_context>(
 fn implementation_metadata(
     binding_context: &CompilationBindingContext<'_>,
     implementation: InherentImplementationSymbolId,
-    source_module_parts: &BTreeMap<
-        bray_declarations::DeclarationId,
-        bray_declarations::ModulePartId,
-    >,
+    source_module_parts: &BTreeMap<bray_declarations::DeclarationId, bray_declarations::ModulePartId>,
 ) -> Result<(Vec<TargetDependency>, DiagnosticBag), FactQueryError> {
     if let Some(address) = binding_context
         .imported_semantic_address(implementation.into())
         .map_err(binder::binding_query_error)?
     {
-        let imported = binder::imported_implementation(binding_context, address)
-            .map_err(binder::binding_query_error)?;
+        let imported =
+            binder::imported_implementation(binding_context, address).map_err(binder::binding_query_error)?;
 
         // The contribution retains imported diagnostics beyond the exact query result.
-        return Ok((
-            imported.value().target_dependencies().to_vec(),
-            imported.diagnostics().clone(),
-        ));
+        return Ok((imported.value().target_dependencies().to_vec(), imported.diagnostics().clone()));
     }
 
     let coherence = binding_context
@@ -258,7 +229,12 @@ fn implementation_metadata(
         implementation.into(),
     )
     .into_iter()
-    .flat_map(|gate| gate.dependencies().iter().copied().map(bray_symbols::TargetDependency::Property))
+    .flat_map(|gate| {
+        gate.dependencies()
+            .iter()
+            .copied()
+            .map(bray_symbols::TargetDependency::Property)
+    })
     .collect();
 
     Ok((dependencies, coherence.diagnostics().clone()))
@@ -270,13 +246,11 @@ mod tests {
 
     use bray_compiler_known::CompilerKnownDeclarationKey;
     use bray_symbols::{
-        AnySymbolId, MemberLookupResult, SymbolOrigin, TypeAssociatedLifecycleSlot,
-        TypeAssociatedMemberOrigin, UnionSymbolId,
+        AnySymbolId, MemberLookupResult, SymbolOrigin, TypeAssociatedLifecycleSlot, TypeAssociatedMemberOrigin,
+        UnionSymbolId,
     };
 
-    use crate::test_support::{
-        compilation, encoded_semantic_dependency, package_identity, source_input,
-    };
+    use crate::test_support::{compilation, encoded_semantic_dependency, package_identity, source_input};
     use crate::{Compilation, CompilationRequest};
 
     const ASSOCIATED_MEMBERS: &str = r#"module app;
@@ -323,10 +297,7 @@ impl Holder
             surface.diagnostics()
         );
 
-        assert_eq!(
-            surface.value().generic().owner().symbol(),
-            subject.into_any()
-        );
+        assert_eq!(surface.value().generic().owner().symbol(), subject.into_any());
 
         assert_eq!(surface.value().implementations().len(), 1);
 
@@ -342,15 +313,13 @@ impl Holder
             .map(|member| member.origin())
             .collect::<Vec<_>>();
 
-        assert!(matches!(
-            origins.first(),
-            Some(TypeAssociatedMemberOrigin::Direct)
-        ));
+        assert!(matches!(origins.first(), Some(TypeAssociatedMemberOrigin::Direct)));
 
-        assert!(origins.iter().any(|origin| matches!(
-            origin,
-            TypeAssociatedMemberOrigin::InherentImplementation(_)
-        )));
+        assert!(
+            origins
+                .iter()
+                .any(|origin| matches!(origin, TypeAssociatedMemberOrigin::InherentImplementation(_)))
+        );
 
         let slots = surface
             .value()
@@ -561,32 +530,22 @@ impl Missing
 
         assert!(surface.diagnostics().is_empty());
 
-        assert!(matches!(
-            surface.value().lookup("Less"),
-            MemberLookupResult::Found(_)
-        ));
+        assert!(matches!(surface.value().lookup("Less"), MemberLookupResult::Found(_)));
 
-        assert!(matches!(
-            surface.value().lookup("Equal"),
-            MemberLookupResult::Found(_)
-        ));
+        assert!(matches!(surface.value().lookup("Equal"), MemberLookupResult::Found(_)));
 
-        assert!(matches!(
-            surface.value().lookup("Greater"),
-            MemberLookupResult::Found(_)
-        ));
+        assert!(matches!(surface.value().lookup("Greater"), MemberLookupResult::Found(_)));
     }
 
     #[test]
     fn imported_named_types_publish_type_associated_surfaces() {
         let interface = bray_package_interface::test_support::encoded_semantic_test_interface();
 
-        let request =
-            CompilationRequest::new(package_identity(), vec![source_input("module app;", 0)])
-                .with_dependency_interfaces([encoded_semantic_dependency(&interface)]);
+        let request = CompilationRequest::new(package_identity(), vec![source_input("module app;", 0)])
+            .with_dependency_interfaces([encoded_semantic_dependency(&interface)]);
 
-        let compilation = Compilation::load(request)
-            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+        let compilation =
+            Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
 
         let skeleton = compilation
             .imported_symbol_skeleton_result()
@@ -616,10 +575,7 @@ impl Missing
 
         assert_eq!(surface.value().subject(), subject);
 
-        assert_eq!(
-            surface.value().generic().owner().symbol(),
-            subject.into_any()
-        );
+        assert_eq!(surface.value().generic().owner().symbol(), subject.into_any());
 
         assert_eq!(surface.value().fields().count(), 0);
         assert_eq!(surface.value().variants().count(), 0);

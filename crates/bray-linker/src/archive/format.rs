@@ -23,37 +23,16 @@ impl ArchiveFormat {
         (TargetArchitecture::Riscv32, ObjectFormat::Elf, Self::Gnu),
         (TargetArchitecture::Riscv64, ObjectFormat::Elf, Self::Gnu),
         (TargetArchitecture::PowerPc64, ObjectFormat::Elf, Self::Gnu),
-        (
-            TargetArchitecture::Wasm32,
-            ObjectFormat::WebAssembly,
-            Self::Gnu,
-        ),
-        (
-            TargetArchitecture::Wasm64,
-            ObjectFormat::WebAssembly,
-            Self::Gnu,
-        ),
-        (
-            TargetArchitecture::X86_64,
-            ObjectFormat::MachO,
-            Self::Darwin,
-        ),
-        (
-            TargetArchitecture::Aarch64,
-            ObjectFormat::MachO,
-            Self::Darwin,
-        ),
-        (
-            TargetArchitecture::PowerPc64,
-            ObjectFormat::Xcoff,
-            Self::BigArchive,
-        ),
+        (TargetArchitecture::Wasm32, ObjectFormat::WebAssembly, Self::Gnu),
+        (TargetArchitecture::Wasm64, ObjectFormat::WebAssembly, Self::Gnu),
+        (TargetArchitecture::X86_64, ObjectFormat::MachO, Self::Darwin),
+        (TargetArchitecture::Aarch64, ObjectFormat::MachO, Self::Darwin),
+        (TargetArchitecture::PowerPc64, ObjectFormat::Xcoff, Self::BigArchive),
     ];
 
     pub(super) fn for_target(target: &LinkTarget) -> Option<Self> {
         Self::TARGETS.iter().find_map(|candidate| {
-            (candidate.0 == target.architecture() && candidate.1 == target.object_format())
-                .then_some(candidate.2)
+            (candidate.0 == target.architecture() && candidate.1 == target.object_format()).then_some(candidate.2)
         })
     }
 
@@ -85,10 +64,7 @@ mod tests {
                 target(TargetArchitecture::Aarch64, ObjectFormat::MachO),
                 Some(ArchiveFormat::Darwin),
             ),
-            (
-                target(TargetArchitecture::Riscv64, ObjectFormat::Elf),
-                Some(ArchiveFormat::Gnu),
-            ),
+            (target(TargetArchitecture::Riscv64, ObjectFormat::Elf), Some(ArchiveFormat::Gnu)),
             (
                 target(TargetArchitecture::Wasm32, ObjectFormat::WebAssembly),
                 Some(ArchiveFormat::Gnu),
@@ -98,10 +74,7 @@ mod tests {
                 Some(ArchiveFormat::BigArchive),
             ),
             (target(TargetArchitecture::Arm, ObjectFormat::MachO), None),
-            (
-                target(TargetArchitecture::X86_64, ObjectFormat::Xcoff),
-                None,
-            ),
+            (target(TargetArchitecture::X86_64, ObjectFormat::Xcoff), None),
         ];
 
         for (target, expected) in cases {

@@ -11,9 +11,7 @@ pub(super) struct DurationHistogram {
 
 impl DurationHistogram {
     pub(super) const fn new() -> Self {
-        Self {
-            values: BoundedHistogram::new(),
-        }
+        Self { values: BoundedHistogram::new() }
     }
 
     pub(super) fn record(&mut self, duration: u64) {

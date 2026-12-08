@@ -6,14 +6,7 @@ use bray_diagnostics::DiagnosticKind;
 use bray_testing::TemporaryFile;
 
 const UNFORMATTED: &[u8] = b"module app;func main(){return;}";
-const FORMATTED: &str = concat!(
-    "module app;\n",
-    "\n",
-    "func main()\n",
-    "{\n",
-    "    return;\n",
-    "}\n",
-);
+const FORMATTED: &str = concat!("module app;\n", "\n", "func main()\n", "{\n", "    return;\n", "}\n",);
 
 #[test]
 fn standard_input_write_formats_to_standard_output() {
@@ -53,8 +46,7 @@ fn file_write_and_check_modes_publish_only_when_requested() {
     assert!(write.stderr.is_empty(), "{write:?}");
     assert_eq!(read(file.path()), FORMATTED.as_bytes());
 
-    std::fs::write(file.path(), UNFORMATTED)
-        .unwrap_or_else(|error| panic!("test source should be reset: {error:?}"));
+    std::fs::write(file.path(), UNFORMATTED).unwrap_or_else(|error| panic!("test source should be reset: {error:?}"));
 
     let check = run(["--check".into(), file.path().as_os_str().to_owned()], &[]);
 
@@ -75,18 +67,14 @@ fn standard_input_rejects_invalid_utf8_through_structured_messages() {
     assert!(output.stdout.is_empty(), "{output:?}");
 
     assert!(
-        String::from_utf8_lossy(&output.stderr)
-            .contains("formatter source contains invalid UTF-8: -"),
+        String::from_utf8_lossy(&output.stderr).contains("formatter source contains invalid UTF-8: -"),
         "{output:?}"
     );
 }
 
 #[test]
 fn formatting_accepts_a_valid_explicit_configuration_file() {
-    let valid = TemporaryFile::write(
-        "valid-brayfmt.json",
-        br#"{"maximum_line_width":88}"#,
-    );
+    let valid = TemporaryFile::write("valid-brayfmt.json", br#"{"maximum_line_width":88}"#);
 
     let valid_output = run(
         [
@@ -108,15 +96,9 @@ fn every_configuration_failure_preserves_its_structured_diagnostic_contract() {
     let missing = anchor.path().with_extension("missing");
     let malformed = TemporaryFile::write("malformed-brayfmt.json", b"{");
 
-    let unknown = TemporaryFile::write(
-        "unknown-structured-brayfmt.json",
-        br#"{"rules":{"unknown-rule":true}}"#,
-    );
+    let unknown = TemporaryFile::write("unknown-structured-brayfmt.json", br#"{"rules":{"unknown-rule":true}}"#);
 
-    let invalid = TemporaryFile::write(
-        "invalid-structured-brayfmt.json",
-        br#"{"maximum_line_width":0}"#,
-    );
+    let invalid = TemporaryFile::write("invalid-structured-brayfmt.json", br#"{"maximum_line_width":0}"#);
 
     let cases = [
         (

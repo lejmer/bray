@@ -16,25 +16,41 @@ pub(super) fn integer(value: BigInt, ty: TypeId) -> ExecutionCondition {
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     /// Whether the value fits an integer type. Other types have no limits.
     pub(super) fn fits_type(&self, state: &ExecutionState, value: &ExecutionCondition, ty: TypeId) -> bool {
-        let Some(range) = crate::representation::integer_range(self.request, ty) else { return true; };
+        let Some(range) = crate::representation::integer_range(self.request, ty) else {
+            return true;
+        };
 
-        let limits = [(BoundOperator::GreaterEqual, range.minimum), (BoundOperator::LessEqual, range.maximum)];
+        let limits = [
+            (BoundOperator::GreaterEqual, range.minimum),
+            (BoundOperator::LessEqual, range.maximum),
+        ];
 
-        limits.into_iter().filter_map(|(operator, limit)| Some((operator, limit?))).all(|(operator, limit)| {
-            let condition = ExecutionCondition::operation(operator, vec![value.clone(), integer(limit, ty)]);
+        limits
+            .into_iter()
+            .filter_map(|(operator, limit)| Some((operator, limit?)))
+            .all(|(operator, limit)| {
+                let condition = ExecutionCondition::operation(operator, vec![value.clone(), integer(limit, ty)]);
 
-            state.ordinary_proof().proves(&condition)
-        })
+                state.ordinary_proof().proves(&condition)
+            })
     }
 
     /// The value of an operand. Only its type is known when nothing else is.
     pub(super) fn operand(&self, state: &ExecutionState, expression: BoundExpressionId) -> ExecutionCondition {
         let value = self.value(state, expression);
 
-        if value.is_unknown() { ExecutionCondition::new(ExecutionConditionKind::Expression(expression)) } else { value }
+        if value.is_unknown() {
+            ExecutionCondition::new(ExecutionConditionKind::Expression(expression))
+        } else {
+            value
+        }
     }
 
     pub(super) fn expression_type(&self, expression: BoundExpressionId) -> TypeId {
-        self.semantics.types().expression(expression).expect("a checked expression has a type").ty()
+        self.semantics
+            .types()
+            .expression(expression)
+            .expect("a checked expression has a type")
+            .ty()
     }
 }

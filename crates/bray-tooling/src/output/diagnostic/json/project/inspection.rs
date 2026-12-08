@@ -1,8 +1,6 @@
 use serde::Serialize;
 
-use super::super::emission::{
-    DiagnosticEmissionFailureJson, DiagnosticEmissionFieldJson, diagnostic_failure_context,
-};
+use super::super::emission::{DiagnosticEmissionFailureJson, DiagnosticEmissionFieldJson, diagnostic_failure_context};
 
 #[derive(Serialize)]
 #[serde(tag = "domain", rename_all = "snake_case")]
@@ -109,11 +107,7 @@ impl DiagnosticInspectionFailureJson {
                     context,
                 }
             }
-            Failure::Bound {
-                target,
-                format,
-                cause,
-            } => {
+            Failure::Bound { target, format, cause } => {
                 let (cause, evaluation, context) = bound_inspection_failure(cause);
 
                 Self::Bound {
@@ -124,11 +118,7 @@ impl DiagnosticInspectionFailureJson {
                     context,
                 }
             }
-            Failure::Lowered {
-                target,
-                format,
-                cause,
-            } => {
+            Failure::Lowered { target, format, cause } => {
                 let (cause, evaluation, context) = lowered_inspection_failure(cause);
 
                 Self::Lowered {
@@ -139,11 +129,7 @@ impl DiagnosticInspectionFailureJson {
                     context,
                 }
             }
-            Failure::Mir {
-                target,
-                format,
-                cause,
-            } => {
+            Failure::Mir { target, format, cause } => {
                 let (cause, evaluation, context) = lowered_inspection_failure(cause);
 
                 Self::Mir {
@@ -158,9 +144,7 @@ impl DiagnosticInspectionFailureJson {
     }
 }
 
-const fn inspection_output_format_key(
-    format: bray_diagnostics::DiagnosticInspectionOutputFormat,
-) -> &'static str {
+const fn inspection_output_format_key(format: bray_diagnostics::DiagnosticInspectionOutputFormat) -> &'static str {
     use bray_diagnostics::DiagnosticInspectionOutputFormat as Format;
 
     match format {
@@ -246,9 +230,5 @@ fn detail_failure(
     Option<DiagnosticEmissionFailureJson>,
     Vec<DiagnosticEmissionFieldJson>,
 ) {
-    (
-        detail.reason(),
-        None,
-        diagnostic_failure_context(detail.context()),
-    )
+    (detail.reason(), None, diagnostic_failure_context(detail.context()))
 }

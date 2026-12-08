@@ -2,9 +2,7 @@ use std::fs;
 use std::path::Path;
 use std::time::Instant;
 
-use bray_compilation::{
-    BuildConfiguration, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget,
-};
+use bray_compilation::{BuildConfiguration, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 use bray_emitter::{ArtifactKind, resolve_published_artifact};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
@@ -16,11 +14,7 @@ use super::smoke::{command_output, standard_library};
 
 /// Exercise ordinary compiler emission, including source and native standard-library reuse.
 /// The release hello world must stay within 5% of its Rust peer's size.
-pub(super) fn smoke_test(
-    runtime: &Package,
-    target: NativeTarget,
-    directory: &Path,
-) -> Result<(), CommandError> {
+pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
     let mut release_sizes = Vec::new();
 
     let (bray_units, runtime_units) = super::provenance::load_runtime_provenance(runtime, target)?;
@@ -112,21 +106,14 @@ pub(super) fn smoke_test(
             "",
             "panic\npanic\npanic\npanic\n",
         ),
-        (
-            "hello-world",
-            crate::performance::HELLO_WORLD_SOURCE,
-            0,
-            "Hello world!",
-            "",
-        ),
+        ("hello-world", crate::performance::HELLO_WORLD_SOURCE, 0, "Hello world!", ""),
     ] {
         let preparing = Instant::now();
 
-        let package = PackageIdentity::try_new("bray.runtime.synchronous.smoke")
-            .expect("fixture package identity is valid");
+        let package =
+            PackageIdentity::try_new("bray.runtime.synchronous.smoke").expect("fixture package identity is valid");
 
-        let product = ProductIdentity::try_new(package.clone(), name)
-            .expect("fixture product identity is valid");
+        let product = ProductIdentity::try_new(package.clone(), name).expect("fixture product identity is valid");
 
         let request = CompilationRequest::with_options(
             package,
@@ -145,9 +132,8 @@ pub(super) fn smoke_test(
         )
         .with_standard_library_root(standard_library(target)?);
 
-        let compilation = bray_tooling::load_llvm_compilation(request).map_err(|error| {
-            CommandError::EntrySmoke(format!("could not load {name}: {error:?}"))
-        })?;
+        let compilation = bray_tooling::load_llvm_compilation(request)
+            .map_err(|error| CommandError::EntrySmoke(format!("could not load {name}: {error:?}")))?;
 
         let preparation_seconds = preparing.elapsed().as_secs_f64();
 
@@ -165,11 +151,10 @@ pub(super) fn smoke_test(
                 target,
                 &runtime.metadata,
                 &output,
-                [bray_linker::LinkSearchPath::try_new(
-                    bray_linker::LinkSearchPathKind::Library,
-                    directory,
-                )
-                .expect("fixture directory is a valid search path")],
+                [
+                    bray_linker::LinkSearchPath::try_new(bray_linker::LinkSearchPathKind::Library, directory)
+                        .expect("fixture directory is a valid search path"),
+                ],
                 bray_linker::SystemLinkerMapOutput::try_new(&map),
                 configuration,
             )
@@ -177,23 +162,14 @@ pub(super) fn smoke_test(
 
             let build_seconds = started.elapsed().as_secs_f64();
 
-            audit_synchronous_product(
-                &native,
-                &bray_units,
-                &output,
-            )
-            .map_err(CommandError::EntrySmoke)?;
+            audit_synchronous_product(&native, &bray_units, &output).map_err(CommandError::EntrySmoke)?;
 
             super::provenance::audit_runtime_units(&runtime_units, &bray_units, target, &map)?;
 
-            let destination = crate::native_product::managed_destination(&output)
-                .map_err(CommandError::EntrySmoke)?;
+            let destination = crate::native_product::managed_destination(&output).map_err(CommandError::EntrySmoke)?;
 
-            let executable =
-                resolve_published_artifact(destination, &product, ArtifactKind::Executable, 0)
-                    .map_err(|error| {
-                        CommandError::EntrySmoke(format!("could not resolve {name}: {error:?}"))
-                    })?;
+            let executable = resolve_published_artifact(destination, &product, ArtifactKind::Executable, 0)
+                .map_err(|error| CommandError::EntrySmoke(format!("could not resolve {name}: {error:?}")))?;
 
             let started = Instant::now();
             let result = command_output(Exec::cmd(executable.path()), "synchronous product")?;

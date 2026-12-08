@@ -1,8 +1,6 @@
 use std::collections::BTreeSet;
 
-use bray_codegen::{
-    CodegenInstance, CodegenInstanceDependency, CodegenInstanceKey, CodegenSymbolKey,
-};
+use bray_codegen::{CodegenInstance, CodegenInstanceDependency, CodegenInstanceKey, CodegenSymbolKey};
 use bray_ir::{MirCleanupPhase, MirHelperReference};
 use bray_symbols::TypeData;
 use bray_testing::{test_mir_unit, test_mir_unit_for_target, test_mir_unit_with_declaration};
@@ -18,17 +16,11 @@ fn lifecycle_helpers_use_distinct_type_aware_instance_dependencies() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("semantic values must resolve");
+    let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
-    let leaf = values
-        .intern_type(TypeData::tuple([]))
-        .expect("leaf type must intern");
+    let leaf = values.intern_type(TypeData::tuple([])).expect("leaf type must intern");
 
-    let aggregate = values
-        .intern_type(TypeData::tuple([leaf]))
-        .expect("aggregate type must intern");
+    let aggregate = values.intern_type(TypeData::tuple([leaf])).expect("aggregate type must intern");
 
     let references = [
         MirHelperReference::StaticFinalize(aggregate),
@@ -115,25 +107,19 @@ fn ordinary_lifecycle_resolution_shares_the_ordinary_destruction_lifecycle() {
         .symbol_graph()
         .expect("fixture compilation must build its symbol graph");
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("semantic values must resolve");
+    let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
     let structure = |finalized: bool| {
         let definition = symbols
             .structures()
             .iter()
             .find(|value| {
-                value.origin() == bray_symbols::SymbolOrigin::Source
-                    && value.finalizers().is_empty() != finalized
+                value.origin() == bray_symbols::SymbolOrigin::Source && value.finalizers().is_empty() != finalized
             })
             .expect("fixture declares both structures");
 
-        crate::compilation::substitution::named_type(
-            values,
-            bray_symbols::NamedTypeSymbolId::Struct(definition.id()),
-        )
-        .expect("fixture structure type must intern")
+        crate::compilation::substitution::named_type(values, bray_symbols::NamedTypeSymbolId::Struct(definition.id()))
+            .expect("fixture structure type must intern")
     };
 
     let realize = |reference| {
@@ -142,10 +128,7 @@ fn ordinary_lifecycle_resolution_shares_the_ordinary_destruction_lifecycle() {
             .expect("lifecycle instance must realize")
     };
 
-    let resolution = |ty| MirHelperReference::Cleanup {
-        phase: MirCleanupPhase::LifecycleResolution,
-        ty,
-    };
+    let resolution = |ty| MirHelperReference::Cleanup { phase: MirCleanupPhase::LifecycleResolution, ty };
 
     let leaf = structure(false);
     let ordinary = MirHelperReference::Destroy(leaf, bray_ir::MirDestructionDisposition::Ordinary);
@@ -166,21 +149,15 @@ fn lifecycle_identity_is_stable_and_payload_remains_compilation_local() {
     let first = compilation("module app; func main() {}");
     let second = compilation("module app; func main() {}");
 
-    let first_values = first
-        .semantic_value_store()
-        .expect("first semantic values must resolve");
+    let first_values = first.semantic_value_store().expect("first semantic values must resolve");
 
-    let first_leaf = first_values
-        .intern_type(TypeData::Error)
-        .expect("first leaf type must intern");
+    let first_leaf = first_values.intern_type(TypeData::Error).expect("first leaf type must intern");
 
     let first_type = first_values
         .intern_type(TypeData::tuple([first_leaf]))
         .expect("first aggregate type must intern");
 
-    let second_values = second
-        .semantic_value_store()
-        .expect("second semantic values must resolve");
+    let second_values = second.semantic_value_store().expect("second semantic values must resolve");
 
     let _ = second_values
         .intern_type(TypeData::tuple([]))
@@ -265,9 +242,7 @@ fn declaration_helpers_require_the_exact_concrete_dependency() {
     .expect("test helper dependency must validate");
 
     let reference = MirHelperReference::AnonymousCallable(match dependency.template() {
-        bray_ir::MirUnitKey::Bound(unit) => {
-            bray_ir::MirAnonymousCallableReference::bound(unit.clone())
-        }
+        bray_ir::MirUnitKey::Bound(unit) => bray_ir::MirAnonymousCallableReference::bound(unit.clone()),
         bray_ir::MirUnitKey::ExecutableHost(_)
         | bray_ir::MirUnitKey::GeneratedLifecycle(_)
         | bray_ir::MirUnitKey::Predicate(_)
@@ -286,10 +261,9 @@ fn declaration_helpers_require_the_exact_concrete_dependency() {
 
     let missing = CodegenInstanceKey::non_generic(&test_mir_unit_with_declaration(6, 7));
 
-    let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        dependency_symbol(&owner, &missing, &reference)
-    }))
-    .expect_err("compiler invariant must panic");
+    let panic =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| dependency_symbol(&owner, &missing, &reference)))
+            .expect_err("compiler invariant must panic");
 
     let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -325,9 +299,7 @@ fn lifecycles_without_cancellation_sources_are_cancellation_free() {
         .symbol_graph()
         .expect("fixture compilation must build its symbol graph");
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("semantic values must resolve");
+    let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
     // The leaf declares the destructor and the holder declares the field.
     let structure = |destructs: bool| {
@@ -335,21 +307,16 @@ fn lifecycles_without_cancellation_sources_are_cancellation_free() {
             .structures()
             .iter()
             .find(|value| {
-                value.origin() == bray_symbols::SymbolOrigin::Source
-                    && value.destructors().is_empty() != destructs
+                value.origin() == bray_symbols::SymbolOrigin::Source && value.destructors().is_empty() != destructs
             })
             .expect("fixture declares the structure");
 
-        crate::compilation::substitution::named_type(
-            values,
-            bray_symbols::NamedTypeSymbolId::Struct(definition.id()),
-        )
-        .expect("fixture structure type must intern")
+        crate::compilation::substitution::named_type(values, bray_symbols::NamedTypeSymbolId::Struct(definition.id()))
+            .expect("fixture structure type must intern")
     };
 
     let realize = |ty, dependencies: Vec<CodegenInstanceKey>| {
-        let reference =
-            MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Ordinary);
+        let reference = MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Ordinary);
 
         let owner = compilation
             .concrete_codegen_lifecycle(reference.clone(), &target)
@@ -367,9 +334,7 @@ fn lifecycles_without_cancellation_sources_are_cancellation_free() {
         let instance = CodegenInstance::try_new(
             owner.key().clone(),
             mir,
-            dependencies
-                .into_iter()
-                .map(CodegenInstanceDependency::definition),
+            dependencies.into_iter().map(CodegenInstanceDependency::definition),
         )
         .expect("generated lifecycle instance must validate");
 

@@ -22,13 +22,7 @@ impl ArtifactContribution {
         content: ArtifactContent,
         digest: Option<ArtifactDigest>,
     ) -> Self {
-        Self {
-            id,
-            producer,
-            content,
-            digest,
-            native_unit: None,
-        }
+        Self { id, producer, content, digest, native_unit: None }
     }
 
     /// Attaches native selection and retention obligations for these exact artifact bytes.
@@ -73,9 +67,7 @@ pub struct BackendContributionSet {
 
 impl BackendContributionSet {
     pub(crate) fn new(contributions: impl Into<Arc<[ArtifactContribution]>>) -> Self {
-        Self {
-            contributions: contributions.into(),
-        }
+        Self { contributions: contributions.into() }
     }
 
     /// Returns completed backend contributions in deterministic plan order.
@@ -89,12 +81,8 @@ impl BackendContributionSet {
         plan: &'artifact EmissionPlan,
     ) -> impl Iterator<Item = &'artifact ArtifactContribution> + 'artifact {
         self.contributions.iter().filter(|contribution| {
-            plan.artifact(contribution.id()).is_some_and(|artifact| {
-                matches!(
-                    artifact.destination(),
-                    PlannedArtifactDestination::Publish(_)
-                )
-            })
+            plan.artifact(contribution.id())
+                .is_some_and(|artifact| matches!(artifact.destination(), PlannedArtifactDestination::Publish(_)))
         })
     }
 
@@ -104,9 +92,8 @@ impl BackendContributionSet {
         plan: &'artifact EmissionPlan,
     ) -> impl Iterator<Item = &'artifact ArtifactContribution> + 'artifact {
         self.contributions.iter().filter(|contribution| {
-            plan.artifact(contribution.id()).is_some_and(|artifact| {
-                artifact.destination() == &PlannedArtifactDestination::Stage
-            })
+            plan.artifact(contribution.id())
+                .is_some_and(|artifact| artifact.destination() == &PlannedArtifactDestination::Stage)
         })
     }
 }

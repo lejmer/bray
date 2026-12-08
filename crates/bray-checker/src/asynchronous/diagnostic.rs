@@ -1,12 +1,10 @@
 use bray_bound_tree::{
-    BoundDependencyRequirementKind, BoundDependencySubject, BoundExpressionId, BoundNodeOrigin,
-    BoundSourceAnchor, StorageIdentity,
-    StoragePlan,
+    BoundDependencyRequirementKind, BoundDependencySubject, BoundExpressionId, BoundNodeOrigin, BoundSourceAnchor,
+    StorageIdentity, StoragePlan,
 };
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
 
 use crate::diagnostic::{bound_node_origin, diagnostic_id, expression_span};
@@ -35,7 +33,10 @@ pub(super) fn check_await_dependencies<C>(
             expression,
             unsatisfied,
             diagnostic_id(diagnostics.len()),
-            (DiagnosticKind::CheckingUnavailableAwaitDependency, DiagnosticLabelKind::UnavailableAwaitDependency),
+            (
+                DiagnosticKind::CheckingUnavailableAwaitDependency,
+                DiagnosticLabelKind::UnavailableAwaitDependency,
+            ),
         );
 
         diagnostics.add(diagnostic);
@@ -54,7 +55,10 @@ pub(crate) fn task_start_dependency_diagnostic<C: CheckerRequestContext + ?Sized
         expression,
         dependencies,
         diagnostic_id(0),
-        (DiagnosticKind::CheckingUnavailableTaskStartDependency, DiagnosticLabelKind::UnavailableTaskStartDependency),
+        (
+            DiagnosticKind::CheckingUnavailableTaskStartDependency,
+            DiagnosticLabelKind::UnavailableTaskStartDependency,
+        ),
     )
 }
 
@@ -65,7 +69,8 @@ fn unavailable_dependency_diagnostic<C>(
     dependencies: &[(BoundDependencySubject, BoundDependencyRequirementKind)],
     id: bray_diagnostics::DiagnosticId,
     (kind, label): (DiagnosticKind, DiagnosticLabelKind),
-) -> Diagnostic where
+) -> Diagnostic
+where
     C: CheckerRequestContext + ?Sized,
 {
     let span = expression_span(request, expression);
@@ -75,18 +80,13 @@ fn unavailable_dependency_diagnostic<C>(
         .with_label(DiagnosticLabel::primary(label, span));
 
     for (index, &(dependency_subject, dependency_requirement)) in dependencies.iter().enumerate() {
-        let subject = DiagnosticArg::dependency_subject_kind(diagnostic_dependency_subject(
-            dependency_subject,
-        ));
+        let subject = DiagnosticArg::dependency_subject_kind(diagnostic_dependency_subject(dependency_subject));
 
-        let requirement = DiagnosticArg::dependency_requirement_kind(
-            diagnostic_dependency_requirement(dependency_requirement),
-        );
+        let requirement =
+            DiagnosticArg::dependency_requirement_kind(diagnostic_dependency_requirement(dependency_requirement));
 
         if index == 0 {
-            diagnostic = diagnostic
-                .with_arg(subject.clone())
-                .with_arg(requirement.clone());
+            diagnostic = diagnostic.with_arg(subject.clone()).with_arg(requirement.clone());
         }
 
         diagnostic = diagnostic.with_note(
@@ -122,9 +122,9 @@ where
         BoundDependencySubject::Storage(identity) => storage
             .identity(identity)
             .and_then(|identity| storage_identity_source(request, identity)),
-        BoundDependencySubject::StorageAccess(access) => storage
-            .access(access)
-            .map(bray_bound_tree::StorageAccess::source),
+        BoundDependencySubject::StorageAccess(access) => {
+            storage.access(access).map(bray_bound_tree::StorageAccess::source)
+        }
         BoundDependencySubject::BorrowCapability(capability) => storage
             .borrow_capability(capability)
             .map(bray_bound_tree::PlannedBorrowCapability::source),
@@ -139,10 +139,7 @@ where
     source.map(|source| request.source(source).span())
 }
 
-fn storage_identity_source<C>(
-    request: CheckerUnitView<'_, C>,
-    identity: StorageIdentity,
-) -> Option<BoundSourceAnchor>
+fn storage_identity_source<C>(request: CheckerUnitView<'_, C>, identity: StorageIdentity) -> Option<BoundSourceAnchor>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -152,7 +149,9 @@ where
 
     match identity {
         StorageIdentity::CompilerCreated(origin) => Some(origin.source_anchor()),
-        StorageIdentity::ScopedResultReplacement(expression) => bound_node_origin(request, expression.into()).map(BoundNodeOrigin::source_anchor),
+        StorageIdentity::ScopedResultReplacement(expression) => {
+            bound_node_origin(request, expression.into()).map(BoundNodeOrigin::source_anchor)
+        }
         StorageIdentity::Error(source) => Some(source),
         StorageIdentity::LocalOwned(_)
         | StorageIdentity::Parameter(_)
@@ -182,23 +181,14 @@ const fn diagnostic_dependency_subject(
     match subject {
         BoundDependencySubject::Storage(_) => DiagnosticDependencySubjectKind::Storage,
         BoundDependencySubject::StorageAccess(_) => DiagnosticDependencySubjectKind::StorageAccess,
-        BoundDependencySubject::BorrowCapability(_) => {
-            DiagnosticDependencySubjectKind::BorrowCapability
-        }
-        BoundDependencySubject::ScopedCapability(_) => {
-            DiagnosticDependencySubjectKind::ScopedCapability
-        }
-        BoundDependencySubject::ImplementationWitness(_)
-        | BoundDependencySubject::ImplementationRequirement(_) => {
+        BoundDependencySubject::BorrowCapability(_) => DiagnosticDependencySubjectKind::BorrowCapability,
+        BoundDependencySubject::ScopedCapability(_) => DiagnosticDependencySubjectKind::ScopedCapability,
+        BoundDependencySubject::ImplementationWitness(_) | BoundDependencySubject::ImplementationRequirement(_) => {
             DiagnosticDependencySubjectKind::SelectedImplementation
         }
         BoundDependencySubject::ProductStatic(_) => DiagnosticDependencySubjectKind::ProductStatic,
-        BoundDependencySubject::ExactThreadStatic(_) => {
-            DiagnosticDependencySubjectKind::ExactThreadStatic
-        }
-        BoundDependencySubject::LifecycleObligation(_) => {
-            DiagnosticDependencySubjectKind::LifecycleObligation
-        }
+        BoundDependencySubject::ExactThreadStatic(_) => DiagnosticDependencySubjectKind::ExactThreadStatic,
+        BoundDependencySubject::LifecycleObligation(_) => DiagnosticDependencySubjectKind::LifecycleObligation,
     }
 }
 
@@ -210,15 +200,9 @@ const fn diagnostic_dependency_requirement(
     use bray_symbols::{BorrowKind, LifecycleObligationKind};
 
     match requirement {
-        BoundDependencyRequirementKind::ValueDependencies => {
-            DiagnosticDependencyRequirementKind::ValueDependencies
-        }
-        BoundDependencyRequirementKind::StorageAlive => {
-            DiagnosticDependencyRequirementKind::StorageAlive
-        }
-        BoundDependencyRequirementKind::StorageInitialized => {
-            DiagnosticDependencyRequirementKind::StorageInitialized
-        }
+        BoundDependencyRequirementKind::ValueDependencies => DiagnosticDependencyRequirementKind::ValueDependencies,
+        BoundDependencyRequirementKind::StorageAlive => DiagnosticDependencyRequirementKind::StorageAlive,
+        BoundDependencyRequirementKind::StorageInitialized => DiagnosticDependencyRequirementKind::StorageInitialized,
         BoundDependencyRequirementKind::BorrowCapabilityActive(BorrowKind::Shared) => {
             DiagnosticDependencyRequirementKind::SharedBorrowActive
         }
@@ -231,17 +215,17 @@ const fn diagnostic_dependency_requirement(
         BoundDependencyRequirementKind::ScopedCapabilityLive => {
             DiagnosticDependencyRequirementKind::ScopedCapabilityLive
         }
-        BoundDependencyRequirementKind::LifecycleObligationAttached(
-            LifecycleObligationKind::Destruction,
-        ) => DiagnosticDependencyRequirementKind::DestructionAttached,
-        BoundDependencyRequirementKind::LifecycleObligationAttached(
-            LifecycleObligationKind::Finalization,
-        ) => DiagnosticDependencyRequirementKind::FinalizationAttached,
-        BoundDependencyRequirementKind::LifecycleObligationAttached(
-            LifecycleObligationKind::Cancellation,
-        ) => DiagnosticDependencyRequirementKind::CancellationAttached,
-        BoundDependencyRequirementKind::LifecycleObligationAttached(
-            LifecycleObligationKind::Joining,
-        ) => DiagnosticDependencyRequirementKind::JoiningAttached,
+        BoundDependencyRequirementKind::LifecycleObligationAttached(LifecycleObligationKind::Destruction) => {
+            DiagnosticDependencyRequirementKind::DestructionAttached
+        }
+        BoundDependencyRequirementKind::LifecycleObligationAttached(LifecycleObligationKind::Finalization) => {
+            DiagnosticDependencyRequirementKind::FinalizationAttached
+        }
+        BoundDependencyRequirementKind::LifecycleObligationAttached(LifecycleObligationKind::Cancellation) => {
+            DiagnosticDependencyRequirementKind::CancellationAttached
+        }
+        BoundDependencyRequirementKind::LifecycleObligationAttached(LifecycleObligationKind::Joining) => {
+            DiagnosticDependencyRequirementKind::JoiningAttached
+        }
     }
 }

@@ -6,8 +6,8 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_symbols::PackageIdentity;
 
 use crate::test_support::{
-    ProductionFixtureCache, production_fixture, production_native_link_inputs,
-    production_source_inputs, source_function_body_key,
+    ProductionFixtureCache, production_fixture, production_native_link_inputs, production_source_inputs,
+    source_function_body_key,
 };
 use crate::{Compilation, CompilationRequest, WorkerBudget};
 
@@ -53,13 +53,13 @@ trusted func owner() -> Owner
 "#;
 
 pub(super) fn foreign_compilation(source: &str) -> Compilation {
-    crate::test_support::compilation_with_options(source,
-        crate::CompilationOptions::default().with_native_link_inputs([
-            bray_symbols::NativeLinkRequirement::new(
-                bray_base::NonEmptySharedStr::try_new("native").expect("fixture link name is nonempty"),
-                bray_symbols::NativeLinkKind::Dynamic,
-            ),
-        ]))
+    crate::test_support::compilation_with_options(
+        source,
+        crate::CompilationOptions::default().with_native_link_inputs([bray_symbols::NativeLinkRequirement::new(
+            bray_base::NonEmptySharedStr::try_new("native").expect("fixture link name is nonempty"),
+            bray_symbols::NativeLinkKind::Dynamic,
+        )]),
+    )
 }
 
 /// Lowers a source function and asserts that lowering reports no errors.
@@ -67,42 +67,34 @@ pub(super) fn foreign_compilation(source: &str) -> Compilation {
 pub(super) fn assert_lowers_without_errors(compilation: &Compilation, function: &str) {
     let lowered = crate::test_support::source_function_lowering(compilation, function);
 
-    assert!(
-        !lowered.diagnostics().has_errors(),
-        "{function}: {:?}",
-        lowered.diagnostics()
-    );
+    assert!(!lowered.diagnostics().has_errors(), "{function}: {:?}", lowered.diagnostics());
 }
 
 pub(super) fn production_sync_compilation(caller: &str) -> Compilation {
     production_sync_compilation_for_target(caller, crate::SelectedTarget::baseline())
 }
 
-pub(super) fn production_sync_compilation_for_target(
-    caller: &str,
-    target: crate::SelectedTarget,
-) -> Compilation {
+pub(super) fn production_sync_compilation_for_target(caller: &str, target: crate::SelectedTarget) -> Compilation {
     static FIXTURES: ProductionFixtureCache = OnceLock::new();
 
     production_fixture(&FIXTURES, caller, target, build_production_sync)
 }
 
 fn build_production_sync(caller: &str, target: crate::SelectedTarget) -> Compilation {
-    let sources = production_source_inputs(&[
-        "standard-library/std/src",
-        "runtime/bootstrap/src/atomic.bray",
-        "runtime/bootstrap/src/atomic",
-    ], caller);
+    let sources = production_source_inputs(
+        &[
+            "standard-library/std/src",
+            "runtime/bootstrap/src/atomic.bray",
+            "runtime/bootstrap/src/atomic",
+        ],
+        caller,
+    );
 
     let request = CompilationRequest::with_options(
         PackageIdentity::try_new("std").expect("fixture package identity must be valid"),
         sources,
-        crate::CompilationOptions::new(
-            WorkerBudget::serial(),
-            bray_symbols::ProductKind::Library,
-            target,
-        )
-        .with_native_link_inputs(production_native_link_inputs([])),
+        crate::CompilationOptions::new(WorkerBudget::serial(), bray_symbols::ProductKind::Library, target)
+            .with_native_link_inputs(production_native_link_inputs([])),
     )
     .with_standard_library_source_authority();
 
@@ -131,22 +123,15 @@ pub(super) fn body_belongs_to(
         .symbol_for_key(key.declared_owner())
         .expect("declared body retains its symbol");
 
-    let module = symbols
-        .containing_module(symbol)
-        .expect("declared body belongs to its module");
+    let module = symbols.containing_module(symbol).expect("declared body belongs to its module");
 
-    if modules
-        .iter()
-        .any(|path| module.path().segments().eq(path.iter().copied()))
-    {
+    if modules.iter().any(|path| module.path().segments().eq(path.iter().copied())) {
         return true;
     }
 
     while let Some(owner) = symbols.containing_symbol(symbol) {
         if matches!(owner, bray_symbols::AnySymbolId::Struct(_))
-            && symbols
-                .member_name(owner)
-                .is_some_and(|name| types.contains(&name.as_str()))
+            && symbols.member_name(owner).is_some_and(|name| types.contains(&name.as_str()))
         {
             return true;
         }
@@ -162,7 +147,9 @@ pub(super) use crate::test_support::diagnostic_at_call;
 /// Accepts any of several `|`-separated predicates when a case loses more than one
 /// witness and the checker reports whichever failure it reaches first.
 fn condition_contains_any_predicate(condition: &bray_diagnostics::DiagnosticCondition, predicates: &str) -> bool {
-    predicates.split('|').any(|predicate| condition_contains_predicate(condition, predicate))
+    predicates
+        .split('|')
+        .any(|predicate| condition_contains_predicate(condition, predicate))
 }
 
 fn condition_contains_predicate(condition: &bray_diagnostics::DiagnosticCondition, predicate: &str) -> bool {
@@ -171,7 +158,9 @@ fn condition_contains_predicate(condition: &bray_diagnostics::DiagnosticConditio
     match condition {
         DiagnosticCondition::Application { path, arguments, .. } => {
             path.last().is_some_and(|name| name == predicate)
-                || arguments.iter().any(|argument| condition_contains_predicate(argument, predicate))
+                || arguments
+                    .iter()
+                    .any(|argument| condition_contains_predicate(argument, predicate))
         }
         DiagnosticCondition::Operation { operands, .. } => {
             operands.iter().any(|operand| condition_contains_predicate(operand, predicate))
@@ -181,12 +170,7 @@ fn condition_contains_predicate(condition: &bray_diagnostics::DiagnosticConditio
 }
 
 #[track_caller]
-pub(super) fn assert_production_contract(
-    caller: &str,
-    expected: Option<DiagnosticKind>,
-    site: &str,
-    predicate: &str,
-) {
+pub(super) fn assert_production_contract(caller: &str, expected: Option<DiagnosticKind>, site: &str, predicate: &str) {
     let compilation = production_host_compilation(caller);
     let key = source_function_body_key(&compilation, "production_probe");
 
@@ -217,9 +201,7 @@ fn assert_contract_case(
     site: &str,
     predicate: &str,
 ) {
-    use bray_diagnostics::{
-        DiagnosticArgValue, DiagnosticContractObligationKind, DiagnosticWitnessTransferKind,
-    };
+    use bray_diagnostics::{DiagnosticArgValue, DiagnosticContractObligationKind, DiagnosticWitnessTransferKind};
 
     let source = key.source().syntax().source_id();
 
@@ -232,26 +214,33 @@ fn assert_contract_case(
 
     bray_testing::assert_goal_state_diagnostic_outcome(&diagnostics, expected, caller);
 
-    let Some(expected) = expected else { return; };
+    let Some(expected) = expected else {
+        return;
+    };
 
-    assert!(diagnostics.iter().any(|diagnostic| {
-        diagnostic.kind() == expected
-            && diagnostic_at_call(diagnostic, source, caller, site)
-            && (expected == DiagnosticKind::CheckingUseOfMovedStorage
-                || diagnostic.args().iter().any(|argument| match argument.value() {
-                DiagnosticArgValue::ContractObligation(obligation)
-                    if expected == DiagnosticKind::CheckingTrustedObligationNotProven => {
-                    obligation.kind == DiagnosticContractObligationKind::CallRequirement
-                        && condition_contains_any_predicate(&obligation.required, predicate)
-                }
-                DiagnosticArgValue::WitnessTransfer(transfer)
-                    if expected == DiagnosticKind::CheckingTrustedWitnessTransferNotProven => {
-                    transfer.kind == DiagnosticWitnessTransferKind::Separation
-                        && condition_contains_any_predicate(&transfer.guarantee, predicate)
-                }
-                _ => false,
-            }))
-    }), "expected {predicate} at {site}: {diagnostics:#?}");
+    assert!(
+        diagnostics.iter().any(|diagnostic| {
+            diagnostic.kind() == expected
+                && diagnostic_at_call(diagnostic, source, caller, site)
+                && (expected == DiagnosticKind::CheckingUseOfMovedStorage
+                    || diagnostic.args().iter().any(|argument| match argument.value() {
+                        DiagnosticArgValue::ContractObligation(obligation)
+                            if expected == DiagnosticKind::CheckingTrustedObligationNotProven =>
+                        {
+                            obligation.kind == DiagnosticContractObligationKind::CallRequirement
+                                && condition_contains_any_predicate(&obligation.required, predicate)
+                        }
+                        DiagnosticArgValue::WitnessTransfer(transfer)
+                            if expected == DiagnosticKind::CheckingTrustedWitnessTransferNotProven =>
+                        {
+                            transfer.kind == DiagnosticWitnessTransferKind::Separation
+                                && condition_contains_any_predicate(&transfer.guarantee, predicate)
+                        }
+                        _ => false,
+                    }))
+        }),
+        "expected {predicate} at {site}: {diagnostics:#?}"
+    );
 }
 
 pub(in crate::compilation) fn production_host_compilation(caller: &str) -> Compilation {
@@ -278,9 +267,11 @@ pub(super) fn assert_production_probes(
 
     let symbols = compilation.symbol_graph().expect("production probe declarations");
 
-    let probes = compilation.declared_unit_keys_for_test().expect("production probe units").into_iter()
-        .filter(|key| key.kind() == BoundUnitKind::CallableBody
-            && key.source().syntax().source_id() == caller)
+    let probes = compilation
+        .declared_unit_keys_for_test()
+        .expect("production probe units")
+        .into_iter()
+        .filter(|key| key.kind() == BoundUnitKind::CallableBody && key.source().syntax().source_id() == caller)
         .collect::<Vec<_>>();
 
     let mut expected = expected.iter().copied().collect::<BTreeMap<_, _>>();
@@ -288,27 +279,33 @@ pub(super) fn assert_production_probes(
     assert_eq!(probes.len(), expected.len(), "every probe retains its expected outcome");
 
     for key in probes {
-        let name = symbols.symbol_for_key(key.declared_owner())
-            .and_then(|symbol| symbols.member_name(symbol)).expect("probe function name").as_str();
+        let name = symbols
+            .symbol_for_key(key.declared_owner())
+            .and_then(|symbol| symbols.member_name(symbol))
+            .expect("probe function name")
+            .as_str();
 
-        let expected = expected.remove(name)
-            .expect("each declared probe has an expected outcome");
+        let expected = expected.remove(name).expect("each declared probe has an expected outcome");
 
         let diagnostics = production_probe_diagnostics(compilation, key, expected, check_rejection);
 
         bray_testing::assert_goal_state_diagnostic_outcome(&diagnostics, expected, name);
 
         if let Some((_, site)) = expected_sites.iter().find(|(probe, _)| *probe == name) {
-            assert!(diagnostics.iter().any(|diagnostic| {
-                Some(diagnostic.kind()) == expected && diagnostic_at_call(diagnostic, caller, source, site)
-            }), "{name}, {site}: {diagnostics:?}");
+            assert!(
+                diagnostics.iter().any(|diagnostic| {
+                    Some(diagnostic.kind()) == expected && diagnostic_at_call(diagnostic, caller, source, site)
+                }),
+                "{name}, {site}: {diagnostics:?}"
+            );
         }
-
     }
 }
 
 pub(super) fn check_probe_storage(compilation: &Compilation, key: BoundUnitKey) -> DiagnosticBag {
-    let checked = compilation.storage_flow(key).expect("production probe reaches the storage checker");
+    let checked = compilation
+        .storage_flow(key)
+        .expect("production probe reaches the storage checker");
 
     checked.diagnostics().clone()
 }
@@ -346,9 +343,11 @@ pub(in crate::compilation) fn production_host_compilation_for_target(
     static FIXTURES: ProductionFixtureCache = OnceLock::new();
 
     production_fixture(&FIXTURES, caller, target, |caller, target| {
-        build_production_host(production_source_inputs(
-            &["standard-library/std/src", "runtime/bootstrap/src"], caller,
-        ), target, WorkerBudget::serial())
+        build_production_host(
+            production_source_inputs(&["standard-library/std/src", "runtime/bootstrap/src"], caller),
+            target,
+            WorkerBudget::serial(),
+        )
     })
 }
 
@@ -356,14 +355,21 @@ fn production_probe_compilation() -> &'static Compilation {
     static PROBES: OnceLock<Compilation> = OnceLock::new();
 
     PROBES.get_or_init(|| {
-        let sources = production_source_inputs(&[
-            "standard-library/std/src",
-            "runtime/bootstrap/src",
-            "xtask/fixtures/native-execution/contracts",
-            "crates/bray-compilation/src/compilation/trusted_contracts/contract_tests/ownership-fixtures",
-        ], "module app;");
+        let sources = production_source_inputs(
+            &[
+                "standard-library/std/src",
+                "runtime/bootstrap/src",
+                "xtask/fixtures/native-execution/contracts",
+                "crates/bray-compilation/src/compilation/trusted_contracts/contract_tests/ownership-fixtures",
+            ],
+            "module app;",
+        );
 
-        build_production_host(sources, crate::SelectedTarget::baseline(), WorkerBudget::available_parallelism())
+        build_production_host(
+            sources,
+            crate::SelectedTarget::baseline(),
+            WorkerBudget::available_parallelism(),
+        )
     })
 }
 
@@ -375,19 +381,18 @@ fn build_production_host(
     let request = CompilationRequest::with_options(
         PackageIdentity::try_new("std").expect("standard library identity must be valid"),
         sources,
-        crate::CompilationOptions::new(
-            workers,
-            bray_symbols::ProductKind::Library,
-            target,
-        )
-        .with_native_link_inputs(production_native_link_inputs(["bray_runtime_host"])),
+        crate::CompilationOptions::new(workers, bray_symbols::ProductKind::Library, target)
+            .with_native_link_inputs(production_native_link_inputs(["bray_runtime_host"])),
     )
     .with_standard_library_source_authority();
 
     let compilation = Compilation::load(request).expect("actual production host declarations must load");
 
-    assert!(!compilation.syntax_tree_result().diagnostics().has_errors(),
-        "actual bootstrap module declarations must parse: {:?}", compilation.syntax_tree_result().diagnostics());
+    assert!(
+        !compilation.syntax_tree_result().diagnostics().has_errors(),
+        "actual bootstrap module declarations must parse: {:?}",
+        compilation.syntax_tree_result().diagnostics()
+    );
 
     compilation
 }
@@ -405,17 +410,12 @@ mod tests {
         let first = production_host_compilation("module app;");
         let key = source_function_body_key(&first, "host_access");
 
-        let first_proof = first
-            .execution_properties(key.clone())
-            .expect("production proof");
+        let first_proof = first.execution_properties(key.clone()).expect("production proof");
 
         let second = production_host_compilation("module app;");
 
-        let second_proof = second
-            .execution_properties(key)
-            .expect("reused production proof");
+        let second_proof = second.execution_properties(key).expect("reused production proof");
 
         assert!(Arc::ptr_eq(&first_proof, &second_proof));
     }
-
 }

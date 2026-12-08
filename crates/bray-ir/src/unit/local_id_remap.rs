@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bray_symbols::TypeId;
 
 use crate::{
-    MirAsyncOperation, MirBlockId, MirCleanupEdge, MirEdge, MirFrameInitializer, MirHostOperation,
-    MirOperand, MirOperationKind, MirPanicCause, MirStorageId, MirTerminatorKind, MirValueId,
+    MirAsyncOperation, MirBlockId, MirCleanupEdge, MirEdge, MirFrameInitializer, MirHostOperation, MirOperand,
+    MirOperationKind, MirPanicCause, MirStorageId, MirTerminatorKind, MirValueId,
 };
 
 pub(crate) trait MirLocalIdMapping {
@@ -36,9 +36,7 @@ pub(crate) fn remap_operand_ids(operand: &mut MirOperand, mappings: &impl MirLoc
     match operand {
         MirOperand::Value(value) => *value = mappings.value(*value),
         MirOperand::Copy(place) | MirOperand::Move(place) => place.remap_local_ids(mappings),
-        MirOperand::Constant { .. }
-        | MirOperand::ConstantTerm { .. }
-        | MirOperand::Immediate { .. } => {}
+        MirOperand::Constant { .. } | MirOperand::ConstantTerm { .. } | MirOperand::Immediate { .. } => {}
     }
 }
 
@@ -53,25 +51,18 @@ pub(super) fn remap_operation(operation: &mut MirOperationKind, mappings: &impl 
     }
 
     match operation {
-        MirOperationKind::Store {
-            destination, value, ..
-        } => {
+        MirOperationKind::Store { destination, value, .. } => {
             destination.remap_local_ids(mappings);
             value.remap_local_ids(mappings);
         }
-        MirOperationKind::TakeIncomingReport {
-            destination,
-            normal_report,
-        } => {
+        MirOperationKind::TakeIncomingReport { destination, normal_report } => {
             destination.remap_local_ids(mappings);
 
             if let Some(report) = normal_report {
                 report.remap_local_ids(mappings);
             }
         }
-        MirOperationKind::SuppressReport {
-            report, incident, ..
-        } => {
+        MirOperationKind::SuppressReport { report, incident, .. } => {
             report.remap_local_ids(mappings);
             incident.remap_local_ids(mappings);
         }
@@ -79,9 +70,7 @@ pub(super) fn remap_operation(operation: &mut MirOperationKind, mappings: &impl 
         | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
         | MirOperationKind::Cleanup { place, .. } => place.remap_local_ids(mappings),
-        MirOperationKind::Destroy {
-            place, abandoned, ..
-        } => {
+        MirOperationKind::Destroy { place, abandoned, .. } => {
             place.remap_local_ids(mappings);
 
             if let Some(abandoned) = abandoned {
@@ -94,16 +83,10 @@ pub(super) fn remap_operation(operation: &mut MirOperationKind, mappings: &impl 
         | MirOperationKind::NumericConversion { operand, .. } => {
             operand.remap_local_ids(mappings);
         }
-        MirOperationKind::Convert {
-            operand,
-            conversion,
-        } => {
+        MirOperationKind::Convert { operand, conversion } => {
             operand.remap_local_ids(mappings);
 
-            if matches!(
-                conversion.target(),
-                bray_bound_tree::ConversionTarget::Identity
-            ) {
+            if matches!(conversion.target(), bray_bound_tree::ConversionTarget::Identity) {
                 *conversion = bray_bound_tree::SelectedConversion::new(
                     mappings.ty(conversion.source_type()),
                     mappings.ty(conversion.target_type()),
@@ -158,8 +141,7 @@ pub(super) fn remap_operation(operation: &mut MirOperationKind, mappings: &impl 
         )
         | MirOperationKind::AnonymousCallable(_)
         | MirOperationKind::DeclaredCallable(_) => {}
-        MirOperationKind::AdmitOutgoing { owner, .. }
-        | MirOperationKind::DischargeOutgoing { owner, .. } => {
+        MirOperationKind::AdmitOutgoing { owner, .. } | MirOperationKind::DischargeOutgoing { owner, .. } => {
             if let crate::MirOutgoingOwner::FrameFactory(callee) = owner {
                 callee.remap_local_ids(mappings);
             }
@@ -167,46 +149,25 @@ pub(super) fn remap_operation(operation: &mut MirOperationKind, mappings: &impl 
     }
 }
 
-pub(super) fn remap_terminator(
-    terminator: &mut MirTerminatorKind,
-    mappings: &impl MirLocalIdMapping,
-) {
+pub(super) fn remap_terminator(terminator: &mut MirTerminatorKind, mappings: &impl MirLocalIdMapping) {
     match terminator {
         MirTerminatorKind::Goto(edge) => remap_edge(edge, mappings),
-        MirTerminatorKind::Branch {
-            condition,
-            then_edge,
-            else_edge,
-        } => {
+        MirTerminatorKind::Branch { condition, then_edge, else_edge } => {
             condition.remap_local_ids(mappings);
             remap_edge(then_edge, mappings);
             remap_edge(else_edge, mappings);
         }
-        MirTerminatorKind::PatternBranch {
-            subject,
-            matched,
-            unmatched,
-            ..
-        } => {
+        MirTerminatorKind::PatternBranch { subject, matched, unmatched, .. } => {
             subject.remap_local_ids(mappings);
             remap_edge(matched, mappings);
             remap_edge(unmatched, mappings);
         }
-        MirTerminatorKind::RangeIterate {
-            cursor,
-            item,
-            exhausted,
-            ..
-        } => {
+        MirTerminatorKind::RangeIterate { cursor, item, exhausted, .. } => {
             cursor.remap_local_ids(mappings);
             *item = mappings.block(*item);
             remap_edge(exhausted, mappings);
         }
-        MirTerminatorKind::Switch {
-            discriminant,
-            cases,
-            otherwise,
-        } => {
+        MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
             discriminant.remap_local_ids(mappings);
 
             for case in Arc::make_mut(cases) {
@@ -228,12 +189,7 @@ pub(super) fn remap_terminator(
                 operand.remap_local_ids(mappings);
             }
         }
-        MirTerminatorKind::Suspend {
-            payload,
-            resume,
-            cancellation,
-            ..
-        } => {
+        MirTerminatorKind::Suspend { payload, resume, cancellation, .. } => {
             if let Some(payload) = payload {
                 payload.remap_local_ids(mappings);
             }
@@ -251,12 +207,7 @@ pub(super) fn remap_terminator(
             remap_edge(completed, mappings);
             report.remap_local_ids(mappings);
         }
-        MirTerminatorKind::CheckCallOutcome {
-            completed,
-            panicked,
-            cancelled,
-            completed_report,
-        } => {
+        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
             remap_edge(completed, mappings);
 
             if let Some(report) = completed_report {
@@ -277,8 +228,7 @@ pub(super) fn remap_terminator(
             report.remap_local_ids(mappings);
             remap_cleanup_edge(cleanup, mappings);
         }
-        MirTerminatorKind::PropagatePanic { report, .. }
-        | MirTerminatorKind::PropagateCancellation { report, .. } => {
+        MirTerminatorKind::PropagatePanic { report, .. } | MirTerminatorKind::PropagateCancellation { report, .. } => {
             report.remap_local_ids(mappings);
         }
         MirTerminatorKind::Unreachable => {}
@@ -295,8 +245,7 @@ fn remap_panic_cause(cause: &mut MirPanicCause, mappings: &impl MirLocalIdMappin
                 message.remap_local_ids(mappings);
             }
         }
-        MirPanicCause::MemoryLayoutSizeOverflow
-        | MirPanicCause::MemoryLayoutUnsupportedAlignment => {}
+        MirPanicCause::MemoryLayoutSizeOverflow | MirPanicCause::MemoryLayoutUnsupportedAlignment => {}
     }
 }
 
@@ -306,18 +255,12 @@ fn remap_async_operation(operation: &mut MirAsyncOperation, mappings: &impl MirL
             MirFrameInitializer::Callable(call) => call.remap_local_ids(mappings),
             MirFrameInitializer::TaskObservation { task, .. } => task.remap_local_ids(mappings),
         },
-        MirAsyncOperation::MoveInactiveFrame {
-            source,
-            destination,
-            ..
-        } => {
+        MirAsyncOperation::MoveInactiveFrame { source, destination, .. } => {
             source.remap_local_ids(mappings);
             destination.remap_local_ids(mappings);
         }
         MirAsyncOperation::ResumeFrame { storage, .. } => *storage = mappings.storage(*storage),
-        MirAsyncOperation::ComposeAwaitedFrame {
-            frame, composition, ..
-        } => {
+        MirAsyncOperation::ComposeAwaitedFrame { frame, composition, .. } => {
             frame.remap_local_ids(mappings);
 
             if let crate::MirFrameComposition::Completion(storage) = composition {
@@ -329,21 +272,19 @@ fn remap_async_operation(operation: &mut MirAsyncOperation, mappings: &impl MirL
         }
         MirAsyncOperation::StartTask { value, .. } => value.remap_local_ids(mappings),
         MirAsyncOperation::DestroyTerminalTask { task } => task.remap_local_ids(mappings),
-        MirAsyncOperation::RequestTaskCancellation { task, .. }
-        | MirAsyncOperation::ResolveTask { task, .. } => task.remap_local_ids(mappings),
+        MirAsyncOperation::RequestTaskCancellation { task, .. } | MirAsyncOperation::ResolveTask { task, .. } => {
+            task.remap_local_ids(mappings)
+        }
         MirAsyncOperation::PublishTerminalState { state, .. } => {
             for operand in state.operands_mut() {
                 operand.remap_local_ids(mappings);
             }
         }
-        MirAsyncOperation::TransferCleanupIncident {
-            incident, report, ..
-        } => {
+        MirAsyncOperation::TransferCleanupIncident { incident, report, .. } => {
             incident.remap_local_ids(mappings);
             report.remap_local_ids(mappings);
         }
-        MirAsyncOperation::ObserveFrameCancellation
-        | MirAsyncOperation::ObserveCurrentRunCancellation { .. } => {}
+        MirAsyncOperation::ObserveFrameCancellation | MirAsyncOperation::ObserveCurrentRunCancellation { .. } => {}
         MirAsyncOperation::BroadcastInactiveFrame { frame, .. }
         | MirAsyncOperation::ResolveInactiveFrame { frame, .. }
         | MirAsyncOperation::QuiesceInactiveFrame { frame, .. }

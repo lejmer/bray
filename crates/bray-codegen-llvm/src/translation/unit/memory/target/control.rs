@@ -21,11 +21,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let pointer = self.checked_volatile_pointer(pointer, address_space)?;
 
-        let value = llvm(self.builder.build_load(
-            self.types.map(pointee)?,
-            pointer,
-            "memory.volatile.read",
-        ))?;
+        let value = llvm(
+            self.builder
+                .build_load(self.types.map(pointee)?, pointer, "memory.volatile.read"),
+        )?;
 
         value
             .as_instruction_value()
@@ -49,9 +48,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let value = self.operand(value)?;
         let store = llvm(self.builder.build_store(pointer, value))?;
 
-        store
-            .set_volatile(true)
-            .map_err(CodegenFailure::backend_library)
+        store.set_volatile(true).map_err(CodegenFailure::backend_library)
     }
 
     pub(in crate::translation::unit::memory) fn translate_expose_address(
@@ -64,11 +61,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let pointer = self.memory_pointer(pointer)?;
 
-        llvm(self.builder.build_ptr_to_int(
-            pointer,
-            self.pointer_integer_type(),
-            "pointer.exposed.address",
-        ))
+        llvm(
+            self.builder
+                .build_ptr_to_int(pointer, self.pointer_integer_type(), "pointer.exposed.address"),
+        )
         .map(BasicValueEnum::from)
     }
 
@@ -82,8 +78,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         };
 
         let address = self.operand(address).map(|value| {
-            int_value(value)
-                .expect("checked MIR memory translation requires an established mapping or value")
+            int_value(value).expect("checked MIR memory translation requires an established mapping or value")
         })?;
 
         let result = self.operation_result_type(operation);
@@ -92,11 +87,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR memory translation violated an established compiler contract");
         };
 
-        llvm(
-            self.builder
-                .build_int_to_ptr(address, pointer, "pointer.reconstructed.address"),
-        )
-        .map(BasicValueEnum::from)
+        llvm(self.builder.build_int_to_ptr(address, pointer, "pointer.reconstructed.address")).map(BasicValueEnum::from)
     }
 
     pub(in crate::translation::unit::memory) fn translate_address_comparison(
@@ -108,13 +99,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR memory translation violated an established compiler contract");
         };
 
-        let left = self
-            .memory_pointer(left)
-            .and_then(|value| self.pointer_address(value))?;
+        let left = self.memory_pointer(left).and_then(|value| self.pointer_address(value))?;
 
-        let right = self
-            .memory_pointer(right)
-            .and_then(|value| self.pointer_address(value))?;
+        let right = self.memory_pointer(right).and_then(|value| self.pointer_address(value))?;
 
         let predicate = match comparison {
             PointerAddressComparison::Equal => inkwell::IntPredicate::EQ,
@@ -163,7 +150,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .address_space(role)
             .ok_or(CodegenFailure::UnsupportedTarget)?;
 
-        let expected = crate::conversion::target_value(expected, "address_space")?;
+        let expected = crate::conversion::address_space(expected)?;
 
         if pointer.get_type().get_address_space() != expected {
             panic!("checked MIR memory translation violated an established compiler contract");
@@ -172,31 +159,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(pointer)
     }
 
-    pub(in crate::translation::unit::memory) fn translate_catastrophic_abort(
-        &mut self,
-    ) -> Result<(), CodegenFailure> {
-        crate::native::call_void_intrinsic(
-            self.module,
-            self.types.context(),
-            &self.builder,
-            "llvm.trap",
-        )
+    pub(in crate::translation::unit::memory) fn translate_catastrophic_abort(&mut self) -> Result<(), CodegenFailure> {
+        crate::native::call_void_intrinsic(self.module, self.types.context(), &self.builder, "llvm.trap")
     }
 
-    pub(in crate::translation::unit::memory) fn translate_debugger_trap(
-        &mut self,
-    ) -> Result<(), CodegenFailure> {
-        crate::native::call_void_intrinsic(
-            self.module,
-            self.types.context(),
-            &self.builder,
-            "llvm.debugtrap",
-        )
+    pub(in crate::translation::unit::memory) fn translate_debugger_trap(&mut self) -> Result<(), CodegenFailure> {
+        crate::native::call_void_intrinsic(self.module, self.types.context(), &self.builder, "llvm.debugtrap")
     }
 
-    pub(in crate::translation::unit::memory) fn translate_spin_loop_hint(
-        &mut self,
-    ) -> Result<(), CodegenFailure> {
+    pub(in crate::translation::unit::memory) fn translate_spin_loop_hint(&mut self) -> Result<(), CodegenFailure> {
         match self.request.target().profile().machine().architecture() {
             TargetArchitecture::X86_64 => crate::native::call_void_intrinsic(
                 self.module,
@@ -208,21 +179,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let context = self.types.context();
                 let word = context.i32_type();
 
-                let function = self
-                    .module
-                    .get_function("llvm.aarch64.hint")
-                    .unwrap_or_else(|| {
-                        self.module.add_function(
-                            "llvm.aarch64.hint",
-                            context.void_type().fn_type(&[word.into()], false),
-                            None,
-                        )
-                    });
+                let function = self.module.get_function("llvm.aarch64.hint").unwrap_or_else(|| {
+                    self.module.add_function(
+                        "llvm.aarch64.hint",
+                        context.void_type().fn_type(&[word.into()], false),
+                        None,
+                    )
+                });
 
-                llvm(
-                    self.builder
-                        .build_call(function, &[word.const_int(1, false).into()], ""),
-                )?;
+                llvm(self.builder.build_call(function, &[word.const_int(1, false).into()], ""))?;
 
                 Ok(())
             }
@@ -252,9 +217,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 }
 
-pub(in crate::translation::unit::memory) const fn llvm_memory_order(
-    order: MemoryOrder,
-) -> inkwell::AtomicOrdering {
+pub(in crate::translation::unit::memory) const fn llvm_memory_order(order: MemoryOrder) -> inkwell::AtomicOrdering {
     match order {
         MemoryOrder::Relaxed => inkwell::AtomicOrdering::Monotonic,
         MemoryOrder::Acquire => inkwell::AtomicOrdering::Acquire,

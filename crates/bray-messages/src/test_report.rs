@@ -62,9 +62,7 @@ pub struct TestReportMessageRenderer {
 impl TestReportMessageRenderer {
     /// Creates a renderer for the selected locale.
     pub const fn new(locale: DiagnosticLocale) -> Self {
-        Self {
-            catalog: MessageCatalog::new(locale),
-        }
+        Self { catalog: MessageCatalog::new(locale) }
     }
 
     /// Creates an English renderer.
@@ -93,12 +91,7 @@ impl TestReportMessageRenderer {
     }
 
     /// Renders a completed invocation for a streamed batch report.
-    pub fn live_result(
-        self,
-        identity: &str,
-        outcome: TestReportOutcome,
-        duration: Option<Duration>,
-    ) -> String {
+    pub fn live_result(self, identity: &str, outcome: TestReportOutcome, duration: Option<Duration>) -> String {
         let result = self.result_operation(outcome);
 
         match duration {
@@ -114,8 +107,7 @@ impl TestReportMessageRenderer {
 
     /// Renders aggregate pass, failure, and filtering counts.
     pub fn summary_counts(self, passed: usize, failed: usize, filtered: usize) -> String {
-        self.catalog
-            .test_report_summary_counts(passed, failed, filtered)
+        self.catalog.test_report_summary_counts(passed, failed, filtered)
     }
 
     /// Renders an elapsed duration with compact units selected from its magnitude.
@@ -143,22 +135,17 @@ impl TestReportMessageRenderer {
     }
 
     /// Renders the typed worker formation failure, when the report contains one.
-    pub fn worker_failure(
-        self,
-        identity: &str,
-        report: &bray_test_protocol::TestPanicReport,
-    ) -> Option<String> {
+    pub fn worker_failure(self, identity: &str, report: &bray_test_protocol::TestPanicReport) -> Option<String> {
         self.catalog.test_report_worker_failure(identity, report)
     }
 
-    /// Renders the specific cause of timeout admission failure, when applicable.
-    pub fn timeout_admission_failure(
+    /// Renders the specific cause of an infrastructure failure, when one is known.
+    pub fn infrastructure_failure(
         self,
         identity: &str,
         failure: bray_test_protocol::TestInfrastructureFailure,
     ) -> Option<String> {
-        self.catalog
-            .test_report_timeout_admission_failure(identity, failure)
+        self.catalog.test_report_infrastructure_failure(identity, failure)
     }
 }
 
@@ -188,10 +175,7 @@ mod tests {
         assert_eq!(renderer.heading(1), "Running 1 test");
         assert_eq!(renderer.heading(2), "Running 2 tests");
 
-        assert_eq!(
-            renderer.result_operation(TestReportOutcome::Passed),
-            "Passed"
-        );
+        assert_eq!(renderer.result_operation(TestReportOutcome::Passed), "Passed");
 
         assert_eq!(
             renderer.live_result(
@@ -202,14 +186,8 @@ mod tests {
             "Panicked std::test (1.25 s)"
         );
 
-        assert_eq!(
-            renderer.summary_operation(TestReportSummaryStatus::Finished),
-            "Finished"
-        );
+        assert_eq!(renderer.summary_operation(TestReportSummaryStatus::Finished), "Finished");
 
-        assert_eq!(
-            renderer.summary_counts(2, 0, 4),
-            "2 passed, 0 failed, 4 filtered out"
-        );
+        assert_eq!(renderer.summary_counts(2, 0, 4), "2 passed, 0 failed, 4 filtered out");
     }
 }

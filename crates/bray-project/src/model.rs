@@ -6,10 +6,7 @@ use bray_standard_library::PackageSourceAuthority;
 use bray_symbols::{PackageIdentity, PackageVersion, ProductIdentity, ProductKind};
 use bray_target::{TargetIdentity, TargetOutputKind, TargetProfile, TargetPropertyKind};
 
-use crate::{
-    GeneratedSource, GeneratorIdentity, ProjectBuildNode, ProjectGenerator, ProjectPath,
-    TargetPredicate,
-};
+use crate::{GeneratedSource, GeneratorIdentity, ProjectBuildNode, ProjectGenerator, ProjectPath, TargetPredicate};
 
 /// A canonical package feature name.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -93,11 +90,7 @@ pub struct ProjectSourceRoot {
 
 impl ProjectSourceRoot {
     pub(crate) fn new(name: Arc<str>, path: ProjectPath, sources: Arc<[ProjectPath]>) -> Self {
-        Self {
-            name,
-            path,
-            sources,
-        }
+        Self { name, path, sources }
     }
 
     /// Returns the package-local source-root name.
@@ -283,11 +276,7 @@ impl ProjectTargetBuildPlan {
         packages: Arc<[PackageIdentity]>,
         products: Arc<[ProductIdentity]>,
     ) -> Self {
-        Self {
-            target,
-            packages,
-            products,
-        }
+        Self { target, packages, products }
     }
 
     /// Returns the target whose active dependency graph this plan orders.
@@ -456,9 +445,9 @@ impl ProjectGraph {
         product: &'graph ProjectProduct,
         target: &'graph TargetIdentity,
     ) -> impl Iterator<Item = &'graph GeneratedSource> {
-        self.generated_sources.iter().filter(move |source| {
-            source.target() == target && product.generated_sources().contains(source.generator())
-        })
+        self.generated_sources
+            .iter()
+            .filter(move |source| source.target() == target && product.generated_sources().contains(source.generator()))
     }
 
     /// Returns cross-target product and generator work in dependency-first order.
@@ -473,8 +462,6 @@ impl ProjectGraph {
 
     /// Finds a package by canonical identity.
     pub fn package(&self, identity: &PackageIdentity) -> Option<&ProjectPackage> {
-        self.packages
-            .iter()
-            .find(|package| package.identity() == identity)
+        self.packages.iter().find(|package| package.identity() == identity)
     }
 }

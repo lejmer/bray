@@ -16,13 +16,9 @@ pub(crate) fn resolve_owned_availability<I: Copy + Ord>(
     }
 
     let parent_available = match parent_of(item) {
-        Some(parent) => resolve_owned_availability(
-            parent,
-            direct_availability,
-            resolved_availability,
-            resolving,
-            parent_of,
-        ),
+        Some(parent) => {
+            resolve_owned_availability(parent, direct_availability, resolved_availability, resolving, parent_of)
+        }
         None => true,
     };
 

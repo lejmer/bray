@@ -3,9 +3,8 @@ use bray_binder::BindingQueryContext;
 use super::build::SourceTemplateBuilder;
 use crate::fact::FactQueryError;
 use bray_bound_tree::{
-    BoundBlockId, BoundExpression, BoundExpressionId, BoundStructuredExpression,
-    CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation,
-    CheckedTemplateShortCircuitKind,
+    BoundBlockId, BoundExpression, BoundExpressionId, BoundStructuredExpression, CheckedTemplateNode,
+    CheckedTemplateNodeId, CheckedTemplateOperation, CheckedTemplateShortCircuitKind,
 };
 use bray_symbols::TypeId;
 
@@ -24,10 +23,7 @@ pub(super) struct TemplateBoundary {
 
 impl TemplateBoundary {
     pub(super) fn new(checkpoint: usize) -> Self {
-        Self {
-            checkpoint,
-            exits: Vec::new(),
-        }
+        Self { checkpoint, exits: Vec::new() }
     }
 }
 
@@ -38,15 +34,9 @@ pub(super) struct TemplateExit {
 }
 
 impl SourceTemplateBuilder<'_, '_, '_> {
-    pub(super) fn push_node(
-        &mut self,
-        operation: CheckedTemplateOperation,
-        ty: TypeId,
-    ) -> CheckedTemplateNodeId {
+    pub(super) fn push_node(&mut self, operation: CheckedTemplateOperation, ty: TypeId) -> CheckedTemplateNodeId {
         if let CheckedTemplateOperation::Convert { value, target } = &operation
-            && self.nodes[usize::try_from(value.raw()).expect("checked conversion input fits host")]
-                .ty()
-                == *target
+            && self.nodes[usize::try_from(value.raw()).expect("checked conversion input fits host")].ty() == *target
         {
             return *value;
         }
@@ -63,8 +53,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             return value;
         };
 
-        let node =
-            &self.nodes[usize::try_from(value.raw()).expect("checked sequence value fits host")];
+        let node = &self.nodes[usize::try_from(value.raw()).expect("checked sequence value fits host")];
 
         if before == value || matches!(node.operation(), CheckedTemplateOperation::Unreachable) {
             return value;
@@ -75,10 +64,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.push_node(CheckedTemplateOperation::Sequence { before, value }, ty)
     }
 
-    pub(super) fn record_evaluation(
-        &mut self,
-        value: CheckedTemplateNodeId,
-    ) -> CheckedTemplateNodeId {
+    pub(super) fn record_evaluation(&mut self, value: CheckedTemplateNodeId) -> CheckedTemplateNodeId {
         let value = self.sequence(value);
 
         self.evaluation = Some(value);
@@ -96,14 +82,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         value: CheckedTemplateNodeId,
         ty: TypeId,
     ) {
-        let value =
-            if self.nodes[usize::try_from(value.raw()).expect("checked exit value fits host")].ty()
-                == ty
-            {
-                value
-            } else {
-                self.push_node(CheckedTemplateOperation::Convert { value, target: ty }, ty)
-            };
+        let value = if self.nodes[usize::try_from(value.raw()).expect("checked exit value fits host")].ty() == ty {
+            value
+        } else {
+            self.push_node(CheckedTemplateOperation::Convert { value, target: ty }, ty)
+        };
 
         let value = self.sequence(value);
 
@@ -119,11 +102,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .get_mut(&boundary)
             .expect("source exit has its owning boundary")
             .exits
-            .push(TemplateExit {
-                path: self.path,
-                value,
-                updates,
-            });
+            .push(TemplateExit { path: self.path, value, updates });
 
         self.path = TemplatePath::Unreachable;
     }
@@ -134,17 +113,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         mut value: CheckedTemplateNodeId,
         ty: TypeId,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        let boundary = self
-            .exits
-            .remove(&boundary)
-            .expect("completed region has its owning boundary");
+        let boundary = self.exits.remove(&boundary).expect("completed region has its owning boundary");
 
-        for TemplateExit {
-            path,
-            value: exited,
-            updates,
-        } in boundary.exits.into_iter().rev()
-        {
+        for TemplateExit { path, value: exited, updates } in boundary.exits.into_iter().rev() {
             match path {
                 TemplatePath::Always => {
                     value = exited;
@@ -154,14 +125,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     }
                 }
                 TemplatePath::When(condition) => {
-                    value = self.commit_choice(
-                        condition,
-                        exited,
-                        value,
-                        ty,
-                        updates,
-                        Default::default(),
-                    );
+                    value = self.commit_choice(condition, exited, value, ty, updates, Default::default());
                 }
                 TemplatePath::Unreachable => {}
             }
@@ -177,9 +141,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         id: BoundExpressionId,
         expression: &BoundStructuredExpression,
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
-        let Some(bray_bound_tree::SemanticSelection::Propagation(selection)) =
-            self.selections.expression(id)
-        else {
+        let Some(bray_bound_tree::SemanticSelection::Propagation(selection)) = self.selections.expression(id) else {
             panic!("checked propagation retains its selected result boundary");
         };
 
@@ -207,39 +169,20 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 let term = self.nullable_absence_term(*result_type)?;
 
                 let exit = self.push_node(
-                    CheckedTemplateOperation::Constant {
-                        term,
-                        usage: Default::default(),
-                    },
+                    CheckedTemplateOperation::Constant { term, usage: Default::default() },
                     *result_type,
                 );
 
-                (
-                    condition,
-                    exit,
-                    CheckedTemplateOperation::NullableValue { subject },
-                )
+                (condition, exit, CheckedTemplateOperation::NullableValue { subject })
             }
-            bray_bound_tree::SelectedPropagation::Result {
-                result_type,
-                error_conversion,
-                error,
-                success,
-                ..
-            } => {
+            bray_bound_tree::SelectedPropagation::Result { result_type, error_conversion, error, success, .. } => {
                 let condition = self.push_node(
-                    CheckedTemplateOperation::VariantTest {
-                        subject,
-                        variant: success.0.into(),
-                    },
+                    CheckedTemplateOperation::VariantTest { subject, variant: success.0.into() },
                     boolean,
                 );
 
                 let error_value = self.push_node(
-                    CheckedTemplateOperation::Project {
-                        subject,
-                        member: error.1.into(),
-                    },
+                    CheckedTemplateOperation::Project { subject, member: error.1.into() },
                     error_conversion.source_type(),
                 );
 
@@ -247,20 +190,14 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 let error_value = self.push_node(converted, error_conversion.target_type());
 
                 let exit = self.push_node(
-                    CheckedTemplateOperation::construct(
-                        Some(error.0.into()),
-                        [(error.1.into(), error_value)],
-                    ),
+                    CheckedTemplateOperation::construct(Some(error.0.into()), [(error.1.into(), error_value)]),
                     *result_type,
                 );
 
                 (
                     condition,
                     exit,
-                    CheckedTemplateOperation::Project {
-                        subject,
-                        member: success.1.into(),
-                    },
+                    CheckedTemplateOperation::Project { subject, member: success.1.into() },
                 )
             }
             bray_bound_tree::SelectedPropagation::CurrentRun { .. } => {
@@ -273,9 +210,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.path = self.refine_path(path, condition, false)?;
 
         self.record_exit(
-            selection
-                .boundary()
-                .expect("constant propagation has a value boundary"),
+            selection.boundary().expect("constant propagation has a value boundary"),
             exit,
             selection
                 .result_type()
@@ -296,11 +231,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let value = self.block_value(block, result)?;
 
-        self.finish_exit(
-            bray_bound_tree::SelectedPropagationBoundary::Callable,
-            value,
-            result,
-        )
+        self.finish_exit(bray_bound_tree::SelectedPropagationBoundary::Callable, value, result)
     }
 
     /// Builds a callable body that checks its asserted `postconditions` when it completes
@@ -337,9 +268,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             let ty = input.ty();
 
             let node = self.push_node(
-                CheckedTemplateOperation::Input(bray_bound_tree::CheckedTemplateInputId::new(
-                    super::build::index(position),
-                )),
+                CheckedTemplateOperation::Input(bray_bound_tree::CheckedTemplateInputId::new(super::build::index(
+                    position,
+                ))),
                 ty,
             );
 
@@ -399,11 +330,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             let condition = self.apply_template(&check.condition, &arguments, Some(body), None, None)?;
 
             let checked = self.push_node(
-                CheckedTemplateOperation::PostconditionCheck {
-                    value,
-                    condition,
-                    entry: Some(check.entry),
-                },
+                CheckedTemplateOperation::PostconditionCheck { value, condition, entry: Some(check.entry) },
                 result,
             );
 
@@ -434,24 +361,16 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         block: BoundBlockId,
         ty: TypeId,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        if self
-            .execution
-            .is_some_and(|execution| !execution.is_reachable(block.into()))
-        {
+        if self.execution.is_some_and(|execution| !execution.is_reachable(block.into())) {
             self.path = TemplatePath::Unreachable;
 
             return Ok(self.unreachable_node(ty));
         }
 
-        let block = self
-            .unit
-            .view()
-            .block(block)
-            .expect("checked template block exists");
+        let block = self.unit.view().block(block).expect("checked template block exists");
 
-        let boundary = bray_bound_tree::SelectedPropagationBoundary::YieldRegion(
-            block.origin().source_anchor().syntax(),
-        );
+        let boundary =
+            bray_bound_tree::SelectedPropagationBoundary::YieldRegion(block.origin().source_anchor().syntax());
 
         assert!(
             self.exits
@@ -474,23 +393,17 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     let value = self.expression(constant.initializer())?;
                     let value = self.record_evaluation(value);
 
-                    let symbol = constant
-                        .symbol()
-                        .expect("checked local constant has a symbol");
+                    let symbol = constant.symbol().expect("checked local constant has a symbol");
 
-                    self.bindings.insert(
-                        bray_bound_tree::BoundReferenceTarget::Local(symbol.into()),
-                        value,
-                    );
+                    self.bindings
+                        .insert(bray_bound_tree::BoundReferenceTarget::Local(symbol.into()), value);
                 }
                 bray_bound_tree::BoundBlockItem::LocalBinding(binding) => {
                     if self.is_callable_value(binding.initializer()) {
                         continue;
                     }
 
-                    if let Some(producer) =
-                        self.generator_observations.producer(binding.initializer())
-                    {
+                    if let Some(producer) = self.generator_observations.producer(binding.initializer()) {
                         self.generator_summary(producer)?;
                         continue;
                     }
@@ -506,11 +419,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                         continue;
                     }
 
-                    let expression = self
-                        .unit
-                        .view()
-                        .expression(*id)
-                        .expect("checked block item exists");
+                    let expression = self.unit.view().expression(*id).expect("checked block item exists");
 
                     if let BoundExpression::ControlTransfer(transfer) = expression {
                         if transfer.kind() == bray_bound_tree::BoundControlTransferKind::Yield
@@ -521,9 +430,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                         {
                             self.generator_yield(
                                 root,
-                                transfer
-                                    .operand()
-                                    .expect("Boolean generator yield retains its value"),
+                                transfer.operand().expect("Boolean generator yield retains its value"),
                             )?;
 
                             continue;
@@ -532,24 +439,20 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                         match transfer.kind() {
                             bray_bound_tree::BoundControlTransferKind::Yield
                             | bray_bound_tree::BoundControlTransferKind::Return => {
-                                let (boundary, result) = if transfer.kind()
-                                    == bray_bound_tree::BoundControlTransferKind::Return
-                                {
-                                    (
-                                        bray_bound_tree::SelectedPropagationBoundary::Callable,
-                                        self.return_type
-                                            .expect("checked return belongs to its callable body"),
-                                    )
-                                } else {
-                                    (
-                                        bray_bound_tree::SelectedPropagationBoundary::YieldRegion(
-                                            transfer
-                                                .target()
-                                                .expect("checked yield has a selected region"),
-                                        ),
-                                        ty,
-                                    )
-                                };
+                                let (boundary, result) =
+                                    if transfer.kind() == bray_bound_tree::BoundControlTransferKind::Return {
+                                        (
+                                            bray_bound_tree::SelectedPropagationBoundary::Callable,
+                                            self.return_type.expect("checked return belongs to its callable body"),
+                                        )
+                                    } else {
+                                        (
+                                            bray_bound_tree::SelectedPropagationBoundary::YieldRegion(
+                                                transfer.target().expect("checked yield has a selected region"),
+                                            ),
+                                            ty,
+                                        )
+                                    };
 
                                 let value = transfer
                                     .operand()
@@ -560,9 +463,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                                 self.record_exit(boundary, value, result);
                                 break;
                             }
-                            _ => panic!(
-                                "admitted constant body contains an unsupported control transfer"
-                            ),
+                            _ => panic!("admitted constant body contains an unsupported control transfer"),
                         }
                     }
 
@@ -631,14 +532,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.path = self.merge_paths(true_path, self.path)?;
         self.evaluation = evaluation;
 
-        Ok(self.commit_choice(
-            condition,
-            when_true,
-            when_false,
-            ty,
-            true_bindings.outer,
-            false_bindings.outer,
-        ))
+        Ok(self.commit_choice(condition, when_true, when_false, ty, true_bindings.outer, false_bindings.outer))
     }
 
     pub(super) fn match_value(
@@ -700,14 +594,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
             active.extend(updates.local);
 
-            let boolean = self.nodes
-                [usize::try_from(pattern.raw()).expect("checked condition fits host")]
-            .ty();
+            let boolean = self.nodes[usize::try_from(pattern.raw()).expect("checked condition fits host")].ty();
 
             let absent = self.boolean_constant(false)?;
 
-            condition =
-                self.commit_choice(pattern, guard, absent, boolean, active, Default::default());
+            condition = self.commit_choice(pattern, guard, absent, boolean, active, Default::default());
         }
 
         let condition = self.record_evaluation(condition);
@@ -729,14 +620,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.path = self.merge_paths(true_path, self.path)?;
         self.evaluation = evaluation;
 
-        Ok(self.commit_choice(
-            condition,
-            when_true,
-            when_false,
-            ty,
-            true_bindings.outer,
-            false_bindings.outer,
-        ))
+        Ok(self.commit_choice(condition, when_true, when_false, ty, true_bindings.outer, false_bindings.outer))
     }
 
     fn is_callable_value(&self, expression: BoundExpressionId) -> bool {
@@ -767,10 +651,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .compilation()
             .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
-        Ok(self.push_node(
-            CheckedTemplateOperation::ShortCircuit { kind, left, right },
-            ty,
-        ))
+        Ok(self.push_node(CheckedTemplateOperation::ShortCircuit { kind, left, right }, ty))
     }
 
     pub(super) fn refine_path(
@@ -802,11 +683,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         Ok(match path {
             TemplatePath::Always => TemplatePath::When(condition),
-            TemplatePath::When(previous) => TemplatePath::When(self.boolean_operation(
-                CheckedTemplateShortCircuitKind::And,
-                previous,
-                condition,
-            )?),
+            TemplatePath::When(previous) => {
+                TemplatePath::When(self.boolean_operation(CheckedTemplateShortCircuitKind::And, previous, condition)?)
+            }
             TemplatePath::Unreachable => {
                 unreachable!("unreachable paths were excluded before refining")
             }
@@ -821,9 +700,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok(match (left, right) {
             (TemplatePath::Always, _) | (_, TemplatePath::Always) => TemplatePath::Always,
             (TemplatePath::Unreachable, other) | (other, TemplatePath::Unreachable) => other,
-            (TemplatePath::When(left), TemplatePath::When(right)) => TemplatePath::When(
-                self.boolean_operation(CheckedTemplateShortCircuitKind::Or, left, right)?,
-            ),
+            (TemplatePath::When(left), TemplatePath::When(right)) => {
+                TemplatePath::When(self.boolean_operation(CheckedTemplateShortCircuitKind::Or, left, right)?)
+            }
         })
     }
 
@@ -836,18 +715,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     ) -> CheckedTemplateNodeId {
         if when_true == when_false
             || [when_true, when_false].iter().all(|node| {
-                self.nodes[usize::try_from(node.raw()).expect("checked template node fits host")]
-                    .operation()
+                self.nodes[usize::try_from(node.raw()).expect("checked template node fits host")].operation()
                     == &CheckedTemplateOperation::Unreachable
             })
         {
-            return self.push_node(
-                CheckedTemplateOperation::Sequence {
-                    before: condition,
-                    value: when_true,
-                },
-                ty,
-            );
+            return self.push_node(CheckedTemplateOperation::Sequence { before: condition, value: when_true }, ty);
         }
 
         self.push_node(
@@ -861,61 +733,41 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         )
     }
 
-    pub(super) fn boolean_constant(
-        &mut self,
-        value: bool,
-    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
+    pub(super) fn boolean_constant(&mut self, value: bool) -> Result<CheckedTemplateNodeId, FactQueryError> {
         let ty = self
             .context
             .compilation()
             .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
-        let value = self.context.semantic_values().intern_constant_value(
-            bray_symbols::ConstantValueData::new(
+        let value = self
+            .context
+            .semantic_values()
+            .intern_constant_value(bray_symbols::ConstantValueData::new(
                 ty,
                 bray_symbols::ConstantValueKind::Boolean(value),
-            ),
-        )?;
+            ))?;
 
         let term = self
             .context
             .semantic_values()
             .intern_constant_term(bray_symbols::ConstantTermData::Value(value))?;
 
-        Ok(self.push_node(
-            CheckedTemplateOperation::Constant {
-                term,
-                usage: Default::default(),
-            },
-            ty,
-        ))
+        Ok(self.push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, ty))
     }
 
     pub(super) fn unit_node(&mut self, ty: TypeId) -> CheckedTemplateNodeId {
-        assert!(
-            self.is_unit(ty),
-            "checked implicit unit completion has unit type"
-        );
+        assert!(self.is_unit(ty), "checked implicit unit completion has unit type");
 
         let values = self.context.semantic_values();
 
         let value = values
-            .intern_constant_value(bray_symbols::ConstantValueData::new(
-                ty,
-                bray_symbols::ConstantValueKind::Unit,
-            ))
+            .intern_constant_value(bray_symbols::ConstantValueData::new(ty, bray_symbols::ConstantValueKind::Unit))
             .expect("unit completion satisfies its checked representation");
 
         let term = values
             .intern_constant_term(bray_symbols::ConstantTermData::Value(value))
             .expect("unit completion belongs to this store");
 
-        self.push_node(
-            CheckedTemplateOperation::Constant {
-                term,
-                usage: Default::default(),
-            },
-            ty,
-        )
+        self.push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, ty)
     }
 }

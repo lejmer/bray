@@ -2,9 +2,8 @@ use serde::Serialize;
 
 use super::super::DiagnosticTypeJson;
 use super::contract_mismatch::{
-    DiagnosticCallableContractMismatchJson, DiagnosticGenericConstraintMismatchJson,
-      
-      generic_parameter_category_key, receiver_mode_key,
+    DiagnosticCallableContractMismatchJson, DiagnosticGenericConstraintMismatchJson, generic_parameter_category_key,
+    receiver_mode_key,
 };
 
 #[derive(Serialize)]
@@ -119,28 +118,21 @@ impl DiagnosticTraitFulfillmentMismatchJson {
         match mismatch {
             Mismatch::MemberCategory => Self::MemberCategory,
             Mismatch::FulfillmentIsNotGeneric => Self::FulfillmentIsNotGeneric,
-            Mismatch::GenericParameterCount { required, provided } => Self::GenericParameterCount {
-                required: *required,
-                provided: *provided,
-            },
-            Mismatch::GenericParameterCategory {
-                ordinal,
-                required,
-                provided,
-            } => Self::GenericParameterCategory {
+            Mismatch::GenericParameterCount { required, provided } => {
+                Self::GenericParameterCount { required: *required, provided: *provided }
+            }
+            Mismatch::GenericParameterCategory { ordinal, required, provided } => Self::GenericParameterCategory {
                 ordinal: *ordinal,
                 required: generic_parameter_category_key(*required),
                 provided: generic_parameter_category_key(*provided),
             },
-            Mismatch::GenericConstantParameterType {
-                ordinal,
-                required,
-                provided,
-            } => Self::GenericConstantParameterType {
-                ordinal: *ordinal,
-                required: DiagnosticTypeJson::from_type(required),
-                provided: DiagnosticTypeJson::from_type(provided),
-            },
+            Mismatch::GenericConstantParameterType { ordinal, required, provided } => {
+                Self::GenericConstantParameterType {
+                    ordinal: *ordinal,
+                    required: DiagnosticTypeJson::from_type(required),
+                    provided: DiagnosticTypeJson::from_type(provided),
+                }
+            }
             Mismatch::GenericConstraints(mismatch) => Self::GenericConstraints {
                 mismatch: DiagnosticGenericConstraintMismatchJson::from_mismatch(mismatch),
             },
@@ -165,43 +157,24 @@ impl DiagnosticTraitFulfillmentMismatchJson {
                 provided: provided.as_str(),
             },
             Mismatch::CallableParameterCount { required, provided } => {
-                Self::CallableParameterCount {
-                    required: *required,
-                    provided: *provided,
-                }
+                Self::CallableParameterCount { required: *required, provided: *provided }
             }
-            Mismatch::CallableParameterName {
-                ordinal,
-                required,
-                provided,
-            } => Self::CallableParameterName {
+            Mismatch::CallableParameterName { ordinal, required, provided } => Self::CallableParameterName {
                 ordinal: *ordinal,
                 required: required.as_str().to_owned(),
                 provided: provided.as_str().to_owned(),
             },
-            Mismatch::CallableParameterPosition {
-                ordinal,
-                required,
-                provided,
-            } => Self::CallableParameterPosition {
+            Mismatch::CallableParameterPosition { ordinal, required, provided } => Self::CallableParameterPosition {
                 ordinal: *ordinal,
                 required: required.as_str(),
                 provided: provided.as_str(),
             },
-            Mismatch::CallableParameterMode {
-                ordinal,
-                required,
-                provided,
-            } => Self::CallableParameterMode {
+            Mismatch::CallableParameterMode { ordinal, required, provided } => Self::CallableParameterMode {
                 ordinal: *ordinal,
                 required: required.as_str(),
                 provided: provided.as_str(),
             },
-            Mismatch::CallableParameterType {
-                ordinal,
-                required,
-                provided,
-            } => Self::CallableParameterType {
+            Mismatch::CallableParameterType { ordinal, required, provided } => Self::CallableParameterType {
                 ordinal: *ordinal,
                 required: DiagnosticTypeJson::from_type(required),
                 provided: DiagnosticTypeJson::from_type(provided),
@@ -210,11 +183,7 @@ impl DiagnosticTraitFulfillmentMismatchJson {
                 required: DiagnosticTypeJson::from_type(required),
                 provided: DiagnosticTypeJson::from_type(provided),
             },
-            Mismatch::CallableParameterDefault {
-                ordinal,
-                required,
-                provided,
-            } => Self::CallableParameterDefault {
+            Mismatch::CallableParameterDefault { ordinal, required, provided } => Self::CallableParameterDefault {
                 ordinal: *ordinal,
                 required: *required,
                 provided: *provided,
@@ -227,30 +196,18 @@ impl DiagnosticTraitFulfillmentMismatchJson {
                 provided: DiagnosticTypeJson::from_type(provided),
             },
             Mismatch::TypeValueUnavailable => Self::TypeValueUnavailable,
-            Mismatch::PredicateTrust { required, provided } => Self::PredicateTrust {
-                required: *required,
-                provided: *provided,
-            },
-            Mismatch::PredicateParameterCount { required, provided } => {
-                Self::PredicateParameterCount {
-                    required: *required,
-                    provided: *provided,
-                }
+            Mismatch::PredicateTrust { required, provided } => {
+                Self::PredicateTrust { required: *required, provided: *provided }
             }
-            Mismatch::PredicateParameterName {
-                ordinal,
-                required,
-                provided,
-            } => Self::PredicateParameterName {
+            Mismatch::PredicateParameterCount { required, provided } => {
+                Self::PredicateParameterCount { required: *required, provided: *provided }
+            }
+            Mismatch::PredicateParameterName { ordinal, required, provided } => Self::PredicateParameterName {
                 ordinal: *ordinal,
                 required: required.as_str().to_owned(),
                 provided: provided.as_str().to_owned(),
             },
-            Mismatch::PredicateParameterType {
-                ordinal,
-                required,
-                provided,
-            } => Self::PredicateParameterType {
+            Mismatch::PredicateParameterType { ordinal, required, provided } => Self::PredicateParameterType {
                 ordinal: *ordinal,
                 required: DiagnosticTypeJson::from_type(required),
                 provided: DiagnosticTypeJson::from_type(provided),

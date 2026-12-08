@@ -70,7 +70,11 @@ impl From<ExecutionLaneSelectionError> for SchedulerError {
 }
 
 impl From<crate::cancellation::CancellationWakeRegistrationError> for SchedulerError {
-    fn from(_: crate::cancellation::CancellationWakeRegistrationError) -> Self {
-        Self::CancellationWakeIdentityExhausted
+    fn from(error: crate::cancellation::CancellationWakeRegistrationError) -> Self {
+        match error {
+            crate::cancellation::CancellationWakeRegistrationError::IdentityExhausted => {
+                Self::CancellationWakeIdentityExhausted
+            }
+        }
     }
 }

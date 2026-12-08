@@ -1,4 +1,7 @@
-use bray_bound_tree::{BoundDependencyRequirement, BoundExpressionId, CheckedDependencyContracts, CheckedExpressionTypes, CheckedSemanticSelections};
+use bray_bound_tree::{
+    BoundDependencyRequirement, BoundExpressionId, CheckedDependencyContracts, CheckedExpressionTypes,
+    CheckedSemanticSelections,
+};
 
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
@@ -9,7 +12,10 @@ impl super::ValueInputs {
         types: &CheckedExpressionTypes,
         selections: &CheckedSemanticSelections,
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
-        if matches!(request.view().kind(), bray_bound_tree::BoundUnitKind::ContractClause | bray_bound_tree::BoundUnitKind::PredicateDefinition) {
+        if matches!(
+            request.view().kind(),
+            bray_bound_tree::BoundUnitKind::ContractClause | bray_bound_tree::BoundUnitKind::PredicateDefinition
+        ) {
             return Ok(());
         }
 
@@ -34,9 +40,12 @@ impl super::ValueInputs {
         request: CheckerUnitView<'_, C>,
         dependencies: &CheckedDependencyContracts,
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
-        let mut pending = dependencies.calls().values()
+        let mut pending = dependencies
+            .calls()
+            .values()
             .flat_map(|call| call.phase_contracts())
-            .flat_map(|contract| contract.requirements()).collect::<Vec<_>>();
+            .flat_map(|contract| contract.requirements())
+            .collect::<Vec<_>>();
 
         while let Some(requirement) = pending.pop() {
             match requirement {
@@ -59,10 +68,15 @@ impl super::ValueInputs {
         Ok(match self.borrow_free_types.entry(ty) {
             std::collections::btree_map::Entry::Occupied(entry) => *entry.get(),
             std::collections::btree_map::Entry::Vacant(entry) => {
-                let logical = matches!(request.view().kind(), bray_bound_tree::BoundUnitKind::ContractClause | bray_bound_tree::BoundUnitKind::PredicateDefinition);
+                let logical = matches!(
+                    request.view().kind(),
+                    bray_bound_tree::BoundUnitKind::ContractClause
+                        | bray_bound_tree::BoundUnitKind::PredicateDefinition
+                );
 
                 let borrow_free = if logical {
-                    crate::representation::reference_kind(request, ty) == Some(bray_symbols::DependencyReferenceKind::Address)
+                    crate::representation::reference_kind(request, ty)
+                        == Some(bray_symbols::DependencyReferenceKind::Address)
                 } else {
                     crate::storage::observation::carries_no_borrows(request, ty)?
                 };

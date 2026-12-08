@@ -5,12 +5,11 @@ use std::sync::{Arc, OnceLock};
 use bray_declarations::DeclarationId;
 
 use crate::{
-    AnySymbolId, AvailableCompilerKnownSymbols, CompilerKnownSymbolProvider, GenericArgument,
-    GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
-    GenericTypeParameterSymbolId, ImplementationInstanceData, ImplementationInstanceId,
-    ImplementationRequirementKey, ImportedSymbolSkeleton, ModulePathKey,
-    NamedTraitImplementationSymbolId, PackageIdentity, SemanticValueStore, SymbolId, SymbolKey,
-    SymbolKind, SymbolRootKey, TraitApplicationData, TraitSymbolId, TypeData, TypeId,
+    AnySymbolId, AvailableCompilerKnownSymbols, CompilerKnownSymbolProvider, GenericArgument, GenericOwnerId,
+    GenericParameterSymbolId, GenericSubstitutionData, GenericTypeParameterSymbolId, ImplementationInstanceData,
+    ImplementationInstanceId, ImplementationRequirementKey, ImportedSymbolSkeleton, ModulePathKey,
+    NamedTraitImplementationSymbolId, PackageIdentity, SemanticValueStore, SymbolId, SymbolKey, SymbolKind,
+    SymbolRootKey, TraitApplicationData, TraitSymbolId, TypeData, TypeId,
 };
 
 /// Imported package, module, and declaration identities used by cross-crate lookup tests.
@@ -28,12 +27,7 @@ pub fn imported_lookup_fixture(
     declaration_kind: SymbolKind,
     declaration_name: &str,
 ) -> ImportedLookupFixture {
-    imported_lookup_fixture_at_module(
-        package_name,
-        [module_name],
-        declaration_kind,
-        declaration_name,
-    )
+    imported_lookup_fixture_at_module(package_name, [module_name], declaration_kind, declaration_name)
 }
 
 /// Builds one imported package with an exported logical module path and declaration.
@@ -128,10 +122,7 @@ fn imported_lookup_fixture_from_paths(
         .symbol_by_external_key(&fixture.declaration_key)
         .unwrap_or_else(|| panic!("test imported declaration must be present"));
 
-    ImportedLookupFixture {
-        symbols,
-        declaration,
-    }
+    ImportedLookupFixture { symbols, declaration }
 }
 
 /// Returns a process-wide compiler-known symbol view with every target role available.
@@ -160,9 +151,7 @@ pub fn source_function_key() -> SymbolKey {
 
     let module = SymbolKey::module(SymbolRootKey::Package(package), path);
 
-    let Some(function) =
-        SymbolKey::source_declaration(module, SymbolKind::Function, DeclarationId::new(0))
-    else {
+    let Some(function) = SymbolKey::source_declaration(module, SymbolKind::Function, DeclarationId::new(0)) else {
         panic!("function symbols must be source-declared");
     };
 
@@ -212,10 +201,7 @@ pub fn implementation_requirement(
 }
 
 /// Creates and interns one implementation witness for tests.
-pub fn implementation_instance(
-    values: &SemanticValueStore,
-    symbol: u32,
-) -> ImplementationInstanceId {
+pub fn implementation_instance(values: &SemanticValueStore, symbol: u32) -> ImplementationInstanceId {
     let definition = NamedTraitImplementationSymbolId::from_symbol_id(SymbolId::new(symbol));
 
     let substitution = empty_substitution(values, definition.into());
@@ -228,10 +214,7 @@ pub fn implementation_instance(
     }
 }
 
-fn empty_substitution(
-    values: &SemanticValueStore,
-    owner: AnySymbolId,
-) -> crate::GenericSubstitutionId {
+fn empty_substitution(values: &SemanticValueStore, owner: AnySymbolId) -> crate::GenericSubstitutionId {
     let owner = generic_owner(owner);
 
     let substitution = match GenericSubstitutionData::try_new(owner, [], []) {

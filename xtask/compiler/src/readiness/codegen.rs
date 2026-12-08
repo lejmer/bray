@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use serde::Deserialize;
 
-use super::workspace::{RustWorkspace, is_fixture_anchor, require_unique_names};
+use super::workspace::{RustWorkspace, SourceAnchor, is_fixture_anchor, require_unique_names};
 
 const REQUIRED_CONTRACTS: &[&str] = &[
     "requested-artifact-only generation",
@@ -92,12 +92,6 @@ struct ClosedCategory {
     production: SourceAnchor,
 }
 
-#[derive(Deserialize)]
-struct SourceAnchor {
-    path: String,
-    symbol: String,
-}
-
 pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
     let fixture: CoverageFixture = workspace.read_fixture("codegen-coverage.json")?;
 
@@ -119,21 +113,10 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
     require_backend_neutral_boundaries(workspace)
 }
 
-fn require_enum_coverage(
-    rows: &[CoverageRow],
-    workspace: &RustWorkspace,
-    enum_name: &str,
-) -> Result<(), String> {
-    let expected = workspace
-        .enum_variants(enum_name)?
-        .iter()
-        .cloned()
-        .collect::<BTreeSet<_>>();
+fn require_enum_coverage(rows: &[CoverageRow], workspace: &RustWorkspace, enum_name: &str) -> Result<(), String> {
+    let expected = workspace.enum_variants(enum_name)?.iter().cloned().collect::<BTreeSet<_>>();
 
-    let actual = rows
-        .iter()
-        .map(|row| row.name.clone())
-        .collect::<BTreeSet<_>>();
+    let actual = rows.iter().map(|row| row.name.clone()).collect::<BTreeSet<_>>();
 
     if actual != expected {
         return Err(format!(
@@ -142,13 +125,11 @@ fn require_enum_coverage(
     }
 
     if rows.len() != actual.len() {
-        return Err(format!(
-            "code generation coverage fixture repeats a {enum_name} variant"
-        ));
+        return Err(format!("code generation coverage fixture repeats a {enum_name} variant"));
     }
 
     for row in rows {
-        require_source_anchor(&row.production, workspace, &row.name)?;
+        workspace.items().require(&row.production, "code generation", &row.name)?;
     }
 
     Ok(())
@@ -170,15 +151,12 @@ fn require_disposition(rows: &[CoverageRow], expected: Disposition) -> Result<()
 fn require_artifact_dispositions(rows: &[CoverageRow]) -> Result<(), String> {
     for row in rows {
         let expected = match row.name.as_str() {
-            "RelocatableObject" | "Assembly" | "BackendIr" | "UnoptimizedBackendIr"
-            | "BackendBitcode" => {
+            "RelocatableObject" | "Assembly" | "BackendIr" | "UnoptimizedBackendIr" | "BackendBitcode" => {
                 Disposition::Serialized
             }
             "ExecutableModule" | "DebugCompanion" => Disposition::CapabilityFailure,
             name => {
-                return Err(format!(
-                    "unknown backend artifact kind in coverage fixture: {name}"
-                ));
+                return Err(format!("unknown backend artifact kind in coverage fixture: {name}"));
             }
         };
 
@@ -193,10 +171,7 @@ fn require_artifact_dispositions(rows: &[CoverageRow]) -> Result<(), String> {
     Ok(())
 }
 
-fn require_executable_contracts(
-    rows: &[ContractRow],
-    workspace: &RustWorkspace,
-) -> Result<(), String> {
+fn require_executable_contracts(rows: &[ContractRow], workspace: &RustWorkspace) -> Result<(), String> {
     require_unique_names(
         rows.iter().map(|row| row.name.as_str()),
         REQUIRED_CONTRACTS,
@@ -208,13 +183,10 @@ fn require_executable_contracts(
 
     for row in rows {
         if !names.insert(row.name.as_str()) {
-            return Err(format!(
-                "code generation coverage fixture repeats {}",
-                row.name
-            ));
+            return Err(format!("code generation coverage fixture repeats {}", row.name));
         }
 
-        require_source_anchor(&row.production, workspace, &row.name)?;
+        workspace.items().require(&row.production, "code generation", &row.name)?;
 
         if !is_fixture_anchor(&row.test) || !tests.contains(row.test.as_str()) {
             return Err(format!(
@@ -227,10 +199,7 @@ fn require_executable_contracts(
     Ok(())
 }
 
-fn require_closed_categories(
-    categories: &[ClosedCategory],
-    workspace: &RustWorkspace,
-) -> Result<(), String> {
+fn require_closed_categories(categories: &[ClosedCategory], workspace: &RustWorkspace) -> Result<(), String> {
     require_unique_names(
         categories.iter().map(|category| category.name.as_str()),
         REQUIRED_CLOSED_CATEGORIES,
@@ -254,44 +223,15 @@ fn require_closed_categories(
         }
 
         if category.variants.len() != actual.len() {
-            return Err(format!(
-                "code generation coverage fixture repeats a {} variant",
-                category.name
-            ));
+            return Err(format!("code generation coverage fixture repeats a {} variant", category.name));
         }
 
-        require_source_anchor(&category.production, workspace, &category.name)?;
+        workspace
+            .items()
+            .require(&category.production, "code generation", &category.name)?;
     }
 
     Ok(())
-}
-
-fn require_source_anchor(
-    anchor: &SourceAnchor,
-    workspace: &RustWorkspace,
-    row_name: &str,
-) -> Result<(), String> {
-    if !is_fixture_anchor(&anchor.path) || !is_fixture_anchor(&anchor.symbol) {
-        return Err(format!(
-            "invalid code generation production anchor for {row_name}"
-        ));
-    }
-
-    let Some(contents) = workspace.files().get(&anchor.path) else {
-        return Err(format!(
-            "missing code generation production file for {row_name}: {}",
-            anchor.path
-        ));
-    };
-
-    if contents.contains(&anchor.symbol) {
-        Ok(())
-    } else {
-        Err(format!(
-            "missing code generation production symbol for {row_name}: {} in {}",
-            anchor.symbol, anchor.path
-        ))
-    }
 }
 
 fn require_backend_neutral_boundaries(workspace: &RustWorkspace) -> Result<(), String> {
@@ -302,9 +242,7 @@ fn require_backend_neutral_boundaries(workspace: &RustWorkspace) -> Result<(), S
     {
         for forbidden in ["LLVM", "inkwell"] {
             if contents.contains(forbidden) {
-                return Err(format!(
-                    "{path} exposes backend-specific code generation text: {forbidden}"
-                ));
+                return Err(format!("{path} exposes backend-specific code generation text: {forbidden}"));
             }
         }
     }

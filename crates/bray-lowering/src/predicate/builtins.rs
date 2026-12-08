@@ -2,8 +2,8 @@ use super::core::{PredicateLowerer, PredicateLoweringContext};
 use bray_bound_tree::{CheckedMemoryOperationKind, MemoryLayoutQueryKind};
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
 use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirCall, MirCallTarget, MirMemoryOperation, MirNullableQuery,
-    MirOperand, MirOperationKind, MirTextOperation,
+    MirBinaryOperator, MirBlockId, MirCall, MirCallTarget, MirMemoryOperation, MirNullableQuery, MirOperand,
+    MirOperationKind, MirTextOperation,
 };
 use bray_symbols::TypeId;
 
@@ -23,11 +23,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         };
 
         if hook.is_numeric_policy()
-            && !crate::numeric::can_lower_directly(
-                self.context.semantic_values(),
-                callable.instance(),
-                hook,
-            )
+            && !crate::numeric::can_lower_directly(self.context.semantic_values(), callable.instance(), hook)
         {
             return Ok(None);
         }
@@ -42,10 +38,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
             let input = match call.arguments() {
                 [] => None,
-                [argument] => Some((
-                    argument.value().clone(),
-                    self.builder.operand_type(argument.value()),
-                )),
+                [argument] => Some((argument.value().clone(), self.builder.operand_type(argument.value()))),
                 _ => panic!("checked numeric policy has zero or one input"),
             };
 
@@ -70,10 +63,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             .map(|argument| argument.value().clone())
             .collect::<Vec<_>>();
 
-        let types = inputs
-            .iter()
-            .map(|input| self.builder.operand_type(input))
-            .collect::<Vec<_>>();
+        let types = inputs.iter().map(|input| self.builder.operand_type(input)).collect::<Vec<_>>();
 
         if let Some(kind) = crate::lowering::expression::nullable::nullable_query_kind(hook) {
             let [operand] = inputs.as_slice() else {
@@ -98,9 +88,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         }
 
         if let Some(kind) = crate::lowering::expression::sequence::sequence_operation_kind(hook) {
-            let usize_type = self
-                .context
-                .representation_type(RepresentationRole::ScalarUsize)?;
+            let usize_type = self.context.representation_type(RepresentationRole::ScalarUsize)?;
 
             let length = self.value(
                 block,
@@ -115,14 +103,13 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
             let value = match kind {
                 crate::lowering::expression::sequence::SequenceOperationKind::Length => length,
-                crate::lowering::expression::sequence::SequenceOperationKind::IsEmpty => self
-                    .machine(
-                        block,
-                        MirBinaryOperator::Equal,
-                        length,
-                        self.integer(usize_type, 0)?,
-                        self.boolean,
-                    )?,
+                crate::lowering::expression::sequence::SequenceOperationKind::IsEmpty => self.machine(
+                    block,
+                    MirBinaryOperator::Equal,
+                    length,
+                    self.integer(usize_type, 0)?,
+                    self.boolean,
+                )?,
             };
 
             return Ok(Some(value));
@@ -132,12 +119,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             return self
                 .value(
                     block,
-                    MirOperationKind::Text(MirTextOperation::new(
-                        kind,
-                        inputs,
-                        types,
-                        Some(result),
-                    )),
+                    MirOperationKind::Text(MirTextOperation::new(kind, inputs, types, Some(result))),
                     result,
                 )
                 .map(Some);
@@ -149,12 +131,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             .map(|kind| {
                 self.value(
                     block,
-                    MirOperationKind::Memory(Box::new(MirMemoryOperation::new(
-                        kind,
-                        inputs,
-                        types,
-                        Some(result),
-                    ))),
+                    MirOperationKind::Memory(Box::new(MirMemoryOperation::new(kind, inputs, types, Some(result)))),
                     result,
                 )
             })
@@ -192,11 +169,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 let element = self
                     .context
                     .compiler_known_symbols()
-                    .unary_representation_argument(
-                        self.context.semantic_values(),
-                        RepresentationRole::Uninit,
-                        result,
-                    )
+                    .unary_representation_argument(self.context.semantic_values(), RepresentationRole::Uninit, result)
                     .expect("checked protected initialization retains its element type");
 
                 Some(if hook == ImplementationHook::UninitNew {
@@ -209,11 +182,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 let value = self
                     .context
                     .compiler_known_symbols()
-                    .unary_representation_argument(
-                        self.context.semantic_values(),
-                        RepresentationRole::Atomic,
-                        result,
-                    )
+                    .unary_representation_argument(self.context.semantic_values(), RepresentationRole::Atomic, result)
                     .expect("checked atomic initialization retains its value type");
 
                 Some(CheckedMemoryOperationKind::AtomicInitialize { value })

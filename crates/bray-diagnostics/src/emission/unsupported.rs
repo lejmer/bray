@@ -100,4 +100,6 @@ pub enum DiagnosticUnsupportedEmissionReason {
         /// Exact rejected path value.
         value: std::path::PathBuf,
     },
+    /// The selected runtime profile has no installed runtime for the target.
+    RuntimeProfileUnavailable(crate::DiagnosticSnippet),
 }

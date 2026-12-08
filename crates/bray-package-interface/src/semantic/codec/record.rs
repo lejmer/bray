@@ -3,8 +3,8 @@ use super::index::RecordTableFrame;
 use crate::decode::wire_error;
 use crate::wire::{WireEncoder, WireReader};
 use crate::{
-    InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceSectionTag,
-    InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
+    InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceSectionTag, InterfaceValidationContext,
+    InterfaceValidationError, InterfaceValidationField,
 };
 
 pub(super) struct RecordTable<'bytes> {
@@ -49,11 +49,7 @@ impl<'bytes> RecordTable<'bytes> {
             .read_bytes(frame.payload_length)
             .expect("validated semantic table payload must fit its immutable section");
 
-        Ok(Self {
-            payload,
-            entries,
-            section,
-        })
+        Ok(Self { payload, entries, section })
     }
 
     pub(super) fn len(&self) -> usize {
@@ -61,18 +57,10 @@ impl<'bytes> RecordTable<'bytes> {
     }
 
     pub(super) fn record(&self, index: u32) -> Result<&'bytes [u8], InterfaceValidationError> {
-        let validation = InterfaceValidationContext::Record {
-            section: self.section,
-            index: u64::from(index),
-        };
+        let validation = InterfaceValidationContext::Record { section: self.section, index: u64::from(index) };
 
-        let index = usize::try_from(index).map_err(|_| {
-            numeric_overflow(
-                validation,
-                InterfaceValidationField::Index,
-                u64::from(index),
-            )
-        })?;
+        let index = usize::try_from(index)
+            .map_err(|_| numeric_overflow(validation, InterfaceValidationField::Index, u64::from(index)))?;
 
         if index >= self.len() {
             return Err(InterfaceValidationError::Malformed {
@@ -87,19 +75,11 @@ impl<'bytes> RecordTable<'bytes> {
 
         let mut entry = WireReader::new(&self.entries[index * 8..(index + 1) * 8]);
 
-        let offset = usize::try_from(
-            entry
-                .read_u32()
-                .expect("validated record offset must remain readable"),
-        )
-        .expect("validated record offset must remain representable");
+        let offset = usize::try_from(entry.read_u32().expect("validated record offset must remain readable"))
+            .expect("validated record offset must remain representable");
 
-        let length = usize::try_from(
-            entry
-                .read_u32()
-                .expect("validated record length must remain readable"),
-        )
-        .expect("validated record length must remain representable");
+        let length = usize::try_from(entry.read_u32().expect("validated record length must remain readable"))
+            .expect("validated record length must remain representable");
 
         Ok(&self.payload[offset..offset + length])
     }
@@ -108,15 +88,9 @@ impl<'bytes> RecordTable<'bytes> {
         &self,
         index: u32,
         context: &mut SemanticDecodeContext,
-        decode: impl FnOnce(
-            &mut WireReader<'bytes>,
-            &mut SemanticDecodeContext,
-        ) -> Result<T, InterfaceValidationError>,
+        decode: impl FnOnce(&mut WireReader<'bytes>, &mut SemanticDecodeContext) -> Result<T, InterfaceValidationError>,
     ) -> Result<T, InterfaceValidationError> {
-        let validation = InterfaceValidationContext::Record {
-            section: self.section,
-            index: u64::from(index),
-        };
+        let validation = InterfaceValidationContext::Record { section: self.section, index: u64::from(index) };
 
         let previous = context.replace_validation(validation);
         let mut reader = WireReader::new(self.record(index)?);
@@ -126,10 +100,9 @@ impl<'bytes> RecordTable<'bytes> {
 
         let value = value?;
 
-        reader.finish().map_err(wire_error(
-            validation,
-            InterfaceValidationField::RecordPayload,
-        ))?;
+        reader
+            .finish()
+            .map_err(wire_error(validation, InterfaceValidationField::RecordPayload))?;
 
         Ok(value)
     }
@@ -137,10 +110,7 @@ impl<'bytes> RecordTable<'bytes> {
     pub(super) fn decode_all<T>(
         &self,
         context: &mut SemanticDecodeContext,
-        mut decode: impl FnMut(
-            &mut WireReader<'bytes>,
-            &mut SemanticDecodeContext,
-        ) -> Result<T, InterfaceValidationError>,
+        mut decode: impl FnMut(&mut WireReader<'bytes>, &mut SemanticDecodeContext) -> Result<T, InterfaceValidationError>,
     ) -> Result<Vec<T>, InterfaceValidationError> {
         let reader = WireReader::new(self.payload);
         let mut values = context.allocate_items(&reader, self.len())?;
@@ -169,35 +139,22 @@ fn validate_table_frame(
     let mut expected_offset = 0_usize;
 
     for index in 0..count {
-        let record_context = InterfaceValidationContext::Record {
-            section,
-            index: index as u64,
-        };
+        let record_context = InterfaceValidationContext::Record { section, index: index as u64 };
 
-        let raw_offset = reader.read_u32().map_err(wire_error(
-            record_context,
-            InterfaceValidationField::RecordOffset,
-        ))?;
+        let raw_offset = reader
+            .read_u32()
+            .map_err(wire_error(record_context, InterfaceValidationField::RecordOffset))?;
 
         let offset = usize::try_from(raw_offset).map_err(|_| {
-            numeric_overflow(
-                record_context,
-                InterfaceValidationField::RecordOffset,
-                u64::from(raw_offset),
-            )
+            numeric_overflow(record_context, InterfaceValidationField::RecordOffset, u64::from(raw_offset))
         })?;
 
-        let raw_length = reader.read_u32().map_err(wire_error(
-            record_context,
-            InterfaceValidationField::RecordLength,
-        ))?;
+        let raw_length = reader
+            .read_u32()
+            .map_err(wire_error(record_context, InterfaceValidationField::RecordLength))?;
 
         let length = usize::try_from(raw_length).map_err(|_| {
-            numeric_overflow(
-                record_context,
-                InterfaceValidationField::RecordLength,
-                u64::from(raw_length),
-            )
+            numeric_overflow(record_context, InterfaceValidationField::RecordLength, u64::from(raw_length))
         })?;
 
         if offset != expected_offset {
@@ -211,15 +168,10 @@ fn validate_table_frame(
             });
         }
 
-        let end = offset
-            .checked_add(length)
-            .ok_or(InterfaceValidationError::Malformed {
-                context: record_context,
-                cause: InterfaceMalformedCause::RangeOverflow {
-                    offset: offset as u64,
-                    length: length as u64,
-                },
-            })?;
+        let end = offset.checked_add(length).ok_or(InterfaceValidationError::Malformed {
+            context: record_context,
+            cause: InterfaceMalformedCause::RangeOverflow { offset: offset as u64, length: length as u64 },
+        })?;
 
         expected_offset = end;
     }
@@ -229,9 +181,7 @@ fn validate_table_frame(
         InterfaceValidationField::RecordPayload,
     ))?;
 
-    Ok(RecordTableFrame {
-        payload_length: expected_offset,
-    })
+    Ok(RecordTableFrame { payload_length: expected_offset })
 }
 
 const fn numeric_overflow(
@@ -249,47 +199,24 @@ const fn numeric_overflow(
     }
 }
 
-fn with_context(
-    error: InterfaceValidationError,
-    context: InterfaceValidationContext,
-) -> InterfaceValidationError {
+fn with_context(error: InterfaceValidationError, context: InterfaceValidationContext) -> InterfaceValidationError {
     match error {
-        InterfaceValidationError::Truncated {
-            field,
-            offset,
-            expected_length,
-            actual_length,
-            ..
-        } => InterfaceValidationError::Truncated {
-            context,
-            field,
-            offset,
-            expected_length,
-            actual_length,
-        },
-        InterfaceValidationError::TrailingBytes { offset, count, .. } => {
-            InterfaceValidationError::TrailingBytes {
+        InterfaceValidationError::Truncated { field, offset, expected_length, actual_length, .. } => {
+            InterfaceValidationError::Truncated {
                 context,
+                field,
                 offset,
-                count,
+                expected_length,
+                actual_length,
             }
         }
-        InterfaceValidationError::Malformed { cause, .. } => {
-            InterfaceValidationError::Malformed { context, cause }
+        InterfaceValidationError::TrailingBytes { offset, count, .. } => {
+            InterfaceValidationError::TrailingBytes { context, offset, count }
         }
-        InterfaceValidationError::InvalidUtf8 {
-            field,
-            offset,
-            length,
-            cause,
-            ..
-        } => InterfaceValidationError::InvalidUtf8 {
-            context,
-            field,
-            offset,
-            length,
-            cause,
-        },
+        InterfaceValidationError::Malformed { cause, .. } => InterfaceValidationError::Malformed { context, cause },
+        InterfaceValidationError::InvalidUtf8 { field, offset, length, cause, .. } => {
+            InterfaceValidationError::InvalidUtf8 { context, field, offset, length, cause }
+        }
         error => error,
     }
 }
@@ -344,13 +271,9 @@ mod tests {
     fn record_addressing_does_not_allocate_duplicate_ranges() {
         let mut encoder = WireEncoder::new();
 
-        encode_record_table(
-            &mut encoder,
-            &(0..1_000_u32).collect::<Vec<_>>(),
-            |encoder, value| {
-                encoder.write_u32(*value);
-            },
-        );
+        encode_record_table(&mut encoder, &(0..1_000_u32).collect::<Vec<_>>(), |encoder, value| {
+            encoder.write_u32(*value);
+        });
 
         let limits = InterfaceValidationLimits::default().with_decoded_allocation(0);
         let index = Arc::new(crate::semantic::SemanticRecordIndex::default());
@@ -359,12 +282,8 @@ mod tests {
             let mut reader = WireReader::new(encoder.bytes());
             let mut context = SemanticDecodeContext::with_index(limits, Arc::clone(&index));
 
-            let table = RecordTable::read_from(
-                &mut reader,
-                &mut context,
-                crate::InterfaceSectionTag::SemanticTypes,
-            )
-            .unwrap_or_else(|error| panic!("wire addressing must not allocate: {error:?}"));
+            let table = RecordTable::read_from(&mut reader, &mut context, crate::InterfaceSectionTag::SemanticTypes)
+                .unwrap_or_else(|error| panic!("wire addressing must not allocate: {error:?}"));
 
             assert_eq!(table.record(999), Ok(&999_u32.to_le_bytes()[..]));
             assert!(table.record(1_000).is_err());
@@ -387,12 +306,8 @@ mod tests {
             let mut reader = WireReader::new(bytes);
             let mut context = SemanticDecodeContext::new(limits);
 
-            let expected = RecordTable::read_from(
-                &mut reader,
-                &mut context,
-                crate::InterfaceSectionTag::SemanticTypes,
-            )
-            .map(|_| ());
+            let expected = RecordTable::read_from(&mut reader, &mut context, crate::InterfaceSectionTag::SemanticTypes)
+                .map(|_| ());
 
             assert!(expected.is_err());
 
@@ -403,12 +318,8 @@ mod tests {
                 let mut context = SemanticDecodeContext::with_index(limits, Arc::clone(&index));
 
                 assert_eq!(
-                    RecordTable::read_from(
-                        &mut reader,
-                        &mut context,
-                        crate::InterfaceSectionTag::SemanticTypes,
-                    )
-                    .map(|_| ()),
+                    RecordTable::read_from(&mut reader, &mut context, crate::InterfaceSectionTag::SemanticTypes,)
+                        .map(|_| ()),
                     expected
                 );
             }
@@ -426,12 +337,8 @@ mod tests {
         let mut reader = WireReader::new(encoder.bytes());
         let mut context = SemanticDecodeContext::new(InterfaceValidationLimits::default());
 
-        let table = RecordTable::read_from(
-            &mut reader,
-            &mut context,
-            crate::InterfaceSectionTag::SemanticTypes,
-        )
-        .unwrap_or_else(|error| panic!("record table must decode: {error:?}"));
+        let table = RecordTable::read_from(&mut reader, &mut context, crate::InterfaceSectionTag::SemanticTypes)
+            .unwrap_or_else(|error| panic!("record table must decode: {error:?}"));
 
         assert_eq!(table.len(), 2);
         assert_eq!(table.record(0), Ok(&11_u32.to_le_bytes()[..]));
@@ -451,12 +358,7 @@ mod tests {
         let mut context = SemanticDecodeContext::new(InterfaceValidationLimits::default());
 
         assert_eq!(
-            RecordTable::read_from(
-                &mut reader,
-                &mut context,
-                crate::InterfaceSectionTag::SemanticTypes,
-            )
-            .map(|_| ()),
+            RecordTable::read_from(&mut reader, &mut context, crate::InterfaceSectionTag::SemanticTypes,).map(|_| ()),
             Err(InterfaceValidationError::Malformed {
                 context: crate::InterfaceValidationContext::Record {
                     section: crate::InterfaceSectionTag::SemanticTypes,
@@ -480,16 +382,9 @@ mod tests {
         let mut context = SemanticDecodeContext::new(InterfaceValidationLimits::default());
 
         assert_eq!(
-            RecordTable::read_from(
-                &mut reader,
-                &mut context,
-                crate::InterfaceSectionTag::SemanticTypes,
-            )
-            .map(|_| ()),
+            RecordTable::read_from(&mut reader, &mut context, crate::InterfaceSectionTag::SemanticTypes,).map(|_| ()),
             Err(InterfaceValidationError::Truncated {
-                context: crate::InterfaceValidationContext::Section(
-                    crate::InterfaceSectionTag::SemanticTypes,
-                ),
+                context: crate::InterfaceValidationContext::Section(crate::InterfaceSectionTag::SemanticTypes,),
                 field: crate::InterfaceValidationField::RecordPayload,
                 offset: 12,
                 expected_length: 4,

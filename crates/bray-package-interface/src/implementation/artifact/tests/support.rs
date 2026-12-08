@@ -2,8 +2,8 @@ use bray_native_artifact::NativeContentDigest;
 use bray_symbols::InterfaceSymbolId;
 
 use crate::{
-    InterfaceConstantCallableBody, InterfaceLanguageRevision, InterfaceValidationPolicy,
-    ValidatedPackageInterface, encode_package_interface,
+    InterfaceConstantCallableBody, InterfaceLanguageRevision, InterfaceValidationPolicy, ValidatedPackageInterface,
+    encode_package_interface,
 };
 
 pub(super) struct ArtifactFixture {
@@ -15,8 +15,8 @@ pub(super) struct ArtifactFixture {
 pub(super) fn artifact_fixture() -> ArtifactFixture {
     let bundle = crate::test_support::package_interface_export_bundle();
 
-    let encoded = encode_package_interface(&bundle)
-        .unwrap_or_else(|error| panic!("test interface must encode: {error:?}"));
+    let encoded =
+        encode_package_interface(&bundle).unwrap_or_else(|error| panic!("test interface must encode: {error:?}"));
 
     let interface = ValidatedPackageInterface::try_new(
         encoded.bytes(),
@@ -26,16 +26,10 @@ pub(super) fn artifact_fixture() -> ArtifactFixture {
 
     let body = crate::test_support::constant_callable_body(&bundle);
 
-    ArtifactFixture {
-        interface,
-        bundle,
-        body,
-    }
+    ArtifactFixture { interface, bundle, body }
 }
 
-pub(super) fn generic_callable_owner(
-    bundle: &crate::PackageInterfaceExportBundle,
-) -> InterfaceSymbolId {
+pub(super) fn generic_callable_owner(bundle: &crate::PackageInterfaceExportBundle) -> InterfaceSymbolId {
     bundle
         .semantics()
         .generic_declarations()
@@ -57,7 +51,6 @@ pub(super) fn generic_callable_owner(
 
 pub(super) fn native_digest(bytes: &[u8]) -> NativeContentDigest {
     NativeContentDigest::new(
-        bray_base::sha256_reader(bytes)
-            .unwrap_or_else(|error| panic!("test bytes must hash: {error}")),
+        bray_base::sha256_reader(bytes).unwrap_or_else(|error| panic!("test bytes must hash: {error}")),
     )
 }

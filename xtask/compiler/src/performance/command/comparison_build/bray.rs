@@ -4,6 +4,7 @@ use std::process::Command;
 
 use bray_target::NativeTarget;
 
+use super::super::compiler::BuildArguments;
 use crate::performance::compilation::{
     authority, empty_reuse_evidence, external_invocation, source_bytes, source_digest,
 };
@@ -25,8 +26,7 @@ pub(super) fn build(
 ) -> Result<CompilationBuildReport, String> {
     let output = output.join("bray");
 
-    std::fs::create_dir_all(&output)
-        .map_err(|error| format!("could not create {}: {error}", output.display()))?;
+    std::fs::create_dir_all(&output).map_err(|error| format!("could not create {}: {error}", output.display()))?;
 
     let (source_contents, source_name, package, product_name, packages, modules) = match kind {
         CompilationKind::Application => (
@@ -60,50 +60,41 @@ pub(super) fn build(
     std::fs::write(&source, source_contents)
         .map_err(|error| format!("could not write {}: {error}", source.display()))?;
 
-    let timed_arguments = arguments(
+    let timed = BuildArguments {
         kind,
         package,
-        product_name,
-        &source,
-        &timed_output,
+        product: product_name,
+        source: &source,
+        output: &timed_output,
         target,
         standard_library,
         runtime,
-        None,
-        None,
-    );
+        profile: None,
+        linker_map: None,
+    };
 
     let description = match kind {
         CompilationKind::Application => "building matched Bray application",
         CompilationKind::Library => "building matched Bray library",
     };
 
-    let run = super::super::compiler::run_timed(compiler, timed_arguments, description)?;
+    let run = super::super::compiler::run_timed(compiler, timed.to_arguments(), description)?;
 
-    let evidence_arguments = arguments(
-        kind,
-        package,
-        product_name,
-        &source,
-        &evidence_output,
-        target,
-        standard_library,
-        runtime,
-        Some(&profile_path),
-        (kind == CompilationKind::Application).then_some(linker_map_path.as_path()),
-    );
+    let evidence_arguments = BuildArguments {
+        output: &evidence_output,
+        profile: Some(&profile_path),
+        linker_map: (kind == CompilationKind::Application).then_some(linker_map_path.as_path()),
+        ..timed
+    }
+    .to_arguments();
 
     let evidence_description = match kind {
         CompilationKind::Application => "collecting matched Bray application evidence",
         CompilationKind::Library => "collecting matched Bray library evidence",
     };
 
-    let profile = super::super::compiler::run_profiled(
-        compiler,
-        &evidence_arguments,
-        &profile_path,
-        evidence_description,
-    )?;
+    let profile =
+        super::super::compiler::run_profiled(compiler, &evidence_arguments, &profile_path, evidence_description)?;
 
     let (reuse, linker_map) = match kind {
         CompilationKind::Application => {
@@ -123,8 +114,7 @@ pub(super) fn build(
                 &linker_map_path,
             )?;
 
-            let reuse =
-                super::evidence::bray_reuse_evidence(&artifact, target, standard_library, runtime)?;
+            let reuse = super::evidence::bray_reuse_evidence(&artifact, target, standard_library, runtime)?;
 
             (reuse, artifact.linker_map)
         }
@@ -147,10 +137,7 @@ pub(super) fn build(
     };
 
     Ok(CompilationBuildReport {
-        toolchain: crate::performance::peer::command_identity(
-            Command::new(compiler).arg("--version"),
-            "brayc",
-        )?,
+        toolchain: crate::performance::peer::command_identity(Command::new(compiler).arg("--version"), "brayc")?,
         source_sha256: source_digest(source_contents),
         elapsed_nanoseconds: run.elapsed_nanoseconds,
         authority: authority(
@@ -172,40 +159,6 @@ pub(super) fn build(
         reuse,
         profile: Some(profile),
     })
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the arguments are the exact compiler inputs whose equivalence is measured"
-)]
-fn arguments(
-    kind: CompilationKind,
-    package: &str,
-    product: &str,
-    source: &Path,
-    output: &Path,
-    target: NativeTarget,
-    standard_library: &Path,
-    runtime: &Path,
-    profile: Option<&Path>,
-    linker_map: Option<&Path>,
-) -> Vec<String> {
-    match kind {
-        CompilationKind::Application => super::super::compiler::application_arguments(
-            package,
-            product,
-            source,
-            output,
-            target,
-            standard_library,
-            runtime,
-            profile,
-            linker_map,
-        ),
-        CompilationKind::Library => super::super::compiler::library_arguments(
-            package, product, source, output, target, profile,
-        ),
-    }
 }
 
 fn product_identity(package: &str, product: &str) -> Result<bray_symbols::ProductIdentity, String> {

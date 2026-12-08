@@ -2,13 +2,12 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_symbols::{
-    AnySymbolId, BorrowKind, ConstantBinaryOperation, ConstantUnaryOperation, SemanticIds,
-    SemanticValue, SymbolIds,
+    AnySymbolId, BorrowKind, ConstantBinaryOperation, ConstantUnaryOperation, SemanticIds, SemanticValue, SymbolIds,
 };
 
 use super::{
-    CheckedTemplateConstantUsage, CheckedTemplateDispatch, CheckedTemplateInputId,
-    CheckedTemplateNodeId, CheckedTemplateShortCircuitKind, CheckedTemplateTemporaryId,
+    CheckedTemplateConstantUsage, CheckedTemplateDispatch, CheckedTemplateInputId, CheckedTemplateNodeId,
+    CheckedTemplateShortCircuitKind, CheckedTemplateTemporaryId,
 };
 
 /// The checked callable and access capability selected for custom indexing.
@@ -185,6 +184,10 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
         /// An empty list still distinguishes an ordinary provider from a source const call.
         state_inputs: Option<Arc<[u32]>>,
         /// Saved implementation declarations and generic applications in lookup priority order.
+        #[expect(
+            clippy::type_complexity,
+            reason = "the SemanticValue derive reads the structure of this field from its spelled type, so an alias would hide it"
+        )]
         implementation_witnesses: Arc<[(I::Symbol<AnySymbolId>, I::Substitution)]>,
         /// The exact selected witness source when dispatch requires one.
         dispatch: Option<CheckedTemplateDispatch<I>>,
@@ -275,8 +278,7 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
     #[semantic(tag = 15)]
     Index {
         /// Selected custom access. Absence denotes the built-in operation.
-        call:
-            Option<Arc<CheckedTemplateIndexCall<I>>>,
+        call: Option<Arc<CheckedTemplateIndexCall<I>>>,
         /// The indexed subject, evaluated first.
         subject: CheckedTemplateNodeId,
         /// The checked element index.
@@ -286,8 +288,7 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
     #[semantic(tag = 16)]
     Slice {
         /// Selected custom access. Absence denotes the built-in operation.
-        call:
-            Option<Arc<CheckedTemplateIndexCall<I>>>,
+        call: Option<Arc<CheckedTemplateIndexCall<I>>>,
         /// The sliced subject, evaluated first.
         subject: CheckedTemplateNodeId,
         /// Inclusive lower bound. Absence means the start of the subject.
@@ -342,11 +343,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             Self::Project { subject, .. }
             | Self::TupleElement { subject, .. }
             | Self::NullableValue { subject }
-            | Self::Index {
-                subject,
-                call: None,
-                ..
-            } => Some(*subject),
+            | Self::Index { subject, call: None, .. } => Some(*subject),
             _ => None,
         }
     }
@@ -361,8 +358,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
         Self: 'a,
     {
         while component != base {
-            let Some(subject) = operation(component).and_then(Self::inline_projection_subject)
-            else {
+            let Some(subject) = operation(component).and_then(Self::inline_projection_subject) else {
                 return false;
             };
 
@@ -386,9 +382,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
         let arguments = shared_slice(arguments);
 
         let ordinals = (0..arguments.len())
-            .map(|ordinal| {
-                u32::try_from(ordinal).expect("checked template call fits its ordinal table")
-            })
+            .map(|ordinal| u32::try_from(ordinal).expect("checked template call fits its ordinal table"))
             .collect::<Vec<_>>();
 
         Self::Call {
@@ -426,11 +420,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
         mut self,
         witnesses: impl IntoIterator<Item = (I::Symbol<AnySymbolId>, I::Substitution)>,
     ) -> Self {
-        let Self::Call {
-            implementation_witnesses,
-            ..
-        } = &mut self
-        else {
+        let Self::Call { implementation_witnesses, .. } = &mut self else {
             panic!("only invocation operations retain implementation witnesses");
         };
 
@@ -442,10 +432,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
     /// Returns the value snapshot supplying one declared mutable call input.
     pub fn state_argument(&self, ordinal: u32) -> Option<CheckedTemplateNodeId> {
         let Self::Call {
-            state_inputs: Some(inputs),
-            arguments,
-            ordinals,
-            ..
+            state_inputs: Some(inputs), arguments, ordinals, ..
         } = self
         else {
             return None;
@@ -468,12 +455,8 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
         ordinal: u32,
     ) -> Option<(Option<CheckedTemplateNodeId>, Option<CheckedTemplateNodeId>)> {
         match self {
-            Self::Call { .. } => self
-                .state_argument(ordinal)
-                .map(|value| (Some(value), None)),
-            Self::Conditional { state_outputs, .. } => {
-                state_outputs.get(usize::try_from(ordinal).ok()?).copied()
-            }
+            Self::Call { .. } => self.state_argument(ordinal).map(|value| (Some(value), None)),
+            Self::Conditional { state_outputs, .. } => state_outputs.get(usize::try_from(ordinal).ok()?).copied(),
             Self::Loop { next, outputs, .. } => {
                 let index = usize::try_from(ordinal).ok()?;
 
@@ -509,17 +492,11 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
         variant: Option<I::Symbol<AnySymbolId>>,
         fields: impl IntoIterator<Item = (I::Symbol<AnySymbolId>, CheckedTemplateNodeId)>,
     ) -> Self {
-        Self::Construct {
-            variant,
-            fields: shared_slice(fields),
-        }
+        Self::Construct { variant, fields: shared_slice(fields) }
     }
 
     /// Rebinds operand identities when applying a checked graph to existing inputs.
-    pub fn map_node_references(
-        &mut self,
-        mut map: impl FnMut(CheckedTemplateNodeId) -> CheckedTemplateNodeId,
-    ) {
+    pub fn map_node_references(&mut self, mut map: impl FnMut(CheckedTemplateNodeId) -> CheckedTemplateNodeId) {
         match self {
             Self::Call { arguments, .. } | Self::Tuple(arguments) | Self::Array(arguments) => {
                 for argument in Arc::make_mut(arguments) {
@@ -532,11 +509,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
                     *field = (field.0.clone(), map(field.1));
                 }
             }
-            Self::ArrayTransform {
-                subject,
-                element,
-                value,
-            } => {
+            Self::ArrayTransform { subject, element, value } => {
                 *subject = map(*subject);
                 *element = map(*element);
                 *value = map(*value);
@@ -571,18 +544,11 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
                 *before = map(*before);
                 *value = map(*value);
             }
-            Self::PostconditionCheck {
-                value, condition, ..
-            } => {
+            Self::PostconditionCheck { value, condition, .. } => {
                 *value = map(*value);
                 *condition = map(*condition);
             }
-            Self::Update {
-                subject,
-                base,
-                component,
-                value,
-            } => {
+            Self::Update { subject, base, component, value } => {
                 *subject = map(*subject);
                 *base = map(*base);
                 *component = map(*component);
@@ -590,9 +556,9 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             }
             Self::StateAfter { operation, .. } => *operation = map(*operation),
             Self::Snapshot { value } | Self::Convert { value, .. } => *value = map(*value),
-            Self::Unary { operand, .. }
-            | Self::MachineUnary { operand, .. }
-            | Self::Borrow { operand, .. } => *operand = map(*operand),
+            Self::Unary { operand, .. } | Self::MachineUnary { operand, .. } | Self::Borrow { operand, .. } => {
+                *operand = map(*operand)
+            }
             Self::Binary { left, right, .. }
             | Self::MachineBinary { left, right, .. }
             | Self::ShortCircuit { left, right, .. } => {
@@ -607,24 +573,14 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
                 *subject = map(*subject);
                 *index = map(*index);
             }
-            Self::Slice {
-                subject,
-                lower,
-                upper,
-                ..
-            } => {
+            Self::Slice { subject, lower, upper, .. } => {
                 *subject = map(*subject);
 
                 for bound in [lower, upper].into_iter().flatten() {
                     *bound = map(*bound);
                 }
             }
-            Self::Conditional {
-                condition,
-                when_true,
-                when_false,
-                state_outputs,
-            } => {
+            Self::Conditional { condition, when_true, when_false, state_outputs } => {
                 *condition = map(*condition);
                 *when_true = map(*when_true);
                 *when_false = map(*when_false);
@@ -658,11 +614,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
                     visit(field.1)?;
                 }
             }
-            Self::ArrayTransform {
-                subject,
-                element,
-                value,
-            } => {
+            Self::ArrayTransform { subject, element, value } => {
                 visit(*subject)?;
                 visit(*element)?;
                 visit(*value)?;
@@ -696,18 +648,11 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
                 visit(*before)?;
                 visit(*value)?;
             }
-            Self::PostconditionCheck {
-                value, condition, ..
-            } => {
+            Self::PostconditionCheck { value, condition, .. } => {
                 visit(*value)?;
                 visit(*condition)?;
             }
-            Self::Update {
-                subject,
-                base,
-                component,
-                value,
-            } => {
+            Self::Update { subject, base, component, value } => {
                 visit(*base)?;
                 visit(*component)?;
                 visit(*value)?;
@@ -715,9 +660,9 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             }
             Self::StateAfter { operation, .. } => visit(*operation)?,
             Self::Snapshot { value } | Self::Convert { value, .. } => visit(*value)?,
-            Self::Unary { operand, .. }
-            | Self::MachineUnary { operand, .. }
-            | Self::Borrow { operand, .. } => visit(*operand)?,
+            Self::Unary { operand, .. } | Self::MachineUnary { operand, .. } | Self::Borrow { operand, .. } => {
+                visit(*operand)?
+            }
             Self::Binary { left, right, .. } | Self::MachineBinary { left, right, .. } => {
                 visit(*left)?;
                 visit(*right)?;
@@ -730,33 +675,19 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
                 visit(*subject)?;
                 visit(*index)?;
             }
-            Self::Slice {
-                subject,
-                lower,
-                upper,
-                ..
-            } => {
+            Self::Slice { subject, lower, upper, .. } => {
                 visit(*subject)?;
 
                 for bound in [lower, upper].into_iter().flatten() {
                     visit(*bound)?;
                 }
             }
-            Self::Conditional {
-                condition,
-                when_true,
-                when_false,
-                state_outputs,
-            } => {
+            Self::Conditional { condition, when_true, when_false, state_outputs } => {
                 visit(*condition)?;
                 visit(*when_true)?;
                 visit(*when_false)?;
 
-                for value in state_outputs
-                    .iter()
-                    .flat_map(|(left, right)| [*left, *right])
-                    .flatten()
-                {
+                for value in state_outputs.iter().flat_map(|(left, right)| [*left, *right]).flatten() {
                     visit(value)?;
                 }
             }

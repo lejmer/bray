@@ -1,13 +1,12 @@
-use super::source::{format_english_quoted_text, format_english_type};
+use super::source::{format_english_quoted_code, format_english_quoted_text, format_english_type};
 use bray_diagnostics::{
-    DiagnosticArrayGeneratorCardinalityProblem, DiagnosticArrayLength,
-    DiagnosticCallbackStateProblem, DiagnosticConstantOperation, DiagnosticCopyContractProblem,
-    DiagnosticExpressionCategory, DiagnosticLayoutOption, DiagnosticLayoutProblem,
-    DiagnosticMemoryOperation, DiagnosticPatternCoverage, DiagnosticPatternMissingCase,
+    DiagnosticArrayGeneratorCardinalityProblem, DiagnosticArrayLength, DiagnosticCallbackStateProblem,
+    DiagnosticConstantOperation, DiagnosticCopyContractProblem, DiagnosticExpressionCategory, DiagnosticLayoutOption,
+    DiagnosticLayoutProblem, DiagnosticMemoryOperation, DiagnosticPatternCoverage, DiagnosticPatternMissingCase,
     DiagnosticPatternUnreachability, DiagnosticPropagationProblem, DiagnosticRefinementCapacity,
     DiagnosticRefinementCapacitySurface, DiagnosticStorageAccess, DiagnosticStorageAccessPurpose,
-    DiagnosticStorageProjection, DiagnosticStorageRoot, DiagnosticStoredTypeProblem,
-    DiagnosticUnionTagProblem, DiagnosticYieldCardinality,
+    DiagnosticStorageProjection, DiagnosticStorageRoot, DiagnosticStoredTypeProblem, DiagnosticUnionTagProblem,
+    DiagnosticYieldCardinality,
 };
 use std::fmt::Write as _;
 
@@ -37,15 +36,11 @@ fn format_english_pattern_missing_case(case: &DiagnosticPatternMissingCase) -> S
         DiagnosticPatternMissingCase::UnionVariant(name) => {
             format!("variant {}", format_english_quoted_text(name.as_str()))
         }
-        DiagnosticPatternMissingCase::RemainingValues => {
-            "a catch-all for remaining values".to_owned()
-        }
+        DiagnosticPatternMissingCase::RemainingValues => "a catch-all for remaining values".to_owned(),
     }
 }
 
-pub(super) const fn format_english_pattern_unreachability(
-    reason: DiagnosticPatternUnreachability,
-) -> &'static str {
+pub(super) const fn format_english_pattern_unreachability(reason: DiagnosticPatternUnreachability) -> &'static str {
     match reason {
         DiagnosticPatternUnreachability::CoveredByEarlierPattern => {
             "an earlier pattern already covers every matching value"
@@ -67,45 +62,50 @@ pub(super) fn format_english_layout_problem(problem: &DiagnosticLayoutProblem) -
     match problem {
         DiagnosticLayoutProblem::MissingMode => String::from("the layout mode is missing"),
         DiagnosticLayoutProblem::UnsupportedMode(mode) => {
-            format!("layout mode {mode:?} is not supported")
+            format!("layout mode {} is not supported", format_english_quoted_code(mode.bounded()))
         }
-        DiagnosticLayoutProblem::DuplicateOption(option) => format!(
-            "the {} option is declared more than once",
-            format_english_layout_option(*option)
-        ),
+        DiagnosticLayoutProblem::DuplicateOption(option) => {
+            format!(
+                "the {} option is declared more than once",
+                format_english_layout_option(*option)
+            )
+        }
         DiagnosticLayoutProblem::UnknownOption(option) => {
-            format!("layout option {option:?} is not recognized")
+            format!(
+                "layout option {} is not recognized",
+                format_english_quoted_text(option.as_str())
+            )
         }
         DiagnosticLayoutProblem::UnexpectedPositionalArgument => {
             String::from("the layout directive has an extra positional argument")
         }
-        DiagnosticLayoutProblem::OptionNotConstant(option) => format!(
-            "the {} option is not a nonnegative integer constant",
-            format_english_layout_option(*option)
-        ),
-        DiagnosticLayoutProblem::OptionNotPowerOfTwo { option, value } => format!(
-            "the {} value {value} is not a power of two",
-            format_english_layout_option(*option)
-        ),
-        DiagnosticLayoutProblem::TransparentUnion => {
-            String::from("transparent layout cannot represent a union")
+        DiagnosticLayoutProblem::OptionNotConstant(option) => {
+            format!(
+                "the {} option is not a nonnegative integer constant",
+                format_english_layout_option(*option)
+            )
         }
+        DiagnosticLayoutProblem::OptionNotPowerOfTwo { option, value } => {
+            format!(
+                "the {} value {value} is not a power of two",
+                format_english_layout_option(*option)
+            )
+        }
+        DiagnosticLayoutProblem::TransparentUnion => String::from("transparent layout cannot represent a union"),
         DiagnosticLayoutProblem::TransparentFieldCount { actual } => {
             format!("transparent layout requires exactly one field but the type has {actual}")
         }
-        DiagnosticLayoutProblem::TransparentOption(option) => format!(
-            "transparent layout cannot also specify {}",
-            format_english_layout_option(*option)
-        ),
-        DiagnosticLayoutProblem::PackingRequiresStable => {
-            String::from("packing is supported only by stable layout")
+        DiagnosticLayoutProblem::TransparentOption(option) => {
+            format!(
+                "transparent layout cannot also specify {}",
+                format_english_layout_option(*option)
+            )
         }
+        DiagnosticLayoutProblem::PackingRequiresStable => String::from("packing is supported only by stable layout"),
         DiagnosticLayoutProblem::PackingRequiresPlainStorage => {
             String::from("packing cannot represent storage with lifecycle behavior")
         }
-        DiagnosticLayoutProblem::TagRequiresUnion => {
-            String::from("an explicit tag type is valid only for a union")
-        }
+        DiagnosticLayoutProblem::TagRequiresUnion => String::from("an explicit tag type is valid only for a union"),
         DiagnosticLayoutProblem::CUnionRequiresTag => {
             String::from("C-compatible union layout requires an explicit tag type")
         }
@@ -130,7 +130,10 @@ pub(super) fn format_english_layout_problem(problem: &DiagnosticLayoutProblem) -
 pub(super) fn format_english_union_tag_problem(problem: &DiagnosticUnionTagProblem) -> String {
     match problem {
         DiagnosticUnionTagProblem::UnsupportedType(ty) => {
-            format!("tag type {ty:?} is not a supported integer type")
+            format!(
+                "tag type {} is not a supported integer type",
+                format_english_quoted_code(ty.bounded())
+            )
         }
         DiagnosticUnionTagProblem::RequiresExplicitLayout => {
             String::from("an explicit variant tag requires an explicit union layout")
@@ -138,18 +141,11 @@ pub(super) fn format_english_union_tag_problem(problem: &DiagnosticUnionTagProbl
         DiagnosticUnionTagProblem::ArgumentCount { actual } => {
             format!("a variant tag requires one value but {actual} were supplied")
         }
-        DiagnosticUnionTagProblem::ValueNotConstant => {
-            String::from("the variant tag is not an integer constant")
-        }
+        DiagnosticUnionTagProblem::ValueNotConstant => String::from("the variant tag is not an integer constant"),
         DiagnosticUnionTagProblem::DuplicateValue => {
             String::from("the variant tag value is already used by another variant")
         }
-        DiagnosticUnionTagProblem::ValueOutsideSelectedType {
-            signed,
-            width_bits,
-            value_negative,
-            value_bits,
-        } => {
+        DiagnosticUnionTagProblem::ValueOutsideSelectedType { signed, width_bits, value_negative, value_bits } => {
             let bounds = format_integer_bounds(*signed, *width_bits);
 
             format!(
@@ -159,7 +155,11 @@ pub(super) fn format_english_union_tag_problem(problem: &DiagnosticUnionTagProbl
                 } else {
                     "nonnegative"
                 },
-                if *signed { "signed" } else { "unsigned" },
+                if *signed {
+                    "signed"
+                } else {
+                    "unsigned"
+                },
             )
         }
         DiagnosticUnionTagProblem::PartialExplicitTags { explicit, total } => {
@@ -171,12 +171,9 @@ pub(super) fn format_english_union_tag_problem(problem: &DiagnosticUnionTagProbl
         DiagnosticUnionTagProblem::TaglessUnionHasVariantTag => {
             String::from("a tagless union variant has no represented tag value")
         }
-        DiagnosticUnionTagProblem::InferredValueTooWide {
-            actual_bits,
-            maximum_bits,
-        } => format!(
-            "inferred union tags require {actual_bits} bits but at most {maximum_bits} are supported"
-        ),
+        DiagnosticUnionTagProblem::InferredValueTooWide { actual_bits, maximum_bits } => {
+            format!("inferred union tags require {actual_bits} bits but at most {maximum_bits} are supported")
+        }
     }
 }
 
@@ -195,16 +192,12 @@ fn format_integer_bounds(signed: bool, width_bits: u16) -> String {
         return format!("-{minimum_magnitude} through {maximum}");
     }
 
-    let maximum = 1_u128
-        .checked_shl(width)
-        .map_or(u128::MAX, |bound| bound.saturating_sub(1));
+    let maximum = 1_u128.checked_shl(width).map_or(u128::MAX, |bound| bound.saturating_sub(1));
 
     format!("0 through {maximum}")
 }
 
-pub(super) fn format_english_copy_contract_problem(
-    problem: DiagnosticCopyContractProblem,
-) -> String {
+pub(super) fn format_english_copy_contract_problem(problem: DiagnosticCopyContractProblem) -> String {
     match problem {
         DiagnosticCopyContractProblem::LifecycleBehavior => {
             String::from("the type declares lifecycle behavior that prevents implicit copying")
@@ -229,12 +222,8 @@ pub(super) fn format_english_stored_type_problem(problem: DiagnosticStoredTypePr
         DiagnosticStoredTypeProblem::FlexibleArrayElementRequiresPlainCStorage => {
             String::from("a flexible array element has complete plain C storage")
         }
-        DiagnosticStoredTypeProblem::Slice => {
-            String::from("a slice has no finite inline representation")
-        }
-        DiagnosticStoredTypeProblem::TraitView => {
-            String::from("a trait view has no finite inline representation")
-        }
+        DiagnosticStoredTypeProblem::Slice => String::from("a slice has no finite inline representation"),
+        DiagnosticStoredTypeProblem::TraitView => String::from("a trait view has no finite inline representation"),
         DiagnosticStoredTypeProblem::ContextualSelf => {
             String::from("contextual Self has no resolved inline representation")
         }
@@ -246,18 +235,12 @@ pub(super) fn format_english_stored_type_problem(problem: DiagnosticStoredTypePr
 
 pub(super) fn format_english_propagation_problem(problem: &DiagnosticPropagationProblem) -> String {
     match problem {
-        DiagnosticPropagationProblem::NullableBoundaryUnavailable {
-            operand,
-            available_boundaries,
-        } => format!(
+        DiagnosticPropagationProblem::NullableBoundaryUnavailable { operand, available_boundaries } => format!(
             "cannot propagate {} because no enclosing boundary returns a nullable type{}",
             format_english_type(operand),
             format_available_types(available_boundaries, "return"),
         ),
-        DiagnosticPropagationProblem::ResultBoundaryUnavailable {
-            source_error,
-            available_errors,
-        } => format!(
+        DiagnosticPropagationProblem::ResultBoundaryUnavailable { source_error, available_errors } => format!(
             "cannot propagate error type {} because no enclosing result boundary accepts it{}",
             format_english_type(source_error),
             format_available_types(available_errors, "accept"),
@@ -270,24 +253,14 @@ fn format_available_types(types: &[bray_diagnostics::DiagnosticType], relation: 
         return String::new();
     }
 
-    let types = types
-        .iter()
-        .map(format_english_type)
-        .collect::<Vec<_>>()
-        .join(", ");
+    let types = types.iter().map(format_english_type).collect::<Vec<_>>().join(", ");
 
     format!(". Available boundaries {relation} {types}")
 }
 
-pub(super) fn format_english_array_generator_problem(
-    problem: &DiagnosticArrayGeneratorCardinalityProblem,
-) -> String {
+pub(super) fn format_english_array_generator_problem(problem: &DiagnosticArrayGeneratorCardinalityProblem) -> String {
     match problem {
-        DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable {
-            source,
-            element,
-            required,
-        } => format!(
+        DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable { source, element, required } => format!(
             "fixed-array generator of {} from {} requires {}, but the source iteration count is not statically known",
             format_english_type(element),
             format_english_type(source),
@@ -305,18 +278,15 @@ pub(super) fn format_english_array_generator_problem(
             format_english_array_length(*source_length),
             format_english_array_length(*required),
         ),
-        DiagnosticArrayGeneratorCardinalityProblem::YieldCountNotExact {
-            element,
-            source_length,
-            required,
-            actual,
-        } => format!(
-            "fixed-array generator of {} over {} can yield {} per iteration but requires a result of {}",
-            format_english_type(element),
-            format_english_array_length(*source_length),
-            format_english_yield_cardinality(*actual),
-            format_english_array_length(*required),
-        ),
+        DiagnosticArrayGeneratorCardinalityProblem::YieldCountNotExact { element, source_length, required, actual } => {
+            format!(
+                "fixed-array generator of {} over {} can yield {} per iteration but requires a result of {}",
+                format_english_type(element),
+                format_english_array_length(*source_length),
+                format_english_yield_cardinality(*actual),
+                format_english_array_length(*required),
+            )
+        }
     }
 }
 
@@ -336,9 +306,7 @@ pub(super) fn format_english_refinement_capacity(capacity: DiagnosticRefinementC
     )
 }
 
-const fn format_english_refinement_capacity_surface(
-    surface: DiagnosticRefinementCapacitySurface,
-) -> &'static str {
+const fn format_english_refinement_capacity_surface(surface: DiagnosticRefinementCapacitySurface) -> &'static str {
     match surface {
         DiagnosticRefinementCapacitySurface::RefinementEntries => "refinement entries",
         DiagnosticRefinementCapacitySurface::RetainedStateCells => "retained state cells",
@@ -346,17 +314,11 @@ const fn format_english_refinement_capacity_surface(
     }
 }
 
-pub(super) const fn format_english_memory_operation(
-    operation: DiagnosticMemoryOperation,
-) -> &'static str {
+pub(super) const fn format_english_memory_operation(operation: DiagnosticMemoryOperation) -> &'static str {
     match operation {
         DiagnosticMemoryOperation::UninitializedStorage => "uninitialized storage creation",
-        DiagnosticMemoryOperation::UninitializedStoragePointer => {
-            "uninitialized storage pointer access"
-        }
-        DiagnosticMemoryOperation::MutableUninitializedStoragePointer => {
-            "mutable uninitialized storage pointer access"
-        }
+        DiagnosticMemoryOperation::UninitializedStoragePointer => "uninitialized storage pointer access",
+        DiagnosticMemoryOperation::MutableUninitializedStoragePointer => "mutable uninitialized storage pointer access",
         DiagnosticMemoryOperation::ProtectedStorageWrite => "protected storage initialization",
         DiagnosticMemoryOperation::AssumeInitialized => "assume initialized operation",
         DiagnosticMemoryOperation::MoveInitialized => "move initialized operation",
@@ -380,28 +342,18 @@ pub(super) const fn format_english_memory_operation(
         DiagnosticMemoryOperation::AlignmentDetermination => "determine a type's alignment",
         DiagnosticMemoryOperation::StrideDetermination => "determine a type's stride",
         DiagnosticMemoryOperation::LayoutDetermination => "determine a type's memory layout",
-        DiagnosticMemoryOperation::TrailingLayoutDetermination => {
-            "determine a flexible product's trailing layout"
-        }
+        DiagnosticMemoryOperation::TrailingLayoutDetermination => "determine a flexible product's trailing layout",
         DiagnosticMemoryOperation::RawAllocation => "raw allocation",
         DiagnosticMemoryOperation::RawDeallocation => "raw deallocation",
         DiagnosticMemoryOperation::Allocation => "allocation",
         DiagnosticMemoryOperation::Deallocation => "deallocation",
         DiagnosticMemoryOperation::RawBufferCapacity => "raw buffer capacity access",
-        DiagnosticMemoryOperation::RawBufferInitializedCount => {
-            "raw buffer initialized-count access"
-        }
+        DiagnosticMemoryOperation::RawBufferInitializedCount => "raw buffer initialized-count access",
         DiagnosticMemoryOperation::RawBufferPointer => "raw buffer pointer access",
-        DiagnosticMemoryOperation::RawBufferInitializedSlice => {
-            "raw buffer initialized slice access"
-        }
-        DiagnosticMemoryOperation::MutableRawBufferInitializedSlice => {
-            "mutable raw buffer initialized slice access"
-        }
+        DiagnosticMemoryOperation::RawBufferInitializedSlice => "raw buffer initialized slice access",
+        DiagnosticMemoryOperation::MutableRawBufferInitializedSlice => "mutable raw buffer initialized slice access",
         DiagnosticMemoryOperation::RawBufferSparePointer => "raw buffer spare pointer access",
-        DiagnosticMemoryOperation::RawBufferSetInitializedCount => {
-            "raw buffer initialized-count update"
-        }
+        DiagnosticMemoryOperation::RawBufferSetInitializedCount => "raw buffer initialized-count update",
         DiagnosticMemoryOperation::RawBufferPush => "raw buffer push",
         DiagnosticMemoryOperation::RawBufferPop => "raw buffer pop",
         DiagnosticMemoryOperation::RawBufferRelease => "raw buffer release",
@@ -442,9 +394,7 @@ pub(super) const fn format_english_memory_operation(
     }
 }
 
-pub(super) fn format_english_callback_state_problem(
-    problem: DiagnosticCallbackStateProblem,
-) -> String {
+pub(super) fn format_english_callback_state_problem(problem: DiagnosticCallbackStateProblem) -> String {
     match problem {
         DiagnosticCallbackStateProblem::OutsideCallable => {
             String::from("callback state is requested outside a callable")
@@ -458,9 +408,9 @@ pub(super) fn format_english_callback_state_problem(
         DiagnosticCallbackStateProblem::ReceiverPresent => {
             String::from("callback state is requested from a callable with a receiver")
         }
-        DiagnosticCallbackStateProblem::MissingSymbolDirective => String::from(
-            "callback state is requested from a callable without a native symbol directive",
-        ),
+        DiagnosticCallbackStateProblem::MissingSymbolDirective => {
+            String::from("callback state is requested from a callable without a native symbol directive")
+        }
         DiagnosticCallbackStateProblem::MissingContextParameter => {
             String::from("callback state is requested from a callable without a context parameter")
         }
@@ -572,9 +522,7 @@ const fn format_english_yield_cardinality(cardinality: DiagnosticYieldCardinalit
     }
 }
 
-pub(super) const fn format_english_constant_operation(
-    operation: DiagnosticConstantOperation,
-) -> &'static str {
+pub(super) const fn format_english_constant_operation(operation: DiagnosticConstantOperation) -> &'static str {
     match operation {
         DiagnosticConstantOperation::Add => "addition",
         DiagnosticConstantOperation::Subtract => "subtraction",
@@ -602,9 +550,7 @@ pub(super) const fn format_english_constant_operation(
     }
 }
 
-pub(super) const fn format_english_expression_category(
-    kind: DiagnosticExpressionCategory,
-) -> &'static str {
+pub(super) const fn format_english_expression_category(kind: DiagnosticExpressionCategory) -> &'static str {
     match kind {
         DiagnosticExpressionCategory::Block => "block expression",
         DiagnosticExpressionCategory::Literal => "literal",

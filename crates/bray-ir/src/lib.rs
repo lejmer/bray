@@ -32,45 +32,38 @@ mod walk;
 
 pub use block::{MirBlock, MirBlockKind};
 pub use bray_bound_tree::{
-    BoundUnitKey, ConstructionInputId, ConstructionTarget, ConversionTarget, PatternOperation,
-    PatternPredicate, PatternProjection, SelectedConversion,
+    BoundUnitKey, ConstructionInputId, ConstructionTarget, ConversionTarget, PatternOperation, PatternPredicate,
+    PatternProjection, SelectedConversion,
 };
 pub use continuation::{MirCleanupContinuation, MirCleanupEntry};
 pub use control::{
-    MirCallFailureEdge, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase, MirCleanupState,
-    MirEdge, MirInlineAssemblyTerminator, MirPatternPredicate, MirRunResultEdges,
-    MirRunResultVariants, MirSuspensionKind, MirSwitchCase, MirTerminator, MirTerminatorKind,
+    MirCallFailureEdge, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase, MirCleanupState, MirEdge,
+    MirInlineAssemblyTerminator, MirPatternPredicate, MirRunResultEdges, MirRunResultVariants, MirSuspensionKind,
+    MirSwitchCase, MirTerminator, MirTerminatorKind,
 };
-pub use frame::{
-    MirFrameComposition, MirFrameDescriptor, MirFrameReference, MirFrameRetention, MirFrameState,
-};
+pub use frame::{MirFrameComposition, MirFrameDescriptor, MirFrameReference, MirFrameRetention, MirFrameState};
 pub use helper::{MirDestructionDisposition, MirHelperReference, MirStandardLibraryHelper};
 pub use id::{MirBlockId, MirFrameStateId, MirOperationId, MirStorageId, MirUnitId, MirValueId};
 pub use nullable::{MirNullableQuery, MirNullableQueryKind};
 pub use operation::{
-    MirAggregate, MirAggregateKind, MirAsyncOperation, MirBinaryOperator, MirConstruction,
-    MirConstructionInput, MirFrameInitializer, MirHostOperation, MirMemoryOperation,
-    MirNumericConversionKind, MirOperation, MirOperationCommit, MirOperationKind, MirOutgoingOwner,
-    MirPanicCause, MirStoreKind, MirTaskTerminalState, MirTextOperation, MirTextOperationKind,
-    MirUnaryOperator,
+    MirAggregate, MirAggregateKind, MirAsyncOperation, MirBinaryOperator, MirConstruction, MirConstructionInput,
+    MirFrameInitializer, MirHostOperation, MirMemoryOperation, MirNumericConversionKind, MirOperation,
+    MirOperationCommit, MirOperationKind, MirOutgoingOwner, MirPanicCause, MirStoreKind, MirTaskTerminalState,
+    MirTextOperation, MirTextOperationKind, MirUnaryOperator,
 };
 pub use predicate::{MirPredicateKey, MirPredicateReference};
 pub use reference::{
-    MirAnonymousCallableReference, MirCall, MirCallArgument, MirCallIntrinsic, MirCallTarget,
-    MirCallableReference, MirCallableSelection, MirDefaultOwner, MirFieldReference,
-    MirRuntimeReference, MirTraitViewEntry,
+    MirAnonymousCallableReference, MirCall, MirCallArgument, MirCallIntrinsic, MirCallTarget, MirCallableReference,
+    MirCallableSelection, MirDefaultOwner, MirFieldReference, MirRuntimeReference, MirTraitViewEntry,
 };
 pub use source::{MirSourceAnchor, MirSourceOrigin};
 pub use storage::{MirPlace, MirProjection, MirProjectionKind, MirStorage, MirStorageKind};
 pub use target::MirTargetContract;
 pub use unit::{
-    MirCapacityError, MirExecutableTemplateId, MirGeneratedLifecycleKey,
-    MirGeneratedLifecycleRole, MirImportedExecutableKey, MirReconstructionMappings, MirUnit,
-    MirUnitBuilder, MirUnitKey, MirUnitKind, append_cleanup_continuation, inline_call,
+    MirCapacityError, MirExecutableTemplateId, MirGeneratedLifecycleKey, MirGeneratedLifecycleRole,
+    MirImportedExecutableKey, MirInlineParameters, MirReconstructionMappings, MirUnit, MirUnitBuilder, MirUnitKey,
+    MirUnitKind, MirValidationError, MirValidationSite, MirValidationSubject, append_cleanup_continuation, inline_call,
     reachable_blocks, reconstruct_reachable, reconstruct_with_edits,
 };
 pub use value::{MirImmediateValue, MirOperand, MirValue, MirValueOrigin};
-pub use walk::{
-    MirVisitControl, MirVisitor, for_each_operation_storage, for_each_terminator_storage,
-    walk_mir_unit,
-};
+pub use walk::{MirVisitControl, MirVisitor, for_each_operation_storage, for_each_terminator_storage, walk_mir_unit};

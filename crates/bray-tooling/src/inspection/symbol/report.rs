@@ -10,15 +10,13 @@ use serde::Serialize;
 
 use crate::OutputFormat;
 use crate::inspection::{
-    InspectionOutput, InspectionSources, InspectionSymbolIdentity, InspectionSyntaxAnchor,
-    InspectionType, TreeWriter, TypeInspectionError, push_report_value, push_text_diagnostic,
-    render_pretty_json,
+    InspectionOutput, InspectionSources, InspectionSymbolIdentity, InspectionSyntaxAnchor, InspectionType, TreeWriter,
+    TypeInspectionError, push_report_value, push_text_diagnostic, render_pretty_json,
 };
 use crate::output::{DiagnosticJson, diagnostic_jsons};
 
 use super::relationship::{
-    InspectionRelationship, InspectionRelationshipKind, InspectionSymbolReference,
-    relationship_kind,
+    InspectionRelationship, InspectionRelationshipKind, InspectionSymbolReference, relationship_kind,
 };
 
 #[derive(Debug)]
@@ -49,26 +47,19 @@ pub(crate) fn render_symbol_inspection(
         .product_source_graph()
         .map_err(SymbolInspectionRenderError::Evaluation)?;
 
-    let symbols = compilation
-        .symbol_graph()
-        .map_err(SymbolInspectionRenderError::Evaluation)?;
+    let symbols = compilation.symbol_graph().map_err(SymbolInspectionRenderError::Evaluation)?;
 
     let diagnostics = compilation
         .syntax_tree_result()
         .diagnostics()
         .merged(source_graph.diagnostics());
 
-    let (report, diagnostics) = SymbolInspectionReport::from_compilation(
-        compilation,
-        source_graph.declarations(),
-        symbols,
-        diagnostics,
-    )?;
+    let (report, diagnostics) =
+        SymbolInspectionReport::from_compilation(compilation, source_graph.declarations(), symbols, diagnostics)?;
 
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
-        OutputFormat::Json => render_pretty_json(&report)
-            .map_err(|error| SymbolInspectionRenderError::Json(error))?,
+        OutputFormat::Json => render_pretty_json(&report).map_err(SymbolInspectionRenderError::Json)?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))
@@ -97,14 +88,8 @@ impl SymbolInspectionReport {
             .semantic_value_store()
             .map_err(SymbolInspectionRenderError::Evaluation)?;
 
-        let mut context = SymbolInspectionContext::new(
-            compilation,
-            symbols,
-            declarations,
-            semantic_values,
-            sources,
-            diagnostics,
-        );
+        let mut context =
+            SymbolInspectionContext::new(compilation, symbols, declarations, semantic_values, sources, diagnostics);
 
         let roots = context.roots()?;
         let root_count = roots.iter().map(|group| group.symbols.len()).sum();
@@ -195,9 +180,7 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
                 .copied()
                 .filter(|symbol| self.symbols.symbol_origin(*symbol) == Some(origin))
             {
-                group
-                    .symbols
-                    .push(self.symbol(symbol, &mut BTreeSet::new())?);
+                group.symbols.push(self.symbol(symbol, &mut BTreeSet::new())?);
             }
 
             if !group.symbols.is_empty() {
@@ -230,10 +213,7 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
                 .find(|relationship| relationship.relationship_kind == relationship_kind)
             {
                 Some(relationship) => relationship.symbols.push(child),
-                None => relationships.push(InspectionRelationship::with_symbol(
-                    relationship_kind,
-                    child,
-                )),
+                None => relationships.push(InspectionRelationship::with_symbol(relationship_kind, child)),
             }
         }
 
@@ -260,10 +240,7 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
         Ok(InspectionSymbol {
             identity: InspectionSymbolIdentity::from_symbol(self.symbols, id),
             origin: origin.as_str(),
-            visibility: self
-                .symbols
-                .symbol_visibility(id)
-                .map(|visibility| visibility.as_str()),
+            visibility: self.symbols.symbol_visibility(id).map(|visibility| visibility.as_str()),
             modifiers,
             recovered: self
                 .symbols
@@ -275,23 +252,16 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
         })
     }
 
-    fn surface(
-        &mut self,
-        id: AnySymbolId,
-    ) -> Result<Option<InspectionSymbolSurface>, SymbolInspectionRenderError> {
+    fn surface(&mut self, id: AnySymbolId) -> Result<Option<InspectionSymbolSurface>, SymbolInspectionRenderError> {
         if let Some(signature) = self
             .compilation
             .callable_signature_template(id)
             .map_err(SymbolInspectionRenderError::Evaluation)?
         {
-            self.diagnostics
-                .add_range(signature.diagnostics().iter().cloned());
+            self.diagnostics.add_range(signature.diagnostics().iter().cloned());
 
-            let signature_type = InspectionType::from_template(
-                self.semantic_values,
-                self.symbols,
-                signature.value().callable_type(),
-            )?;
+            let signature_type =
+                InspectionType::from_template(self.semantic_values, self.symbols, signature.value().callable_type())?;
 
             return Ok(Some(InspectionSymbolSurface::Callable {
                 signature: signature_type,
@@ -304,8 +274,7 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
             .predicate_signature_template(id)
             .map_err(SymbolInspectionRenderError::Evaluation)?
         {
-            self.diagnostics
-                .add_range(signature.diagnostics().iter().cloned());
+            self.diagnostics.add_range(signature.diagnostics().iter().cloned());
 
             let parameters = signature
                 .value()
@@ -313,15 +282,8 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
                 .iter()
                 .map(|parameter| {
                     Ok(InspectionPredicateParameter {
-                        symbol: InspectionSymbolIdentity::from_symbol(
-                            self.symbols,
-                            parameter.parameter().into(),
-                        ),
-                        ty: InspectionType::from_template(
-                            self.semantic_values,
-                            self.symbols,
-                            parameter.ty(),
-                        )?,
+                        symbol: InspectionSymbolIdentity::from_symbol(self.symbols, parameter.parameter().into()),
+                        ty: InspectionType::from_template(self.semantic_values, self.symbols, parameter.ty())?,
                     })
                 })
                 .collect::<Result<Vec<_>, TypeInspectionError>>()?;
@@ -348,19 +310,14 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
         Ok(None)
     }
 
-    fn declaration_surface(
-        &self,
-        id: AnySymbolId,
-    ) -> (Vec<InspectionSyntaxAnchor>, Vec<&'static str>) {
+    fn declaration_surface(&self, id: AnySymbolId) -> (Vec<InspectionSyntaxAnchor>, Vec<&'static str>) {
         let declaration = self.symbols.symbol_declaration(id);
 
         let declarations = match id {
             AnySymbolId::Module(module) => self
                 .symbols
                 .module(module)
-                .unwrap_or_else(|| {
-                    panic!("inspected module must belong to its graph: module={module:?}")
-                })
+                .unwrap_or_else(|| panic!("inspected module must belong to its graph: module={module:?}"))
                 .declarations(),
             _ => declaration.as_slice(),
         };
@@ -373,18 +330,9 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
                 panic!("inspected symbol must retain its declaration: symbol={id:?}, declaration={declaration_id:?}")
             });
 
-            origins.push(InspectionSyntaxAnchor::from_anchor(
-                &self.sources,
-                declaration.syntax_anchor(),
-            ));
+            origins.push(InspectionSyntaxAnchor::from_anchor(&self.sources, declaration.syntax_anchor()));
 
-            modifiers.extend(
-                declaration
-                    .surface()
-                    .modifiers()
-                    .iter()
-                    .map(|modifier| modifier.as_str()),
-            );
+            modifiers.extend(declaration.surface().modifiers().iter().map(|modifier| modifier.as_str()));
         }
 
         (origins, modifiers.into_iter().collect())
@@ -412,26 +360,16 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
         }
     }
 
-    fn references(
-        &self,
-        syntax: &[SyntaxAnchor],
-        symbols: &[AnySymbolId],
-    ) -> Vec<InspectionSymbolReference> {
+    fn references(&self, syntax: &[SyntaxAnchor], symbols: &[AnySymbolId]) -> Vec<InspectionSymbolReference> {
         let mut references = syntax
             .iter()
             .map(|anchor| {
-                InspectionSymbolReference::Syntax(InspectionSyntaxAnchor::from_anchor(
-                    &self.sources,
-                    *anchor,
-                ))
+                InspectionSymbolReference::Syntax(InspectionSyntaxAnchor::from_anchor(&self.sources, *anchor))
             })
             .collect::<Vec<_>>();
 
         references.extend(symbols.iter().copied().map(|symbol| {
-            InspectionSymbolReference::Symbol(InspectionSymbolIdentity::from_symbol(
-                self.symbols,
-                symbol,
-            ))
+            InspectionSymbolReference::Symbol(InspectionSymbolIdentity::from_symbol(self.symbols, symbol))
         }));
 
         references
@@ -446,10 +384,7 @@ struct InspectionRootGroup {
 
 impl InspectionRootGroup {
     fn new(origin: SymbolOrigin) -> Self {
-        Self {
-            origin: origin.as_str(),
-            symbols: Vec::new(),
-        }
+        Self { origin: origin.as_str(), symbols: Vec::new() }
     }
 
     fn push_text(&self, writer: &mut TreeWriter, is_last: bool) {
@@ -489,19 +424,14 @@ impl InspectionSymbol {
 
         writer.enter_children(is_last);
 
-        let child_count =
-            usize::from(!self.declaration_origins.is_empty()) + self.relationships.len();
+        let child_count = usize::from(!self.declaration_origins.is_empty()) + self.relationships.len();
 
         let mut child_index = 0;
 
         if !self.declaration_origins.is_empty() {
             child_index += 1;
 
-            push_declaration_origins(
-                writer,
-                child_index == child_count,
-                &self.declaration_origins,
-            );
+            push_declaration_origins(writer, child_index == child_count, &self.declaration_origins);
         }
 
         for relationship in &self.relationships {
@@ -524,7 +454,11 @@ impl InspectionSymbol {
             format!(" modifiers:{}", self.modifiers.join(","))
         };
 
-        let recovered = if self.recovered { " recovered" } else { "" };
+        let recovered = if self.recovered {
+            " recovered"
+        } else {
+            ""
+        };
 
         let surface = self
             .surface
@@ -559,17 +493,18 @@ impl InspectionSymbolSurface {
     fn text(&self) -> String {
         match self {
             Self::Callable { signature, .. } => signature.text().to_owned(),
-            Self::Predicate {
-                parameters,
-                trusted,
-            } => {
+            Self::Predicate { parameters, trusted } => {
                 let parameters = parameters
                     .iter()
                     .map(InspectionPredicateParameter::text)
                     .collect::<Vec<_>>()
                     .join(", ");
 
-                let trusted = if *trusted { "trusted " } else { "" };
+                let trusted = if *trusted {
+                    "trusted "
+                } else {
+                    ""
+                };
 
                 format!("{trusted}predicate({parameters})")
             }
@@ -590,11 +525,7 @@ impl InspectionPredicateParameter {
     }
 }
 
-fn push_declaration_origins(
-    writer: &mut TreeWriter,
-    is_last: bool,
-    origins: &[InspectionSyntaxAnchor],
-) {
+fn push_declaration_origins(writer: &mut TreeWriter, is_last: bool, origins: &[InspectionSyntaxAnchor]) {
     writer.push_line(is_last, "declaration_origins");
     writer.enter_children(is_last);
 
@@ -706,20 +637,14 @@ mod tests {
         let field = find_symbol(&value, "struct_field", Some("value"));
         let field_surface = field.get("surface").unwrap_or(&Value::Null);
 
-        assert_eq!(
-            field_surface.get("surface_kind").and_then(Value::as_str),
-            Some("declared_type")
-        );
+        assert_eq!(field_surface.get("surface_kind").and_then(Value::as_str), Some("declared_type"));
 
         assert_eq!(field_surface.get("text").and_then(Value::as_str), Some("T"));
 
         let callable = find_symbol(&value, "type_callable_member", Some("get"));
         let callable_surface = callable.get("surface").unwrap_or(&Value::Null);
 
-        assert_eq!(
-            callable_surface.get("surface_kind").and_then(Value::as_str),
-            Some("callable")
-        );
+        assert_eq!(callable_surface.get("surface_kind").and_then(Value::as_str), Some("callable"));
 
         assert_eq!(
             callable_surface
@@ -739,8 +664,8 @@ mod tests {
             "module example; trait Enabled {}",
         ]);
 
-        let output = render_symbol_inspection(&compilation, OutputFormat::Json)
-            .expect("selected symbol inspection must render");
+        let output =
+            render_symbol_inspection(&compilation, OutputFormat::Json).expect("selected symbol inspection must render");
 
         let (json, diagnostics) = output.into_parts();
 
@@ -820,11 +745,7 @@ mod tests {
         panic!("expected symbol {kind} {name:?}");
     }
 
-    fn find_symbol_optional<'value>(
-        value: &'value Value,
-        kind: &str,
-        name: Option<&str>,
-    ) -> Option<&'value Value> {
+    fn find_symbol_optional<'value>(value: &'value Value, kind: &str, name: Option<&str>) -> Option<&'value Value> {
         if value.get("symbol_kind").and_then(Value::as_str) == Some(kind)
             && value.get("name").and_then(Value::as_str) == name
         {
@@ -832,12 +753,8 @@ mod tests {
         }
 
         match value {
-            Value::Array(values) => values
-                .iter()
-                .find_map(|value| find_symbol_optional(value, kind, name)),
-            Value::Object(fields) => fields
-                .values()
-                .find_map(|value| find_symbol_optional(value, kind, name)),
+            Value::Array(values) => values.iter().find_map(|value| find_symbol_optional(value, kind, name)),
+            Value::Object(fields) => fields.values().find_map(|value| find_symbol_optional(value, kind, name)),
             _ => None,
         }
     }

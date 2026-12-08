@@ -6,9 +6,9 @@ pub const fn diagnostic_semantic_value_failure(
     use bray_symbols::SemanticValueStoreError as Error;
 
     match error {
-        Error::CapacityExhausted { kind } => DiagnosticSemanticValueFailure::CapacityExhausted {
-            kind: diagnostic_semantic_value_kind(kind),
-        },
+        Error::CapacityExhausted { kind } => {
+            DiagnosticSemanticValueFailure::CapacityExhausted { kind: diagnostic_semantic_value_kind(kind) }
+        }
     }
 }
 

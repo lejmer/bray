@@ -1,10 +1,7 @@
 use super::support::artifacts::generated_artifacts;
-use super::support::compilation::{
-    codegen_compilation, product_codegen_reachability, source_request_with_runtime,
-};
+use super::support::compilation::{codegen_compilation, product_codegen_reachability, source_request_with_runtime};
 use super::support::dependencies::{
-    GenericDependencyFixture, generic_consumer_for_target_with_source,
-    generic_dependency_from_fixture,
+    GenericDependencyFixture, generic_consumer_for_target_with_source, generic_dependency_from_fixture,
 };
 use super::support::mappings::realize_codegen_mappings;
 use super::support::runtime::{
@@ -79,11 +76,7 @@ fn contextual_self_generic_statics_share_the_concrete_instance() {
 
     let (_, source_compilation) = codegen_compilation(source_request_with_runtime(
         &[CONTEXTUAL_SELF_STATIC_SOURCE, source],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Executable,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
     ));
 
     let imported_compilation = generic_consumer_for_target_with_source(
@@ -113,11 +106,9 @@ fn contextual_self_generic_statics_share_the_concrete_instance() {
             OptimizationLevel::Basic,
             OptimizationLevel::Full,
         ] {
-            let reachability = product_codegen_reachability(
-                compilation,
-                CodegenOptions::default().with_optimization(optimization),
-            )
-            .expect("contextual Self static instances must close");
+            let reachability =
+                product_codegen_reachability(compilation, CodegenOptions::default().with_optimization(optimization))
+                    .expect("contextual Self static instances must close");
 
             let mappings = realize_codegen_mappings(compilation, &reachability);
 
@@ -182,10 +173,7 @@ fn generic_statics_resolve_the_contracts_of_callable_type_arguments() {
 #[test]
 #[ignore = "tier:native"]
 fn library_static_definition_survives_initializer_pruning() {
-    let (backend, plan) = runtime_native_plan_for_product(
-        "module app; static ANSWER: i32 = 42;",
-        ProductKind::Library,
-    );
+    let (backend, plan) = runtime_native_plan_for_product("module app; static ANSWER: i32 = 42;", ProductKind::Library);
 
     let statics = plan
         .mappings()
@@ -194,11 +182,7 @@ fn library_static_definition_survives_initializer_pruning() {
         .map(|mapping| mapping.instance())
         .collect::<BTreeSet<_>>();
 
-    assert_eq!(
-        statics.len(),
-        1,
-        "the exported static keeps its semantic instance"
-    );
+    assert_eq!(statics.len(), 1, "the exported static keeps its semantic instance");
 
     assert!(
         plan.mappings()
@@ -245,11 +229,7 @@ fn initialized_protected_statics_preserve_scalar_and_product_representations() {
 
     let (backend, plan) = runtime_native_plan(source);
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }
 
 #[test]
@@ -281,10 +261,7 @@ fn trivial_generic_statics_use_direct_native_storage() {
         .map(|mapping| mapping.instance())
         .collect::<BTreeSet<_>>();
 
-    let symbols = static_mappings
-        .iter()
-        .map(|mapping| mapping.symbol())
-        .collect::<BTreeSet<_>>();
+    let symbols = static_mappings.iter().map(|mapping| mapping.symbol()).collect::<BTreeSet<_>>();
 
     assert_eq!(instances.len(), 2);
     assert_eq!(symbols.len(), instances.len());
@@ -302,23 +279,15 @@ fn trivial_generic_statics_use_direct_native_storage() {
     assert_eq!(product_instances, 2);
     assert_eq!(thread_instances, 0);
 
-    assert!(
-        static_mappings
-            .iter()
-            .all(|mapping| mapping.finalization().is_none()
-                && mapping.destroy().is_none()
-                && mapping.outgoing_requirements().is_empty())
-    );
+    assert!(static_mappings.iter().all(|mapping| mapping.finalization().is_none()
+        && mapping.destroy().is_none()
+        && mapping.outgoing_requirements().is_empty()));
 
     // Trivial statics and compiler-lowered roots require no managed host or
     // report provider.
     assert!(plan.product_host().is_none());
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }
 
 #[test]
@@ -364,9 +333,7 @@ public func main() -> i32
             match bray_native_artifact::scan_object_unit_summary(artifact)
                 .expect("fixture object unit must have a native summary")
             {
-                bray_native_artifact::NativeUnitSummary::Exact { definitions, .. } => {
-                    definitions.to_vec()
-                }
+                bray_native_artifact::NativeUnitSummary::Exact { definitions, .. } => definitions.to_vec(),
                 summary => {
                     panic!("ordinary static units must have exact summaries: {summary:?}")
                 }
@@ -430,19 +397,16 @@ public func main() -> i32
             match bray_native_artifact::scan_object_unit_summary(artifact)
                 .expect("fixture object unit must have a native summary")
             {
-                bray_native_artifact::NativeUnitSummary::Exact { definitions, .. } => {
-                    definitions.to_vec()
-                }
+                bray_native_artifact::NativeUnitSummary::Exact { definitions, .. } => definitions.to_vec(),
                 summary => {
                     panic!("ordinary static units must have exact summaries: {summary:?}")
                 }
             }
         })
         .filter_map(|definition| match definition.selection() {
-            bray_native_artifact::NativeDefinitionSelection::Comdat { rule, .. } => Some((
-                definition.symbol().identity().name()?.to_owned(),
-                *rule,
-            )),
+            bray_native_artifact::NativeDefinitionSelection::Comdat { rule, .. } => {
+                Some((definition.symbol().identity().name()?.to_owned(), *rule))
+            }
             _ => None,
         })
         .collect::<std::collections::BTreeMap<_, _>>();
@@ -491,21 +455,10 @@ fn static_cleanup_orders_declaration_names_independently_of_source_order() {
                 .find(|mapping| mapping.host_name() == entry.host_symbol().as_str())
                 .expect("fixture lookup must find its expected value");
 
-            if mapping
-                .instance()
-                .order_key()
-                .windows(5)
-                .any(|text| text == b"ALPHA")
-            {
+            if mapping.instance().order_key().windows(5).any(|text| text == b"ALPHA") {
                 "ALPHA"
             } else {
-                assert!(
-                    mapping
-                        .instance()
-                        .order_key()
-                        .windows(4)
-                        .any(|text| text == b"ZETA")
-                );
+                assert!(mapping.instance().order_key().windows(4).any(|text| text == b"ZETA"));
 
                 "ZETA"
             }
@@ -545,20 +498,12 @@ fn const_generic_static_specializations_emit_distinct_native_instances() {
         .collect::<Vec<_>>();
 
     assert_eq!(
-        mappings
-            .iter()
-            .map(|mapping| mapping.instance())
-            .collect::<BTreeSet<_>>()
-            .len(),
+        mappings.iter().map(|mapping| mapping.instance()).collect::<BTreeSet<_>>().len(),
         2
     );
 
     assert_eq!(
-        mappings
-            .iter()
-            .map(|mapping| mapping.symbol())
-            .collect::<BTreeSet<_>>()
-            .len(),
+        mappings.iter().map(|mapping| mapping.symbol()).collect::<BTreeSet<_>>().len(),
         2
     );
 
@@ -571,9 +516,7 @@ fn const_generic_static_specializations_emit_distinct_native_instances() {
         2
     );
 
-    let host = plan
-        .product_host()
-        .expect("thread static instances need a host");
+    let host = plan.product_host().expect("thread static instances need a host");
 
     let values = host
         .statics()
@@ -631,9 +574,5 @@ fn native_static_storage_fixture_prepares_for_windows() {
     assert!(requirements.requires_role(RuntimeAbiRole::AwaitedFrameComposition));
     assert!(requirements.requires_role(RuntimeAbiRole::FrameCompletionMove));
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }

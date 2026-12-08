@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_symbols::{
-    CapturedValueOutcome, DependencyBorrowRelation, DependencyStorageEffect, DependencyStoredValuePath, DependencySubject, TypeId,
+    CapturedValueOutcome, DependencyBorrowRelation, DependencyStorageEffect, DependencyStoredValuePath,
+    DependencySubject, TypeId,
 };
 
 use crate::StorageReferencePath;
@@ -33,12 +34,23 @@ impl BoundCallReference {
     ) -> Self {
         Self {
             relation,
-            route: ReferenceOutputRoute { preserves_value, addressed_type, exposes_borrow: false, reads: None, target: None },
+            route: ReferenceOutputRoute {
+                preserves_value,
+                addressed_type,
+                exposes_borrow: false,
+                reads: None,
+                target: None,
+            },
         }
     }
 
     /// Attaches the typed reads from the actual source and from its reached target.
-    pub fn with_routes(mut self, reads: Option<StorageReferencePath>, target: Option<StorageReferencePath>, exposes_borrow: bool) -> Self {
+    pub fn with_routes(
+        mut self,
+        reads: Option<StorageReferencePath>,
+        target: Option<StorageReferencePath>,
+        exposes_borrow: bool,
+    ) -> Self {
         self.route.reads = reads;
         self.route.target = target;
         self.route.exposes_borrow = exposes_borrow;
@@ -67,10 +79,14 @@ impl BoundCallReference {
     }
 
     /// Descriptor reads before the source supplies the returned reference.
-    pub fn reads(&self) -> Option<&StorageReferencePath> { self.route.reads.as_ref() }
+    pub fn reads(&self) -> Option<&StorageReferencePath> {
+        self.route.reads.as_ref()
+    }
 
     /// The checked selections and reads after the source's reached address.
-    pub fn target_path(&self) -> Option<&StorageReferencePath> { self.route.target.as_ref() }
+    pub fn target_path(&self) -> Option<&StorageReferencePath> {
+        self.route.target.as_ref()
+    }
 }
 
 /// Typed routes shared by the effects and outcomes of an invocation.
@@ -81,8 +97,10 @@ pub struct BoundCallStorage {
     stored_paths: BTreeMap<DependencyStoredValuePath, (TypeId, StorageReferencePath)>,
     effect_paths: BTreeMap<DependencyStorageEffect, StorageReferencePath>,
     write_paths: BTreeMap<DependencySubject, (TypeId, StorageReferencePath)>,
-    returned_values: BTreeMap<bray_symbols::ConstantTermId,
-        BTreeMap<Arc<[bray_symbols::ConstantProjectionKind]>, crate::BoundReturnedValue>>,
+    returned_values: BTreeMap<
+        bray_symbols::ConstantTermId,
+        BTreeMap<Arc<[bray_symbols::ConstantProjectionKind]>, crate::BoundReturnedValue>,
+    >,
 }
 
 impl BoundCallStorage {
@@ -92,12 +110,19 @@ impl BoundCallStorage {
         references: impl IntoIterator<Item = BoundCallReference>,
         stored_paths: BTreeMap<DependencyStoredValuePath, (TypeId, StorageReferencePath)>,
     ) -> Self {
-        let reference_types = references.into_iter().map(|reference| (
-            reference.relation.with_exactness(false),
-            reference.route,
-        )).collect();
+        let reference_types = references
+            .into_iter()
+            .map(|reference| (reference.relation.with_exactness(false), reference.route))
+            .collect();
 
-        Self { subjects, reference_types, stored_paths, effect_paths: Default::default(), write_paths: Default::default(), returned_values: Default::default() }
+        Self {
+            subjects,
+            reference_types,
+            stored_paths,
+            effect_paths: Default::default(),
+            write_paths: Default::default(),
+            returned_values: Default::default(),
+        }
     }
 
     /// Shares the checked shape of each possible input transfer with direct and deferred calls.
@@ -106,7 +131,10 @@ impl BoundCallStorage {
         values: impl IntoIterator<Item = (bray_symbols::DependencyOwnedTransfer, crate::BoundReturnedValue)>,
     ) -> Self {
         for (transfer, route) in values {
-            self.returned_values.entry(transfer.input()).or_default().insert(transfer.output().into(), route);
+            self.returned_values
+                .entry(transfer.input())
+                .or_default()
+                .insert(transfer.output().into(), route);
         }
 
         self
@@ -114,7 +142,9 @@ impl BoundCallStorage {
 
     /// Returns the prepared route and role of the selected transfer.
     pub fn returned_value(&self, transfer: &bray_symbols::DependencyOwnedTransfer) -> &crate::BoundReturnedValue {
-        self.returned_values.get(&transfer.input()).and_then(|paths| paths.get(transfer.output()))
+        self.returned_values
+            .get(&transfer.input())
+            .and_then(|paths| paths.get(transfer.output()))
             .expect("selected owned transfer retains its checked value description")
     }
 
@@ -156,7 +186,10 @@ impl BoundCallStorage {
 
             let (ty, _) = self.subject(entry)?;
 
-            let source = route.reads.as_ref().and_then(|path| path.reads().next_back())
+            let source = route
+                .reads
+                .as_ref()
+                .and_then(|path| path.reads().next_back())
                 .map_or(ty, |(_, _, target, _)| target);
 
             Some((entry, source, route.target.as_ref()?))
@@ -193,29 +226,18 @@ impl BoundCallStorage {
     /// The typed reference writes established by the selected abnormal outcomes.
     pub fn failure_reference_outputs<'a, Report>(
         &self,
-        outcomes: impl IntoIterator<
-            Item = &'a bray_symbols::CapturedFailureOutcome<
-                bray_symbols::ConstantTermId,
-                Report,
-            >,
-        >,
+        outcomes: impl IntoIterator<Item = &'a bray_symbols::CapturedFailureOutcome<bray_symbols::ConstantTermId, Report>>,
     ) -> Vec<BoundCallReference>
     where
         Report: 'a,
     {
-        let relations = bray_symbols::CapturedFailureOutcome::reference_origins(
-            outcomes,
-            DependencySubject::contains,
-        );
+        let relations = bray_symbols::CapturedFailureOutcome::reference_origins(outcomes, DependencySubject::contains);
 
         self.prepared_references(&relations)
     }
 
     /// Binds already selected portable relations to their prepared call routes.
-    pub fn prepared_references(
-        &self,
-        relations: &[DependencyBorrowRelation],
-    ) -> Vec<BoundCallReference> {
+    pub fn prepared_references(&self, relations: &[DependencyBorrowRelation]) -> Vec<BoundCallReference> {
         let mut unavailable = BTreeSet::new();
         let mut references = Vec::with_capacity(relations.len());
 

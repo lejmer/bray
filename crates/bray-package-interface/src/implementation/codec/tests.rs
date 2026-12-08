@@ -1,6 +1,5 @@
 use bray_symbols::{
-    ExternalSymbolKey, ModulePathKey, PackageIdentity, SymbolKind, SymbolName, SymbolOrdinal,
-    SynthesizedSymbolRole,
+    ExternalSymbolKey, ModulePathKey, PackageIdentity, SymbolKind, SymbolName, SymbolOrdinal, SynthesizedSymbolRole,
 };
 
 use super::configuration::{read_configuration, read_ordinals, write_configuration};
@@ -9,10 +8,9 @@ use super::wire::read_arguments;
 use crate::decode::DecodeBudget;
 use crate::wire::{WireEncoder, WireReader};
 use crate::{
-    CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity,
-    ImplementationSpecializationArgument, ImplementationSpecializationArgumentKind,
-    ImplementationSpecializationWitness, InterfaceValidationError, InterfaceValidationLimits,
-    PackageImplementationSpecializationKey,
+    CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, ImplementationSpecializationArgument,
+    ImplementationSpecializationArgumentKind, ImplementationSpecializationWitness, InterfaceValidationError,
+    InterfaceValidationLimits, PackageImplementationSpecializationKey,
 };
 
 #[test]
@@ -72,8 +70,7 @@ fn collection_counts_must_fit_the_remaining_payload_before_allocation() {
         Err(InterfaceValidationError::ResourceLimitExceeded {
             limit: crate::InterfaceLimit::RecordCount,
             actual: u64::from(u32::MAX),
-            maximum: InterfaceValidationLimits::default()
-                .maximum(crate::InterfaceLimit::RecordCount),
+            maximum: InterfaceValidationLimits::default().maximum(crate::InterfaceLimit::RecordCount),
         })
     );
 
@@ -117,13 +114,11 @@ fn target_machine_properties_must_match_their_individual_target_properties() {
 }
 
 fn nested_external_key() -> ExternalSymbolKey {
-    let package = PackageIdentity::try_new("example.codec")
-        .unwrap_or_else(|| panic!("package identity must be valid"));
+    let package = PackageIdentity::try_new("example.codec").unwrap_or_else(|| panic!("package identity must be valid"));
 
     let module = ExternalSymbolKey::module(
         ExternalSymbolKey::package(package),
-        ModulePathKey::try_new(["text", "format"])
-            .unwrap_or_else(|| panic!("module path must be valid")),
+        ModulePathKey::try_new(["text", "format"]).unwrap_or_else(|| panic!("module path must be valid")),
     )
     .unwrap_or_else(|| panic!("module key must be valid"));
 

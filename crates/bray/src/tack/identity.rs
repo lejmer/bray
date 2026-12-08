@@ -4,8 +4,7 @@ use std::path::{Path, PathBuf};
 
 use bray_base::StableDigestHasher;
 use bray_diagnostics::{
-    DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation,
+    DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
 };
 use bray_emitter::ProductBuildIdentity;
 use bray_project::{ProjectGraph, ProjectProduct};
@@ -14,7 +13,7 @@ use bray_target::TargetIdentity;
 
 use super::error::operation_diagnostics;
 use super::model::TackBuildConfiguration;
-use super::tool::{Tool, ToolExecutor};
+use super::tool::{Tool, ToolExecutor, ToolIdentityError};
 use super::toolchain::Toolchain;
 
 pub(super) struct TestProductBuildEvidence {
@@ -27,36 +26,13 @@ impl TestProductBuildEvidence {
         &self.identity
     }
 
+    pub(super) fn into_identity(self) -> ProductBuildIdentity {
+        self.identity
+    }
+
     pub(super) fn source_inputs(&self, product: &ProductIdentity) -> Option<[u8; 32]> {
         self.source_inputs.get(product).copied()
     }
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "test identity combines project inputs, selected target and configuration, native inputs, and toolchain evidence"
-)]
-pub(super) fn test_product_identity(
-    workspace_root: &Path,
-    graph: &ProjectGraph,
-    products: &[ProjectProduct],
-    target: &TargetIdentity,
-    configuration: TackBuildConfiguration,
-    native_link_inputs: &[String],
-    toolchain: &Toolchain,
-    executor: &dyn ToolExecutor,
-) -> Result<ProductBuildIdentity, DiagnosticBag> {
-    Ok(test_product_build_evidence(
-        workspace_root,
-        graph,
-        products,
-        target,
-        configuration,
-        native_link_inputs,
-        toolchain,
-        executor,
-    )?
-    .identity)
 }
 
 #[expect(
@@ -73,23 +49,17 @@ pub(super) fn test_product_build_evidence(
     toolchain: &Toolchain,
     executor: &dyn ToolExecutor,
 ) -> Result<TestProductBuildEvidence, DiagnosticBag> {
-    let (inputs, source_inputs) = input_digest(
-        workspace_root,
-        graph,
-        products,
-        target,
-        configuration,
-        native_link_inputs,
-    )?;
+    let (inputs, source_inputs) =
+        input_digest(workspace_root, graph, products, target, configuration, native_link_inputs)?;
 
     let compiler = executor
         .identity(Tool::Compiler, workspace_root)
-        .map_err(|error| identity_io_diagnostics(error.path, error.error))?;
+        .map_err(identity_tool_diagnostics)?;
 
     let standard_library_root = toolchain.standard_library_root();
 
-    let standard_library = bray_emitter::build_input_path_digest(&standard_library_root)
-        .map_err(identity_digest_diagnostics)?;
+    let standard_library =
+        bray_emitter::build_input_path_digest(&standard_library_root).map_err(identity_digest_diagnostics)?;
 
     let runtime_metadata = toolchain.runtime_metadata(target);
 
@@ -98,13 +68,12 @@ pub(super) fn test_product_build_evidence(
         .map(Path::to_path_buf)
         .unwrap_or_else(|| runtime_metadata.clone());
 
-    let runtime = bray_emitter::build_input_path_digest(&runtime_root)
-        .map_err(identity_digest_diagnostics)?;
+    let runtime = bray_emitter::build_input_path_digest(&runtime_root).map_err(identity_digest_diagnostics)?;
 
     let toolchain_root = toolchain.library_root();
 
-    let toolchain_identity = bray_emitter::toolchain_path_digest(&toolchain_root)
-        .map_err(identity_digest_diagnostics)?;
+    let toolchain_identity =
+        bray_emitter::toolchain_path_digest(&toolchain_root).map_err(identity_digest_diagnostics)?;
 
     let protocol = bray_test_protocol::protocol_version();
 
@@ -164,14 +133,8 @@ fn input_digest(
     Ok((hasher.finalize(), source_inputs))
 }
 
-fn product_source_input_digest(
-    workspace_root: &Path,
-    product: &ProjectProduct,
-) -> Result<[u8; 32], DiagnosticBag> {
-    let paths = product
-        .sources()
-        .iter()
-        .map(|source| source.beneath(workspace_root));
+fn product_source_input_digest(workspace_root: &Path, product: &ProjectProduct) -> Result<[u8; 32], DiagnosticBag> {
+    let paths = product.sources().iter().map(|source| source.beneath(workspace_root));
 
     let sources = bray_tooling::source_inputs_from_file_arguments(paths)
         .map_err(bray_tooling::SourceInputError::into_diagnostic_bag)?;
@@ -184,6 +147,18 @@ fn identity_missing_product_diagnostics() -> DiagnosticBag {
         "validated project MissingResult contract failed: {:?}",
         DiagnosticProjectOperation::ReusableBuildIdentity
     )
+}
+
+fn identity_tool_diagnostics(error: ToolIdentityError) -> DiagnosticBag {
+    match error {
+        ToolIdentityError::CurrentExecutable(error) => {
+            operation_diagnostics(DiagnosticProjectCommandFailure::CurrentExecutable {
+                operation: DiagnosticProjectOperation::ToolchainExecutable,
+                error: DiagnosticIoErrorKind::from(error.kind()),
+            })
+        }
+        ToolIdentityError::Path { path, error } => identity_io_diagnostics(path, error),
+    }
 }
 
 fn identity_io_diagnostics(path: PathBuf, error: std::io::Error) -> DiagnosticBag {
@@ -211,8 +186,7 @@ mod tests {
         let runtime = directory.path().join("runtime");
         let standard_library = directory.path().join("standard-library");
 
-        fs::create_dir_all(&runtime)
-            .unwrap_or_else(|error| panic!("runtime directory should exist: {error}"));
+        fs::create_dir_all(&runtime).unwrap_or_else(|error| panic!("runtime directory should exist: {error}"));
 
         fs::create_dir_all(&standard_library)
             .unwrap_or_else(|error| panic!("standard library directory should exist: {error}"));

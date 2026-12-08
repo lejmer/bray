@@ -107,10 +107,7 @@ pub struct DirectiveArgumentTemplate {
 
 impl DirectiveArgumentTemplate {
     /// Creates one source-backed directive argument.
-    pub const fn new(
-        name: DirectiveArgumentName,
-        expression: DeclarationExpressionTemplate,
-    ) -> Self {
+    pub const fn new(name: DirectiveArgumentName, expression: DeclarationExpressionTemplate) -> Self {
         Self { name, expression }
     }
 
@@ -180,9 +177,7 @@ pub struct DirectiveSurface {
 impl DirectiveSurface {
     /// Creates a directive surface without sorting or deduplicating occurrences.
     pub fn new(directives: impl IntoIterator<Item = DirectiveTemplate>) -> Self {
-        Self {
-            directives: shared_slice(directives),
-        }
+        Self { directives: shared_slice(directives) }
     }
 
     /// Returns directive occurrences in source order.

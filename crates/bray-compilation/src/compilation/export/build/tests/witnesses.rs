@@ -1560,26 +1560,26 @@ fn witness_ownership_survives_imported_control_flow() {
     let provider = compilation(&api_source());
     let mut failures = Vec::new();
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
-    let contract = crate::compilation::result_dependencies::source_function_dependencies(
-        &provider, "create_owned_tuple_inferred");
+    let contract =
+        crate::compilation::result_dependencies::source_function_dependencies(&provider, "create_owned_tuple_inferred");
 
-    let values = provider.semantic_value_store().unwrap();
+    let values = provider.semantic_value_store().expect("provider semantic values");
 
     assert!(contract.common_carriers().iter().any(|carrier|
         matches!(carrier.path(), [bray_symbols::DependencyProjection::TupleElement(index)] if index.raw() == 1)
-            && matches!(bray_checker::execution_condition_from_type_term(values, carrier.guarantee(), 1).unwrap().kind(),
+            && matches!(bray_checker::execution_condition_from_type_term(values, carrier.guarantee(), 1).expect("carrier guarantee is an execution condition").kind(),
                 bray_checker::ExecutionConditionKind::Trusted(_))),
         "a whole nullable guarantee is independent of payload presence: {contract:#?}");
 
     let consumer = crate::test_support::compilation_with_dependencies("module app;", [execution_dependency(&provider)]);
 
-    assert!(!consumer.imported_diagnostics().has_errors(), "{:?}", consumer.imported_diagnostics());
+    assert!(
+        !consumer.imported_diagnostics().has_errors(),
+        "{:?}",
+        consumer.imported_diagnostics()
+    );
 
     for (name, body, valid) in cases() {
         let body = body.replace("api.", "example.package.api.");
@@ -1626,7 +1626,11 @@ fn cases() -> impl Iterator<Item = (String, String, bool)> {
             })
             .collect::<String>();
 
-        let base = if valid { "direct" } else { "forged" };
+        let base = if valid {
+            "direct"
+        } else {
+            "forged"
+        };
 
         let body = CASES
             .iter()
@@ -1637,26 +1641,20 @@ fn cases() -> impl Iterator<Item = (String, String, bool)> {
         (name.to_owned(), format!("{prefix}{body}"), valid)
     });
 
-    let nested = NESTED_SHAPES
-        .iter()
-        .flat_map(|&(kind, ty, values, matching)| {
-            NESTED_ORDERS.into_iter().flat_map(move |order| {
-                [true, false].into_iter().map(move |valid| {
-                    let values = nested_values(values, valid);
-                    let selection = nested_selection(order, values.each_ref().map(String::as_str));
+    let nested = NESTED_SHAPES.iter().flat_map(|&(kind, ty, values, matching)| {
+        NESTED_ORDERS.into_iter().flat_map(move |order| {
+            [true, false].into_iter().map(move |valid| {
+                let values = nested_values(values, valid);
+                let selection = nested_selection(order, values.each_ref().map(String::as_str));
 
-                    let [first, second, third] = order;
+                let [first, second, third] = order;
 
-                    let body = format!("let selected: {ty} = {selection}; {matching}");
+                let body = format!("let selected: {ty} = {selection}; {matching}");
 
-                    (
-                        format!("{kind}_{first}_{second}_{third}_{valid}"),
-                        body,
-                        valid,
-                    )
-                })
+                (format!("{kind}_{first}_{second}_{third}_{valid}"), body, valid)
             })
-        });
+        })
+    });
 
     let provider = NESTED_SHAPES.iter().flat_map(|&(kind, _, _, matching)| {
         NESTED_ORDERS.into_iter().enumerate().flat_map(move |(index, _)| {
@@ -1683,16 +1681,28 @@ fn cases() -> impl Iterator<Item = (String, String, bool)> {
 
     let declared = [
         ("authored_active_payload", "api.observe(&value);", true),
-        ("authored_replaced_payload", "let mut replacement = value; replacement.marker = api.Marker {}; api.observe(&replacement);", false),
-    ].into_iter().map(|(name, body, valid)| {
-        (name.to_owned(), format!("
+        (
+            "authored_replaced_payload",
+            "let mut replacement = value; replacement.marker = api.Marker {}; api.observe(&replacement);",
+            false,
+        ),
+    ]
+    .into_iter()
+    .map(|(name, body, valid)| {
+        (
+            name.to_owned(),
+            format!(
+                "
             let completed = api.guarded_receipt(existing, repeat);
             match consume completed
             {{
                 case Ok(value) {{ {body} }}
                 case Error(_) {{}}
             }}
-        "), valid)
+        "
+            ),
+            valid,
+        )
     });
 
     CASES
@@ -1708,12 +1718,19 @@ fn cases() -> impl Iterator<Item = (String, String, bool)> {
 fn collect_witness_failure(name: &str, compilation: &crate::Compilation, valid: bool, failures: &mut Vec<String>) {
     let diagnostics = compilation.check_diagnostics();
 
-    if diagnostics.has_errors() == valid || !valid && !diagnostics.iter().any(|diagnostic|
-        diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven)
+    if diagnostics.has_errors() == valid
+        || !valid
+            && !diagnostics.iter().any(|diagnostic| {
+                diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
+            })
     {
         let rendered = bray_messages::DiagnosticRenderer::default().render_bag(diagnostics);
 
-        failures.push(format!("{name}: expected valid={valid}, actual valid={}, diagnostics={rendered:?}", !diagnostics.has_errors()));
+        failures.push(format!(
+            "{name}: expected valid={valid}, actual valid={}, diagnostics={rendered:?}",
+            !diagnostics.has_errors()
+        ));
+
         return;
     }
 

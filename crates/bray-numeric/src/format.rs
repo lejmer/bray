@@ -59,11 +59,7 @@ impl BinaryFormat {
     pub(crate) fn decode(self, bits: u128, precision: usize) -> BigFloat {
         let mask = self.sign_mask() | (self.sign_mask() - 1);
 
-        assert_eq!(
-            bits & !mask,
-            0,
-            "component bits fit the selected IEEE format"
-        );
+        assert_eq!(bits & !mask, 0, "component bits fit the selected IEEE format");
 
         let sign = if bits & self.sign_mask() == 0 {
             Sign::Pos
@@ -101,9 +97,7 @@ impl BinaryFormat {
                 - bias
                 - i32::try_from(fraction_bits).expect("IEEE precision fits i32");
 
-            let original = result
-                .exponent()
-                .expect("finite significand has an exponent");
+            let original = result.exponent().expect("finite significand has an exponent");
 
             result.set_exponent(original + exponent);
         }
@@ -114,11 +108,7 @@ impl BinaryFormat {
     }
 
     pub(crate) fn encode(self, value: &BigFloat) -> u128 {
-        assert!(
-            value.err().is_none(),
-            "numeric arithmetic failed: {:?}",
-            value.err()
-        );
+        assert!(value.err().is_none(), "numeric arithmetic failed: {:?}", value.err());
 
         if value.is_nan() {
             return self.nan();
@@ -144,8 +134,7 @@ impl BinaryFormat {
         let bias = (1_i32 << (self.exponent_bits() - 1)) - 1;
         let field = exponent - 1 + bias;
 
-        let retained =
-            i32::try_from(fraction_bits + 1).expect("IEEE precision fits i32") + field.min(1) - 1;
+        let retained = i32::try_from(fraction_bits + 1).expect("IEEE precision fits i32") + field.min(1) - 1;
 
         if retained < 0 {
             return sign;
@@ -157,8 +146,7 @@ impl BinaryFormat {
 
         let total_bits = words.len() * WORD_BIT_SIZE;
 
-        let retained =
-            usize::try_from(retained).expect("nonnegative retained precision fits usize");
+        let retained = usize::try_from(retained).expect("nonnegative retained precision fits usize");
 
         let shift = total_bits - retained;
         let bit = |index: usize| (words[index / WORD_BIT_SIZE] >> (index % WORD_BIT_SIZE)) & 1 != 0;
@@ -178,6 +166,6 @@ impl BinaryFormat {
 
         let field = u128::try_from(field).expect("normal exponent field is positive");
 
-        sign | ((field - 1) << fraction_bits) + significand
+        sign | (((field - 1) << fraction_bits) + significand)
     }
 }
