@@ -226,6 +226,30 @@ pub(in crate::compilation::export) fn bundle_error(
     }
 }
 
+const fn semantic_table(
+    table: bray_package_interface::InterfaceSemanticTableKind,
+) -> bray_diagnostics::DiagnosticInterfaceSemanticTable {
+    use bray_diagnostics::DiagnosticInterfaceSemanticTable as Diagnostic;
+    use bray_package_interface::InterfaceSemanticTableKind as Table;
+
+    match table {
+        Table::GenericSubstitution => Diagnostic::GenericSubstitution,
+        Table::TraitApplication => Diagnostic::TraitApplication,
+        Table::CallableInstance => Diagnostic::CallableInstance,
+        Table::ImplementationInstance => Diagnostic::ImplementationInstance,
+        Table::DependencyContract => Diagnostic::DependencyContract,
+        Table::Type => Diagnostic::Type,
+        Table::ConstantValue => Diagnostic::ConstantValue,
+        Table::ConstantTerm => Diagnostic::ConstantTerm,
+        Table::Implementation => Diagnostic::Implementation,
+        Table::Coherence => Diagnostic::Coherence,
+        Table::TargetDependency => Diagnostic::TargetDependency,
+        Table::AbiDependency => Diagnostic::AbiDependency,
+        Table::RuntimeRequirement => Diagnostic::RuntimeRequirement,
+        Table::Provenance => Diagnostic::Provenance,
+    }
+}
+
 #[cfg(test)]
 mod tests {
 
@@ -354,29 +378,5 @@ mod tests {
             super::source_diagnostic_export_error(&diagnostics),
             Some(super::PackageInterfaceExportError::SourceDiagnostic(Box::new(expected)))
         );
-    }
-}
-
-const fn semantic_table(
-    table: bray_package_interface::InterfaceSemanticTableKind,
-) -> bray_diagnostics::DiagnosticInterfaceSemanticTable {
-    use bray_diagnostics::DiagnosticInterfaceSemanticTable as Diagnostic;
-    use bray_package_interface::InterfaceSemanticTableKind as Table;
-
-    match table {
-        Table::GenericSubstitution => Diagnostic::GenericSubstitution,
-        Table::TraitApplication => Diagnostic::TraitApplication,
-        Table::CallableInstance => Diagnostic::CallableInstance,
-        Table::ImplementationInstance => Diagnostic::ImplementationInstance,
-        Table::DependencyContract => Diagnostic::DependencyContract,
-        Table::Type => Diagnostic::Type,
-        Table::ConstantValue => Diagnostic::ConstantValue,
-        Table::ConstantTerm => Diagnostic::ConstantTerm,
-        Table::Implementation => Diagnostic::Implementation,
-        Table::Coherence => Diagnostic::Coherence,
-        Table::TargetDependency => Diagnostic::TargetDependency,
-        Table::AbiDependency => Diagnostic::AbiDependency,
-        Table::RuntimeRequirement => Diagnostic::RuntimeRequirement,
-        Table::Provenance => Diagnostic::Provenance,
     }
 }
