@@ -40,6 +40,7 @@ define_interface_validation_fields! {
     RequiredFlags => "required_flags", "Required compatibility flags.";
     DeclaredFileLength => "declared_file_length", "Declared complete file length.";
     DirectoryOffset => "directory_offset", "Section-directory offset.";
+    DirectoryEnd => "directory_end", "End offset of the implementation directory.";
     DirectoryLength => "directory_length", "Section-directory length.";
     ContentHash => "content_hash", "Semantic content hash.";
     ArtifactHash => "artifact_hash", "Exact artifact hash.";
@@ -54,7 +55,6 @@ define_interface_validation_fields! {
     RecordOffset => "record_offset", "Record byte offset.";
     RecordLength => "record_length", "Record byte length.";
     RecordPayload => "record_payload", "Record payload.";
-    Discriminant => "discriminant", "Closed wire discriminant.";
     String => "string", "UTF-8 string value.";
     StringIndex => "string_index", "String-table index.";
     PackageName => "package_name", "Package name.";
@@ -104,6 +104,40 @@ define_interface_validation_fields! {
     TemplateInput => "template_input", "Input slot of a declaration template.";
     TemplateTemporary => "template_temporary", "Temporary slot of a declaration template.";
     TemplateNode => "template_node", "Node slot of a declaration template.";
+    SymbolKeyShape => "symbol_key_shape", "Shape tag of a symbol key component.";
+    DeclarationIdentityShape => "declaration_identity_shape", "Shape tag of a declaration identity.";
+    SemanticDirectoryEntry => "semantic_directory_entry", "Entry of the semantic record directory.";
+    SemanticRecordKind => "semantic_record_kind", "Kind tag of a semantic record directory entry.";
+    SemanticValueVariant => "semantic_value_variant", "Variant tag of a semantic value outside any named family.";
+    RuntimeCapability => "runtime_capability", "Runtime capability tag.";
+    ExecutionLaneRequirement => "execution_lane_requirement", "Execution lane requirement tag.";
+    RelationshipKind => "relationship_kind", "Kind tag of a symbol relationship.";
+    RelationshipMutation => "relationship_mutation", "Mutation flag of a symbol relationship.";
+    ProductKind => "product_kind", "Kind tag of a product.";
+    CompilerKnownReference => "compiler_known_reference", "Key of a compiler-known symbol reference.";
+    RuntimeKind => "runtime_kind", "Runtime selection tag.";
+    TargetPropertyValueKind => "target_property_value_kind", "Value kind tag of a target property.";
+    TargetPropertyBoolean => "target_property_boolean", "Boolean value of a target property.";
+    Architecture => "architecture", "Target architecture tag.";
+    ObjectFormat => "object_format", "Target object format tag.";
+    Endianness => "endianness", "Target endianness tag.";
+    FrameAbi => "frame_abi", "Frame calling convention tag.";
+    SpecializationArgumentKind => "specialization_argument_kind", "Kind tag of an implementation specialization argument.";
+    OptimizationLevel => "optimization_level", "Producer optimization level tag.";
+    SizePreference => "size_preference", "Producer size preference tag.";
+    DebugInformation => "debug_information", "Producer debug information mode tag.";
+    Reproducibility => "reproducibility", "Producer reproducibility level tag.";
+    RuntimeObservations => "runtime_observations", "Producer runtime observation mode tag.";
+    NativeDirection => "native_direction", "Direction tag of a native boundary.";
+    NativeBoundaryKind => "native_boundary_kind", "Kind tag of a native boundary.";
+    NativeSymbolIdentity => "native_symbol_identity", "Identity shape tag of a native symbol.";
+    NativeSymbolVersion => "native_symbol_version", "Version presence tag of a native symbol.";
+    NativeSymbolBinding => "native_symbol_binding", "Binding tag of a native symbol.";
+    NativeSymbolPresence => "native_symbol_presence", "Presence tag of a native symbol.";
+    NativeLinkKind => "native_link_kind", "Kind tag of a native link request.";
+    IdentityPayload => "identity_payload", "Identity payload entry of an implementation artifact.";
+    TargetIdentity => "target_identity", "Target identity of a runtime requirement.";
+    PanicAbi => "panic_abi", "Panic calling convention of a runtime requirement.";
     Value => "value", "Generic structural value.";
 }
 
@@ -227,6 +261,20 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Later out-of-order value.
         actual: u64,
     },
+    /// An entry broke the required strict ordering of a value that has no number.
+    OrderingViolationAt {
+        /// Ordered field.
+        field: DiagnosticInterfaceValidationField,
+        /// Index of the out-of-order entry.
+        index: u64,
+    },
+    /// An entry repeated a unique value that has no number.
+    DuplicateAt {
+        /// Repeated field.
+        field: DiagnosticInterfaceValidationField,
+        /// Index of the repeating entry.
+        index: u64,
+    },
     /// A unique value or slot appeared more than once.
     Duplicate {
         /// Duplicated field.
@@ -341,6 +389,8 @@ impl DiagnosticInterfaceMalformedCause {
             Self::UndeclaredReference { .. } => "undeclared_reference",
             Self::Unsupported { .. } => "unsupported",
             Self::OrderingViolation { .. } => "ordering_violation",
+            Self::OrderingViolationAt { .. } => "ordering_violation_at",
+            Self::DuplicateAt { .. } => "duplicate_at",
             Self::Duplicate { .. } => "duplicate",
             Self::Cycle { .. } => "cycle",
             Self::NumericOverflow { .. } => "numeric_overflow",

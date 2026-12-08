@@ -77,6 +77,8 @@ pub enum InterfaceValidationField {
     DeclaredFileLength,
     /// Section-directory offset.
     DirectoryOffset,
+    /// End offset of the implementation directory.
+    DirectoryEnd,
     /// Section-directory length.
     DirectoryLength,
     /// Semantic content hash.
@@ -105,8 +107,6 @@ pub enum InterfaceValidationField {
     RecordLength,
     /// Record payload.
     RecordPayload,
-    /// Closed wire discriminant.
-    Discriminant,
     /// UTF-8 string value.
     String,
     /// String-table index.
@@ -205,6 +205,74 @@ pub enum InterfaceValidationField {
     TemplateTemporary,
     /// Node slot of a declaration template.
     TemplateNode,
+    /// Shape tag of a symbol key component.
+    SymbolKeyShape,
+    /// Shape tag of a declaration identity.
+    DeclarationIdentityShape,
+    /// Entry of the semantic record directory.
+    SemanticDirectoryEntry,
+    /// Kind tag of a semantic record directory entry.
+    SemanticRecordKind,
+    /// Variant tag of a semantic value outside any named family.
+    SemanticValueVariant,
+    /// Runtime capability tag.
+    RuntimeCapability,
+    /// Execution lane requirement tag.
+    ExecutionLaneRequirement,
+    /// Kind tag of a symbol relationship.
+    RelationshipKind,
+    /// Mutation flag of a symbol relationship.
+    RelationshipMutation,
+    /// Kind tag of a product.
+    ProductKind,
+    /// Key of a compiler-known symbol reference.
+    CompilerKnownReference,
+    /// Runtime selection tag.
+    RuntimeKind,
+    /// Value kind tag of a target property.
+    TargetPropertyValueKind,
+    /// Boolean value of a target property.
+    TargetPropertyBoolean,
+    /// Target architecture tag.
+    Architecture,
+    /// Target object format tag.
+    ObjectFormat,
+    /// Target endianness tag.
+    Endianness,
+    /// Frame calling convention tag.
+    FrameAbi,
+    /// Kind tag of an implementation specialization argument.
+    SpecializationArgumentKind,
+    /// Producer optimization level tag.
+    OptimizationLevel,
+    /// Producer size preference tag.
+    SizePreference,
+    /// Producer debug information mode tag.
+    DebugInformation,
+    /// Producer reproducibility level tag.
+    Reproducibility,
+    /// Producer runtime observation mode tag.
+    RuntimeObservations,
+    /// Direction tag of a native boundary.
+    NativeDirection,
+    /// Kind tag of a native boundary.
+    NativeBoundaryKind,
+    /// Identity shape tag of a native symbol.
+    NativeSymbolIdentity,
+    /// Version presence tag of a native symbol.
+    NativeSymbolVersion,
+    /// Binding tag of a native symbol.
+    NativeSymbolBinding,
+    /// Presence tag of a native symbol.
+    NativeSymbolPresence,
+    /// Kind tag of a native link request.
+    NativeLinkKind,
+    /// Identity payload entry of an implementation artifact.
+    IdentityPayload,
+    /// Target identity of a runtime requirement.
+    TargetIdentity,
+    /// Panic calling convention of a runtime requirement.
+    PanicAbi,
     /// Generic structural value.
     Value,
     /// Field of an executable template payload.
@@ -294,6 +362,16 @@ pub enum InterfaceMalformedCause {
         field: InterfaceValidationField,
         previous: u64,
         actual: u64,
+    },
+    /// An entry broke the required strict ordering of a value that has no number.
+    OrderingViolationAt {
+        field: InterfaceValidationField,
+        index: u64,
+    },
+    /// An entry repeated a unique value that has no number.
+    DuplicateAt {
+        field: InterfaceValidationField,
+        index: u64,
     },
     /// A unique value or slot appeared more than once.
     Duplicate {

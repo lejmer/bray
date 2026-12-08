@@ -182,7 +182,7 @@ pub(crate) fn decode_metadata(
     let version = package_version(read_string(&mut reader, strings, context)?, context)?;
     let product = product_identity(read_string(&mut reader, strings, context)?, context)?;
 
-    let kind = read_tag(&mut reader, context, InterfaceValidationField::Discriminant)?;
+    let kind = read_tag(&mut reader, context, InterfaceValidationField::ProductKind)?;
     let public_surface = read_string(&mut reader, strings, context)?;
 
     reader
@@ -297,7 +297,7 @@ pub(crate) fn decode_relationships(
         let record_context = record_context(section, index);
 
         let relationship = SymbolRelationship::new(
-            read_tag(&mut reader, record_context, InterfaceValidationField::Discriminant)?,
+            read_tag(&mut reader, record_context, InterfaceValidationField::RelationshipKind)?,
             InterfaceSymbolId::new(read_u32(&mut reader, record_context, InterfaceValidationField::Owner)?),
             InterfaceSymbolId::new(read_u32(&mut reader, record_context, InterfaceValidationField::Subject)?),
             read_u32(&mut reader, record_context, InterfaceValidationField::Ordinal)?,
@@ -309,13 +309,17 @@ pub(crate) fn decode_relationships(
                 .ok_or_else(|| invalid_discriminant(record_context, InterfaceValidationField::Role, actual))?
         });
 
-        let actual = read_u32(&mut reader, record_context, InterfaceValidationField::Value)?;
+        let actual = read_u32(&mut reader, record_context, InterfaceValidationField::RelationshipMutation)?;
 
         let relationship = match actual {
             0 => relationship,
             1 => relationship.with_mutation(),
             _ => {
-                return Err(invalid_discriminant(record_context, InterfaceValidationField::Value, actual));
+                return Err(invalid_discriminant(
+                    record_context,
+                    InterfaceValidationField::RelationshipMutation,
+                    actual,
+                ));
             }
         };
 
@@ -353,7 +357,7 @@ pub(crate) fn decode_exports(
 
         let visibility = read_tag(&mut reader, record_context, InterfaceValidationField::Visibility)?;
 
-        let actual = read_u32(&mut reader, record_context, InterfaceValidationField::Discriminant)?;
+        let actual = read_u32(&mut reader, record_context, InterfaceValidationField::SymbolReferenceShape)?;
 
         let target = match actual {
             1 => InterfaceSymbolReference::Local(InterfaceSymbolId::new(read_u32(
@@ -373,14 +377,14 @@ pub(crate) fn decode_exports(
                 let key = super::reference::decode_compiler_known_key(&mut reader, strings, budget, record_context)?;
 
                 let reference = crate::CompilerKnownSymbolReference::try_new(key)
-                    .ok_or_else(|| invalid_value(record_context, InterfaceValidationField::Reference))?;
+                    .ok_or_else(|| invalid_value(record_context, InterfaceValidationField::CompilerKnownReference))?;
 
                 InterfaceSymbolReference::CompilerKnown(reference)
             }
             _ => {
                 return Err(invalid_discriminant(
                     record_context,
-                    InterfaceValidationField::Discriminant,
+                    InterfaceValidationField::SymbolReferenceShape,
                     actual,
                 ));
             }

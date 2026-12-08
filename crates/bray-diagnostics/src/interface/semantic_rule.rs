@@ -343,6 +343,16 @@ define_interface_rules! {
         DefaultWithoutProvider => "default_without_provider";
         /// A parameter default is marked absent despite a declared default provider.
         ProviderWithoutDefault => "provider_without_default";
+        /// A directory entry selects a record that names another owner.
+        DirectoryRecordOwner => "directory_record_owner";
+        /// An implementation refers to a coherence record that does not list the implementation.
+        CoherenceOmitsImplementation => "coherence_omits_implementation";
+        /// A directory entry places a record in a section that does not hold that record kind.
+        DirectoryRecordSection => "directory_record_section";
+        /// A directory lists no record for an owner that requires exactly one.
+        DirectoryRecordMissing => "directory_record_missing";
+        /// A directory lists more than one record of one kind for an owner.
+        DirectoryRecordDuplicate => "directory_record_duplicate";
     }
 }
 

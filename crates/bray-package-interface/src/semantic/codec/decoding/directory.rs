@@ -1,6 +1,5 @@
 use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read_symbol_reference, read_u32};
 use crate::tag::WireTag;
-use crate::validation::is_strictly_sorted;
 use crate::wire::WireReader;
 use crate::{
     InterfaceLimit, InterfaceSectionTag, InterfaceSemanticRecord, InterfaceSemanticRecordKind,
@@ -73,8 +72,13 @@ fn read_semantic_directory(
     limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<Arc<[InterfaceSemanticRecord]>, InterfaceValidationError> {
-    let count = usize::try_from(section.record_count())
-        .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference))?;
+    let count = usize::try_from(section.record_count()).map_err(|_| {
+        crate::semantic::codec::malformed(crate::InterfaceMalformedCause::NumericOverflow {
+            field: crate::InterfaceValidationField::RecordCount,
+            value: section.record_count(),
+            target: crate::InterfaceIntegerTarget::Usize,
+        })
+    })?;
 
     limits.check(InterfaceLimit::RecordCount, section.record_count())?;
 
@@ -87,7 +91,7 @@ fn read_semantic_directory(
         let kind_raw = read_u32(&mut reader)?;
 
         let kind = InterfaceSemanticRecordKind::from_wire(kind_raw).ok_or(
-            crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::Discriminant, kind_raw),
+            crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::SemanticRecordKind, kind_raw),
         )?;
 
         let section_raw = read_u32(&mut reader)?;
@@ -103,10 +107,17 @@ fn read_semantic_directory(
 
     reader.finish().map_err(map_wire_error)?;
 
-    if !is_strictly_sorted(&entries) {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Reference,
-        ));
+    if let Some(index) = entries.windows(2).position(|pair| pair[0] >= pair[1]) {
+        let field = crate::InterfaceValidationField::SemanticDirectoryEntry;
+        let index = index as u64 + 1;
+
+        let cause = if entries[index as usize - 1] == entries[index as usize] {
+            crate::InterfaceMalformedCause::DuplicateAt { field, index }
+        } else {
+            crate::InterfaceMalformedCause::OrderingViolationAt { field, index }
+        };
+
+        return Err(crate::semantic::codec::malformed(cause));
     }
 
     Ok(entries.into())
@@ -210,7 +221,13 @@ mod tests {
         let mut context = SemanticDecodeContext::new(limits);
         let expected = decode_semantic_directory(section, limits, &mut context);
 
-        assert!(expected.is_err());
+        assert_eq!(
+            expected,
+            Err(crate::semantic::codec::malformed(crate::InterfaceMalformedCause::DuplicateAt {
+                field: crate::InterfaceValidationField::SemanticDirectoryEntry,
+                index: 1,
+            }))
+        );
 
         let index = Arc::new(SemanticRecordIndex::default());
 

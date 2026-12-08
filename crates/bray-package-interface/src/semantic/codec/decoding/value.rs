@@ -1224,7 +1224,17 @@ mod tests {
 
             let encoded = encode_semantics(&semantics, &surface, InterfaceValidationLimits::default());
 
-            assert_eq!(encoded.is_ok(), valid, "argument {argument}: {encoded:?}");
+            if valid {
+                assert!(encoded.is_ok(), "argument {argument}: {encoded:?}");
+            } else {
+                assert_eq!(
+                    encoded,
+                    Err(crate::semantic::codec::broken_rule(
+                        bray_diagnostics::DiagnosticInterfaceSemanticRule::TermArgumentOutOfRange,
+                        Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Parameter(argument)),
+                    )),
+                );
+            }
 
             if let Ok(sections) = encoded {
                 let decoded = decode_semantics(

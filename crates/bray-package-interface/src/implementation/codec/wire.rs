@@ -46,11 +46,17 @@ pub(super) fn read_arguments(
     )?;
 
     for _ in 0..count {
-        let kind = match reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))? {
+        let kind = match reader
+            .read_u8()
+            .map_err(wire_error(InterfaceValidationField::SpecializationArgumentKind))?
+        {
             0 => ImplementationSpecializationArgumentKind::Type,
             1 => ImplementationSpecializationArgumentKind::Constant,
             actual => {
-                return Err(invalid_discriminant(InterfaceValidationField::Discriminant, u64::from(actual)));
+                return Err(invalid_discriminant(
+                    InterfaceValidationField::SpecializationArgumentKind,
+                    u64::from(actual),
+                ));
             }
         };
 
@@ -145,7 +151,7 @@ pub(super) const fn product_kind_from_wire(raw: u32) -> Result<InterfaceProductK
         0 => Ok(InterfaceProductKind::Library),
         1 => Ok(InterfaceProductKind::Executable),
         2 => Ok(InterfaceProductKind::Test),
-        _ => Err(invalid_discriminant(InterfaceValidationField::Discriminant, raw as u64)),
+        _ => Err(invalid_discriminant(InterfaceValidationField::ProductKind, raw as u64)),
     }
 }
 
