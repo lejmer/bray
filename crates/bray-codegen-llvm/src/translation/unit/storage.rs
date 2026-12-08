@@ -198,7 +198,7 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
                         .function
                         .get_nth_param(crate::conversion::resource_limit(
                             llvm_index,
-                            bray_diagnostics::DiagnosticCodegenResource::AggregateElementIndex,
+                            bray_diagnostics::DiagnosticCodegenResource::AbiParameterIndex,
                         )?)
                         .expect("checked MIR translation requires an established mapping or value");
 
@@ -247,7 +247,7 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
                         .function
                         .get_nth_param(crate::conversion::resource_limit(
                             llvm_index,
-                            bray_diagnostics::DiagnosticCodegenResource::AggregateElementIndex,
+                            bray_diagnostics::DiagnosticCodegenResource::AbiParameterIndex,
                         )?)
                         .and_then(pointer_value)
                         .expect("checked MIR translation requires an established mapping or value");
