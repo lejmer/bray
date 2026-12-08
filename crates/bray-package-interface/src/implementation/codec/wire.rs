@@ -79,13 +79,11 @@ pub(super) fn read_dependency(
     reader: &mut WireReader<'_>,
     limits: InterfaceValidationLimits,
 ) -> Result<InterfaceDependency, InterfaceValidationError> {
-    let package = PackageIdentity::try_new(read_string(reader, limits)?).ok_or(
-        crate::implementation::missing(crate::InterfaceValidationField::PackageName),
-    )?;
+    let package = PackageIdentity::try_new(read_string(reader, limits)?)
+        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::PackageName))?;
 
-    let product = InterfaceProductIdentity::try_new(read_string(reader, limits)?).ok_or(
-        crate::implementation::missing(crate::InterfaceValidationField::ProductName),
-    )?;
+    let product = InterfaceProductIdentity::try_new(read_string(reader, limits)?)
+        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::ProductName))?;
 
     let content_hash = InterfaceContentHash::from_bytes(
         reader
@@ -186,7 +184,10 @@ pub(super) fn check_strictly_increasing<T: Ord>(
         InterfaceMalformedCause::OrderingViolationAt { field, index }
     };
 
-    Err(InterfaceValidationError::Malformed { context: InterfaceValidationContext::Artifact, cause })
+    Err(InterfaceValidationError::Malformed {
+        context: InterfaceValidationContext::Artifact,
+        cause,
+    })
 }
 
 pub(crate) const fn missing(field: InterfaceValidationField) -> InterfaceValidationError {

@@ -418,8 +418,11 @@ fn module_declared_child_spans(
         return Vec::new();
     }
 
-    let Ok(path) = ModulePathKey::try_new(module.path().segments().chain([name])) else {
-        return Vec::new();
+    let path = match ModulePathKey::try_new(module.path().segments().chain([name])) {
+        Ok(path) => path,
+        // An empty name names no child module.
+        Err(bray_symbols::ModulePathKeyError::EmptySegment { .. }) => return Vec::new(),
+        Err(bray_symbols::ModulePathKeyError::NoSegments) => unreachable!("a child path holds the child name"),
     };
 
     let Some(child) = symbols.module_by_path(module.owner(), &path) else {

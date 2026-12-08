@@ -162,7 +162,10 @@ impl PackageImplementationTargetProperties {
         let properties = shared_slice(properties);
 
         assert!(
-            properties.iter().map(PackageImplementationTargetProperty::kind).eq(TargetPropertyKind::ALL.iter().copied()),
+            properties
+                .iter()
+                .map(PackageImplementationTargetProperty::kind)
+                .eq(TargetPropertyKind::ALL.iter().copied()),
             "the decoder reads exactly one target property of each kind in order"
         );
 

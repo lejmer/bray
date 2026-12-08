@@ -64,18 +64,23 @@ pub(crate) fn decode_semantics_with_context(
     let field = crate::InterfaceValidationField::SemanticDirectoryEntry;
 
     if encoded_directory.len() != expected.len() {
-        return Err(crate::semantic::codec::malformed(crate::InterfaceMalformedCause::CountMismatch {
-            field,
-            expected: expected.len() as u64,
-            actual: encoded_directory.len() as u64,
-        }));
+        return Err(crate::semantic::codec::malformed(
+            crate::InterfaceMalformedCause::CountMismatch {
+                field,
+                expected: expected.len() as u64,
+                actual: encoded_directory.len() as u64,
+            },
+        ));
     }
 
-    if let Some(index) = encoded_directory.iter().zip(expected.iter()).position(|(actual, expected)| actual != expected) {
-        return Err(crate::semantic::codec::malformed(crate::InterfaceMalformedCause::InvalidValueAt {
-            field,
-            index: index as u64,
-        }));
+    if let Some(index) = encoded_directory
+        .iter()
+        .zip(expected.iter())
+        .position(|(actual, expected)| actual != expected)
+    {
+        return Err(crate::semantic::codec::malformed(
+            crate::InterfaceMalformedCause::InvalidValueAt { field, index: index as u64 },
+        ));
     }
 
     semantics.validate(surface, limits)?;
@@ -257,7 +262,9 @@ pub(super) fn required_section<'bytes>(
 ) -> Result<ValidatedInterfaceSection<'bytes>, InterfaceValidationError> {
     optional_section(sections, tag).ok_or(InterfaceValidationError::Malformed {
         context: crate::InterfaceValidationContext::Section(tag),
-        cause: crate::InterfaceMalformedCause::Missing { field: crate::InterfaceValidationField::RecordPayload },
+        cause: crate::InterfaceMalformedCause::Missing {
+            field: crate::InterfaceValidationField::RecordPayload,
+        },
     })
 }
 

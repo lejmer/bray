@@ -161,9 +161,8 @@ impl PackageImplementationArtifact {
         }
 
         for body in &bodies {
-            if check_body_owner(surface, body.owner(), body.template()).is_err() {
-                return Err(PackageImplementationArtifactBuildError::InvalidCallableOwner(body.owner()));
-            }
+            check_body_owner(surface, body.owner(), body.template())
+                .map_err(|cause| PackageImplementationArtifactBuildError::InvalidCallableOwner(body.owner(), cause))?;
 
             semantics
                 .validate_checked_template(surface, body.template(), limits)

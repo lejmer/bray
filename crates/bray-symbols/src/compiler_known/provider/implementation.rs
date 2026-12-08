@@ -447,9 +447,9 @@ fn build_scopes(
                 let segments = path.segments().collect::<Vec<_>>();
 
                 for length in 1..=segments.len() {
-                    let Ok(path) = ModulePathKey::try_new(segments[..length].iter().copied()) else {
-                        return Err(CompilerKnownSymbolBuildError::InvalidModulePath { scope: scope.id() });
-                    };
+                    // Catalog paths hold one or more catalog identifiers, so every prefix is a module path.
+                    let path = ModulePathKey::try_new(segments[..length].iter().copied())
+                        .unwrap_or_else(|error| panic!("catalog scope {:?} path prefix: {error:?}", scope.id()));
 
                     module_paths.insert(path);
                 }
@@ -495,9 +495,8 @@ fn build_scopes(
         let owner = match segments.split_last() {
             Some((_, [])) => AnySymbolId::from(environment),
             Some((_, parent)) => {
-                let Ok(parent) = ModulePathKey::try_new(parent.iter().copied()) else {
-                    return Err(CompilerKnownSymbolBuildError::InvalidModuleHierarchy);
-                };
+                let parent = ModulePathKey::try_new(parent.iter().copied())
+                    .unwrap_or_else(|error| panic!("catalog module parent path: {error:?}"));
 
                 module_ids
                     .get(&parent)
@@ -521,9 +520,8 @@ fn build_scopes(
             continue;
         };
 
-        let Ok(path) = ModulePathKey::try_new(path.segments()) else {
-            return Err(CompilerKnownSymbolBuildError::InvalidModulePath { scope: scope.id() });
-        };
+        let path = ModulePathKey::try_new(path.segments())
+            .unwrap_or_else(|error| panic!("catalog scope {:?} path: {error:?}", scope.id()));
 
         let symbol = module_ids
             .get(&path)

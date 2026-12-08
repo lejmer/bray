@@ -432,8 +432,7 @@ pub(super) fn package_identity(
     value: &Arc<str>,
     context: InterfaceValidationContext,
 ) -> Result<PackageIdentity, InterfaceValidationError> {
-    PackageIdentity::try_new(Arc::clone(value))
-        .ok_or_else(|| missing(context, InterfaceValidationField::PackageName))
+    PackageIdentity::try_new(Arc::clone(value)).ok_or_else(|| missing(context, InterfaceValidationField::PackageName))
 }
 
 fn package_version(
@@ -527,7 +526,6 @@ pub(super) const fn missing(
 ) -> InterfaceValidationError {
     malformed(context, InterfaceMalformedCause::Missing { field })
 }
-
 
 pub(super) const fn invalid_discriminant(
     context: InterfaceValidationContext,

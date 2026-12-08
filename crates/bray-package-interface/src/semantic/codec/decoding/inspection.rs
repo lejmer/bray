@@ -33,9 +33,11 @@ pub(crate) fn decode_inspection_records(
         | InterfaceSectionTag::Dependencies
         | InterfaceSectionTag::SymbolIdentities
         | InterfaceSectionTag::Relationships
-        | InterfaceSectionTag::ExportedLookup => Err(crate::semantic::codec::malformed(
-            crate::InterfaceMalformedCause::Unsupported { field: crate::InterfaceValidationField::SectionTag },
-        )),
+        | InterfaceSectionTag::ExportedLookup => {
+            Err(crate::semantic::codec::malformed(crate::InterfaceMalformedCause::Unsupported {
+                field: crate::InterfaceValidationField::SectionTag,
+            }))
+        }
     }
 }
 

@@ -69,9 +69,8 @@ pub(super) fn decode_pre_specialized_mir(
 
     reader.finish().map_err(wire_error(InterfaceValidationField::RecordPayload))?;
 
-    InterfacePreSpecializedMir::new(key, mir_schema_revision, Arc::<[u8]>::from(payload)).ok_or(
-        crate::implementation::missing(crate::InterfaceValidationField::RecordPayload),
-    )
+    InterfacePreSpecializedMir::new(key, mir_schema_revision, Arc::<[u8]>::from(payload))
+        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::RecordPayload))
 }
 
 pub(super) fn specialization_discriminator(key: &PackageImplementationSpecializationKey) -> [u8; 32] {
@@ -201,15 +200,18 @@ fn decode_producer_options(reader: &mut WireReader<'_>) -> Result<CodegenOptions
         0 => RuntimeObservationMode::None,
         1 => RuntimeObservationMode::Memory,
         2 => {
-            let iterations = reader.read_u64().map_err(wire_error(InterfaceValidationField::InnerIterations))?;
+            let iterations = reader
+                .read_u64()
+                .map_err(wire_error(InterfaceValidationField::InnerIterations))?;
 
-            let inner_iterations = std::num::NonZeroU64::new(iterations).ok_or(InterfaceValidationError::Malformed {
-                context: InterfaceValidationContext::Artifact,
-                cause: crate::InterfaceMalformedCause::InvalidSemanticValue {
-                    field: InterfaceValidationField::InnerIterations,
-                    defect: bray_diagnostics::DiagnosticSemanticValueDefect::NonZeroIntegerZero,
-                },
-            })?;
+            let inner_iterations =
+                std::num::NonZeroU64::new(iterations).ok_or(InterfaceValidationError::Malformed {
+                    context: InterfaceValidationContext::Artifact,
+                    cause: crate::InterfaceMalformedCause::InvalidSemanticValue {
+                        field: InterfaceValidationField::InnerIterations,
+                        defect: bray_diagnostics::DiagnosticSemanticValueDefect::NonZeroIntegerZero,
+                    },
+                })?;
 
             RuntimeObservationMode::PerformanceInterval { inner_iterations }
         }
@@ -373,7 +375,11 @@ pub(super) fn decode_native_boundary(
 
     let version = match raw_version {
         0 => None,
-        1 => Some(read_nonempty_string(&mut reader, limits, InterfaceValidationField::NativeSymbolVersion)?),
+        1 => Some(read_nonempty_string(
+            &mut reader,
+            limits,
+            InterfaceValidationField::NativeSymbolVersion,
+        )?),
         _ => {
             return Err(invalid_discriminant(InterfaceValidationField::NativeSymbolVersion, raw_version));
         }
@@ -458,9 +464,7 @@ fn read_nonempty_string(
 
     let offset = reader.position();
 
-    let bytes = reader
-        .read_bytes(length)
-        .map_err(wire_error(field))?;
+    let bytes = reader.read_bytes(length).map_err(wire_error(field))?;
 
     let value = std::str::from_utf8(bytes).map_err(|cause| InterfaceValidationError::InvalidUtf8 {
         context: InterfaceValidationContext::Artifact,

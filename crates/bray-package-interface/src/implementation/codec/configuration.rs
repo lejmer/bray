@@ -4,7 +4,8 @@ use bray_runtime_interface::{
     RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity, RuntimeRequirements,
 };
 use bray_target::{
-    Endianness, ObjectFormat, TargetArchitecture, TargetIdentity, TargetMachineProperties, TargetMachinePropertiesError, TargetPropertyKind,
+    Endianness, ObjectFormat, TargetArchitecture, TargetIdentity, TargetMachineProperties,
+    TargetMachinePropertiesError, TargetPropertyKind,
 };
 use std::hash::Hasher;
 use std::num::{NonZeroU16, NonZeroU32};
@@ -276,14 +277,30 @@ fn read_machine(reader: &mut WireReader<'_>) -> Result<TargetMachineProperties, 
         }
     };
 
-    let pointer_width = NonZeroU16::new(reader.read_u16().map_err(wire_error(InterfaceValidationField::PointerWidth))?)
-        .ok_or(invalid_semantic_value(InterfaceValidationField::PointerWidth, Defect::NonZeroIntegerZero))?;
+    let pointer_width =
+        NonZeroU16::new(reader.read_u16().map_err(wire_error(InterfaceValidationField::PointerWidth))?).ok_or(
+            invalid_semantic_value(InterfaceValidationField::PointerWidth, Defect::NonZeroIntegerZero),
+        )?;
 
-    let pointer_alignment = NonZeroU32::new(reader.read_u32().map_err(wire_error(InterfaceValidationField::PointerAlignment))?)
-        .ok_or(invalid_semantic_value(InterfaceValidationField::PointerAlignment, Defect::NonZeroIntegerZero))?;
+    let pointer_alignment = NonZeroU32::new(
+        reader
+            .read_u32()
+            .map_err(wire_error(InterfaceValidationField::PointerAlignment))?,
+    )
+    .ok_or(invalid_semantic_value(
+        InterfaceValidationField::PointerAlignment,
+        Defect::NonZeroIntegerZero,
+    ))?;
 
-    let stack_alignment = NonZeroU32::new(reader.read_u32().map_err(wire_error(InterfaceValidationField::StackAlignment))?)
-        .ok_or(invalid_semantic_value(InterfaceValidationField::StackAlignment, Defect::NonZeroIntegerZero))?;
+    let stack_alignment = NonZeroU32::new(
+        reader
+            .read_u32()
+            .map_err(wire_error(InterfaceValidationField::StackAlignment))?,
+    )
+    .ok_or(invalid_semantic_value(
+        InterfaceValidationField::StackAlignment,
+        Defect::NonZeroIntegerZero,
+    ))?;
 
     TargetMachineProperties::try_new(
         architecture,
@@ -311,7 +328,10 @@ const fn invalid_semantic_value(field: InterfaceValidationField, defect: Defect)
 }
 
 const fn malformed(cause: crate::InterfaceMalformedCause) -> InterfaceValidationError {
-    InterfaceValidationError::Malformed { context: crate::InterfaceValidationContext::Artifact, cause }
+    InterfaceValidationError::Malformed {
+        context: crate::InterfaceValidationContext::Artifact,
+        cause,
+    }
 }
 
 pub(super) fn write_runtime_requirements(encoder: &mut WireEncoder, requirements: &RuntimeRequirements) {
@@ -495,13 +515,15 @@ pub(super) fn read_ordinals<T: Copy + Ord, const N: usize>(
     for _ in 0..count {
         let ordinal = usize::from(reader.read_u16().map_err(wire_error(InterfaceValidationField::Ordinal))?);
 
-        let value = universe.get(ordinal).copied().ok_or(malformed(
-            crate::InterfaceMalformedCause::InvalidReference {
-                field: InterfaceValidationField::Ordinal,
-                index: ordinal as u64,
-                available: N as u64,
-            },
-        ))?;
+        let value =
+            universe
+                .get(ordinal)
+                .copied()
+                .ok_or(malformed(crate::InterfaceMalformedCause::InvalidReference {
+                    field: InterfaceValidationField::Ordinal,
+                    index: ordinal as u64,
+                    available: N as u64,
+                }))?;
 
         if let Some(previous) = values.last() {
             let field = InterfaceValidationField::Ordinal;

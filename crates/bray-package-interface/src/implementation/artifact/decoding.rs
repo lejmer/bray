@@ -522,7 +522,11 @@ mod tests {
                 padded,
                 0,
                 None,
-                Cause::ValueMismatch { field: Field::PayloadDiscriminator, expected: 0, actual: 1 },
+                Cause::ValueMismatch {
+                    field: Field::PayloadDiscriminator,
+                    expected: 0,
+                    actual: 1,
+                },
             ),
             (
                 Kind::Identity,

@@ -210,7 +210,10 @@ fn read_external_module_key(
 
     ExternalSymbolKey::module(owner, path).ok_or(InterfaceValidationError::Malformed {
         context,
-        cause: InterfaceMalformedCause::DeclarationRule { rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::ModuleOwnerNotPackage, subject: None },
+        cause: InterfaceMalformedCause::DeclarationRule {
+            rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::ModuleOwnerNotPackage,
+            subject: None,
+        },
     })
 }
 
@@ -262,7 +265,10 @@ fn read_external_declaration_key(
 
     key.ok_or(InterfaceValidationError::Malformed {
         context,
-        cause: InterfaceMalformedCause::DeclarationRule { rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::ExternalDeclarationKind, subject: None },
+        cause: InterfaceMalformedCause::DeclarationRule {
+            rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::ExternalDeclarationKind,
+            subject: None,
+        },
     })
 }
 
@@ -402,7 +408,10 @@ fn read_string(
     })?;
 
     if value.is_empty() {
-        return Err(InterfaceValidationError::Malformed { context, cause: InterfaceMalformedCause::Missing { field } });
+        return Err(InterfaceValidationError::Malformed {
+            context,
+            cause: InterfaceMalformedCause::Missing { field },
+        });
     }
 
     Ok(std::sync::Arc::from(value))

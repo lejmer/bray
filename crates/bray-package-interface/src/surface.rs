@@ -7,10 +7,10 @@ mod reference;
 mod validation;
 
 pub use model::{
-    CompilerKnownReferenceError, CompilerKnownSymbolReference, DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceDependency,
-    InterfaceProductIdentity, InterfaceProductKind, InterfacePublicSurface, InterfaceSymbolReference,
-    PackageInterfaceIdentity, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError, SymbolRelationship,
-    SymbolRelationshipKind,
+    CompilerKnownReferenceError, CompilerKnownSymbolReference, DependencyInterfaceId, ExportedLookupEdge,
+    ExportedLookupKind, InterfaceDependency, InterfaceProductIdentity, InterfaceProductKind, InterfacePublicSurface,
+    InterfaceSymbolReference, PackageInterfaceIdentity, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError,
+    SymbolRelationship, SymbolRelationshipKind,
 };
 
 pub(crate) use decoding::{

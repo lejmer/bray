@@ -497,7 +497,11 @@ mod tests {
     #[test]
     fn package_and_module_path_keys_reject_empty_components() {
         assert_eq!(PackageIdentity::try_new(""), None);
-        assert_eq!(ModulePathKey::try_new(Vec::<&str>::new()), Err(crate::ModulePathKeyError::NoSegments));
+
+        assert_eq!(
+            ModulePathKey::try_new(Vec::<&str>::new()),
+            Err(crate::ModulePathKeyError::NoSegments)
+        );
 
         assert_eq!(
             ModulePathKey::try_new(["example", ""]),
