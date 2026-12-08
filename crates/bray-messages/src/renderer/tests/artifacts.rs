@@ -994,8 +994,12 @@ fn executable_template_failures_name_their_field_and_values() {
             "executable template has unknown operation kind value 99",
         ),
         (
-            malformed(Cause::InvalidValue { field: field(Field::AtomicOrdering) }),
-            "executable template has invalid atomic memory order",
+            malformed(Cause::ExecutableTemplateRule {
+                rule: bray_diagnostics::DiagnosticExecutableTemplateRule::InlineAssemblyConstraintKind,
+                subject: Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Operand(2)),
+            }),
+            "executable template gives an inline assembly operand a constraint of another kind than the operand, \
+             concerning operand 2",
         ),
         (
             Failure::Truncated {

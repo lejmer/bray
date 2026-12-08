@@ -81,7 +81,6 @@ define_executable_template_fields! {
     PanicSourceRange => "Panic source text range.";
     PanicSourceVersion => "Panic source version.";
     NullableQueryKind => "Nullable query category.";
-    NullableQueryTypes => "Operand and result types of a nullable query.";
     TraitViewEntry => "Trait view entry category.";
     TraitViewEntryPresence => "Trait view entry presence.";
     TraitViewEntryCount => "Number of trait view entries.";
@@ -112,7 +111,6 @@ define_executable_template_fields! {
     WitnessCount => "Number of implementation witnesses.";
     RuntimeRole => "Runtime ABI role.";
     FrameDescriptor => "Frame descriptor presence.";
-    FrameDescriptorFrame => "Frame named by the frame descriptor.";
     FrameDescriptorRuntimeMajorVersion => "Runtime ABI major version of the frame descriptor.";
     FrameDescriptorRuntimeMinorVersion => "Runtime ABI minor version of the frame descriptor.";
     FrameState => "Frame state identity.";
@@ -154,13 +152,10 @@ define_executable_template_fields! {
     MemoryOrder => "Atomic memory order.";
     FenceOrder => "Memory order of a fence.";
     FenceCompilerOnly => "Compiler-only fence flag.";
-    AtomicOrdering => "Memory orders of an atomic operation.";
     AtomicFetchKind => "Atomic fetch category.";
     AtomicCompareExchangeWeak => "Weak compare-exchange flag.";
     AtomicCompareExchangeResult => "Result type of a compare-exchange.";
     AtomicNotifyAll => "Notify-all flag of an atomic notify.";
-    ProtectedMemoryTypes => "Operand and result types of a protected memory operation.";
-    InlineAssemblyContract => "Inline assembly contract.";
     InlineAssemblyOptions => "Inline assembly option bits.";
     InlineAssemblyUnwindOption => "Inline assembly unwind option.";
     InlineAssemblyInputs => "Inline assembly input types.";
@@ -171,7 +166,6 @@ define_executable_template_fields! {
     InlineAssemblyOperandPosition => "Inline assembly operand position presence.";
     InlineAssemblyOperandConstant => "Inline assembly operand constant presence.";
     InlineAssemblyOperandSpan => "Inline assembly operand template span.";
-    InlineAssemblyOperandTypes => "Inline assembly operand types.";
     InlineAssemblyTextConstant => "Inline assembly text constant.";
     InlineAssemblyIntegerConstant => "Inline assembly integer constant.";
 }
