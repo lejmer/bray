@@ -284,9 +284,11 @@ fn generator_reports_render_quoted_in_terminal_and_native_product_text() {
         DiagnosticNativeProductFailureKind::CodegenBackendArtifactConstruction(detail),
     ));
 
-    assert!(DiagnosticRenderer::english().render(&native).message().contains(
-        "a requested native artifact could not be constructed. the native-code generator reported \"bitcode writer failed\""
-    ));
+    assert_eq!(
+        DiagnosticRenderer::english().render(&native).message(),
+        "cannot prepare native product 'example.app' for target 'x86_64-unknown-linux-gnu': a requested native \
+         artifact could not be constructed. the native-code generator reported \"bitcode writer failed\""
+    );
 }
 
 #[test]
@@ -375,7 +377,10 @@ fn target_causes_render_what_happened_in_terminal_and_native_product_text() {
 
         let rendered = DiagnosticRenderer::english().render(&native);
 
-        assert!(rendered.message().contains(expected), "{}", rendered.message());
+        assert_eq!(
+            rendered.message(),
+            format!("cannot prepare native product 'example.app' for target 'x86_64-unknown-linux-gnu': {expected}")
+        );
     }
 }
 
