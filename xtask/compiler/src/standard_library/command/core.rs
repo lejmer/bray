@@ -141,11 +141,7 @@ pub(crate) fn verify_bundle_completeness(bundle: &Path) -> Result<(), String> {
         .to_string());
     }
 
-    for artifact in manifest
-        .targets()
-        .iter()
-        .flat_map(StandardLibraryTargetArtifacts::artifacts)
-    {
+    for artifact in manifest.targets().iter().flat_map(StandardLibraryTargetArtifacts::artifacts) {
         if !artifact.beneath(bundle).is_file() {
             return Err(BuildError::conformance(
                 "bundle-completeness",
