@@ -655,6 +655,7 @@ mod tests {
     fn template_ordinals_must_name_an_operand() {
         assert_eq!(check_template("mov $0, ${1}", 2), Ok(()));
         assert_eq!(check_template("mov $2", 2), Err(InlineAssemblyContractError::TemplateOperand));
+
         assert_eq!(
             check_template("mov ${99999999999999999999999}", 2),
             Err(InlineAssemblyContractError::TemplateOperand)
@@ -779,7 +780,11 @@ mod tests {
         };
 
         assert!(valid(operands, 1, "use $0", "reg").is_ok());
-        assert_eq!(valid(operands, 1, "use $1", "reg"), Err(InlineAssemblyContractError::TemplateOperand));
+
+        assert_eq!(
+            valid(operands, 1, "use $1", "reg"),
+            Err(InlineAssemblyContractError::TemplateOperand)
+        );
 
         let mut reserved_register = operands;
 
@@ -800,8 +805,8 @@ mod tests {
             Err(InlineAssemblyContractError::ConstraintKind { operand: 0 })
         );
 
-        let contract =
-            valid(operands, 1, "", "reg").unwrap_or_else(|error| panic!("valid assembly contract must be available: {error:?}"));
+        let contract = valid(operands, 1, "", "reg")
+            .unwrap_or_else(|error| panic!("valid assembly contract must be available: {error:?}"));
 
         let other = values
             .intern_type(TypeData::tuple([]))

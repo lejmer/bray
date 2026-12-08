@@ -14,8 +14,8 @@ use crate::{
 };
 
 use super::super::support::{
-    ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, malformed, read_count,
-    read_optional, read_u32, slot_index, unknown_tag, wire_error,
+    ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, malformed, read_count, read_optional,
+    read_u32, slot_index, unknown_tag, wire_error,
 };
 
 /// Failure while reconstructing one imported executable template.

@@ -95,17 +95,17 @@ pub use inspection::{
     DiagnosticInspectionTarget, DiagnosticLoweredInspectionFailure, DiagnosticSymbolInspectionFailure,
 };
 pub use interface::{
-    DiagnosticExecutableTemplateField, DiagnosticGenericArgumentKind, DiagnosticInterfaceCompressionFailure,
-    DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceDeclarationRule, DiagnosticInterfaceDependency,
-    DiagnosticInterfaceIdentitySurfaceProblem, DiagnosticInterfaceIntegerTarget, DiagnosticInterfaceLimit,
-    DiagnosticInterfaceMalformedCause, DiagnosticInterfaceProductKind, DiagnosticInterfaceRelationship,
-    DiagnosticInterfaceRelationshipKind, DiagnosticInterfaceSection, DiagnosticInterfaceSemanticProblem,
-    DiagnosticInterfaceSemanticRecordKind, DiagnosticInterfaceSemanticRule, DiagnosticInterfaceSemanticSubject,
-    DiagnosticInterfaceSymbolGraphProblem, DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind,
-    DiagnosticInterfaceSymbolReference, DiagnosticInterfaceSynthesizedIdentity, DiagnosticInterfaceTemplateRule, DiagnosticExecutableTemplateRule,
-    DiagnosticInterfaceUtf8Failure, DiagnosticInterfaceValidationContext, DiagnosticInterfaceValidationFailure,
-    DiagnosticInterfaceValidationField, DiagnosticNativeArtifactCause, DiagnosticPackageInterfaceIdentity,
-    DiagnosticSemanticContentProblem, DiagnosticSemanticValueKind,
+    DiagnosticExecutableTemplateField, DiagnosticExecutableTemplateRule, DiagnosticGenericArgumentKind,
+    DiagnosticInterfaceCompressionFailure, DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceDeclarationRule,
+    DiagnosticInterfaceDependency, DiagnosticInterfaceIdentitySurfaceProblem, DiagnosticInterfaceIntegerTarget,
+    DiagnosticInterfaceLimit, DiagnosticInterfaceMalformedCause, DiagnosticInterfaceProductKind,
+    DiagnosticInterfaceRelationship, DiagnosticInterfaceRelationshipKind, DiagnosticInterfaceSection,
+    DiagnosticInterfaceSemanticProblem, DiagnosticInterfaceSemanticRecordKind, DiagnosticInterfaceSemanticRule,
+    DiagnosticInterfaceSemanticSubject, DiagnosticInterfaceSymbolGraphProblem, DiagnosticInterfaceSymbolIdentity,
+    DiagnosticInterfaceSymbolKind, DiagnosticInterfaceSymbolReference, DiagnosticInterfaceSynthesizedIdentity,
+    DiagnosticInterfaceTemplateRule, DiagnosticInterfaceUtf8Failure, DiagnosticInterfaceValidationContext,
+    DiagnosticInterfaceValidationFailure, DiagnosticInterfaceValidationField, DiagnosticNativeArtifactCause,
+    DiagnosticPackageInterfaceIdentity, DiagnosticSemanticContentProblem, DiagnosticSemanticValueKind,
 };
 pub use kind::DiagnosticKind;
 pub use label::{DiagnosticLabel, DiagnosticLabelKind, DiagnosticLabelStyle};

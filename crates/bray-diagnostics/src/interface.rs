@@ -19,8 +19,8 @@ pub use problem::{
     DiagnosticSemanticValueKind,
 };
 pub use semantic_rule::{
-    DiagnosticInterfaceDeclarationRule, DiagnosticInterfaceSemanticRule, DiagnosticInterfaceSemanticSubject,
-    DiagnosticExecutableTemplateRule, DiagnosticInterfaceTemplateRule,
+    DiagnosticExecutableTemplateRule, DiagnosticInterfaceDeclarationRule, DiagnosticInterfaceSemanticRule,
+    DiagnosticInterfaceSemanticSubject, DiagnosticInterfaceTemplateRule,
 };
 pub use template::DiagnosticExecutableTemplateField;
 pub use validation::{

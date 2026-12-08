@@ -4,8 +4,7 @@ mod table;
 
 pub use assembly::{
     InlineAssemblyConstraint, InlineAssemblyContract, InlineAssemblyContractError, InlineAssemblyOperand,
-    InlineAssemblyOperandKind,
-    InlineAssemblySymbol, MAX_INLINE_ASSEMBLY_OPERANDS,
+    InlineAssemblyOperandKind, InlineAssemblySymbol, MAX_INLINE_ASSEMBLY_OPERANDS,
 };
 pub use operation::{
     AtomicFetchKind, CheckedMemoryOperationKind, MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind,

@@ -4,8 +4,8 @@ use bray_ir::MirMemoryOperation;
 use crate::{ExecutableTemplateField, ImportedSemantics, InterfaceMalformedCause, InterfaceSymbolResolver};
 
 use super::super::support::{broken_rule, malformed, read_bool, read_u32, unknown_tag};
-use bray_diagnostics::DiagnosticExecutableTemplateRule as Rule;
 use super::unit::{Decoder, ExecutableTemplateDecodeError};
+use bray_diagnostics::DiagnosticExecutableTemplateRule as Rule;
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn memory_operation(&mut self) -> Result<MirMemoryOperation, ExecutableTemplateDecodeError> {
@@ -289,7 +289,13 @@ fn check_protected_memory_types(
     use bray_bound_tree::CheckedMemoryOperationKind as Kind;
     use bray_symbols::BorrowKind;
 
-    let check = |holds: bool, rule: Rule| if holds { Ok(()) } else { Err(rule) };
+    let check = |holds: bool, rule: Rule| {
+        if holds {
+            Ok(())
+        } else {
+            Err(rule)
+        }
+    };
 
     let count = |expected: usize| check(operands.len() == expected, Rule::ProtectedMemoryOperandCount);
 
@@ -385,7 +391,6 @@ fn check_protected_memory_types(
         _ => Ok(()),
     }
 }
-
 
 const fn address_borrow_kind(kind: bray_bound_tree::MemoryAddressKind) -> bray_symbols::BorrowKind {
     match kind {
@@ -607,10 +612,20 @@ mod tests {
             (valid[0].0.clone(), Vec::new(), Some(fixture.other), result_type),
             (valid[1].0.clone(), vec![fixture.mutable_storage], valid[1].2, operand_type),
             (valid[2].0.clone(), vec![fixture.shared_storage], valid[2].2, operand_type),
-            (valid[3].0.clone(), vec![fixture.mutable_storage, fixture.other], valid[3].2, operand_type),
+            (
+                valid[3].0.clone(),
+                vec![fixture.mutable_storage, fixture.other],
+                valid[3].2,
+                operand_type,
+            ),
             (valid[4].0.clone(), vec![fixture.other], valid[4].2, operand_type),
             (valid[5].0.clone(), vec![fixture.shared_storage], valid[5].2, operand_type),
-            (valid[6].0.clone(), vec![fixture.mutable_authority, fixture.pointer], valid[6].2, operand_type),
+            (
+                valid[6].0.clone(),
+                vec![fixture.mutable_authority, fixture.pointer],
+                valid[6].2,
+                operand_type,
+            ),
             (
                 valid[7].0.clone(),
                 vec![fixture.mutable_authority, fixture.pointer],

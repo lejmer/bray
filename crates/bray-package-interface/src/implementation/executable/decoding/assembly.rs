@@ -7,9 +7,9 @@ use crate::{ExecutableTemplateField, InterfaceConstantValueKind, InterfaceMalfor
 use bray_target::InlineAssemblyOptions;
 
 use super::super::support::{TemplateTable, broken_rule, malformed, read_u32, unknown_tag, wire_error};
+use super::unit::{Decoder, ExecutableTemplateDecodeError};
 use bray_diagnostics::DiagnosticExecutableTemplateRule as Rule;
 use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
-use super::unit::{Decoder, ExecutableTemplateDecodeError};
 
 #[derive(Clone, Copy)]
 enum AssemblyConstantRole {
@@ -31,12 +31,13 @@ fn assembly_constant_payload(
         (AssemblyConstantRole::Text, InterfaceConstantValueKind::String(text)) => {
             Ok(AssemblyConstantPayload::Text(text.clone()))
         }
-        (AssemblyConstantRole::Integer, InterfaceConstantValueKind::Integer(integer)) => {
-            integer.to_u64().map(AssemblyConstantPayload::Integer).ok_or(InterfaceMalformedCause::ExecutableTemplateRule {
+        (AssemblyConstantRole::Integer, InterfaceConstantValueKind::Integer(integer)) => integer
+            .to_u64()
+            .map(AssemblyConstantPayload::Integer)
+            .ok_or(InterfaceMalformedCause::ExecutableTemplateRule {
                 rule: Rule::InlineAssemblyIntegerRange,
                 subject: None,
-            })
-        }
+            }),
         (AssemblyConstantRole::Text, _) => Err(InterfaceMalformedCause::Unsupported {
             field: ExecutableTemplateField::InlineAssemblyTextConstant.into(),
         }),
@@ -216,10 +217,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         expected: usize,
     ) -> Result<Vec<bray_symbols::TypeId>, ExecutableTemplateDecodeError> {
         let elements = match ty {
-            Some(ty) => self
-                .semantics
-                .assembly_value_element_types(ty)
-                .ok_or_else(|| broken_rule::<ExecutableTemplateDecodeError>(Rule::InlineAssemblyValueGroupType, None))?,
+            Some(ty) => self.semantics.assembly_value_element_types(ty).ok_or_else(|| {
+                broken_rule::<ExecutableTemplateDecodeError>(Rule::InlineAssemblyValueGroupType, None)
+            })?,
             None if expected == 0 => Vec::new(),
             None => return Err(malformed(InterfaceMalformedCause::Missing { field: field.into() })),
         };
@@ -347,10 +347,12 @@ fn decoded_inline_assembly_contract(
             InlineAssemblyContractError::ConstraintKind { operand: index } => {
                 broken_rule(Rule::InlineAssemblyConstraintKind, operand(index))
             }
-            InlineAssemblyContractError::DuplicateOrdinal { ordinal } => malformed(InterfaceMalformedCause::Duplicate {
-                field: ExecutableTemplateField::InlineAssemblyOperandPosition.into(),
-                index: u64::from(ordinal),
-            }),
+            InlineAssemblyContractError::DuplicateOrdinal { ordinal } => {
+                malformed(InterfaceMalformedCause::Duplicate {
+                    field: ExecutableTemplateField::InlineAssemblyOperandPosition.into(),
+                    index: u64::from(ordinal),
+                })
+            }
             InlineAssemblyContractError::OrdinalGap => broken_rule(Rule::InlineAssemblyOrdinalGap, None),
             InlineAssemblyContractError::OutputAfterInput { operand: index } => {
                 malformed(InterfaceMalformedCause::OrderingViolationAt {
@@ -422,17 +424,28 @@ mod tests {
             Ok(AssemblyConstantPayload::Integer(0))
         );
 
-        let text_unsupported =
-            InterfaceMalformedCause::Unsupported { field: ExecutableTemplateField::InlineAssemblyTextConstant.into() };
+        let text_unsupported = InterfaceMalformedCause::Unsupported {
+            field: ExecutableTemplateField::InlineAssemblyTextConstant.into(),
+        };
 
-        let integer_unsupported =
-            InterfaceMalformedCause::Unsupported { field: ExecutableTemplateField::InlineAssemblyIntegerConstant.into() };
+        let integer_unsupported = InterfaceMalformedCause::Unsupported {
+            field: ExecutableTemplateField::InlineAssemblyIntegerConstant.into(),
+        };
 
-        assert_eq!(assembly_constant_payload(AssemblyConstantRole::Text, &integer), Err(text_unsupported.clone()));
+        assert_eq!(
+            assembly_constant_payload(AssemblyConstantRole::Text, &integer),
+            Err(text_unsupported.clone())
+        );
 
-        assert_eq!(assembly_constant_payload(AssemblyConstantRole::Integer, &text), Err(integer_unsupported));
+        assert_eq!(
+            assembly_constant_payload(AssemblyConstantRole::Integer, &text),
+            Err(integer_unsupported)
+        );
 
-        assert_eq!(assembly_constant_payload(AssemblyConstantRole::Text, &boolean), Err(text_unsupported));
+        assert_eq!(
+            assembly_constant_payload(AssemblyConstantRole::Text, &boolean),
+            Err(text_unsupported)
+        );
     }
 
     #[test]
