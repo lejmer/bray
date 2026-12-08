@@ -18,6 +18,7 @@ use super::super::support::{
     read_optional, read_u32, slot_index, unknown_tag, wire_error,
 };
 use bray_diagnostics::DiagnosticExecutableTemplateRule as Rule;
+use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
 
 /// Failure while reconstructing one imported executable template.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -274,11 +275,9 @@ fn read_panic_source(
     })?;
 
     raw.map(|(namespace, source, start, end, version)| {
-        let source = SourceId::stored(source).ok_or_else(|| {
-            malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::InvalidValue {
-                field: ExecutableTemplateField::PanicSourceFile.into(),
-            })
-        })?;
+        // A raw source number names either a stored or a generated source, so rejection means a generated one.
+        let source = SourceId::stored(source)
+            .ok_or_else(|| broken_rule::<ExecutableTemplateDecodeError>(Rule::PanicSourceGenerated, None))?;
 
         if start > end {
             return Err(malformed(InterfaceMalformedCause::OrderingViolation {
@@ -436,10 +435,7 @@ fn validate_block_parameters(
                 }
                 ValueRecordOrigin::Block(_) => {}
                 ValueRecordOrigin::Operation(_) => {
-                    return Err(malformed(InterfaceMalformedCause::InvalidValueAt {
-                        field: ExecutableTemplateField::BlockParameter.into(),
-                        index: u64::from(parameter),
-                    }));
+                    return Err(broken_rule(Rule::BlockParameterFromOperation, Some(Subject::Value(parameter))));
                 }
             }
 
@@ -536,10 +532,7 @@ fn validate_operation_results(
                 }));
             }
             ValueRecordOrigin::Block(_) => {
-                return Err(malformed(InterfaceMalformedCause::InvalidValueAt {
-                    field: ExecutableTemplateField::OperationResult.into(),
-                    index: u64::from(operation),
-                }));
+                return Err(broken_rule(Rule::OperationResultFromBlock, Some(Subject::Operation(operation))));
             }
         }
     }
@@ -1532,13 +1525,20 @@ mod tests {
                 },
             ),
             (
+                Payload::valid().with(|payload| payload.blocks = vec![(0, vec![0], vec![0])]),
+                InterfaceMalformedCause::ExecutableTemplateRule {
+                    rule: bray_diagnostics::DiagnosticExecutableTemplateRule::BlockParameterFromOperation,
+                    subject: Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Value(0)),
+                },
+            ),
+            (
                 Payload::valid().with(|payload| {
                     payload.blocks = vec![(0, vec![0], vec![0])];
                     payload.values = vec![(0, 0)];
                 }),
-                InterfaceMalformedCause::InvalidValueAt {
-                    field: ExecutableTemplateField::OperationResult.into(),
-                    index: 0,
+                InterfaceMalformedCause::ExecutableTemplateRule {
+                    rule: bray_diagnostics::DiagnosticExecutableTemplateRule::OperationResultFromBlock,
+                    subject: Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Operation(0)),
                 },
             ),
         ];
@@ -1692,6 +1692,26 @@ mod tests {
             super::validate_frame_descriptor(&kind, other_frame, abi, abi),
             Err(super::super::super::support::broken_rule(
                 bray_diagnostics::DiagnosticExecutableTemplateRule::FrameDescriptorOtherFrame,
+                None,
+            ))
+        );
+    }
+
+    #[test]
+    fn panic_location_in_a_generated_source_is_rejected() {
+        let mut wire = WireEncoder::new();
+
+        wire.write_u32(1);
+        wire.write_bytes(&[0; 32]);
+        wire.write_u32(1 << 31);
+        wire.write_u32(0);
+        wire.write_u32(0);
+        wire.write_u64(0);
+
+        assert_eq!(
+            super::read_panic_source(&mut WireReader::new(wire.bytes())),
+            Err(super::super::super::support::broken_rule(
+                bray_diagnostics::DiagnosticExecutableTemplateRule::PanicSourceGenerated,
                 None,
             ))
         );

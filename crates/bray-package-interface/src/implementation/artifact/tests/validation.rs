@@ -280,12 +280,23 @@ fn executable_template_family_failures_name_the_directory_entry() {
     assert_eq!(
         PackageImplementationArtifact::try_from_bytes(nested, InterfaceValidationLimits::default()).map(|_| ()),
         Err(InterfaceValidationError::Malformed {
-            context: crate::InterfaceValidationContext::Directory,
-            cause: crate::InterfaceMalformedCause::InvalidValueAt {
+            context: crate::InterfaceValidationContext::ImplementationEntry { index: 2, raw_kind: 2 },
+            cause: crate::InterfaceMalformedCause::Unsupported {
                 field: crate::InterfaceValidationField::PlatformService,
-                index: 2,
             },
         })
+    );
+}
+
+#[test]
+fn executable_template_families_larger_than_one_discriminator_byte_load() {
+    // Discriminators order by their little-endian bytes, so member 256 sorts before member 1.
+    let family = (0..257).map(|identity| template(identity, 257, 1)).collect::<Vec<_>>();
+
+    assert_eq!(
+        PackageImplementationArtifact::try_from_bytes(encoded_templates(&family), InterfaceValidationLimits::default())
+            .map(|_| ()),
+        Ok(())
     );
 }
 

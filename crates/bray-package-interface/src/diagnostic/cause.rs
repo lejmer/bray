@@ -156,6 +156,12 @@ pub enum InterfaceMalformedCause {
         rule: bray_diagnostics::DiagnosticInterfaceTemplateRule,
         subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,
     },
+    /// A target property holds a value of another kind than the property takes.
+    TargetPropertyValueKind {
+        property: bray_target::TargetPropertyKind,
+        expected: bray_diagnostics::DiagnosticTargetPredicateValueKind,
+        actual: bray_diagnostics::DiagnosticTargetPredicateValueKind,
+    },
     /// A decoded executable template payload broke a rule.
     ExecutableTemplateRule {
         rule: bray_diagnostics::DiagnosticExecutableTemplateRule,

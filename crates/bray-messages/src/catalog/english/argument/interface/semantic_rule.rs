@@ -183,6 +183,8 @@ pub(super) fn format_english_interface_semantic_subject(subject: Subject) -> Str
         Subject::ConstantValue(value) => format!(", concerning constant value {value}"),
         Subject::Capture(capture) => format!(", concerning capture {capture}"),
         Subject::Operand(operand) => format!(", concerning operand {operand}"),
+        Subject::Value(value) => format!(", concerning value {value}"),
+        Subject::Operation(operation) => format!(", concerning operation {operation}"),
     }
 }
 

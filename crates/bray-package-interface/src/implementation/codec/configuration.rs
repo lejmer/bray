@@ -207,10 +207,9 @@ fn read_target_properties(
     }
 
     PackageImplementationTargetProperties::try_from_parts(identity, machine, properties).map_err(|error| match error {
-        TargetPropertiesError::ValueKind { index } => malformed(crate::InterfaceMalformedCause::InvalidValueAt {
-            field: InterfaceValidationField::TargetPropertyValueKind,
-            index: index as u64,
-        }),
+        TargetPropertiesError::ValueKind { property, expected, actual } => {
+            malformed(crate::InterfaceMalformedCause::TargetPropertyValueKind { property, expected, actual })
+        }
         TargetPropertiesError::MachineMismatch(kind) => {
             let defect = match kind {
                 TargetPropertyKind::IdentityName => Defect::TargetIdentityNameMismatch,

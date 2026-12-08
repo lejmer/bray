@@ -501,6 +501,9 @@ const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> Diagnosti
         InterfaceMalformedCause::DeclarationRule { rule, subject } => {
             DiagnosticInterfaceMalformedCause::DeclarationRule { rule, subject }
         }
+        InterfaceMalformedCause::TargetPropertyValueKind { property, expected, actual } => {
+            DiagnosticInterfaceMalformedCause::TargetPropertyValueKind { property: property.as_str(), expected, actual }
+        }
         InterfaceMalformedCause::ExecutableTemplateRule { rule, subject } => {
             DiagnosticInterfaceMalformedCause::ExecutableTemplateRule { rule, subject }
         }

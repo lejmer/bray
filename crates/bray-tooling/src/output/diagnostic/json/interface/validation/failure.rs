@@ -350,6 +350,11 @@ fn malformed_cause_fields(
         Cause::SemanticRule { rule, subject } => push_rule(&mut fields, rule.as_str(), subject),
         Cause::DeclarationRule { rule, subject } => push_rule(&mut fields, rule.as_str(), subject),
         Cause::TemplateRule { rule, subject } => push_rule(&mut fields, rule.as_str(), subject),
+        Cause::TargetPropertyValueKind { property, expected, actual } => {
+            fields.push(problem_text("property", property));
+            fields.push(problem_text("expected", expected.as_str()));
+            fields.push(problem_text("actual", actual.as_str()));
+        }
         Cause::ExecutableTemplateRule { rule, subject } => push_rule(&mut fields, rule.as_str(), subject),
         Cause::UnitRule { rule, site, subject } => {
             fields.push(problem_text("rule", rule.as_str()));
