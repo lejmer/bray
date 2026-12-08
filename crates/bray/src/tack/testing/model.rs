@@ -253,6 +253,7 @@ mod tests {
                             context: bray_diagnostics::DiagnosticTestProtocolContext::Record,
                             cause: bray_diagnostics::DiagnosticTestProtocolMalformedCause::Truncated {
                                 field: bray_diagnostics::DiagnosticTestProtocolField::Magic,
+                                part: bray_diagnostics::DiagnosticTestProtocolPart::Value,
                                 required: 8,
                                 remaining: 0,
                             },

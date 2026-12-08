@@ -71,14 +71,18 @@ fn main() {
         }
     }
 
-    // These match the test protocol's exit statuses for an unreadable command, a rejected runner message, and an
-    // unwritable result.
+    // These match the test protocol's exit statuses for an unreadable command, a rejected command, a rejected
+    // control message, and an unwritable result.
     if mode == "command_unreadable" {
         std::process::exit(121);
     }
 
-    if mode == "message_rejected" {
+    if mode == "command_rejected" {
         std::process::exit(123);
+    }
+
+    if mode == "control_rejected" {
+        std::process::exit(124);
     }
 
     if mode == "result_unwritable" {

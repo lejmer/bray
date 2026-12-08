@@ -3,7 +3,7 @@ use std::io::{Read, Write};
 use bray_diagnostics::{
     DiagnosticTestProtocolContext as Context, DiagnosticTestProtocolField as Field,
     DiagnosticTestProtocolLimit as Limit, DiagnosticTestProtocolLimitExceeded, DiagnosticTestProtocolMalformed,
-    DiagnosticTestProtocolMalformedCause as Cause,
+    DiagnosticTestProtocolMalformedCause as Cause, DiagnosticTestProtocolPart as Part,
 };
 use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
 
@@ -132,7 +132,7 @@ impl<'bytes> Decoder<'bytes> {
         }
 
         let mut decoder = Self { bytes, position: 0, context: Context::Record };
-        let actual: [u8; 8] = decoder.array(Field::Magic)?;
+        let actual: [u8; 8] = decoder.array(Field::Magic, Part::Value)?;
 
         if actual != *magic {
             return Err(decoder.malformed(Cause::UnexpectedMagic { expected: *magic, actual }));
@@ -148,20 +148,20 @@ impl<'bytes> Decoder<'bytes> {
     }
 
     pub(super) fn u8(&mut self, field: Field) -> Result<u8, TestProtocolError> {
-        Ok(self.array::<1>(field)?[0])
+        Ok(self.array::<1>(field, Part::Value)?[0])
     }
 
     pub(super) fn u32(&mut self, field: Field) -> Result<u32, TestProtocolError> {
-        Ok(u32::from_le_bytes(self.array(field)?))
+        Ok(u32::from_le_bytes(self.array(field, Part::Value)?))
     }
 
     pub(super) fn u64(&mut self, field: Field) -> Result<u64, TestProtocolError> {
-        Ok(u64::from_le_bytes(self.array(field)?))
+        Ok(u64::from_le_bytes(self.array(field, Part::Value)?))
     }
 
     /// Reads the marker of an optional field and reports whether the field follows.
     pub(super) fn present(&mut self, field: Field) -> Result<bool, TestProtocolError> {
-        match self.u8(field)? {
+        match self.array::<1>(field, Part::PresenceMarker)?[0] {
             0 => Ok(false),
             1 => Ok(true),
             actual => Err(self.malformed(Cause::InvalidPresence { field, actual: u64::from(actual) })),
@@ -169,26 +169,50 @@ impl<'bytes> Decoder<'bytes> {
     }
 
     pub(super) fn count(&mut self, field: Field) -> Result<usize, TestProtocolError> {
-        self.bounded_length(Limit::Items(field), MAX_COLLECTION_ITEMS)
+        let count = self.prefix(field, Part::ItemCount)?;
+
+        if count > MAX_COLLECTION_ITEMS {
+            return Err(TestProtocolError::limit(
+                self.context,
+                Limit::Items(field),
+                count,
+                MAX_COLLECTION_ITEMS,
+            ));
+        }
+
+        Ok(count)
     }
 
+    /// Reads a length-prefixed byte field. The record bound already limits its length.
     pub(super) fn bytes(&mut self, field: Field) -> Result<&'bytes [u8], TestProtocolError> {
-        let length = self.bounded_length(Limit::Bytes(field), MAX_FRAME_BYTES)?;
+        let length = self.prefix(field, Part::Length)?;
 
-        self.take(field, length)
+        self.take(field, Part::Value, length)
     }
 
     pub(super) fn digest(&mut self, field: Field) -> Result<[u8; 32], TestProtocolError> {
-        let bytes = self.bytes(field)?;
+        let length = self.prefix(field, Part::Length)?;
 
-        bytes.try_into().map_err(|_: std::array::TryFromSliceError| {
-            self.malformed(Cause::LengthMismatch { field, expected: 32, actual: bytes.len() as u64 })
-        })
+        if length != 32 {
+            return Err(self.malformed(Cause::LengthMismatch { field, expected: 32, actual: length as u64 }));
+        }
+
+        self.array(field, Part::Value)
     }
 
     pub(super) fn string(&mut self, field: Field) -> Result<&'bytes str, TestProtocolError> {
-        let length = self.bounded_length(Limit::Bytes(field), MAX_STRING_BYTES)?;
-        let bytes = self.take(field, length)?;
+        let length = self.prefix(field, Part::Length)?;
+
+        if length > MAX_STRING_BYTES {
+            return Err(TestProtocolError::limit(
+                self.context,
+                Limit::Bytes(field),
+                length,
+                MAX_STRING_BYTES,
+            ));
+        }
+
+        let bytes = self.take(field, Part::Value, length)?;
 
         std::str::from_utf8(bytes)
             .map_err(|error| self.malformed(Cause::InvalidUtf8 { field, offset: error.valid_up_to() as u64 }))
@@ -205,30 +229,26 @@ impl<'bytes> Decoder<'bytes> {
         TestProtocolError::Malformed(DiagnosticTestProtocolMalformed { context: self.context, cause })
     }
 
-    fn bounded_length(&mut self, limit: Limit, maximum: usize) -> Result<usize, TestProtocolError> {
-        let field = limit.field().expect("a length prefix belongs to a field");
-        let length = usize::try_from(self.u32(field)?).expect("supported hosts address 32-bit lengths");
+    fn prefix(&mut self, field: Field, part: Part) -> Result<usize, TestProtocolError> {
+        let prefix = u32::from_le_bytes(self.array(field, part)?);
 
-        if length > maximum {
-            return Err(TestProtocolError::limit(self.context, limit, length, maximum));
-        }
-
-        Ok(length)
+        Ok(usize::try_from(prefix).expect("supported hosts address 32-bit lengths"))
     }
 
-    fn array<const N: usize>(&mut self, field: Field) -> Result<[u8; N], TestProtocolError> {
+    fn array<const N: usize>(&mut self, field: Field, part: Part) -> Result<[u8; N], TestProtocolError> {
         Ok(self
-            .take(field, N)?
+            .take(field, part, N)?
             .try_into()
             .expect("take returns exactly the requested length"))
     }
 
-    fn take(&mut self, field: Field, length: usize) -> Result<&'bytes [u8], TestProtocolError> {
+    fn take(&mut self, field: Field, part: Part, length: usize) -> Result<&'bytes [u8], TestProtocolError> {
         let remaining = self.bytes.len() - self.position;
 
         if length > remaining {
             return Err(self.malformed(Cause::Truncated {
                 field,
+                part,
                 required: length as u64,
                 remaining: remaining as u64,
             }));
@@ -341,4 +361,120 @@ pub(super) fn read_frame(reader: &mut impl Read) -> Result<Vec<u8>, TestProtocol
         .map_err(|error| TestProtocolError::Io(error.kind()))?;
 
     Ok(payload)
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_diagnostics::{
+        DiagnosticTestProtocolContext as Context, DiagnosticTestProtocolField as Field,
+        DiagnosticTestProtocolLimit as Limit, DiagnosticTestProtocolLimitExceeded, DiagnosticTestProtocolMalformed,
+        DiagnosticTestProtocolMalformedCause as Cause, DiagnosticTestProtocolPart as Part,
+    };
+
+    use super::{Decoder, MAX_STRING_BYTES, TestProtocolError};
+
+    const MAGIC: &[u8; 8] = b"BRAYTEST";
+
+    fn record(body: &[u8]) -> Vec<u8> {
+        let mut bytes = MAGIC.to_vec();
+
+        bytes.extend_from_slice(&super::PROTOCOL_VERSION.to_le_bytes());
+        bytes.extend_from_slice(body);
+
+        bytes
+    }
+
+    fn prefixed(prefix: u32, value: &[u8]) -> Vec<u8> {
+        let mut bytes = prefix.to_le_bytes().to_vec();
+
+        bytes.extend_from_slice(value);
+
+        bytes
+    }
+
+    fn malformed(cause: Cause) -> TestProtocolError {
+        TestProtocolError::Malformed(DiagnosticTestProtocolMalformed { context: Context::Record, cause })
+    }
+
+    fn truncated(field: Field, part: Part, required: u64, remaining: u64) -> TestProtocolError {
+        malformed(Cause::Truncated { field, part, required, remaining })
+    }
+
+    #[test]
+    fn digests_check_their_declared_length_before_reading_the_value() {
+        let field = Field::CatalogDigest;
+
+        for (body, expected) in [
+            (
+                prefixed(1000, &[0; 50]),
+                malformed(Cause::LengthMismatch { field, expected: 32, actual: 1000 }),
+            ),
+            (
+                prefixed(u32::MAX, &[]),
+                malformed(Cause::LengthMismatch { field, expected: 32, actual: u64::from(u32::MAX) }),
+            ),
+            (prefixed(32, &[0; 5]), truncated(field, Part::Value, 32, 5)),
+            (vec![32, 0], truncated(field, Part::Length, 4, 2)),
+        ] {
+            let bytes = record(&body);
+            let mut decoder = Decoder::new(&bytes, MAGIC).expect("valid header");
+
+            assert_eq!(decoder.digest(field), Err(expected));
+        }
+    }
+
+    #[test]
+    fn byte_fields_report_a_declared_length_past_the_record_as_truncation() {
+        let bytes = record(&prefixed(u32::MAX, b"abc"));
+        let mut decoder = Decoder::new(&bytes, MAGIC).expect("valid header");
+
+        assert_eq!(
+            decoder.bytes(Field::CapturedBytes),
+            Err(truncated(Field::CapturedBytes, Part::Value, u64::from(u32::MAX), 3))
+        );
+    }
+
+    #[test]
+    fn prefixes_and_markers_report_the_part_the_record_ends_inside() {
+        let bytes = record(&[]);
+
+        assert_eq!(
+            Decoder::new(&bytes, MAGIC).expect("valid header").present(Field::Source),
+            Err(truncated(Field::Source, Part::PresenceMarker, 1, 0))
+        );
+
+        let bytes = record(&[1]);
+
+        assert_eq!(
+            Decoder::new(&bytes, MAGIC).expect("valid header").count(Field::Entries),
+            Err(truncated(Field::Entries, Part::ItemCount, 4, 1))
+        );
+    }
+
+    #[test]
+    fn strings_over_the_text_bound_report_the_bound_and_both_sizes() {
+        let length = MAX_STRING_BYTES + 1;
+        let bytes = record(&prefixed(u32::try_from(length).expect("small bound"), &[]));
+        let mut decoder = Decoder::new(&bytes, MAGIC).expect("valid header");
+
+        assert_eq!(
+            decoder.string(Field::PanicMessage),
+            Err(TestProtocolError::ResourceLimit(DiagnosticTestProtocolLimitExceeded {
+                context: Context::Record,
+                limit: Limit::Bytes(Field::PanicMessage),
+                actual: length as u64,
+                maximum: MAX_STRING_BYTES as u64,
+            }))
+        );
+    }
+
+    #[test]
+    fn records_report_bytes_after_their_last_field() {
+        let bytes = record(&[0, 7, 7]);
+        let mut decoder = Decoder::new(&bytes, MAGIC).expect("valid header");
+
+        decoder.u8(Field::ControlKind).expect("control kind");
+
+        assert_eq!(decoder.finish(), Err(malformed(Cause::TrailingBytes { count: 2 })));
+    }
 }

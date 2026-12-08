@@ -461,7 +461,10 @@ fn decode_optional_string<'bytes>(
 fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastructureFailure) {
     encoder.u8(match failure.kind() {
         kind @ (TestInfrastructureFailureKind::HostCommandUnreadable
-        | TestInfrastructureFailureKind::HostMessageRejected
+        | TestInfrastructureFailureKind::HostCommandRejected
+        | TestInfrastructureFailureKind::HostControlRejected
+        | TestInfrastructureFailureKind::ResultCommandMismatch
+        | TestInfrastructureFailureKind::ResultCatalogMismatch
         | TestInfrastructureFailureKind::HostResultUnwritable
         | TestInfrastructureFailureKind::ResultMalformed(_)
         | TestInfrastructureFailureKind::ResultUnsupportedVersion
@@ -972,6 +975,7 @@ mod tests {
                 Context::Outcome,
                 Cause::Truncated {
                     field: Field::TimeoutLimit,
+                    part: bray_diagnostics::DiagnosticTestProtocolPart::Value,
                     required: 8,
                     remaining: 2
                 }
@@ -1016,7 +1020,7 @@ mod tests {
             TestHostCommandId::from_bytes([3; 32]),
             TestCatalogDigest::from_bytes([4; 32]),
             TestOutcome::InfrastructureFailed(crate::TestInfrastructureFailure::new(
-                TestInfrastructureFailureKind::HostMessageRejected,
+                TestInfrastructureFailureKind::HostCommandRejected,
                 None,
             )),
             CapturedStream::discarded(),

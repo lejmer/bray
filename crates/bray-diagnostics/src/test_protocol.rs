@@ -84,6 +84,13 @@ pub enum DiagnosticTestProtocolContext {
         /// Zero-based entry position.
         index: u64,
     },
+    /// One module path segment of a test catalog entry.
+    ModulePathSegment {
+        /// Zero-based entry position.
+        entry: u64,
+        /// Zero-based segment position.
+        segment: u64,
+    },
     /// The primary outcome of a host result.
     Outcome,
     /// One suppressed outcome of a host result.
@@ -103,6 +110,7 @@ impl DiagnosticTestProtocolContext {
         match self {
             Self::Record => "record",
             Self::CatalogEntry { .. } => "catalog_entry",
+            Self::ModulePathSegment { .. } => "module_path_segment",
             Self::Outcome => "outcome",
             Self::SuppressedOutcome { .. } => "suppressed_outcome",
             Self::StandardOutput => "standard_output",
@@ -110,11 +118,50 @@ impl DiagnosticTestProtocolContext {
         }
     }
 
-    /// Returns the position of a repeated part.
+    /// Returns the position of a repeated part, or of the catalog entry that holds a module path segment.
     pub const fn index(self) -> Option<u64> {
         match self {
             Self::CatalogEntry { index } | Self::SuppressedOutcome { index } => Some(index),
+            Self::ModulePathSegment { entry, .. } => Some(entry),
             Self::Record | Self::Outcome | Self::StandardOutput | Self::StandardError => None,
+        }
+    }
+
+    /// Returns the position of a module path segment.
+    pub const fn segment(self) -> Option<u64> {
+        match self {
+            Self::ModulePathSegment { segment, .. } => Some(segment),
+            Self::Record
+            | Self::CatalogEntry { .. }
+            | Self::Outcome
+            | Self::SuppressedOutcome { .. }
+            | Self::StandardOutput
+            | Self::StandardError => None,
+        }
+    }
+}
+
+/// Encoded part of a field that a record can end inside.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticTestProtocolPart {
+    /// Marker that says whether an optional field is present.
+    PresenceMarker,
+    /// Length prefix of a byte or text field.
+    Length,
+    /// Item count prefix of a list field.
+    ItemCount,
+    /// The field's value.
+    Value,
+}
+
+impl DiagnosticTestProtocolPart {
+    /// Returns the stable machine key for this part.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::PresenceMarker => "presence_marker",
+            Self::Length => "length",
+            Self::ItemCount => "item_count",
+            Self::Value => "value",
         }
     }
 }
@@ -152,10 +199,12 @@ impl DiagnosticTestProtocolLimit {
 /// Exact reason a test catalog or test host message does not follow the protocol encoding.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticTestProtocolMalformedCause {
-    /// The record ends before a field is complete.
+    /// The record ends before a part of a field is complete.
     Truncated {
         /// Incomplete field.
         field: DiagnosticTestProtocolField,
+        /// Incomplete part of the field.
+        part: DiagnosticTestProtocolPart,
         /// Number of bytes the field needs.
         required: u64,
         /// Number of bytes left in the record.
@@ -195,13 +244,6 @@ pub enum DiagnosticTestProtocolMalformedCause {
     Empty {
         /// Empty field.
         field: DiagnosticTestProtocolField,
-    },
-    /// One item of a list field is empty.
-    EmptyAt {
-        /// Field of the empty item.
-        field: DiagnosticTestProtocolField,
-        /// Zero-based position of the empty item.
-        index: u64,
     },
     /// A source range starts after its end.
     ReversedSourceRange {
@@ -249,30 +291,6 @@ pub enum DiagnosticTestProtocolMalformedCause {
     },
     /// A discarded output stream reports a capture failure.
     DiscardedStreamFailure,
-}
-
-impl DiagnosticTestProtocolMalformedCause {
-    /// Returns the stable machine key for this cause.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Truncated { .. } => "truncated",
-            Self::UnexpectedMagic { .. } => "unexpected_magic",
-            Self::InvalidDiscriminant { .. } => "invalid_discriminant",
-            Self::InvalidPresence { .. } => "invalid_presence",
-            Self::LengthMismatch { .. } => "length_mismatch",
-            Self::Empty { .. } => "empty",
-            Self::EmptyAt { .. } => "empty_at",
-            Self::ReversedSourceRange { .. } => "reversed_source_range",
-            Self::GeneratedSourceFile { .. } => "generated_source_file",
-            Self::InvalidUtf8 { .. } => "invalid_utf8",
-            Self::TrailingBytes { .. } => "trailing_bytes",
-            Self::InheritedStreamBytes { .. } => "inherited_stream_bytes",
-            Self::InheritedStreamDiscardedBytes { .. } => "inherited_stream_discarded_bytes",
-            Self::DiscardedStreamBytes { .. } => "discarded_stream_bytes",
-            Self::DiscardedStreamDiscardedBytes { .. } => "discarded_stream_discarded_bytes",
-            Self::DiscardedStreamFailure => "discarded_stream_failure",
-        }
-    }
 }
 
 /// Malformed test catalog or test host message with the part it concerns.

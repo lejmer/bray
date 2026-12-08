@@ -13,12 +13,12 @@ use bray_platform::{
     RunOutputContext, RunOutputStream, begin_current_run_output_operation, with_run_output_context,
 };
 use bray_test_protocol::{
-    CapturedStream, TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE, TEST_HOST_MESSAGE_REJECTED_EXIT_CODE,
-    TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE, TestAdmission, TestCapturePolicy, TestHostCommand, TestHostCommandId,
-    TestHostControl, TestHostOperation, TestHostOperationFailure, TestHostResult, TestHostTermination,
-    TestInfrastructureFailure, TestInfrastructureFailureKind, TestInvocationPlan, TestInvocationResult, TestOutcome,
-    TestProtocolError, TestStreamFailure, TestStreamFailureKind, read_host_result, write_host_command,
-    write_host_control,
+    CapturedStream, TEST_HOST_COMMAND_REJECTED_EXIT_CODE, TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE,
+    TEST_HOST_CONTROL_REJECTED_EXIT_CODE, TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE, TestAdmission, TestCapturePolicy,
+    TestHostCommand, TestHostCommandId, TestHostControl, TestHostOperation, TestHostOperationFailure, TestHostResult,
+    TestHostTermination, TestInfrastructureFailure, TestInfrastructureFailureKind, TestInvocationPlan,
+    TestInvocationResult, TestOutcome, TestProtocolError, TestStreamFailure, TestStreamFailureKind, read_host_result,
+    write_host_command, write_host_control,
 };
 
 use super::super::model::HostLocation;
@@ -87,7 +87,6 @@ fn host_result(
 
 fn terminal_result(path: &Path, command: &TestHostCommand) -> Result<TestHostResult, TestInfrastructureFailure> {
     let missing_outcome = || TestInfrastructureFailure::new(TestInfrastructureFailureKind::MissingOutcome, None);
-    let protocol = || TestInfrastructureFailure::new(TestInfrastructureFailureKind::Protocol, None);
 
     let read_failure = |error: std::io::Error| {
         TestInfrastructureFailure::host_operation(io_failure(TestHostOperation::ReadResultFile, &error))
@@ -120,8 +119,18 @@ fn terminal_result(path: &Path, command: &TestHostCommand) -> Result<TestHostRes
         }
     })?;
 
-    if result.command_id() != command.id() || result.catalog_digest() != command.catalog_digest() {
-        return Err(protocol());
+    if result.command_id() != command.id() {
+        return Err(TestInfrastructureFailure::new(
+            TestInfrastructureFailureKind::ResultCommandMismatch,
+            None,
+        ));
+    }
+
+    if result.catalog_digest() != command.catalog_digest() {
+        return Err(TestInfrastructureFailure::new(
+            TestInfrastructureFailureKind::ResultCatalogMismatch,
+            None,
+        ));
     }
 
     Ok(result)
@@ -423,8 +432,11 @@ fn infrastructure_result_after_exit(
         Some(TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE) => {
             TestInfrastructureFailure::new(TestInfrastructureFailureKind::HostCommandUnreadable, None)
         }
-        Some(TEST_HOST_MESSAGE_REJECTED_EXIT_CODE) => {
-            TestInfrastructureFailure::new(TestInfrastructureFailureKind::HostMessageRejected, None)
+        Some(TEST_HOST_COMMAND_REJECTED_EXIT_CODE) => {
+            TestInfrastructureFailure::new(TestInfrastructureFailureKind::HostCommandRejected, None)
+        }
+        Some(TEST_HOST_CONTROL_REJECTED_EXIT_CODE) => {
+            TestInfrastructureFailure::new(TestInfrastructureFailureKind::HostControlRejected, None)
         }
         Some(TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE) => {
             TestInfrastructureFailure::new(TestInfrastructureFailureKind::HostResultUnwritable, None)
@@ -737,9 +749,14 @@ mod tests {
                 TestInfrastructureFailureKind::HostCommandUnreadable,
             ),
             (
-                "message_rejected",
-                bray_test_protocol::TEST_HOST_MESSAGE_REJECTED_EXIT_CODE,
-                TestInfrastructureFailureKind::HostMessageRejected,
+                "command_rejected",
+                bray_test_protocol::TEST_HOST_COMMAND_REJECTED_EXIT_CODE,
+                TestInfrastructureFailureKind::HostCommandRejected,
+            ),
+            (
+                "control_rejected",
+                bray_test_protocol::TEST_HOST_CONTROL_REJECTED_EXIT_CODE,
+                TestInfrastructureFailureKind::HostControlRejected,
             ),
             (
                 "result_unwritable",

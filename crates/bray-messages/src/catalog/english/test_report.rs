@@ -142,11 +142,28 @@ pub(crate) fn infrastructure_failure(
                 bray_test_protocol::TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE
             ));
         }
-        TestInfrastructureFailureKind::HostMessageRejected => {
+        TestInfrastructureFailureKind::HostCommandRejected => {
             return Some(format!(
-                "Test {identity}: the test host exited with status {}, which means it rejected a message that the \
+                "Test {identity}: the test host exited with status {}, which means it rejected the command that the \
                  runner sent",
-                bray_test_protocol::TEST_HOST_MESSAGE_REJECTED_EXIT_CODE
+                bray_test_protocol::TEST_HOST_COMMAND_REJECTED_EXIT_CODE
+            ));
+        }
+        TestInfrastructureFailureKind::HostControlRejected => {
+            return Some(format!(
+                "Test {identity}: the test host exited with status {}, which means it rejected a control message \
+                 that the runner sent",
+                bray_test_protocol::TEST_HOST_CONTROL_REJECTED_EXIT_CODE
+            ));
+        }
+        TestInfrastructureFailureKind::ResultCommandMismatch => {
+            return Some(format!(
+                "Test {identity}: the test host's result belongs to another command than the runner sent"
+            ));
+        }
+        TestInfrastructureFailureKind::ResultCatalogMismatch => {
+            return Some(format!(
+                "Test {identity}: the test host's result belongs to another test catalog than the runner's command"
             ));
         }
         TestInfrastructureFailureKind::HostResultUnwritable => {
@@ -221,10 +238,26 @@ mod tests {
                  that the runner sent",
             ),
             (
-                TestInfrastructureFailureKind::HostMessageRejected,
+                TestInfrastructureFailureKind::HostCommandRejected,
                 None,
-                "Test app.example: the test host exited with status 123, which means it rejected a message that the \
+                "Test app.example: the test host exited with status 123, which means it rejected the command that the \
                  runner sent",
+            ),
+            (
+                TestInfrastructureFailureKind::HostControlRejected,
+                None,
+                "Test app.example: the test host exited with status 124, which means it rejected a control message \
+                 that the runner sent",
+            ),
+            (
+                TestInfrastructureFailureKind::ResultCommandMismatch,
+                None,
+                "Test app.example: the test host's result belongs to another command than the runner sent",
+            ),
+            (
+                TestInfrastructureFailureKind::ResultCatalogMismatch,
+                None,
+                "Test app.example: the test host's result belongs to another test catalog than the runner's command",
             ),
             (
                 TestInfrastructureFailureKind::HostResultUnwritable,

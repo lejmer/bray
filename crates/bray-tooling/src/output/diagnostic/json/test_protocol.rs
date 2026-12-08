@@ -21,11 +21,17 @@ pub(in crate::output::diagnostic::json) struct DiagnosticTestProtocolContextJson
     kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     index: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    segment: Option<u64>,
 }
 
 impl DiagnosticTestProtocolContextJson {
     const fn from_context(context: DiagnosticTestProtocolContext) -> Self {
-        Self { kind: context.as_str(), index: context.index() }
+        Self {
+            kind: context.as_str(),
+            index: context.index(),
+            segment: context.segment(),
+        }
     }
 }
 
@@ -49,6 +55,7 @@ impl DiagnosticTestProtocolMalformedJson {
 enum DiagnosticTestProtocolMalformedCauseJson {
     Truncated {
         field: &'static str,
+        part: &'static str,
         required: u64,
         remaining: u64,
     },
@@ -71,10 +78,6 @@ enum DiagnosticTestProtocolMalformedCauseJson {
     },
     Empty {
         field: &'static str,
-    },
-    EmptyAt {
-        field: &'static str,
-        index: u64,
     },
     ReversedSourceRange {
         start: u32,
@@ -110,9 +113,12 @@ impl DiagnosticTestProtocolMalformedCauseJson {
         use DiagnosticTestProtocolMalformedCause as Cause;
 
         match cause {
-            Cause::Truncated { field, required, remaining } => {
-                Self::Truncated { field: field.as_str(), required, remaining }
-            }
+            Cause::Truncated { field, part, required, remaining } => Self::Truncated {
+                field: field.as_str(),
+                part: part.as_str(),
+                required,
+                remaining,
+            },
             Cause::UnexpectedMagic { expected, actual } => Self::UnexpectedMagic {
                 expected: bray_base::lowercase_hex(&expected),
                 actual: bray_base::lowercase_hex(&actual),
@@ -123,7 +129,6 @@ impl DiagnosticTestProtocolMalformedCauseJson {
                 Self::LengthMismatch { field: field.as_str(), expected, actual }
             }
             Cause::Empty { field } => Self::Empty { field: field.as_str() },
-            Cause::EmptyAt { field, index } => Self::EmptyAt { field: field.as_str(), index },
             Cause::ReversedSourceRange { start, end } => Self::ReversedSourceRange { start, end },
             Cause::GeneratedSourceFile { actual } => Self::GeneratedSourceFile { actual },
             Cause::InvalidUtf8 { field, offset } => Self::InvalidUtf8 { field: field.as_str(), offset },
@@ -166,8 +171,9 @@ mod tests {
     use bray_diagnostics::{
         DiagnosticTestProtocolContext as Context, DiagnosticTestProtocolField as Field,
         DiagnosticTestProtocolLimit as Limit, DiagnosticTestProtocolLimitExceeded, DiagnosticTestProtocolMalformed,
-        DiagnosticTestProtocolMalformedCause as Cause,
+        DiagnosticTestProtocolMalformedCause as Cause, DiagnosticTestProtocolPart as Part,
     };
+    use serde_json::json;
 
     use super::{test_protocol_limit_json, test_protocol_malformed_json};
 
@@ -179,46 +185,84 @@ mod tests {
     }
 
     #[test]
-    fn every_cause_serializes_under_its_stable_key_with_its_values() {
+    fn every_cause_serializes_under_its_key_with_its_values() {
         let field = Field::TestName;
 
-        for cause in [
-            Cause::Truncated { field, required: 8, remaining: 1 },
-            Cause::UnexpectedMagic { expected: [1; 8], actual: [2; 8] },
-            Cause::InvalidDiscriminant { field, actual: 3 },
-            Cause::InvalidPresence { field, actual: 4 },
-            Cause::LengthMismatch { field, expected: 32, actual: 31 },
-            Cause::Empty { field },
-            Cause::EmptyAt { field, index: 2 },
-            Cause::ReversedSourceRange { start: 9, end: 3 },
-            Cause::GeneratedSourceFile { actual: 1 << 31 },
-            Cause::InvalidUtf8 { field, offset: 5 },
-            Cause::TrailingBytes { count: 2 },
-            Cause::InheritedStreamBytes { count: 1 },
-            Cause::InheritedStreamDiscardedBytes { count: 1 },
-            Cause::DiscardedStreamBytes { count: 1 },
-            Cause::DiscardedStreamDiscardedBytes { count: 1 },
-            Cause::DiscardedStreamFailure,
-        ] {
+        let cases = [
+            (
+                Cause::Truncated {
+                    field,
+                    part: Part::Length,
+                    required: 4,
+                    remaining: 1,
+                },
+                json!({ "kind": "truncated", "field": "test_name", "part": "length", "required": 4, "remaining": 1 }),
+            ),
+            (
+                Cause::UnexpectedMagic { expected: [1; 8], actual: [2; 8] },
+                json!({ "kind": "unexpected_magic", "expected": "0101010101010101", "actual": "0202020202020202" }),
+            ),
+            (
+                Cause::InvalidDiscriminant { field, actual: 3 },
+                json!({ "kind": "invalid_discriminant", "field": "test_name", "actual": 3 }),
+            ),
+            (
+                Cause::InvalidPresence { field, actual: 4 },
+                json!({ "kind": "invalid_presence", "field": "test_name", "actual": 4 }),
+            ),
+            (
+                Cause::LengthMismatch { field, expected: 32, actual: 31 },
+                json!({ "kind": "length_mismatch", "field": "test_name", "expected": 32, "actual": 31 }),
+            ),
+            (Cause::Empty { field }, json!({ "kind": "empty", "field": "test_name" })),
+            (
+                Cause::ReversedSourceRange { start: 9, end: 3 },
+                json!({ "kind": "reversed_source_range", "start": 9, "end": 3 }),
+            ),
+            (
+                Cause::GeneratedSourceFile { actual: 7 },
+                json!({ "kind": "generated_source_file", "actual": 7 }),
+            ),
+            (
+                Cause::InvalidUtf8 { field, offset: 5 },
+                json!({ "kind": "invalid_utf8", "field": "test_name", "offset": 5 }),
+            ),
+            (
+                Cause::TrailingBytes { count: 2 },
+                json!({ "kind": "trailing_bytes", "count": 2 }),
+            ),
+            (
+                Cause::InheritedStreamBytes { count: 1 },
+                json!({ "kind": "inherited_stream_bytes", "count": 1 }),
+            ),
+            (
+                Cause::InheritedStreamDiscardedBytes { count: 1 },
+                json!({ "kind": "inherited_stream_discarded_bytes", "count": 1 }),
+            ),
+            (
+                Cause::DiscardedStreamBytes { count: 1 },
+                json!({ "kind": "discarded_stream_bytes", "count": 1 }),
+            ),
+            (
+                Cause::DiscardedStreamDiscardedBytes { count: 1 },
+                json!({ "kind": "discarded_stream_discarded_bytes", "count": 1 }),
+            ),
+            (Cause::DiscardedStreamFailure, json!({ "kind": "discarded_stream_failure" })),
+        ];
+
+        for (cause, expected) in cases {
             let json = test_protocol_malformed_json(DiagnosticTestProtocolMalformed {
-                context: Context::SuppressedOutcome { index: 6 },
+                context: Context::ModulePathSegment { entry: 6, segment: 2 },
                 cause,
             });
 
-            assert_eq!(json["cause"]["kind"], cause.as_str());
-            assert_eq!(json["context"], serde_json::json!({ "kind": "suppressed_outcome", "index": 6 }));
-        }
+            assert_eq!(json["cause"], expected);
 
-        assert_eq!(
-            test_protocol_malformed_json(DiagnosticTestProtocolMalformed {
-                context: Context::Record,
-                cause: Cause::Truncated { field, required: 8, remaining: 1 },
-            }),
-            serde_json::json!({
-                "context": { "kind": "record" },
-                "cause": { "kind": "truncated", "field": "test_name", "required": 8, "remaining": 1 },
-            })
-        );
+            assert_eq!(
+                json["context"],
+                json!({ "kind": "module_path_segment", "index": 6, "segment": 2 })
+            );
+        }
     }
 
     #[test]

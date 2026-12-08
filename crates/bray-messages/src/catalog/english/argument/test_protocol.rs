@@ -1,7 +1,7 @@
 use bray_diagnostics::{
     DiagnosticTestProtocolContext as Context, DiagnosticTestProtocolField as Field,
     DiagnosticTestProtocolLimit as Limit, DiagnosticTestProtocolLimitExceeded, DiagnosticTestProtocolMalformed,
-    DiagnosticTestProtocolMalformedCause as Cause,
+    DiagnosticTestProtocolMalformedCause as Cause, DiagnosticTestProtocolPart as Part,
 };
 
 /// Describes a malformed part of the record that `record` names, such as "the test catalog at tests.braytest".
@@ -31,17 +31,30 @@ pub(crate) fn format_english_test_protocol_limit(record: &str, limit: Diagnostic
 
 fn format_cause(cause: Cause) -> String {
     match cause {
-        Cause::Truncated { field, required, remaining } => {
+        Cause::Truncated { field, part, required, remaining } => {
             let remaining = match remaining {
                 0 => "none remain".to_owned(),
                 1 => "only 1 remains".to_owned(),
                 count => format!("only {count} remain"),
             };
 
-            format!("needs {} for its {}, but {remaining}", bytes(required), format_field(field))
+            let field = format_field(field);
+
+            let part = match part {
+                Part::PresenceMarker => format!("the presence marker of its {field}"),
+                Part::Length => format!("the length of its {field}"),
+                Part::ItemCount => format!("the item count of its {field}"),
+                Part::Value => format!("its {field}"),
+            };
+
+            format!("needs {} for {part}, but {remaining}", bytes(required))
         }
         Cause::UnexpectedMagic { expected, actual } => {
-            format!("starts with record marker {}, but {} is required", hex(&actual), hex(&expected))
+            format!(
+                "starts with record marker {}, but {} is required",
+                super::value::format_hex_bytes(&actual),
+                super::value::format_hex_bytes(&expected)
+            )
         }
         Cause::InvalidDiscriminant { field, actual } => format!("has unknown {} value {actual}", format_field(field)),
         Cause::InvalidPresence { field, actual } => {
@@ -54,7 +67,6 @@ fn format_cause(cause: Cause) -> String {
             bytes(expected)
         ),
         Cause::Empty { field } => format!("has an empty {}", format_field(field)),
-        Cause::EmptyAt { field, index } => format!("has an empty {} at index {index}", format_field(field)),
         Cause::ReversedSourceRange { start, end } => {
             format!("has a source range that starts at offset {start}, after its end at offset {end}")
         }
@@ -88,6 +100,9 @@ fn format_subject(record: &str, context: Context) -> String {
     match context {
         Context::Record => record.to_owned(),
         Context::CatalogEntry { index } => format!("entry {index} of {record}"),
+        Context::ModulePathSegment { entry, segment } => {
+            format!("segment {segment} of the module path in entry {entry} of {record}")
+        }
         Context::Outcome => format!("the outcome in {record}"),
         Context::SuppressedOutcome { index } => format!("suppressed outcome {index} in {record}"),
         Context::StandardOutput => format!("the standard output in {record}"),
@@ -172,10 +187,6 @@ fn discarded_bytes(count: u64) -> String {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
 fn with_article(phrase: &str) -> String {
     let article = if phrase.starts_with(['a', 'e', 'i', 'o', 'u']) {
         "an"
@@ -193,7 +204,7 @@ mod tests {
     use bray_diagnostics::{
         DiagnosticTestProtocolContext as Context, DiagnosticTestProtocolField as Field,
         DiagnosticTestProtocolLimit as Limit, DiagnosticTestProtocolLimitExceeded, DiagnosticTestProtocolMalformed,
-        DiagnosticTestProtocolMalformedCause as Cause,
+        DiagnosticTestProtocolMalformedCause as Cause, DiagnosticTestProtocolPart as Part,
     };
 
     use super::{format_english_test_protocol_limit, format_english_test_protocol_malformed, format_field};
@@ -214,13 +225,54 @@ mod tests {
         let cases = [
             (
                 Context::Record,
-                Cause::Truncated { field: Field::Magic, required: 8, remaining: 0 },
+                Cause::Truncated {
+                    field: Field::Magic,
+                    part: Part::Value,
+                    required: 8,
+                    remaining: 0,
+                },
                 "the record needs 8 bytes for its record marker, but none remain",
             ),
             (
                 Context::CatalogEntry { index: 2 },
-                Cause::Truncated { field: Field::TestName, required: 5, remaining: 1 },
+                Cause::Truncated {
+                    field: Field::TestName,
+                    part: Part::Value,
+                    required: 5,
+                    remaining: 1,
+                },
                 "entry 2 of the record needs 5 bytes for its test name, but only 1 remains",
+            ),
+            (
+                Context::CatalogEntry { index: 2 },
+                Cause::Truncated {
+                    field: Field::TestName,
+                    part: Part::Length,
+                    required: 4,
+                    remaining: 2,
+                },
+                "entry 2 of the record needs 4 bytes for the length of its test name, but only 2 remain",
+            ),
+            (
+                Context::Record,
+                Cause::Truncated {
+                    field: Field::Entries,
+                    part: Part::ItemCount,
+                    required: 4,
+                    remaining: 3,
+                },
+                "the record needs 4 bytes for the item count of its entry list, but only 3 remain",
+            ),
+            (
+                Context::Outcome,
+                Cause::Truncated {
+                    field: Field::Source,
+                    part: Part::PresenceMarker,
+                    required: 1,
+                    remaining: 0,
+                },
+                "the outcome in the record needs 1 byte for the presence marker of its source location, but none \
+                 remain",
             ),
             (
                 Context::Record,
@@ -248,9 +300,9 @@ mod tests {
                 "entry 0 of the record has an empty module path",
             ),
             (
-                Context::CatalogEntry { index: 0 },
-                Cause::EmptyAt { field: Field::ModulePathSegment, index: 1 },
-                "entry 0 of the record has an empty module path segment at index 1",
+                Context::ModulePathSegment { entry: 0, segment: 1 },
+                Cause::Empty { field: Field::ModulePathSegment },
+                "segment 1 of the module path in entry 0 of the record has an empty module path segment",
             ),
             (
                 Context::Outcome,

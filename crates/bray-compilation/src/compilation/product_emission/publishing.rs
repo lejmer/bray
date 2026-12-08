@@ -95,7 +95,7 @@ pub(super) fn test_catalog_contribution(
         .ok_or(ProductEmissionErrorKind::MissingTestCatalogArtifact)?;
 
     let content = ArtifactContent::try_memory(catalog)
-        .unwrap_or_else(|error| panic!("an encoded test catalog fits its frame limit, so its length fits: {error:?}"));
+        .unwrap_or_else(|error| panic!("a host-sized byte length always fits a 64-bit content length: {error:?}"));
 
     Ok(ArtifactContribution::new(
         planned.id().clone(),

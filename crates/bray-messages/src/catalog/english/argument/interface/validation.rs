@@ -1,4 +1,5 @@
 use super::super::native::format_english_document_parse_kind;
+use super::super::value::format_hex_bytes;
 use super::declaration_rule::format_english_interface_declaration_rule;
 use super::executable_rule::format_english_executable_template_rule;
 use super::field::format_english_interface_field;
@@ -21,7 +22,7 @@ pub(crate) fn format_english_interface_validation_failure(
     match failure {
         Failure::InvalidMagic { actual } => format!(
             "package interface has file identity 0x{}, which is not a Bray package interface",
-            hex_bytes(actual)
+            format_hex_bytes(actual)
         ),
         Failure::UnsupportedFormatRevision { expected, actual } => {
             format!("package interface uses format revision {actual}, but this compiler requires {expected}")
@@ -123,18 +124,18 @@ pub(crate) fn format_english_interface_validation_failure(
         ),
         Failure::SpecializationKeyMismatch { expected, actual } => format!(
             "implementation payload declares specialization key 0x{}, but its content has key 0x{}",
-            hex_bytes(expected),
-            hex_bytes(actual),
+            format_hex_bytes(expected),
+            format_hex_bytes(actual),
         ),
         Failure::ImplementationConfigurationMismatch { expected, actual } => format!(
             "implementation artifact declares configuration 0x{}, but configuration 0x{} is required",
-            hex_bytes(actual),
-            hex_bytes(expected),
+            format_hex_bytes(actual),
+            format_hex_bytes(expected),
         ),
         Failure::ExecutableTemplateTargetMismatch { expected, actual } => format!(
             "executable template was lowered for target contract 0x{}, but target contract 0x{} is required",
-            hex_bytes(actual),
-            hex_bytes(expected),
+            format_hex_bytes(actual),
+            format_hex_bytes(expected),
         ),
         Failure::InvalidPackageVersion { context, text } => format!(
             "{} has package version {}, which is not a semantic version",
@@ -216,7 +217,7 @@ pub(crate) fn format_english_interface_validation_failure(
             }
 
             if let Some(unit) = unit {
-                message.push_str(&format!(" (unit 0x{})", hex_bytes(unit)));
+                message.push_str(&format!(" (unit 0x{})", format_hex_bytes(unit)));
             }
 
             if let Some(owner) = owner {
@@ -226,8 +227,8 @@ pub(crate) fn format_english_interface_validation_failure(
             if let (Some(expected), Some(actual)) = (expected, actual) {
                 message.push_str(&format!(
                     " (expected 0x{}, actual 0x{})",
-                    hex_bytes(expected),
-                    hex_bytes(actual)
+                    format_hex_bytes(expected),
+                    format_hex_bytes(actual)
                 ));
             }
 
@@ -528,7 +529,7 @@ fn format_interface_dependency(dependency: Option<&bray_diagnostics::DiagnosticI
         "package product '{}/{}' with content hash 0x{}",
         dependency.package(),
         dependency.product(),
-        hex_bytes(dependency.content()),
+        format_hex_bytes(dependency.content()),
     )
 }
 
@@ -539,18 +540,6 @@ fn byte_count(count: u64) -> String {
     } else {
         format!("{count} bytes")
     }
-}
-
-fn hex_bytes(bytes: &[u8]) -> String {
-    let mut text = String::with_capacity(bytes.len() * 2);
-
-    for byte in bytes {
-        use std::fmt::Write;
-
-        let _ = write!(text, "{byte:02X}");
-    }
-
-    text
 }
 
 const fn format_english_interface_product_kind(kind: bray_diagnostics::DiagnosticInterfaceProductKind) -> &'static str {

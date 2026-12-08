@@ -59,7 +59,7 @@ pub fn encode_test_catalog(catalog: &TestCatalog) -> Result<(Vec<u8>, TestCatalo
 
     for (index, entry) in (0_u64..).zip(catalog.entries()) {
         encoder.context = Context::CatalogEntry { index };
-        encode_entry(&mut encoder, entry)?;
+        encode_entry(&mut encoder, entry, index)?;
     }
 
     let bytes = encoder.finish()?;
@@ -80,7 +80,7 @@ pub fn decode_test_catalog(bytes: &[u8]) -> Result<(TestCatalog, TestCatalogDige
         .map(|index| {
             decoder.context = Context::CatalogEntry { index };
 
-            decode_entry(&mut decoder, &product)
+            decode_entry(&mut decoder, &product, index)
         })
         .collect::<Result<Vec<_>, _>>()?;
 
@@ -101,15 +101,18 @@ pub fn decode_test_catalog(bytes: &[u8]) -> Result<(TestCatalog, TestCatalogDige
     Ok((catalog, TestCatalogDigest(digest.finalize())))
 }
 
-fn encode_entry(encoder: &mut Encoder, entry: &TestEntryMetadata) -> Result<(), TestProtocolError> {
+fn encode_entry(encoder: &mut Encoder, entry: &TestEntryMetadata, index: u64) -> Result<(), TestProtocolError> {
     let path = entry.identity().declaration();
     let segments = path.module().segments().collect::<Vec<_>>();
 
     encoder.count(Field::ModulePath, segments.len())?;
 
-    for segment in segments {
+    for (segment_index, segment) in (0_u64..).zip(segments) {
+        encoder.context = Context::ModulePathSegment { entry: index, segment: segment_index };
         encoder.string(Field::ModulePathSegment, segment)?;
     }
+
+    encoder.context = Context::CatalogEntry { index };
 
     encoder.string(Field::TestName, path.name().as_str())?;
     encode_source(encoder, entry.source())?;
@@ -134,21 +137,30 @@ fn encode_entry(encoder: &mut Encoder, entry: &TestEntryMetadata) -> Result<(), 
     Ok(())
 }
 
-fn decode_entry(decoder: &mut Decoder<'_>, product: &ProductIdentity) -> Result<TestEntryMetadata, TestProtocolError> {
+fn decode_entry(
+    decoder: &mut Decoder<'_>,
+    product: &ProductIdentity,
+    entry: u64,
+) -> Result<TestEntryMetadata, TestProtocolError> {
     let segment_count = decoder.count(Field::ModulePath)?;
 
-    let segments = (0..segment_count)
-        .map(|_| decoder.string(Field::ModulePathSegment).map(str::to_owned))
+    let segments = (0..segment_count as u64)
+        .map(|segment| {
+            decoder.context = Context::ModulePathSegment { entry, segment };
+
+            decoder.string(Field::ModulePathSegment).map(str::to_owned)
+        })
         .collect::<Result<Vec<_>, _>>()?;
 
-    let module = ModulePathKey::try_new(segments).map_err(|error| {
-        decoder.malformed(match error {
-            ModulePathKeyError::NoSegments => Cause::Empty { field: Field::ModulePath },
-            ModulePathKeyError::EmptySegment { index } => Cause::EmptyAt {
-                field: Field::ModulePathSegment,
-                index: index as u64,
-            },
-        })
+    decoder.context = Context::CatalogEntry { index: entry };
+
+    let module = ModulePathKey::try_new(segments).map_err(|error| match error {
+        ModulePathKeyError::NoSegments => decoder.malformed(Cause::Empty { field: Field::ModulePath }),
+        ModulePathKeyError::EmptySegment { index } => {
+            decoder.context = Context::ModulePathSegment { entry, segment: index as u64 };
+
+            decoder.malformed(Cause::Empty { field: Field::ModulePathSegment })
+        }
     })?;
 
     let field = Field::TestName;
@@ -210,7 +222,7 @@ mod tests {
 
     use bray_diagnostics::{
         DiagnosticTestProtocolContext as Context, DiagnosticTestProtocolField as Field,
-        DiagnosticTestProtocolMalformedCause as Cause,
+        DiagnosticTestProtocolMalformedCause as Cause, DiagnosticTestProtocolPart as Part,
     };
 
     use crate::test_support::product;
@@ -265,8 +277,8 @@ mod tests {
 
         super::encode_product(&mut encoder, entry.identity().product()).expect("product encoding");
         encoder.count(super::Field::Entries, 2).expect("entry count");
-        super::encode_entry(&mut encoder, &entry).expect("first entry");
-        super::encode_entry(&mut encoder, &entry).expect("duplicate entry");
+        super::encode_entry(&mut encoder, &entry, 0).expect("first entry");
+        super::encode_entry(&mut encoder, &entry, 1).expect("duplicate entry");
 
         assert_eq!(
             super::decode_test_catalog(&encoder.finish().expect("catalog encoding")),
@@ -293,7 +305,7 @@ mod tests {
 
         super::encode_product(&mut encoder, entry.identity().product()).expect("product encoding");
         encoder.count(super::Field::Entries, 1).expect("entry count");
-        super::encode_entry(&mut encoder, &entry).expect("inconsistent entry encoding");
+        super::encode_entry(&mut encoder, &entry, 0).expect("inconsistent entry encoding");
 
         assert_eq!(
             super::decode_test_catalog(&encoder.finish().expect("catalog encoding")),
@@ -307,7 +319,7 @@ mod tests {
     struct RawEntry<'a> {
         package: &'a str,
         product: &'a str,
-        segments: &'a [&'a str],
+        segments: &'a [&'a [u8]],
         name: &'a str,
         source_file: u32,
         start: u32,
@@ -319,7 +331,7 @@ mod tests {
     const VALID: RawEntry<'static> = RawEntry {
         package: "example.tests",
         product: "tests",
-        segments: &["example", "tests"],
+        segments: &[b"example", b"tests"],
         name: "runs",
         source_file: 2,
         start: 3,
@@ -337,7 +349,7 @@ mod tests {
         encoder.count(Field::ModulePath, entry.segments.len()).expect("segment count");
 
         for segment in entry.segments {
-            encoder.string(Field::ModulePathSegment, segment).expect("segment");
+            encoder.bytes(Field::ModulePathSegment, segment).expect("segment");
         }
 
         encoder.string(Field::TestName, entry.name).expect("name");
@@ -387,9 +399,14 @@ mod tests {
                 Cause::Empty { field: Field::ModulePath },
             ),
             (
-                RawEntry { segments: &["example", ""], ..VALID },
-                entry,
-                Cause::EmptyAt { field: Field::ModulePathSegment, index: 1 },
+                RawEntry { segments: &[b"example", b""], ..VALID },
+                Context::ModulePathSegment { entry: 0, segment: 1 },
+                Cause::Empty { field: Field::ModulePathSegment },
+            ),
+            (
+                RawEntry { segments: &[b"example", b"te\xffsts"], ..VALID },
+                Context::ModulePathSegment { entry: 0, segment: 1 },
+                Cause::InvalidUtf8 { field: Field::ModulePathSegment, offset: 2 },
             ),
             (RawEntry { name: "", ..VALID }, entry, Cause::Empty { field: Field::TestName }),
             (
@@ -437,12 +454,18 @@ mod tests {
         let cases = [
             (
                 valid[..5].to_vec(),
-                Cause::Truncated { field: Field::Magic, required: 8, remaining: 5 },
+                Cause::Truncated {
+                    field: Field::Magic,
+                    part: Part::Value,
+                    required: 8,
+                    remaining: 5,
+                },
             ),
             (
                 valid[..10].to_vec(),
                 Cause::Truncated {
                     field: Field::ProtocolVersion,
+                    part: Part::Value,
                     required: 4,
                     remaining: 2,
                 },

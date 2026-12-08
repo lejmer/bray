@@ -8,11 +8,12 @@ use bray_platform::{RunOutputContext, RunOutputStream};
 use bray_runtime_abi::{NativePanicCause, NativeRunOutcome, NativeRunState, NativeRuntimeStatus, NativeSourceAnchor};
 use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
 use bray_test_protocol::{
-    AssertionFailure, CapturedStream, ExplicitTestFailure, TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE,
-    TEST_HOST_MESSAGE_REJECTED_EXIT_CODE, TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE, TestCancellationSource,
-    TestCapturePolicy, TestHostCommand, TestHostControl, TestHostResult, TestInfrastructureFailure,
-    TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport, TestProtocolError, TestSourceAnchor,
-    TestTimeoutPolicy, read_host_command, read_host_control, write_host_result,
+    AssertionFailure, CapturedStream, ExplicitTestFailure, TEST_HOST_COMMAND_REJECTED_EXIT_CODE,
+    TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE, TEST_HOST_CONTROL_REJECTED_EXIT_CODE,
+    TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE, TestCancellationSource, TestCapturePolicy, TestHostCommand, TestHostControl,
+    TestHostResult, TestInfrastructureFailure, TestInfrastructureFailureKind, TestOutcome, TestPanicCause,
+    TestPanicReport, TestProtocolError, TestSourceAnchor, TestTimeoutPolicy, read_host_command, read_host_control,
+    write_host_result,
 };
 
 use bray_runtime::{RootCancellationHandle, RootCancellationSource, TimerRegistration, register_run_timeout};
@@ -375,10 +376,15 @@ impl NativeTestSession {
             Ok(command) => command,
             Err(TestProtocolError::Io(_)) => std::process::exit(TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE),
             Err(
-                TestProtocolError::Malformed(_)
+                error @ (TestProtocolError::Malformed(_)
                 | TestProtocolError::UnsupportedVersion(_)
-                | TestProtocolError::ResourceLimit(_),
-            ) => std::process::exit(TEST_HOST_MESSAGE_REJECTED_EXIT_CODE),
+                | TestProtocolError::ResourceLimit(_)),
+            ) => {
+                // The runner encodes the command, so this is a runner defect. Leave its context for the report.
+                eprintln!("test host rejected the runner's command: {error:?}");
+
+                std::process::exit(TEST_HOST_COMMAND_REJECTED_EXIT_CODE)
+            }
         };
 
         let command_cancellation = Arc::new(CommandCancellation::new());
@@ -486,13 +492,20 @@ impl CommandCancellation {
             loop {
                 match read_host_control(&mut input) {
                     Ok(TestHostControl::Cancel) => cancellation.request(),
-                    // The runner closed its end of the control stream, so no further control can arrive.
+                    // The control stream can no longer be read, either because the runner closed it or because a
+                    // read failed or a frame was cut short. No further control can arrive, and the runner still
+                    // learns the outcome from the result and the exit status.
                     Err(TestProtocolError::Io(_)) => return,
                     Err(
-                        TestProtocolError::Malformed(_)
+                        error @ (TestProtocolError::Malformed(_)
                         | TestProtocolError::UnsupportedVersion(_)
-                        | TestProtocolError::ResourceLimit(_),
-                    ) => std::process::exit(TEST_HOST_MESSAGE_REJECTED_EXIT_CODE),
+                        | TestProtocolError::ResourceLimit(_)),
+                    ) => {
+                        // The runner encodes control messages, so this is a runner defect. Leave its context.
+                        eprintln!("test host rejected a runner control message: {error:?}");
+
+                        std::process::exit(TEST_HOST_CONTROL_REJECTED_EXIT_CODE)
+                    }
                 }
             }
         });
