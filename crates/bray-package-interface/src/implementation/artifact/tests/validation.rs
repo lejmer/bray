@@ -290,6 +290,18 @@ fn executable_template_family_failures_name_the_directory_entry() {
 }
 
 #[test]
+fn executable_template_families_larger_than_one_discriminator_byte_load() {
+    // Discriminators order by their little-endian bytes, so member 256 sorts before member 1.
+    let family = (0..257).map(|identity| template(identity, 257, 1)).collect::<Vec<_>>();
+
+    assert_eq!(
+        PackageImplementationArtifact::try_from_bytes(encoded_templates(&family), InterfaceValidationLimits::default())
+            .map(|_| ()),
+        Ok(())
+    );
+}
+
+#[test]
 fn duplicate_directory_keys_are_reported_by_the_entry_that_repeats_them() {
     let fixture = artifact_fixture();
 
