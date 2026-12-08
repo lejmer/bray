@@ -69,6 +69,41 @@ fn json_output_preserves_an_absent_standard_library_dependency() {
 }
 
 #[test]
+fn json_output_keeps_the_unknown_standard_library_artifact_kind() {
+    let diagnostic = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::StandardLibraryManifestInvalid,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::file_path("std/manifest.json"))
+    .with_arg(DiagnosticArg::standard_library_manifest_problem(
+        bray_diagnostics::DiagnosticStandardLibraryManifestProblem::UnknownArtifactKind(
+            bray_testing::diagnostic_snippet("mystery"),
+        ),
+    ));
+
+    let mut output = Vec::new();
+
+    write_json_diagnostics(&DiagnosticBag::single(diagnostic), None, &mut output)
+        .unwrap_or_else(|error| panic!("JSON diagnostics should write: {error:?}"));
+
+    let output: serde_json::Value =
+        serde_json::from_slice(&output).unwrap_or_else(|error| panic!("JSON diagnostics should parse: {error:?}"));
+
+    let argument = &output["diagnostics"][0]["args"][1];
+
+    assert_eq!(argument["value"]["kind"], "standard_library_manifest_problem");
+
+    assert_eq!(
+        argument["value"]["value"],
+        serde_json::json!({
+            "reason": "unknown_artifact_kind",
+            "context": [{"name": "artifact_kind", "value": {"kind": "text", "value": "mystery"}}],
+        })
+    );
+}
+
+#[test]
 fn json_output_serializes_runtime_artifact_problems_with_typed_details() {
     let diagnostic = Diagnostic::new(
         DiagnosticId::new(0),

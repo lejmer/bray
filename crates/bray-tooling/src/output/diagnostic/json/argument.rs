@@ -101,7 +101,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     LinkRequirement(DiagnosticLinkRequirementJson),
     LinkOptimizationReportProblem(&'static str),
     DocumentParseKind(&'static str),
-    StandardLibraryManifestProblem(&'static str),
+    StandardLibraryManifestProblem(DiagnosticProblemJson),
     DependencySubjectKind(&'static str),
     DependencyRequirementKind(&'static str),
     OutputSink(DiagnosticOutputSinkJson),
@@ -257,7 +257,7 @@ impl DiagnosticArgValueJson {
             }
             DiagnosticArgValue::DocumentParseKind(kind) => Self::DocumentParseKind((*kind).as_str()),
             DiagnosticArgValue::StandardLibraryManifestProblem(problem) => {
-                Self::StandardLibraryManifestProblem((*problem).as_str())
+                Self::StandardLibraryManifestProblem(standard_library_manifest_problem_json(problem))
             }
             DiagnosticArgValue::DependencySubjectKind(kind) => Self::DependencySubjectKind((*kind).as_str()),
             DiagnosticArgValue::DependencyRequirementKind(kind) => Self::DependencyRequirementKind((*kind).as_str()),
@@ -476,4 +476,22 @@ impl From<&bray_diagnostics::DiagnosticTargetValue> for DiagnosticTargetValueJso
             bray_diagnostics::DiagnosticTargetValue::Boolean(value) => Self::Boolean(*value),
         }
     }
+}
+
+fn standard_library_manifest_problem_json(
+    problem: &bray_diagnostics::DiagnosticStandardLibraryManifestProblem,
+) -> DiagnosticProblemJson {
+    use super::interface::{problem as problem_json, problem_text};
+    use bray_diagnostics::DiagnosticStandardLibraryManifestProblem as Problem;
+
+    let context = match problem {
+        Problem::Malformed(kind) => vec![problem_text("parse_problem", kind.as_str())],
+        Problem::UnknownArtifactKind(kind) => vec![problem_text(
+            "artifact_kind",
+            kind.structured_output_source(),
+        )],
+        _ => Vec::new(),
+    };
+
+    problem_json(problem.as_str(), context)
 }
