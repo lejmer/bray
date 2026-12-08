@@ -156,7 +156,8 @@ profile used to prepare test binaries and defaults to `test`.
 
 Run `cargo xtask test compiler` for the measured fast compiler suite. Select `--tier native`, `--tier proof`,
 `--tier exhaustive`, or `--tier all` for broader coverage. Add `--shard index/count` for a deterministic portion of a
-tier. See [Compiler test tiers](testing.md#compiler-test-tiers) for reference timing targets, portable work checks, configurable timeouts, reports,
+tier. Add `--packages compilation` or `--packages others` to build and run only the `bray-compilation` tests or only
+the tests of the other compiler packages. See [Compiler test tiers](testing.md#compiler-test-tiers) for reference timing targets, portable work checks, configurable timeouts, reports,
 and direct Cargo commands.
 
 The lightweight Cargo integration target `documentation` checks language-specification presence. See

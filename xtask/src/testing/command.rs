@@ -26,7 +26,9 @@ pub(crate) fn run(arguments: impl Iterator<Item = String>) -> ExitCode {
 
 fn execute(root: &Path, options: &Options) -> Result<(), String> {
     let started = Instant::now();
-    let tests = select(inventory(root, &options.profile)?, options);
+    let inventory = inventory(root, &options.profile, options.packages)?;
+    let tier_has_tests = inventory.iter().any(|test| options.tier.selects(&test.tier));
+    let tests = select(inventory, options);
 
     let directory = workspace::cargo_target(root)
         .join("compiler-tests")
@@ -38,8 +40,10 @@ fn execute(root: &Path, options: &Options) -> Result<(), String> {
 
     json::write_pretty(&directory.join("selection.json"), &tests)?;
 
-    if tests.is_empty() {
-        return Err("compiler test selection is empty, reduce the shard count".to_owned());
+    // A tier can legitimately hold no tests of a package set. That run succeeds with an empty report, and the
+    // report's package set and selection count let a reader check the union of the package sets.
+    if tests.is_empty() && tier_has_tests {
+        return Err("compiler test selection is empty, check the filter and reduce the shard count".to_owned());
     }
 
     let phases = directory.join("phases");
@@ -56,6 +60,7 @@ fn execute(root: &Path, options: &Options) -> Result<(), String> {
     let mut report = Report {
         schema: REPORT_SCHEMA,
         tier: options.tier.name().to_owned(),
+        packages: options.packages.name().to_owned(),
         shard: options.shard,
         shards: options.shards,
         preparation_seconds,
@@ -69,8 +74,9 @@ fn execute(root: &Path, options: &Options) -> Result<(), String> {
     };
 
     eprintln!(
-        "Running {} compiler tests, tier {}, shard {}/{}, reference target {}s, timeout {}s",
+        "Running {} compiler tests, packages {}, tier {}, shard {}/{}, reference target {}s, timeout {}s",
         tests.len(),
+        options.packages.name(),
         options.tier.name(),
         options.shard,
         options.shards,
