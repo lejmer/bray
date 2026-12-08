@@ -31,7 +31,7 @@ pub(super) const fn format_english_semantic_value_defect(defect: Defect) -> &'st
         Defect::EffectEnvelope => "with possible effects that differ from the effects of its outcomes",
         Defect::ReferenceExactProvenance => "with a reference that claims exact provenance without an input origin",
         Defect::ReferenceAlternativesProvenance => {
-            "with a reference to an empty origin whose provenance is not a set of alternatives"
+            "with a reference to an empty or payload-free origin whose provenance is not a set of alternatives"
         }
         Defect::ReferenceAllocationKind => "with a reference to an allocation that is not an address",
         Defect::ReferenceDereference => "with a reference that dereferences its target without an input origin",
