@@ -98,6 +98,12 @@ impl Policy {
 
         matching.next().is_none().then_some(category)
     }
+
+    fn contains_return_type(&self, return_type: &str) -> bool {
+        self.categories
+            .iter()
+            .any(|category| return_type.contains(&category.enum_name) || return_type.contains(&category.variant_name))
+    }
 }
 
 pub(crate) fn check(path: &Path, source: &str, file: &ast::SourceFile, policy: &Policy) -> Vec<Diagnostic> {
@@ -127,7 +133,7 @@ pub(crate) fn check(path: &Path, source: &str, file: &ast::SourceFile, policy: &
             continue;
         };
 
-        push_constructor_diagnostic(source, &test_ranges, &constructor, has_payload, &mut diagnostics);
+        push_constructor_diagnostic(source, policy, &test_ranges, &constructor, has_payload, &mut diagnostics);
     }
 
     for record in file.syntax().descendants().filter_map(ast::RecordExpr::cast) {
@@ -143,7 +149,14 @@ pub(crate) fn check(path: &Path, source: &str, file: &ast::SourceFile, policy: &
             continue;
         };
 
-        push_constructor_diagnostic(source, &test_ranges, record.syntax(), category.has_payload, &mut diagnostics);
+        push_constructor_diagnostic(
+            source,
+            policy,
+            &test_ranges,
+            record.syntax(),
+            category.has_payload,
+            &mut diagnostics,
+        );
     }
 
     diagnostics
@@ -188,6 +201,7 @@ fn enclosing_self_type(node: &SyntaxNode) -> Option<String> {
 
 fn push_constructor_diagnostic(
     source: &str,
+    policy: &Policy,
     test_ranges: &[TextRange],
     constructor: &SyntaxNode,
     has_payload: bool,
@@ -199,7 +213,12 @@ fn push_constructor_diagnostic(
         return;
     }
 
-    if has_payload && !super::discard::erases_failure(constructor) {
+    let erases_failure = super::discard::erases_failure(constructor)
+        || helper_failure_bindings(policy, constructor).is_some_and(|bindings| {
+            bindings.is_empty() || !bindings.iter().all(|binding| references_name(constructor, binding))
+        });
+
+    if has_payload && !erases_failure {
         return;
     }
 
@@ -239,6 +258,126 @@ fn call_constructor(path_expression: ast::PathExpr, category: &Category) -> Opti
     let has_payload = call.arg_list().is_some_and(|arguments| arguments.args().next().is_some());
 
     Some((call.syntax().clone(), has_payload))
+}
+
+/// Returns the failure inputs of a conversion helper: a function that returns a broad failure and takes a failure.
+///
+/// The shared discard detection covers `From` implementations, closures, and match arms, but not helper functions.
+fn helper_failure_bindings(policy: &Policy, constructor: &SyntaxNode) -> Option<Vec<String>> {
+    let function = constructor.ancestors().find_map(ast::Fn::cast)?;
+
+    let returns_broad_failure = function
+        .ret_type()
+        .is_some_and(|return_type| policy.contains_return_type(&return_type.syntax().text().to_string()));
+
+    if !returns_broad_failure || is_from_conversion(&function) {
+        return None;
+    }
+
+    let parameters = function
+        .param_list()
+        .into_iter()
+        .flat_map(|parameters| parameters.params())
+        .filter_map(|parameter| {
+            let is_failure_type = parameter.ty().is_some_and(type_is_failure);
+
+            let bindings = parameter.pat().map(pattern_bindings)?.collect::<Vec<_>>();
+
+            Some((bindings, is_failure_type))
+        })
+        .collect::<Vec<_>>();
+
+    let has_failure_input = parameters.iter().any(|(bindings, is_failure_type)| {
+        *is_failure_type || bindings.iter().any(|binding| is_failure_binding(binding))
+    });
+
+    if !has_failure_input {
+        return None;
+    }
+
+    let bindings = parameters
+        .into_iter()
+        .flat_map(|(bindings, is_failure_type)| {
+            bindings
+                .into_iter()
+                .filter(move |binding| is_failure_type || is_failure_context(binding))
+        })
+        .collect();
+
+    Some(bindings)
+}
+
+fn type_is_failure(ty: ast::Type) -> bool {
+    let compact = ty
+        .syntax()
+        .text()
+        .to_string()
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect::<String>();
+
+    let direct = compact.trim_start_matches('&');
+
+    if direct.starts_with("dyn") || direct.starts_with("impl") {
+        return false;
+    }
+
+    let direct = direct.split('<').next().unwrap_or(direct);
+
+    let name = direct.rsplit("::").next().unwrap_or(direct).to_ascii_lowercase();
+
+    ["cause", "error", "failure"]
+        .iter()
+        .any(|role| name == *role || name.ends_with(role))
+}
+
+fn is_failure_binding(binding: &str) -> bool {
+    name_has_role(binding, &["cause", "error", "failure"])
+}
+
+fn is_failure_context(binding: &str) -> bool {
+    name_has_role(
+        binding,
+        &[
+            "actual", "cause", "context", "error", "expected", "failure", "identity", "path", "span", "target",
+        ],
+    )
+}
+
+fn name_has_role(binding: &str, roles: &[&str]) -> bool {
+    let binding = binding.to_ascii_lowercase();
+
+    roles
+        .iter()
+        .any(|part| binding == *part || binding.ends_with(&format!("_{part}")))
+}
+
+fn pattern_bindings(pattern: ast::Pat) -> impl Iterator<Item = String> {
+    std::iter::once(pattern.syntax().clone())
+        .chain(pattern.syntax().descendants())
+        .filter_map(ast::IdentPat::cast)
+        .filter_map(|pattern| pattern.name())
+        .map(|name| name.text().to_string())
+        .filter(|name| name != "_")
+}
+
+fn references_name(node: &SyntaxNode, name: &str) -> bool {
+    node.descendants()
+        .filter_map(ast::NameRef::cast)
+        .any(|reference| reference.text() == name)
+}
+
+fn is_from_conversion(function: &ast::Fn) -> bool {
+    function.name().is_some_and(|name| name.text() == "from")
+        && function
+            .syntax()
+            .ancestors()
+            .find_map(ast::Impl::cast)
+            .is_some_and(|implementation| {
+                implementation
+                    .trait_()
+                    .is_some_and(|trait_type| trait_type.syntax().text().to_string().contains("From"))
+            })
 }
 
 fn valid_categories(source: &str, file: &SourceFile) -> Vec<Category> {
@@ -503,8 +642,15 @@ fn inline(result: Result<(), LeafFailure>, context: Context) -> BroadFailure {
     }
 
     #[test]
-    fn let_else_from_implementations_and_option_conversions_are_covered() {
+    fn helpers_let_else_from_implementations_and_option_conversions_are_covered() {
         let source = r#"
+fn erase_in_helper(e: LeafFailure, context: Context) -> BroadFailure {
+    BroadFailure::Infrastructure {
+        cause: fallback,
+        context,
+    }
+}
+
 fn erase(result: Result<(), LeafFailure>, context: Context) -> Result<(), BroadFailure> {
     let Ok(()) = result else {
         return Err(BroadFailure::Infrastructure {
@@ -536,6 +682,7 @@ fn required(value: Option<usize>) -> Result<usize, BroadFailure> {
         assert_eq!(
             rules(source),
             [
+                Rule::ContextErasingFailureConversion,
                 Rule::ContextErasingFailureConversion,
                 Rule::ContextErasingFailureConversion,
                 Rule::ContextErasingFailureConversion,
