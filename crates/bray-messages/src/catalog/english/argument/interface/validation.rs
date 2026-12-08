@@ -2,6 +2,7 @@ use super::super::native::format_english_document_parse_kind;
 use super::field::format_english_interface_field;
 use super::inventory::format_english_semantic_record_kind;
 use super::problem::format_english_interface_symbol_graph_problem;
+use super::semantic_value::format_english_semantic_value_defect;
 use super::unit_rule::{format_english_mir_validation_rule, format_english_unit_rule_location};
 use super::{format_english_interface_limit, format_english_interface_section};
 use crate::catalog::english::argument::source::{format_english_artifact_digest, format_english_io_error_kind};
@@ -341,6 +342,11 @@ fn format_malformed(
                 format_english_interface_field(field)
             )
         }
+        Cause::InvalidSemanticValue { field, defect } => format!(
+            "{context} has {} {}",
+            format_english_interface_field(field),
+            format_english_semantic_value_defect(defect)
+        ),
         Cause::UnitRule { rule, site, subject } => format!(
             "{context} {}{}",
             format_english_mir_validation_rule(rule),

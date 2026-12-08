@@ -48,7 +48,8 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         Rule::CleanupTargetDuplicate => {
             "declares cleanup continuation entries that target the same block more than once"
         }
-        Rule::FrameDescriptorMissing => "has no protected frame layout",
+        Rule::ProtectedFrameWithoutLayout => "has no protected frame layout",
+        Rule::FrameConstructWithoutLayout => "uses a frame construct in a template without a protected frame layout",
         Rule::FrameDescriptorUnexpected => {
             "declares a protected frame layout in a template that is not a protected frame"
         }
@@ -134,7 +135,6 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         }
         Rule::MemoryOperandType => "gives a memory operation an operand whose type differs from the declared type",
         Rule::MemoryResultTypeWithoutValue => "declares a result type for a memory operation that produces no value",
-        Rule::MemoryValueWithoutResultType => "declares no result type for a memory operation that produces a value",
         Rule::MemoryAssemblySymbols => "gives assembly symbols to a memory operation that is not inline assembly",
         Rule::MemoryAssemblyLabels => "declares label types for inline assembly inside an operation",
         Rule::MemoryKindOperandType => {
@@ -232,6 +232,7 @@ pub(super) fn format_english_unit_rule_location(site: Site, subject: Option<Subj
             Subject::FrameState(state) => format!(", concerning frame state {state}"),
             Subject::HostEntry(entry) => format!(", concerning host entry {entry}"),
             Subject::Operand(operand) => format!(", concerning operand {operand}"),
+            Subject::Case(case) => format!(", concerning case {case}"),
         });
     }
 

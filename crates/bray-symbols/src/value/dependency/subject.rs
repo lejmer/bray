@@ -126,7 +126,7 @@ impl Copy for DependencyProjection {}
 
 /// A formal root plus its ordered source-independent projection path.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-#[semantic(family = Dependency, check = is_well_formed)]
+#[semantic(family = Dependency, check = validate)]
 pub struct DependencySubject<I: SemanticIds = SymbolIds> {
     root: DependencySubjectRoot<I>,
     projections: Arc<[DependencyProjection<I>]>,
@@ -154,10 +154,14 @@ impl<I: SemanticIds> DependencySubject<I> {
         &self.projections
     }
 
-    /// Whether the projections can apply to the root. An implementation requirement names a
+    /// Checks that the projections can apply to the root. An implementation requirement names a
     /// selected witness, which has no storage to project.
-    pub fn is_well_formed(&self) -> bool {
-        !matches!(self.root, DependencySubjectRoot::ImplementationRequirement(_)) || self.projections.is_empty()
+    fn validate(&self) -> Result<(), bray_diagnostics::DiagnosticSemanticValueDefect> {
+        if matches!(self.root, DependencySubjectRoot::ImplementationRequirement(_)) && !self.projections.is_empty() {
+            return Err(bray_diagnostics::DiagnosticSemanticValueDefect::RequirementSubjectProjection);
+        }
+
+        Ok(())
     }
 
     /// Whether the other subject is the same subtree or a descendant with the same formal root.

@@ -55,7 +55,7 @@ enum ReferenceSource<Subject> {
 /// independent origins establish no freshness. None grants access authority.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
 #[semantic(instance(Subject = crate::DependencySubject<I>, Projection = crate::DependencyProjection<I>))]
-#[semantic(family = Dependency, check = is_well_formed)]
+#[semantic(family = Dependency, check = validate)]
 pub struct DependencyBorrowRelation<Subject = DependencySubject, Projection = DependencyProjection> {
     source: ReferenceSource<Subject>,
     exit: Subject,
@@ -221,27 +221,36 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
         self.kind
     }
 
-    /// Whether the relation satisfies the invariants its constructors assert.
+    /// Checks the invariants its constructors assert, one condition at a time.
     /// Decoding builds relations field by field and rejects any that fail this check.
-    pub fn is_well_formed(&self) -> bool {
+    pub fn validate(&self) -> Result<(), bray_diagnostics::DiagnosticSemanticValueDefect> {
         match &self.source {
-            ReferenceSource::Input(_) => true,
-            ReferenceSource::Allocation(_) => {
-                self.provenance != DependencyReferenceProvenance::Exact
-                    && self.kind == DependencyReferenceKind::Address
-                    && self.dereferences == 0
-            }
-            ReferenceSource::Independent | ReferenceSource::BackingRegion => {
-                self.provenance != DependencyReferenceProvenance::Exact
-                    && self.dereferences == 0
-                    && self.target_projections.is_empty()
-            }
+            ReferenceSource::Input(_) => return Ok(()),
             ReferenceSource::Empty | ReferenceSource::NoPayload => {
-                self.provenance == DependencyReferenceProvenance::Alternatives
-                    && self.dereferences == 0
-                    && self.target_projections.is_empty()
+                if self.provenance != DependencyReferenceProvenance::Alternatives {
+                    return Err(bray_diagnostics::DiagnosticSemanticValueDefect::ReferenceAlternativesProvenance);
+                }
+            }
+            ReferenceSource::Allocation(_) | ReferenceSource::Independent | ReferenceSource::BackingRegion => {
+                if self.provenance == DependencyReferenceProvenance::Exact {
+                    return Err(bray_diagnostics::DiagnosticSemanticValueDefect::ReferenceExactProvenance);
+                }
             }
         }
+
+        if matches!(self.source, ReferenceSource::Allocation(_)) && self.kind != DependencyReferenceKind::Address {
+            return Err(bray_diagnostics::DiagnosticSemanticValueDefect::ReferenceAllocationKind);
+        }
+
+        if self.dereferences != 0 {
+            return Err(bray_diagnostics::DiagnosticSemanticValueDefect::ReferenceDereference);
+        }
+
+        if !matches!(self.source, ReferenceSource::Allocation(_)) && !self.target_projections.is_empty() {
+            return Err(bray_diagnostics::DiagnosticSemanticValueDefect::ReferenceTargetProjection);
+        }
+
+        Ok(())
     }
 
     /// Returns the input origin. Allocations and other independent origins have no input.
@@ -314,55 +323,89 @@ mod tests {
             provenance,
         };
 
-        assert!(relation(ReferenceSource::Input(subject()), Kind::Borrow, Provenance::Exact, 2, true).is_well_formed());
+        use bray_diagnostics::DiagnosticSemanticValueDefect as Defect;
 
-        assert!(
-            relation(
-                ReferenceSource::Allocation(subject()),
-                Kind::Address,
-                Provenance::InputRegions,
-                0,
-                true
-            )
-            .is_well_formed()
-        );
-
-        assert!(
-            relation(ReferenceSource::Independent, Kind::Borrow, Provenance::InputRegions, 0, false).is_well_formed()
-        );
-
-        assert!(relation(ReferenceSource::Empty, Kind::Address, Provenance::Alternatives, 0, false).is_well_formed());
-
-        for invalid in [
-            relation(
-                ReferenceSource::Allocation(subject()),
-                Kind::Borrow,
-                Provenance::Alternatives,
-                0,
-                false,
+        let cases = [
+            (
+                relation(ReferenceSource::Input(subject()), Kind::Borrow, Provenance::Exact, 2, true),
+                Ok(()),
             ),
-            relation(
-                ReferenceSource::Allocation(subject()),
-                Kind::Address,
-                Provenance::Exact,
-                0,
-                false,
+            (
+                relation(
+                    ReferenceSource::Allocation(subject()),
+                    Kind::Address,
+                    Provenance::InputRegions,
+                    0,
+                    true,
+                ),
+                Ok(()),
             ),
-            relation(
-                ReferenceSource::Allocation(subject()),
-                Kind::Address,
-                Provenance::Alternatives,
-                1,
-                false,
+            (
+                relation(ReferenceSource::Independent, Kind::Borrow, Provenance::InputRegions, 0, false),
+                Ok(()),
             ),
-            relation(ReferenceSource::Independent, Kind::Borrow, Provenance::Exact, 0, false),
-            relation(ReferenceSource::BackingRegion, Kind::Borrow, Provenance::Alternatives, 1, false),
-            relation(ReferenceSource::BackingRegion, Kind::Borrow, Provenance::Alternatives, 0, true),
-            relation(ReferenceSource::Empty, Kind::Address, Provenance::InputRegions, 0, false),
-            relation(ReferenceSource::NoPayload, Kind::Borrow, Provenance::Exact, 0, false),
-            relation(ReferenceSource::NoPayload, Kind::Borrow, Provenance::Alternatives, 0, true),
-        ] {
-            assert!(!invalid.is_well_formed(), "{invalid:?}");
+            (
+                relation(ReferenceSource::Empty, Kind::Address, Provenance::Alternatives, 0, false),
+                Ok(()),
+            ),
+            (
+                relation(
+                    ReferenceSource::Allocation(subject()),
+                    Kind::Borrow,
+                    Provenance::Alternatives,
+                    0,
+                    false,
+                ),
+                Err(Defect::ReferenceAllocationKind),
+            ),
+            (
+                relation(
+                    ReferenceSource::Allocation(subject()),
+                    Kind::Address,
+                    Provenance::Exact,
+                    0,
+                    false,
+                ),
+                Err(Defect::ReferenceExactProvenance),
+            ),
+            (
+                relation(
+                    ReferenceSource::Allocation(subject()),
+                    Kind::Address,
+                    Provenance::Alternatives,
+                    1,
+                    false,
+                ),
+                Err(Defect::ReferenceDereference),
+            ),
+            (
+                relation(ReferenceSource::Independent, Kind::Borrow, Provenance::Exact, 0, false),
+                Err(Defect::ReferenceExactProvenance),
+            ),
+            (
+                relation(ReferenceSource::BackingRegion, Kind::Borrow, Provenance::Alternatives, 1, false),
+                Err(Defect::ReferenceDereference),
+            ),
+            (
+                relation(ReferenceSource::BackingRegion, Kind::Borrow, Provenance::Alternatives, 0, true),
+                Err(Defect::ReferenceTargetProjection),
+            ),
+            (
+                relation(ReferenceSource::Empty, Kind::Address, Provenance::InputRegions, 0, false),
+                Err(Defect::ReferenceAlternativesProvenance),
+            ),
+            (
+                relation(ReferenceSource::NoPayload, Kind::Borrow, Provenance::Exact, 0, false),
+                Err(Defect::ReferenceAlternativesProvenance),
+            ),
+            (
+                relation(ReferenceSource::NoPayload, Kind::Borrow, Provenance::Alternatives, 0, true),
+                Err(Defect::ReferenceTargetProjection),
+            ),
+        ];
+
+        for (relation, expected) in cases {
+            assert_eq!(relation.validate(), expected, "{relation:?}");
         }
     }
 }

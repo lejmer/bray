@@ -61,10 +61,10 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
         Ok(self.semantic.charge_items::<u8>(bytes)?)
     }
 
-    // bray-symbols reports these value-domain failures without naming the value.
-    fn invalid(&mut self) -> Self::Error {
-        malformed(InterfaceMalformedCause::InvalidValue {
+    fn invalid(&mut self, defect: bray_diagnostics::DiagnosticSemanticValueDefect) -> Self::Error {
+        malformed(InterfaceMalformedCause::InvalidSemanticValue {
             field: ExecutableTemplateField::SemanticValue.into(),
+            defect,
         })
     }
 

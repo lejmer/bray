@@ -333,6 +333,12 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::EntryEncoding => Diagnostic::EntryEncoding,
         Field::EntryKind => Diagnostic::EntryKind,
         Field::Ordering => Diagnostic::Ordering,
+        Field::ReservedBytes => Diagnostic::ReservedBytes,
+        Field::PayloadDiscriminator => Diagnostic::PayloadDiscriminator,
+        Field::FamilySize => Diagnostic::FamilySize,
+        Field::PlatformService => Diagnostic::PlatformService,
+        Field::ModulePath => Diagnostic::ModulePath,
+        Field::SymbolReferenceShape => Diagnostic::SymbolReferenceShape,
         Field::Value => Diagnostic::Value,
         Field::ExecutableTemplate(field) => Diagnostic::ExecutableTemplate(field.diagnostic()),
     }
@@ -406,6 +412,9 @@ const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> Diagnosti
         InterfaceMalformedCause::LengthMismatch { field, expected, actual } => {
             DiagnosticInterfaceMalformedCause::LengthMismatch { field: diagnostic_field(field), expected, actual }
         }
+        InterfaceMalformedCause::InvalidSemanticValue { field, defect } => {
+            DiagnosticInterfaceMalformedCause::InvalidSemanticValue { field: diagnostic_field(field), defect }
+        }
         InterfaceMalformedCause::UnitRule(error) => DiagnosticInterfaceMalformedCause::UnitRule {
             rule: error.rule(),
             site: diagnostic_unit_site(error.site()),
@@ -443,6 +452,7 @@ const fn diagnostic_unit_subject(
         Some(Subject::FrameState(state)) => Some(DiagnosticMirValidationSubject::FrameState(state.raw())),
         Some(Subject::HostEntry(entry)) => Some(DiagnosticMirValidationSubject::HostEntry(entry)),
         Some(Subject::Operand(position)) => Some(DiagnosticMirValidationSubject::Operand(position)),
+        Some(Subject::Case(position)) => Some(DiagnosticMirValidationSubject::Case(position)),
     }
 }
 

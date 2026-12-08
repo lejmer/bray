@@ -66,10 +66,17 @@ impl IntegerConstant {
     }
 
     /// Reads a canonical sign and magnitude, rejecting leading zero bytes and negative zero.
-    pub(super) fn from_canonical(negative: bool, magnitude: Arc<[u8]>) -> Option<Self> {
-        let canonical = magnitude.first().map_or(!negative, |first| *first != 0);
+    pub(super) fn from_canonical(
+        negative: bool,
+        magnitude: Arc<[u8]>,
+    ) -> Result<Self, bray_diagnostics::DiagnosticSemanticValueDefect> {
+        match magnitude.first() {
+            Some(0) => return Err(bray_diagnostics::DiagnosticSemanticValueDefect::IntegerLeadingZero),
+            None if negative => return Err(bray_diagnostics::DiagnosticSemanticValueDefect::IntegerNegativeZero),
+            Some(_) | None => {}
+        }
 
-        canonical.then_some(Self {
+        Ok(Self {
             sign: if negative {
                 IntegerSign::Negative
             } else {
@@ -180,7 +187,7 @@ impl RealConstantBits {
 
 /// The closed payload of one typed constant-evaluation value.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-#[semantic(family = Constant, check = is_portable)]
+#[semantic(family = Constant, check = validate)]
 pub enum ConstantValueKind<I: SemanticIds = SymbolIds> {
     /// The single canonical recovery value.
     #[semantic(tag = 1)]
@@ -255,6 +262,14 @@ impl<I: SemanticIds> ConstantValueKind<I> {
     /// evaluation-time observations stay inside one compilation.
     pub const fn is_portable(&self) -> bool {
         !matches!(self, Self::Error | Self::StaticAddress(_) | Self::Borrowed(_))
+    }
+
+    const fn validate(&self) -> Result<(), bray_diagnostics::DiagnosticSemanticValueDefect> {
+        if self.is_portable() {
+            Ok(())
+        } else {
+            Err(bray_diagnostics::DiagnosticSemanticValueDefect::ConstantValueNotPortable)
+        }
     }
 }
 

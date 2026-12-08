@@ -27,7 +27,7 @@ impl DependencyContractTemplateData {
 
 /// A normalized source-independent dependency-contract template.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
-#[semantic(family = Dependency, check = envelope_covers_outcomes, finish = refresh_normal_effects)]
+#[semantic(family = Dependency, check = validate_envelope, finish = refresh_normal_effects)]
 pub struct DependencyContractTemplateData<I: SemanticIds = SymbolIds> {
     #[semantic(set)]
     synchronous_cleanup: Arc<[DependencyRequirement<I>]>,
@@ -464,9 +464,13 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
         Self { captured_values, failure_outcomes, ..self }.with_possible_effects(possible)
     }
 
-    /// Whether the possible effects already include the effects of every outcome.
-    fn envelope_covers_outcomes(&self) -> bool {
-        self.clone().refresh_normal_effects().effects() == self.effects()
+    /// Checks that the possible effects are exactly the effects of the outcomes.
+    fn validate_envelope(&self) -> Result<(), bray_diagnostics::DiagnosticSemanticValueDefect> {
+        if self.clone().refresh_normal_effects().effects() != self.effects() {
+            return Err(bray_diagnostics::DiagnosticSemanticValueDefect::EffectEnvelope);
+        }
+
+        Ok(())
     }
 
     /// Derives the effects of each completion channel from the outcomes.

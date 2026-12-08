@@ -370,7 +370,7 @@ impl CheckedTemplateConstantUsage {
 
 /// One typed normalized operation in deterministic dependency order.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-#[semantic(check = has_supported_integer_bits)]
+#[semantic(check = validate)]
 pub struct CheckedTemplateNode<I: SemanticIds = SymbolIds> {
     unsigned_integer_bits: Option<std::num::NonZeroU8>,
     operation: CheckedTemplateOperation<I>,
@@ -399,6 +399,14 @@ impl<I: SemanticIds> CheckedTemplateNode<I> {
         match self.unsigned_integer_bits {
             Some(bits) => bits.get() <= 64,
             None => true,
+        }
+    }
+
+    const fn validate(&self) -> Result<(), bray_diagnostics::DiagnosticSemanticValueDefect> {
+        if self.has_supported_integer_bits() {
+            Ok(())
+        } else {
+            Err(bray_diagnostics::DiagnosticSemanticValueDefect::TemplateIntegerWidth)
         }
     }
 

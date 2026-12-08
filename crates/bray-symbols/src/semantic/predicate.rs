@@ -443,7 +443,7 @@ impl<I: SemanticIds> TrustedCapabilityRequirement<I> {
 
 /// Checked callable contracts, trusted obligations, and portable dependencies.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-#[semantic(family = Dependency, check = is_consistent)]
+#[semantic(family = Dependency, check = validate)]
 pub struct CallableContractSet<I: SemanticIds = SymbolIds> {
     execution_contract: super::CallableExecutionContract<I>,
     invocation_preconditions: Arc<[CallableContractClause<I>]>,
@@ -492,8 +492,8 @@ impl<I: SemanticIds> CallableContractSet<I> {
         }
     }
 
-    /// Whether every clause has the role of its list and the phases retain exactly the declared predicates.
-    fn is_consistent(&self) -> bool {
+    /// Checks that every clause has the role of its list and the phases retain exactly the declared predicates.
+    fn validate(&self) -> Result<(), bray_diagnostics::DiagnosticSemanticValueDefect> {
         let clauses = [
             (&self.invocation_preconditions, CallableContractClauseKind::Requires),
             (&self.static_constraints, CallableContractClauseKind::Static),
@@ -504,14 +504,23 @@ impl<I: SemanticIds> CallableContractSet<I> {
             clauses.iter().filter_map(|clause| clause.predicate()).collect::<Vec<_>>()
         };
 
-        clauses
+        if !clauses
             .iter()
             .all(|(clauses, kind)| clauses.iter().all(|clause| clause.kind == *kind))
-            && self.phase_behaviors
-                == self.phase_behaviors.clone().with_predicates(
-                    predicates(&self.invocation_preconditions),
-                    predicates(&self.normal_completion_postconditions),
-                )
+        {
+            return Err(bray_diagnostics::DiagnosticSemanticValueDefect::ContractClauseRole);
+        }
+
+        if self.phase_behaviors
+            != self.phase_behaviors.clone().with_predicates(
+                predicates(&self.invocation_preconditions),
+                predicates(&self.normal_completion_postconditions),
+            )
+        {
+            return Err(bray_diagnostics::DiagnosticSemanticValueDefect::ContractPhasePredicates);
+        }
+
+        Ok(())
     }
 
     /// Replaces the conditional execution promises of the phase that runs the callable body.

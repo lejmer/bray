@@ -440,9 +440,8 @@ fn validate_call(
                 saw_receiver = true;
                 validate_operand(unit, value, block, Some(operation))?;
 
-                if !parameters.insert(AnySymbolId::from(*parameter)) {
-                    return Err(site.error(Rule::CallParameterDuplicate).about_operand(position));
-                }
+                // The receiver comes first, so its parameter cannot repeat an earlier one.
+                parameters.insert(AnySymbolId::from(*parameter));
             }
             MirCallArgument::Explicit { parameter, ordinal, value } => {
                 if !ordinals.insert(*ordinal) {
@@ -561,7 +560,7 @@ fn validate_async_operation(
         }
         MirAsyncOperation::ObserveFrameCancellation => {
             if unit.frame_descriptor().is_none() {
-                return Err(site.error(Rule::FrameDescriptorMissing));
+                return Err(site.error(Rule::FrameConstructWithoutLayout));
             }
         }
         MirAsyncOperation::ObserveCurrentRunCancellation { runtime } => {

@@ -62,6 +62,12 @@ pub(super) const fn format_english_interface_field(field: DiagnosticInterfaceVal
         Field::EntryEncoding => "entry encoding",
         Field::EntryKind => "entry kind",
         Field::Ordering => "ordering",
+        Field::ReservedBytes => "reserved bytes",
+        Field::PayloadDiscriminator => "payload discriminator",
+        Field::FamilySize => "payload family size",
+        Field::PlatformService => "platform service",
+        Field::ModulePath => "module path",
+        Field::SymbolReferenceShape => "symbol reference shape",
         Field::Value => "value",
         Field::ExecutableTemplate(field) => format_english_executable_template_field(field),
     }

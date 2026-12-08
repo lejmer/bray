@@ -20,6 +20,7 @@ mod project;
 mod quality;
 mod related;
 mod result;
+mod semantic_value;
 mod severity;
 mod source_input;
 mod storage;
@@ -117,6 +118,7 @@ pub use project::{
 pub use quality::{DiagnosticQualityContract, DiagnosticQualityIssue};
 pub use related::{DiagnosticRelatedLocation, DiagnosticRelatedLocationKind};
 pub use result::DiagnosticResult;
+pub use semantic_value::DiagnosticSemanticValueDefect;
 pub use severity::SeverityKind;
 pub use source_input::{DiagnosticSourceInput, DiagnosticSourceInputOrigin};
 pub use suggestion::{

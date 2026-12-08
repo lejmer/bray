@@ -138,14 +138,19 @@ impl<I: SemanticIds> SemanticValue<I> for SemanticSupport<I> {
         let owners = decoder.sequence(|decoder| decoder.value::<DependencySubject<I>>())?;
         let addresses = decoder.sequence(|decoder| decoder.value::<SupportAddress<I>>())?;
 
-        let canonical = owners.windows(2).all(|pair| pair[0] < pair[1])
-            && addresses.windows(2).all(|pair| pair[0].condition < pair[1].condition)
-            && addresses
-                .iter()
-                .all(|address| address.owners.windows(2).all(|pair| pair[0] < pair[1]));
+        if !owners.windows(2).all(|pair| pair[0] < pair[1]) {
+            return Err(decoder.invalid(bray_diagnostics::DiagnosticSemanticValueDefect::SupportOwnerOrder));
+        }
 
-        if !canonical {
-            return Err(decoder.invalid());
+        if !addresses.windows(2).all(|pair| pair[0].condition < pair[1].condition) {
+            return Err(decoder.invalid(bray_diagnostics::DiagnosticSemanticValueDefect::SupportAddressOrder));
+        }
+
+        if !addresses
+            .iter()
+            .all(|address| address.owners.windows(2).all(|pair| pair[0] < pair[1]))
+        {
+            return Err(decoder.invalid(bray_diagnostics::DiagnosticSemanticValueDefect::SupportAddressOwnerOrder));
         }
 
         Ok(Self::new(

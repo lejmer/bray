@@ -88,6 +88,12 @@ define_interface_validation_fields! {
     EntryEncoding => "entry_encoding", "Implementation entry encoding.";
     EntryKind => "entry_kind", "Implementation entry category.";
     Ordering => "ordering", "Stable ordering contract.";
+    ReservedBytes => "reserved_bytes", "Reserved bytes that must be zero.";
+    PayloadDiscriminator => "payload_discriminator", "Discriminator that selects an implementation payload within its owner.";
+    FamilySize => "family_size", "Number of payloads in an executable template family.";
+    PlatformService => "platform_service", "Platform service that an implementation payload provides.";
+    ModulePath => "module_path", "Module path of an external symbol key.";
+    SymbolReferenceShape => "symbol_reference_shape", "Shape tag of a symbol reference.";
     Value => "value", "Generic structural value.";
 }
 
@@ -279,6 +285,13 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Retained length.
         actual: u64,
     },
+    /// Decoded plain data is not a valid semantic value.
+    InvalidSemanticValue {
+        /// Field that holds the value.
+        field: DiagnosticInterfaceValidationField,
+        /// Exact defect of the value.
+        defect: crate::DiagnosticSemanticValueDefect,
+    },
     /// A decoded executable template body broke a structural rule.
     UnitRule {
         /// Broken rule.
@@ -312,6 +325,7 @@ impl DiagnosticInterfaceMalformedCause {
             Self::ValueMismatch { .. } => "value_mismatch",
             Self::InvalidAlignment { .. } => "invalid_alignment",
             Self::LengthMismatch { .. } => "length_mismatch",
+            Self::InvalidSemanticValue { .. } => "invalid_semantic_value",
             Self::UnitRule { .. } => "unit_rule",
         }
     }

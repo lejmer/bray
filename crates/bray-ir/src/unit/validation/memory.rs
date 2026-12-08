@@ -33,10 +33,9 @@ pub(super) fn validate_memory_operation(
         }
     }
 
-    match (memory.kind().produces_value(), memory.result_type()) {
-        (false, Some(_)) => return Err(site.error(Rule::MemoryResultTypeWithoutValue)),
-        (true, None) => return Err(site.error(Rule::MemoryValueWithoutResultType)),
-        (false, None) | (true, Some(_)) => {}
+    // Operation result validation already rejects a value-producing kind without a result type.
+    if !memory.kind().produces_value() && memory.result_type().is_some() {
+        return Err(site.error(Rule::MemoryResultTypeWithoutValue));
     }
 
     if !matches!(memory.kind(), CheckedMemoryOperationKind::InlineAssembly { .. })

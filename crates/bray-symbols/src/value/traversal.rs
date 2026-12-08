@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use bray_base::sorted_unique_shared_slice;
 
+use bray_diagnostics::DiagnosticSemanticValueDefect as Defect;
 use bray_target::TargetIdentity;
 
 use crate::{
@@ -383,7 +384,7 @@ pub trait SemanticDecoder<I: SemanticIds> {
 
     /// Reads a variant's wire tag.
     fn variant(&mut self) -> Result<u32, Self::Error>;
-    /// Reports a wire tag that names no variant of the value being read.
+    /// Reports a wire tag that names no variant of the value being read, or no option state.
     fn unknown_variant(&mut self, tag: u32) -> Self::Error;
     /// Reads plain data or an optional value's presence.
     fn word(&mut self) -> Result<u32, Self::Error>;
@@ -395,8 +396,8 @@ pub trait SemanticDecoder<I: SemanticIds> {
     fn sequence<T>(&mut self, item: impl FnMut(&mut Self) -> Result<T, Self::Error>) -> Result<Vec<T>, Self::Error>;
     /// Accounts for a value about to be moved to the heap.
     fn allocate(&mut self, bytes: usize) -> Result<(), Self::Error>;
-    /// Reports plain data that is not a valid value.
-    fn invalid(&mut self) -> Self::Error;
+    /// Reports plain data that is not a valid value, with the exact defect.
+    fn invalid(&mut self, defect: Defect) -> Self::Error;
 
     /// Reads a type.
     fn ty(&mut self) -> Result<I::Ty, Self::Error>;
@@ -500,15 +501,19 @@ plain_values! {
     }, |decoder| Ok((Self::from(decoder.word()?) << 32) | Self::from(decoder.word()?));
 
     char: |value, visitor| visitor.word(u32::from(*value)), |decoder| {
-        char::from_u32(decoder.word()?).ok_or_else(|| decoder.invalid())
+        char::from_u32(decoder.word()?).ok_or_else(|| decoder.invalid(Defect::CharacterCodePoint))
     };
 
     NonZeroU8: |value, visitor| visitor.word(value.get().into()), |decoder| {
-        u8::try_from(decoder.word()?).ok().and_then(Self::new).ok_or_else(|| decoder.invalid())
+        let value = u8::try_from(decoder.word()?).map_err(|_| decoder.invalid(Defect::NonZeroIntegerRange))?;
+
+        Self::new(value).ok_or_else(|| decoder.invalid(Defect::NonZeroIntegerZero))
     };
 
     NonZeroU16: |value, visitor| visitor.word(value.get().into()), |decoder| {
-        u16::try_from(decoder.word()?).ok().and_then(Self::new).ok_or_else(|| decoder.invalid())
+        let value = u16::try_from(decoder.word()?).map_err(|_| decoder.invalid(Defect::NonZeroIntegerRange))?;
+
+        Self::new(value).ok_or_else(|| decoder.invalid(Defect::NonZeroIntegerZero))
     };
 
     Arc<str>: |value, visitor| visitor.bytes(value.as_bytes()), |decoder| decoder.text();
@@ -516,19 +521,19 @@ plain_values! {
     IntegerConstant as Constant: |value, visitor| visitor.integer(value), |decoder| {
         let negative = decoder.value::<bool>()?;
 
-        Self::from_canonical(negative, decoder.bytes()?).ok_or_else(|| decoder.invalid())
+        Self::from_canonical(negative, decoder.bytes()?).map_err(|defect| decoder.invalid(defect))
     };
 
     RealConstantBits as Constant: |value, visitor| visitor.real(*value), |decoder| {
-        Self::from_be_bytes(&decoder.bytes()?).ok_or_else(|| decoder.invalid())
+        Self::from_be_bytes(&decoder.bytes()?).ok_or_else(|| decoder.invalid(Defect::RealConstantWidth))
     };
 
     SymbolName: |value, visitor| visitor.bytes(value.as_str().as_bytes()), |decoder| {
-        Self::try_new(decoder.text()?).ok_or_else(|| decoder.invalid())
+        Self::try_new(decoder.text()?).ok_or_else(|| decoder.invalid(Defect::EmptySymbolName))
     };
 
     TargetIdentity: |value, visitor| visitor.bytes(value.as_str().as_bytes()), |decoder| {
-        Self::try_new(decoder.text()?).ok_or_else(|| decoder.invalid())
+        Self::try_new(decoder.text()?).ok_or_else(|| decoder.invalid(Defect::EmptyTargetIdentity))
     };
 
     SymbolOrdinal: |value, visitor| visitor.word(value.raw()), |decoder| decoder.word().map(Self::new);

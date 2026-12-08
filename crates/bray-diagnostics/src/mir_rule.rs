@@ -75,8 +75,10 @@ define_mir_validation_rules! {
     CleanupTargetEntry => "cleanup_target_entry";
     /// Cleanup continuation entries target the same block more than once.
     CleanupTargetDuplicate => "cleanup_target_duplicate";
-    /// A protected frame unit or frame construct has no frame descriptor.
-    FrameDescriptorMissing => "frame_descriptor_missing";
+    /// A protected frame unit has no frame descriptor.
+    ProtectedFrameWithoutLayout => "protected_frame_without_layout";
+    /// A frame construct appears in a unit without a frame descriptor.
+    FrameConstructWithoutLayout => "frame_construct_without_layout";
     /// A unit that is not a protected frame has a frame descriptor.
     FrameDescriptorUnexpected => "frame_descriptor_unexpected";
     /// The frame descriptor describes another frame than the unit.
@@ -179,8 +181,6 @@ define_mir_validation_rules! {
     MemoryOperandType => "memory_operand_type";
     /// A memory operation whose kind produces no value declares a result type.
     MemoryResultTypeWithoutValue => "memory_result_type_without_value";
-    /// A memory operation whose kind produces a value declares no result type.
-    MemoryValueWithoutResultType => "memory_value_without_result_type";
     /// A memory operation that is not inline assembly has assembly symbols.
     MemoryAssemblySymbols => "memory_assembly_symbols";
     /// An inline assembly memory operation declares label types.
@@ -349,6 +349,8 @@ pub enum DiagnosticMirValidationSubject {
     HostEntry(u32),
     /// Position among the operands or arguments of the site.
     Operand(u32),
+    /// Position among the cases of a switch.
+    Case(u32),
 }
 
 impl DiagnosticMirValidationSubject {
@@ -362,6 +364,7 @@ impl DiagnosticMirValidationSubject {
             Self::FrameState(_) => "frame_state",
             Self::HostEntry(_) => "host_entry",
             Self::Operand(_) => "operand",
+            Self::Case(_) => "case",
         }
     }
 
@@ -374,7 +377,8 @@ impl DiagnosticMirValidationSubject {
             | Self::Operation(slot)
             | Self::FrameState(slot)
             | Self::HostEntry(slot)
-            | Self::Operand(slot) => slot,
+            | Self::Operand(slot)
+            | Self::Case(slot) => slot,
         }
     }
 }

@@ -40,9 +40,9 @@ pub(super) fn validate_terminator(
 
             let mut values = BTreeSet::new();
 
-            for case in cases.iter() {
+            for (position, case) in cases.iter().enumerate() {
                 if !values.insert(case.value()) {
-                    return Err(site.error(Rule::SwitchCaseDuplicate).about(case.edge().target()));
+                    return Err(site.error(Rule::SwitchCaseDuplicate).about_case(position));
                 }
 
                 validate_local_edge(unit, block_id, block.kind(), case.edge())?;

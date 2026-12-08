@@ -331,6 +331,10 @@ fn malformed_cause_fields(
             fields.push(problem_count_u64("conflicting_offset", conflicting_offset));
             fields.push(problem_count_u64("conflicting_length", conflicting_length));
         }
+        Cause::InvalidSemanticValue { field, defect } => {
+            fields.push(problem_text("field", field.as_str()));
+            fields.push(problem_text("defect", defect.as_str()));
+        }
         Cause::UnitRule { rule, site, subject } => {
             fields.push(problem_text("rule", rule.as_str()));
             fields.push(problem_text("site", site.as_str()));
@@ -445,6 +449,32 @@ mod tests {
     };
 
     use super::interface_validation_failure_json;
+
+    #[test]
+    fn invalid_semantic_values_serialize_their_field_and_defect() {
+        let value = interface_validation_failure_json(&DiagnosticInterfaceValidationFailure::Malformed {
+            context: DiagnosticInterfaceValidationContext::ExecutableTemplate,
+            cause: DiagnosticInterfaceMalformedCause::InvalidSemanticValue {
+                field: bray_diagnostics::DiagnosticInterfaceValidationField::Constant,
+                defect: bray_diagnostics::DiagnosticSemanticValueDefect::IntegerNegativeZero,
+            },
+        });
+
+        let value = serde_json::to_value(value).expect("fixture JSON must serialize");
+
+        assert_eq!(
+            value,
+            serde_json::json!({
+                "reason": "malformed",
+                "context": [
+                    {"name": "context", "value": {"kind": "text", "value": "executable_template"}},
+                    {"name": "cause", "value": {"kind": "text", "value": "invalid_semantic_value"}},
+                    {"name": "field", "value": {"kind": "text", "value": "constant"}},
+                    {"name": "defect", "value": {"kind": "text", "value": "integer_negative_zero"}}
+                ]
+            })
+        );
+    }
 
     #[test]
     fn broken_unit_rules_serialize_their_rule_key_site_and_subject() {

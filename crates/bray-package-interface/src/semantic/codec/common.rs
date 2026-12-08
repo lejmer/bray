@@ -59,7 +59,7 @@ pub(crate) fn read_symbol_reference(
 
             Ok(InterfaceSymbolReference::CompilerKnown(reference))
         }
-        _ => Err(invalid_discriminant(InterfaceValidationField::Discriminant, shape)),
+        _ => Err(invalid_discriminant(InterfaceValidationField::SymbolReferenceShape, shape)),
     }
 }
 
@@ -345,6 +345,13 @@ pub(super) const fn malformed(cause: InterfaceMalformedCause) -> InterfaceValida
 
 pub(in crate::semantic) const fn invalid_value(field: InterfaceValidationField) -> InterfaceValidationError {
     malformed(InterfaceMalformedCause::InvalidValue { field })
+}
+
+pub(in crate::semantic) const fn invalid_semantic_value(
+    field: InterfaceValidationField,
+    defect: bray_diagnostics::DiagnosticSemanticValueDefect,
+) -> InterfaceValidationError {
+    malformed(InterfaceMalformedCause::InvalidSemanticValue { field, defect })
 }
 
 pub(in crate::semantic) const fn invalid_discriminant(

@@ -59,7 +59,7 @@ mod tests {
 
     use super::{SemanticDecodeContext, WireReader, decode_value, map_wire_error};
     use crate::InterfaceValidationField;
-    use crate::semantic::codec::{invalid_discriminant, invalid_value};
+    use crate::semantic::codec::invalid_discriminant;
     use crate::{InterfaceDependencyContract, InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits};
     use bray_symbols::SymbolOrdinal;
 
@@ -156,8 +156,9 @@ mod tests {
 
         assert_eq!(
             decode(&bytes, InterfaceValidationLimits::default()),
-            Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Dependency
+            Err(crate::semantic::codec::common::invalid_semantic_value(
+                crate::InterfaceValidationField::Dependency,
+                bray_diagnostics::DiagnosticSemanticValueDefect::ReferenceExactProvenance
             )),
         );
     }
@@ -179,8 +180,9 @@ mod tests {
 
         assert_eq!(
             decode(&encode(&contract), InterfaceValidationLimits::default()),
-            Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Dependency
+            Err(crate::semantic::codec::common::invalid_semantic_value(
+                crate::InterfaceValidationField::Dependency,
+                bray_diagnostics::DiagnosticSemanticValueDefect::RequirementSubjectProjection
             )),
         );
     }
@@ -270,7 +272,10 @@ mod tests {
 
         assert_eq!(
             decode(&bytes, InterfaceValidationLimits::default()),
-            Err(invalid_value(InterfaceValidationField::Dependency))
+            Err(crate::semantic::codec::common::invalid_semantic_value(
+                InterfaceValidationField::Dependency,
+                bray_diagnostics::DiagnosticSemanticValueDefect::EffectEnvelope
+            ))
         );
     }
 
@@ -301,7 +306,10 @@ mod tests {
 
         assert_eq!(
             decode(&bytes, InterfaceValidationLimits::default()),
-            Err(invalid_value(InterfaceValidationField::Dependency))
+            Err(crate::semantic::codec::common::invalid_semantic_value(
+                InterfaceValidationField::Dependency,
+                bray_diagnostics::DiagnosticSemanticValueDefect::SetOrder
+            ))
         );
     }
 

@@ -470,6 +470,13 @@ fn executable_template_failures_name_their_field_and_values() {
             "executable template has inline assembly operand count value 300, which does not fit a 16-bit unsigned integer",
         ),
         (
+            malformed(Cause::InvalidSemanticValue {
+                field: field(Field::SemanticValue),
+                defect: bray_diagnostics::DiagnosticSemanticValueDefect::EmptySymbolName,
+            }),
+            "executable template has semantic value with an empty symbol name",
+        ),
+        (
             malformed(Cause::UnitRule {
                 rule: bray_diagnostics::DiagnosticMirValidationRule::CleanupContinuationEmpty,
                 site: bray_diagnostics::DiagnosticMirValidationSite::Unit,
@@ -543,6 +550,14 @@ fn executable_template_failures_name_their_field_and_values() {
                 subject: Some(bray_diagnostics::DiagnosticMirValidationSubject::Storage(4)),
             }),
             "executable template refers to a storage that does not exist, concerning storage 4",
+        ),
+        (
+            malformed(Cause::UnitRule {
+                rule: bray_diagnostics::DiagnosticMirValidationRule::SwitchCaseDuplicate,
+                site: bray_diagnostics::DiagnosticMirValidationSite::BlockEnd(1),
+                subject: Some(bray_diagnostics::DiagnosticMirValidationSubject::Case(2)),
+            }),
+            "executable template switches on two cases with the same value, at the end of block 1, concerning case 2",
         ),
         (
             malformed(Cause::UnitRule {
