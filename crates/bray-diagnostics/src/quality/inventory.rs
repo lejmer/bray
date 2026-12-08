@@ -110,7 +110,8 @@ impl DiagnosticKind {
             ProjectCommandFailure, ProjectDependencyCycleMember, ProjectManifestField, ProjectPath,
             ProjectSelectionProblem, PropagationProblem, ReferencedName, RefinementCapacity, RequiredAlignment,
             RuntimeArtifactProblem, SelectionCandidates, SelectionKind, SelectionRejections, SourceCount, SourceInput,
-            StandardLibraryManifestProblem, StorageAccess, StoredTypeProblem, TargetFact, TargetRepresentation,
+            StandardLibraryManifestProblem, StorageAccess, StoredTypeProblem, TargetControlProblem,
+            TargetControlRequirement, TargetFact, TargetRepresentation,
             TargetTriple, TextOffset, TokenText, TraitFulfillmentMismatch, TraitMemberName, UnionTagProblem,
             UnsupportedEmissionReason, WorkerCount,
         };
@@ -880,9 +881,12 @@ impl DiagnosticKind {
                 &[TargetTriple, MemoryOperation],
                 primary_components!(&[TargetTriple, MemoryOperation]),
             ),
-            Self::CheckingInvalidTargetControlContract => Self::quality_source(
-                &[TargetTriple, MemoryOperation],
-                primary_components!(&[TargetTriple, MemoryOperation]),
+            Self::CheckingInvalidTargetControlContract => {
+                Self::quality_source(&[TargetControlProblem], primary_components!(&[TargetControlProblem]))
+            }
+            Self::CheckingTargetControlUnsupported => Self::quality_source(
+                &[TargetTriple, TargetControlRequirement],
+                primary_components!(&[TargetTriple, TargetControlRequirement]),
             ),
             Self::CheckingInvalidAtomicMemoryOrder => {
                 Self::quality_source(&[MemoryOperation], primary_components!(&[MemoryOperation]))

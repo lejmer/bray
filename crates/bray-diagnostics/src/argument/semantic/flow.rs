@@ -41,6 +41,22 @@ impl DiagnosticArg {
         )
     }
 
+    /// Creates an exact target-control rule argument.
+    pub fn target_control_problem(problem: crate::DiagnosticTargetControlProblem) -> Self {
+        Self::new(
+            DiagnosticArgName::TargetControlProblem,
+            DiagnosticArgValue::TargetControlProblem(problem),
+        )
+    }
+
+    /// Creates an exact target-control requirement argument.
+    pub fn target_control_requirement(requirement: crate::DiagnosticTargetControlRequirement) -> Self {
+        Self::new(
+            DiagnosticArgName::TargetControlRequirement,
+            DiagnosticArgValue::TargetControlRequirement(requirement),
+        )
+    }
+
     /// Creates an exact source-semantic storage access argument.
     pub fn storage_access(access: crate::DiagnosticStorageAccess) -> Self {
         Self::new(DiagnosticArgName::StorageAccess, DiagnosticArgValue::StorageAccess(access))

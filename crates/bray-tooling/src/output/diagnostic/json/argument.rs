@@ -21,7 +21,7 @@ use super::{
     copy_contract_problem_json, interface_semantic_problem_json, interface_symbol_graph_problem_json,
     interface_validation_failure_json, layout_problem_json, native_link_directive_problem_json,
     native_symbol_directive_problem_json, platform_service_signature_problem_json, propagation_problem_json,
-    refinement_capacity_json, union_tag_problem_json,
+    refinement_capacity_json, target_control_problem_json, target_control_requirement_json, union_tag_problem_json,
 };
 use crate::output::diagnostic::source_map::DiagnosticSourceMap;
 use crate::output::path_to_output_string;
@@ -139,6 +139,8 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     RefinementCapacity(DiagnosticProblemJson),
     MemoryOperation(&'static str),
     CallbackStateProblem(DiagnosticProblemJson),
+    TargetControlProblem(DiagnosticProblemJson),
+    TargetControlRequirement(DiagnosticProblemJson),
     StorageAccess(DiagnosticStorageAccessJson),
     PatternCoverage(DiagnosticPatternCoverageJson),
     PatternUnreachability(&'static str),
@@ -325,6 +327,12 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::MemoryOperation(operation) => Self::MemoryOperation(operation.as_str()),
             DiagnosticArgValue::CallbackStateProblem(problem) => {
                 Self::CallbackStateProblem(callback_state_problem_json(*problem))
+            }
+            DiagnosticArgValue::TargetControlProblem(problem) => {
+                Self::TargetControlProblem(target_control_problem_json(problem))
+            }
+            DiagnosticArgValue::TargetControlRequirement(requirement) => {
+                Self::TargetControlRequirement(target_control_requirement_json(requirement))
             }
             DiagnosticArgValue::StorageAccess(access) => {
                 Self::StorageAccess(DiagnosticStorageAccessJson::from_access(access))

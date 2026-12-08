@@ -29,8 +29,6 @@ mod storage;
 pub use storage::projected_storage_type;
 mod target;
 mod target_control;
-mod target_control_contract;
-mod target_control_symbol;
 mod trusted_contracts;
 mod type_check;
 mod type_normalization;

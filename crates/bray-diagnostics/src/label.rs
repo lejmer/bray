@@ -158,6 +158,8 @@ pub enum DiagnosticLabelKind {
     CleanupRecursionLimitExceeded,
     /// Label for the source expression whose memory operation fails.
     MemoryOperationFailure,
+    /// Label for the source part of a target-control call that breaks the operation's contract.
+    TargetControlContractBreak,
     /// The selected call whose trusted obligation lacks live evidence.
     TrustedObligationFailure,
     /// Name of the callable whose trusted requirement cannot be established.
@@ -288,6 +290,7 @@ impl DiagnosticLabelKind {
             Self::PredicateNestingLimitExceeded => "predicate_nesting_limit_exceeded",
             Self::CleanupRecursionLimitExceeded => "cleanup_recursion_limit_exceeded",
             Self::MemoryOperationFailure => "memory_operation_failure",
+            Self::TargetControlContractBreak => "target_control_contract_break",
             Self::TrustedObligationFailure => "trusted_obligation_failure",
             Self::TrustedCallable => "trusted_callable",
             Self::DuplicateDeclaration => "duplicate_declaration",

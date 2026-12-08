@@ -285,6 +285,10 @@ pub enum DiagnosticArgName {
     MemoryOperation,
     /// Exact callback-state source contract failure.
     CallbackStateProblem,
+    /// Exact target-control rule that an operation in source breaks.
+    TargetControlProblem,
+    /// Exact target-control facility that an operation in source requires from the target.
+    TargetControlRequirement,
     /// Exact source-semantic access rejected by storage-flow checking.
     StorageAccess,
     /// Exact missing value categories for a non-exhaustive match.
@@ -443,6 +447,8 @@ impl DiagnosticArgName {
             Self::RefinementCapacity => "refinement_capacity",
             Self::MemoryOperation => "memory_operation",
             Self::CallbackStateProblem => "callback_state_problem",
+            Self::TargetControlProblem => "target_control_problem",
+            Self::TargetControlRequirement => "target_control_requirement",
             Self::StorageAccess => "storage_access",
             Self::PatternCoverage => "pattern_coverage",
             Self::PatternUnreachability => "pattern_unreachability",
@@ -663,6 +669,10 @@ pub enum DiagnosticArgValue {
     MemoryOperation(crate::DiagnosticMemoryOperation),
     /// Exact callback-state source contract failure.
     CallbackStateProblem(crate::DiagnosticCallbackStateProblem),
+    /// Exact target-control rule that an operation in source breaks.
+    TargetControlProblem(crate::DiagnosticTargetControlProblem),
+    /// Exact target-control facility that an operation in source requires from the target.
+    TargetControlRequirement(crate::DiagnosticTargetControlRequirement),
     /// Exact source-semantic access rejected by storage-flow checking.
     StorageAccess(crate::DiagnosticStorageAccess),
     /// Exact missing value categories for a non-exhaustive match.

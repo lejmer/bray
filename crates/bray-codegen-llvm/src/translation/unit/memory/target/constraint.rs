@@ -85,7 +85,7 @@ fn operand_constraint(constraints: &str, operand: InlineAssemblyOperand) -> Inli
     });
 
     InlineAssemblyConstraint::try_parse(constraint)
-        .unwrap_or_else(|| panic!("checked inline assembly retained invalid constraint {constraint:?}"))
+        .unwrap_or_else(|error| panic!("checked inline assembly retained invalid constraint {constraint:?}: {error:?}"))
 }
 
 fn append_constraint(constraints: &mut String, constraint: &str) {

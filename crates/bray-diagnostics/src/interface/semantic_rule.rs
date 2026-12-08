@@ -633,8 +633,22 @@ define_interface_rules! {
         InlineAssemblyConstantUnexpected => "inline_assembly_constant_unexpected";
         /// An inline assembly operand records a constraint span other than its part of the constraint list.
         InlineAssemblyConstraintSpan => "inline_assembly_constraint_span";
-        /// An inline assembly operand has a constraint that is not a known constraint.
-        InlineAssemblyConstraintUnknown => "inline_assembly_constraint_unknown";
+        /// An inline assembly constraint has a modifier without a register class after it.
+        InlineAssemblyConstraintMissingClass => "inline_assembly_constraint_missing_class";
+        /// An inline assembly register class starts with a modifier character.
+        InlineAssemblyConstraintModifierInClass => "inline_assembly_constraint_modifier_in_class";
+        /// An inline assembly constraint contains a NUL character.
+        InlineAssemblyConstraintNul => "inline_assembly_constraint_nul";
+        /// An inline assembly explicit register opens a brace without closing it.
+        InlineAssemblyConstraintUnclosedRegister => "inline_assembly_constraint_unclosed_register";
+        /// An inline assembly explicit register closes a brace without opening it.
+        InlineAssemblyConstraintUnopenedRegister => "inline_assembly_constraint_unopened_register";
+        /// An inline assembly explicit register has empty braces.
+        InlineAssemblyConstraintEmptyRegister => "inline_assembly_constraint_empty_register";
+        /// An inline assembly register name contains a brace.
+        InlineAssemblyConstraintBraceInClass => "inline_assembly_constraint_brace_in_class";
+        /// An inline assembly output constraint names a reserved class.
+        InlineAssemblyConstraintReservedClassOutput => "inline_assembly_constraint_reserved_class_output";
         /// An inline assembly operand has a constraint of another kind than the operand.
         InlineAssemblyConstraintKind => "inline_assembly_constraint_kind";
         /// An inline assembly template contains a NUL character.

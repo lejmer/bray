@@ -24,31 +24,37 @@ const REQUIRED_CONTRACTS: &[&str] = &[
     "same-name isolation",
 ];
 const UNAVAILABLE_TARGET_FIXTURE: &str = "xtask/fixtures/readiness/memory-unavailable-target.bray";
-const INVALID_TARGET_CONTROL_FIXTURES: &[(&str, bray_target::NativeTarget, &str)] = &[
+/// Fixtures that break one target-control rule, with the source site the diagnostic must point into.
+const INVALID_TARGET_CONTROL_FIXTURES: &[(&str, bray_target::NativeTarget, &str, DiagnosticKind)] = &[
     (
         "xtask/fixtures/readiness/target-control-invalid.bray",
         bray_target::NativeTarget::X86_64LinuxGnu,
-        "core.target.assembly",
+        "\"=reg,reg\"",
+        DiagnosticKind::CheckingInvalidTargetControlContract,
     ),
     (
         "xtask/fixtures/readiness/target-control-invalid-constraint.bray",
         bray_target::NativeTarget::X86_64LinuxGnu,
-        "core.target.assembly",
+        "\"=unknown,reg\"",
+        DiagnosticKind::CheckingTargetControlUnsupported,
     ),
     (
         "xtask/fixtures/readiness/target-control-invalid-symbol.bray",
         bray_target::NativeTarget::X86_64LinuxGnu,
-        "core.target.assembly",
+        "\"=reg,s\"",
+        DiagnosticKind::CheckingInvalidTargetControlContract,
     ),
     (
         "xtask/fixtures/readiness/target-control-invalid-dialect.bray",
         bray_target::NativeTarget::Aarch64LinuxGnu,
-        "core.target.assembly",
+        "options = 4",
+        DiagnosticKind::CheckingTargetControlUnsupported,
     ),
     (
         "xtask/fixtures/readiness/target-control-invalid-diverging-pure.bray",
         bray_target::NativeTarget::X86_64LinuxGnu,
-        "core.target.diverging_assembly",
+        "options = 1",
+        DiagnosticKind::CheckingInvalidTargetControlContract,
     ),
 ];
 
@@ -162,14 +168,8 @@ fn audit_unavailable_target(workspace: &RustWorkspace) -> Result<(), String> {
 }
 
 fn audit_invalid_target_control(workspace: &RustWorkspace) -> Result<(), String> {
-    for (fixture, target, site) in INVALID_TARGET_CONTROL_FIXTURES {
-        if !fixture_reports(
-            workspace,
-            fixture,
-            site,
-            SelectedTarget::for_native(*target),
-            DiagnosticKind::CheckingInvalidTargetControlContract,
-        )? {
+    for (fixture, target, site, kind) in INVALID_TARGET_CONTROL_FIXTURES {
+        if !fixture_reports(workspace, fixture, site, SelectedTarget::for_native(*target), *kind)? {
             return Err(format!(
                 "invalid target-control contract did not produce the structured rejection diagnostic: {fixture}"
             ));

@@ -154,7 +154,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         let options = InlineAssemblyOptions::try_new(self.constant_integer(contract.options()))
-            .expect("checked MIR memory translation requires an established mapping or value");
+            .unwrap_or_else(|unknown| panic!("checked inline assembly retained unknown option bits {unknown:?}"));
 
         let mut parameter_types = Vec::new();
         let mut arguments = Vec::new();

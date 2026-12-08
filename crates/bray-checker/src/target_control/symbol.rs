@@ -5,26 +5,38 @@ use bray_symbols::{
     SymbolQueryRequest, TypeData, TypeId,
 };
 
-use crate::{CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
+use bray_diagnostics::DiagnosticTargetControlProblem as Problem;
 
+use super::operand::constraint_problem;
+use super::operation::Checked;
+use crate::{CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, CheckerUnitView};
+
+/// Resolves the closed callable instance that a symbol operand names, with `expected` as its checked callable type.
 pub(super) fn callable_symbol<C>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
     expected: TypeId,
-) -> Result<Option<InlineAssemblySymbol>, CheckerQueryError<C::UpstreamError>>
+    constraint: CheckerSource<'_>,
+) -> Checked<InlineAssemblySymbol, C::UpstreamError>
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
+    let not_declaration_name =
+        || Ok(Err(constraint_problem(constraint, |constraint| Problem::SymbolNotDeclarationName { constraint })));
+
+    let not_instantiable =
+        || Ok(Err(constraint_problem(constraint, |constraint| Problem::SymbolNotInstantiable { constraint })));
+
     let Some(BoundExpression::Name(name)) = request.view().expression(expression) else {
-        return Ok(None);
+        return not_declaration_name();
     };
 
     let BoundReferenceTarget::Surface(symbol) = name.target() else {
-        return Ok(None);
+        return not_declaration_name();
     };
 
     let Some(definition) = CallableDefinitionId::try_new(symbol) else {
-        return Ok(None);
+        return not_declaration_name();
     };
 
     let Some(owner) = GenericOwnerId::try_new(definition.symbol()) else {
@@ -62,7 +74,7 @@ where
     let crate::expression::TemplateResolution::Resolved(open_signature) =
         crate::expression::resolve_signature(request, template.value(), open, &mut diagnostics)?
     else {
-        return Ok(None);
+        return not_instantiable();
     };
 
     let Some(arguments) = crate::expression::infer_generic_arguments_from_type(
@@ -71,7 +83,7 @@ where
         expected,
         &parameters,
     ) else {
-        return Ok(None);
+        return not_instantiable();
     };
 
     let substitution = intern_substitution(request, owner, &parameters, arguments);
@@ -79,20 +91,18 @@ where
     let crate::expression::TemplateResolution::Resolved(signature) =
         crate::expression::resolve_signature(request, template.value(), substitution, &mut diagnostics)?
     else {
-        return Ok(None);
+        return not_instantiable();
     };
 
     if signature.callable_type() != expected {
-        return Ok(None);
+        return not_instantiable();
     }
 
-    let data = request.semantic_values().type_data(expected);
-
-    let TypeData::Callable(callable) = data else {
-        return Ok(None);
+    let TypeData::Callable(callable) = request.semantic_values().type_data(expected) else {
+        panic!("the operand check accepts only callable symbol types, got {expected:?}");
     };
 
-    Ok(Some(InlineAssemblySymbol::new(
+    Ok(Ok(InlineAssemblySymbol::new(
         CallableInstanceData::new(definition, substitution),
         callable.abi(),
     )))

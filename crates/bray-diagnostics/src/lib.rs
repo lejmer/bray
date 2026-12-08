@@ -62,7 +62,7 @@ pub use checking::{
     DiagnosticContractObligation, DiagnosticContractObligationKind, DiagnosticDirectiveArgumentProblem,
     DiagnosticExecutionProofFailure, DiagnosticExpressionCategory, DiagnosticGenericConstraintMismatch,
     DiagnosticGenericParameterCategory, DiagnosticImplementationFamily, DiagnosticImplementationFamilySubject,
-    DiagnosticImplementationOverloadProblem, DiagnosticMemoryOperation, DiagnosticNativeLinkDirectiveProblem,
+    DiagnosticImplementationOverloadProblem, DiagnosticInlineAssemblyGroup, DiagnosticMemoryOperation, DiagnosticNativeLinkDirectiveProblem,
     DiagnosticNativeLinkKind, DiagnosticNativeSymbolDirectiveProblem, DiagnosticOwnedInputChange,
     DiagnosticPatternCoverage, DiagnosticPatternMissingCase, DiagnosticPatternUnreachability,
     DiagnosticPlatformAbiType, DiagnosticPlatformServiceRole, DiagnosticPlatformServiceSignatureProblem,
@@ -71,6 +71,7 @@ pub use checking::{
     DiagnosticSelectionCandidateIdentity, DiagnosticSelectionCandidateSignature, DiagnosticSelectionCandidates,
     DiagnosticSelectionCandidatesBuildError, DiagnosticSelectionRejectionReason, DiagnosticSelectionRejections,
     DiagnosticStorageAccess, DiagnosticStorageAccessPurpose, DiagnosticStorageProjection, DiagnosticStorageRoot,
+    DiagnosticTargetControlParameter, DiagnosticTargetControlProblem, DiagnosticTargetControlRequirement,
     DiagnosticTraitFulfillmentMismatch, DiagnosticUncheckableCondition, DiagnosticWitnessTransfer,
     DiagnosticWitnessTransferKind, DiagnosticYieldCardinality,
 };

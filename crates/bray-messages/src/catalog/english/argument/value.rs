@@ -46,6 +46,7 @@ use super::source::{
     format_english_source_input_kind, format_english_type, format_source_span,
 };
 use super::syntax::format_english_syntax_kind;
+use super::target_control::{format_english_target_control_problem, format_english_target_control_requirement};
 use super::target::{
     format_english_target_fact, format_english_target_predicate_value_kind, format_english_target_value,
 };
@@ -183,6 +184,10 @@ pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
         DiagnosticArgValue::RefinementCapacity(capacity) => format_english_refinement_capacity(*capacity),
         DiagnosticArgValue::MemoryOperation(operation) => format_english_memory_operation(*operation).to_owned(),
         DiagnosticArgValue::CallbackStateProblem(problem) => format_english_callback_state_problem(*problem),
+        DiagnosticArgValue::TargetControlProblem(problem) => format_english_target_control_problem(problem),
+        DiagnosticArgValue::TargetControlRequirement(requirement) => {
+            format_english_target_control_requirement(requirement)
+        }
         DiagnosticArgValue::StorageAccess(access) => format_english_storage_access(access),
         DiagnosticArgValue::PatternCoverage(coverage) => format_english_pattern_coverage(coverage),
         DiagnosticArgValue::PatternUnreachability(reason) => format_english_pattern_unreachability(*reason).to_owned(),

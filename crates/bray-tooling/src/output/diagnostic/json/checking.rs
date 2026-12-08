@@ -3,6 +3,7 @@ mod candidate;
 mod contract_mismatch;
 mod overload;
 mod selection;
+mod target_control;
 mod trait_mismatch;
 
 pub(super) use analysis::{
@@ -12,4 +13,5 @@ pub(super) use analysis::{
 };
 pub(super) use overload::{DiagnosticCallableOverloadProblemJson, DiagnosticImplementationOverloadProblemJson};
 pub(super) use selection::{DiagnosticSelectionCandidatesJson, DiagnosticSelectionRejectionsJson};
+pub(super) use target_control::{target_control_problem_json, target_control_requirement_json};
 pub(super) use trait_mismatch::DiagnosticTraitFulfillmentMismatchJson;

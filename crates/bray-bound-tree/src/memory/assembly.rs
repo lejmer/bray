@@ -23,6 +23,27 @@ pub enum InlineAssemblyOperandKind {
     Label,
 }
 
+/// Why one assembly constraint is not structurally valid.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InlineAssemblyConstraintError {
+    /// The constraint has a modifier but no register class after it, such as `=`.
+    MissingClass,
+    /// The register class starts with a modifier character, such as `&reg` or `==reg`.
+    ModifierInClass,
+    /// The constraint contains a NUL character.
+    Nul,
+    /// An explicit register opens with `{` without a closing `}`.
+    UnclosedRegister,
+    /// An explicit register closes with `}` without an opening `{`.
+    UnopenedRegister,
+    /// The braces of an explicit register are empty.
+    EmptyRegister,
+    /// A register class or explicit register name contains a brace.
+    BraceInClass,
+    /// An output constraint names a reserved class such as `m`, `i`, `s` or `label`.
+    ReservedClassOutput,
+}
+
 /// One structurally parsed assembly constraint with its exact operand role.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct InlineAssemblyConstraint<'constraint> {
@@ -33,7 +54,7 @@ pub struct InlineAssemblyConstraint<'constraint> {
 
 impl<'constraint> InlineAssemblyConstraint<'constraint> {
     /// Parses one complete structural constraint independently of target availability.
-    pub fn try_parse(constraint: &'constraint str) -> Option<Self> {
+    pub fn try_parse(constraint: &'constraint str) -> Result<Self, InlineAssemblyConstraintError> {
         let (kind, class) = if constraint == "label" {
             (InlineAssemblyOperandKind::Label, constraint)
         } else if let Some(class) = constraint.strip_prefix("+&") {
@@ -55,23 +76,39 @@ impl<'constraint> InlineAssemblyConstraint<'constraint> {
         };
 
         if kind == InlineAssemblyOperandKind::Label {
-            return Some(Self { kind, class, explicit: false });
+            return Ok(Self { kind, class, explicit: false });
         }
 
-        if class.is_empty() || class.starts_with(['=', '+', '&', '*', '%']) || class.contains('\0') {
-            return None;
+        if class.is_empty() {
+            return Err(InlineAssemblyConstraintError::MissingClass);
+        }
+
+        if class.starts_with(['=', '+', '&', '*', '%']) {
+            return Err(InlineAssemblyConstraintError::ModifierInClass);
+        }
+
+        if class.contains('\0') {
+            return Err(InlineAssemblyConstraintError::Nul);
         }
 
         let explicit = class.starts_with('{') || class.ends_with('}');
 
         let class = if explicit {
-            class.strip_prefix('{')?.strip_suffix('}')?
+            class
+                .strip_prefix('{')
+                .ok_or(InlineAssemblyConstraintError::UnopenedRegister)?
+                .strip_suffix('}')
+                .ok_or(InlineAssemblyConstraintError::UnclosedRegister)?
         } else {
             class
         };
 
-        if class.is_empty() || class.contains(['{', '}']) {
-            return None;
+        if class.is_empty() {
+            return Err(InlineAssemblyConstraintError::EmptyRegister);
+        }
+
+        if class.contains(['{', '}']) {
+            return Err(InlineAssemblyConstraintError::BraceInClass);
         }
 
         if matches!(
@@ -84,10 +121,10 @@ impl<'constraint> InlineAssemblyConstraint<'constraint> {
         ) && !explicit
             && matches!(class, "m" | "i" | "s" | "label")
         {
-            return None;
+            return Err(InlineAssemblyConstraintError::ReservedClassOutput);
         }
 
-        Some(Self { kind, class, explicit })
+        Ok(Self { kind, class, explicit })
     }
 
     /// Returns the exact operand role encoded by the constraint.
@@ -247,7 +284,10 @@ pub enum InlineAssemblyContractError {
     /// The operand count does not match the filled operand slots.
     OperandSlots,
     /// The constraint list has an empty part.
-    ConstraintEmpty,
+    ConstraintEmpty {
+        /// Byte offset where the empty part starts.
+        offset: usize,
+    },
     /// The constraint list has a different number of parts than there are operands.
     ConstraintCount {
         /// Number of constraint parts.
@@ -281,6 +321,8 @@ pub enum InlineAssemblyContractError {
     ConstraintUnknown {
         /// Zero-based operand position.
         operand: usize,
+        /// Why the constraint does not parse.
+        reason: InlineAssemblyConstraintError,
     },
     /// An operand's constraint is of another kind than the operand.
     ConstraintKind {
@@ -309,13 +351,40 @@ pub enum InlineAssemblyContractError {
         operand: usize,
     },
     /// The template contains a NUL character.
-    TemplateNul,
+    TemplateNul {
+        /// Byte offset of the NUL character in the template.
+        offset: usize,
+    },
     /// The template contains a `$` placeholder without an operand number.
-    TemplatePlaceholderNumber,
+    TemplatePlaceholderNumber {
+        /// Byte start and length of the placeholder in the template.
+        placeholder: (usize, usize),
+    },
     /// The template opens a `${` placeholder without closing it.
-    TemplatePlaceholderUnclosed,
+    TemplatePlaceholderUnclosed {
+        /// Byte start and length of the placeholder in the template.
+        placeholder: (usize, usize),
+    },
     /// The template names an operand past the last one.
-    TemplateOperand,
+    TemplateOperand {
+        /// Byte start and length of the placeholder in the template.
+        placeholder: (usize, usize),
+        /// Number of operand positions the template may name.
+        count: usize,
+    },
+}
+
+/// The first empty entry of a comma-separated assembly list, such as the second entry of `reg,,reg`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InlineAssemblyEmptyEntry {
+    offset: usize,
+}
+
+impl InlineAssemblyEmptyEntry {
+    /// Returns the byte offset where the empty entry starts in the list.
+    pub const fn offset(self) -> usize {
+        self.offset
+    }
 }
 
 /// One optional part of an inline assembly operand.
@@ -396,10 +465,10 @@ impl InlineAssemblyContract {
         Ok(contract)
     }
 
-    /// Splits a constraint list into its exact nonempty, trimmed byte ranges.
-    pub fn constraint_ranges(value: &str) -> Option<Vec<(usize, usize)>> {
+    /// Splits a comma-separated constraint, clobber or feature list into its exact nonempty, trimmed byte ranges.
+    pub fn list_ranges(value: &str) -> Result<Vec<(usize, usize)>, InlineAssemblyEmptyEntry> {
         if value.is_empty() {
-            return Some(Vec::new());
+            return Ok(Vec::new());
         }
 
         let mut ranges = Vec::new();
@@ -409,7 +478,7 @@ impl InlineAssemblyContract {
             let trimmed = part.trim();
 
             if trimmed.is_empty() {
-                return None;
+                return Err(InlineAssemblyEmptyEntry { offset });
             }
 
             let leading = part.len() - part.trim_start().len();
@@ -418,7 +487,7 @@ impl InlineAssemblyContract {
             offset += part.len() + 1;
         }
 
-        Some(ranges)
+        Ok(ranges)
     }
 
     /// Returns the checked assembly-template literal identity.
@@ -559,7 +628,8 @@ impl InlineAssemblyContract {
             return Err(InlineAssemblyContractError::OperandSlots);
         }
 
-        let ranges = Self::constraint_ranges(constraints).ok_or(InlineAssemblyContractError::ConstraintEmpty)?;
+        let ranges = Self::list_ranges(constraints)
+            .map_err(|entry| InlineAssemblyContractError::ConstraintEmpty { offset: entry.offset() })?;
 
         if ranges.len() != count {
             return Err(InlineAssemblyContractError::ConstraintCount { constraints: ranges.len() });
@@ -578,9 +648,8 @@ impl InlineAssemblyContract {
                 return Err(InlineAssemblyContractError::ConstraintSpan { operand: index });
             }
 
-            let Some(constraint) = InlineAssemblyConstraint::try_parse(&constraints[range.0..range.0 + range.1]) else {
-                return Err(InlineAssemblyContractError::ConstraintUnknown { operand: index });
-            };
+            let constraint = InlineAssemblyConstraint::try_parse(&constraints[range.0..range.0 + range.1])
+                .map_err(|reason| InlineAssemblyContractError::ConstraintUnknown { operand: index, reason })?;
 
             if constraint.kind() != operand.kind() {
                 return Err(InlineAssemblyContractError::ConstraintKind { operand: index });
@@ -710,8 +779,8 @@ fn llvm_operand_count(operands: &[InlineAssemblyOperand]) -> usize {
 
 /// Checks that an assembly template holds no NUL and only well-formed placeholders for existing operands.
 fn check_template(template: &str, operand_count: usize) -> Result<(), InlineAssemblyContractError> {
-    if template.contains('\0') {
-        return Err(InlineAssemblyContractError::TemplateNul);
+    if let Some(offset) = template.find('\0') {
+        return Err(InlineAssemblyContractError::TemplateNul { offset });
     }
 
     let bytes = template.as_bytes();
@@ -722,6 +791,8 @@ fn check_template(template: &str, operand_count: usize) -> Result<(), InlineAsse
             index += 1;
             continue;
         }
+
+        let dollar = index;
 
         index += 1;
 
@@ -741,24 +812,31 @@ fn check_template(template: &str, operand_count: usize) -> Result<(), InlineAsse
         }
 
         if start == index {
-            return Err(InlineAssemblyContractError::TemplatePlaceholderNumber);
-        }
-
-        // A saturated ordinal is out of range like any other ordinal past the operands.
-        let ordinal = bytes[start..index].iter().fold(0_usize, |ordinal, digit| {
-            ordinal.saturating_mul(10).saturating_add(usize::from(digit - b'0'))
-        });
-
-        if ordinal >= operand_count {
-            return Err(InlineAssemblyContractError::TemplateOperand);
+            return Err(InlineAssemblyContractError::TemplatePlaceholderNumber { placeholder: (dollar, index - dollar) });
         }
 
         if braced {
             if index >= bytes.len() || bytes[index] != b'}' {
-                return Err(InlineAssemblyContractError::TemplatePlaceholderUnclosed);
+                return Err(InlineAssemblyContractError::TemplatePlaceholderUnclosed {
+                    placeholder: (dollar, index - dollar),
+                });
             }
 
             index += 1;
+        }
+
+        // A saturated ordinal is out of range like any other ordinal past the operands.
+        let ordinal = bytes[start..index - usize::from(braced)]
+            .iter()
+            .fold(0_usize, |ordinal, digit| {
+                ordinal.saturating_mul(10).saturating_add(usize::from(digit - b'0'))
+            });
+
+        if ordinal >= operand_count {
+            return Err(InlineAssemblyContractError::TemplateOperand {
+                placeholder: (dollar, index - dollar),
+                count: operand_count,
+            });
         }
     }
 
@@ -768,7 +846,8 @@ fn check_template(template: &str, operand_count: usize) -> Result<(), InlineAsse
 #[cfg(test)]
 mod tests {
     use super::{
-        InlineAssemblyConstraint, InlineAssemblyContract, InlineAssemblyContractError, InlineAssemblyOperand,
+        InlineAssemblyConstraint, InlineAssemblyConstraintError, InlineAssemblyContract, InlineAssemblyContractError,
+        InlineAssemblyOperand,
         InlineAssemblyOperandKind, InlineAssemblyOperandPart, InlineAssemblyOrdinalSequence,
         InlineAssemblyTypeMismatch, MAX_INLINE_ASSEMBLY_OPERANDS, check_dense_ordinals, check_operand_parts,
         check_template,
@@ -777,27 +856,56 @@ mod tests {
     use bray_symbols::{ConstantValueData, ConstantValueKind, SemanticValueStore, TypeData};
 
     #[test]
-    fn template_ordinals_must_name_an_operand() {
-        assert_eq!(check_template("mov $0, ${1}", 2), Ok(()));
-        assert_eq!(check_template("mov $2", 2), Err(InlineAssemblyContractError::TemplateOperand));
+    fn template_errors_locate_the_failing_placeholder() {
+        use InlineAssemblyContractError as Error;
 
-        assert_eq!(
-            check_template("mov ${99999999999999999999999}", 2),
-            Err(InlineAssemblyContractError::TemplateOperand)
-        );
+        let cases = [
+            ("mov $0, ${1}, $$2", Ok(())),
+            ("mov $2", Err(Error::TemplateOperand { placeholder: (4, 2), count: 2 })),
+            ("mov ${12}", Err(Error::TemplateOperand { placeholder: (4, 5), count: 2 })),
+            (
+                "mov ${99999999999999999999999}",
+                Err(Error::TemplateOperand { placeholder: (4, 26), count: 2 }),
+            ),
+            ("mov $x", Err(Error::TemplatePlaceholderNumber { placeholder: (4, 1) })),
+            ("mov ${x}", Err(Error::TemplatePlaceholderNumber { placeholder: (4, 2) })),
+            ("mov ${0", Err(Error::TemplatePlaceholderUnclosed { placeholder: (4, 3) })),
+            ("mov $0\0", Err(Error::TemplateNul { offset: 6 })),
+        ];
+
+        for (template, expected) in cases {
+            assert_eq!(check_template(template, 2), expected, "{template:?}");
+        }
     }
 
     #[test]
-    fn template_placeholders_must_be_numbered_and_closed() {
-        assert_eq!(
-            check_template("mov $x", 2),
-            Err(InlineAssemblyContractError::TemplatePlaceholderNumber)
-        );
+    fn constraints_name_the_structural_rule_they_break() {
+        use InlineAssemblyConstraintError as Error;
 
-        assert_eq!(
-            check_template("mov ${0", 2),
-            Err(InlineAssemblyContractError::TemplatePlaceholderUnclosed)
-        );
+        let cases = [
+            ("=", Error::MissingClass),
+            ("&reg", Error::ModifierInClass),
+            ("=+reg", Error::ModifierInClass),
+            ("r\0", Error::Nul),
+            ("{rax", Error::UnclosedRegister),
+            ("rax}", Error::UnopenedRegister),
+            ("{}", Error::EmptyRegister),
+            ("{r{ax}", Error::BraceInClass),
+            ("=m", Error::ReservedClassOutput),
+            ("+label", Error::ReservedClassOutput),
+        ];
+
+        for (constraint, expected) in cases {
+            assert_eq!(InlineAssemblyConstraint::try_parse(constraint), Err(expected), "{constraint:?}");
+        }
+    }
+
+    #[test]
+    fn lists_locate_their_first_empty_entry() {
+        assert_eq!(InlineAssemblyContract::list_ranges(""), Ok(Vec::new()));
+        assert_eq!(InlineAssemblyContract::list_ranges(" =r , r"), Ok(vec![(1, 2), (6, 1)]));
+        assert_eq!(InlineAssemblyContract::list_ranges("r,,r").map_err(|entry| entry.offset()), Err(2));
+        assert_eq!(InlineAssemblyContract::list_ranges("r, ").map_err(|entry| entry.offset()), Err(2));
     }
 
     #[test]
@@ -927,21 +1035,18 @@ mod tests {
     fn inline_assembly_contract_validation_rejects_malformed_external_shapes() {
         assert_eq!(
             InlineAssemblyConstraint::try_parse("m").map(InlineAssemblyConstraint::kind),
-            Some(InlineAssemblyOperandKind::Memory),
+            Ok(InlineAssemblyOperandKind::Memory),
         );
 
         assert_eq!(
             InlineAssemblyConstraint::try_parse("{rax}").map(InlineAssemblyConstraint::class),
-            Some("rax"),
+            Ok("rax"),
         );
 
         assert_eq!(
             InlineAssemblyConstraint::try_parse("+{rax}").map(InlineAssemblyConstraint::explicit),
-            Some(true),
+            Ok(true),
         );
-
-        assert!(InlineAssemblyConstraint::try_parse("=m").is_none());
-        assert!(InlineAssemblyConstraint::try_parse("{rax").is_none());
 
         let values = SemanticValueStore::try_new()
             .unwrap_or_else(|error| panic!("test semantic values must be available: {error:?}"));
@@ -986,7 +1091,7 @@ mod tests {
 
         assert_eq!(
             valid(operands, 1, "use $1", "reg"),
-            Err(InlineAssemblyContractError::TemplateOperand)
+            Err(InlineAssemblyContractError::TemplateOperand { placeholder: (4, 2), count: 1 })
         );
 
         let mut reserved_register = operands;

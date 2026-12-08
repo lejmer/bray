@@ -14,11 +14,15 @@ impl InlineAssemblyOptions {
     const SUPPORTED: u64 = Self::PURE | Self::ALIGNED_STACK | Self::INTEL_DIALECT | Self::MAY_UNWIND;
 
     /// Validates and retains a complete inline-assembly option bit set.
-    pub const fn try_new(bits: u64) -> Option<Self> {
-        if bits & !Self::SUPPORTED == 0 {
-            Some(Self { bits })
+    ///
+    /// On failure the error holds the bits that name no option.
+    pub const fn try_new(bits: u64) -> Result<Self, InlineAssemblyUnknownOptions> {
+        let unknown = bits & !Self::SUPPORTED;
+
+        if unknown == 0 {
+            Ok(Self { bits })
         } else {
-            None
+            Err(InlineAssemblyUnknownOptions { bits: unknown })
         }
     }
 
@@ -40,6 +44,19 @@ impl InlineAssemblyOptions {
     /// Returns whether the assembly may unwind through its caller.
     pub const fn may_unwind(self) -> bool {
         self.bits & Self::MAY_UNWIND != 0
+    }
+}
+
+/// The bits of an inline-assembly option value that name no option.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct InlineAssemblyUnknownOptions {
+    bits: u64,
+}
+
+impl InlineAssemblyUnknownOptions {
+    /// Returns the nonzero set of unknown bits.
+    pub const fn bits(self) -> u64 {
+        self.bits
     }
 }
 
@@ -280,14 +297,15 @@ mod tests {
 
     #[test]
     fn inline_assembly_options_reject_unknown_bits() {
-        let Some(options) = InlineAssemblyOptions::try_new(0b1111) else {
-            panic!("all declared inline assembly options must be valid");
-        };
+        let options = InlineAssemblyOptions::try_new(0b1111).expect("all declared inline assembly options must be valid");
 
         assert!(options.pure());
         assert!(options.aligned_stack());
         assert!(options.intel_dialect());
         assert!(options.may_unwind());
-        assert!(InlineAssemblyOptions::try_new(1 << 4).is_none());
+        assert_eq!(
+            InlineAssemblyOptions::try_new(0b11_0001).map_err(|unknown| unknown.bits()),
+            Err(0b11_0000)
+        );
     }
 }
