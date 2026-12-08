@@ -163,6 +163,13 @@ const fn format_field(field: Field) -> &'static str {
         Field::Execution => "execution mode",
         Field::ExecutionConstraint => "execution constraint",
         Field::ResultShape => "result shape",
+        Field::LimitContext => "exceeded bound location",
+        Field::LimitContextIndex => "exceeded bound location index",
+        Field::LimitContextSegment => "exceeded bound module path segment",
+        Field::LimitKind => "exceeded bound kind",
+        Field::LimitField => "exceeded bound field",
+        Field::LimitActual => "exceeded bound size",
+        Field::LimitMaximum => "exceeded bound maximum",
     }
 }
 

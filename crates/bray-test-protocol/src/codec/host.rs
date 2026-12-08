@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use bray_diagnostics::{
     DiagnosticTestProtocolContext as Context, DiagnosticTestProtocolField as Field,
+    DiagnosticTestProtocolLimit as Limit, DiagnosticTestProtocolLimitExceeded,
     DiagnosticTestProtocolMalformedCause as Cause,
 };
 
@@ -467,8 +468,7 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
         | TestInfrastructureFailureKind::ResultCatalogMismatch
         | TestInfrastructureFailureKind::HostResultUnwritable
         | TestInfrastructureFailureKind::ResultMalformed(_)
-        | TestInfrastructureFailureKind::ResultUnsupportedVersion
-        | TestInfrastructureFailureKind::ResultResourceLimit(_)) => {
+        | TestInfrastructureFailureKind::ResultUnsupportedVersion) => {
             panic!("only the runner observes this failure, so a host never reports it: {kind:?}")
         }
         TestInfrastructureFailureKind::Protocol => 0,
@@ -486,11 +486,16 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
         TestInfrastructureFailureKind::TimeoutIdentityExhausted => 12,
         TestInfrastructureFailureKind::TimeoutClosed => 13,
         TestInfrastructureFailureKind::TimeoutClock(_) => 14,
+        TestInfrastructureFailureKind::ResultResourceLimit(_) => 15,
     });
 
     if let TestInfrastructureFailureKind::TimeoutClock(status) = failure.kind() {
         encoder.u32(status.category());
         encoder.u64(status.native_code().cast_unsigned());
+    }
+
+    if let TestInfrastructureFailureKind::ResultResourceLimit(limit) = failure.kind() {
+        encode_limit(encoder, limit);
     }
 
     match failure.detail_code() {
@@ -534,6 +539,7 @@ fn decode_infrastructure_failure(decoder: &mut Decoder<'_>) -> Result<TestInfras
             decoder.u32(Field::ClockStatusCategory)?,
             decoder.u64(Field::ClockNativeCode)?.cast_signed(),
         )),
+        15 => TestInfrastructureFailureKind::ResultResourceLimit(decode_limit(decoder)?),
         actual => return Err(unknown(decoder, Field::InfrastructureFailureKind, actual)),
     };
 
@@ -551,6 +557,93 @@ fn decode_infrastructure_failure(decoder: &mut Decoder<'_>) -> Result<TestInfras
     };
 
     Ok(TestInfrastructureFailure::new(kind, detail).with_host_termination(termination))
+}
+
+/// Encodes a protocol bound that the host's original result exceeded.
+fn encode_limit(encoder: &mut Encoder, limit: DiagnosticTestProtocolLimitExceeded) {
+    match limit.context {
+        Context::Record => encoder.u8(0),
+        Context::CatalogEntry { index } => {
+            encoder.u8(1);
+            encoder.u64(index);
+        }
+        Context::ModulePathSegment { entry, segment } => {
+            encoder.u8(2);
+            encoder.u64(entry);
+            encoder.u64(segment);
+        }
+        Context::Outcome => encoder.u8(3),
+        Context::SuppressedOutcome { index } => {
+            encoder.u8(4);
+            encoder.u64(index);
+        }
+        Context::StandardOutput => encoder.u8(5),
+        Context::StandardError => encoder.u8(6),
+    }
+
+    match limit.limit {
+        Limit::RecordBytes => encoder.u8(0),
+        Limit::Items(field) => {
+            encoder.u8(1);
+            encoder.u8(field_number(field));
+        }
+        Limit::Bytes(field) => {
+            encoder.u8(2);
+            encoder.u8(field_number(field));
+        }
+    }
+
+    encoder.u64(limit.actual);
+    encoder.u64(limit.maximum);
+}
+
+fn decode_limit(decoder: &mut Decoder<'_>) -> Result<DiagnosticTestProtocolLimitExceeded, TestProtocolError> {
+    let context = match decoder.u8(Field::LimitContext)? {
+        0 => Context::Record,
+        1 => Context::CatalogEntry { index: decoder.u64(Field::LimitContextIndex)? },
+        2 => Context::ModulePathSegment {
+            entry: decoder.u64(Field::LimitContextIndex)?,
+            segment: decoder.u64(Field::LimitContextSegment)?,
+        },
+        3 => Context::Outcome,
+        4 => Context::SuppressedOutcome { index: decoder.u64(Field::LimitContextIndex)? },
+        5 => Context::StandardOutput,
+        6 => Context::StandardError,
+        actual => return Err(unknown(decoder, Field::LimitContext, actual)),
+    };
+
+    let limit = match decoder.u8(Field::LimitKind)? {
+        0 => Limit::RecordBytes,
+        1 => Limit::Items(decode_field(decoder)?),
+        2 => Limit::Bytes(decode_field(decoder)?),
+        actual => return Err(unknown(decoder, Field::LimitKind, actual)),
+    };
+
+    Ok(DiagnosticTestProtocolLimitExceeded {
+        context,
+        limit,
+        actual: decoder.u64(Field::LimitActual)?,
+        maximum: decoder.u64(Field::LimitMaximum)?,
+    })
+}
+
+/// Returns a field's stable wire number, its position in the field list.
+fn field_number(field: Field) -> u8 {
+    let position = Field::ALL
+        .iter()
+        .position(|candidate| *candidate == field)
+        .expect("the field list holds every field");
+
+    u8::try_from(position).expect("the field list fits one byte")
+}
+
+fn decode_field(decoder: &mut Decoder<'_>) -> Result<Field, TestProtocolError> {
+    let number = decoder.u8(Field::LimitField)?;
+
+    Field::ALL
+        .get(usize::from(number))
+        .copied()
+        .ok_or_else(|| unknown(decoder, Field::LimitField, number))
 }
 
 #[cfg(test)]
@@ -582,6 +675,17 @@ mod tests {
             (TestInfrastructureFailureKind::TimeoutClosed, None),
             (
                 TestInfrastructureFailureKind::TimeoutClock(bray_runtime_abi::NativePlatformStatus::new(12, i64::MIN)),
+                None,
+            ),
+            (
+                TestInfrastructureFailureKind::ResultResourceLimit(
+                    bray_diagnostics::DiagnosticTestProtocolLimitExceeded {
+                        context: Context::ModulePathSegment { entry: 2, segment: 1 },
+                        limit: bray_diagnostics::DiagnosticTestProtocolLimit::Bytes(Field::PanicMessage),
+                        actual: 2_000_000,
+                        maximum: 1_048_576,
+                    },
+                ),
                 None,
             ),
         ];
@@ -999,7 +1103,7 @@ mod tests {
 
     #[test]
     fn decoded_results_reject_failures_that_only_the_runner_observes() {
-        let failure = [7, 15, 0, 0];
+        let failure = [7, 16, 0, 0];
 
         assert_eq!(
             super::read_host_result(&mut raw_result(&failure, &[], &stream(0, b"", 0, false)).as_slice()).map(|_| ()),
@@ -1007,7 +1111,7 @@ mod tests {
                 Context::Outcome,
                 Cause::InvalidDiscriminant {
                     field: Field::InfrastructureFailureKind,
-                    actual: 15
+                    actual: 16
                 }
             )
         );

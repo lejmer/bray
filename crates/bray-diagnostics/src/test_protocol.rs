@@ -72,6 +72,13 @@ define_test_protocol_fields! {
     Execution => "execution", "Execution mode of a test.";
     ExecutionConstraint => "execution_constraint", "Execution constraint of a test.";
     ResultShape => "result_shape", "Result shape of a test.";
+    LimitContext => "limit_context", "Part of a result that a reported protocol bound concerns.";
+    LimitContextIndex => "limit_context_index", "Position of the part that a reported protocol bound concerns.";
+    LimitContextSegment => "limit_context_segment", "Module path segment that a reported protocol bound concerns.";
+    LimitKind => "limit_kind", "Kind of a reported protocol bound.";
+    LimitField => "limit_field", "Field that a reported protocol bound concerns.";
+    LimitActual => "limit_actual", "Size that exceeded a reported protocol bound.";
+    LimitMaximum => "limit_maximum", "Largest size a reported protocol bound supports.";
 }
 
 /// Part of a test catalog or test host message that a failure concerns.

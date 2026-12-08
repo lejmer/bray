@@ -1,5 +1,4 @@
 use std::cell::RefCell;
-use std::fs::File;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -461,19 +460,61 @@ impl NativeTestSession {
         )
         .with_suppressed(suppressed);
 
+        let encoded = encode_result(&result);
+
         let Some(path) = std::env::var_os(RESULT_PATH_VARIABLE) else {
             std::process::exit(TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE);
         };
 
-        let written = File::create(path)
-            .map_err(|error| TestProtocolError::Io(error.kind()))
-            .and_then(|mut file| write_host_result(&mut file, &result));
-
-        match written {
+        match std::fs::write(path, encoded) {
             Ok(()) => {}
             // rust-style: allow(discarded-failure-cause, reason = "the result file is the host's channel to the runner and could not be written, so the exit status names this step")
             Err(_) => std::process::exit(TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE),
         }
+    }
+}
+
+/// Encodes a result, or a replacement result that reports the protocol bound the original exceeds.
+///
+/// The replacement keeps the captured streams when they fit, and discards them otherwise.
+fn encode_result(result: &TestHostResult) -> Vec<u8> {
+    let failure = match encode(result) {
+        Ok(bytes) => return bytes,
+        Err(failure) => failure,
+    };
+
+    let outcome = TestOutcome::InfrastructureFailed(TestInfrastructureFailure::new(failure, None));
+
+    let replacement = |standard_output, standard_error| {
+        TestHostResult::after_cleanup(
+            result.command_id(),
+            result.catalog_digest(),
+            outcome.clone(),
+            standard_output,
+            standard_error,
+        )
+    };
+
+    match encode(&replacement(result.standard_output().clone(), result.standard_error().clone())) {
+        Ok(bytes) => bytes,
+        // The captured output alone exceeds a bound. The replacement already names the first bound the result
+        // exceeded, so it drops the output.
+        Err(TestInfrastructureFailureKind::ResultResourceLimit(_)) => {
+            encode(&replacement(CapturedStream::discarded(), CapturedStream::discarded()))
+                .unwrap_or_else(|failure| panic!("a result without output fits every protocol bound: {failure:?}"))
+        }
+        Err(failure) => panic!("encoding reports only protocol bounds: {failure:?}"),
+    }
+}
+
+/// Encodes a result, or reports the infrastructure failure for the protocol bound it exceeds.
+fn encode(result: &TestHostResult) -> Result<Vec<u8>, TestInfrastructureFailureKind> {
+    let mut bytes = Vec::new();
+
+    match write_host_result(&mut bytes, result) {
+        Ok(()) => Ok(bytes),
+        Err(TestProtocolError::ResourceLimit(limit)) => Err(TestInfrastructureFailureKind::ResultResourceLimit(limit)),
+        Err(error) => panic!("encoding a host result into memory fails only at a protocol bound: {error:?}"),
     }
 }
 
@@ -811,5 +852,34 @@ mod tests {
                 .expect("fixture owner must contain the value being taken")
                 .capture_failed
         );
+    }
+
+    #[test]
+    fn results_over_a_protocol_bound_report_that_bound_instead_of_failing_to_write() {
+        let message = "x".repeat(1024 * 1024 + 1);
+
+        let result = bray_test_protocol::TestHostResult::after_cleanup(
+            TestHostCommandId::from_bytes([1; 32]),
+            TestCatalogDigest::from_bytes([2; 32]),
+            TestOutcome::Panicked(TestPanicReport::new(TestPanicCause::Message, None, message)),
+            bray_test_protocol::CapturedStream::captured(*b"kept", 0, None),
+            bray_test_protocol::CapturedStream::discarded(),
+        );
+
+        let encoded = super::encode_result(&result);
+        let decoded = bray_test_protocol::read_host_result(&mut encoded.as_slice()).expect("replacement decodes");
+
+        let TestOutcome::InfrastructureFailed(failure) = decoded.outcome() else {
+            panic!("the replacement reports an infrastructure failure: {decoded:?}");
+        };
+
+        let bray_test_protocol::TestInfrastructureFailureKind::ResultResourceLimit(limit) = failure.kind() else {
+            panic!("the replacement reports the exceeded bound: {failure:?}");
+        };
+
+        assert_eq!(limit.actual, 1024 * 1024 + 1);
+        assert_eq!(limit.maximum, 1024 * 1024);
+        assert_eq!(decoded.command_id(), result.command_id());
+        assert_eq!(decoded.standard_output().bytes(), b"kept");
     }
 }
