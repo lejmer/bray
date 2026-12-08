@@ -1617,7 +1617,7 @@ fn execution_guarantees_round_trip_and_reject_result_as_an_entry_guard() {
 
     use bray_package_interface::{
         InterfaceConstantTerm, InterfaceMalformedCause, InterfaceSemanticRecordKind, InterfaceValidationContext,
-        InterfaceValidationError, InterfaceValidationField, PackageInterfaceExportBuildError,
+        InterfaceValidationError, PackageInterfaceExportBuildError,
     };
 
     let checked = original
@@ -1675,7 +1675,10 @@ fn execution_guarantees_round_trip_and_reject_result_as_an_entry_guard() {
                 kind: InterfaceSemanticRecordKind::CallableContracts,
                 index: u64::try_from(index).expect("fixture contract index"),
             },
-            cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Reference },
+            cause: InterfaceMalformedCause::SemanticRule {
+                rule: bray_diagnostics::DiagnosticInterfaceSemanticRule::TermArgumentOutOfRange,
+                subject: Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Parameter(1)),
+            },
         }),
     );
 }

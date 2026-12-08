@@ -485,6 +485,7 @@ mod tests {
         InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceType, InterfaceTypeId,
     };
     use crate::{InterfaceDependencyContract, InterfaceSemantics, InterfaceValidationLimits};
+    use bray_diagnostics::DiagnosticInterfaceSemanticRule;
     use bray_symbols::{DependencyProjection, DependencyRequirement, DependencySubject, DependencySubjectRoot as Root};
     use bray_symbols::{DependencyStoredValue, DependencyStoredValuePath, SymbolOrdinal};
     use bray_symbols::{DependencyWitnessCarrier, IntegerConstant};
@@ -595,13 +596,22 @@ mod tests {
 
         ownership.ownership = DependencyOwnedResult::Choice([].into());
 
-        for outcome in [writes, payloads, stored_values, references, ownership] {
-            assert_eq!(
-                validate(outcome),
-                Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Dependency
-                )),
-            );
+        let rule = |rule| Err(crate::semantic::codec::broken_rule(rule, None));
+
+        let dependency = || {
+            Err(crate::semantic::codec::invalid_value(
+                crate::InterfaceValidationField::Dependency,
+            ))
+        };
+
+        for (outcome, expected) in [
+            (writes, rule(DiagnosticInterfaceSemanticRule::CapturedBindingOrder)),
+            (payloads, rule(DiagnosticInterfaceSemanticRule::ReportPayloadOrder)),
+            (stored_values, dependency()),
+            (references, dependency()),
+            (ownership, dependency()),
+        ] {
+            assert_eq!(validate(outcome), expected);
         }
     }
 
@@ -609,12 +619,21 @@ mod tests {
     fn owned_transfer_outputs_reject_computation_even_without_a_callable() {
         let input = InterfaceConstantTermId::new(0);
 
-        for (projection, valid) in [
-            (InterfaceConstantProjection::TupleElement(SymbolOrdinal::new(0)), true),
-            (InterfaceConstantProjection::ArrayElementOrdinal(SymbolOrdinal::new(0)), true),
-            (InterfaceConstantProjection::NullableValue, true),
-            (InterfaceConstantProjection::ArrayElement(input), false),
-            (InterfaceConstantProjection::ArraySlice { lower: None, upper: None }, false),
+        let unsupported = || {
+            Err(crate::semantic::codec::invalid_value(
+                crate::InterfaceValidationField::Reference,
+            ))
+        };
+
+        for (projection, expected) in [
+            (InterfaceConstantProjection::TupleElement(SymbolOrdinal::new(0)), Ok(())),
+            (InterfaceConstantProjection::ArrayElementOrdinal(SymbolOrdinal::new(0)), Ok(())),
+            (InterfaceConstantProjection::NullableValue, Ok(())),
+            (InterfaceConstantProjection::ArrayElement(input), unsupported()),
+            (
+                InterfaceConstantProjection::ArraySlice { lower: None, upper: None },
+                unsupported(),
+            ),
         ] {
             let semantics = InterfaceSemantics {
                 constant_terms: vec![InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(
@@ -634,30 +653,39 @@ mod tests {
             };
 
             assert_eq!(
-                semantics
-                    .validate_value_graph(0, 0, InterfaceValidationLimits::default())
-                    .is_ok(),
-                valid
+                semantics.validate_value_graph(0, 0, InterfaceValidationLimits::default()),
+                expected
             );
         }
     }
 
     #[test]
     fn carrier_array_paths_require_fixed_unsigned_ordinals() {
-        for (kind, dynamic, valid) in [
-            (InterfaceConstantValueKind::Integer(IntegerConstant::from_u64(0)), false, true),
+        let rejected = || {
+            Err(crate::semantic::codec::broken_rule(
+                DiagnosticInterfaceSemanticRule::CarrierElementOrdinal,
+                Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::ConstantTerm(0)),
+            ))
+        };
+
+        for (kind, dynamic, expected) in [
+            (InterfaceConstantValueKind::Integer(IntegerConstant::from_u64(0)), false, Ok(())),
             (
                 InterfaceConstantValueKind::Integer(IntegerConstant::from_u64(u64::from(u32::MAX))),
                 false,
-                true,
+                Ok(()),
             ),
             (
                 InterfaceConstantValueKind::Integer(IntegerConstant::from_u64(u64::from(u32::MAX) + 1)),
                 false,
-                false,
+                rejected(),
             ),
-            (InterfaceConstantValueKind::Boolean(false), false, false),
-            (InterfaceConstantValueKind::Integer(IntegerConstant::from_u64(0)), true, false),
+            (InterfaceConstantValueKind::Boolean(false), false, rejected()),
+            (
+                InterfaceConstantValueKind::Integer(IntegerConstant::from_u64(0)),
+                true,
+                rejected(),
+            ),
         ] {
             let term = if dynamic {
                 InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(0))
@@ -682,10 +710,8 @@ mod tests {
             };
 
             assert_eq!(
-                semantics
-                    .validate_value_graph(0, 0, InterfaceValidationLimits::default())
-                    .is_ok(),
-                valid
+                semantics.validate_value_graph(0, 0, InterfaceValidationLimits::default()),
+                expected
             );
         }
     }

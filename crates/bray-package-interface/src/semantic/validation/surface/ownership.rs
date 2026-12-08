@@ -1,17 +1,27 @@
 use std::collections::BTreeMap;
 
+use bray_diagnostics::{DiagnosticInterfaceSemanticRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
 use bray_symbols::DeclaredStorageShape;
 
+use crate::semantic::codec::broken_rule;
 use crate::{
     InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValueKind,
     InterfaceGenericArgument, InterfaceSemantics, InterfaceSymbolReference, InterfaceType, InterfaceTypeId,
-    InterfaceValidationError, InterfaceValidationField, PackageInterfaceSurface,
+    InterfaceValidationError, PackageInterfaceSurface,
 };
 
 type Bindings = BTreeMap<InterfaceSymbolReference, InterfaceGenericArgument>;
 
-fn invalid() -> InterfaceValidationError {
-    crate::semantic::codec::invalid_value(InterfaceValidationField::Dependency)
+/// Counts one step of following execution condition terms and stops at the fixed work limit.
+fn spend_work(remaining: &mut usize, term: Option<InterfaceConstantTermId>) -> Result<(), InterfaceValidationError> {
+    *remaining = remaining.checked_sub(1).ok_or_else(|| {
+        broken_rule(
+            Rule::ExecutionConditionWorkExceeded,
+            term.map(|term| Subject::ConstantTerm(term.raw())),
+        )
+    })?;
+
+    Ok(())
 }
 
 impl InterfaceSemantics {
@@ -30,23 +40,27 @@ impl InterfaceSemantics {
         let mut remaining = bray_symbols::EXECUTION_CONDITION_WORK_LIMIT;
 
         let mut ty = loop {
-            remaining = remaining.checked_sub(1).ok_or_else(invalid)?;
+            spend_work(&mut remaining, Some(transfer.input()))?;
 
-            match self
-                .constant_terms
-                .get(term.to_index().ok_or_else(invalid)?)
-                .ok_or_else(invalid)?
-            {
+            match self.constant_term_at(term)? {
                 InterfaceConstantTerm::CallableArgument(ordinal) => {
-                    let index = usize::try_from(ordinal.raw()).map_err(|_| invalid())?;
-
-                    break *inputs.get(index).ok_or_else(invalid)?;
+                    break *usize::try_from(ordinal.raw())
+                        .ok()
+                        .and_then(|index| inputs.get(index))
+                        .ok_or_else(|| {
+                            broken_rule(Rule::PreservationInputOutOfRange, Some(Subject::Parameter(ordinal.raw())))
+                        })?;
                 }
                 InterfaceConstantTerm::Projection(projection) => {
                     projections.push(projection.kind());
                     term = projection.subject();
                 }
-                _ => return Err(invalid()),
+                _ => {
+                    return Err(broken_rule(
+                        Rule::PreservationInputShape,
+                        Some(Subject::ConstantTerm(term.raw())),
+                    ));
+                }
             }
         };
 
@@ -59,7 +73,7 @@ impl InterfaceSemantics {
         let mut pending = vec![(transfer.preservation(), ty, bindings)];
 
         while let Some((mask, ty, bindings)) = pending.pop() {
-            remaining = remaining.checked_sub(1).ok_or_else(invalid)?;
+            spend_work(&mut remaining, Some(transfer.input()))?;
 
             for (projection, child) in mask.children() {
                 let mut bindings = bindings.clone();
@@ -83,15 +97,18 @@ impl InterfaceSemantics {
         let mut remaining = bray_symbols::EXECUTION_CONDITION_WORK_LIMIT;
 
         let shape = loop {
-            remaining = remaining.checked_sub(1).ok_or_else(invalid)?;
+            spend_work(&mut remaining, None)?;
 
-            let shape = self.types.get(ty.to_index().ok_or_else(invalid)?).ok_or_else(invalid)?;
+            let shape = self.type_at(ty)?;
 
             match shape {
                 InterfaceType::Borrow { target, .. } if input_projection => ty = *target,
                 InterfaceType::TypeParameter(parameter) => {
                     let Some(InterfaceGenericArgument::Type(target)) = bindings.get(parameter) else {
-                        return Err(invalid());
+                        return Err(broken_rule(
+                            Rule::PreservationTypeParameterUnbound,
+                            Some(Subject::Type(ty.raw())),
+                        ));
                     };
 
                     ty = *target;
@@ -104,7 +121,9 @@ impl InterfaceSemantics {
                         .iter()
                         .find(|implementation| &implementation.implementation == context)
                         .map(|implementation| implementation.subject)
-                        .ok_or_else(invalid)?;
+                        .ok_or_else(|| {
+                            broken_rule(Rule::PreservationSelfImplementationMissing, Some(Subject::Type(ty.raw())))
+                        })?;
                 }
                 _ => break shape,
             }
@@ -112,9 +131,11 @@ impl InterfaceSemantics {
 
         match (shape, projection) {
             (InterfaceType::Tuple(elements), InterfaceConstantProjection::TupleElement(ordinal)) => {
-                let index = usize::try_from(ordinal.raw()).map_err(|_| invalid())?;
-
-                elements.get(index).copied().ok_or_else(invalid)
+                usize::try_from(ordinal.raw())
+                    .ok()
+                    .and_then(|index| elements.get(index))
+                    .copied()
+                    .ok_or_else(|| broken_rule(Rule::PreservationTupleElementOutOfRange, Some(Subject::Type(ty.raw()))))
             }
             (InterfaceType::Nullable(target), InterfaceConstantProjection::NullableValue) => Ok(*target),
             (InterfaceType::Array { element, length }, InterfaceConstantProjection::ArrayElementOrdinal(ordinal)) => {
@@ -124,7 +145,10 @@ impl InterfaceSemantics {
                     .preservation_array_length(*length, bindings)?
                     .is_some_and(|length| u64::from(ordinal.raw()) >= length)
                 {
-                    return Err(invalid());
+                    return Err(broken_rule(
+                        Rule::PreservationArrayElementOutOfRange,
+                        Some(Subject::Type(ty.raw())),
+                    ));
                 }
 
                 Ok(*element)
@@ -145,7 +169,7 @@ impl InterfaceSemantics {
             {
                 self.preservation_named_projection_type(definition, None, projection, bindings, surface)
             }
-            _ => Err(invalid()),
+            _ => Err(broken_rule(Rule::PreservationProjectionMismatch, Some(Subject::Type(ty.raw())))),
         }
     }
 
@@ -159,11 +183,13 @@ impl InterfaceSemantics {
     ) -> Result<InterfaceTypeId, InterfaceValidationError> {
         super::execution::validate_projection(projection, surface)?;
 
+        let subject = crate::semantic::validation::lookup::declaration_subject(definition);
+
         let representation = self
             .type_representations
             .iter()
             .find(|representation| representation.subject() == *definition)
-            .ok_or_else(invalid)?;
+            .ok_or_else(|| broken_rule(Rule::PreservationRepresentationMissing, subject))?;
 
         let ty = match (representation.storage(), projection) {
             (DeclaredStorageShape::Structure(members), InterfaceConstantProjection::ProductField(field)) => members
@@ -179,18 +205,16 @@ impl InterfaceSemantics {
             }
             _ => None,
         }
-        .ok_or_else(invalid)?;
+        .ok_or_else(|| broken_rule(Rule::PreservationFieldMissing, subject))?;
 
         if let Some(substitution) = substitution {
-            let substitution = self
-                .substitutions
-                .get(substitution.to_index().ok_or_else(invalid)?)
-                .ok_or_else(invalid)?;
+            let substitution = self.substitution_at(substitution)?;
 
             for binding in substitution.bindings() {
                 let argument = match binding.argument() {
+                    // Only an argument that names a bound parameter is rebound. Others pass through unchanged.
                     InterfaceGenericArgument::Type(target) => {
-                        match self.types.get(target.to_index().ok_or_else(invalid)?) {
+                        match target.to_index().and_then(|index| self.types.get(index)) {
                             Some(InterfaceType::TypeParameter(parameter)) => {
                                 bindings.get(parameter).cloned().unwrap_or(binding.argument())
                             }
@@ -198,7 +222,7 @@ impl InterfaceSemantics {
                         }
                     }
                     InterfaceGenericArgument::Constant(term) => {
-                        match self.constant_terms.get(term.to_index().ok_or_else(invalid)?) {
+                        match term.to_index().and_then(|index| self.constant_terms.get(index)) {
                             Some(InterfaceConstantTerm::Parameter(parameter)) => {
                                 bindings.get(parameter).cloned().unwrap_or(binding.argument())
                             }
@@ -216,45 +240,53 @@ impl InterfaceSemantics {
 
     fn preservation_array_length(
         &self,
-        mut term: InterfaceConstantTermId,
+        length: InterfaceConstantTermId,
         bindings: &Bindings,
     ) -> Result<Option<u64>, InterfaceValidationError> {
+        let subject = Some(Subject::ConstantTerm(length.raw()));
+        let mut term = length;
+
         for _ in 0..bray_symbols::EXECUTION_CONDITION_WORK_LIMIT {
-            match self
-                .constant_terms
-                .get(term.to_index().ok_or_else(invalid)?)
-                .ok_or_else(invalid)?
-            {
+            match self.constant_term_at(term)? {
                 InterfaceConstantTerm::Typed { term: inner, .. } => term = *inner,
                 InterfaceConstantTerm::Parameter(parameter) => match bindings.get(parameter) {
                     Some(InterfaceGenericArgument::Constant(value)) => term = *value,
                     None => return Ok(None),
-                    Some(_) => return Err(invalid()),
+                    Some(InterfaceGenericArgument::Type(_)) => {
+                        return Err(broken_rule(Rule::PreservationLengthArgumentKind, subject));
+                    }
                 },
                 InterfaceConstantTerm::IntegerLiteral { value, .. } => {
-                    return value.to_u64().map(Some).ok_or_else(invalid);
+                    return value
+                        .to_u64()
+                        .map(Some)
+                        .ok_or_else(|| broken_rule(Rule::PreservationLengthRange, subject));
                 }
                 InterfaceConstantTerm::Value(value) => {
-                    let value = self
-                        .constant_values
-                        .get(value.to_index().ok_or_else(invalid)?)
-                        .ok_or_else(invalid)?;
-
-                    return match value.kind() {
-                        InterfaceConstantValueKind::Integer(value) => value.to_u64().map(Some).ok_or_else(invalid),
-                        _ => Err(invalid()),
+                    return match self.constant_value_at(*value)?.kind() {
+                        InterfaceConstantValueKind::Integer(value) => value
+                            .to_u64()
+                            .map(Some)
+                            .ok_or_else(|| broken_rule(Rule::PreservationLengthRange, subject)),
+                        _ => Err(broken_rule(Rule::PreservationLengthKind, subject)),
                     };
                 }
                 _ => return Ok(None),
             }
         }
 
-        Err(invalid())
+        Err(broken_rule(Rule::ExecutionConditionWorkExceeded, subject))
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use bray_diagnostics::{DiagnosticInterfaceSemanticRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
+
+    fn broken(rule: Rule, subject: Subject) -> Result<(), crate::InterfaceValidationError> {
+        Err(crate::semantic::codec::broken_rule(rule, Some(subject)))
+    }
+
     use crate::{
         InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId, InterfaceSemantics,
         InterfaceSymbolReference, InterfaceType, InterfaceTypeId,
@@ -307,19 +339,17 @@ mod tests {
             .clone()
             .with_preservation(Mask::new(true, [(field.clone(), Mask::none())].into()));
 
-        assert!(
-            semantics
-                .validate_owned_preservation(&malformed, &[borrowed], bundle.surface())
-                .is_err()
+        assert_eq!(
+            semantics.validate_owned_preservation(&malformed, &[borrowed], bundle.surface()),
+            broken(Rule::PreservationProjectionMismatch, Subject::Type(1))
         );
 
         let reached =
             DependencyOwnedTransfer::new(input, []).with_preservation(Mask::new(true, [(field, Mask::none())].into()));
 
-        assert!(
-            semantics
-                .validate_owned_preservation(&reached, &[borrowed], bundle.surface())
-                .is_err()
+        assert_eq!(
+            semantics.validate_owned_preservation(&reached, &[borrowed], bundle.surface()),
+            broken(Rule::PreservationProjectionMismatch, Subject::Type(3))
         );
     }
 
@@ -414,14 +444,19 @@ mod tests {
                 [(InterfaceConstantProjection::ProductField(field), Mask::none())].into(),
             ));
 
+            let expected = if valid {
+                Ok(())
+            } else {
+                broken(Rule::PreservationFieldMissing, Subject::Declaration(2))
+            };
+
             for ty in [owner, InterfaceTypeId::new(2), InterfaceTypeId::new(3)] {
-                assert_eq!(semantics.validate_owned_preservation(&transfer, &[ty], &surface).is_ok(), valid);
+                assert_eq!(semantics.validate_owned_preservation(&transfer, &[ty], &surface), expected);
             }
 
-            assert!(
-                semantics
-                    .validate_owned_preservation(&transfer, &[InterfaceTypeId::new(4)], &surface)
-                    .is_err()
+            assert_eq!(
+                semantics.validate_owned_preservation(&transfer, &[InterfaceTypeId::new(4)], &surface),
+                broken(Rule::PreservationProjectionMismatch, Subject::Type(4))
             );
         }
     }
@@ -485,7 +520,13 @@ mod tests {
                 .into(),
             ));
 
-            assert_eq!(semantics.validate_owned_preservation(&transfer, &[ty], &surface).is_ok(), valid);
+            let expected = if valid {
+                Ok(())
+            } else {
+                broken(Rule::PreservationArrayElementOutOfRange, Subject::Type(2))
+            };
+
+            assert_eq!(semantics.validate_owned_preservation(&transfer, &[ty], &surface), expected);
         }
     }
 }

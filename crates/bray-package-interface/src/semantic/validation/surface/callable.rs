@@ -1,8 +1,11 @@
 use std::collections::BTreeSet;
 
+use bray_diagnostics::DiagnosticInterfaceSemanticRule as Rule;
 use bray_symbols::{CallableContractClauseKind, CallablePhaseBehaviors, PredicateSemanticSummary, SymbolKind};
 
+use crate::semantic::codec::broken_rule;
 use crate::semantic::model::InterfaceCallableContract;
+use crate::semantic::validation::lookup::declaration_subject;
 use crate::{
     InterfaceIds, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference, InterfaceValidationError,
     PackageInterfaceSurface,
@@ -290,8 +293,6 @@ impl InterfaceSemantics {
         &self,
         condition: Option<crate::InterfaceConstantTermId>,
     ) -> Result<bool, InterfaceValidationError> {
-        let invalid = || crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference);
-
         let mut execution = false;
 
         self.visit_constant_term_graph(condition, |term, child| {
@@ -310,10 +311,15 @@ impl InterfaceSemantics {
                 };
 
                 if known {
-                    if !arguments.is_empty()
-                        || !matches!(predicate, crate::InterfaceSymbolReference::CompilerKnown(reference) if reference.kind() == SymbolKind::Predicate)
+                    let subject = declaration_subject(&predicate);
+
+                    if !arguments.is_empty() {
+                        return Err(broken_rule(Rule::ExecutionRequirementArguments, subject));
+                    }
+
+                    if !matches!(predicate, crate::InterfaceSymbolReference::CompilerKnown(reference) if reference.kind() == SymbolKind::Predicate)
                     {
-                        return Err(invalid());
+                        return Err(broken_rule(Rule::ExecutionRequirementKind, subject));
                     }
 
                     execution = true;
