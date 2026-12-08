@@ -1094,15 +1094,23 @@ mod tests {
 
             section.2[..4].copy_from_slice(&u32::MAX.to_le_bytes());
 
-            let field = match tag {
-                InterfaceSectionTag::DeclarationSemantics => InterfaceValidationField::Declaration,
-                InterfaceSectionTag::DeclarationTemplates => InterfaceValidationField::Template,
+            let expected = match tag {
+                InterfaceSectionTag::DeclarationSemantics => {
+                    crate::semantic::codec::DECLARATION_SEMANTICS_FORMAT_VERSION
+                }
+                InterfaceSectionTag::DeclarationTemplates => {
+                    crate::semantic::codec::DECLARATION_TEMPLATE_FORMAT_VERSION
+                }
                 _ => unreachable!(),
             };
 
             assert_eq!(
                 decode_semantics(&owned_section_views(&sections), &surface, InterfaceValidationLimits::default(),),
-                Err(crate::semantic::codec::invalid_value(field)),
+                Err(crate::semantic::codec::malformed(InterfaceMalformedCause::ValueMismatch {
+                    field: InterfaceValidationField::FormatRevision,
+                    expected: u64::from(expected),
+                    actual: u64::from(u32::MAX),
+                })),
                 "{tag:?}"
             );
         }
