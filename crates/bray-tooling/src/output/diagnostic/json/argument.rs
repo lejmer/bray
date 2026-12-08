@@ -482,15 +482,39 @@ fn standard_library_manifest_problem_json(
     problem: &bray_diagnostics::DiagnosticStandardLibraryManifestProblem,
 ) -> DiagnosticProblemJson {
     use super::interface::{problem as problem_json, problem_text};
-    use bray_diagnostics::DiagnosticStandardLibraryManifestProblem as Problem;
+
+    use bray_diagnostics::{
+        DiagnosticNativeArtifactCause as Cause, DiagnosticStandardLibraryManifestProblem as Problem,
+    };
 
     let context = match problem {
-        Problem::Malformed(kind) => vec![problem_text("parse_problem", kind.as_str())],
+        Problem::Malformed(kind) | Problem::InvalidNativeArtifact(Cause::IndexMalformed(kind)) => {
+            vec![problem_text("parse_problem", kind.as_str())]
+        }
         Problem::UnknownArtifactKind(kind) => vec![problem_text(
             "artifact_kind",
             kind.structured_output_source(),
         )],
-        _ => Vec::new(),
+        Problem::InvalidNativeArtifact(_)
+        | Problem::NonCanonicalEncoding
+        | Problem::InvalidDigest
+        | Problem::InvalidInterfaceArtifact
+        | Problem::InvalidImplementationArtifact
+        | Problem::InvalidTargetArtifact
+        | Problem::InvalidArtifactPath
+        | Problem::MissingArtifact
+        | Problem::DuplicateArtifact
+        | Problem::DuplicateArtifactPath
+        | Problem::MissingTarget
+        | Problem::DuplicateTarget
+        | Problem::InvalidIdentity
+        | Problem::InvalidNativeLink
+        | Problem::InvalidPlatformServices
+        | Problem::DuplicatePlatformService
+        | Problem::NativeDemandUnresolved
+        | Problem::NativeProviderConflict
+        | Problem::BundleDigestMismatch
+        | Problem::LengthExceeded => Vec::new(),
     };
 
     problem_json(problem.as_str(), context)
