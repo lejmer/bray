@@ -61,7 +61,7 @@ jobs:
 
   compiler-tests:
     runs-on: ${{ inputs.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/prepare-native-host
@@ -94,6 +94,12 @@ jobs:
           name: compiler-test-reports-${{ inputs.os }}
           path: target/compiler-tests/
           if-no-files-found: error
+      # Tests every other compiler crate and the compiler task runner. `bray` enables a platform
+      # feature that the `bray-compilation` tests do not, so this compiles the compiler library a
+      # second time with that feature.
+      - name: Run the other compiler crate tests
+        if: ${{ !cancelled() }}
+        run: cargo test --profile ci --workspace --exclude bray-compilation --exclude bray-runtime --exclude bray-runtime-adapter --exclude xtask --exclude rust-style --exclude bray-llvm-toolchain --exclude bray-worktree-cache
 
   # The runtime tests link the Bray runtime bootstrap built by the current compiler, so a compiler
   # change can break them. They link the bootstrap that the build job published, so this job
@@ -113,6 +119,12 @@ jobs:
         env:
           BRAY_RUNTIME_BOOTSTRAP: ${{ github.workspace }}/target/runtime-rust-host
         run: cargo test --profile ci -p bray-runtime --lib --no-default-features --features prebuilt-bootstrap
+      # Every adapter test needs the test host, which links the runtime and its bootstrap.
+      - name: Run runtime adapter tests
+        if: ${{ !cancelled() }}
+        env:
+          BRAY_RUNTIME_BOOTSTRAP: ${{ github.workspace }}/target/runtime-rust-host
+        run: cargo test --profile ci -p bray-runtime-adapter --features test-host,bray-runtime/prebuilt-bootstrap
 
   runtime-artifact-smoke:
     needs: build

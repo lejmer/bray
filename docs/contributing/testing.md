@@ -34,14 +34,15 @@ Non-draft pull requests select CI from their changed paths:
 | Only paths outside `docs/**` | Run | Skip |
 | Both | Run | Run |
 
-Deleted paths participate in the same selection, so deleting the specification still runs and fails the documentation
-check. Scheduled and manually dispatched compiler test runs keep their full coverage.
+The compiler tests include the `tool-tests` job, which runs the documentation tests too. Deleted paths participate in
+the same selection, so deleting the specification still runs and fails the documentation check. Scheduled and manually
+dispatched compiler test runs keep their full coverage.
 
 ## Local and CI verification
 
-Pull request CI runs the fast and native compiler tests, the `bray-runtime` tests, the readiness audits, the runtime
-artifact smoke test, the standard library test suites and the native execution readiness checks on `ubuntu-24.04` and
-`windows-2025`. The smoke test also checks the [release hello world
+Pull request CI runs the tests of every workspace package, the readiness audits, the runtime artifact smoke test, the
+standard library test suites and the native execution readiness checks on `ubuntu-24.04` and `windows-2025`. Of the
+`bray-compilation` tests it runs the fast and native tiers. The smoke test also checks the [release hello world
 size](runtime-artifacts.md#verify-packaging-and-native-linking). The [performance corpus](performance.md#run-in-ci) runs
 only in the nightly and manual workflow. No CI job runs on macOS, so name macOS targets as uncovered when a change
 affects them.
@@ -52,22 +53,30 @@ workflow:
 | Job                      | Work                                                                                        |
 |--------------------------|---------------------------------------------------------------------------------------------|
 | `build`                  | Builds `xtask-compiler`, `brayc` and `bray`, then the host standard library and runtime bundles and the Rust host bootstrap |
-| `compiler-tests`         | Builds and runs the `bray-compilation` tests                                                |
-| `runtime-tests`          | Builds and runs the `bray-runtime` tests against the bootstrap from `build`                 |
+| `compiler-tests`         | Builds and runs the `bray-compilation` tests, then the tests of every other compiler crate and of `xtask-compiler` |
+| `runtime-tests`          | Builds and runs the `bray-runtime` and `bray-runtime-adapter` tests against the bootstrap from `build` |
 | `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
 | `standard-library-api`   | Runs the standard library API and outcome tests                                             |
 | `native-execution`       | Runs the standard library Unicode, provider and interoperability audits, then native readiness |
 | `performance-corpus`     | Runs the performance corpus, nightly and manual runs only                                   |
 
-Every job except `compiler-tests` starts when `build` on the same image finishes, and they run in parallel. The last
-four jobs install its `xtask-compiler`, compiler tools and bundles instead of compiling the Rust workspace. They run
-`xtask-compiler` directly from the same path with the same environment as `build`, so the bundles' input identities
-match and the tasks reuse the bundles. They set `BRAY_PREBUILT_COMPILER_TOOLS`, which makes tasks use the `brayc` and
-`bray` beside `xtask-compiler` instead of building them with Cargo.
+The `Compiler tests` workflow also runs two jobs of its own on each image. `style` runs the [style
+check](coding-conventions.md). `tool-tests` runs the tests of `xtask`, including the [documentation
+tests](#documentation-tests), and of the packages under `tools/`. Neither needs LLVM or the compiler build.
+
+Every job except `compiler-tests` starts when `build` on the same image finishes, and they run in parallel. In
+`compiler-tests`, the other compiler crates' tests compile the compiler library a second time, because `bray` enables
+a platform feature that the `bray-compilation` tests do not.
+
+The last four jobs in the table install the `xtask-compiler`, compiler tools and bundles of `build` instead of compiling
+the Rust workspace. They run `xtask-compiler` directly from the same path with the same environment as `build`, so the
+bundles' input identities match and the tasks reuse the bundles. They set `BRAY_PREBUILT_COMPILER_TOOLS`, which makes
+tasks use the `brayc` and `bray` beside `xtask-compiler` instead of building them with Cargo.
 
 `runtime-tests` still compiles the Rust runtime crate and its tests. It enables the `prebuilt-bootstrap` feature of
 `bray-runtime` instead of the default `bundled-bootstrap` feature, so its build script links the bootstrap from `build`
-rather than compiling the compiler as a build dependency and building the bootstrap again.
+rather than compiling the compiler as a build dependency and building the bootstrap again. Every `bray-runtime-adapter`
+test needs its `test-host` feature, which links the runtime, so the job runs them with the same bootstrap.
 
 The input identities also cover the system C and C++ tools of the runner image. While GitHub rolls out a new image
 version, `build` and a later job can run on different versions. That job then rebuilds the bundles it needs. The
