@@ -158,18 +158,35 @@ mod tests {
             bray_symbols::DependencyCallOutput::Value,
         );
 
-        for contract in [
-            InterfaceDependencyContract::new([cleanup]),
-            InterfaceDependencyContract::new([DependencyRequirement::FinalizerBodyCleanup(
-                InterfaceTypeId::new(0),
-            )]),
-            InterfaceDependencyContract::new([DependencyRequirement::DefaultCleanup {
-                provider: crate::InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(0)),
-                substitution: crate::InterfaceGenericSubstitutionId::new(0),
-                contextual_self: None,
-            }]),
-            InterfaceDependencyContract::new([]).with_synchronous_cleanup([value]),
-            InterfaceDependencyContract::new([]).with_synchronous_cleanup([value_call]),
+        use bray_diagnostics::DiagnosticInterfaceSemanticRule as Rule;
+
+        for (contract, rule) in [
+            (
+                InterfaceDependencyContract::new([cleanup]),
+                Rule::CleanupRequirementOutsideCleanup,
+            ),
+            (
+                InterfaceDependencyContract::new([DependencyRequirement::FinalizerBodyCleanup(
+                    InterfaceTypeId::new(0),
+                )]),
+                Rule::CleanupRequirementOutsideCleanup,
+            ),
+            (
+                InterfaceDependencyContract::new([DependencyRequirement::DefaultCleanup {
+                    provider: crate::InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(0)),
+                    substitution: crate::InterfaceGenericSubstitutionId::new(0),
+                    contextual_self: None,
+                }]),
+                Rule::CleanupRequirementOutsideCleanup,
+            ),
+            (
+                InterfaceDependencyContract::new([]).with_synchronous_cleanup([value]),
+                Rule::CleanupRequirementKind,
+            ),
+            (
+                InterfaceDependencyContract::new([]).with_synchronous_cleanup([value_call]),
+                Rule::CleanupRequirementKind,
+            ),
         ] {
             let (surface, mut semantics) = fixture();
 
@@ -178,7 +195,7 @@ mod tests {
             assert_eq!(
                 encode_semantics(&semantics, &surface, InterfaceValidationLimits::default())
                     .expect_err("invalid dependency contract must be rejected"),
-                crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency),
+                crate::semantic::codec::broken_rule(rule, None),
             );
         }
     }
@@ -1152,9 +1169,16 @@ mod tests {
 
         assert_eq!(
             encode_semantics(&semantics, &surface, InterfaceValidationLimits::default()),
-            Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference
-            ))
+            Err(InterfaceValidationError::Malformed {
+                context: crate::InterfaceValidationContext::SemanticRecord {
+                    kind: crate::InterfaceSemanticRecordKind::GenericConstraint,
+                    index: 1,
+                },
+                cause: crate::InterfaceMalformedCause::DeclarationRule {
+                    rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::RecordOrder,
+                    subject: None,
+                },
+            })
         );
     }
 

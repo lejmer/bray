@@ -1,7 +1,9 @@
+use bray_diagnostics::DiagnosticInterfaceDeclarationRule as Rule;
 use bray_symbols::SymbolKind;
 
 use crate::InterfaceValidationField as Field;
-use crate::semantic::codec::{missing_slot, unsupported};
+use crate::semantic::codec::{broken_declaration_rule, missing_slot, unsupported};
+use crate::semantic::validation::lookup::declaration_subject;
 use crate::{InterfaceSymbolReference, InterfaceValidationError, PackageInterfaceSurface};
 
 pub(in crate::semantic::validation) fn validate_owned_parameter(
@@ -10,11 +12,23 @@ pub(in crate::semantic::validation) fn validate_owned_parameter(
     expected_kind: SymbolKind,
     surface: &PackageInterfaceSurface,
 ) -> Result<(), InterfaceValidationError> {
-    if validate_symbol_kind(parameter, surface)? != expected_kind || !reference_is_owned_by(parameter, owner, surface)?
-    {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Reference,
-        ));
+    let (kind_rule, owner_rule) = match expected_kind {
+        SymbolKind::ReceiverParameter => (Rule::ReceiverParameterKind, Rule::ParameterOwner),
+        SymbolKind::CallableParameter => (Rule::CallableParameterKind, Rule::ParameterOwner),
+        SymbolKind::PredicateParameter => (Rule::PredicateParameterKind, Rule::ParameterOwner),
+        SymbolKind::TraitTypeMember => (Rule::TraitTypeMemberKind, Rule::TraitMemberOwner),
+        SymbolKind::TraitConstantMember => (Rule::TraitConstantMemberKind, Rule::TraitMemberOwner),
+        kind => panic!("owned parameter validation has no rule for {kind:?} members"),
+    };
+
+    let subject = declaration_subject(parameter);
+
+    if validate_symbol_kind(parameter, surface)? != expected_kind {
+        return Err(broken_declaration_rule(kind_rule, subject));
+    }
+
+    if !reference_is_owned_by(parameter, owner, surface)? {
+        return Err(broken_declaration_rule(owner_rule, subject));
     }
 
     Ok(())
@@ -110,9 +124,7 @@ pub(in crate::semantic::validation) fn validate_symbol_kind(
             };
 
             if key.package_identity() != dependency.package() {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ));
+                return Err(broken_declaration_rule(Rule::DependencyKeyPackageMismatch, None));
             }
 
             Ok(key.kind())

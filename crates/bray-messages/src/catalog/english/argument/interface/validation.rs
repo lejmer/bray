@@ -1,4 +1,5 @@
 use super::super::native::format_english_document_parse_kind;
+use super::declaration_rule::format_english_interface_declaration_rule;
 use super::field::format_english_interface_field;
 use super::inventory::format_english_semantic_record_kind;
 use super::problem::format_english_interface_symbol_graph_problem;
@@ -351,6 +352,11 @@ fn format_malformed(
         Cause::SemanticRule { rule, subject } => format!(
             "{context} {}{}",
             format_english_interface_semantic_rule(rule),
+            subject.map(format_english_interface_semantic_subject).unwrap_or_default()
+        ),
+        Cause::DeclarationRule { rule, subject } => format!(
+            "{context} {}{}",
+            format_english_interface_declaration_rule(rule),
             subject.map(format_english_interface_semantic_subject).unwrap_or_default()
         ),
         Cause::UnitRule { rule, site, subject } => format!(

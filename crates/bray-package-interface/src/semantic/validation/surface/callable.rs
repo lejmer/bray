@@ -1,9 +1,9 @@
 use std::collections::BTreeSet;
 
-use bray_diagnostics::DiagnosticInterfaceSemanticRule as Rule;
+use bray_diagnostics::{DiagnosticInterfaceDeclarationRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
 use bray_symbols::{CallableContractClauseKind, CallablePhaseBehaviors, PredicateSemanticSummary, SymbolKind};
 
-use crate::semantic::codec::broken_rule;
+use crate::semantic::codec::broken_declaration_rule;
 use crate::semantic::model::InterfaceCallableContract;
 use crate::semantic::validation::lookup::declaration_subject;
 use crate::{
@@ -72,11 +72,10 @@ impl InterfaceSemantics {
         let signature = record.signature();
         let owner = local_symbol(&record.owner)?;
         let owner_kind = validate_symbol_kind(&record.owner, surface)?;
+        let subject = Some(Subject::Declaration(owner.raw()));
 
         if !owner_kind.is_callable() {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+            return Err(broken_declaration_rule(Rule::SignatureOwnerNotCallable, subject));
         }
 
         let result_dependencies =
@@ -104,18 +103,21 @@ impl InterfaceSemantics {
             self.validate_execution_term(carrier.guarantee(), record.input_count(), true, surface)?;
         }
 
-        let Some(crate::InterfaceType::Callable(callable)) =
-            signature.callable_type().to_index().and_then(|index| self.types.get(index))
-        else {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
+        let callable_type = *signature.callable_type();
+
+        let crate::InterfaceType::Callable(callable) = self.type_at(callable_type)? else {
+            return Err(broken_declaration_rule(
+                Rule::SignatureTypeNotCallable,
+                Some(Subject::Type(callable_type.raw())),
             ));
         };
 
-        if callable.parameters().len() != signature.parameters().len() || callable.result() != *signature.result() {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+        if callable.parameters().len() != signature.parameters().len() {
+            return Err(broken_declaration_rule(Rule::SignatureParameterCount, subject));
+        }
+
+        if callable.result() != *signature.result() {
+            return Err(broken_declaration_rule(Rule::SignatureResultMismatch, subject));
         }
 
         let input_types = signature
@@ -149,9 +151,7 @@ impl InterfaceSemantics {
         );
 
         if signature.parameters() != relationship_parameters.as_slice() {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+            return Err(broken_declaration_rule(Rule::SignatureParametersMismatch, subject));
         }
 
         let relationship_receivers = relationship_members(
@@ -164,17 +164,11 @@ impl InterfaceSemantics {
         let expected_receiver = match relationship_receivers.as_slice() {
             [] => None,
             [receiver] => Some(receiver.clone()),
-            _ => {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ));
-            }
+            _ => return Err(broken_declaration_rule(Rule::ReceiverDuplicate, subject)),
         };
 
         if signature.receiver().map(|receiver| receiver.parameter()) != expected_receiver {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+            return Err(broken_declaration_rule(Rule::ReceiverMismatch, subject));
         }
 
         self.validate_execution_phase_promises(record)
@@ -187,24 +181,26 @@ impl InterfaceSemantics {
     ) -> Result<(), InterfaceValidationError> {
         let owner = local_symbol(&declaration.owner)?;
         let owner_kind = validate_symbol_kind(&declaration.owner, surface)?;
+        let subject = Some(Subject::Declaration(owner.raw()));
 
-        if !owner_kind.supports_generic_substitutions()
-            || !declaration.parameters.is_empty() && !owner_kind.admits_generic_parameters()
-        {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+        if !owner_kind.supports_generic_substitutions() {
+            return Err(broken_declaration_rule(Rule::GenericOwnerKind, subject));
+        }
+
+        if !declaration.parameters.is_empty() && !owner_kind.admits_generic_parameters() {
+            return Err(broken_declaration_rule(Rule::GenericParametersNotAdmitted, subject));
         }
 
         for parameter in &*declaration.parameters {
             let parameter_kind = validate_symbol_kind(parameter, surface)?;
+            let parameter_subject = declaration_subject(parameter);
 
-            if !bray_symbols::SymbolRelationshipKind::GenericParameter.supports(owner_kind, parameter_kind)
-                || reference_owner(parameter, surface)? != Some(reference_key(&declaration.owner, surface)?)
-            {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ));
+            if !bray_symbols::SymbolRelationshipKind::GenericParameter.supports(owner_kind, parameter_kind) {
+                return Err(broken_declaration_rule(Rule::GenericParameterKind, parameter_subject));
+            }
+
+            if reference_owner(parameter, surface)? != Some(reference_key(&declaration.owner, surface)?) {
+                return Err(broken_declaration_rule(Rule::GenericParameterOwner, parameter_subject));
             }
         }
 
@@ -215,9 +211,7 @@ impl InterfaceSemantics {
             .collect::<Vec<_>>();
 
         if declaration.parameters.as_ref() != relationship_parameters.as_slice() {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+            return Err(broken_declaration_rule(Rule::GenericParametersMismatch, subject));
         }
 
         Ok(())
@@ -231,6 +225,7 @@ impl InterfaceSemantics {
     ) -> Result<(), InterfaceValidationError> {
         self.validate_references(contract, symbol_count, dependency_count)?;
 
+        let subject = declaration_subject(&contract.owner);
         let mut clause_ordinals = BTreeSet::new();
 
         for clauses in [
@@ -239,18 +234,18 @@ impl InterfaceSemantics {
             contract.contract.normal_completion_postconditions(),
         ] {
             if !clauses.windows(2).all(|pair| pair[0].ordinal() < pair[1].ordinal()) {
-                return Err(invalid_reference());
+                return Err(broken_declaration_rule(Rule::ClauseOrder, subject));
             }
 
             for clause in clauses {
                 if !clause_ordinals.insert(clause.ordinal()) {
-                    return Err(invalid_reference());
+                    return Err(broken_declaration_rule(Rule::ClauseOrdinalDuplicate, subject));
                 }
 
                 match clause.predicate() {
                     Some(predicate) => self.validate_predicate_summary(predicate)?,
                     None if clause.kind() == CallableContractClauseKind::Static => {}
-                    None => return Err(invalid_reference()),
+                    None => return Err(broken_declaration_rule(Rule::ClauseWithoutPredicate, subject)),
                 }
             }
         }
@@ -265,28 +260,37 @@ impl InterfaceSemantics {
         let execution = self.predicate_uses_execution(predicate.condition())?;
 
         // A failed check reports the assertion's explicit message, which is a string.
-        let message = predicate.assertion().flatten().is_none_or(|message| {
-            message
-                .to_index()
-                .and_then(|index| self.constant_values.get(index))
-                .is_some_and(|message| {
-                    super::super::template::representation_type(
-                        self,
-                        Some(message.ty()),
-                        bray_compiler_known::RepresentationRole::String,
-                    )
-                })
-        });
+        if let Some(message) = predicate.assertion().flatten()
+            && !super::super::template::representation_type(
+                self,
+                Some(self.constant_value_at(message)?.ty()),
+                bray_compiler_known::RepresentationRole::String,
+            )
+        {
+            return Err(broken_declaration_rule(
+                Rule::AssertionMessageNotString,
+                Some(Subject::ConstantValue(message.raw())),
+            ));
+        }
+
+        let execution_domain = predicate.domain() == bray_symbols::PredicateDomain::Execution;
+
+        // This follows the existing check: a predicate is in the execution domain exactly when
+        // it uses an execution requirement.
+        if execution && !execution_domain {
+            return Err(broken_declaration_rule(Rule::ExecutionRequirementOutsideExecutionDomain, None));
+        }
+
+        if !execution && execution_domain {
+            return Err(broken_declaration_rule(Rule::ExecutionDomainWithoutRequirement, None));
+        }
 
         // Only an ordinary condition can be asserted. A runtime check can't establish the others.
-        if message
-            && execution == (predicate.domain() == bray_symbols::PredicateDomain::Execution)
-            && (predicate.assertion().is_none() || predicate.domain() == bray_symbols::PredicateDomain::Value)
-        {
-            Ok(())
-        } else {
-            Err(invalid_reference())
+        if predicate.assertion().is_some() && predicate.domain() != bray_symbols::PredicateDomain::Value {
+            return Err(broken_declaration_rule(Rule::AssertionOutsideValueDomain, None));
         }
+
+        Ok(())
     }
 
     fn predicate_uses_execution(
@@ -314,12 +318,12 @@ impl InterfaceSemantics {
                     let subject = declaration_subject(&predicate);
 
                     if !arguments.is_empty() {
-                        return Err(broken_rule(Rule::ExecutionRequirementArguments, subject));
+                        return Err(broken_declaration_rule(Rule::ExecutionRequirementArguments, subject));
                     }
 
                     if !matches!(predicate, crate::InterfaceSymbolReference::CompilerKnown(reference) if reference.kind() == SymbolKind::Predicate)
                     {
-                        return Err(broken_rule(Rule::ExecutionRequirementKind, subject));
+                        return Err(broken_declaration_rule(Rule::ExecutionRequirementKind, subject));
                     }
 
                     execution = true;
@@ -351,12 +355,16 @@ impl InterfaceSemantics {
                 .execution_promises()
                 .iter()
                 .any(|promise| promise.properties().is_empty())
-                || !behavior
-                    .trusted_capabilities()
-                    .windows(2)
-                    .all(|pair| pair[0].ordinal() < pair[1].ordinal())
             {
-                return Err(invalid_reference());
+                return Err(broken_declaration_rule(Rule::PromiseWithoutProperties, None));
+            }
+
+            if !behavior
+                .trusted_capabilities()
+                .windows(2)
+                .all(|pair| pair[0].ordinal() < pair[1].ordinal())
+            {
+                return Err(broken_declaration_rule(Rule::TrustedCapabilityOrder, None));
             }
 
             for predicate in behavior
@@ -389,18 +397,14 @@ impl InterfaceSemantics {
     }
 }
 
-fn invalid_reference() -> InterfaceValidationError {
-    crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference)
-}
-
 fn validate_callable_parameter_default(
     default: &crate::InterfaceCallableParameterDefault,
     surface: &PackageInterfaceSurface,
 ) -> Result<(), InterfaceValidationError> {
+    let subject = declaration_subject(&default.parameter);
+
     if validate_symbol_kind(&default.parameter, surface)? != SymbolKind::CallableParameter {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Reference,
-        ));
+        return Err(broken_declaration_rule(Rule::DefaultParameterKind, subject));
     }
 
     let parameter = local_symbol(&default.parameter)?;
@@ -409,10 +413,10 @@ fn validate_callable_parameter_default(
         .relationships_for(parameter, bray_symbols::SymbolRelationshipKind::DefaultProvider)
         .is_empty();
 
-    if default.is_present != has_provider {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Reference,
-        ));
+    match (default.is_present, has_provider) {
+        (true, false) => return Err(broken_declaration_rule(Rule::DefaultWithoutProvider, subject)),
+        (false, true) => return Err(broken_declaration_rule(Rule::ProviderWithoutDefault, subject)),
+        _ => {}
     }
 
     Ok(())
@@ -479,31 +483,41 @@ mod tests {
             ],
         );
 
-        for (term, domain, valid) in [
-            (None, PredicateDomain::Value, true),
-            (None, PredicateDomain::Execution, false),
-            (Some(0), PredicateDomain::Value, true),
-            (Some(0), PredicateDomain::Execution, false),
-            (Some(1), PredicateDomain::Execution, true),
-            (Some(1), PredicateDomain::Value, false),
-            (Some(1), PredicateDomain::Trusted, false),
-            (Some(0), PredicateDomain::Trusted, true),
-            (Some(2), PredicateDomain::Execution, true),
-            (Some(3), PredicateDomain::Execution, false),
-            (Some(4), PredicateDomain::Execution, false),
-            (Some(5), PredicateDomain::Execution, true),
-            (Some(5), PredicateDomain::Value, false),
-            (Some(6), PredicateDomain::Execution, true),
-            (Some(7), PredicateDomain::Execution, false),
+        use bray_diagnostics::{DiagnosticInterfaceDeclarationRule as Rule, DiagnosticInterfaceSemanticRule};
+
+        let rule = |rule| Err(crate::semantic::codec::broken_declaration_rule(rule, None));
+        let outside = || rule(Rule::ExecutionRequirementOutsideExecutionDomain);
+        let without = || rule(Rule::ExecutionDomainWithoutRequirement);
+        let arguments = || rule(Rule::ExecutionRequirementArguments);
+
+        for (term, domain, expected) in [
+            (None, PredicateDomain::Value, Ok(())),
+            (None, PredicateDomain::Execution, without()),
+            (Some(0), PredicateDomain::Value, Ok(())),
+            (Some(0), PredicateDomain::Execution, without()),
+            (Some(1), PredicateDomain::Execution, Ok(())),
+            (Some(1), PredicateDomain::Value, outside()),
+            (Some(1), PredicateDomain::Trusted, outside()),
+            (Some(0), PredicateDomain::Trusted, Ok(())),
+            (Some(2), PredicateDomain::Execution, Ok(())),
+            (
+                Some(3),
+                PredicateDomain::Execution,
+                Err(crate::semantic::codec::broken_rule(
+                    DiagnosticInterfaceSemanticRule::TermCycle,
+                    Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::ConstantTerm(3)),
+                )),
+            ),
+            (Some(4), PredicateDomain::Execution, arguments()),
+            (Some(5), PredicateDomain::Execution, Ok(())),
+            (Some(5), PredicateDomain::Value, outside()),
+            (Some(6), PredicateDomain::Execution, Ok(())),
+            (Some(7), PredicateDomain::Execution, arguments()),
         ] {
             let summary = PredicateSemanticSummary::new(InterfaceDependencyContractId::new(0))
                 .with_condition(term.map(InterfaceConstantTermId::new), domain);
 
-            assert_eq!(
-                semantics.validate_predicate_summary(summary).is_ok(),
-                valid,
-                "{term:?} {domain:?}"
-            );
+            assert_eq!(semantics.validate_predicate_summary(summary), expected, "{term:?} {domain:?}");
         }
     }
 
@@ -542,17 +556,30 @@ mod tests {
             [],
         );
 
-        for (assertion, valid) in [
-            (None, true),
-            (Some(None), true),
-            (Some(Some(0)), true),
-            (Some(Some(1)), false),
-            (Some(Some(2)), false),
+        for (assertion, expected) in [
+            (None, Ok(())),
+            (Some(None), Ok(())),
+            (Some(Some(0)), Ok(())),
+            (
+                Some(Some(1)),
+                Err(crate::semantic::codec::broken_declaration_rule(
+                    bray_diagnostics::DiagnosticInterfaceDeclarationRule::AssertionMessageNotString,
+                    Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::ConstantValue(1)),
+                )),
+            ),
+            (
+                Some(Some(2)),
+                Err(crate::semantic::codec::missing_slot(
+                    crate::InterfaceValidationField::ConstantValue,
+                    2,
+                    2,
+                )),
+            ),
         ] {
             let summary = bray_symbols::PredicateSemanticSummary::new(InterfaceDependencyContractId::new(0))
                 .with_assertion(assertion.map(|message| message.map(InterfaceConstantValueId::new)));
 
-            assert_eq!(semantics.validate_predicate_summary(summary).is_ok(), valid, "{assertion:?}");
+            assert_eq!(semantics.validate_predicate_summary(summary), expected, "{assertion:?}");
         }
     }
 }

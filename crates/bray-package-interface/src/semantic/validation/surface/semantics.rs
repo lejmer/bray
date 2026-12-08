@@ -1,5 +1,8 @@
+use bray_diagnostics::{DiagnosticInterfaceDeclarationRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
 use bray_symbols::{DeclaredStorageShape, SymbolKind};
 
+use crate::semantic::codec::broken_declaration_rule;
+use crate::semantic::validation::lookup::declaration_subject;
 use crate::validation::is_strictly_sorted;
 use crate::{
     InterfaceIds, InterfaceLimit, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference,
@@ -62,8 +65,9 @@ impl InterfaceSemantics {
             .expect("value-graph validation establishes trait application indices");
 
         if validate_symbol_kind(&application.definition(), surface)? != SymbolKind::Trait {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
+            return Err(broken_declaration_rule(
+                Rule::TraitApplicationNotTrait,
+                declaration_subject(&application.definition()),
             ));
         }
 
@@ -71,42 +75,60 @@ impl InterfaceSemantics {
     }
 
     fn validate_surface_ordering(&self) -> Result<(), InterfaceValidationError> {
-        if !self
-            .constraints
-            .windows(2)
-            .all(|pair| (&pair[0].owner, pair[0].constraint.ordinal()) < (&pair[1].owner, pair[1].constraint.ordinal()))
-            || !self.callable_contracts.windows(2).all(|pair| pair[0].owner < pair[1].owner)
-            || !self.callable_signatures.windows(2).all(|pair| pair[0].owner < pair[1].owner)
-            || !self.generic_declarations.windows(2).all(|pair| pair[0].owner < pair[1].owner)
-            || !self
-                .callable_parameter_defaults
-                .windows(2)
-                .all(|pair| pair[0].parameter < pair[1].parameter)
-            || !self
-                .predicate_definitions
-                .windows(2)
-                .all(|pair| pair[0].signature().owner() < pair[1].signature().owner())
-            || !self.declared_types.windows(2).all(|pair| pair[0].owner < pair[1].owner)
-            || !self
-                .type_representations
-                .windows(2)
-                .all(|pair| pair[0].subject() < pair[1].subject())
-            || !self
-                .implementations
-                .windows(2)
-                .all(|pair| pair[0].implementation < pair[1].implementation)
-            || !is_strictly_sorted(&self.coherence)
-            || !self
-                .target_dependencies
-                .windows(2)
-                .all(|pair| (&pair[0].owner, pair[0].dependency.input()) < (&pair[1].owner, pair[1].dependency.input()))
-            || !self.abi_dependencies.windows(2).all(|pair| pair[0].symbol < pair[1].symbol)
-            || !self.runtime_requirements.windows(2).all(|pair| pair[0].owner < pair[1].owner)
-            || !is_strictly_sorted(&self.provenance)
-        {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+        use InterfaceSemanticRecordKind as Kind;
+
+        check_record_order(&self.constraints, Kind::GenericConstraint, |left, right| {
+            (&left.owner, left.constraint.ordinal()) < (&right.owner, right.constraint.ordinal())
+        })?;
+
+        check_record_order(&self.callable_contracts, Kind::CallableContracts, |left, right| {
+            left.owner < right.owner
+        })?;
+
+        check_record_order(&self.callable_signatures, Kind::CallableSignature, |left, right| {
+            left.owner < right.owner
+        })?;
+
+        check_record_order(&self.generic_declarations, Kind::GenericDeclaration, |left, right| {
+            left.owner < right.owner
+        })?;
+
+        check_record_order(
+            &self.callable_parameter_defaults,
+            Kind::CallableParameterDefault,
+            |left, right| left.parameter < right.parameter,
+        )?;
+
+        check_record_order(&self.predicate_definitions, Kind::PredicateDefinition, |left, right| {
+            left.signature().owner() < right.signature().owner()
+        })?;
+
+        check_record_order(&self.declared_types, Kind::DeclaredType, |left, right| left.owner < right.owner)?;
+
+        check_record_order(&self.type_representations, Kind::TypeRepresentation, |left, right| {
+            left.subject() < right.subject()
+        })?;
+
+        check_record_order(&self.implementations, Kind::Implementation, |left, right| {
+            left.implementation < right.implementation
+        })?;
+
+        check_record_order(&self.target_dependencies, Kind::TargetProperty, |left, right| {
+            (&left.owner, left.dependency.input()) < (&right.owner, right.dependency.input())
+        })?;
+
+        check_record_order(&self.abi_dependencies, Kind::Abi, |left, right| left.symbol < right.symbol)?;
+
+        check_record_order(&self.runtime_requirements, Kind::Runtime, |left, right| {
+            left.owner < right.owner
+        })?;
+
+        if !is_strictly_sorted(&self.coherence) {
+            return Err(broken_declaration_rule(Rule::CoherenceOrder, None));
+        }
+
+        if !is_strictly_sorted(&self.provenance) {
+            return Err(broken_declaration_rule(Rule::ProvenanceOrder, None));
         }
 
         Ok(())
@@ -192,69 +214,73 @@ impl InterfaceSemantics {
                 let owner = local_symbol(&subject)?;
                 let owner_kind = validate_symbol_kind(&subject, surface)?;
 
-                if !matches!(owner_kind, SymbolKind::Struct | SymbolKind::Union)
-                    || representation.is_recovered()
-                    || [representation.alignment(), representation.packing()]
-                        .into_iter()
-                        .flatten()
-                        .any(|value| !value.is_power_of_two())
-                {
-                    return Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Reference,
-                    ));
+                let owner_subject = Some(Subject::Declaration(owner.raw()));
+                let broken = |rule| Err(broken_declaration_rule(rule, owner_subject));
+
+                if !matches!(owner_kind, SymbolKind::Struct | SymbolKind::Union) {
+                    return broken(Rule::RepresentationOwnerKind);
+                }
+
+                if representation.is_recovered() {
+                    return broken(Rule::RepresentationRecovered);
+                }
+
+                if representation.alignment().is_some_and(|value| !value.is_power_of_two()) {
+                    return broken(Rule::RepresentationAlignment);
+                }
+
+                if representation.packing().is_some_and(|value| !value.is_power_of_two()) {
+                    return broken(Rule::RepresentationPacking);
                 }
 
                 if owner_kind != SymbolKind::Union
                     && (representation.union_tag_type().is_some() || !representation.union_tags().is_empty())
                 {
-                    return Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Reference,
-                    ));
+                    return broken(Rule::UnionTagsOnNonUnion);
                 }
 
                 for tag in representation.union_tags() {
                     let variant = local_symbol(&tag.variant())?;
+                    let subject = Some(Subject::Declaration(variant.raw()));
 
-                    if validate_symbol_kind(&tag.variant(), surface)? != SymbolKind::UnionVariant
-                        || !surface
-                            .relationships_for(owner, bray_symbols::SymbolRelationshipKind::UnionVariant)
-                            .iter()
-                            .any(|relationship| relationship.member() == variant)
-                    {
-                        return Err(crate::semantic::codec::invalid_value(
-                            crate::InterfaceValidationField::Reference,
-                        ));
+                    if validate_symbol_kind(&tag.variant(), surface)? != SymbolKind::UnionVariant {
+                        return Err(broken_declaration_rule(Rule::UnionTagVariantKind, subject));
+                    }
+
+                    if !has_relationship(surface, owner, bray_symbols::SymbolRelationshipKind::UnionVariant, variant) {
+                        return Err(broken_declaration_rule(Rule::UnionTagVariantOwner, subject));
                     }
                 }
 
                 validate_storage_shape(representation.storage(), owner, owner_kind, surface)?;
 
                 if representation.copy_contract() == bray_symbols::DeclaredCopyContract::Conditional {
-                    if representation.copy_dependencies().is_empty()
-                        || !is_strictly_sorted(representation.copy_dependencies())
-                    {
-                        return Err(crate::semantic::codec::invalid_value(
-                            crate::InterfaceValidationField::Reference,
-                        ));
+                    if representation.copy_dependencies().is_empty() {
+                        return broken(Rule::CopyDependenciesEmpty);
+                    }
+
+                    if !is_strictly_sorted(representation.copy_dependencies()) {
+                        return broken(Rule::CopyDependencyOrder);
                     }
                 } else if !representation.copy_dependencies().is_empty() {
-                    return Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Reference,
-                    ));
+                    return broken(Rule::CopyDependenciesWithoutConditionalCopy);
                 }
 
                 for dependency in representation.copy_dependencies() {
                     let parameter = local_symbol(dependency)?;
+                    let subject = Some(Subject::Declaration(parameter.raw()));
 
-                    if validate_symbol_kind(dependency, surface)? != SymbolKind::GenericTypeParameter
-                        || !surface
-                            .relationships_for(owner, bray_symbols::SymbolRelationshipKind::GenericParameter)
-                            .iter()
-                            .any(|relationship| relationship.member() == parameter)
-                    {
-                        return Err(crate::semantic::codec::invalid_value(
-                            crate::InterfaceValidationField::Reference,
-                        ));
+                    if validate_symbol_kind(dependency, surface)? != SymbolKind::GenericTypeParameter {
+                        return Err(broken_declaration_rule(Rule::CopyDependencyKind, subject));
+                    }
+
+                    if !has_relationship(
+                        surface,
+                        owner,
+                        bray_symbols::SymbolRelationshipKind::GenericParameter,
+                        parameter,
+                    ) {
+                        return Err(broken_declaration_rule(Rule::CopyDependencyOwner, subject));
                     }
                 }
 
@@ -284,12 +310,12 @@ impl InterfaceSemantics {
         for coherence in &*self.coherence {
             self.validate_references(coherence, symbol_count, dependency_count)?;
 
-            if coherence.implementations.is_empty()
-                || !coherence.implementations.windows(2).all(|pair| pair[0] < pair[1])
-            {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ));
+            if coherence.implementations.is_empty() {
+                return Err(broken_declaration_rule(Rule::CoherenceEmpty, None));
+            }
+
+            if !coherence.implementations.windows(2).all(|pair| pair[0] < pair[1]) {
+                return Err(broken_declaration_rule(Rule::CoherenceImplementationOrder, None));
             }
         }
 
@@ -322,8 +348,9 @@ impl InterfaceSemantics {
             limits.check(InterfaceLimit::StringLength, saturating_u64(provenance.document.as_str().len()))?;
 
             if provenance.start > provenance.end {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
+                return Err(broken_declaration_rule(
+                    Rule::ProvenanceRange,
+                    declaration_subject(&provenance.symbol),
                 ));
             }
         }
@@ -343,13 +370,20 @@ impl InterfaceSemantics {
 
                 limits.check(InterfaceLimit::RecordCount, saturating_u64(runtime.frames().len()))?;
 
-                if runtime.requirements().runtime().is_some()
-                    || !runtime.requirements().roles().is_empty()
-                    || runtime.frames().is_empty() != runtime.requirements().frame_abi().is_none()
-                {
-                    return Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Reference,
-                    ));
+                let subject = declaration_subject(runtime.owner());
+
+                if runtime.requirements().runtime().is_some() {
+                    return Err(broken_declaration_rule(Rule::RuntimeRequirementRuntime, subject));
+                }
+
+                if !runtime.requirements().roles().is_empty() {
+                    return Err(broken_declaration_rule(Rule::RuntimeRequirementRoles, subject));
+                }
+
+                match (runtime.frames().is_empty(), runtime.requirements().frame_abi().is_some()) {
+                    (false, false) => return Err(broken_declaration_rule(Rule::FramesWithoutFrameAbi, subject)),
+                    (true, true) => return Err(broken_declaration_rule(Rule::FrameAbiWithoutFrames, subject)),
+                    _ => {}
                 }
 
                 for value in [
@@ -382,41 +416,30 @@ fn validate_storage_shape(
     match storage {
         DeclaredStorageShape::Structure(members) if owner_kind == SymbolKind::Struct => {
             for field in members.iter().filter_map(|member| member.field()) {
-                validate_storage_member(
-                    &field,
-                    owner,
-                    SymbolKind::StructField,
-                    bray_symbols::SymbolRelationshipKind::StructField,
-                    surface,
-                )?;
+                validate_storage_member(&field, owner, SymbolKind::StructField, surface)?;
             }
         }
         DeclaredStorageShape::Union(variants) if owner_kind == SymbolKind::Union => {
             for variant in &**variants {
                 let variant_id = local_symbol(&variant.variant())?;
 
-                validate_storage_member(
-                    &variant.variant(),
-                    owner,
-                    SymbolKind::UnionVariant,
-                    bray_symbols::SymbolRelationshipKind::UnionVariant,
-                    surface,
-                )?;
+                validate_storage_member(&variant.variant(), owner, SymbolKind::UnionVariant, surface)?;
 
                 for field in variant.members().iter().filter_map(|member| member.field()) {
-                    validate_storage_member(
-                        &field,
-                        variant_id,
-                        SymbolKind::UnionPayloadField,
-                        bray_symbols::SymbolRelationshipKind::UnionPayloadField,
-                        surface,
-                    )?;
+                    validate_storage_member(&field, variant_id, SymbolKind::UnionPayloadField, surface)?;
                 }
             }
         }
-        DeclaredStorageShape::Structure(_) | DeclaredStorageShape::Union(_) => {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
+        DeclaredStorageShape::Structure(_) => {
+            return Err(broken_declaration_rule(
+                Rule::StructureShapeOnUnion,
+                Some(Subject::Declaration(owner.raw())),
+            ));
+        }
+        DeclaredStorageShape::Union(_) => {
+            return Err(broken_declaration_rule(
+                Rule::UnionShapeOnStruct,
+                Some(Subject::Declaration(owner.raw())),
             ));
         }
     }
@@ -428,23 +451,58 @@ fn validate_storage_member(
     member: &InterfaceSymbolReference,
     owner: bray_symbols::InterfaceSymbolId,
     expected_kind: SymbolKind,
-    relationship_kind: bray_symbols::SymbolRelationshipKind,
     surface: &PackageInterfaceSurface,
 ) -> Result<(), InterfaceValidationError> {
-    let member_id = local_symbol(member)?;
+    use bray_symbols::SymbolRelationshipKind as Relationship;
 
-    if validate_symbol_kind(member, surface)? != expected_kind
-        || !surface
-            .relationships_for(owner, relationship_kind)
-            .iter()
-            .any(|relationship| relationship.member() == member_id)
-    {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Reference,
-        ));
+    let (relationship, kind_rule) = match expected_kind {
+        SymbolKind::StructField => (Relationship::StructField, Rule::StorageFieldKind),
+        SymbolKind::UnionVariant => (Relationship::UnionVariant, Rule::StorageVariantKind),
+        SymbolKind::UnionPayloadField => (Relationship::UnionPayloadField, Rule::StoragePayloadFieldKind),
+        kind => panic!("storage shape validation has no rule for {kind:?} members"),
+    };
+
+    let member_id = local_symbol(member)?;
+    let subject = Some(Subject::Declaration(member_id.raw()));
+
+    if validate_symbol_kind(member, surface)? != expected_kind {
+        return Err(broken_declaration_rule(kind_rule, subject));
+    }
+
+    if !has_relationship(surface, owner, relationship, member_id) {
+        return Err(broken_declaration_rule(Rule::StorageMemberOwner, subject));
     }
 
     Ok(())
+}
+
+/// Checks that records are in strictly increasing key order and names the first record that is not.
+fn check_record_order<T>(
+    records: &[T],
+    kind: InterfaceSemanticRecordKind,
+    in_order: impl Fn(&T, &T) -> bool,
+) -> Result<(), InterfaceValidationError> {
+    match records.windows(2).position(|pair| !in_order(&pair[0], &pair[1])) {
+        Some(index) => Err(semantic_record_error(
+            broken_declaration_rule(Rule::RecordOrder, None),
+            kind,
+            index + 1,
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Returns whether the surface relates the member to the owner through this relationship.
+fn has_relationship(
+    surface: &PackageInterfaceSurface,
+    owner: bray_symbols::InterfaceSymbolId,
+    relationship: bray_symbols::SymbolRelationshipKind,
+    member: bray_symbols::InterfaceSymbolId,
+) -> bool {
+    surface
+        .relationships_for(owner, relationship)
+        .iter()
+        .any(|candidate| candidate.member() == member)
 }
 
 #[cfg(test)]
@@ -455,6 +513,8 @@ mod tests {
         InterfaceType, InterfaceTypeId,
     };
     use bray_symbols::{PackageIdentity, SymbolKind};
+
+    use super::{Rule, Subject, broken_declaration_rule};
 
     #[test]
     fn trait_member_projections_reject_wrong_owners_and_kinds() {
@@ -500,6 +560,12 @@ mod tests {
                 constant.clone()
             };
 
+            let InterfaceSymbolReference::Local(member_symbol) = &member else {
+                panic!("fixture member is local");
+            };
+
+            let member_symbol = *member_symbol;
+
             let mut types = vec![InterfaceType::Tuple([].into())];
             let mut terms = Vec::new();
 
@@ -531,9 +597,19 @@ mod tests {
                 )
                 .with_values([], types, [], terms);
 
+            let broken = match (wrong_kind, type_projection) {
+                (true, true) => Some(Rule::TraitTypeMemberKind),
+                (true, false) => Some(Rule::TraitConstantMemberKind),
+                (false, _) if wrong_owner => Some(Rule::TraitMemberOwner),
+                (false, _) => None,
+            };
+
             assert_eq!(
-                semantics.validate_trait_member_projections(&surface).is_ok(),
-                !wrong_owner && !wrong_kind
+                semantics.validate_trait_member_projections(&surface),
+                broken.map_or(Ok(()), |rule| Err(broken_declaration_rule(
+                    rule,
+                    Some(Subject::Declaration(member_symbol.raw()))
+                ))),
             );
         }
     }

@@ -1,7 +1,8 @@
 mod coherence;
 mod common;
 pub(in crate::semantic) use common::{
-    broken_rule, invalid_discriminant, invalid_semantic_value, invalid_value, malformed, missing_slot, unsupported,
+    broken_declaration_rule, broken_rule, invalid_discriminant, invalid_semantic_value, invalid_value, malformed,
+    missing_slot, unsupported,
 };
 mod decoding;
 mod encoding;

@@ -81,11 +81,11 @@ impl InterfaceSemantics {
 
                 let callable_type = *signature.signature().callable_type();
 
-                let InterfaceType::Callable(callable) = self.type_at(callable_type)? else {
-                    return Err(broken_rule(
-                        Rule::ForeignAssertionSignatureNotCallable,
-                        Some(Subject::Type(callable_type.raw())),
-                    ));
+                // Every signature is validated before any execution contract.
+                let InterfaceType::Callable(callable) =
+                    self.type_at(callable_type).expect("signature types are in range")
+                else {
+                    panic!("signature validation establishes that type {callable_type:?} is a callable type");
                 };
 
                 if callable.trust() != bray_symbols::CallableTrust::Trusted {

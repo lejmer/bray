@@ -29,11 +29,10 @@ pub(super) const fn format_english_interface_semantic_rule(rule: Rule) -> &'stat
             "gives a captured operation a different operand count than the operation requires"
         }
         Rule::AggregateFieldDuplicate => "selects the same field more than once in a captured aggregate",
-        Rule::CapturedProjectionKind => {
-            "projects a captured value through any element or an address target, which a captured value cannot hold"
-        }
+        Rule::CapturedProjectionAnyElement => "projects a captured value through any element of an array",
+        Rule::CapturedProjectionAddressTarget => "projects a captured value through an address target",
         Rule::CarrierOwnerRoot => {
-            "names an owner of a carried guarantee that is not the receiver, a parameter, the result or a static instance"
+            "names an owner of a carried guarantee outside the receiver, the parameters, the result and the static instances"
         }
         Rule::CarrierElementOrdinal => {
             "projects an element of a carried guarantee through a term that is not a 32-bit integer constant"
@@ -102,16 +101,13 @@ pub(super) const fn format_english_interface_semantic_rule(rule: Rule) -> &'stat
         Rule::IntrinsicEvidenceWithBody => "claims compiler intrinsic evidence for a callable that has a body",
         Rule::IntrinsicEvidenceWithDependencies => "gives compiler intrinsic evidence dependencies",
         Rule::IntrinsicEvidenceObligation => {
-            "claims compiler intrinsic evidence for an obligation other than observation, termination, finite iteration, purity or totality"
+            "claims compiler intrinsic evidence for an obligation outside observation, termination, finite iteration, purity and totality"
         }
         Rule::RequirementOriginWithBody => "claims requirement evidence for a callable that has a body",
         Rule::RequirementOriginOwnerNotTrait => "claims requirement evidence for a callable whose owner is not a trait",
         Rule::RequirementOriginWithDependencies => "gives requirement evidence dependencies",
         Rule::ForeignAssertionWithBody => "asserts foreign execution evidence for a callable that has a body",
         Rule::ForeignAssertionWithDependencies => "gives foreign assertion evidence dependencies",
-        Rule::ForeignAssertionSignatureNotCallable => {
-            "asserts foreign execution evidence for a signature whose type is not a callable type"
-        }
         Rule::ForeignAssertionUntrusted => "asserts foreign execution evidence for a callable that is not trusted",
         Rule::ForeignAssertionDeferred => "asserts foreign execution evidence for a callable with deferred execution",
         Rule::ForeignAssertionBrayAbi => {
@@ -121,7 +117,6 @@ pub(super) const fn format_english_interface_semantic_rule(rule: Rule) -> &'stat
             "asserts foreign execution evidence for a callable without the trusted foreign call capability"
         }
         Rule::CheckedBodyWithoutBody => "claims checked body evidence for a callable that has no body",
-        Rule::PhaseSignatureNotCallable => "gives a callable signature a type that is not a callable type",
         Rule::PromisesWithoutContract => "promises execution properties for a callable that has no callable contract",
         Rule::PhasePropertiesMismatch => {
             "gives a callable type phase execution properties that differ from the phase execution properties of its contract"
@@ -148,11 +143,33 @@ pub(super) const fn format_english_interface_semantic_rule(rule: Rule) -> &'stat
         Rule::PromiseWithoutDomain => {
             "promises an execution property that no execution domain with the same entry conditions provides"
         }
-        Rule::ExecutionRequirementArguments => "passes arguments to an execution requirement predicate",
         Rule::ExecutionConditionWorkExceeded => {
             "needs more steps to follow execution condition terms than the fixed work limit allows"
         }
-        Rule::ExecutionRequirementKind => "names an execution requirement through a symbol that is not a predicate",
+        Rule::StoredValueDestinationDuplicate => "stores two values to the same destination",
+        Rule::ReferenceRelationDuplicate => "lists the same reference relation more than once",
+        Rule::StoredValueDestinationRoot => {
+            "stores a value to a destination rooted outside the receiver, the parameters, the statics and the result"
+        }
+        Rule::StoredValueSourceRoot => {
+            "stores a value from a source rooted outside the receiver, the parameters and the statics"
+        }
+        Rule::StoredValueDereferenceLimit => {
+            "follows more dereferences in a stored value path than the fixed work limit allows"
+        }
+        Rule::TransferOutputSelectsElement => "transfers ownership through an output that selects array elements",
+        Rule::PreservationMaskSelectsElement => "preserves ownership through a path that selects array elements",
+        Rule::CleanupRequirementKind => {
+            "lists a requirement that is not a cleanup requirement among the synchronous cleanup requirements"
+        }
+        Rule::CleanupCallWithInputs => "passes inputs to a synchronous cleanup call among the cleanup requirements",
+        Rule::CleanupRequirementOutsideCleanup => "lists a cleanup requirement among the output requirements",
+        Rule::CleanupCallOutsideCleanup => {
+            "requests synchronous cleanup through a result call among the output requirements"
+        }
+        Rule::DependencyVariableUnbound => "names a dependency variable that no enclosing equation defines",
+        Rule::ResultCallInputOrder => "lists result call inputs out of strictly increasing root order",
+        Rule::ResultCallInputRoot => "passes a result call input rooted outside the receiver and the parameters",
     }
 }
 
@@ -163,24 +180,30 @@ pub(super) fn format_english_interface_semantic_subject(subject: Subject) -> Str
         Subject::ConstantTerm(term) => format!(", concerning constant term {term}"),
         Subject::Type(ty) => format!(", concerning type {ty}"),
         Subject::Parameter(parameter) => format!(", concerning parameter {parameter}"),
+        Subject::ConstantValue(value) => format!(", concerning constant value {value}"),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use bray_diagnostics::DiagnosticInterfaceSemanticRule;
 
     use super::format_english_interface_semantic_rule;
     use crate::catalog::{forbidden_ordinary_diagnostic_term, vague_predicate};
 
     #[test]
-    fn every_rule_renders_as_plain_english() {
-        for rule in DiagnosticInterfaceSemanticRule::ALL {
-            let message = format!(
-                "package-interface semantic record directory section {}",
-                format_english_interface_semantic_rule(*rule)
-            );
+    fn every_rule_renders_as_distinct_plain_english() {
+        let mut phrases = BTreeSet::new();
 
+        for rule in DiagnosticInterfaceSemanticRule::ALL {
+            let phrase = format_english_interface_semantic_rule(*rule);
+            let message = format!("package-interface semantic record directory section {phrase}");
+
+            assert!(!phrase.is_empty(), "{rule:?}");
+            assert!(phrases.insert(phrase), "{rule:?} repeats another phrase: {phrase}");
+            assert!(!phrase.split(' ').any(|word| word == "or"), "{rule:?}: {message}");
             assert!(!message.contains(['_', ';', '—']), "{rule:?}: {message}");
             assert_eq!(forbidden_ordinary_diagnostic_term(&message), None, "{rule:?}: {message}");
             assert_eq!(vague_predicate(&message), None, "{rule:?}: {message}");

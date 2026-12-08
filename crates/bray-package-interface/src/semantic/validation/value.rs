@@ -7,9 +7,12 @@ use crate::{
     InterfaceValidationLimits,
 };
 
+use bray_diagnostics::DiagnosticInterfaceSemanticRule as Rule;
+
 use super::saturating_u64;
 use super::surface::{validate_index, validate_symbol};
 use crate::InterfaceValidationField as Field;
+use crate::semantic::codec::broken_rule;
 use crate::semantic::model::{
     InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantValueKind, InterfaceType,
 };
@@ -96,9 +99,12 @@ impl InterfaceSemantics {
                 if stored_values
                     .windows(2)
                     .any(|pair| pair[0].destination() == pair[1].destination())
-                    || references.windows(2).any(|pair| origin(&pair[0]) == origin(&pair[1]))
                 {
-                    return Err(invalid_dependency());
+                    return Err(broken_rule(Rule::StoredValueDestinationDuplicate, None));
+                }
+
+                if references.windows(2).any(|pair| origin(&pair[0]) == origin(&pair[1])) {
+                    return Err(broken_rule(Rule::ReferenceRelationDuplicate, None));
                 }
             }
 
@@ -117,17 +123,19 @@ impl InterfaceSemantics {
                             | DependencySubjectRoot::StaticInstance(..)
                     ) || destination && matches!(root, DependencySubjectRoot::Result))
                     {
-                        return Err(crate::semantic::codec::invalid_value(
-                            crate::InterfaceValidationField::Dependency,
-                        ));
+                        let rule = if destination {
+                            Rule::StoredValueDestinationRoot
+                        } else {
+                            Rule::StoredValueSourceRoot
+                        };
+
+                        return Err(broken_rule(rule, None));
                     }
 
                     limits.check(InterfaceLimit::SemanticTypeDepth, u64::from(endpoint.dereferences()))?;
 
                     if u64::from(endpoint.dereferences()) > bray_symbols::EXECUTION_CONDITION_WORK_LIMIT as u64 {
-                        return Err(crate::semantic::codec::invalid_value(
-                            crate::InterfaceValidationField::Dependency,
-                        ));
+                        return Err(broken_rule(Rule::StoredValueDereferenceLimit, None));
                     }
                 }
             }
@@ -221,7 +229,10 @@ fn validate_cleanup_requirement(
             inputs,
             ..
         } if inputs.is_empty() => Ok(()),
-        _ => Err(invalid_dependency()),
+        DependencyRequirement::ResultCall {
+            output: DependencyCallOutput::SynchronousCleanup, ..
+        } => Err(broken_rule(Rule::CleanupCallWithInputs, None)),
+        _ => Err(broken_rule(Rule::CleanupRequirementKind, None)),
     }
 }
 
@@ -245,7 +256,9 @@ fn validate_dependency_requirement(
         DependencyRequirement::SynchronousCleanup(_)
         | DependencyRequirement::SynchronousInputCleanup { .. }
         | DependencyRequirement::FinalizerBodyCleanup(_)
-        | DependencyRequirement::DefaultCleanup { .. } => Err(invalid_dependency()),
+        | DependencyRequirement::DefaultCleanup { .. } => {
+            Err(broken_rule(Rule::CleanupRequirementOutsideCleanup, None))
+        }
         DependencyRequirement::Variable { depth, ordinal } => {
             let count = usize::try_from(*depth)
                 .ok()
@@ -255,7 +268,7 @@ fn validate_dependency_requirement(
             if count.is_some_and(|count| u64::from(ordinal.raw()) < count as u64) {
                 Ok(())
             } else {
-                Err(invalid_dependency())
+                Err(broken_rule(Rule::DependencyVariableUnbound, None))
             }
         }
         DependencyRequirement::FixedPoint { definitions, result } => {
@@ -271,10 +284,12 @@ fn validate_dependency_requirement(
             Ok(())
         }
         DependencyRequirement::ResultCall { output, inputs, .. } => {
-            if *output == DependencyCallOutput::SynchronousCleanup
-                || inputs.windows(2).any(|pair| pair[0].root() >= pair[1].root())
-            {
-                return Err(invalid_dependency());
+            if *output == DependencyCallOutput::SynchronousCleanup {
+                return Err(broken_rule(Rule::CleanupCallOutsideCleanup, None));
+            }
+
+            if inputs.windows(2).any(|pair| pair[0].root() >= pair[1].root()) {
+                return Err(broken_rule(Rule::ResultCallInputOrder, None));
             }
 
             for input in inputs.iter() {
@@ -282,7 +297,7 @@ fn validate_dependency_requirement(
                     input.root(),
                     DependencySubjectRoot::Receiver | DependencySubjectRoot::Parameter(_)
                 ) {
-                    return Err(invalid_dependency());
+                    return Err(broken_rule(Rule::ResultCallInputRoot, None));
                 }
 
                 nested(input.values(), scopes)?;
@@ -294,10 +309,6 @@ fn validate_dependency_requirement(
         DependencyRequirement::Direct { .. } => Ok(()),
         DependencyRequirement::Guarded(guarded) => nested(guarded.requirements(), scopes),
     }
-}
-
-const fn invalid_dependency() -> InterfaceValidationError {
-    crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency)
 }
 
 const fn invalid_dependency_value(defect: bray_diagnostics::DiagnosticSemanticValueDefect) -> InterfaceValidationError {
@@ -448,9 +459,7 @@ fn validate_owned_result(
         match result {
             bray_symbols::DependencyOwnedResult::Transfer(transfer) => {
                 if transfer.output().iter().any(selects_element) {
-                    return Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Reference,
-                    ));
+                    return Err(broken_rule(Rule::TransferOutputSelectsElement, None));
                 }
 
                 let mut masks = vec![(transfer.preservation(), depth.saturating_add(1))];
@@ -461,9 +470,7 @@ fn validate_owned_result(
 
                     for (projection, child) in mask.children() {
                         if selects_element(projection) {
-                            return Err(crate::semantic::codec::invalid_value(
-                                crate::InterfaceValidationField::Reference,
-                            ));
+                            return Err(broken_rule(Rule::PreservationMaskSelectsElement, None));
                         }
 
                         masks.push((child, depth.saturating_add(1)));
@@ -501,11 +508,23 @@ mod tests {
 
     #[test]
     fn stored_values_require_physical_input_and_output_roots() {
-        for (destination, source, valid) in [
-            (Root::Result, Root::Parameter(SymbolOrdinal::new(0)), true),
-            (Root::EvaluationStorage, Root::Parameter(SymbolOrdinal::new(0)), false),
-            (Root::Result, Root::ScopedCapability(SymbolOrdinal::new(0)), false),
-            (Root::Result, Root::Result, false),
+        for (destination, source, broken) in [
+            (Root::Result, Root::Parameter(SymbolOrdinal::new(0)), None),
+            (
+                Root::EvaluationStorage,
+                Root::Parameter(SymbolOrdinal::new(0)),
+                Some(DiagnosticInterfaceSemanticRule::StoredValueDestinationRoot),
+            ),
+            (
+                Root::Result,
+                Root::ScopedCapability(SymbolOrdinal::new(0)),
+                Some(DiagnosticInterfaceSemanticRule::StoredValueSourceRoot),
+            ),
+            (
+                Root::Result,
+                Root::Result,
+                Some(DiagnosticInterfaceSemanticRule::StoredValueSourceRoot),
+            ),
         ] {
             let path = |root| DependencyStoredValuePath::new(DependencySubject::new(root, []), 0);
 
@@ -524,18 +543,10 @@ mod tests {
                 ..InterfaceSemantics::default()
             };
 
-            let result = semantics.validate_value_graph(0, 0, InterfaceValidationLimits::default());
-
-            if valid {
-                assert_eq!(result, Ok(()));
-            } else {
-                assert_eq!(
-                    result,
-                    Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Dependency
-                    ))
-                );
-            }
+            assert_eq!(
+                semantics.validate_value_graph(0, 0, InterfaceValidationLimits::default()),
+                broken.map_or(Ok(()), |rule| Err(crate::semantic::codec::broken_rule(rule, None))),
+            );
         }
     }
 
@@ -607,17 +618,14 @@ mod tests {
 
         let rule = |rule| Err(crate::semantic::codec::broken_rule(rule, None));
 
-        let dependency = || {
-            Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Dependency,
-            ))
-        };
-
         for (outcome, expected) in [
             (writes, rule(DiagnosticInterfaceSemanticRule::CapturedBindingOrder)),
             (payloads, rule(DiagnosticInterfaceSemanticRule::ReportPayloadOrder)),
-            (stored_values, dependency()),
-            (references, dependency()),
+            (
+                stored_values,
+                rule(DiagnosticInterfaceSemanticRule::StoredValueDestinationDuplicate),
+            ),
+            (references, rule(DiagnosticInterfaceSemanticRule::ReferenceRelationDuplicate)),
             (
                 ownership,
                 Err(crate::semantic::codec::invalid_semantic_value(
@@ -635,8 +643,9 @@ mod tests {
         let input = InterfaceConstantTermId::new(0);
 
         let unsupported = || {
-            Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
+            Err(crate::semantic::codec::broken_rule(
+                DiagnosticInterfaceSemanticRule::TransferOutputSelectsElement,
+                None,
             ))
         };
 
@@ -751,8 +760,9 @@ mod tests {
             } else {
                 assert_eq!(
                     result,
-                    Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Dependency
+                    Err(crate::semantic::codec::broken_rule(
+                        DiagnosticInterfaceSemanticRule::DependencyVariableUnbound,
+                        None
                     ))
                 );
             }
@@ -766,10 +776,12 @@ mod tests {
             ..InterfaceSemantics::default()
         };
 
-        assert!(
-            semantics
-                .validate_value_graph(0, 0, InterfaceValidationLimits::default())
-                .is_err()
+        assert_eq!(
+            semantics.validate_value_graph(0, 0, InterfaceValidationLimits::default()),
+            Err(crate::semantic::codec::broken_rule(
+                DiagnosticInterfaceSemanticRule::DependencyVariableUnbound,
+                None
+            ))
         );
     }
 }

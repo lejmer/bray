@@ -477,16 +477,22 @@ mod tests {
             panic!("test runtime identity must be valid");
         };
 
-        for requirements in [
-            runtime_requirements(
-                Some(runtime),
-                [],
-                Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0))),
+        for (requirements, rule) in [
+            (
+                runtime_requirements(
+                    Some(runtime),
+                    [],
+                    Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0))),
+                ),
+                bray_diagnostics::DiagnosticInterfaceDeclarationRule::RuntimeRequirementRuntime,
             ),
-            runtime_requirements(
-                None,
-                [RuntimeAbiRole::TaskStart],
-                Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0))),
+            (
+                runtime_requirements(
+                    None,
+                    [RuntimeAbiRole::TaskStart],
+                    Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0))),
+                ),
+                bray_diagnostics::DiagnosticInterfaceDeclarationRule::RuntimeRequirementRoles,
             ),
         ] {
             let semantics = bundle
@@ -500,9 +506,10 @@ mod tests {
 
             assert_eq!(
                 encode_semantics(&semantics, surface, InterfaceValidationLimits::default()),
-                Err(semantic_invalid_value(
+                Err(declaration_rule_error(
                     InterfaceSemanticRecordKind::Runtime,
-                    InterfaceValidationField::Reference,
+                    rule,
+                    declaration_of(&owner)
                 ))
             );
         }
@@ -515,28 +522,33 @@ mod tests {
         let owner = local_by_kind(surface, SymbolKind::Function);
         let abi = RuntimeAbiVersion::new(1, 0);
 
+        let subject = declaration_of(&owner);
+
         let cases = [
-            InterfaceRuntimeRequirement::new(
-                owner.clone(),
-                [],
-                runtime_requirements(None, [], Some(ProtectedFrameAbiVersions::uniform(abi))),
+            (
+                InterfaceRuntimeRequirement::new(
+                    owner.clone(),
+                    [],
+                    runtime_requirements(None, [], Some(ProtectedFrameAbiVersions::uniform(abi))),
+                ),
+                bray_diagnostics::DiagnosticInterfaceDeclarationRule::FrameAbiWithoutFrames,
             ),
-            InterfaceRuntimeRequirement::new(
-                owner,
-                [ProtectedAsyncFrameId::new([37; 32])],
-                runtime_requirements(None, [], None),
+            (
+                InterfaceRuntimeRequirement::new(
+                    owner,
+                    [ProtectedAsyncFrameId::new([37; 32])],
+                    runtime_requirements(None, [], None),
+                ),
+                bray_diagnostics::DiagnosticInterfaceDeclarationRule::FramesWithoutFrameAbi,
             ),
         ];
 
-        for requirement in cases {
+        for (requirement, rule) in cases {
             let semantics = bundle.semantics().clone().with_runtime_requirements([requirement]);
 
             assert_eq!(
                 encode_semantics(&semantics, surface, InterfaceValidationLimits::default()),
-                Err(semantic_invalid_value(
-                    InterfaceSemanticRecordKind::Runtime,
-                    InterfaceValidationField::Reference,
-                ))
+                Err(declaration_rule_error(InterfaceSemanticRecordKind::Runtime, rule, subject))
             );
         }
     }
@@ -558,6 +570,7 @@ mod tests {
             ),
         );
 
+        let structure_subject = declaration_of(&structure);
         let invalid_kind = InterfaceTypeRepresentation::with_storage(structure, DeclaredStorageShape::Union([].into()));
 
         let representation_error = |cause| InterfaceValidationError::Malformed {
@@ -579,7 +592,10 @@ mod tests {
             ),
             (
                 invalid_kind,
-                InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Reference },
+                InterfaceMalformedCause::DeclarationRule {
+                    rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::UnionShapeOnStruct,
+                    subject: structure_subject,
+                },
             ),
         ] {
             let semantics = bundle.semantics().clone().with_type_representations([representation]);
@@ -1111,9 +1127,10 @@ mod tests {
 
         assert_eq!(
             encode_semantics(&invalid_signature_semantics, surface, InterfaceValidationLimits::default(),),
-            Err(semantic_invalid_value(
+            Err(declaration_rule_error(
                 InterfaceSemanticRecordKind::CallableSignature,
-                InterfaceValidationField::Reference,
+                bray_diagnostics::DiagnosticInterfaceDeclarationRule::SignatureTypeNotCallable,
+                Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Type(0)),
             ))
         );
 
@@ -1131,9 +1148,10 @@ mod tests {
 
         assert_eq!(
             encode_semantics(&reversed_generic_semantics, surface, InterfaceValidationLimits::default(),),
-            Err(semantic_invalid_value(
+            Err(declaration_rule_error(
                 InterfaceSemanticRecordKind::GenericDeclaration,
-                InterfaceValidationField::Reference,
+                bray_diagnostics::DiagnosticInterfaceDeclarationRule::GenericParametersMismatch,
+                declaration_of(generic.owner()),
             ))
         );
 
@@ -1150,9 +1168,10 @@ mod tests {
 
         assert_eq!(
             encode_semantics(&absent_default_semantics, surface, InterfaceValidationLimits::default(),),
-            Err(semantic_invalid_value(
+            Err(declaration_rule_error(
                 InterfaceSemanticRecordKind::CallableParameterDefault,
-                InterfaceValidationField::Reference,
+                bray_diagnostics::DiagnosticInterfaceDeclarationRule::ProviderWithoutDefault,
+                declaration_of(default.parameter()),
             ))
         );
     }
@@ -1333,13 +1352,25 @@ mod tests {
         )
     }
 
-    const fn semantic_invalid_value(
+    fn declaration_rule_error(
         kind: InterfaceSemanticRecordKind,
-        field: InterfaceValidationField,
+        rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule,
+        subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,
     ) -> InterfaceValidationError {
         InterfaceValidationError::Malformed {
             context: InterfaceValidationContext::SemanticRecord { kind, index: 0 },
-            cause: InterfaceMalformedCause::InvalidValue { field },
+            cause: InterfaceMalformedCause::DeclarationRule { rule, subject },
+        }
+    }
+
+    fn declaration_of(
+        reference: &InterfaceSymbolReference,
+    ) -> Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject> {
+        match reference {
+            InterfaceSymbolReference::Local(symbol) => {
+                Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Declaration(symbol.raw()))
+            }
+            _ => panic!("test symbol must be local"),
         }
     }
 

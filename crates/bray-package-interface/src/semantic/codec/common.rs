@@ -355,6 +355,13 @@ pub(in crate::semantic) const fn broken_rule(
     malformed(InterfaceMalformedCause::SemanticRule { rule, subject })
 }
 
+pub(in crate::semantic) const fn broken_declaration_rule(
+    rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule,
+    subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,
+) -> InterfaceValidationError {
+    malformed(InterfaceMalformedCause::DeclarationRule { rule, subject })
+}
+
 /// Reports a reference to a table slot past the end of its table.
 pub(in crate::semantic) fn missing_slot(
     field: InterfaceValidationField,

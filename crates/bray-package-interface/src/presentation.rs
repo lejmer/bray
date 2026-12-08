@@ -428,6 +428,9 @@ const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> Diagnosti
         InterfaceMalformedCause::SemanticRule { rule, subject } => {
             DiagnosticInterfaceMalformedCause::SemanticRule { rule, subject }
         }
+        InterfaceMalformedCause::DeclarationRule { rule, subject } => {
+            DiagnosticInterfaceMalformedCause::DeclarationRule { rule, subject }
+        }
         InterfaceMalformedCause::UnitRule(error) => DiagnosticInterfaceMalformedCause::UnitRule {
             rule: error.rule(),
             site: diagnostic_unit_site(error.site()),

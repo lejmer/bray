@@ -340,6 +340,11 @@ pub enum InterfaceMalformedCause {
         rule: bray_diagnostics::DiagnosticInterfaceSemanticRule,
         subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,
     },
+    /// Decoded package-interface declaration records broke a rule.
+    DeclarationRule {
+        rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule,
+        subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,
+    },
     /// A decoded executable template body broke a structural rule.
     UnitRule(bray_ir::MirValidationError),
 }
