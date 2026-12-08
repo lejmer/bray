@@ -9,13 +9,13 @@ use crate::{InterfaceIds, InterfaceValidationError};
 pub(super) fn remap_selected_template_values(
     records: SelectedRecords,
 ) -> Result<(InterfaceSemantics, crate::ExecutableTemplateSlots), InterfaceValidationError> {
-    let slots = RecordMaps::new(&records)?.template_slots();
+    let slots = RecordMaps::new(&records).template_slots();
 
     Ok((remap_selected_records(records)?, slots))
 }
 
 pub(super) fn remap_selected_records(records: SelectedRecords) -> Result<InterfaceSemantics, InterfaceValidationError> {
-    let maps = RecordMaps::new(&records)?;
+    let maps = RecordMaps::new(&records);
 
     let substitutions = renumber(records.substitutions, &maps)?;
     let trait_applications = renumber(records.trait_applications, &maps)?;
