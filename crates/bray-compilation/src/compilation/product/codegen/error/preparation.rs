@@ -23,13 +23,15 @@ pub(in crate::compilation) fn codegen_preparation_failure_kind(
             Kind::CodegenInvalidAbiMapping(Some(runtime_role_signature_failure_detail(*role, expected, actual)))
         }
         CodegenPreparationError::InvalidRuntimeRoleSourceContract { role, instance } => {
-            Kind::CodegenInvalidAbiMapping(Some(failure_detail(
-                bray_diagnostics::DiagnosticRuntimeRoleSourceReason::Contract,
-                [
-                    key_failure_field("role", role.as_str()),
-                    crate::fact::diagnostic_context::identity_field("instance", instance),
-                ],
-            )))
+            Kind::CodegenInvalidAbiMapping(Some(
+                failure_detail(
+                    bray_diagnostics::DiagnosticRuntimeRoleSourceReason::Contract,
+                    [crate::fact::diagnostic_context::identity_field(
+                        "instance", instance,
+                    )],
+                )
+                .with_facts([DiagnosticFailureFact::RuntimeRole(role.diagnostic_role())]),
+            ))
         }
         CodegenPreparationError::UnsupportedType(ty) => {
             Kind::CodegenUnsupportedType(identity_failure_detail("codegen_unsupported_type", "semantic_type", ty))
@@ -64,7 +66,6 @@ fn runtime_role_signature_failure_detail(
     failure_detail(
         bray_diagnostics::DiagnosticRuntimeRoleSourceReason::Binding,
         [
-            key_failure_field("role", role.as_str()),
             key_failure_field("expected_abi", bray_symbols::diagnostic_callable_abi(expected.abi()).as_str()),
             key_failure_field("actual_abi", bray_symbols::diagnostic_callable_abi(actual.abi()).as_str()),
             crate::fact::diagnostic_context::identity_field("expected_result", expected.result()),
@@ -72,6 +73,7 @@ fn runtime_role_signature_failure_detail(
         ],
     )
     .with_facts([
+        DiagnosticFailureFact::RuntimeRole(role.diagnostic_role()),
         DiagnosticFailureFact::ExpectedVariadic(expected.is_variadic()),
         DiagnosticFailureFact::ActualVariadic(actual.is_variadic()),
         DiagnosticFailureFact::ExpectedPanicReportContext(expected.has_panic_report_context()),

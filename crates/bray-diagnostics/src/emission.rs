@@ -5,7 +5,7 @@ mod product_query;
 mod runtime;
 mod unsupported;
 
-pub use fact::DiagnosticFailureFact;
+pub use fact::{DiagnosticFailureFact, DiagnosticSourceRole};
 pub use failure::{
     DiagnosticBindingFailure, DiagnosticEmissionArtifact, DiagnosticEmissionCodegenFailure,
     DiagnosticEmissionEvaluationFailure, DiagnosticEmissionFailure, DiagnosticEmissionLinkPlanFailure,

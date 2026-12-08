@@ -1,4 +1,5 @@
-use super::super::source::{format_english_artifact_digest, format_english_artifact_kind};
+use super::super::role::format_english_runtime_role;
+use super::super::source::{format_english_artifact_digest, format_english_artifact_kind, format_english_quoted_text};
 
 use super::foreign_query::format_english_foreign_query_failure;
 use super::linking::format_english_native_link_input_failure;
@@ -182,6 +183,13 @@ fn format_runtime_role_abi_failure(detail: &bray_diagnostics::DiagnosticNativePr
     format_failure_detail(message, detail.facts())
 }
 
+fn format_english_source_role(role: &bray_diagnostics::DiagnosticSourceRole) -> String {
+    match role {
+        bray_diagnostics::DiagnosticSourceRole::Runtime(role) => format_english_runtime_role(*role).to_owned(),
+        bray_diagnostics::DiagnosticSourceRole::Platform(role) => format_english_quoted_text(role.bounded()),
+    }
+}
+
 const FACT_RUNTIME_FAILURE: &str = "this compilation exceeds a compiler resource limit";
 
 pub(crate) fn format_english_runtime_artifact_problem(
@@ -210,9 +218,14 @@ pub(crate) fn format_english_runtime_artifact_problem(
         Problem::UnknownComponentPurpose => "unknown runtime component purpose".to_owned(),
         Problem::InvalidComponentIdentity => "invalid runtime component identity".to_owned(),
         Problem::InvalidNativeIndexDigest => "invalid runtime native-index digest".to_owned(),
-        Problem::DuplicateContractRole(role) => format!("duplicate runtime contract role `{role}`"),
+        Problem::DuplicateContractRole(role) => {
+            format!("duplicate runtime contract role: {}", format_english_runtime_role(*role))
+        }
         Problem::CompilerOwnedRole(role) => {
-            format!("compiler-owned role `{role}` is published by the runtime")
+            format!(
+                "the runtime publishes a compiler-owned role: {}",
+                format_english_runtime_role(*role)
+            )
         }
         Problem::MissingCooperativeExecution => "runtime contract omits cooperative execution".to_owned(),
         Problem::InvalidNativeIndexFileName => "invalid runtime native-index file name".to_owned(),
@@ -224,7 +237,10 @@ pub(crate) fn format_english_runtime_artifact_problem(
             format!("duplicate runtime component `{component}`")
         }
         Problem::UnknownComponentRole(role) => {
-            format!("component claims unknown runtime role `{role}`")
+            format!(
+                "a component claims a runtime role that the runtime contract lacks: {}",
+                format_english_runtime_role(*role)
+            )
         }
         Problem::UnknownComponentCapability(capability) => {
             format!("component claims unknown runtime capability `{capability}`")
@@ -233,12 +249,14 @@ pub(crate) fn format_english_runtime_artifact_problem(
             format!("product component `{component}` claims the test-entry role")
         }
         Problem::MissingRoleOwner { purpose, role } => format!(
-            "{} runtime surface has no owner for role `{role}`",
+            "{} runtime surface has no owner for role: {}",
             format_english_runtime_artifact_purpose(*purpose),
+            format_english_runtime_role(*role),
         ),
         Problem::DuplicateRoleOwner { purpose, role } => format!(
-            "{} runtime surface has multiple owners for role `{role}`",
+            "{} runtime surface has multiple owners for role: {}",
             format_english_runtime_artifact_purpose(*purpose),
+            format_english_runtime_role(*role),
         ),
         Problem::MissingCapabilityOwner { purpose, capability } => format!(
             "{} runtime surface has no owner for capability `{capability}`",
@@ -318,6 +336,10 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
             Fact::ActualPanicReportContext(context) => ("actual panic report context", context.to_string()),
             Fact::ExpectedParameters(parameters) => ("expected parameter count", parameters.len().to_string()),
             Fact::ActualParameters(parameters) => ("actual parameter count", parameters.len().to_string()),
+            Fact::RuntimeRole(role) => ("runtime role", format_english_runtime_role(*role).to_owned()),
+            Fact::PlatformRole(role) => ("platform role", format_english_quoted_text(role.bounded())),
+            Fact::FirstRole(role) => ("first role", format_english_source_role(role)),
+            Fact::DuplicateRole(role) => ("duplicate role", format_english_source_role(role)),
             Fact::CodegenLimit(limit) => {
                 output.push_str(". ");
                 output.push_str(&format_english_codegen_limit(*limit));

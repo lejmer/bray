@@ -27,6 +27,11 @@ macro_rules! define_runtime_roles {
                 match self { $(Self::$role => $name,)+ }
             }
 
+            /// Returns the role that diagnostics name.
+            pub const fn diagnostic_role(self) -> bray_diagnostics::DiagnosticRuntimeRole {
+                match self { $(Self::$role => bray_diagnostics::DiagnosticRuntimeRole::$role,)+ }
+            }
+
             /// Resolves one stable textual role name.
             #[deny(unreachable_patterns)]
             pub fn from_name(name: &str) -> Option<Self> {

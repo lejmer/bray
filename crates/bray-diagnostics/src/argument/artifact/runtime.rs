@@ -44,9 +44,9 @@ pub enum DiagnosticRuntimeArtifactProblem {
     /// Metadata declares an invalid native-index digest.
     InvalidNativeIndexDigest,
     /// A runtime contract publishes one role more than once.
-    DuplicateContractRole(&'static str),
+    DuplicateContractRole(crate::DiagnosticRuntimeRole),
     /// A runtime contract assigns a compiler-owned role to the runtime.
-    CompilerOwnedRole(&'static str),
+    CompilerOwnedRole(crate::DiagnosticRuntimeRole),
     /// A runtime contract omits baseline cooperative execution.
     MissingCooperativeExecution,
     /// Metadata declares an invalid native-index file name.
@@ -58,7 +58,7 @@ pub enum DiagnosticRuntimeArtifactProblem {
     /// A component identity occurs more than once.
     DuplicateComponent(crate::DiagnosticName),
     /// A component claims a role absent from the runtime contract.
-    UnknownComponentRole(&'static str),
+    UnknownComponentRole(crate::DiagnosticRuntimeRole),
     /// A component claims a capability absent from the runtime contract.
     UnknownComponentCapability(&'static str),
     /// An ordinary product component claims the test-host entry role.
@@ -68,14 +68,14 @@ pub enum DiagnosticRuntimeArtifactProblem {
         /// Product category with incomplete ownership.
         purpose: DiagnosticRuntimeArtifactPurpose,
         /// Unowned runtime role.
-        role: &'static str,
+        role: crate::DiagnosticRuntimeRole,
     },
     /// A runtime role has multiple component owners for one product category.
     DuplicateRoleOwner {
         /// Product category with contradictory ownership.
         purpose: DiagnosticRuntimeArtifactPurpose,
         /// Multiply owned runtime role.
-        role: &'static str,
+        role: crate::DiagnosticRuntimeRole,
     },
     /// A runtime capability has no component owner for one product category.
     MissingCapabilityOwner {

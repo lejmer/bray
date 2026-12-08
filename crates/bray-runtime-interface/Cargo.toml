@@ -7,6 +7,7 @@ rust-version.workspace = true
 
 [dependencies]
 bray-base = { path = "../bray-base" }
+bray-diagnostics = { path = "../bray-diagnostics" }
 bray-native-artifact = { path = "../bray-native-artifact" }
 bray-runtime-abi = { path = "../bray-runtime-abi" }
 bray-runtime-model = { path = "../bray-runtime-model" }

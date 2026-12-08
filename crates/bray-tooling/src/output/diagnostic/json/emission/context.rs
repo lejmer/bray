@@ -290,6 +290,18 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_facts(
                     )
                 }
                 Fact::CodegenLimit(limit) => return codegen_limit_fields(*limit),
+                Fact::RuntimeRole(role) => DiagnosticEmissionFieldValueJson::Text(role.as_str().to_owned()),
+                Fact::PlatformRole(role) => {
+                    DiagnosticEmissionFieldValueJson::Text(role.structured_output_source().to_owned())
+                }
+                Fact::FirstRole(role) | Fact::DuplicateRole(role) => {
+                    DiagnosticEmissionFieldValueJson::Text(match role {
+                        bray_diagnostics::DiagnosticSourceRole::Runtime(role) => role.as_str().to_owned(),
+                        bray_diagnostics::DiagnosticSourceRole::Platform(role) => {
+                            role.structured_output_source().to_owned()
+                        }
+                    })
+                }
             };
 
             vec![field(fact.key(), value)]

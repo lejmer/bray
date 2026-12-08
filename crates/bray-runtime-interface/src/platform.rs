@@ -67,6 +67,13 @@ macro_rules! define_platform_service_roles {
 
 bray_runtime_abi::platform_role_catalog!(define_platform_service_roles);
 
+/// Diagnostics quote a platform-service role in the spelling a manifest or command line binds.
+impl bray_diagnostics::DiagnosticSnippetSource for PlatformServiceRole {
+    fn diagnostic_snippet(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.as_str())
+    }
+}
+
 pub use bray_runtime_abi::PlatformAbiType;
 
 /// The exact parameter and result shape of one platform-service role.

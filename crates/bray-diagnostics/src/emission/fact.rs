@@ -31,6 +31,23 @@ pub enum DiagnosticFailureFact {
     ActualParameters(Box<[[u8; 32]]>),
     /// Exact limit that stopped native code generation.
     CodegenLimit(crate::DiagnosticCodegenLimit),
+    /// Runtime role that the failure concerns.
+    RuntimeRole(crate::DiagnosticRuntimeRole),
+    /// Platform-service role in the spelling its binding used.
+    PlatformRole(crate::DiagnosticSnippet),
+    /// Native role that one declaration supplied first.
+    FirstRole(DiagnosticSourceRole),
+    /// Native role that the same declaration supplied again.
+    DuplicateRole(DiagnosticSourceRole),
+}
+
+/// Native role that a source declaration supplies.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticSourceRole {
+    /// Private execution role of the Bray runtime.
+    Runtime(crate::DiagnosticRuntimeRole),
+    /// Platform-service role in the spelling its binding used.
+    Platform(crate::DiagnosticSnippet),
 }
 
 impl DiagnosticFailureFact {
@@ -51,6 +68,10 @@ impl DiagnosticFailureFact {
             Self::ExpectedParameters(_) => "expected_parameters",
             Self::ActualParameters(_) => "actual_parameters",
             Self::CodegenLimit(_) => "codegen_limit",
+            Self::RuntimeRole(_) => "runtime_role",
+            Self::PlatformRole(_) => "platform_role",
+            Self::FirstRole(_) => "first_role",
+            Self::DuplicateRole(_) => "duplicate_role",
         }
     }
 }

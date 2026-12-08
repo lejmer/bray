@@ -188,6 +188,61 @@ fn codegen_limit_failures_name_the_exceeded_quantity_and_value() {
 }
 
 #[test]
+fn runtime_roles_render_as_catalog_phrases_and_platform_roles_as_spellings() {
+    use bray_diagnostics::{
+        DiagnosticFailureFact, DiagnosticForeignQueryFailure, DiagnosticForeignQueryReason,
+        DiagnosticNativeProductFailureKind, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose,
+        DiagnosticRuntimeRole,
+    };
+
+    let ownership = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::RuntimeArtifactMetadataInvalid,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
+    .with_arg(DiagnosticArg::runtime_artifact_problem(
+        DiagnosticRuntimeArtifactProblem::MissingRoleOwner {
+            purpose: DiagnosticRuntimeArtifactPurpose::Product,
+            role: DiagnosticRuntimeRole::ExecutionOwnerWorker,
+        },
+    ));
+
+    assert!(
+        DiagnosticRenderer::english()
+            .render(&ownership)
+            .message()
+            .contains("product runtime surface has no owner for role: current worker ownership check")
+    );
+
+    let conflict = DiagnosticForeignQueryFailure::new(DiagnosticForeignQueryReason::ConflictingSourceRoles, [])
+        .with_facts([
+            DiagnosticFailureFact::RuntimeRole(DiagnosticRuntimeRole::RootCancellationRequest),
+            DiagnosticFailureFact::PlatformRole(crate::test_support::snippet("platform.context.identity")),
+        ]);
+
+    let diagnostic = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::NativeProductPreparationFailed,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.app")))
+    .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+        "x86_64-unknown-linux-gnu",
+    )))
+    .with_arg(DiagnosticArg::native_product_failure_kind(
+        DiagnosticNativeProductFailureKind::EvaluationForeign(conflict),
+    ));
+
+    assert!(
+        DiagnosticRenderer::english()
+            .render(&diagnostic)
+            .message()
+            .contains("runtime role: root cancellation request. platform role: 'platform.context.identity'")
+    );
+}
+
+#[test]
 fn renderer_localizes_structured_emission_diagnostics() {
     let diagnostic = Diagnostic::new(
         DiagnosticId::new(0),

@@ -43,10 +43,11 @@ pub use argument::{
     DiagnosticName, DiagnosticNameKind, DiagnosticNameSource, DiagnosticNamedType, DiagnosticNativeLinkInputFailure,
     DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind, DiagnosticNativeProductFailureReason,
     DiagnosticNativeResolutionReason, DiagnosticOutputSink, DiagnosticProductKind, DiagnosticRuntimeAbiVersion,
-    DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose, DiagnosticRuntimeRoleSourceReason,
-    DiagnosticSelectionKind, DiagnosticSnippet, DiagnosticSnippetSource, DiagnosticStandardLibraryManifestProblem,
-    DiagnosticTargetConstraint, DiagnosticTargetFact, DiagnosticTargetRepresentation, DiagnosticTargetValue,
-    DiagnosticType, DiagnosticTypeArgument, DiagnosticVisibility, bounded_snippet,
+    DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose, DiagnosticRuntimeRole,
+    DiagnosticRuntimeRoleSourceReason, DiagnosticSelectionKind, DiagnosticSnippet, DiagnosticSnippetSource,
+    DiagnosticStandardLibraryManifestProblem, DiagnosticTargetConstraint, DiagnosticTargetFact,
+    DiagnosticTargetRepresentation, DiagnosticTargetValue, DiagnosticType, DiagnosticTypeArgument,
+    DiagnosticVisibility, bounded_snippet,
 };
 pub use bag::DiagnosticBag;
 pub use checking::{
@@ -82,7 +83,7 @@ pub use emission::{
     DiagnosticForeignQueryFailure, DiagnosticForeignQueryReason, DiagnosticHostEnvironmentVariable,
     DiagnosticInvalidCompilationReason, DiagnosticLlvmToolRole, DiagnosticPackageInterfaceFailure,
     DiagnosticProductQueryFailure, DiagnosticSemanticQueryFailure, DiagnosticSemanticQueryReason,
-    DiagnosticSemanticValueFailure, DiagnosticUnsupportedEmissionReason,
+    DiagnosticSemanticValueFailure, DiagnosticSourceRole, DiagnosticUnsupportedEmissionReason,
 };
 pub use id::DiagnosticId;
 pub use inspection::{

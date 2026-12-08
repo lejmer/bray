@@ -7,6 +7,7 @@ mod inspection;
 mod interface;
 mod native;
 mod project;
+mod role;
 mod selection;
 mod semantics;
 mod source;
