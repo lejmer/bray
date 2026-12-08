@@ -291,6 +291,9 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_facts(
                     super::super::interface_validation_failure_json(failure),
                 ),
                 Fact::RuntimeRole(role) => DiagnosticEmissionFieldValueJson::Text(role.as_str().to_owned()),
+                Fact::RuntimeCapability(capability) => {
+                    DiagnosticEmissionFieldValueJson::Text(capability.as_str().to_owned())
+                }
                 Fact::PlatformRole(role) => {
                     DiagnosticEmissionFieldValueJson::Text(role.structured_output_source().to_owned())
                 }

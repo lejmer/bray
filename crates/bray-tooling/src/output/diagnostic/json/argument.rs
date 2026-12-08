@@ -400,8 +400,8 @@ impl DiagnosticNativeProductFailureJson {
             NativeFailureKind::InvalidNativeLinkInput(failure) => native_link_input_failure_context(failure),
             NativeFailureKind::NativeResolution(detail) => native_product_detail_context(detail),
             NativeFailureKind::CodegenInvalidAbiMapping(Some(detail)) => native_product_detail_context(detail),
-            NativeFailureKind::RuntimeSelectionIncompatible(detail)
-            | NativeFailureKind::RuntimeSelectionMissingRoleOwner(detail)
+            NativeFailureKind::RuntimeSelectionIncompatible(detail) => native_product_detail_context(detail),
+            NativeFailureKind::RuntimeSelectionMissingRoleOwner(detail)
             | NativeFailureKind::RuntimeSelectionMissingCapabilityOwner(detail)
             | NativeFailureKind::CodegenBackendUnsupportedArtifact(detail)
             | NativeFailureKind::CodegenBackendUnbuiltTarget(detail)

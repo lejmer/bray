@@ -103,10 +103,17 @@ pub(crate) fn format_english_native_product_failure(
         Kind::EvaluationForeign(failure) => return format_english_foreign_query_failure(failure),
         Kind::CodegenTargetUnsupportedProfile => "the selected target profile cannot generate native code",
         Kind::NativeResolution(detail) => format_english_native_resolution_reason(detail),
-        Kind::RuntimeSelectionIncompatible(_) => "the selected runtime is incompatible with the product",
-        Kind::RuntimeSelectionMissingRoleOwner(_) => "the selected runtime has no owner for a required ABI role",
-        Kind::RuntimeSelectionMissingCapabilityOwner(_) => {
-            "the selected runtime has no owner for a required capability"
+        Kind::RuntimeSelectionIncompatible(detail) => {
+            return format_failure_detail(format_english_runtime_selection_reason(detail.reason()), detail.facts());
+        }
+        Kind::RuntimeSelectionMissingRoleOwner(detail) => {
+            return format_failure_detail("the selected runtime has no owner for a required role", detail.facts());
+        }
+        Kind::RuntimeSelectionMissingCapabilityOwner(detail) => {
+            return format_failure_detail(
+                "the selected runtime has no owner for a required capability",
+                detail.facts(),
+            );
         }
         Kind::CodegenBackendUnsupportedTarget => "the native-code generator does not support the selected target",
         Kind::CodegenBackendUnbuiltTarget(detail) => {
@@ -258,7 +265,10 @@ pub(crate) fn format_english_runtime_artifact_problem(
             )
         }
         Problem::UnknownComponentCapability(capability) => {
-            format!("component claims unknown runtime capability `{capability}`")
+            format!(
+                "a component claims a runtime capability that the runtime contract lacks: {}",
+                format_english_runtime_capability(*capability)
+            )
         }
         Problem::TestRoleInProductComponent(component) => {
             format!("product component `{component}` claims the test-entry role")
@@ -274,12 +284,14 @@ pub(crate) fn format_english_runtime_artifact_problem(
             format_english_runtime_role(*role),
         ),
         Problem::MissingCapabilityOwner { purpose, capability } => format!(
-            "{} runtime surface has no owner for capability `{capability}`",
+            "{} runtime surface has no owner for capability: {}",
             format_english_runtime_artifact_purpose(*purpose),
+            format_english_runtime_capability(*capability),
         ),
         Problem::DuplicateCapabilityOwner { purpose, capability } => format!(
-            "{} runtime surface has multiple owners for capability `{capability}`",
+            "{} runtime surface has multiple owners for capability: {}",
             format_english_runtime_artifact_purpose(*purpose),
+            format_english_runtime_capability(*capability),
         ),
         Problem::DuplicatePlatformServiceOwner { purpose } => format!(
             "the same native operation is provided more than once for {} programs",
@@ -352,6 +364,10 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
             Fact::ExpectedParameters(parameters) => ("expected parameter count", parameters.len().to_string()),
             Fact::ActualParameters(parameters) => ("actual parameter count", parameters.len().to_string()),
             Fact::RuntimeRole(role) => ("runtime role", format_english_runtime_role(*role).to_owned()),
+            Fact::RuntimeCapability(capability) => (
+                "runtime capability",
+                format_english_runtime_capability(*capability).to_owned(),
+            ),
             Fact::PlatformRole(role) => ("platform role", format_english_quoted_text(role.bounded())),
             Fact::FirstRole(role) => ("first role", format_english_source_role(role)),
             Fact::DuplicateRole(role) => ("duplicate role", format_english_source_role(role)),
@@ -530,5 +546,34 @@ const fn format_english_semantic_data(data: bray_diagnostics::DiagnosticSemantic
         Data::LifecycleMember => "lifecycle members",
         Data::TypeSurface => "type surfaces",
         Data::Diagnostic => "diagnostics",
+    }
+}
+
+const fn format_english_runtime_capability(capability: bray_diagnostics::DiagnosticRuntimeCapability) -> &'static str {
+    use bray_diagnostics::DiagnosticRuntimeCapability as Capability;
+
+    match capability {
+        Capability::PerformanceObservation => "performance observation",
+        Capability::CooperativeExecution => "cooperative task execution",
+        Capability::LocalLanes => "thread-local task lanes",
+        Capability::MigratableLanes => "migratable task lanes",
+        Capability::BlockingLanes => "blocking lanes",
+        Capability::ComputeLanes => "compute lanes",
+        Capability::MainThreadLane => "main-thread lane",
+        Capability::Reactor => "external event reactor",
+    }
+}
+
+const fn format_english_runtime_selection_reason(reason: bray_diagnostics::DiagnosticRuntimeSelectionReason) -> &'static str {
+    use bray_diagnostics::DiagnosticRuntimeSelectionReason as Reason;
+
+    match reason {
+        Reason::RuntimeIdentityMismatch => "the selected runtime is not the runtime the product requires",
+        Reason::RuntimeAbiMismatch => "the selected runtime uses a different runtime interface version",
+        Reason::TargetMismatch => "the selected runtime targets another platform",
+        Reason::PanicAbiMismatch => "the selected runtime uses a different panic interface",
+        Reason::FrameAbiMismatch => "the selected runtime uses a different task execution interface",
+        Reason::MissingCapability => "the selected runtime lacks a required capability",
+        Reason::MissingRole => "the selected runtime lacks a required role",
     }
 }

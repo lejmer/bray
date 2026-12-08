@@ -138,7 +138,10 @@ fn native_product_failure_keys_are_unique_and_domain_named() {
         }),
         Kind::EvaluationCycle(crate::DiagnosticEvaluationFailureDetail::new("cycle", [])),
         Kind::CodegenTargetUnsupportedProfile,
-        Kind::RuntimeSelectionIncompatible(native_product_detail("runtime_selection_runtime_identity_mismatch")),
+        Kind::RuntimeSelectionIncompatible(crate::DiagnosticNativeProductFailureDetail::new(
+            crate::DiagnosticRuntimeSelectionReason::RuntimeIdentityMismatch,
+            [],
+        )),
         Kind::RuntimeSelectionMissingRoleOwner(native_product_detail("runtime_selection_missing_role_owner")),
         Kind::RuntimeSelectionMissingCapabilityOwner(native_product_detail(
             "runtime_selection_missing_capability_owner",

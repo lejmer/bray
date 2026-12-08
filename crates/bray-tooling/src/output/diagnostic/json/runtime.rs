@@ -43,7 +43,7 @@ impl DiagnosticRuntimeArtifactProblemJson {
                 output.role = Some(role.as_str().to_owned());
             }
             Problem::UnknownComponentCapability(capability) => {
-                output.capability = Some((*capability).to_owned());
+                output.capability = Some(capability.as_str().to_owned());
             }
             Problem::DuplicateComponent(component) | Problem::TestRoleInProductComponent(component) => {
                 output.component = Some(component.as_str().to_owned());
@@ -55,7 +55,7 @@ impl DiagnosticRuntimeArtifactProblemJson {
             Problem::MissingCapabilityOwner { purpose, capability }
             | Problem::DuplicateCapabilityOwner { purpose, capability } => {
                 output.purpose = Some(purpose.as_str());
-                output.capability = Some((*capability).to_owned());
+                output.capability = Some(capability.as_str().to_owned());
             }
             Problem::DuplicatePlatformServiceOwner { purpose } => {
                 output.purpose = Some(purpose.as_str());

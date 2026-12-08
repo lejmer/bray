@@ -11,5 +11,5 @@ pub use codegen::{
 pub use product::{
     DiagnosticLinkInputProvenanceKind, DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
     DiagnosticNativeProductFailureKind, DiagnosticNativeResolutionReason, DiagnosticProductKind,
-    DiagnosticRuntimeRoleSourceReason,
+    DiagnosticRuntimeRoleSourceReason, DiagnosticRuntimeSelectionReason,
 };

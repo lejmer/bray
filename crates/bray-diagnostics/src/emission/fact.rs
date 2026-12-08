@@ -37,6 +37,8 @@ pub enum DiagnosticFailureFact {
     RuntimeRole(crate::DiagnosticRuntimeRole),
     /// Platform-service role in the spelling its binding used.
     PlatformRole(crate::DiagnosticSnippet),
+    /// Runtime capability that the failure concerns.
+    RuntimeCapability(crate::DiagnosticRuntimeCapability),
     /// Native role that one declaration supplied first.
     FirstRole(DiagnosticSourceRole),
     /// Native role that the same declaration supplied again.
@@ -74,6 +76,7 @@ impl DiagnosticFailureFact {
             Self::CodegenLimit(_) => "codegen_limit",
             Self::RuntimeRole(_) => "runtime_role",
             Self::PlatformRole(_) => "platform_role",
+            Self::RuntimeCapability(_) => "runtime_capability",
             Self::FirstRole(_) => "first_role",
             Self::DuplicateRole(_) => "duplicate_role",
             Self::InterfaceValidation(_) => "interface_validation_cause",

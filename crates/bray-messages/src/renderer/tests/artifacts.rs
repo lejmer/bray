@@ -436,6 +436,71 @@ fn invalid_library_interfaces_name_the_exact_cause() {
 }
 
 #[test]
+fn runtime_capabilities_and_selection_causes_render_as_phrases() {
+    use bray_diagnostics::{
+        DiagnosticFailureFact, DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind as Kind,
+        DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose, DiagnosticRuntimeCapability,
+        DiagnosticRuntimeRole, DiagnosticRuntimeSelectionReason as Reason,
+    };
+
+    let ownership = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::RuntimeArtifactMetadataInvalid,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
+    .with_arg(DiagnosticArg::runtime_artifact_problem(
+        DiagnosticRuntimeArtifactProblem::MissingCapabilityOwner {
+            purpose: DiagnosticRuntimeArtifactPurpose::Product,
+            capability: DiagnosticRuntimeCapability::Reactor,
+        },
+    ));
+
+    assert_eq!(
+        DiagnosticRenderer::english().render(&ownership).message(),
+        "runtime artifact metadata is invalid: runtime/bray-runtime.brayrt: product runtime surface has no owner for \
+         capability: external event reactor"
+    );
+
+    for (kind, expected) in [
+        (
+            Kind::RuntimeSelectionIncompatible(
+                DiagnosticNativeProductFailureDetail::new(Reason::MissingCapability, [])
+                    .with_facts([DiagnosticFailureFact::RuntimeCapability(DiagnosticRuntimeCapability::LocalLanes)]),
+            ),
+            "the selected runtime lacks a required capability. runtime capability: thread-local task lanes",
+        ),
+        (
+            Kind::RuntimeSelectionIncompatible(DiagnosticNativeProductFailureDetail::new(Reason::TargetMismatch, [])),
+            "the selected runtime targets another platform",
+        ),
+        (
+            Kind::RuntimeSelectionMissingRoleOwner(
+                DiagnosticNativeProductFailureDetail::new("runtime_selection_missing_role_owner", [])
+                    .with_facts([DiagnosticFailureFact::RuntimeRole(DiagnosticRuntimeRole::SchedulerAdmission)]),
+            ),
+            "the selected runtime has no owner for a required role. runtime role: scheduler admission",
+        ),
+    ] {
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::NativeProductPreparationFailed,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.app")))
+        .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+            "x86_64-unknown-linux-gnu",
+        )))
+        .with_arg(DiagnosticArg::native_product_failure_kind(kind));
+
+        assert_eq!(
+            DiagnosticRenderer::english().render(&diagnostic).message(),
+            format!("cannot prepare native product 'example.app' for target 'x86_64-unknown-linux-gnu': {expected}")
+        );
+    }
+}
+
+#[test]
 fn renderer_localizes_structured_emission_diagnostics() {
     let diagnostic = Diagnostic::new(
         DiagnosticId::new(0),

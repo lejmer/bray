@@ -52,6 +52,40 @@ pub enum DiagnosticProductKind {
     Test,
 }
 
+/// Way in which the selected runtime cannot serve the product.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticRuntimeSelectionReason {
+    /// The runtime identity differs from the one the product requires.
+    RuntimeIdentityMismatch,
+    /// The runtime ABI differs from the one the product requires.
+    RuntimeAbiMismatch,
+    /// The runtime targets another platform.
+    TargetMismatch,
+    /// The runtime panic ABI differs from the one the product requires.
+    PanicAbiMismatch,
+    /// The runtime execution interface differs from the one the product requires.
+    FrameAbiMismatch,
+    /// The runtime lacks a capability the product requires.
+    MissingCapability,
+    /// The runtime lacks a role the product requires.
+    MissingRole,
+}
+
+impl DiagnosticRuntimeSelectionReason {
+    /// Returns the stable machine key for this reason.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::RuntimeIdentityMismatch => "runtime_selection_runtime_identity_mismatch",
+            Self::RuntimeAbiMismatch => "runtime_selection_runtime_abi_mismatch",
+            Self::TargetMismatch => "runtime_selection_target_mismatch",
+            Self::PanicAbiMismatch => "runtime_selection_panic_abi_mismatch",
+            Self::FrameAbiMismatch => "runtime_selection_frame_abi_mismatch",
+            Self::MissingCapability => "runtime_selection_missing_capability",
+            Self::MissingRole => "runtime_selection_missing_role",
+        }
+    }
+}
+
 /// Way in which the selected native libraries disagree.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticNativeResolutionReason {
@@ -240,7 +274,7 @@ pub enum DiagnosticNativeProductFailureKind {
     EvaluationForeign(crate::DiagnosticForeignQueryFailure),
     CodegenTargetUnsupportedProfile,
     NativeResolution(DiagnosticNativeProductFailureDetail<DiagnosticNativeResolutionReason>),
-    RuntimeSelectionIncompatible(DiagnosticNativeProductFailureDetail),
+    RuntimeSelectionIncompatible(DiagnosticNativeProductFailureDetail<DiagnosticRuntimeSelectionReason>),
     RuntimeSelectionMissingRoleOwner(DiagnosticNativeProductFailureDetail),
     RuntimeSelectionMissingCapabilityOwner(DiagnosticNativeProductFailureDetail),
     CodegenBackendUnsupportedTarget,
@@ -288,8 +322,8 @@ impl DiagnosticNativeProductFailureKind {
             Self::EvaluationForeign(failure) => failure.as_str(),
             Self::CodegenTargetUnsupportedProfile => "codegen_target_unsupported_profile",
             Self::NativeResolution(detail) => detail.reason().as_str(),
-            Self::RuntimeSelectionIncompatible(detail)
-            | Self::RuntimeSelectionMissingRoleOwner(detail)
+            Self::RuntimeSelectionIncompatible(detail) => detail.reason().as_str(),
+            Self::RuntimeSelectionMissingRoleOwner(detail)
             | Self::RuntimeSelectionMissingCapabilityOwner(detail) => detail.reason(),
             Self::CodegenBackendUnsupportedTarget => "codegen_backend_unsupported_target",
             Self::CodegenBackendTargetMachineUnavailable => "codegen_backend_target_machine_unavailable",
