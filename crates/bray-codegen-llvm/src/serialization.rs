@@ -26,7 +26,7 @@ pub(crate) fn serialize_artifact(
         }
     };
 
-    ArtifactContent::try_memory(bytes).map_err(|cause| CodegenFailure::InvalidArtifactContent { artifact: kind, cause })
+    ArtifactContent::try_memory(bytes).map_err(|cause| CodegenFailure::invalid_artifact_content(kind, cause))
 }
 
 pub(crate) fn native_unit(

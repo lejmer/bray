@@ -12,9 +12,7 @@ pub(super) fn codegen_backend_failure_kind(error: &bray_codegen::CodegenFailure)
             "codegen_backend_unsupported_target_report",
             [foreign_failure_field("report", report)],
         )),
-        Error::UnsupportedTargetValue { .. } => Kind::CodegenBackendUnsupportedTargetDetail(
-            failure_detail("codegen_backend_unsupported_target_value", []).with_facts([codegen_limit(error)]),
-        ),
+        Error::Limit(limit) => codegen_limit_kind(*limit),
         Error::UnsupportedArtifact(artifact) => Kind::CodegenBackendUnsupportedArtifact(failure_detail(
             "codegen_backend_unsupported_artifact",
             [key_failure_field("artifact_kind", artifact.as_str())],
@@ -25,9 +23,6 @@ pub(super) fn codegen_backend_failure_kind(error: &bray_codegen::CodegenFailure)
             [foreign_failure_field("report", report)],
         )),
         Error::ResourceExhausted => Kind::CodegenBackendResourceExhausted,
-        Error::ResourceLimit { .. } => Kind::CodegenBackendResourceLimit(
-            failure_detail("codegen_backend_resource_limit", []).with_facts([codegen_limit(error)]),
-        ),
         Error::BackendLibrary { report } => Kind::CodegenBackendLibraryFailure(failure_detail(
             "codegen_backend_library_failure",
             [foreign_failure_field("report", report)],
@@ -67,14 +62,22 @@ pub(super) fn codegen_backend_failure_kind(error: &bray_codegen::CodegenFailure)
                 DiagnosticFailureField::new("io_error_kind", DiagnosticFailureValue::IoErrorKind((*kind).into())),
             ],
         )),
-        Error::InvalidArtifactContent { .. } => Kind::CodegenBackendArtifactConstruction(
-            failure_detail("codegen_backend_invalid_artifact_content", []).with_facts([codegen_limit(error)]),
-        ),
     }
 }
 
-fn codegen_limit(error: &bray_codegen::CodegenFailure) -> bray_diagnostics::DiagnosticFailureFact {
-    bray_diagnostics::DiagnosticFailureFact::CodegenLimit(
-        error.diagnostic_limit().expect("limit failures retain an exact limit"),
-    )
+fn codegen_limit_kind(limit: bray_diagnostics::DiagnosticCodegenLimit) -> DiagnosticNativeProductFailureKind {
+    use DiagnosticNativeProductFailureKind as Kind;
+    use bray_diagnostics::DiagnosticCodegenLimit as Limit;
+
+    let (reason, kind): (_, fn(_) -> _) = match limit {
+        Limit::TargetValue { .. } => {
+            ("codegen_backend_unsupported_target_value", Kind::CodegenBackendUnsupportedTargetDetail)
+        }
+        Limit::Resource { .. } => ("codegen_backend_resource_limit", Kind::CodegenBackendResourceLimit),
+        Limit::ArtifactContent { .. } => {
+            ("codegen_backend_invalid_artifact_content", Kind::CodegenBackendArtifactConstruction)
+        }
+    };
+
+    kind(failure_detail(reason, []).with_facts([bray_diagnostics::DiagnosticFailureFact::CodegenLimit(limit)]))
 }

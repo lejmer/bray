@@ -16,11 +16,8 @@ pub enum CodegenFailure {
     UnsupportedTargetReport {
         report: BackendReport,
     },
-    /// One exact target constraint cannot represent the requested value.
-    UnsupportedTargetValue {
-        constraint: bray_diagnostics::DiagnosticTargetConstraint,
-        actual: u128,
-    },
+    /// A requested value exceeds one exact target, resource or artifact-content limit.
+    Limit(bray_diagnostics::DiagnosticCodegenLimit),
     /// The selected backend does not support one requested artifact kind.
     UnsupportedArtifact(BackendArtifactKind),
     /// Backend configuration is internally inconsistent or invalid.
@@ -31,11 +28,6 @@ pub enum CodegenFailure {
     },
     /// Code generation exceeded an available resource or worker budget.
     ResourceExhausted,
-    /// One exact code generation resource cannot represent the requested value.
-    ResourceLimit {
-        resource: bray_diagnostics::DiagnosticCodegenResource,
-        actual: u128,
-    },
     /// The backend library failed while processing a valid request and retained its exact report.
     BackendLibrary {
         report: BackendReport,
@@ -57,11 +49,6 @@ pub enum CodegenFailure {
         artifact: BackendArtifactKind,
         operation: crate::ArtifactSpoolOperation,
         kind: std::io::ErrorKind,
-    },
-    /// Serialized bytes could not form immutable artifact content.
-    InvalidArtifactContent {
-        artifact: BackendArtifactKind,
-        cause: ArtifactContentBuildError,
     },
 }
 
@@ -189,31 +176,20 @@ impl CodegenFailure {
         constraint: bray_diagnostics::DiagnosticTargetConstraint,
         actual: impl TryInto<u128>,
     ) -> Self {
-        Self::UnsupportedTargetValue { constraint, actual: exact_natural(actual) }
+        Self::Limit(bray_diagnostics::DiagnosticCodegenLimit::TargetValue { constraint, actual: exact_natural(actual) })
     }
 
     /// Retains an exact value that exceeds one code generation resource.
     pub fn resource_limit(resource: bray_diagnostics::DiagnosticCodegenResource, actual: impl TryInto<u128>) -> Self {
-        Self::ResourceLimit { resource, actual: exact_natural(actual) }
+        Self::Limit(bray_diagnostics::DiagnosticCodegenLimit::Resource { resource, actual: exact_natural(actual) })
     }
-}
 
-impl CodegenFailure {
-    /// Returns the exact limit this failure exceeded, if it is a limit failure.
-    pub const fn diagnostic_limit(&self) -> Option<bray_diagnostics::DiagnosticCodegenLimit> {
-        use bray_diagnostics::DiagnosticCodegenLimit as Limit;
-
-        match self {
-            Self::UnsupportedTargetValue { constraint, actual } => {
-                Some(Limit::TargetValue { constraint: *constraint, actual: *actual })
-            }
-            Self::ResourceLimit { resource, actual } => Some(Limit::Resource { resource: *resource, actual: *actual }),
-            Self::InvalidArtifactContent { artifact, cause } => Some(Limit::ArtifactContent {
-                artifact: artifact.diagnostic_kind(),
-                problem: cause.diagnostic_problem(),
-            }),
-            _ => None,
-        }
+    /// Retains why serialized bytes could not form immutable artifact content.
+    pub const fn invalid_artifact_content(artifact: BackendArtifactKind, cause: ArtifactContentBuildError) -> Self {
+        Self::Limit(bray_diagnostics::DiagnosticCodegenLimit::ArtifactContent {
+            artifact: artifact.diagnostic_kind(),
+            problem: cause.diagnostic_problem(),
+        })
     }
 }
 
@@ -257,9 +233,7 @@ fn failure_diagnostic(
         CodegenFailure::UnsupportedTarget | CodegenFailure::UnsupportedTargetReport { .. } => {
             (DiagnosticKind::CodegenUnsupportedTarget, None)
         }
-        CodegenFailure::UnsupportedTargetValue { .. }
-        | CodegenFailure::ResourceLimit { .. }
-        | CodegenFailure::InvalidArtifactContent { .. } => (DiagnosticKind::CodegenLimitExceeded, None),
+        CodegenFailure::Limit(_) => (DiagnosticKind::CodegenLimitExceeded, None),
         CodegenFailure::UnsupportedArtifact(artifact) => (DiagnosticKind::CodegenUnsupportedArtifact, Some(*artifact)),
         CodegenFailure::InvalidConfiguration | CodegenFailure::InvalidConfigurationReport { .. } => {
             (DiagnosticKind::CodegenInvalidConfiguration, None)
@@ -294,12 +268,8 @@ fn failure_diagnostic(
                 bray_diagnostics::DiagnosticForeignText::of(report),
             ));
         }
-        CodegenFailure::UnsupportedTargetValue { .. }
-        | CodegenFailure::ResourceLimit { .. }
-        | CodegenFailure::InvalidArtifactContent { .. } => {
-            let limit = failure.diagnostic_limit().expect("limit failures retain an exact limit");
-
-            diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_limit(limit));
+        CodegenFailure::Limit(limit) => {
+            diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_limit(*limit));
         }
         CodegenFailure::ArtifactRead { kind, .. } => {
             diagnostic = diagnostic.with_arg(DiagnosticArg::io_error_kind((*kind).into()));
