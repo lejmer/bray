@@ -28,9 +28,9 @@ pub(in crate::runtime_artifact) enum CommandError {
     },
     MetadataContract,
     RoleContract(String),
-    MetadataEncoding,
     TemporaryDirectory(std::io::Error),
     NonUtf8Path,
+    NonUtf8ArchiveListing(std::str::Utf8Error),
     Rustc(std::io::Error),
     NativeSymbolInspection(crate::native_symbols::InspectionError),
     NativeCompilerToolUnavailable(bray_tooling::LlvmToolPathError),
@@ -104,11 +104,13 @@ impl fmt::Display for CommandError {
             }
             Self::RoleContract(error) => formatter.write_str(error),
             Self::MetadataContract => formatter.write_str("runtime artifact metadata contract is invalid"),
-            Self::MetadataEncoding => formatter.write_str("runtime artifact metadata could not be encoded"),
             Self::TemporaryDirectory(error) => {
                 write!(formatter, "could not create smoke-test directory: {error}")
             }
             Self::NonUtf8Path => formatter.write_str("runtime archive path is not valid UTF-8"),
+            Self::NonUtf8ArchiveListing(error) => {
+                write!(formatter, "runtime archive listing is not valid UTF-8: {error}")
+            }
             Self::Rustc(error) => write!(formatter, "could not run rustc: {error}"),
             Self::NativeSymbolInspection(error) => {
                 write!(formatter, "could not inspect runtime archive symbols: {error}")

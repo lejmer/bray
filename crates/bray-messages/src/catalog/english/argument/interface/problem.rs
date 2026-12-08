@@ -211,7 +211,28 @@ pub(crate) fn format_english_interface_semantic_problem(
             format_english_interface_symbol_reference(reference)
         ),
         Problem::UnresolvedValueGraph => "semantic values contain an unresolved dependency cycle".to_owned(),
+        Problem::SubstitutionArgumentCount { parameters, arguments } => {
+            format!("a generic substitution supplies {arguments} arguments for {parameters} parameters")
+        }
+        Problem::SubstitutionArgumentKind { ordinal, expected, actual } => format!(
+            "generic argument {ordinal} is a {} argument, but its parameter expects a {} argument",
+            format_english_generic_argument_kind(*actual),
+            format_english_generic_argument_kind(*expected)
+        ),
+        Problem::SubstitutionOrdinalOverflow => {
+            "a generic substitution has more parameters than its ordinals can represent".to_owned()
+        }
+        Problem::ConflictingCoherenceParticipant => {
+            "coherence evidence names conflicting implementations under one key".to_owned()
+        }
         Problem::SemanticContent(problem) => format_english_semantic_content_problem(problem),
+    }
+}
+
+const fn format_english_generic_argument_kind(kind: bray_diagnostics::DiagnosticGenericArgumentKind) -> &'static str {
+    match kind {
+        bray_diagnostics::DiagnosticGenericArgumentKind::Type => "type",
+        bray_diagnostics::DiagnosticGenericArgumentKind::Constant => "constant",
     }
 }
 

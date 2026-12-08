@@ -206,7 +206,7 @@ fn require_lowered_layout_operations(root: &Path, target: NativeTarget) -> Resul
     let compilation = standard_library_compilation(root, target, &[STANDARD_MEMORY_SOURCE, MEMORY_LAYOUT_FIXTURE])?;
 
     let inspection = render_lowered_inspection(&compilation, InspectionTarget::source(1), OutputFormat::Json)
-        .map_err(|_| "could not inspect lowered memory layout operations".to_owned())?;
+        .map_err(|error| format!("could not inspect lowered memory layout operations: {error:?}"))?;
 
     let (report, diagnostics) = inspection.into_parts();
 
@@ -446,7 +446,7 @@ pub(super) fn require_equal_artifacts(left: &[PathBuf], right: &[PathBuf]) -> Re
 }
 
 pub(super) fn inspect_objects(root: &Path, objects: &[PathBuf]) -> Result<String, String> {
-    let tool = llvm_tool(root, bray_diagnostics::DiagnosticLlvmToolRole::ObjectInspector);
+    let tool = crate::native_toolchain::llvm_tool(root, bray_diagnostics::DiagnosticLlvmToolRole::ObjectInspector)?;
 
     let mut report = String::new();
 
@@ -520,8 +520,4 @@ pub(super) fn executable_path(
 pub(super) fn output_contains(output: &Output, required: &str) -> bool {
     String::from_utf8_lossy(&output.stdout).contains(required)
         || String::from_utf8_lossy(&output.stderr).contains(required)
-}
-
-pub(super) fn llvm_tool(root: &Path, tool: bray_diagnostics::DiagnosticLlvmToolRole) -> PathBuf {
-    bray_tooling::llvm_tool_path(tool).unwrap_or_else(|_| bray_llvm_toolchain::tool_path(root, tool.executable_name()))
 }

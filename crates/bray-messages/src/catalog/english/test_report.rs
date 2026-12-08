@@ -135,6 +135,50 @@ pub(crate) fn infrastructure_failure(
         TestInfrastructureFailureKind::TimeoutStorage => "pending timeout storage is unavailable",
         TestInfrastructureFailureKind::TimeoutIdentityExhausted => "pending timeout identities are exhausted",
         TestInfrastructureFailureKind::TimeoutClosed => "timeout admission is closed",
+        TestInfrastructureFailureKind::HostCommandUnreadable => {
+            return Some(format!(
+                "Test {identity}: the test host exited with status {}, which means it could not read or decode the \
+                 command that the runner sent",
+                bray_test_protocol::TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE
+            ));
+        }
+        TestInfrastructureFailureKind::HostResultUnwritable => {
+            return Some(format!(
+                "Test {identity}: the test host exited with status {}, which means it could not write its result",
+                bray_test_protocol::TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE
+            ));
+        }
+        TestInfrastructureFailureKind::ResultMalformed => {
+            return Some(format!(
+                "Test {identity}: the test host wrote a result file that is not a valid test result"
+            ));
+        }
+        TestInfrastructureFailureKind::ResultInvalidUtf8 => {
+            return Some(match failure.detail_code() {
+                Some(offset) => format!(
+                    "Test {identity}: a text field in the test host's result is not valid UTF-8: invalid byte at \
+                     offset {offset} of that field"
+                ),
+                None => format!("Test {identity}: a text field in the test host's result is not valid UTF-8"),
+            });
+        }
+        TestInfrastructureFailureKind::ResultUnsupportedVersion => {
+            return Some(match failure.detail_code() {
+                Some(version) => format!(
+                    "Test {identity}: the test host wrote its result in test protocol version {version}, which \
+                     this runner does not support"
+                ),
+                None => format!(
+                    "Test {identity}: the test host wrote its result in a test protocol version that this runner \
+                     does not support"
+                ),
+            });
+        }
+        TestInfrastructureFailureKind::ResultResourceLimit => {
+            return Some(format!(
+                "Test {identity}: the test host's result exceeds a size limit of the test protocol"
+            ));
+        }
         TestInfrastructureFailureKind::TimeoutClock(status) => {
             return Some(format!(
                 "Test {identity}: timeout clock failed (category {}, native code {})",
@@ -155,4 +199,57 @@ pub(crate) fn infrastructure_failure(
         Some(code) => format!("Test {identity}: {description} (status {code})"),
         None => format!("Test {identity}: {description}"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_test_protocol::{TestInfrastructureFailure, TestInfrastructureFailureKind};
+
+    use super::infrastructure_failure;
+
+    #[test]
+    fn host_protocol_failures_name_the_failed_step_and_its_detail() {
+        let cases = [
+            (
+                TestInfrastructureFailureKind::HostCommandUnreadable,
+                None,
+                "Test app.example: the test host exited with status 121, which means it could not read or decode the \
+                 command that the runner sent",
+            ),
+            (
+                TestInfrastructureFailureKind::HostResultUnwritable,
+                None,
+                "Test app.example: the test host exited with status 122, which means it could not write its result",
+            ),
+            (
+                TestInfrastructureFailureKind::ResultMalformed,
+                None,
+                "Test app.example: the test host wrote a result file that is not a valid test result",
+            ),
+            (
+                TestInfrastructureFailureKind::ResultInvalidUtf8,
+                Some(7),
+                "Test app.example: a text field in the test host's result is not valid UTF-8: invalid byte at offset \
+                 7 of that field",
+            ),
+            (
+                TestInfrastructureFailureKind::ResultUnsupportedVersion,
+                Some(9),
+                "Test app.example: the test host wrote its result in test protocol version 9, which this runner \
+                 does not support",
+            ),
+            (
+                TestInfrastructureFailureKind::ResultResourceLimit,
+                None,
+                "Test app.example: the test host's result exceeds a size limit of the test protocol",
+            ),
+        ];
+
+        for (kind, detail, expected) in cases {
+            assert_eq!(
+                infrastructure_failure("app.example", TestInfrastructureFailure::new(kind, detail)).as_deref(),
+                Some(expected)
+            );
+        }
+    }
 }

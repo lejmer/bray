@@ -213,13 +213,12 @@ fn push_constructor_diagnostic(
         return;
     }
 
-    let conversion = conversion_bindings(policy, constructor);
+    let erases_failure = super::discard::erases_failure(constructor)
+        || helper_failure_bindings(policy, constructor).is_some_and(|bindings| {
+            bindings.is_empty() || !bindings.iter().all(|binding| references_name(constructor, binding))
+        });
 
-    let preserves_bindings = conversion.as_ref().is_some_and(|bindings| {
-        !bindings.is_empty() && bindings.iter().all(|binding| references_name(constructor, binding))
-    });
-
-    if has_payload && (conversion.is_none() || preserves_bindings) {
+    if has_payload && !erases_failure {
         return;
     }
 
@@ -261,126 +260,17 @@ fn call_constructor(path_expression: ast::PathExpr, category: &Category) -> Opti
     Some((call.syntax().clone(), has_payload))
 }
 
-fn conversion_bindings(policy: &Policy, constructor: &SyntaxNode) -> Option<Vec<String>> {
-    for ancestor in constructor.ancestors().skip(1) {
-        if let Some(closure) = ast::ClosureExpr::cast(ancestor.clone()) {
-            let Some(parameters) = closure.param_list() else {
-                continue;
-            };
-
-            let parameters = parameters.params().collect::<Vec<_>>();
-
-            if parameters.is_empty() {
-                continue;
-            }
-
-            let bindings = parameters
-                .into_iter()
-                .filter_map(|parameter| parameter.pat())
-                .flat_map(pattern_bindings)
-                .collect::<Vec<_>>();
-
-            let is_map_err = closure
-                .syntax()
-                .ancestors()
-                .find_map(ast::MethodCallExpr::cast)
-                .and_then(|call| call.name_ref())
-                .is_some_and(|name| name.text() == "map_err");
-
-            if is_map_err {
-                return Some(bindings);
-            }
-
-            let bindings = failure_context_bindings(bindings);
-
-            if !bindings.is_empty() {
-                return Some(bindings);
-            }
-
-            continue;
-        }
-
-        if let Some(arm) = ast::MatchArm::cast(ancestor.clone())
-            && let Some(pattern) = arm.pat()
-        {
-            let pattern_text = pattern.syntax().text().to_string();
-            let pattern_bindings = pattern_bindings(pattern.clone()).collect::<Vec<_>>();
-
-            if !pattern_bindings.is_empty()
-                && (pattern_text.contains("Err(")
-                    || pattern_text.contains("Error::")
-                    || pattern_text.contains("Failure"))
-            {
-                return Some(pattern_bindings);
-            }
-
-            let bindings = failure_context_bindings(pattern_bindings.clone());
-
-            let has_wildcard = pattern
-                .syntax()
-                .descendants()
-                .any(|node| ast::WildcardPat::cast(node).is_some());
-
-            if !bindings.is_empty() {
-                return Some(bindings);
-            }
-
-            if has_wildcard {
-                let mut bindings = pattern_bindings;
-
-                if let Some(scrutinee) = arm
-                    .syntax()
-                    .ancestors()
-                    .find_map(ast::MatchExpr::cast)
-                    .and_then(|expression| expression.expr())
-                {
-                    bindings.extend(
-                        scrutinee
-                            .syntax()
-                            .descendants()
-                            .filter_map(ast::PathExpr::cast)
-                            .filter_map(|expression| expression.path())
-                            .map(|path| path.syntax().text().to_string())
-                            .filter(|path| !path.contains("::")),
-                    );
-                }
-
-                bindings.sort();
-                bindings.dedup();
-
-                return Some(bindings);
-            }
-
-            continue;
-        }
-
-        let Some(function) = ast::Fn::cast(ancestor) else {
-            continue;
-        };
-
-        return function_conversion_bindings(policy, &function);
-    }
-
-    None
-}
-
-fn function_conversion_bindings(policy: &Policy, function: &ast::Fn) -> Option<Vec<String>> {
-    let is_from = function.name().is_some_and(|name| name.text() == "from")
-        && function
-            .syntax()
-            .ancestors()
-            .find_map(ast::Impl::cast)
-            .is_some_and(|implementation| {
-                implementation
-                    .trait_()
-                    .is_some_and(|trait_type| trait_type.syntax().text().to_string().contains("From"))
-            });
+/// Returns the failure inputs of a conversion helper: a function that returns a broad failure and takes a failure.
+///
+/// The shared discard detection covers `From` implementations, closures, and match arms, but not helper functions.
+fn helper_failure_bindings(policy: &Policy, constructor: &SyntaxNode) -> Option<Vec<String>> {
+    let function = constructor.ancestors().find_map(ast::Fn::cast)?;
 
     let returns_broad_failure = function
         .ret_type()
         .is_some_and(|return_type| policy.contains_return_type(&return_type.syntax().text().to_string()));
 
-    if !is_from && !returns_broad_failure {
+    if !returns_broad_failure || is_from_conversion(&function) {
         return None;
     }
 
@@ -396,10 +286,6 @@ fn function_conversion_bindings(policy: &Policy, function: &ast::Fn) -> Option<V
             Some((bindings, is_failure_type))
         })
         .collect::<Vec<_>>();
-
-    if is_from {
-        return Some(parameters.into_iter().flat_map(|(bindings, _)| bindings).collect());
-    }
 
     let has_failure_input = parameters.iter().any(|(bindings, is_failure_type)| {
         *is_failure_type || bindings.iter().any(|binding| is_failure_binding(binding))
@@ -449,14 +335,6 @@ fn is_failure_binding(binding: &str) -> bool {
     name_has_role(binding, &["cause", "error", "failure"])
 }
 
-fn failure_context_bindings(bindings: Vec<String>) -> Vec<String> {
-    if !bindings.iter().any(|binding| is_failure_binding(binding)) {
-        return Vec::new();
-    }
-
-    bindings.into_iter().filter(|binding| is_failure_context(binding)).collect()
-}
-
 fn is_failure_context(binding: &str) -> bool {
     name_has_role(
         binding,
@@ -487,6 +365,19 @@ fn references_name(node: &SyntaxNode, name: &str) -> bool {
     node.descendants()
         .filter_map(ast::NameRef::cast)
         .any(|reference| reference.text() == name)
+}
+
+fn is_from_conversion(function: &ast::Fn) -> bool {
+    function.name().is_some_and(|name| name.text() == "from")
+        && function
+            .syntax()
+            .ancestors()
+            .find_map(ast::Impl::cast)
+            .is_some_and(|implementation| {
+                implementation
+                    .trait_()
+                    .is_some_and(|trait_type| trait_type.syntax().text().to_string().contains("From"))
+            })
 }
 
 fn valid_categories(source: &str, file: &SourceFile) -> Vec<Category> {
@@ -751,13 +642,24 @@ fn inline(result: Result<(), LeafFailure>, context: Context) -> BroadFailure {
     }
 
     #[test]
-    fn helpers_from_implementations_and_option_conversions_are_covered() {
+    fn helpers_let_else_from_implementations_and_option_conversions_are_covered() {
         let source = r#"
-fn erase(e: LeafFailure, context: Context) -> BroadFailure {
+fn erase_in_helper(e: LeafFailure, context: Context) -> BroadFailure {
     BroadFailure::Infrastructure {
         cause: fallback,
         context,
     }
+}
+
+fn erase(result: Result<(), LeafFailure>, context: Context) -> Result<(), BroadFailure> {
+    let Ok(()) = result else {
+        return Err(BroadFailure::Infrastructure {
+            cause: fallback,
+            context,
+        });
+    };
+
+    Ok(())
 }
 
 impl From<LeafFailure> for BroadFailure {
@@ -780,6 +682,7 @@ fn required(value: Option<usize>) -> Result<usize, BroadFailure> {
         assert_eq!(
             rules(source),
             [
+                Rule::ContextErasingFailureConversion,
                 Rule::ContextErasingFailureConversion,
                 Rule::ContextErasingFailureConversion,
                 Rule::ContextErasingFailureConversion,

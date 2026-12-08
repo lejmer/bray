@@ -537,5 +537,35 @@ pub enum DiagnosticInterfaceSemanticProblem {
     UnresolvedSymbol(DiagnosticInterfaceSymbolReference),
     InvalidSymbolKind(DiagnosticInterfaceSymbolReference),
     UnresolvedValueGraph,
+    SubstitutionArgumentCount {
+        parameters: u64,
+        arguments: u64,
+    },
+    SubstitutionArgumentKind {
+        ordinal: u32,
+        expected: DiagnosticGenericArgumentKind,
+        actual: DiagnosticGenericArgumentKind,
+    },
+    SubstitutionOrdinalOverflow,
+    ConflictingCoherenceParticipant,
     SemanticContent(DiagnosticSemanticContentProblem),
+}
+
+/// Closed generic argument categories retained by artifact diagnostics.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticGenericArgumentKind {
+    /// A semantic type argument.
+    Type,
+    /// A constant argument.
+    Constant,
+}
+
+impl DiagnosticGenericArgumentKind {
+    /// Returns the stable machine key for this generic argument category.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Type => "type",
+            Self::Constant => "constant",
+        }
+    }
 }

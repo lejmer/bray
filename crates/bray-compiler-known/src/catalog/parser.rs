@@ -177,7 +177,7 @@ impl CatalogParser {
             return None;
         }
 
-        let Ok(revision) = spelling.parse::<u32>() else {
+        let Some(revision) = decimal_u32(&spelling) else {
             self.diagnostics.push(CatalogDiagnostic::new(
                 self.anchor(token.range()),
                 CatalogDiagnosticKind::InvalidCatalogRevision { spelling },
@@ -367,7 +367,7 @@ impl CatalogParser {
                 let ordinal = self.peek();
                 let spelling = self.token_text(&ordinal);
 
-                let Ok(value) = spelling.parse::<u32>() else {
+                let Some(value) = decimal_u32(&spelling) else {
                     self.diagnostics.push(CatalogDiagnostic::new(
                         self.anchor(ordinal.range()),
                         CatalogDiagnosticKind::InvalidDeclarationIdentityOrdinal { spelling },
@@ -672,6 +672,11 @@ fn source_snapshot(source: CatalogSource) -> Result<SourceSnapshot, CatalogDiagn
 
 fn is_catalog_word(token: &SyntaxToken) -> bool {
     token.kind() == SyntaxKind::IdentifierToken || token.kind().is_keyword()
+}
+
+/// Parses a decimal `u32` spelling. The diagnostics carry the spelling, which fully describes a failure.
+fn decimal_u32(spelling: &str) -> Option<u32> {
+    spelling.parse().ok()
 }
 
 #[cfg(test)]

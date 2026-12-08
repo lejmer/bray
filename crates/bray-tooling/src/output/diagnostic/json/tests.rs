@@ -69,6 +69,59 @@ fn json_output_preserves_an_absent_standard_library_dependency() {
 }
 
 #[test]
+fn json_output_keeps_the_details_of_standard_library_manifest_problems() {
+    use bray_diagnostics::{
+        DiagnosticDocumentParseKind, DiagnosticNativeArtifactCause, DiagnosticStandardLibraryManifestProblem as Problem,
+    };
+
+    let cases = [
+        (
+            Problem::UnknownArtifactKind(bray_testing::diagnostic_snippet("mystery")),
+            serde_json::json!({
+                "reason": "unknown_artifact_kind",
+                "context": [{"name": "artifact_kind", "value": {"kind": "text", "value": "mystery"}}],
+            }),
+        ),
+        (
+            Problem::InvalidNativeArtifact(DiagnosticNativeArtifactCause::IndexMalformed(
+                DiagnosticDocumentParseKind::Syntax,
+            )),
+            serde_json::json!({
+                "reason": "index_malformed",
+                "context": [{"name": "parse_problem", "value": {"kind": "text", "value": "syntax"}}],
+            }),
+        ),
+        (
+            Problem::InvalidNativeArtifact(DiagnosticNativeArtifactCause::WrongProducer),
+            serde_json::json!({"reason": "wrong_producer", "context": []}),
+        ),
+    ];
+
+    for (problem, expected) in cases {
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::StandardLibraryManifestInvalid,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::file_path("std/manifest.json"))
+        .with_arg(DiagnosticArg::standard_library_manifest_problem(problem));
+
+        let mut output = Vec::new();
+
+        write_json_diagnostics(&DiagnosticBag::single(diagnostic), None, &mut output)
+            .unwrap_or_else(|error| panic!("JSON diagnostics should write: {error:?}"));
+
+        let output: serde_json::Value =
+            serde_json::from_slice(&output).unwrap_or_else(|error| panic!("JSON diagnostics should parse: {error:?}"));
+
+        let argument = &output["diagnostics"][0]["args"][1];
+
+        assert_eq!(argument["value"]["kind"], "standard_library_manifest_problem");
+        assert_eq!(argument["value"]["value"], expected);
+    }
+}
+
+#[test]
 fn json_output_serializes_runtime_artifact_problems_with_typed_details() {
     let diagnostic = Diagnostic::new(
         DiagnosticId::new(0),
@@ -96,6 +149,50 @@ fn json_output_serializes_runtime_artifact_problems_with_typed_details() {
     assert_eq!(argument["value"]["value"]["category"], "duplicate_component");
 
     assert_eq!(argument["value"]["value"]["component"], "runtime.scheduler");
+}
+
+#[test]
+fn json_output_keeps_the_parse_problems_of_runtime_artifact_problems() {
+    use bray_diagnostics::{DiagnosticDocumentParseKind, DiagnosticNativeArtifactCause};
+
+    let cases = [
+        (
+            DiagnosticRuntimeArtifactProblem::MalformedMetadata(DiagnosticDocumentParseKind::UnexpectedEnd),
+            serde_json::json!({"category": "malformed_metadata", "parse_problem": "unexpected_end"}),
+        ),
+        (
+            DiagnosticRuntimeArtifactProblem::InvalidNativeArtifact(DiagnosticNativeArtifactCause::IndexMalformed(
+                DiagnosticDocumentParseKind::Schema,
+            )),
+            serde_json::json!({
+                "category": "invalid_native_artifact",
+                "native_cause": {
+                    "reason": "index_malformed",
+                    "context": [{"name": "parse_problem", "value": {"kind": "text", "value": "schema"}}],
+                },
+            }),
+        ),
+    ];
+
+    for (problem, expected) in cases {
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::RuntimeArtifactMetadataInvalid,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
+        .with_arg(DiagnosticArg::runtime_artifact_problem(problem));
+
+        let mut output = Vec::new();
+
+        write_json_diagnostics(&DiagnosticBag::single(diagnostic), None, &mut output)
+            .unwrap_or_else(|error| panic!("JSON diagnostics should write: {error:?}"));
+
+        let output: serde_json::Value =
+            serde_json::from_slice(&output).unwrap_or_else(|error| panic!("JSON diagnostics should parse: {error:?}"));
+
+        assert_eq!(output["diagnostics"][0]["args"][1]["value"]["value"], expected);
+    }
 }
 
 #[test]

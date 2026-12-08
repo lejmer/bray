@@ -48,7 +48,7 @@ pub use optimization::{BackendBitcodeOptimizationOutcome, BackendBitcodeOptimize
 pub use options::{CodegenOptions, DebugInformationMode, OptimizationLevel, RuntimeObservationMode, SizePreference};
 pub use outcome::{
     BackendReport, CodegenFailure, CodegenOutcome, CodegenStatus, codegen_failure_diagnostic,
-    codegen_failure_diagnostics,
+    codegen_failure_diagnostics, optional_artifact_failure_diagnostic,
 };
 pub use registry::{
     BackendSelectionError, CodeGeneratorRegistry, CodeGeneratorRegistryBuildError, CodegenConfiguration,

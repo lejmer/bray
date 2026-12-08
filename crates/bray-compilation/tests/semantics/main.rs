@@ -53,6 +53,7 @@ mod storage_flow;
 mod storage_plans;
 mod structural_patterns;
 mod terminal_destructor;
+mod text_literals;
 mod trait_result_dependencies;
 mod trait_selection;
 mod trait_views;

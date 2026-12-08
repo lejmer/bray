@@ -29,7 +29,7 @@ const CODEGEN_UNSUPPORTED_TARGET: &[MessageTemplatePart] = &[
 const CODEGEN_UNSUPPORTED_ARTIFACT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("native-code generator "),
     MessageTemplatePart::Arg(DiagnosticArgName::CodegenBackendIdentity),
-    MessageTemplatePart::Text(" cannot produce required "),
+    MessageTemplatePart::Text(" cannot produce "),
     MessageTemplatePart::Arg(DiagnosticArgName::ArtifactKind),
     MessageTemplatePart::Text(" output for target "),
     MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
@@ -260,6 +260,11 @@ const LINKER_OUTPUT_INVALID: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" at "),
     MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
     MessageTemplatePart::Text(" does not satisfy its staging contract"),
+];
+const LINKER_ARGUMENT_NOT_UNICODE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("native link argument "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(" is not valid Unicode, which the selected compiler driver requires"),
 ];
 const LINKER_RESOURCE_EXHAUSTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "the native linker could not acquire an external-process slot",
@@ -2853,6 +2858,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::LinkerOutputMissing => MessageTemplate::new(LINKER_OUTPUT_MISSING),
         DiagnosticKind::LinkerOutputInvalid => MessageTemplate::new(LINKER_OUTPUT_INVALID),
         DiagnosticKind::LinkerResourceExhausted => MessageTemplate::new(LINKER_RESOURCE_EXHAUSTED),
+        DiagnosticKind::LinkerArgumentNotUnicode => MessageTemplate::new(LINKER_ARGUMENT_NOT_UNICODE),
         DiagnosticKind::LinkerOptimizationReportInvalid => MessageTemplate::new(LINKER_OPTIMIZATION_REPORT_INVALID),
         DiagnosticKind::InterfaceInvalidMagic
         | DiagnosticKind::InterfaceUnsupportedFormatRevision

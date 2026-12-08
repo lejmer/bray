@@ -233,6 +233,78 @@ fn complex_literal_constants_preserve_addition_and_subtraction_bits() {
 }
 
 #[test]
+fn imaginary_literals_take_binary_and_hexadecimal_values() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        const hexadecimal: c128 = 0xFi;
+        const binary: c128 = 1.0 + 0b1i;
+    "#,
+    );
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+
+    let graph = compilation.symbol_graph().expect("imaginary constants have symbols");
+
+    let values = compilation
+        .semantic_value_store()
+        .expect("imaginary constants have semantic values");
+
+    let mut constants = 0;
+
+    for symbol in graph
+        .constants()
+        .iter()
+        .filter(|symbol| symbol.origin() == bray_symbols::SymbolOrigin::Source)
+    {
+        let definition = bray_symbols::AnyConstantDefinitionId::Constant(symbol.id());
+
+        let owner = GenericOwnerId::try_new(definition.into_any()).expect("constant owns its substitution");
+
+        let substitution = GenericSubstitutionData::try_new(owner, [], []).expect("constant is non-generic");
+
+        let substitution = values
+            .intern_generic_substitution(substitution)
+            .expect("empty substitution interns");
+
+        let constant = compilation
+            .constant_instance(bray_symbols::ConstantInstanceKey::new(definition, substitution, None))
+            .expect("source imaginary constant evaluates");
+
+        assert!(constant.diagnostics().is_empty(), "{:?}", constant.diagnostics());
+
+        let value = values.constant_value_data(constant.value().value());
+
+        // The standalone literal takes the complex type, and the sum types its imaginary part as the real component.
+        let expected = match graph
+            .member_name(symbol.id().into())
+            .expect("source constant has its declared name")
+            .as_str()
+        {
+            "hexadecimal" => ConstantValueKind::Complex {
+                real: bray_symbols::RealConstantBits::Binary64(0),
+                imaginary: bray_symbols::RealConstantBits::Binary64(0x402e_0000_0000_0000),
+            },
+            "binary" => ConstantValueKind::Complex {
+                real: bray_symbols::RealConstantBits::Binary64(0x3ff0_0000_0000_0000),
+                imaginary: bray_symbols::RealConstantBits::Binary64(0x3ff0_0000_0000_0000),
+            },
+            name => panic!("unexpected source constant {name}"),
+        };
+
+        assert_eq!(value.kind(), &expected);
+        constants += 1;
+    }
+
+    assert_eq!(constants, 2);
+}
+
+#[test]
 fn typed_real_operands_still_require_explicit_complex_construction() {
     for expression in [
         "real + 2.0i",

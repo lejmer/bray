@@ -19,6 +19,8 @@ pub enum TestProtocolError {
     Io(std::io::ErrorKind),
     /// The record does not satisfy the canonical encoding contract.
     Malformed,
+    /// A text field of the record is not valid UTF-8.
+    InvalidUtf8(std::str::Utf8Error),
     /// The record uses an unsupported protocol format version.
     UnsupportedVersion(u32),
     /// A declared or accumulated allocation exceeds a protocol bound.
@@ -150,7 +152,7 @@ impl<'bytes> Decoder<'bytes> {
             return Err(TestProtocolError::ResourceLimit);
         }
 
-        std::str::from_utf8(bytes).map_err(|_| TestProtocolError::Malformed)
+        std::str::from_utf8(bytes).map_err(TestProtocolError::InvalidUtf8)
     }
 
     pub(super) fn finish(self) -> Result<(), TestProtocolError> {

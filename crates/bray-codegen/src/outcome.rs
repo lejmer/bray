@@ -226,6 +226,20 @@ pub fn codegen_failure_diagnostic(
     target: &bray_target::TargetIdentity,
     failure: &CodegenFailure,
 ) -> Diagnostic {
+    failure_diagnostic(backend, target, failure, SeverityKind::Error)
+}
+
+/// Returns the warning for an optional artifact that the backend could not produce. Generation continues without it.
+pub fn optional_artifact_failure_diagnostic(request: CodegenRequest<'_>, failure: &CodegenFailure) -> Diagnostic {
+    failure_diagnostic(request.backend(), request.target().identity(), failure, SeverityKind::Warning)
+}
+
+fn failure_diagnostic(
+    backend: &crate::BackendIdentity,
+    target: &bray_target::TargetIdentity,
+    failure: &CodegenFailure,
+    severity: SeverityKind,
+) -> Diagnostic {
     let (kind, artifact) = match failure {
         CodegenFailure::UnsupportedTarget
         | CodegenFailure::UnsupportedTargetReport { .. }
@@ -247,7 +261,7 @@ pub fn codegen_failure_diagnostic(
         CodegenFailure::ArtifactRead { artifact, .. } => (DiagnosticKind::CodegenArtifactReadFailed, Some(*artifact)),
     };
 
-    let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+    let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, severity)
         .with_arg(DiagnosticArg::codegen_backend_identity(DiagnosticName::of(
             &backend.diagnostic_parts()[0],
         )))

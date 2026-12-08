@@ -11,9 +11,10 @@ impl DiagnosticArg {
 }
 
 /// Locale-neutral standard library manifest contract violation.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticStandardLibraryManifestProblem {
-    Malformed(Option<crate::DiagnosticDocumentParseKind>),
+    Malformed(crate::DiagnosticDocumentParseKind),
+    UnknownArtifactKind(crate::DiagnosticSnippet),
     NonCanonicalEncoding,
     InvalidDigest,
     InvalidInterfaceArtifact,
@@ -38,9 +39,10 @@ pub enum DiagnosticStandardLibraryManifestProblem {
 
 impl DiagnosticStandardLibraryManifestProblem {
     /// Returns the stable machine key for this contract violation.
-    pub const fn as_str(self) -> &'static str {
+    pub const fn as_str(&self) -> &'static str {
         match self {
             Self::Malformed(_) => "malformed",
+            Self::UnknownArtifactKind(_) => "unknown_artifact_kind",
             Self::NonCanonicalEncoding => "non_canonical_encoding",
             Self::InvalidDigest => "invalid_digest",
             Self::InvalidInterfaceArtifact => "invalid_interface_artifact",

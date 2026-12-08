@@ -346,6 +346,8 @@ fn write_json_report(
     };
 
     let Some(report) = report.as_object_mut() else {
+        assert!(has_child_report, "the JSON diagnostic writer produces a JSON object");
+
         return Err(report_failure(DiagnosticDocumentParseKind::Schema, None));
     };
 
@@ -385,15 +387,16 @@ fn merge_diagnostic_report(
         return Ok(());
     };
 
+    // The additional report comes from this process's own JSON diagnostic writer.
     let additional_has_errors = additional
         .get("has_errors")
         .and_then(serde_json::Value::as_bool)
-        .ok_or_else(|| report_failure(DiagnosticDocumentParseKind::Schema, None))?;
+        .expect("the JSON diagnostic writer reports has_errors");
 
     let additional_diagnostics = additional
         .get("diagnostics")
         .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| report_failure(DiagnosticDocumentParseKind::Schema, None))?;
+        .expect("the JSON diagnostic writer reports a diagnostics array");
 
     let diagnostics = report
         .get_mut("diagnostics")

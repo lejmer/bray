@@ -20,7 +20,7 @@ use crate::tack::profile::run_profile_command;
 use crate::tack::progress::WorkflowProgress;
 use crate::tack::project::load_graph;
 use crate::tack::result::TackRunResult;
-use crate::tack::tool::{NativeToolExecutor, ToolExecutionError, ToolExecutor, ToolStream};
+use crate::tack::tool::{NativeToolExecutor, ToolExecutor, ToolStream, tool_text};
 use crate::tack::toolchain::Toolchain;
 
 /// Runs Bray Tack using independently installed toolchain executables.
@@ -144,14 +144,11 @@ fn run_tack_result_with_input(
     let mut result =
         run_tack_result_with_input_and_output(arguments, executor, Box::new(stdin), &mut protocol_output, false);
 
-    let protocol_output = match String::from_utf8(protocol_output) {
+    let protocol_output = match tool_text(protocol_output, ToolStream::StandardOutput) {
         Ok(output) => output,
-        Err(_) => {
+        Err(error) => {
             return failure(
-                operation_diagnostics(tool_execution_failure(
-                    DiagnosticProjectOperation::LanguageServerProcess,
-                    ToolExecutionError::InvalidUtf8(ToolStream::StandardOutput),
-                )),
+                operation_diagnostics(tool_execution_failure(DiagnosticProjectOperation::LanguageServerProcess, error)),
                 result.output_format(),
             );
         }
@@ -391,7 +388,7 @@ mod tests {
     use bray_testing::assert_goal_state_diagnostic_kind;
 
     use super::run_tack_result_with_input;
-    use crate::tack::tool::{Tool, ToolExecutionError, ToolExecutor, ToolOutput, ToolRequest, ToolStream};
+    use crate::tack::tool::{Tool, ToolExecutionError, ToolExecutor, ToolOutput, ToolRequest, ToolStream, tool_text};
     use crate::test_support::ProjectWorkspace;
 
     #[derive(Debug)]
@@ -441,7 +438,7 @@ mod tests {
 
     impl ToolExecutor for InvalidProtocolExecutor {
         fn capture(&self, _request: ToolRequest) -> Result<ToolOutput, ToolExecutionError> {
-            Err(ToolExecutionError::InvalidUtf8(ToolStream::StandardOutput))
+            Err(ToolExecutionError::InvalidUtf8 { stream: ToolStream::StandardOutput, byte_offset: 0 })
         }
 
         fn serve(
@@ -602,8 +599,8 @@ mod tests {
 
             Ok(ToolOutput::new(
                 result.exit_code() == ExitCode::SUCCESS,
-                String::from_utf8(stdout).map_err(|_| ToolExecutionError::InvalidUtf8(ToolStream::StandardOutput))?,
-                String::from_utf8(stderr).map_err(|_| ToolExecutionError::InvalidUtf8(ToolStream::StandardError))?,
+                tool_text(stdout, ToolStream::StandardOutput)?,
+                tool_text(stderr, ToolStream::StandardError)?,
             ))
         }
 

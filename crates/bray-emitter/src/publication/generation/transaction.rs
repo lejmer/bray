@@ -439,7 +439,7 @@ fn commit_generation(
 
         return match atomic_rename_exclusive(private.path(), &destination) {
             Ok(()) => Ok(locator),
-            Err(_) if destination.exists() => {
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                 require_directory(&destination).map_err(|error| storage_failure(planned, error))?;
 
                 let existing_manifest = crate::storage::read_owned_file(&destination.join(GENERATION_MANIFEST))

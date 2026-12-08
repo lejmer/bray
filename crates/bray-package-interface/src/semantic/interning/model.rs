@@ -5,9 +5,9 @@ use bray_bound_tree::CheckedTemplate;
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_symbols::{
     AnySymbolId, CallableInstanceId, CheckedConstraint, ConstantTermId, ConstantValueId, DependencyContractTemplateId,
-    GenericDeclarationTemplate, GenericOwnerId, GenericSubstitutionId, ImplementationCoherenceEvidence,
-    ImplementationInstanceId, ImplementationSubject, ImplementationSymbolId, SemanticValueStore,
-    SemanticValueStoreError, SymbolKeyData, TraitApplicationId, TypeId,
+    GenericDeclarationTemplate, GenericOwnerId, GenericSubstitutionId, GenericSubstitutionShapeError,
+    ImplementationCoherenceEvidence, ImplementationInstanceId, ImplementationSubject, ImplementationSymbolId,
+    SemanticValueStore, SemanticValueStoreError, SymbolKeyData, TraitApplicationId, TypeId,
 };
 
 use crate::{InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference};
@@ -37,6 +37,10 @@ pub enum InterfaceSemanticInternError {
     InvalidSymbolKind(InterfaceSymbolReference),
     /// The decoded semantic graph cannot be represented by the current canonical store.
     UnresolvedValueGraph,
+    /// A generic substitution's arguments do not match its owner's parameters.
+    InvalidSubstitution(GenericSubstitutionShapeError),
+    /// Coherence evidence names conflicting implementations under one stable key.
+    ConflictingCoherenceParticipant,
     /// The canonical semantic store rejected a decoded value.
     SemanticStore(SemanticValueStoreError),
 }

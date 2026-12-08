@@ -645,6 +645,7 @@ fn profile_outcome<T>(result: &Result<T, FactQueryError>) -> CompilationProfileO
     match result {
         Ok(_) => CompilationProfileOutcome::Completed,
         Err(FactQueryError::Cancelled) => CompilationProfileOutcome::Cancelled,
+        // rust-style: allow(discarded-failure-cause, reason = "the query returns this failure to its caller, and the profile records only that the query failed")
         Err(_) => CompilationProfileOutcome::Failed,
     }
 }

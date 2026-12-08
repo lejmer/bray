@@ -26,8 +26,8 @@ pub fn encode_standard_library_manifest(manifest: &StandardLibraryBundleManifest
 pub fn decode_standard_library_manifest(
     bytes: &[u8],
 ) -> Result<StandardLibraryBundleManifest, StandardLibraryManifestError> {
-    let wire: OwnedPublishedWire = serde_json::from_slice(bytes)
-        .map_err(|error| StandardLibraryManifestError::Malformed(Some((&error).into())))?;
+    let wire: OwnedPublishedWire =
+        serde_json::from_slice(bytes).map_err(|error| StandardLibraryManifestError::Malformed((&error).into()))?;
 
     validate_identity(&wire)?;
 
@@ -79,7 +79,9 @@ fn validate_identity(wire: &OwnedPublishedWire) -> Result<(), StandardLibraryMan
 }
 
 fn decode_artifact(wire: OwnedArtifactWire) -> Result<StandardLibraryArtifact, StandardLibraryManifestError> {
-    let kind = StandardLibraryArtifactKind::for_str(&wire.kind).ok_or(StandardLibraryManifestError::Malformed(None))?;
+    let Some(kind) = StandardLibraryArtifactKind::for_str(&wire.kind) else {
+        return Err(StandardLibraryManifestError::UnknownArtifactKind(wire.kind.into()));
+    };
 
     let digest = StandardLibraryArtifactDigest::new(decode_digest(wire.digest)?);
 
@@ -190,6 +192,18 @@ mod tests {
                 &serde_json::to_vec(&metadata_tampered).expect("fixture manifest JSON must serialize")
             ),
             Err(StandardLibraryManifestError::BundleDigestMismatch)
+        );
+
+        let mut unknown_kind: serde_json::Value =
+            serde_json::from_slice(&bytes).expect("fixture data must deserialize");
+
+        unknown_kind["targets"][0]["artifacts"][0]["kind"] = serde_json::json!("mystery");
+
+        assert_eq!(
+            decode_standard_library_manifest(
+                &serde_json::to_vec(&unknown_kind).expect("fixture manifest JSON must serialize")
+            ),
+            Err(StandardLibraryManifestError::UnknownArtifactKind("mystery".into()))
         );
 
         let mut wrong_revision: serde_json::Value =

@@ -6,7 +6,7 @@ use bray_diagnostics::DiagnosticBag;
 use super::response::{SystemLinkerInvocationBuildError, invocation};
 use super::{SystemLinkerConfiguration, SystemLinkerFamily};
 use crate::capability::system_driver_capabilities;
-use crate::command::system_arguments_for;
+use crate::command::{NonUnicodeArgument, system_arguments_for};
 use crate::optimization::OptimizationReportRequest;
 use crate::outcome::failed_outcome;
 use crate::staging::{complete_linked_outputs, validate_file_inputs};
@@ -83,8 +83,8 @@ impl LinkerDriver for SystemLinkerDriver {
 
         let mut arguments = match system_arguments_for(plan, self.family(), current_directory) {
             Ok(arguments) => arguments,
-            Err(_) => {
-                return failed_outcome(plan, LinkFailure::DriverIncompatible);
+            Err(NonUnicodeArgument(argument)) => {
+                return failed_outcome(plan, LinkFailure::NonUnicodeArgument(argument.into()));
             }
         };
 

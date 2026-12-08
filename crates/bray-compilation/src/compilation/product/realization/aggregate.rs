@@ -436,16 +436,21 @@ impl Compilation {
         ty: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<Option<TargetAtomicRepresentation>, FactQueryError> {
-        let Ok(target) = self.selected_target().target().codegen_target() else {
-            return Ok(None);
+        let target = match self.selected_target().target().codegen_target() {
+            Ok(target) => target,
+            // A target without native code generation has no atomic storage.
+            Err(bray_codegen::CodegenTargetBuildError::UnsupportedProfile) => return Ok(None),
+            Err(error) => return Err(error.into()),
         };
 
         let mut mappings = BTreeMap::new();
 
         match self.codegen_type(ty, &mut CodegenTypeRealization::new(&target, cancellation, &mut mappings)) {
             Ok(()) => {}
-            Err(CodegenPreparationError::Query(error)) => return Err(error),
-            Err(_) => return Ok(None),
+            Err(CodegenPreparationError::UnsupportedType(_) | CodegenPreparationError::LayoutOverflow(_)) => {
+                return Ok(None);
+            }
+            Err(error) => return Err(realization_query_error(error)),
         }
 
         let size = mappings
@@ -471,8 +476,8 @@ impl Compilation {
                 Ok(Some(representation))
             }
             Ok(_) => Ok(None),
-            Err(CodegenPreparationError::Query(error)) => Err(error),
-            Err(_) => Ok(None),
+            Err(CodegenPreparationError::UnsupportedType(_) | CodegenPreparationError::LayoutOverflow(_)) => Ok(None),
+            Err(error) => Err(realization_query_error(error)),
         }
     }
 
@@ -486,5 +491,14 @@ impl Compilation {
         }
 
         Ok(())
+    }
+}
+/// Returns the query failure of a type realization that failed for another reason than an unrepresentable type.
+fn realization_query_error(error: CodegenPreparationError) -> FactQueryError {
+    match error {
+        CodegenPreparationError::Query(error) => error,
+        // Type realization reads only the type graph, declared representations, and layouts. Every other failure it
+        // can meet arrives as a query failure.
+        error => panic!("type realization failed outside its type, layout, and query contract: {error:?}"),
     }
 }

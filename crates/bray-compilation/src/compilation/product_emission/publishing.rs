@@ -72,10 +72,8 @@ impl From<PackageImplementationArtifactBuildError> for ProductEmissionErrorKind 
                         | InterfaceValidationError::ResourceLimitExceeded { .. }
                         | InterfaceValidationError::AllocationUnavailable { .. }
                         | InterfaceValidationError::Compression {
-                            cause: InterfaceCompressionFailure::EncoderConfiguration
-                                | InterfaceCompressionFailure::Encoding
-                                | InterfaceCompressionFailure::DecoderConfiguration
-                                | InterfaceCompressionFailure::Decoding,
+                            cause: InterfaceCompressionFailure::Encoding { .. }
+                                | InterfaceCompressionFailure::Decoding { .. },
                             ..
                         }
                 ) =>
@@ -128,6 +126,27 @@ mod tests {
         InterfaceMalformedCause, InterfaceSectionTag, InterfaceValidationContext, InterfaceValidationError,
         InterfaceValidationField, PackageImplementationArtifactBuildError,
     };
+
+    /// Generation publication treats only this failure kind as a collision with an existing generation. The emitter's
+    /// own tests do not run on every platform, so this suite pins the contract where products are published.
+    #[test]
+    fn exclusive_directory_publication_reports_an_existing_destination_as_already_exists() {
+        let root = bray_testing::temporary_directory();
+        let source = root.path().join("private");
+        let destination = root.path().join("published");
+
+        std::fs::create_dir(&source).unwrap_or_else(|error| panic!("private directory must be created: {error}"));
+        std::fs::create_dir(&destination).unwrap_or_else(|error| panic!("destination must be created: {error}"));
+
+        // A published generation holds its manifest, so the destination is not empty.
+        std::fs::write(destination.join("manifest"), b"published")
+            .unwrap_or_else(|error| panic!("destination content must be written: {error}"));
+
+        let collision = bray_base::atomic_rename_exclusive(&source, &destination)
+            .expect_err("an existing destination must not be replaced");
+
+        assert_eq!(collision.kind(), std::io::ErrorKind::AlreadyExists);
+    }
 
     #[test]
     fn implementation_publication_retains_operational_allocation_context() {

@@ -13,8 +13,9 @@ use bray_platform::{
     RunOutputContext, RunOutputStream, begin_current_run_output_operation, with_run_output_context,
 };
 use bray_test_protocol::{
-    CapturedStream, TestAdmission, TestCapturePolicy, TestHostCommand, TestHostCommandId, TestHostControl,
-    TestHostOperation, TestHostOperationFailure, TestHostResult, TestHostTermination, TestInfrastructureFailure,
+    CapturedStream, TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE, TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE, TestAdmission,
+    TestCapturePolicy, TestHostCommand, TestHostCommandId, TestHostControl, TestHostOperation,
+    TestHostOperationFailure, TestHostResult, TestHostTermination, TestInfrastructureFailure,
     TestInfrastructureFailureKind, TestInvocationPlan, TestInvocationResult, TestOutcome, TestProtocolError,
     TestStreamFailure, TestStreamFailureKind, read_host_result, write_host_command, write_host_control,
 };
@@ -101,7 +102,26 @@ fn terminal_result(path: &Path, command: &TestHostCommand) -> Result<TestHostRes
     }
 
     // The protocol reader enforces its frame budget before allocating the payload.
-    let result = read_host_result(&mut file).map_err(|_| protocol())?;
+    let result = read_host_result(&mut file).map_err(|error| match error {
+        TestProtocolError::Io(kind) => TestInfrastructureFailure::host_operation(TestHostOperationFailure {
+            operation: TestHostOperation::ReadResultFile,
+            failure: DiagnosticProjectProcessFailure::Io(DiagnosticIoErrorKind::from(kind)),
+        }),
+        TestProtocolError::Malformed => {
+            TestInfrastructureFailure::new(TestInfrastructureFailureKind::ResultMalformed, None)
+        }
+        TestProtocolError::InvalidUtf8(error) => TestInfrastructureFailure::new(
+            TestInfrastructureFailureKind::ResultInvalidUtf8,
+            Some(error.valid_up_to() as u64),
+        ),
+        TestProtocolError::UnsupportedVersion(version) => TestInfrastructureFailure::new(
+            TestInfrastructureFailureKind::ResultUnsupportedVersion,
+            Some(u64::from(version)),
+        ),
+        TestProtocolError::ResourceLimit => {
+            TestInfrastructureFailure::new(TestInfrastructureFailureKind::ResultResourceLimit, None)
+        }
+    })?;
 
     if result.command_id() != command.id() || result.catalog_digest() != command.catalog_digest() {
         return Err(protocol());
@@ -401,10 +421,15 @@ fn infrastructure_result_after_exit(
     stderr: CapturedStream,
 ) -> TestInvocationResult {
     // An unsuccessful exit explains a missing or unreadable result better than the result file does.
-    let mut failure = if status.success() {
-        failure
-    } else {
-        TestInfrastructureFailure::new(TestInfrastructureFailureKind::Host, None)
+    let mut failure = match status.code() {
+        _ if status.success() => failure,
+        Some(TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE) => {
+            TestInfrastructureFailure::new(TestInfrastructureFailureKind::HostCommandUnreadable, None)
+        }
+        Some(TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE) => {
+            TestInfrastructureFailure::new(TestInfrastructureFailureKind::HostResultUnwritable, None)
+        }
+        _ => TestInfrastructureFailure::new(TestInfrastructureFailureKind::Host, None),
     };
 
     let termination = status
@@ -704,10 +729,58 @@ mod tests {
     }
 
     #[test]
+    fn protocol_exit_statuses_report_the_failed_protocol_step() {
+        for (scenario, code, kind) in [
+            (
+                "command_unreadable",
+                bray_test_protocol::TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE,
+                TestInfrastructureFailureKind::HostCommandUnreadable,
+            ),
+            (
+                "result_unwritable",
+                bray_test_protocol::TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE,
+                TestInfrastructureFailureKind::HostResultUnwritable,
+            ),
+        ] {
+            let (directory, location) = fixture(scenario);
+
+            let result = run_host(directory.path(), &captured_admission(), &location);
+
+            let TestOutcome::InfrastructureFailed(failure) = result.outcome() else {
+                panic!("a protocol exit must fail");
+            };
+
+            assert_eq!(failure.kind(), kind);
+            assert_eq!(failure.host_termination(), Some(TestHostTermination::ExitCode { code }));
+
+            let report = TestCommandReport::new(
+                TestSelectionSummary::new(1, 1),
+                [TestProductReport::new(
+                    product(),
+                    TestCatalogDigest::from_bytes([4; 32]),
+                    [result],
+                )],
+            );
+
+            let text = render_report(
+                &report,
+                &TestBuildProvenance::new(false),
+                bray_tooling::OutputFormat::Text,
+                false,
+                false,
+            )
+            .expect("render native text report");
+
+            assert!(text.contains(&format!("the test host exited with status {code}")), "{text}");
+        }
+    }
+
+    #[test]
     fn missing_and_malformed_terminal_results_keep_their_specific_failure() {
         for (scenario, kind) in [
             ("missing", TestInfrastructureFailureKind::MissingOutcome),
-            ("malformed", TestInfrastructureFailureKind::Protocol),
+            // The fixture's text reads as an oversized frame length, so the frame budget rejects it first.
+            ("malformed", TestInfrastructureFailureKind::ResultResourceLimit),
         ] {
             let (directory, location) = fixture(scenario);
 

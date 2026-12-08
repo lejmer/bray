@@ -26,16 +26,33 @@ pub(crate) fn decode_semantic_directory(
         Ok(SemanticDirectory { records, budget: context.into_budget() })
     });
 
-    // Replay failed reads with the query budget to preserve the first typed failure.
-    let Ok(directory) = directory else {
-        return read_semantic_directory(section, limits, context);
+    let directory = match directory {
+        Ok(directory) => directory,
+        Err(failure) => return replay_failure(section, limits, context, failure),
     };
 
-    if context.include_budget(&directory.budget).is_err() {
-        return read_semantic_directory(section, limits, context);
+    if let Err(exceeded) = context.include_budget(&directory.budget) {
+        return replay_failure(section, limits, context, &exceeded);
     }
 
     Ok(Arc::clone(&directory.records))
+}
+
+/// Replays a failed read with the query's budget, which reports the first typed failure that this query reaches.
+fn replay_failure(
+    section: ValidatedInterfaceSection<'_>,
+    limits: InterfaceValidationLimits,
+    context: &mut SemanticDecodeContext,
+    failure: &InterfaceValidationError,
+) -> Result<Arc<[InterfaceSemanticRecord]>, InterfaceValidationError> {
+    let replayed = read_semantic_directory(section, limits, context);
+
+    assert!(
+        replayed.is_err(),
+        "a semantic directory read that failed with {failure:?} must fail again when replayed with the query budget"
+    );
+
+    replayed
 }
 
 pub(super) fn records_for_owner<'records>(

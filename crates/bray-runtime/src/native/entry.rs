@@ -36,8 +36,9 @@ pub(super) extern "C" fn foreign(callback: NativeThreadOperationCallback, contex
 fn execute(entry: Entry, callback: NativeThreadOperationCallback, context: usize) -> NativeRunOutcome {
     let _isolation = super::state::test_runtime_isolation();
 
-    let Ok(_bridge) = super::bridge::Scope::enter() else {
-        return super::outgoing::allocation_failure();
+    let _bridge = match super::bridge::Scope::enter() {
+        Ok(bridge) => bridge,
+        Err(status) => return super::outgoing::runtime_failure(status),
     };
 
     let _callback = CallbackScope(CURRENT.replace(Some(callback)));

@@ -52,7 +52,7 @@ pub(super) fn metadata(
         SUPPORTED_CAPABILITIES,
         runtime_role_bindings()?,
     )
-    .map_err(|_| CommandError::MetadataContract)?;
+    .unwrap_or_else(|error| panic!("the runtime contract constants form a valid contract: {error:?}"));
 
     let mut metadata_components = Vec::new();
 
@@ -102,7 +102,10 @@ pub(super) fn metadata(
         }
     }
 
-    RuntimeArtifactMetadata::try_new(contract, metadata_components, indexes).map_err(|_| CommandError::MetadataContract)
+    Ok(RuntimeArtifactMetadata::try_new(contract, metadata_components, indexes)
+        .unwrap_or_else(|error| {
+        panic!("runtime artifact metadata of the constant components and one published index per purpose is valid: {error:?}")
+    }))
 }
 
 fn component_metadata(
@@ -114,8 +117,10 @@ fn component_metadata(
 ) -> Result<RuntimeArtifactComponentMetadata, CommandError> {
     let identity = component_identity(target, purpose, name)?;
 
-    RuntimeArtifactComponentMetadata::try_new(identity, purpose, roles, capabilities)
-        .map_err(|_| CommandError::MetadataContract)
+    Ok(
+        RuntimeArtifactComponentMetadata::try_new(identity, purpose, roles, capabilities)
+            .unwrap_or_else(|error| panic!("runtime component metadata built from its constants is valid: {error:?}")),
+    )
 }
 
 fn component_identity(

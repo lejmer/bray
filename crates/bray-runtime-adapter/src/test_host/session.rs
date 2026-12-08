@@ -8,9 +8,10 @@ use bray_platform::{RunOutputContext, RunOutputStream};
 use bray_runtime_abi::{NativePanicCause, NativeRunOutcome, NativeRunState, NativeRuntimeStatus, NativeSourceAnchor};
 use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
 use bray_test_protocol::{
-    AssertionFailure, CapturedStream, ExplicitTestFailure, TestCancellationSource, TestCapturePolicy, TestHostCommand,
-    TestHostControl, TestHostResult, TestInfrastructureFailure, TestInfrastructureFailureKind, TestOutcome,
-    TestPanicCause, TestPanicReport, TestSourceAnchor, TestTimeoutPolicy, read_host_command, read_host_control,
+    AssertionFailure, CapturedStream, ExplicitTestFailure, TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE,
+    TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE, TestCancellationSource, TestCapturePolicy, TestHostCommand, TestHostControl,
+    TestHostResult, TestInfrastructureFailure, TestInfrastructureFailureKind, TestOutcome, TestPanicCause,
+    TestPanicReport, TestProtocolError, TestSourceAnchor, TestTimeoutPolicy, read_host_command, read_host_control,
     write_host_result,
 };
 
@@ -134,7 +135,7 @@ pub(crate) fn select_entry(entry: u32) -> bool {
         let mut session = session.borrow_mut();
 
         if session.is_none() {
-            *session = NativeTestSession::read().ok();
+            *session = Some(NativeTestSession::read());
         }
 
         session.as_ref().is_some_and(|session| session.command.entry().value() == entry)
@@ -349,7 +350,9 @@ pub(super) fn finish() -> io::Result<()> {
         return Ok(());
     };
 
-    session.write_result()
+    session.write_result();
+
+    Ok(())
 }
 
 impl NativeTestSession {
@@ -367,22 +370,27 @@ impl NativeTestSession {
         NativeRuntimeStatus::SUCCESS
     }
 
-    fn read() -> Result<Self, ()> {
-        let command = read_host_command(&mut io::stdin().lock()).map_err(|_| ())?;
+    fn read() -> Self {
+        let command = match read_host_command(&mut io::stdin().lock()) {
+            Ok(command) => command,
+            // rust-style: allow(discarded-failure-cause, reason = "before a result exists, the exit status is the host's only channel to the runner, and it names this step")
+            Err(_) => std::process::exit(TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE),
+        };
+
         let command_cancellation = Arc::new(CommandCancellation::new());
 
         CommandCancellation::listen(command_cancellation.clone());
 
         let output = match command.capture() {
             TestCapturePolicy::Captured(limits) => RunOutputContext::captured(
-                usize::try_from(limits.per_stream_byte_limit()).map_err(|_| ())?,
-                usize::try_from(limits.invocation_byte_limit()).map_err(|_| ())?,
+                usize::try_from(limits.per_stream_byte_limit()).unwrap_or(usize::MAX),
+                usize::try_from(limits.invocation_byte_limit()).unwrap_or(usize::MAX),
             ),
             TestCapturePolicy::Inherited => RunOutputContext::inherited(),
             TestCapturePolicy::Discarded => RunOutputContext::discarded(),
         };
 
-        Ok(Self {
+        Self {
             command,
             command_cancellation,
             output,
@@ -391,7 +399,7 @@ impl NativeTestSession {
             capture_failed: false,
             cancellation: None,
             timer: None,
-        })
+        }
     }
 
     fn cancellation_outcome(&self) -> TestOutcome {
@@ -407,7 +415,7 @@ impl NativeTestSession {
         }
     }
 
-    fn write_result(self) -> io::Result<()> {
+    fn write_result(self) {
         let outcome = self.outcome.map(Observation::into_outcome).unwrap_or_else(|| {
             TestOutcome::InfrastructureFailed(TestInfrastructureFailure::new(
                 TestInfrastructureFailureKind::MissingOutcome,
@@ -443,10 +451,19 @@ impl NativeTestSession {
         )
         .with_suppressed(suppressed);
 
-        let path = std::env::var_os(RESULT_PATH_VARIABLE).ok_or(io::ErrorKind::NotFound)?;
-        let mut file = File::create(path)?;
+        let Some(path) = std::env::var_os(RESULT_PATH_VARIABLE) else {
+            std::process::exit(TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE);
+        };
 
-        write_host_result(&mut file, &result).map_err(|_| io::ErrorKind::InvalidData.into())
+        let written = File::create(path)
+            .map_err(|error| TestProtocolError::Io(error.kind()))
+            .and_then(|mut file| write_host_result(&mut file, &result));
+
+        match written {
+            Ok(()) => {}
+            // rust-style: allow(discarded-failure-cause, reason = "the result file is the host's channel to the runner and could not be written, so the exit status names this step")
+            Err(_) => std::process::exit(TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE),
+        }
     }
 }
 

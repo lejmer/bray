@@ -11,10 +11,11 @@ pub use identity::{DiagnosticInterfaceDependency, DiagnosticInterfaceProductKind
 pub use inventory::{DiagnosticInterfaceLimit, DiagnosticInterfaceSection};
 pub use native_artifact::DiagnosticNativeArtifactCause;
 pub use problem::{
-    DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceIdentitySurfaceProblem, DiagnosticInterfaceRelationship,
-    DiagnosticInterfaceRelationshipKind, DiagnosticInterfaceSemanticProblem, DiagnosticInterfaceSymbolGraphProblem,
-    DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind, DiagnosticInterfaceSymbolReference,
-    DiagnosticInterfaceSynthesizedIdentity, DiagnosticSemanticContentProblem, DiagnosticSemanticValueKind,
+    DiagnosticGenericArgumentKind, DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceIdentitySurfaceProblem,
+    DiagnosticInterfaceRelationship, DiagnosticInterfaceRelationshipKind, DiagnosticInterfaceSemanticProblem,
+    DiagnosticInterfaceSymbolGraphProblem, DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind,
+    DiagnosticInterfaceSymbolReference, DiagnosticInterfaceSynthesizedIdentity, DiagnosticSemanticContentProblem,
+    DiagnosticSemanticValueKind,
 };
 pub use template::DiagnosticExecutableTemplateField;
 pub use validation::{

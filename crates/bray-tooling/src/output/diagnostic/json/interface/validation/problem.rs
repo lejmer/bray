@@ -339,6 +339,23 @@ pub(in crate::output::diagnostic::json) fn interface_semantic_problem_json(
         Problem::UnresolvedSymbol(reference) => interface_symbol_reference_problem("unresolved_symbol", reference),
         Problem::InvalidSymbolKind(reference) => interface_symbol_reference_problem("invalid_symbol_kind", reference),
         Problem::UnresolvedValueGraph => problem("unresolved_value_graph", []),
+        Problem::SubstitutionArgumentCount { parameters, arguments } => problem(
+            "substitution_argument_count",
+            [
+                problem_count_u64("parameters", *parameters),
+                problem_count_u64("arguments", *arguments),
+            ],
+        ),
+        Problem::SubstitutionArgumentKind { ordinal, expected, actual } => problem(
+            "substitution_argument_kind",
+            [
+                problem_count("ordinal", *ordinal),
+                problem_text("expected", expected.as_str()),
+                problem_text("actual", actual.as_str()),
+            ],
+        ),
+        Problem::SubstitutionOrdinalOverflow => problem("substitution_ordinal_overflow", []),
+        Problem::ConflictingCoherenceParticipant => problem("conflicting_coherence_participant", []),
         Problem::SemanticContent(value) => semantic_content_problem_json(value),
     }
 }

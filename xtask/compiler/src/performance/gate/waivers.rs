@@ -129,6 +129,7 @@ pub(super) fn today() -> Result<u64, String> {
 
 pub(super) fn date(value: &str) -> Result<u64, String> {
     let invalid = || format!("invalid waiver date, expected YYYY-MM-DD: {value}");
+    let invalid_number = |error: std::num::ParseIntError| format!("{}: {error}", invalid());
 
     if value.len() != 10
         || !value.bytes().enumerate().all(|(index, byte)| {
@@ -142,9 +143,9 @@ pub(super) fn date(value: &str) -> Result<u64, String> {
         return Err(invalid());
     }
 
-    let year: u64 = value[..4].parse().map_err(|_| invalid())?;
-    let month: usize = value[5..7].parse().map_err(|_| invalid())?;
-    let day: u64 = value[8..].parse().map_err(|_| invalid())?;
+    let year: u64 = value[..4].parse().map_err(invalid_number)?;
+    let month: usize = value[5..7].parse().map_err(invalid_number)?;
+    let day: u64 = value[8..].parse().map_err(invalid_number)?;
 
     let leap = |year: u64| year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
 

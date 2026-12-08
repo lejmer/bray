@@ -70,7 +70,7 @@ impl LinkStaging {
 
             // The typed staging record outlives this borrow from the immutable plan.
             let staged = StagedArtifact::try_new(planned.id().clone(), path.to_path_buf())
-                .map_err(|_| LinkStagingError::InvalidStagingPath(planned.id().clone()))?;
+                .unwrap_or_else(|error| panic!("a staged input path lies inside the staging directory: {error:?}"));
 
             inputs.push(staged);
         }
@@ -104,7 +104,7 @@ impl LinkStaging {
 
             // The typed output record outlives this borrow from the immutable plan.
             let output = LinkOutputStaging::try_new(planned.id().clone(), kind, path.to_path_buf(), path_key)
-                .map_err(|_| LinkStagingError::InvalidStagingPath(planned.id().clone()))?;
+                .unwrap_or_else(|error| panic!("a reserved output path lies inside the staging directory: {error:?}"));
 
             outputs.push(output);
         }

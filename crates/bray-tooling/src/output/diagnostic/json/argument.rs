@@ -101,7 +101,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     LinkRequirement(DiagnosticLinkRequirementJson),
     LinkOptimizationReportProblem(&'static str),
     DocumentParseKind(&'static str),
-    StandardLibraryManifestProblem(&'static str),
+    StandardLibraryManifestProblem(DiagnosticProblemJson),
     DependencySubjectKind(&'static str),
     DependencyRequirementKind(&'static str),
     OutputSink(DiagnosticOutputSinkJson),
@@ -257,7 +257,7 @@ impl DiagnosticArgValueJson {
             }
             DiagnosticArgValue::DocumentParseKind(kind) => Self::DocumentParseKind((*kind).as_str()),
             DiagnosticArgValue::StandardLibraryManifestProblem(problem) => {
-                Self::StandardLibraryManifestProblem((*problem).as_str())
+                Self::StandardLibraryManifestProblem(standard_library_manifest_problem_json(problem))
             }
             DiagnosticArgValue::DependencySubjectKind(kind) => Self::DependencySubjectKind((*kind).as_str()),
             DiagnosticArgValue::DependencyRequirementKind(kind) => Self::DependencyRequirementKind((*kind).as_str()),
@@ -476,4 +476,78 @@ impl From<&bray_diagnostics::DiagnosticTargetValue> for DiagnosticTargetValueJso
             bray_diagnostics::DiagnosticTargetValue::Boolean(value) => Self::Boolean(*value),
         }
     }
+}
+
+fn standard_library_manifest_problem_json(
+    problem: &bray_diagnostics::DiagnosticStandardLibraryManifestProblem,
+) -> DiagnosticProblemJson {
+    use super::interface::{problem as problem_json, problem_text};
+    use bray_diagnostics::DiagnosticStandardLibraryManifestProblem as Problem;
+
+    let context = match problem {
+        Problem::InvalidNativeArtifact(cause) => return native_artifact_cause_json(*cause),
+        Problem::Malformed(kind) => vec![problem_text("parse_problem", kind.as_str())],
+        Problem::UnknownArtifactKind(kind) => vec![problem_text(
+            "artifact_kind",
+            kind.structured_output_source(),
+        )],
+        Problem::NonCanonicalEncoding
+        | Problem::InvalidDigest
+        | Problem::InvalidInterfaceArtifact
+        | Problem::InvalidImplementationArtifact
+        | Problem::InvalidTargetArtifact
+        | Problem::InvalidArtifactPath
+        | Problem::MissingArtifact
+        | Problem::DuplicateArtifact
+        | Problem::DuplicateArtifactPath
+        | Problem::MissingTarget
+        | Problem::DuplicateTarget
+        | Problem::InvalidIdentity
+        | Problem::InvalidNativeLink
+        | Problem::InvalidPlatformServices
+        | Problem::DuplicatePlatformService
+        | Problem::NativeDemandUnresolved
+        | Problem::NativeProviderConflict
+        | Problem::BundleDigestMismatch
+        | Problem::LengthExceeded => Vec::new(),
+    };
+
+    problem_json(problem.as_str(), context)
+}
+
+pub(in crate::output::diagnostic::json) fn native_artifact_cause_json(
+    cause: bray_diagnostics::DiagnosticNativeArtifactCause,
+) -> DiagnosticProblemJson {
+    use super::interface::{problem as problem_json, problem_text};
+    use bray_diagnostics::DiagnosticNativeArtifactCause as Cause;
+
+    let context = match cause {
+        Cause::IndexMalformed(kind) => vec![problem_text("parse_problem", kind.as_str())],
+        Cause::IndexSizeLimitExceeded
+        | Cause::IndexUnsupportedSchema
+        | Cause::IndexInvalidTarget
+        | Cause::IndexInvalidDigest
+        | Cause::IndexInvalidSymbol
+        | Cause::IndexInvalidLink
+        | Cause::IndexDigestMismatch
+        | Cause::PayloadDigestMismatch
+        | Cause::WrongTarget
+        | Cause::WrongProducer
+        | Cause::ReadFailure
+        | Cause::DuplicateUnit
+        | Cause::InvalidSummary
+        | Cause::DuplicateDefinition
+        | Cause::InvalidAssociation
+        | Cause::NoncanonicalSummary
+        | Cause::MissingCoRetentionMember
+        | Cause::DuplicateCoRetentionGroup
+        | Cause::InvalidCoRetentionGroup
+        | Cause::UnsupportedTarget
+        | Cause::MissingIndex
+        | Cause::MissingUnit
+        | Cause::UnindexedUnit
+        | Cause::InvalidBinding => Vec::new(),
+    };
+
+    problem_json(cause.as_str(), context)
 }

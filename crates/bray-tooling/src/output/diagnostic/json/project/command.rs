@@ -3,7 +3,8 @@ use serde::Serialize;
 
 use super::execution::{
     DiagnosticProfileComparisonProblemJson, DiagnosticProfileValidationProblemJson,
-    DiagnosticProjectProcessFailureJson, DiagnosticTestExecutionPlanProblemJson, test_execution_plan_failure_json,
+    DiagnosticProjectProcessFailureJson, DiagnosticTestBatchProblemJson, DiagnosticTestExecutionPlanProblemJson,
+    test_execution_plan_failure_json,
 };
 use super::inspection::DiagnosticInspectionFailureJson;
 use crate::output::path_to_output_string;
@@ -269,6 +270,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectCommandFailureJson
     ToolStreamInvalidUtf8 {
         operation: &'static str,
         stream: &'static str,
+        byte_offset: u64,
     },
     Document {
         operation: &'static str,
@@ -285,6 +287,10 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectCommandFailureJson
     },
     ProfileComparison {
         problem: DiagnosticProfileComparisonProblemJson,
+    },
+    TestBatchRequest {
+        path: String,
+        problem: DiagnosticTestBatchProblemJson,
     },
     ProfileValidation {
         path: String,
@@ -368,9 +374,10 @@ impl DiagnosticProjectCommandFailureJson {
                 stream: diagnostic_tool_stream_key(*stream),
                 error: error.as_str(),
             },
-            Failure::ToolStreamInvalidUtf8 { operation, stream } => Self::ToolStreamInvalidUtf8 {
+            Failure::ToolStreamInvalidUtf8 { operation, stream, byte_offset } => Self::ToolStreamInvalidUtf8 {
                 operation: operation.as_str(),
                 stream: diagnostic_tool_stream_key(*stream),
+                byte_offset: *byte_offset,
             },
             Failure::Document { operation, path, problem, detail } => Self::Document {
                 operation: operation.as_str(),
@@ -405,6 +412,10 @@ impl DiagnosticProjectCommandFailureJson {
             }
             Failure::ProfileComparison(problem) => Self::ProfileComparison {
                 problem: DiagnosticProfileComparisonProblemJson::from_problem(problem),
+            },
+            Failure::TestBatchRequest { path, problem } => Self::TestBatchRequest {
+                path: path_to_output_string(path),
+                problem: DiagnosticTestBatchProblemJson::from(*problem),
             },
             Failure::ProfileValidation { path, problem } => Self::ProfileValidation {
                 path: path_to_output_string(path),

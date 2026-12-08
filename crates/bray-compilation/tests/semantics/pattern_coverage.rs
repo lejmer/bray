@@ -305,10 +305,13 @@ fn integer_literal_patterns_reject_values_outside_the_subject_range() {
 
     let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
+    // The literal's own failure is more specific than a generic incompatible pattern.
     assert_eq!(
         crate::test_support::diagnostic_kinds(analysis.diagnostics()),
-        [DiagnosticKind::CheckingIncompatiblePattern]
+        [DiagnosticKind::CheckingConstantLiteralNotRepresentable]
     );
+
+    assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingConstantLiteralNotRepresentable);
 
     assert!(analysis.value().is_recovered());
 }

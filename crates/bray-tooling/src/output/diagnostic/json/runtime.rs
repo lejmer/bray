@@ -1,5 +1,8 @@
 use serde::Serialize;
 
+use super::argument::native_artifact_cause_json;
+use super::foreign::DiagnosticProblemJson;
+
 #[derive(Serialize)]
 pub(in crate::output::diagnostic::json) struct DiagnosticRuntimeArtifactProblemJson {
     category: &'static str,
@@ -12,7 +15,9 @@ pub(in crate::output::diagnostic::json) struct DiagnosticRuntimeArtifactProblemJ
     #[serde(skip_serializing_if = "Option::is_none")]
     component: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    native_cause: Option<&'static str>,
+    parse_problem: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    native_cause: Option<DiagnosticProblemJson>,
 }
 
 impl DiagnosticRuntimeArtifactProblemJson {
@@ -27,6 +32,7 @@ impl DiagnosticRuntimeArtifactProblemJson {
             role: None,
             capability: None,
             component: None,
+            parse_problem: None,
             native_cause: None,
         };
 
@@ -55,10 +61,12 @@ impl DiagnosticRuntimeArtifactProblemJson {
                 output.purpose = Some(purpose.as_str());
             }
             Problem::InvalidNativeArtifact(cause) => {
-                output.native_cause = Some(cause.as_str());
+                output.native_cause = Some(native_artifact_cause_json(*cause));
+            }
+            Problem::MalformedMetadata(kind) => {
+                output.parse_problem = Some(kind.as_str());
             }
             Problem::MetadataSizeLimitExceeded
-            | Problem::MalformedMetadata(_)
             | Problem::UnsupportedFormat
             | Problem::InvalidRuntimeIdentity
             | Problem::InvalidArtifactIdentity

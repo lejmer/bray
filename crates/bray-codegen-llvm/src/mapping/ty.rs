@@ -333,7 +333,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             .address_space(kind)
             .ok_or(CodegenFailure::UnsupportedTarget)?;
 
-        let address_space = crate::conversion::target_value(number, "address_space")?;
+        let address_space = crate::conversion::address_space(number)?;
 
         Ok(self.context.ptr_type(address_space).into())
     }

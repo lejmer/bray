@@ -322,10 +322,10 @@ pub enum InterfaceMalformedCause {
 /// Stable package-interface compression or framing failure.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum InterfaceCompressionFailure {
-    /// Deterministic encoder configuration failed.
-    EncoderConfiguration,
-    /// Section compression failed.
-    Encoding,
+    /// Section compression failed with a zstd error code.
+    Encoding {
+        code: u64,
+    },
     /// Frame-length inspection failed with a zstd error code.
     FrameLength {
         code: u64,
@@ -359,10 +359,10 @@ pub enum InterfaceCompressionFailure {
         actual: u64,
         maximum: u64,
     },
-    /// Bounded decoder configuration failed.
-    DecoderConfiguration,
-    /// Section decompression failed.
-    Decoding,
+    /// Section decompression failed with a zstd error code.
+    Decoding {
+        code: u64,
+    },
     /// Decoded bytes disagree with the committed length.
     DecodedLengthMismatch {
         expected: u64,

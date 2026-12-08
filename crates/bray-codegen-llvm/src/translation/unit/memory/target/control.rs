@@ -150,7 +150,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .address_space(role)
             .ok_or(CodegenFailure::UnsupportedTarget)?;
 
-        let expected = crate::conversion::target_value(expected, "address_space")?;
+        let expected = crate::conversion::address_space(expected)?;
 
         if pointer.get_type().get_address_space() != expected {
             panic!("checked MIR memory translation violated an established compiler contract");

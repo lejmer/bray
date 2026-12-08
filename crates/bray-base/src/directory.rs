@@ -12,6 +12,8 @@ const PERMISSION_RETRIES: usize = if cfg!(windows) {
 const PERMISSION_RETRY_INTERVAL: Duration = Duration::from_millis(50);
 
 /// Atomically renames one file or directory without replacing an existing destination.
+///
+/// An existing destination fails with [`io::ErrorKind::AlreadyExists`].
 pub fn atomic_rename_exclusive(source: &Path, destination: &Path) -> io::Result<()> {
     #[cfg(windows)]
     let (source, destination) = (&windows_extended_path(source)?, &windows_extended_path(destination)?);
@@ -98,7 +100,10 @@ mod tests {
         std::fs::write(source.join("content"), b"replacement")
             .unwrap_or_else(|error| panic!("replacement content must be written: {error}"));
 
-        assert!(atomic_rename_exclusive(&source, &destination).is_err());
+        let collision =
+            atomic_rename_exclusive(&source, &destination).expect_err("an existing destination must not be replaced");
+
+        assert_eq!(collision.kind(), ErrorKind::AlreadyExists);
 
         assert_eq!(
             std::fs::read(destination.join("content"))

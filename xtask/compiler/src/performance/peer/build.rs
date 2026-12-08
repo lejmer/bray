@@ -296,8 +296,7 @@ fn build_cpp(
     std::fs::write(&source_path, source.contents)
         .map_err(|error| format!("could not write {}: {error}", source_path.display()))?;
 
-    let clang = bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)
-        .unwrap_or_else(|_| bray_llvm_toolchain::tool_path(root, "clang"));
+    let clang = crate::native_toolchain::llvm_tool(root, bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)?;
 
     let executable = directory.join(crate::native_toolchain::executable_name("peer"));
     let linker_map = directory.join("peer.map");
@@ -541,17 +540,15 @@ pub(in crate::performance) fn build_configuration_matches(
     production_executable: &Path,
     configuration: &PeerBuildConfiguration,
     inner_iterations: NonZeroU64,
-) -> bool {
-    let Ok(sources) = sources(workload) else {
-        return false;
-    };
+) -> Result<bool, String> {
+    let sources = sources(workload)?;
 
     let Some(source) = sources.iter().find(|source| source.language == language) else {
-        return false;
+        return Ok(false);
     };
 
     let Some(directory) = production_executable.parent() else {
-        return false;
+        return Ok(false);
     };
 
     let timed_executable = directory.join(crate::native_toolchain::executable_name("peer-timed"));
@@ -562,7 +559,7 @@ pub(in crate::performance) fn build_configuration_matches(
         PeerLanguage::Rust => {
             let linker = Path::new(&configuration.linker);
 
-            let Ok(production) = rust_configuration(
+            let production = rust_configuration(
                 &directory.join("peer.rs"),
                 production_executable,
                 &production_map,
@@ -570,11 +567,9 @@ pub(in crate::performance) fn build_configuration_matches(
                 source.selector,
                 linker,
                 None,
-            ) else {
-                return false;
-            };
+            )?;
 
-            let Ok(timed) = rust_configuration(
+            let timed = rust_configuration(
                 &directory.join("peer.rs"),
                 &timed_executable,
                 &timed_map,
@@ -582,47 +577,41 @@ pub(in crate::performance) fn build_configuration_matches(
                 source.selector,
                 linker,
                 Some(inner_iterations),
-            ) else {
-                return false;
-            };
+            )?;
 
             (production, timed, "rustc strips symbols during linking")
         }
         PeerLanguage::Cpp => {
-            let Ok(production) = cpp_configuration(
+            let production = cpp_configuration(
                 &directory.join("peer.cpp"),
                 production_executable,
                 &production_map,
                 target,
                 source.selector,
                 None,
-            ) else {
-                return false;
-            };
+            )?;
 
-            let Ok(timed) = cpp_configuration(
+            let timed = cpp_configuration(
                 &directory.join("peer.cpp"),
                 &timed_executable,
                 &timed_map,
                 target,
                 source.selector,
                 Some(inner_iterations),
-            ) else {
-                return false;
-            };
+            )?;
 
             (production, timed, "llvm-strip --strip-all")
         }
     };
 
-    configuration.target == target.as_str()
+    Ok(configuration.target == target.as_str()
         && configuration.production == expected.0
         && configuration.timed == expected.1
         && configuration.post_link_actions == [expected.2]
         && match language {
             PeerLanguage::Rust => configuration.compiler == "rustc",
             PeerLanguage::Cpp => configuration.linker == "lld selected through the clang++ driver",
-        }
+        })
 }
 
 pub(in crate::performance) fn run_compiler(
@@ -812,14 +801,17 @@ mod tests {
                 inner_iterations,
             );
 
-            assert!(build_configuration_matches(
-                language,
-                "small_output",
-                target,
-                std::path::Path::new(&report_path),
-                &configuration,
-                inner_iterations,
-            ));
+            assert!(
+                build_configuration_matches(
+                    language,
+                    "small_output",
+                    target,
+                    std::path::Path::new(&report_path),
+                    &configuration,
+                    inner_iterations,
+                )
+                .expect("the fixture workload's peer configuration resolves")
+            );
         }
     }
 

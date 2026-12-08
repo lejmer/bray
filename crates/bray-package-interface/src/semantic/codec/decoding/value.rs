@@ -926,7 +926,10 @@ mod tests {
 
         assert_eq!(
             encode_semantics(&semantics, &surface, InterfaceValidationLimits::default()),
-            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Constant))
+            Err(crate::semantic::codec::malformed(crate::InterfaceMalformedCause::Cycle {
+                field: crate::InterfaceValidationField::Type,
+                index: 0,
+            }))
         );
     }
 

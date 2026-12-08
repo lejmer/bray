@@ -161,7 +161,9 @@ impl PackageImplementationArtifact {
         }
 
         for body in &bodies {
-            validate_body_owner(surface, body.owner(), body.template())?;
+            if !is_body_owner(surface, body.owner(), body.template()) {
+                return Err(PackageImplementationArtifactBuildError::InvalidCallableOwner(body.owner()));
+            }
 
             semantics
                 .validate_checked_template(surface, body.template(), limits)
@@ -356,18 +358,15 @@ fn validate_native_boundary_owner(
     Ok(())
 }
 
-pub(super) fn validate_body_owner(
+/// Returns whether the owner is a callable symbol of the surface and the template is a constant callable body.
+pub(super) fn is_body_owner(
     surface: &PackageInterfaceSurface,
     owner: InterfaceSymbolId,
     template: &InterfaceCheckedTemplate,
-) -> Result<(), PackageImplementationArtifactBuildError> {
-    let Some(owner_symbol) = surface.symbols().symbol(owner) else {
-        return Err(PackageImplementationArtifactBuildError::InvalidCallableOwner(owner));
-    };
-
-    if !owner_symbol.kind().is_callable() || template.kind() != CheckedTemplateKind::ConstantCallableBody {
-        return Err(PackageImplementationArtifactBuildError::InvalidCallableOwner(owner));
-    }
-
-    Ok(())
+) -> bool {
+    surface
+        .symbols()
+        .symbol(owner)
+        .is_some_and(|symbol| symbol.kind().is_callable())
+        && template.kind() == CheckedTemplateKind::ConstantCallableBody
 }

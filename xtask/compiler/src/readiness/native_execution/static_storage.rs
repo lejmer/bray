@@ -4,8 +4,7 @@ use std::process::Command;
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 
 use super::core::{
-    NativeAuditTarget, inspect_objects, llvm_tool, object_files, reject_evidence, require_equal_artifacts,
-    require_evidence,
+    NativeAuditTarget, inspect_objects, object_files, reject_evidence, require_equal_artifacts, require_evidence,
 };
 use super::fixtures::PRODUCT_NAME;
 use super::repeatable::{RepeatableFixtureAudit, audit_repeatable_fixtures};
@@ -315,7 +314,8 @@ pub(super) fn compile_fixture(
     source: &str,
     kind: TargetOutputKind,
 ) -> Result<PathBuf, String> {
-    let compiler = llvm_tool(native.root, bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver);
+    let compiler =
+        crate::native_toolchain::llvm_tool(native.root, bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)?;
 
     let executable = output.join(
         TargetOutputName::for_native(native.target.object_format(), kind)

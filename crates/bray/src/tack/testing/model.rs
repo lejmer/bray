@@ -87,7 +87,7 @@ fn read_host(
     let bytes = read(catalog_path)?;
 
     let (catalog, catalog_digest) = decode_test_catalog(&bytes).map_err(|error| match error {
-        TestCatalogDecodeError::Protocol(TestProtocolError::Malformed) => {
+        TestCatalogDecodeError::Protocol(TestProtocolError::Malformed | TestProtocolError::InvalidUtf8(_)) => {
             DiagnosticProjectCommandFailure::MalformedTestCatalog { path: catalog_path.to_path_buf() }
         }
         TestCatalogDecodeError::Entries(cause) => match cause {

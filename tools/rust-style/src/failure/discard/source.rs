@@ -70,18 +70,86 @@ const ENVIRONMENT_FUNCTIONS: &[&str] = &["current_dir", "current_exe", "var"];
 /// Crates whose encoding and decoding failures always describe the malformed input.
 const CODEC_CRATES: &[&str] = &["serde_json", "toml", "zstd"];
 
+/// Methods whose failure carries nothing beyond the fact that it happened, or hands back a value that is not a failure,
+/// with their argument counts. `None` accepts any count.
+const INFORMATIONLESS_METHODS: &[(&str, Option<usize>)] = &[
+    // An integer conversion or checked arithmetic fails only on overflow or an out-of-range value.
+    ("try_into", Some(0)),
+    // The failure of a binary search is the insertion index.
+    ("binary_search", Some(1)),
+    ("binary_search_by", Some(1)),
+    ("binary_search_by_key", Some(2)),
+    // An atomic update's failure is the current value.
+    ("compare_exchange", Some(4)),
+    ("compare_exchange_weak", Some(4)),
+    ("fetch_update", Some(3)),
+    ("try_update", Some(3)),
+    // These hand back their input when it cannot be converted.
+    ("into_string", Some(0)),
+    // A path that does not start with the prefix is the whole failure.
+    ("strip_prefix", Some(1)),
+    // Allocation and borrow failures carry no further cause.
+    ("try_reserve", Some(1)),
+    ("try_reserve_exact", Some(1)),
+    ("try_borrow", Some(0)),
+    ("try_borrow_mut", Some(0)),
+    // A closed channel is the whole failure, and a failed send hands back the message.
+    ("recv", Some(0)),
+    ("recv_timeout", Some(1)),
+    ("send", Some(1)),
+    ("try_recv", Some(0)),
+    ("try_send", Some(1)),
+];
+
+/// Path functions whose failure carries nothing beyond the fact that it happened.
+const INFORMATIONLESS_FUNCTIONS: &[&str] = &[
+    "Arc::try_unwrap",
+    "Layout::array",
+    "Layout::from_size_align",
+    "Rc::try_unwrap",
+    // The host's parallelism is either known or not.
+    "available_parallelism",
+    "std::alloc::Layout::array",
+    "std::alloc::Layout::from_size_align",
+    "std::sync::Arc::try_unwrap",
+    "std::thread::available_parallelism",
+    "thread::available_parallelism",
+];
+
+/// Failure types that carry nothing beyond the fact that the operation failed.
+const INFORMATIONLESS_TYPES: &[&str] = &[
+    "()",
+    "BorrowError",
+    "BorrowMutError",
+    "LayoutError",
+    "RecvError",
+    "StripPrefixError",
+    "TryFromIntError",
+    "TryFromSliceError",
+    "TryReserveError",
+];
+
+/// Primitive types whose `try_from` and `from_str_radix` fail only on an out-of-range or malformed value.
+const PRIMITIVE_TYPES: &[&str] = &[
+    "char", "i128", "i16", "i32", "i64", "i8", "isize", "u128", "u16", "u32", "u64", "u8", "usize", "TextSize",
+];
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum SourceClass {
     /// Lock, condition-variable, and thread-join results, whose failure is poisoning or a panic.
     Synchronization,
     /// Standard I/O and codec results, whose failure always describes what went wrong.
     Described,
+    /// Results whose failure carries nothing beyond the fact that it happened.
+    Informationless,
+    /// Any other result, including one held in a variable.
+    Unclassified,
 }
 
-/// The call that produced a discarded result, after pass-through adapters are removed.
+/// The expression that produced a discarded result, after pass-through adapters are removed.
 pub(super) struct Producer {
     pub(super) name: String,
-    pub(super) class: Option<SourceClass>,
+    pub(super) class: SourceClass,
 }
 
 impl Producer {
@@ -106,8 +174,8 @@ impl Producer {
                     }
                 }
                 ast::Expr::CallExpr(call) => {
-                    let ast::Expr::PathExpr(callee) = call.expr()? else {
-                        return None;
+                    let Some(ast::Expr::PathExpr(callee)) = call.expr() else {
+                        return Some(Self::unclassified("call"));
                     };
 
                     let path = without_generic_arguments(&compact(callee.syntax().text().to_string()));
@@ -115,21 +183,41 @@ impl Producer {
 
                     return Some(Self { name: format!("{path}()"), class });
                 }
-                _ => return None,
+                ast::Expr::PathExpr(path) => return Some(Self::unclassified(&path.syntax().text().to_string())),
+                ast::Expr::MacroExpr(call) => {
+                    let name = call
+                        .macro_call()
+                        .and_then(|call| call.path())
+                        .map(|path| path.syntax().text().to_string());
+
+                    return Some(Self::unclassified(&format!("{}!", name.unwrap_or_default())));
+                }
+                _ => return Some(Self::unclassified("expression")),
             };
+        }
+    }
+
+    fn unclassified(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            class: SourceClass::Unclassified,
         }
     }
 }
 
 /// Classifies the source type of a `From` conversion.
-pub(super) fn type_class(ty: &ast::Type) -> Option<SourceClass> {
+pub(super) fn type_class(ty: &ast::Type) -> SourceClass {
     let path = compact(ty.syntax().text().to_string());
     let path = path.split('<').next().unwrap_or(&path);
 
     let (qualifier, name) = path.rsplit_once("::").unwrap_or(("", path));
 
     if name.ends_with("PoisonError") || name == "TryLockError" {
-        return Some(SourceClass::Synchronization);
+        return SourceClass::Synchronization;
+    }
+
+    if INFORMATIONLESS_TYPES.contains(&name) {
+        return SourceClass::Informationless;
     }
 
     let crate_name = qualifier.split("::").next().unwrap_or(qualifier);
@@ -137,19 +225,49 @@ pub(super) fn type_class(ty: &ast::Type) -> Option<SourceClass> {
     let described = name == "Error"
         && (IO_QUALIFIERS.contains(&qualifier) || CODEC_CRATES.contains(&crate_name) || qualifier == "std::env");
 
-    described.then_some(SourceClass::Described)
+    if described {
+        SourceClass::Described
+    } else {
+        SourceClass::Unclassified
+    }
 }
 
-fn method_class(name: &str, arguments: usize) -> Option<SourceClass> {
+fn method_class(name: &str, arguments: usize) -> SourceClass {
     if SYNCHRONIZATION_METHODS.contains(&(name, arguments)) {
-        return Some(SourceClass::Synchronization);
+        return SourceClass::Synchronization;
     }
 
-    IO_METHODS.contains(&(name, arguments)).then_some(SourceClass::Described)
+    if IO_METHODS.contains(&(name, arguments)) {
+        return SourceClass::Described;
+    }
+
+    let informationless = name.starts_with("checked_")
+        || INFORMATIONLESS_METHODS
+            .iter()
+            .any(|&(method, count)| method == name && count.is_none_or(|count| count == arguments));
+
+    if informationless {
+        SourceClass::Informationless
+    } else {
+        SourceClass::Unclassified
+    }
 }
 
-fn path_class(path: &str) -> Option<SourceClass> {
-    let (qualifier, function) = path.rsplit_once("::")?;
+fn path_class(path: &str) -> SourceClass {
+    if INFORMATIONLESS_FUNCTIONS.contains(&path) {
+        return SourceClass::Informationless;
+    }
+
+    let Some((qualifier, function)) = path.rsplit_once("::") else {
+        return SourceClass::Unclassified;
+    };
+
+    // Turbofish and array qualifiers such as `<[u8; 4]>::try_from` are removed before classification.
+    let primitive = PRIMITIVE_TYPES.contains(&qualifier) || qualifier.is_empty();
+
+    if (primitive && matches!(function, "try_from" | "from_str_radix")) || function.starts_with("checked_") {
+        return SourceClass::Informationless;
+    }
 
     let crate_name = qualifier.split("::").next().unwrap_or(qualifier);
 
@@ -159,7 +277,11 @@ fn path_class(path: &str) -> Option<SourceClass> {
 
     let codec = CODEC_CRATES.contains(&crate_name);
 
-    (IO_QUALIFIERS.contains(&qualifier) || environment || temporary_file || codec).then_some(SourceClass::Described)
+    if IO_QUALIFIERS.contains(&qualifier) || environment || temporary_file || codec {
+        SourceClass::Described
+    } else {
+        SourceClass::Unclassified
+    }
 }
 
 fn compact(text: String) -> String {

@@ -1,16 +1,18 @@
 pub(crate) fn format_english_standard_library_manifest_problem(
-    problem: bray_diagnostics::DiagnosticStandardLibraryManifestProblem,
+    problem: &bray_diagnostics::DiagnosticStandardLibraryManifestProblem,
 ) -> String {
     use bray_diagnostics::DiagnosticStandardLibraryManifestProblem;
 
     let text = match problem {
-        DiagnosticStandardLibraryManifestProblem::Malformed(Some(kind)) => {
+        DiagnosticStandardLibraryManifestProblem::Malformed(kind) => {
             return format!(
                 "malformed JSON or schema: found {}",
-                super::document::format_english_document_parse_kind(kind)
+                super::document::format_english_document_parse_kind(*kind)
             );
         }
-        DiagnosticStandardLibraryManifestProblem::Malformed(None) => "malformed JSON or schema",
+        DiagnosticStandardLibraryManifestProblem::UnknownArtifactKind(kind) => {
+            return format!("unknown artifact kind '{kind}'");
+        }
         DiagnosticStandardLibraryManifestProblem::NonCanonicalEncoding => "non-canonical encoding",
         DiagnosticStandardLibraryManifestProblem::InvalidDigest => "invalid digest",
         DiagnosticStandardLibraryManifestProblem::InvalidInterfaceArtifact => "invalid interface artifact",
@@ -31,7 +33,7 @@ pub(crate) fn format_english_standard_library_manifest_problem(
             "native operation appears in multiple support libraries"
         }
         DiagnosticStandardLibraryManifestProblem::InvalidNativeArtifact(cause) => {
-            return format_english_native_artifact_problem(cause);
+            return format_english_native_artifact_problem(*cause);
         }
         DiagnosticStandardLibraryManifestProblem::NativeDemandUnresolved => "native unit demand has no provider",
         DiagnosticStandardLibraryManifestProblem::NativeProviderConflict => {
@@ -96,7 +98,7 @@ mod tests {
         );
 
         assert_eq!(
-            format_english_standard_library_manifest_problem(problem),
+            format_english_standard_library_manifest_problem(&problem),
             "native index uses another code generation policy"
         );
     }

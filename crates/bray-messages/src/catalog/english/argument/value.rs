@@ -137,7 +137,7 @@ pub(crate) fn format_value(name: DiagnosticArgName, value: &DiagnosticArgValue) 
         }
         DiagnosticArgValue::DocumentParseKind(kind) => format_english_document_parse_kind(*kind).to_owned(),
         DiagnosticArgValue::StandardLibraryManifestProblem(problem) => {
-            format_english_standard_library_manifest_problem(*problem)
+            format_english_standard_library_manifest_problem(problem)
         }
         DiagnosticArgValue::DependencySubjectKind(kind) => format_english_dependency_subject(*kind).to_owned(),
         DiagnosticArgValue::DependencyRequirementKind(kind) => format_english_dependency_requirement(*kind).to_owned(),

@@ -150,9 +150,14 @@ pub(crate) trait ToolExecutor: Sync {
 }
 
 #[derive(Debug)]
-pub(crate) struct ToolIdentityError {
-    pub(crate) path: PathBuf,
-    pub(crate) error: std::io::Error,
+pub(crate) enum ToolIdentityError {
+    /// The running executable, whose directory holds the sibling tools, could not be located.
+    CurrentExecutable(std::io::Error),
+    /// A tool path could not be resolved or read.
+    Path {
+        path: PathBuf,
+        error: std::io::Error,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -171,10 +176,24 @@ pub(crate) enum ToolExecutionError {
         stream: ToolStream,
         error: std::io::ErrorKind,
     },
-    InvalidUtf8(ToolStream),
+    InvalidUtf8 {
+        stream: ToolStream,
+        /// Byte offset of the first byte that is not part of valid UTF-8.
+        byte_offset: u64,
+    },
+    /// The running executable, whose directory holds the sibling tools, could not be located.
+    CurrentExecutable(std::io::ErrorKind),
 }
 
 pub(crate) struct NativeToolExecutor;
+
+/// Decodes one child-tool stream, which must be UTF-8.
+pub(crate) fn tool_text(bytes: Vec<u8>, stream: ToolStream) -> Result<String, ToolExecutionError> {
+    String::from_utf8(bytes).map_err(|error| ToolExecutionError::InvalidUtf8 {
+        stream,
+        byte_offset: error.utf8_error().valid_up_to() as u64,
+    })
+}
 
 impl ToolExecutor for NativeToolExecutor {
     fn identity(&self, tool: Tool, working_directory: &Path) -> Result<[u8; 32], ToolIdentityError> {
@@ -183,7 +202,7 @@ impl ToolExecutor for NativeToolExecutor {
         bray_emitter::path_digest(&path).map_err(|error| {
             let (path, error) = error.into_parts();
 
-            ToolIdentityError { path, error }
+            ToolIdentityError::Path { path, error }
         })
     }
 
@@ -204,11 +223,9 @@ impl ToolExecutor for NativeToolExecutor {
 
         let (status, stdout, stderr) = output.into_parts();
 
-        let stdout =
-            String::from_utf8(stdout).map_err(|_| ToolExecutionError::InvalidUtf8(ToolStream::StandardOutput))?;
+        let stdout = tool_text(stdout, ToolStream::StandardOutput)?;
 
-        let stderr =
-            String::from_utf8(stderr).map_err(|_| ToolExecutionError::InvalidUtf8(ToolStream::StandardError))?;
+        let stderr = tool_text(stderr, ToolStream::StandardError)?;
 
         Ok(ToolOutput::from_process(status.success(), status.code(), stdout, stderr))
     }
@@ -289,19 +306,20 @@ impl ToolExecutor for NativeToolExecutor {
             error: error.kind(),
         })?;
 
-        let stderr =
-            String::from_utf8(stderr).map_err(|_| ToolExecutionError::InvalidUtf8(ToolStream::StandardError))?;
+        let stderr = tool_text(stderr, ToolStream::StandardError)?;
 
         Ok(ToolOutput::from_process(status.success(), status.code(), String::new(), stderr))
     }
 }
 
 fn native_command(request: &ToolRequest) -> Result<(NativeProcessCommand, PathBuf), ToolExecutionError> {
-    let program =
-        resolved_tool_path(request.tool, &request.working_directory).map_err(|error| ToolExecutionError::Platform {
-            program: error.path,
-            error: PlatformError::new(PlatformOperation::ProcessSpawn, PlatformErrorKind::Io(error.error.kind())),
-        })?;
+    let program = resolved_tool_path(request.tool, &request.working_directory).map_err(|error| match error {
+        ToolIdentityError::CurrentExecutable(error) => ToolExecutionError::CurrentExecutable(error.kind()),
+        ToolIdentityError::Path { path, error } => ToolExecutionError::Platform {
+            program: path,
+            error: PlatformError::new(PlatformOperation::ProcessSpawn, PlatformErrorKind::Io(error.kind())),
+        },
+    })?;
 
     let mut command = NativeProcessCommand::new(&program)
         .map_err(|error| ToolExecutionError::Platform { program: program.clone(), error })?;
@@ -325,8 +343,7 @@ fn tool_path(tool: Tool) -> Result<OsString, ToolIdentityError> {
         return Ok(path);
     }
 
-    let executable = std::env::current_exe()
-        .map_err(|error| ToolIdentityError { path: PathBuf::from(tool.executable_name()), error })?;
+    let executable = std::env::current_exe().map_err(ToolIdentityError::CurrentExecutable)?;
 
     let sibling = executable
         .parent()
@@ -364,13 +381,14 @@ fn resolved_tool_path_from_selection(
         };
 
         if !selected_path.is_file() {
-            return Err(ToolIdentityError {
+            return Err(ToolIdentityError::Path {
                 path: selected,
                 error: std::io::ErrorKind::NotFound.into(),
             });
         }
 
-        return std::fs::canonicalize(&selected_path).map_err(|error| ToolIdentityError { path: selected, error });
+        return std::fs::canonicalize(&selected_path)
+            .map_err(|error| ToolIdentityError::Path { path: selected, error });
     }
 
     let file_name = executable;
@@ -409,13 +427,13 @@ fn resolved_tool_path_from_selection(
     }
 
     let Some(resolved) = resolved else {
-        return Err(first_failure.unwrap_or_else(|| ToolIdentityError {
+        return Err(first_failure.unwrap_or_else(|| ToolIdentityError::Path {
             path: file_name,
             error: std::io::ErrorKind::NotFound.into(),
         }));
     };
 
-    std::fs::canonicalize(&resolved).map_err(|error| ToolIdentityError { path: resolved, error })
+    std::fs::canonicalize(&resolved).map_err(|error| ToolIdentityError::Path { path: resolved, error })
 }
 
 /// Returns whether `path` names an executable file, and reports a candidate that exists but cannot be inspected.
@@ -423,7 +441,7 @@ fn is_executable_file(path: &Path) -> Result<bool, ToolIdentityError> {
     let metadata = match std::fs::metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(ToolIdentityError { path: path.to_path_buf(), error }),
+        Err(error) => return Err(ToolIdentityError::Path { path: path.to_path_buf(), error }),
     };
 
     #[cfg(unix)]
@@ -452,17 +470,21 @@ mod tests {
     use std::ffi::OsStr;
     use std::path::{Path, PathBuf};
 
-    use super::{executable_file_name, resolved_tool_path_from_selection};
+    use super::{ToolIdentityError, executable_file_name, resolved_tool_path_from_selection};
 
     #[test]
     fn explicit_missing_tool_path_is_preserved_in_identity_failure() {
         let selected = PathBuf::from("missing").join("custom-brayc");
 
-        let error = resolved_tool_path_from_selection(selected.clone(), OsStr::new(""), Path::new("workspace"))
-            .expect_err("missing explicit compiler path must fail");
+        let ToolIdentityError::Path { path, error } =
+            resolved_tool_path_from_selection(selected.clone(), OsStr::new(""), Path::new("workspace"))
+                .expect_err("missing explicit compiler path must fail")
+        else {
+            panic!("a missing explicit compiler path fails at its path");
+        };
 
-        assert_eq!(error.path, selected);
-        assert_eq!(error.error.kind(), std::io::ErrorKind::NotFound);
+        assert_eq!(path, selected);
+        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
     }
 
     #[test]
@@ -588,11 +610,15 @@ mod tests {
         let failing = std::env::join_paths([not_a_directory.as_path()])
             .unwrap_or_else(|error| panic!("search path should join: {error}"));
 
-        let failure = resolved_tool_path_from_selection(PathBuf::from("brayc"), &failing, Path::new("workspace"))
-            .expect_err("no candidate provides the compiler");
+        let ToolIdentityError::Path { path, error } =
+            resolved_tool_path_from_selection(PathBuf::from("brayc"), &failing, Path::new("workspace"))
+                .expect_err("no candidate provides the compiler")
+        else {
+            panic!("an uninspectable candidate fails at its path");
+        };
 
-        assert_eq!(failure.path, not_a_directory.join("brayc"));
-        assert_eq!(failure.error.kind(), std::io::ErrorKind::NotADirectory);
+        assert_eq!(path, not_a_directory.join("brayc"));
+        assert_eq!(error.kind(), std::io::ErrorKind::NotADirectory);
     }
 
     fn make_executable(path: &Path) {

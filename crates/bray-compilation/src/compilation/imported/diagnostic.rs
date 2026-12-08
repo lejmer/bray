@@ -103,10 +103,10 @@ fn standard_library_failure_diagnostic(error: StandardLibraryLoadError) -> (Diag
                 SeverityKind::Error,
             )
             .with_arg(DiagnosticArg::file_path(path.clone()))
-            .with_arg(DiagnosticArg::standard_library_manifest_problem(manifest_problem(error)));
+            .with_arg(DiagnosticArg::standard_library_manifest_problem(manifest_problem(&error)));
 
             let diagnostic = match error {
-                StandardLibraryManifestError::Malformed(Some(failure)) => diagnostic.with_json_decode_location(failure),
+                StandardLibraryManifestError::Malformed(failure) => diagnostic.with_json_decode_location(failure),
                 _ => diagnostic,
             };
 
@@ -197,11 +197,25 @@ pub fn diagnostic_native_artifact_cause(
     }
 }
 
-fn manifest_problem(error: StandardLibraryManifestError) -> DiagnosticStandardLibraryManifestProblem {
+/// The artifact kind spelling that an invalid standard library manifest names.
+struct ManifestArtifactKind<'kind>(&'kind str);
+
+impl bray_diagnostics::DiagnosticSnippetSource for ManifestArtifactKind<'_> {
+    fn diagnostic_snippet(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.0)
+    }
+}
+
+fn manifest_problem(error: &StandardLibraryManifestError) -> DiagnosticStandardLibraryManifestProblem {
     match error {
         StandardLibraryManifestError::Malformed(failure) => DiagnosticStandardLibraryManifestProblem::Malformed(
-            failure.map(|failure| bray_diagnostics::DiagnosticDocumentParseKind::from(failure.kind())),
+            bray_diagnostics::DiagnosticDocumentParseKind::from(failure.kind()),
         ),
+        StandardLibraryManifestError::UnknownArtifactKind(kind) => {
+            DiagnosticStandardLibraryManifestProblem::UnknownArtifactKind(bray_diagnostics::DiagnosticSnippet::of(
+                &ManifestArtifactKind(kind),
+            ))
+        }
         StandardLibraryManifestError::NonCanonicalEncoding => {
             DiagnosticStandardLibraryManifestProblem::NonCanonicalEncoding
         }
@@ -273,8 +287,14 @@ pub(super) fn executable_template_decode_diagnostics(
 }
 
 fn implementation_artiquery_diagnostics(input: &DependencyInterfaceInput, kind: DiagnosticKind) -> DiagnosticBag {
-    let diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error);
+    implementation_artifact_diagnostics(Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error), input)
+}
 
+/// Places a diagnostic about the dependency's implementation artifact in its dependency context.
+pub(super) fn implementation_artifact_diagnostics(
+    diagnostic: Diagnostic,
+    input: &DependencyInterfaceInput,
+) -> DiagnosticBag {
     DiagnosticBag::single(with_dependency_context_path(
         diagnostic,
         input,

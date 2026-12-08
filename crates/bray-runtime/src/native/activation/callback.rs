@@ -45,8 +45,12 @@ pub extern "C" fn bray_runtime_activation_callback_admission(
         "native callback admission requires an empty record destination"
     );
 
-    let Ok(records) = OutgoingRecords::admit(count) else {
-        return bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE.code();
+    let records = match OutgoingRecords::admit(count) {
+        Ok(records) => records,
+        Err(crate::TaskStartError::OutgoingStorageUnavailable) => {
+            return bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE.code();
+        }
+        Err(crate::TaskStartError::IdentityExhausted) => unreachable!("record admission allocates no task identity"),
     };
 
     let (head, tail, count) = records.into_parts();

@@ -12,7 +12,9 @@ use bray_symbols::{
 };
 
 use super::state::{PatternChecker, PatternSubject, available_dependency};
-use crate::constant::{check_byte_string_literal, check_constant_literal};
+use crate::constant::{
+    ConstantLiteralError, check_byte_string_literal, check_constant_literal, literal_diagnostic_kind,
+};
 use crate::diagnostic::{diagnostic_id, pattern_span};
 use crate::representation::type_representation;
 use crate::type_check::diagnostic_type;
@@ -90,10 +92,12 @@ where
         target: Option<BoundPatternTarget>,
         input_type: TypeId,
         subject: &TypeData,
-    ) -> Result<Option<PatternPredicate>, CheckerQueryError<C::UpstreamError>> {
+    ) -> Result<Result<Option<PatternPredicate>, ConstantLiteralError>, CheckerQueryError<C::UpstreamError>> {
         let predicate = match (kind, subject) {
             (BoundPatternKind::Literal, _) => {
-                self.literal_predicate(pattern, input_type)?.map(PatternPredicate::Literal)
+                return Ok(self
+                    .literal_predicate(pattern, input_type)?
+                    .map(|predicate| predicate.map(PatternPredicate::Literal)));
             }
             (BoundPatternKind::Path, _) => self
                 .constant_patterns
@@ -126,16 +130,18 @@ where
             _ => None,
         };
 
-        Ok(predicate)
+        Ok(Ok(predicate))
     }
 
-    pub(super) fn literal_predicate(
+    /// Checks a literal pattern against its subject type, with the literal's own failure when it does not fit.
+    fn literal_predicate(
         &self,
         pattern: &BoundPattern,
         input_type: TypeId,
-    ) -> Result<Option<PatternLiteralPredicate>, CheckerQueryError<C::UpstreamError>> {
+    ) -> Result<Result<Option<PatternLiteralPredicate>, ConstantLiteralError>, CheckerQueryError<C::UpstreamError>>
+    {
         let Some(literal) = pattern.literal() else {
-            return Ok(None);
+            return Ok(Ok(None));
         };
 
         let source = self.request.source(pattern.origin().source_anchor());
@@ -151,7 +157,7 @@ where
             check_byte_string_literal(self.request.semantic_values(), input_type, spelling).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in literal_predicate: {error:?}"))
         } else {
             let Some(representation) = type_representation(self.request, input_type) else {
-                return Ok(None);
+                return Ok(Ok(None));
             };
 
             check_constant_literal(literal.kind(), spelling, representation, || {
@@ -159,8 +165,11 @@ where
             })
         };
 
-        let Ok(value) = value else {
-            return Ok(None);
+        let value = match value {
+            Ok(value) => value,
+            // A literal of the wrong category or shape is better described as a pattern incompatible with its subject.
+            Err(ConstantLiteralError::Invalid) => return Ok(Ok(None)),
+            Err(error) => return Ok(Err(error)),
         };
 
         let value = self
@@ -168,7 +177,40 @@ where
             .semantic_values()
             .intern_constant_value(ConstantValueData::new(input_type, value)).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in literal_predicate: {error:?}"));
 
-        Ok(Some(PatternLiteralPredicate::new(literal, value)))
+        Ok(Ok(Some(PatternLiteralPredicate::new(literal, value))))
+    }
+
+    /// Reports a literal pattern whose literal does not fit the subject type, in place of a generic incompatibility.
+    pub(super) fn report_literal(
+        &mut self,
+        pattern: BoundPatternId,
+        error: ConstantLiteralError,
+        actual: TypeId,
+    ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
+        let span = pattern_span(self.request, pattern);
+
+        let diagnostic = Diagnostic::new(
+            diagnostic_id(self.diagnostics.len()),
+            literal_diagnostic_kind(error),
+            SeverityKind::Error,
+        )
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span));
+
+        let diagnostic = match error {
+            ConstantLiteralError::Invalid => unreachable!("an invalid literal pattern is reported as incompatible"),
+            ConstantLiteralError::NotRepresentable => {
+                diagnostic.with_arg(DiagnosticArg::actual_type(diagnostic_type(self.request, actual)?))
+            }
+            ConstantLiteralError::SizeLimitExceeded { actual, maximum } => diagnostic
+                .with_arg(DiagnosticArg::actual_count(actual))
+                .with_arg(DiagnosticArg::maximum_count(maximum))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ConstantEvaluationMustFitLimits)),
+        };
+
+        self.diagnostics.push(diagnostic);
+
+        Ok(())
     }
 
     pub(super) fn record_bindings(

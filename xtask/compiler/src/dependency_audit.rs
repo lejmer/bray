@@ -50,7 +50,8 @@ fn normal_dependency_names(root: &Path, package: &'static str) -> Result<Vec<Str
         return Err(DependencyAuditError::CargoFailed(package));
     }
 
-    let output = String::from_utf8(output.stdout).map_err(|_| DependencyAuditError::NonUtf8Output(package))?;
+    let output = String::from_utf8(output.stdout)
+        .map_err(|error| DependencyAuditError::NonUtf8Output { package, error: error.utf8_error() })?;
 
     Ok(output
         .lines()
@@ -63,7 +64,10 @@ fn normal_dependency_names(root: &Path, package: &'static str) -> Result<Vec<Str
 pub(crate) enum DependencyAuditError {
     Cargo(std::io::Error),
     CargoFailed(&'static str),
-    NonUtf8Output(&'static str),
+    NonUtf8Output {
+        package: &'static str,
+        error: std::str::Utf8Error,
+    },
     UnexpectedDependency {
         package: &'static str,
         dependency: String,
@@ -83,8 +87,8 @@ impl fmt::Display for DependencyAuditError {
             Self::CargoFailed(package) => {
                 write!(formatter, "Cargo dependency inspection failed for {package}")
             }
-            Self::NonUtf8Output(package) => {
-                write!(formatter, "Cargo dependency output for {package} is not UTF-8")
+            Self::NonUtf8Output { package, error } => {
+                write!(formatter, "Cargo dependency output for {package} is not UTF-8: {error}")
             }
             Self::UnexpectedDependency { package, dependency } => {
                 write!(formatter, "{package} has forbidden normal dependency {dependency}")

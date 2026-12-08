@@ -87,6 +87,7 @@ pub fn scan_object_unit_summary(bytes: &[u8]) -> Result<NativeUnitSummary, objec
     let mut aliases = Vec::new();
 
     for section in file.sections() {
+        // rust-style: allow(discarded-failure-cause, reason = "a section without a readable name makes the summary opaque, so consumers treat the whole unit conservatively")
         let Ok(name) = section.name() else {
             return Ok(NativeUnitSummary::opaque_with_providers(provided.iter().cloned(), references));
         };
@@ -164,6 +165,7 @@ pub fn scan_object_unit_summary(bytes: &[u8]) -> Result<NativeUnitSummary, objec
             return Ok(NativeUnitSummary::opaque_with_providers(provided.iter().cloned(), references));
         }
 
+        // rust-style: allow(discarded-failure-cause, reason = "a symbol without a readable name makes the summary opaque, so consumers treat the whole unit conservatively")
         let Ok(name) = symbol.name() else {
             return Ok(NativeUnitSummary::opaque_with_providers(provided.iter().cloned(), references));
         };
@@ -250,6 +252,7 @@ pub fn scan_object_archive_summary(bytes: &[u8]) -> Result<NativeUnitSummary, ob
 
         // A short import record defines the import address and, for code, its thunk.
         if let Ok(import) = object::read::coff::ImportFile::parse(data) {
+            // rust-style: allow(discarded-failure-cause, reason = "an import whose symbol is not UTF-8 marks the archive summary incomplete, which its consumers check")
             let Ok(symbol) = std::str::from_utf8(import.symbol()) else {
                 complete = false;
                 continue;
@@ -267,6 +270,7 @@ pub fn scan_object_archive_summary(bytes: &[u8]) -> Result<NativeUnitSummary, ob
         }
 
         // Native archives may also contain unsupported members.
+        // rust-style: allow(discarded-failure-cause, reason = "an unsupported member marks the archive summary incomplete, which its consumers check")
         let Ok(file) = object::File::parse(data) else {
             complete = false;
             continue;

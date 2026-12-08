@@ -121,7 +121,9 @@ fn value(arguments: &mut impl Iterator<Item = String>, option: &'static str) -> 
 fn count(arguments: &mut impl Iterator<Item = String>, option: &'static str) -> Result<u32, String> {
     let value = value(arguments, option)?;
 
-    let count = value.parse().map_err(|_| format!("invalid count for {option}: {value}"))?;
+    let count = value
+        .parse()
+        .map_err(|error| format!("invalid count for {option}: {value}: {error}"))?;
 
     if count == 0 {
         return Err(format!("{option} must be positive"));

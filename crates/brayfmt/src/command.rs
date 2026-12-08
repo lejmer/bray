@@ -92,8 +92,13 @@ fn write_result(
         return report_standard_output_failure(&error, stderr);
     }
 
-    if write_diagnostic_groups(groups, output_format, stdout, stderr).is_err() {
-        return ExitCode::FAILURE;
+    if let Err(error) = write_diagnostic_groups(groups, output_format, stdout, stderr) {
+        return match output_format {
+            // JSON diagnostics go to standard output, so standard error can still report the failure.
+            OutputFormat::Json => report_standard_output_failure(&error, stderr),
+            // Text diagnostics go to standard error, which itself failed, so no stream remains to report on.
+            OutputFormat::Text => ExitCode::FAILURE,
+        };
     }
 
     exit_code_from_diagnostics(&DiagnosticBag::merged_all(
@@ -341,6 +346,24 @@ func main()
         let exit_code = run_with_io(
             [OsString::from("brayfmt"), OsString::from("-")],
             &mut Cursor::new(b"module example;\n".to_vec()),
+            &mut DeniedStream,
+            &mut stderr,
+        );
+
+        let stderr = String::from_utf8_lossy(&stderr);
+
+        assert_eq!(exit_code, ExitCode::FAILURE);
+        assert!(stderr.contains("could not write standard output"), "{stderr}");
+        assert!(stderr.contains("permission denied"), "{stderr}");
+    }
+
+    #[test]
+    fn unwritable_json_diagnostics_report_their_cause_on_standard_error() {
+        let mut stderr = Vec::new();
+
+        let exit_code = run_with_io(
+            ["brayfmt", "--format", "json", "-"].map(OsString::from),
+            &mut Cursor::new(SOURCE_WITH_SYNTAX_ERRORS.to_vec()),
             &mut DeniedStream,
             &mut stderr,
         );

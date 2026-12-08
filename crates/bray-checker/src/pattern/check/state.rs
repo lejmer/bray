@@ -356,7 +356,11 @@ where
         let kind = effective_pattern_kind(pattern, target);
         let only_union_variant = self.only_union_variant(type_data, target)?;
 
-        let predicate = self.pattern_predicate(id, pattern, kind, target, matched_subject.ty, type_data)?;
+        let (predicate, literal_error) =
+            match self.pattern_predicate(id, pattern, kind, target, matched_subject.ty, type_data)? {
+                Ok(predicate) => (predicate, None),
+                Err(error) => (None, Some(error)),
+            };
 
         let mut compatible = self.pattern_is_compatible(id, pattern, kind, target, matched_subject.ty, type_data)?;
 
@@ -455,6 +459,8 @@ where
             self.report_ambiguous_name(id, pattern)?;
         } else if tagless_variant_requires_fact {
             self.report_tagless_union_pattern(id)?;
+        } else if let Some(error) = literal_error {
+            self.report_literal(id, error, subject.ty)?;
         } else if !compatible && !matches!(type_data, TypeData::Error) {
             self.report_incompatible(id, subject.ty)?;
         } else if !pattern_mode_accepts_refutable(pattern.mode()) && refutability == PatternRefutability::Refutable {

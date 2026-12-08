@@ -17,7 +17,7 @@ impl InternState<'_> {
             }
 
             if let Some(data) = self.convert_value(input, symbols)? {
-                let data = data.checked().map_err(|_| InterfaceSemanticInternError::UnresolvedValueGraph)?;
+                let data = data.checked().map_err(InterfaceSemanticInternError::InvalidSubstitution)?;
 
                 self.substitutions[index] = Some(store.intern_generic_substitution(data)?);
             }

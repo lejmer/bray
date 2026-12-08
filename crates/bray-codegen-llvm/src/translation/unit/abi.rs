@@ -80,12 +80,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let mut result = self.types.coercion_result_type(coercion)?.const_zero();
 
         for (index, piece) in pieces.into_iter().enumerate() {
-            result = insert_value(
-                &self.builder,
-                result,
-                piece,
-                crate::conversion::resource_limit(index, "ABI result piece")?,
-            )?;
+            result = insert_value(&self.builder, result, piece, index)?;
         }
 
         Ok(result)

@@ -170,12 +170,12 @@ impl Linker {
                 return Err(LinkPlanSelectionError::Link(LinkFailure::DriverIncompatible));
             }
 
+            // The first unsupported requirement explains the failure. Later drivers only confirm it.
             match capabilities.validate(&plan) {
                 Ok(()) => return Ok(plan),
-                Err(unsupported) if first_unsupported.is_none() => {
-                    first_unsupported = Some(unsupported);
+                Err(unsupported) => {
+                    first_unsupported.get_or_insert(unsupported);
                 }
-                Err(_) => {}
             }
         }
 
