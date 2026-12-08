@@ -70,7 +70,7 @@ pub(super) fn decode_pre_specialized_mir(
     reader.finish().map_err(wire_error(InterfaceValidationField::RecordPayload))?;
 
     InterfacePreSpecializedMir::new(key, mir_schema_revision, Arc::<[u8]>::from(payload)).ok_or(
-        crate::implementation::invalid_value(crate::InterfaceValidationField::RecordPayload),
+        crate::implementation::missing(crate::InterfaceValidationField::RecordPayload),
     )
 }
 
@@ -111,7 +111,7 @@ pub(super) fn decode_native_binding(
 
     let unit = reader.read_array::<32>().map_err(wire_error(InterfaceValidationField::Hash))?;
 
-    let symbol = read_nonempty_string(&mut reader, limits)?;
+    let symbol = read_nonempty_string(&mut reader, limits, InterfaceValidationField::NativeSymbolIdentity)?;
 
     let lanes = reader
         .read_u8()
@@ -348,7 +348,11 @@ pub(super) fn decode_native_boundary(
         .map_err(wire_error(InterfaceValidationField::NativeSymbolIdentity))?;
 
     let identity = match raw_identity {
-        0 => NativeSymbolIdentity::Name(read_nonempty_string(&mut reader, limits)?),
+        0 => NativeSymbolIdentity::Name(read_nonempty_string(
+            &mut reader,
+            limits,
+            InterfaceValidationField::NativeSymbolIdentity,
+        )?),
         1 => NativeSymbolIdentity::Ordinal(reader.read_u64().map_err(wire_error(InterfaceValidationField::Ordinal))?),
         _ => {
             return Err(invalid_discriminant(
@@ -364,7 +368,7 @@ pub(super) fn decode_native_boundary(
 
     let version = match raw_version {
         0 => None,
-        1 => Some(read_nonempty_string(&mut reader, limits)?),
+        1 => Some(read_nonempty_string(&mut reader, limits, InterfaceValidationField::NativeSymbolVersion)?),
         _ => {
             return Err(invalid_discriminant(InterfaceValidationField::NativeSymbolVersion, raw_version));
         }
@@ -409,7 +413,7 @@ pub(super) fn decode_native_boundary(
     let mut links = Vec::new();
 
     for _ in 0..count {
-        let name = read_nonempty_string(&mut reader, limits)?;
+        let name = read_nonempty_string(&mut reader, limits, InterfaceValidationField::NativeLinkName)?;
 
         let raw_kind = reader.read_u8().map_err(wire_error(InterfaceValidationField::NativeLinkKind))?;
 
@@ -439,22 +443,23 @@ fn write_string(encoder: &mut WireEncoder, value: &str) {
 fn read_nonempty_string(
     reader: &mut WireReader<'_>,
     limits: InterfaceValidationLimits,
+    field: InterfaceValidationField,
 ) -> Result<NonEmptySharedStr, InterfaceValidationError> {
-    let length = reader.read_u64().map_err(wire_error(InterfaceValidationField::String))?;
+    let length = reader.read_u64().map_err(wire_error(field))?;
 
     limits.check(InterfaceLimit::StringLength, length)?;
 
-    let length = usize::try_from(length).map_err(|_| numeric_overflow(InterfaceValidationField::String, length))?;
+    let length = usize::try_from(length).map_err(|_| numeric_overflow(field, length))?;
 
     let offset = reader.position();
 
     let bytes = reader
         .read_bytes(length)
-        .map_err(wire_error(InterfaceValidationField::String))?;
+        .map_err(wire_error(field))?;
 
     let value = std::str::from_utf8(bytes).map_err(|cause| InterfaceValidationError::InvalidUtf8 {
         context: InterfaceValidationContext::Artifact,
-        field: InterfaceValidationField::String,
+        field: field,
         offset: offset as u64,
         length: length as u64,
         cause: cause
@@ -464,8 +469,7 @@ fn read_nonempty_string(
             }),
     })?;
 
-    NonEmptySharedStr::try_new(value)
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::String))
+    NonEmptySharedStr::try_new(value).ok_or(crate::implementation::missing(field))
 }
 
 const fn invalid_discriminant(field: InterfaceValidationField, actual: u8) -> InterfaceValidationError {

@@ -60,7 +60,7 @@ pub(super) fn read_configuration(
         0 => None,
         1 => Some(
             RuntimeIdentity::try_new(read_string(reader, budget.limits())?)
-                .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?,
+                .ok_or(crate::implementation::missing(crate::InterfaceValidationField::RuntimeIdentity))?,
         ),
         actual => {
             return Err(invalid_discriminant(InterfaceValidationField::RuntimeKind, u64::from(actual)));
@@ -77,7 +77,7 @@ pub(super) fn read_configuration(
     );
 
     let panic_abi = PanicAbiIdentity::try_new(read_string(reader, budget.limits())?)
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?;
+        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::PanicAbi))?;
 
     Ok(PackageImplementationConfiguration::new(target, runtime, runtime_abi, panic_abi))
 }
@@ -118,7 +118,7 @@ fn read_target_properties(
     budget: &mut DecodeBudget,
 ) -> Result<PackageImplementationTargetProperties, InterfaceValidationError> {
     let identity = TargetIdentity::try_new(read_string(reader, budget.limits())?)
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?;
+        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::TargetIdentity))?;
 
     let machine = read_machine(reader)?;
 
@@ -156,7 +156,7 @@ fn read_target_properties(
         {
             0 => PackageImplementationTargetPropertyValue::String(
                 bray_base::NonEmptySharedStr::try_new(read_string(reader, budget.limits())?)
-                    .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::String))?,
+                    .ok_or(crate::implementation::missing(crate::InterfaceValidationField::TargetProperty))?,
             ),
             1 => PackageImplementationTargetPropertyValue::Usize(
                 reader
@@ -369,7 +369,7 @@ pub(super) fn read_runtime_requirements(
         0 => None,
         1 => Some(
             RuntimeIdentity::try_new(read_string(reader, budget.limits())?)
-                .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?,
+                .ok_or(crate::implementation::missing(crate::InterfaceValidationField::RuntimeIdentity))?,
         ),
         actual => {
             return Err(invalid_discriminant(InterfaceValidationField::RuntimeKind, u64::from(actual)));
@@ -393,10 +393,10 @@ pub(super) fn read_runtime_requirements(
     };
 
     let target = TargetIdentity::try_new(read_string(reader, budget.limits())?)
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?;
+        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::TargetIdentity))?;
 
     let panic_abi = PanicAbiIdentity::try_new(read_string(reader, budget.limits())?)
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?;
+        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::PanicAbi))?;
 
     let roles = read_ordinals(reader, budget, RuntimeAbiRole::ALL)?;
     let capabilities = read_ordinals(reader, budget, RuntimeCapability::ALL)?;

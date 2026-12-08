@@ -81,11 +81,11 @@ pub(super) fn read_dependency(
     limits: InterfaceValidationLimits,
 ) -> Result<InterfaceDependency, InterfaceValidationError> {
     let package = PackageIdentity::try_new(read_string(reader, limits)?).ok_or(
-        crate::implementation::invalid_value(crate::InterfaceValidationField::PackageName),
+        crate::implementation::missing(crate::InterfaceValidationField::PackageName),
     )?;
 
     let product = InterfaceProductIdentity::try_new(read_string(reader, limits)?).ok_or(
-        crate::implementation::invalid_value(crate::InterfaceValidationField::ProductName),
+        crate::implementation::missing(crate::InterfaceValidationField::ProductName),
     )?;
 
     let content_hash = InterfaceContentHash::from_bytes(
@@ -157,6 +157,13 @@ pub(super) const fn product_kind_from_wire(raw: u32) -> Result<InterfaceProductK
 
 pub(super) fn checked_u32(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+pub(crate) const fn missing(field: InterfaceValidationField) -> InterfaceValidationError {
+    InterfaceValidationError::Malformed {
+        context: InterfaceValidationContext::Artifact,
+        cause: InterfaceMalformedCause::Missing { field },
+    }
 }
 
 pub(crate) const fn invalid_value(field: InterfaceValidationField) -> InterfaceValidationError {

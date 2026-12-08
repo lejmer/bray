@@ -190,7 +190,7 @@ pub(crate) fn decode_metadata(
         .map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
 
     PackageInterfaceIdentity::try_new(package, version, product, kind, Arc::clone(public_surface))
-        .ok_or_else(|| invalid_value(context, InterfaceValidationField::Identity))
+        .ok_or_else(|| missing(context, InterfaceValidationField::PublicSurface))
 }
 
 pub(crate) fn decode_dependencies(
@@ -433,7 +433,7 @@ pub(super) fn package_identity(
     context: InterfaceValidationContext,
 ) -> Result<PackageIdentity, InterfaceValidationError> {
     PackageIdentity::try_new(Arc::clone(value))
-        .ok_or_else(|| invalid_value(context, InterfaceValidationField::PackageName))
+        .ok_or_else(|| missing(context, InterfaceValidationField::PackageName))
 }
 
 fn package_version(
@@ -448,14 +448,14 @@ fn product_identity(
     context: InterfaceValidationContext,
 ) -> Result<InterfaceProductIdentity, InterfaceValidationError> {
     InterfaceProductIdentity::try_new(Arc::clone(value))
-        .ok_or_else(|| invalid_value(context, InterfaceValidationField::ProductName))
+        .ok_or_else(|| missing(context, InterfaceValidationField::ProductName))
 }
 
 pub(super) fn symbol_name(
     value: &Arc<str>,
     context: InterfaceValidationContext,
 ) -> Result<SymbolName, InterfaceValidationError> {
-    SymbolName::try_new(Arc::clone(value)).ok_or_else(|| invalid_value(context, InterfaceValidationField::SymbolName))
+    SymbolName::try_new(Arc::clone(value)).ok_or_else(|| missing(context, InterfaceValidationField::SymbolName))
 }
 
 pub(super) fn read_tag<T: WireTag>(
@@ -518,6 +518,13 @@ pub(super) const fn malformed(
     cause: InterfaceMalformedCause,
 ) -> InterfaceValidationError {
     InterfaceValidationError::Malformed { context, cause }
+}
+
+pub(super) const fn missing(
+    context: InterfaceValidationContext,
+    field: InterfaceValidationField,
+) -> InterfaceValidationError {
+    malformed(context, InterfaceMalformedCause::Missing { field })
 }
 
 pub(super) const fn invalid_value(

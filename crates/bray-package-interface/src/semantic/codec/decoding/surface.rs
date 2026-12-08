@@ -184,11 +184,11 @@ pub(super) fn decode_runtime_record(
     };
 
     let target = TargetIdentity::try_new(read_string(reader, context)?).ok_or(
-        crate::semantic::codec::invalid_value(crate::InterfaceValidationField::TargetIdentity),
+        crate::semantic::codec::malformed(crate::InterfaceMalformedCause::Missing { field: crate::InterfaceValidationField::TargetIdentity }),
     )?;
 
     let panic_abi = PanicAbiIdentity::try_new(read_string(reader, context)?)
-        .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::PanicAbi))?;
+        .ok_or(crate::semantic::codec::malformed(crate::InterfaceMalformedCause::Missing { field: crate::InterfaceValidationField::PanicAbi }))?;
 
     let capabilities =
         read_tags::<RuntimeCapability>(crate::InterfaceValidationField::RuntimeCapability, reader, limits, context)?;

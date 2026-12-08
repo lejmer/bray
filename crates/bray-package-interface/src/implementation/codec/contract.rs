@@ -62,7 +62,7 @@ pub(in crate::implementation) fn decode_identity(
     let mut budget = DecodeBudget::new(limits);
 
     let package = PackageIdentity::try_new(read_string(&mut reader, limits)?).ok_or(
-        crate::implementation::invalid_value(crate::InterfaceValidationField::PackageName),
+        crate::implementation::missing(crate::InterfaceValidationField::PackageName),
     )?;
 
     let version = PackageVersion::try_new(&read_string(&mut reader, limits)?).ok_or(
@@ -70,7 +70,7 @@ pub(in crate::implementation) fn decode_identity(
     )?;
 
     let product = InterfaceProductIdentity::try_new(read_string(&mut reader, limits)?).ok_or(
-        crate::implementation::invalid_value(crate::InterfaceValidationField::ProductName),
+        crate::implementation::missing(crate::InterfaceValidationField::ProductName),
     )?;
 
     let kind = product_kind_from_wire(reader.read_u32().map_err(wire_error(InterfaceValidationField::ProductKind))?)?;
@@ -78,7 +78,7 @@ pub(in crate::implementation) fn decode_identity(
     let public_surface = read_string(&mut reader, limits)?;
 
     let interface = PackageInterfaceIdentity::try_new(package, version, product, kind, public_surface)
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?;
+        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::PublicSurface))?;
 
     let interface_content_hash = InterfaceContentHash::from_bytes(
         reader

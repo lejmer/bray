@@ -166,7 +166,7 @@ fn read_external_package_key(
     )?)
     .ok_or(InterfaceValidationError::Malformed {
         context,
-        cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::PackageName },
+        cause: InterfaceMalformedCause::Missing { field: InterfaceValidationField::PackageName },
     })?;
 
     Ok(ExternalSymbolKey::package(package))
@@ -235,7 +235,7 @@ fn read_external_declaration_key(
             )?)
             .ok_or(InterfaceValidationError::Malformed {
                 context,
-                cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::SymbolName },
+                cause: InterfaceMalformedCause::Missing { field: InterfaceValidationField::SymbolName },
             })?;
 
             ExternalSymbolKey::named(owner, kind, name)

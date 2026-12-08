@@ -8,7 +8,7 @@ mod model;
 mod payload;
 mod specialization;
 
-pub(crate) use codec::invalid_value;
+pub(crate) use codec::{invalid_value, missing};
 pub(crate) use family::invalid_executable_template_family;
 
 pub use artifact::{ImplementationAccessStatistics, PackageImplementationArtifact, PackageNativeArtifactError};

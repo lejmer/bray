@@ -275,6 +275,12 @@ pub enum InterfaceValidationField {
     PanicAbi,
     /// Coherence record index listed by an implementation.
     CoherenceIndex,
+    /// Runtime identity named by an implementation configuration.
+    RuntimeIdentity,
+    /// Public surface identity of a package interface.
+    PublicSurface,
+    /// Library name of a native link requirement.
+    NativeLinkName,
     /// Protected asynchronous frame identity.
     ProtectedFrame,
     /// Runtime ABI version.
