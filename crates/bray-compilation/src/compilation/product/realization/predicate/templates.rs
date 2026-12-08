@@ -72,7 +72,8 @@ impl Compilation {
             checked
                 .into_parts()
                 .0
-                .expect("admitted runtime predicate retains its complete checked graph"),
+                .expect("admitted runtime predicate retains its complete checked graph")
+                .template,
         ))
     }
 }

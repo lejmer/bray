@@ -20,6 +20,7 @@ use super::super::checker::{CompilationCheckerContext, checker_result};
 use super::super::substitution::identity_substitution;
 
 use super::context::type_template_context;
+use crate::compilation::template::LocatedTemplate;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
@@ -344,9 +345,12 @@ impl Compilation {
             .dependency_interface_input(address.interface())
             .and_then(crate::request::DependencyInterfaceInput::dependency_span);
 
+        let template = LocatedTemplate::imported(template.template().clone());
+
         let evaluated = checker_result(evaluate_generic_constraint_template(
             &context,
-            template.template(),
+            &template.template,
+            &template.origins,
             substitution,
             result_type,
             &resolver,

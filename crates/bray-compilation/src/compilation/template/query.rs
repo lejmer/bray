@@ -4,19 +4,33 @@ use bray_bound_tree::{BoundUnitKey, CheckedTemplate, CheckedTemplateKind};
 use bray_checker::ConstantContractEntry;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_source::SourceSpan;
 
 use super::{SourceTemplateInput, SourceTemplateRequest, build_source_template};
 use crate::compilation::Compilation;
 use crate::fact::FactQueryError;
 
-/// A checked template built from source.
+/// A checked template with the source of each postcondition that its checks name.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub(in crate::compilation) struct SourceTemplate {
+pub(in crate::compilation) struct LocatedTemplate {
     pub(in crate::compilation) template: CheckedTemplate,
-    /// The asserted postconditions that the checks of a constant callable body name by position:
-    /// those of the callable, and then those of each lambda that the body applies. Another kind
-    /// of template has none.
-    pub(in crate::compilation) postconditions: Arc<[ConstantContractEntry]>,
+    /// Where the source states each postcondition of the template, in order. A postcondition
+    /// from another package has none.
+    pub(in crate::compilation) origins: Arc<[Option<SourceSpan>]>,
+}
+
+impl LocatedTemplate {
+    /// Wraps a template from another package, whose postconditions have no source here.
+    pub(in crate::compilation) fn imported(template: CheckedTemplate) -> Self {
+        let origins = vec![None; template.postconditions().len()].into();
+
+        Self { template, origins }
+    }
+
+    /// Returns what a failed check shows about the postcondition at position `entry`.
+    pub(in crate::compilation) fn contract_entry(&self, entry: u32) -> ConstantContractEntry {
+        ConstantContractEntry::postcondition(&self.template, &self.origins, entry)
+    }
 }
 
 impl Compilation {
@@ -28,7 +42,7 @@ impl Compilation {
         mut inputs: Vec<SourceTemplateInput>,
         dependency: bray_symbols::DependencyContractTemplateId,
         cancellation: &crate::fact::CancellationToken,
-    ) -> Result<DiagnosticResult<Option<SourceTemplate>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<LocatedTemplate>>, FactQueryError> {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
         let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
@@ -208,7 +222,7 @@ impl Compilation {
 
         let semantics = semantics.result().value();
 
-        let (template, postconditions) = build_source_template(
+        let template = build_source_template(
             &context,
             SourceTemplateRequest {
                 kind,
@@ -227,9 +241,6 @@ impl Compilation {
             },
         )?;
 
-        Ok(DiagnosticResult::new(
-            Some(SourceTemplate { template, postconditions: postconditions.into() }),
-            diagnostics,
-        ))
+        Ok(DiagnosticResult::new(Some(template), diagnostics))
     }
 }

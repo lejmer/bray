@@ -7,6 +7,7 @@ use bray_bound_tree::{
     ConversionTarget, SelectedArgument, SelectedConstructionInput, SelectedConversion, SelectedOperation,
     SemanticSelection, StorageFlow,
 };
+use bray_checker::contract_argument_names;
 use bray_diagnostics::DiagnosticName;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_ir::MirPredicateReference;
@@ -19,7 +20,7 @@ use bray_symbols::{
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
-use crate::compilation::template::{argument_names, parameter_names};
+use crate::compilation::template::{explicit_parameters, parameter_names};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -129,6 +130,8 @@ impl Compilation {
         diagnostics.add_range(errors);
 
         Ok(template.map(|template| {
+            let template = template.template;
+
             let helper = crate::compilation::template::clause_helper_inputs(&template)
                 .map(|input| input.kind().clone())
                 .collect::<Vec<_>>();
@@ -372,7 +375,7 @@ impl Compilation {
 
                         self.condition_report(
                             term,
-                            &argument_names(&parameter_names(values, ty), false, callable.parameters().len()),
+                            &contract_argument_names(false, &parameter_names(values, ty)),
                             cancellation,
                         )?
                     }
@@ -429,10 +432,11 @@ impl Compilation {
                 if let std::collections::btree_map::Entry::Vacant(report) =
                     reports.entry((call.callable_type(), condition))
                 {
-                    let arguments = argument_names(
-                        &parameter_names(values, call.callable_type()),
+                    let parameters = parameter_names(values, call.callable_type());
+
+                    let arguments = contract_argument_names(
                         call.receiver().is_some(),
-                        call.arguments().len(),
+                        explicit_parameters(&parameters, call.arguments().len()),
                     );
 
                     report.insert(self.condition_report(condition, &arguments, cancellation)?);
@@ -459,7 +463,9 @@ impl Compilation {
             return Ok(Some(message));
         }
 
-        let arguments = self.declared_condition_arguments(callable, cancellation)?;
+        let (receiver, parameters) = self.declared_condition_parameters(callable, cancellation)?;
+
+        let arguments = contract_argument_names(receiver, &parameters);
 
         let condition = predicate
             .condition()

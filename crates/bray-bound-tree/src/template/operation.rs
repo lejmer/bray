@@ -329,10 +329,8 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
         value: CheckedTemplateNodeId,
         /// The postcondition, evaluated after the result.
         condition: CheckedTemplateNodeId,
-        /// The entry's position among those that a constant callable body template names: the
-        /// asserted postconditions of its callable, and then those of each lambda that the body
-        /// applies. A check applied into another kind of template has none.
-        entry: Option<u32>,
+        /// The entry's position among the postconditions of the template.
+        entry: u32,
     },
 }
 

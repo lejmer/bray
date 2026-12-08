@@ -520,6 +520,46 @@ mod tests {
     }
 
     #[test]
+    fn template_validation_rejects_missing_postconditions() {
+        let (surface, semantics) = operation_fixture();
+
+        let template = first_template(&semantics);
+
+        assert!(template.postconditions().is_empty(), "the fixture has no postconditions");
+
+        let mut nodes = template.nodes().to_vec();
+
+        nodes[10] = InterfaceCheckedTemplateNode::new(
+            InterfaceCheckedTemplateOperation::PostconditionCheck {
+                value: CheckedTemplateNodeId::new(0),
+                condition: CheckedTemplateNodeId::new(0),
+                entry: 0,
+            },
+            InterfaceTypeId::new(0),
+        );
+
+        let invalid = InterfaceCheckedTemplate::from_checked_parts(
+            template.kind(),
+            template.inputs().iter().cloned(),
+            nodes,
+            template.temporaries().iter().copied(),
+            template.result(),
+            template.behavior().clone(),
+        );
+
+        let semantics = with_first_template(&semantics, invalid);
+
+        assert_eq!(
+            encode_semantics(&semantics, &surface, InterfaceValidationLimits::default()),
+            Err(in_first_template(crate::semantic::codec::missing_slot(
+                crate::InterfaceValidationField::TemplatePostcondition,
+                0,
+                0
+            )))
+        );
+    }
+
+    #[test]
     fn materialized_temporaries_reuse_earlier_nodes_in_allocation_order() {
         let (surface, semantics) = operation_fixture();
 

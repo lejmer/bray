@@ -16,6 +16,7 @@ use crate::compilation::Compilation;
 use crate::compilation::binder::{binding_query_error, imported_declaration_template};
 use crate::compilation::checker::checker_result;
 use crate::compilation::constant::call::{CompilationConstantCallResolver, CompilationConstantTemplateResolver};
+use crate::compilation::template::LocatedTemplate;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, CompilationFactKey, ConstantInstanceQueryKey, FactQueryError};
 
@@ -261,9 +262,12 @@ impl Compilation {
             .dependency_interface_input(address.interface())
             .and_then(crate::request::DependencyInterfaceInput::dependency_span);
 
+        let imported = LocatedTemplate::imported(imported.template().clone());
+
         let evaluated = checker_result(evaluate_constant_definition_template(
             &context,
-            imported.template(),
+            &imported.template,
+            &imported.origins,
             instance,
             definition.ty(),
             &resolver,

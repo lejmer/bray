@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{
-    BoundReferenceTarget, BoundUnitKey, BoundUnitRoot, CheckedTemplate, CheckedTemplateInputKind, CheckedTemplateKind,
+    BoundReferenceTarget, BoundUnitKey, BoundUnitRoot, CheckedTemplateInputKind, CheckedTemplateKind,
 };
 use bray_symbols::{CallableDefinitionId, CallableSignatureQuery, SymbolQueryRequest};
 
@@ -14,7 +14,7 @@ impl Compilation {
         &self,
         predicate: bray_symbols::PredicateDefinitionSymbolId,
         cancellation: &CancellationToken,
-    ) -> Result<bray_diagnostics::DiagnosticResult<Option<CheckedTemplate>>, FactQueryError> {
+    ) -> Result<bray_diagnostics::DiagnosticResult<Option<super::LocatedTemplate>>, FactQueryError> {
         let definition = self.predicate_definition_with_cancellation(predicate, cancellation)?;
 
         if !matches!(definition.value(), bray_symbols::PredicateDefinitionState::Defined(_)) {
@@ -24,7 +24,7 @@ impl Compilation {
         if let Some(key) = self.predicate_definition_key(predicate)? {
             let template = self.constant_body_template(key, cancellation)?;
 
-            return Ok(template.result().as_ref().clone().map(|body| body.map(|body| body.template)));
+            return Ok(template.result().as_ref().clone());
         }
 
         let context = self.binding_context(cancellation)?;
@@ -41,14 +41,15 @@ impl Compilation {
         )
         .map_err(binding_query_error)?;
 
-        Ok(template.map(|template| template.map(|template| template.template().clone())))
+        Ok(template
+            .map(|template| template.map(|template| super::LocatedTemplate::imported(template.template().clone()))))
     }
 
     pub(in crate::compilation) fn constant_body_template(
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<Option<super::SourceTemplate>>>, FactQueryError> {
+    ) -> Result<Arc<PublishedUnitResult<Option<super::LocatedTemplate>>>, FactQueryError> {
         self.unit_query(
             &self.state.constant_body_templates,
             CompilationFactKey::ConstantBodyTemplate(key.clone()),

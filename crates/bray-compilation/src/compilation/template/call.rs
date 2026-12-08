@@ -245,16 +245,29 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     }
 
     /// Copies `template` into this template over `arguments` and, for a postcondition, the
-    /// completed callable's `result`. A copied postcondition check names its entry at
-    /// `postcondition_offset` after the position it had, or none without an offset.
+    /// completed callable's `result`. The postconditions of `template` follow those of this
+    /// template, and its copied checks name them there.
     pub(super) fn apply_template(
         &mut self,
-        template: &bray_bound_tree::CheckedTemplate,
+        located: &super::LocatedTemplate,
         arguments: &[Option<CheckedTemplateNodeId>],
         result: Option<CheckedTemplateNodeId>,
         substitution: Option<bray_symbols::GenericSubstitutionId>,
-        postcondition_offset: Option<u32>,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
+        let template = &located.template;
+        let offset = u32::try_from(self.postconditions.len()).expect("postcondition position fits a template");
+
+        for postcondition in template.postconditions() {
+            let postcondition = match substitution {
+                Some(substitution) => self.context.semantic_values().substitute_value(postcondition, substitution)?,
+                None => postcondition.clone(),
+            };
+
+            self.postconditions.push(postcondition);
+        }
+
+        self.origins.extend(located.origins.iter().copied());
+
         let mut nodes = Vec::with_capacity(template.nodes().len());
         let mut temporaries = vec![None; template.temporaries().len()];
 
@@ -329,11 +342,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     nodes[usize::try_from(node.raw()).expect("checked node index fits host")]
                 });
 
-                // The applied entries follow those of this template, if it names any.
                 if let CheckedTemplateOperation::PostconditionCheck { entry, .. } = &mut operation {
-                    *entry = entry.zip(postcondition_offset).map(|(entry, offset)| {
-                        entry.checked_add(offset).expect("postcondition position fits a template")
-                    });
+                    *entry = entry.checked_add(offset).expect("postcondition position fits a template");
                 }
 
                 let ty = substitution
@@ -465,16 +475,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .as_ref()
             .expect("admitted anonymous const call retains its checked body");
 
-        // Only a constant callable body names its checks, after those of its own callable.
-        let postcondition_offset =
-            (self.kind == bray_bound_tree::CheckedTemplateKind::ConstantCallableBody).then(|| {
-                let offset = u32::try_from(self.postconditions.len()).expect("postcondition position fits a template");
-
-                self.postconditions.extend(body.postconditions.iter().cloned());
-
-                offset
-            });
-
         let mut arguments = vec![None; call.arguments().len()];
 
         for argument in call.arguments() {
@@ -486,7 +486,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 Some(self.converted_expression(*expression, conversion)?);
         }
 
-        let result = self.apply_template(&body.template, &arguments, None, None, postcondition_offset)?;
+        let result = self.apply_template(body, &arguments, None, None)?;
 
         let target = self
             .types

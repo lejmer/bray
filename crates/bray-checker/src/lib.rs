@@ -58,11 +58,11 @@ pub use constant::{
     ConstantEvaluationLimits, ConstantEvaluationUsage, ConstantLiteralError, ConstantMemoryLayout,
     ConstantReferenceResolution, ConstantSpelling, ConstantTemplateResolver, EvaluatedConstant, EvaluatedConstantCall,
     check_array_length, check_constant_literal, constant_eligibility_diagnostic, constant_invocation_targets,
-    evaluate_constant_call, evaluate_constant_definition_template, evaluate_constant_intrinsic,
-    evaluate_constant_layout_intrinsic, evaluate_constant_term, evaluate_generic_constraint_template,
-    evaluate_static_initializer_template, fold_machine_integer_binary, fold_machine_integer_truncate,
-    fold_machine_integer_unary, normalize_integer_literal, resolve_callable_signature_template,
-    resolve_trait_application_template, resolve_type_expression_template,
+    contract_argument_names, evaluate_constant_call, evaluate_constant_definition_template,
+    evaluate_constant_intrinsic, evaluate_constant_layout_intrinsic, evaluate_constant_term,
+    evaluate_generic_constraint_template, evaluate_static_initializer_template, fold_machine_integer_binary,
+    fold_machine_integer_truncate, fold_machine_integer_unary, normalize_integer_literal,
+    resolve_callable_signature_template, resolve_trait_application_template, resolve_type_expression_template,
 };
 pub use context::{
     CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource,

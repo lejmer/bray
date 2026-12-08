@@ -18,10 +18,11 @@ pub(super) enum ConstantDiagnostic {
         index: usize,
     },
     /// A completed call's result falsifies an asserted postcondition. `entry` is the position
-    /// that the check names in the callable's body template. A check applied into another kind
-    /// of template has none.
+    /// that the check names in the template of the requirement at position `requirement`, or in
+    /// the template of the called target without one.
     Postcondition {
-        entry: Option<u32>,
+        requirement: Option<usize>,
+        entry: u32,
     },
     Literal(ConstantLiteralError),
     Operation {

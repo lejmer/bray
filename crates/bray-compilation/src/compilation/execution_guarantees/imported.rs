@@ -41,10 +41,10 @@ impl Compilation {
 
         Ok(!imported.diagnostics().has_errors()
             && imported.value().as_ref().is_some_and(|template| {
-                (!predicate || template.behavior().execution().constant_eligible())
-                    && required
-                        .property()
-                        .is_some_and(|property| template.behavior().execution().properties().contains(&property))
+                (!predicate || template.template.behavior().execution().constant_eligible())
+                    && required.property().is_some_and(|property| {
+                        template.template.behavior().execution().properties().contains(&property)
+                    })
             }))
     }
 

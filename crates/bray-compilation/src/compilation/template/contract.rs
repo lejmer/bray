@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_bound_tree::{BoundUnitKey, CheckedTemplate, CheckedTemplateInputKind, CheckedTemplateKind};
+use bray_bound_tree::{BoundUnitKey, CheckedTemplateInputKind, CheckedTemplateKind, CheckedTemplatePostcondition};
 use bray_checker::{ConstantCallTarget, ConstantContractEntry};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticName, DiagnosticResult};
@@ -11,7 +11,7 @@ use bray_symbols::{
     GenericDeclarationTemplateQuery, GenericOwnerId, SymbolOrdinal, SymbolQueryRequest,
 };
 
-use super::{SourceTemplateInput, callable_template_inputs, generic_template_inputs};
+use super::{LocatedTemplate, SourceTemplateInput, callable_template_inputs, generic_template_inputs};
 use crate::compilation::{
     Compilation,
     binder::{binding_query_error, imported_declaration_template_at},
@@ -112,7 +112,7 @@ impl Compilation {
 
             diagnostics.add_range(errors);
 
-            let sources = entries.iter().map(|entry| entry.entry.clone()).collect();
+            let sources = entries.iter().map(|entry| (entry.entry.clone(), entry.span)).collect();
 
             let entries = entries.into_iter().map(|entry| {
                 let source = |expression| (entry.clause, expression);
@@ -143,11 +143,12 @@ impl Compilation {
 
             diagnostics.add_range(errors);
 
-            let arguments = self.declared_condition_arguments(callable.callable_symbol(), cancellation)?;
+            let (receiver, parameters) =
+                self.declared_condition_parameters(callable.callable_symbol(), cancellation)?;
 
             let sources = entries
                 .iter()
-                .map(|entry| contract_entry(Some(entry.span), entry.predicate, &arguments))
+                .map(|entry| (template_postcondition(entry.predicate, receiver, &parameters), entry.span))
                 .collect();
 
             let entries = entries.into_iter().map(|entry| (entry.span, entry.guards, entry.ordinal));
@@ -167,73 +168,13 @@ impl Compilation {
         Ok(DiagnosticResult::new(postconditions, diagnostics))
     }
 
-    /// Returns the asserted postcondition that the check at position `entry` of the body template
-    /// of `target` names, after the check failed. An imported template names the asserted
-    /// postconditions of its callable first. The lambdas that it applied have no entries in
-    /// this package.
-    pub(in crate::compilation) fn constant_postcondition_entry(
-        &self,
-        target: &ConstantCallTarget,
-        entry: u32,
-        cancellation: &CancellationToken,
-    ) -> Result<ConstantContractEntry, FactQueryError> {
-        let entry = usize::try_from(entry).expect("postcondition position fits host");
-
-        let key = match target {
-            ConstantCallTarget::Declaration(callable) => {
-                let Some(key) = self.callable_body_key(callable.definition())? else {
-                    let callable = callable.definition().callable_symbol();
-
-                    let clauses = self
-                        .binding_context(cancellation)?
-                        .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallablePredicateContractsQuery>::new(
-                            callable,
-                        ))
-                        .map_err(binding_query_error)?;
-
-                    let predicate = clauses
-                        .value()
-                        .iter()
-                        .filter(|clause| clause.kind() == bray_symbols::CallableContractClauseKind::Ensures)
-                        .filter_map(|clause| clause.predicate())
-                        .filter(|predicate| predicate.assertion().is_some())
-                        .nth(entry);
-
-                    let Some(predicate) = predicate else {
-                        return Ok(ConstantContractEntry::default());
-                    };
-
-                    let arguments = self.declared_condition_arguments(callable, cancellation)?;
-
-                    return Ok(contract_entry(None, predicate, &arguments));
-                };
-
-                key
-            }
-            ConstantCallTarget::Anonymous(key, _) => key.clone(),
-            ConstantCallTarget::Default(_, _) | ConstantCallTarget::Predicate(_) => {
-                panic!("only a callable body checks asserted postconditions")
-            }
-        };
-
-        let body = self.constant_body_template(key, cancellation)?;
-
-        Ok(body
-            .result()
-            .value()
-            .as_ref()
-            .and_then(|body| body.postconditions.get(entry))
-            .expect("failed postcondition check names an entry of its template")
-            .clone())
-    }
-
-    /// Names the inputs of the declared callable `callable`, receiver first, as its contract
-    /// conditions read them.
-    pub(in crate::compilation) fn declared_condition_arguments(
+    /// Returns whether the contract conditions of the declared callable `callable` read a
+    /// receiver, and the names of the parameters that they read after it.
+    pub(in crate::compilation) fn declared_condition_parameters(
         &self,
         callable: bray_symbols::CallableSymbolId,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<[Option<DiagnosticName>]>, FactQueryError> {
+    ) -> Result<(bool, Vec<bray_symbols::CallableParameterName>), FactQueryError> {
         let signature = self
             .binding_context(cancellation)?
             .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
@@ -248,10 +189,9 @@ impl Compilation {
             ty => panic!("callable {callable:?} has a callable type, not {ty:?}"),
         };
 
-        Ok(argument_names(
-            &parameters,
+        Ok((
             signature.value().receiver().is_some(),
-            signature.value().parameters().len(),
+            explicit_parameters(&parameters, signature.value().parameters().len()).to_vec(),
         ))
     }
 
@@ -283,7 +223,7 @@ impl Compilation {
         let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
         let mut diagnostics = DiagnosticBag::new();
         let mut entries = Vec::new();
-        let mut arguments = None;
+        let mut parameters = None;
 
         for source in crate::compilation::binder::callable_postcondition_sources(syntax) {
             let clause = self.contract_clause_entries(self.callable_clause_key(owner, source.clause)?, cancellation)?;
@@ -304,18 +244,16 @@ impl Compilation {
                     None
                 };
 
-                let arguments = match &arguments {
-                    Some(arguments) => Arc::clone(arguments),
+                let parameters = match &parameters {
+                    Some(parameters) => parameters,
                     None => {
-                        let names = parameter_names(values, self.anonymous_callable_type(owner, cancellation)?);
-
-                        Arc::clone(arguments.insert(argument_names(&names, false, names.len())))
+                        parameters.insert(parameter_names(values, self.anonymous_callable_type(owner, cancellation)?))
                     }
                 };
 
                 entries.push(AnonymousAssertedPostcondition {
                     span,
-                    entry: ConstantContractEntry { origin: Some(span), condition, arguments },
+                    entry: CheckedTemplatePostcondition::new(condition, false, parameters.iter().cloned()),
                     clause: source.clause,
                     expression,
                     guards: source.guards.clone(),
@@ -332,13 +270,16 @@ impl Compilation {
         callable: CallableDefinitionId,
         ordinal: SymbolOrdinal,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Option<CheckedTemplate>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<LocatedTemplate>>, FactQueryError> {
         let binding = self.binding_context(cancellation)?;
         let owner = callable.symbol();
 
         if let Some(address) = binding.imported_semantic_address(owner).map_err(binding_query_error)? {
             return imported_declaration_template_at(&binding, address, CheckedTemplateKind::CallableContract, ordinal)
-                .map(|template| template.map(|template| template.map(|template| template.template().clone())))
+                .map(|template| {
+                    template
+                        .map(|template| template.map(|template| LocatedTemplate::imported(template.template().clone())))
+                })
                 .map_err(binding_query_error);
         }
 
@@ -413,7 +354,6 @@ impl Compilation {
             predicate.dependency_contract(),
             cancellation,
         )
-        .map(|template| template.map(|template| template.map(|template| template.template)))
     }
 
     pub(in crate::compilation) fn constant_requirement_template(
@@ -421,7 +361,7 @@ impl Compilation {
         target: &ConstantCallTarget,
         index: usize,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Option<CheckedTemplate>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<LocatedTemplate>>, FactQueryError> {
         let binding = self.binding_context(cancellation)?;
 
         match target {
@@ -466,7 +406,7 @@ impl Compilation {
         clause: bray_declarations::SyntaxAnchor,
         expression: bray_declarations::SyntaxAnchor,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Option<CheckedTemplate>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<LocatedTemplate>>, FactQueryError> {
         let key = self.callable_clause_key(owner, clause)?;
         let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
@@ -516,7 +456,6 @@ impl Compilation {
             self.semantic_value_store()?.empty_dependency_contract_template()?,
             cancellation,
         )
-        .map(|template| template.map(|template| template.map(|template| template.template)))
     }
 }
 
@@ -525,16 +464,17 @@ pub(in crate::compilation) struct ConstantPostconditionCheck {
     /// The entry's position among the asserted postconditions of the callable.
     pub(in crate::compilation) entry: u32,
     /// The guards of the groups that enclose the entry, which the body evaluates at entry.
-    pub(in crate::compilation) guards: Vec<CheckedTemplate>,
+    pub(in crate::compilation) guards: Vec<LocatedTemplate>,
     /// The condition, which reads the parameters and the result.
-    pub(in crate::compilation) condition: CheckedTemplate,
+    pub(in crate::compilation) condition: LocatedTemplate,
 }
 
 /// The asserted postconditions of a constant callable body.
 #[derive(Default)]
 pub(in crate::compilation) struct ConstantPostconditions {
-    /// Every asserted postcondition of the callable in order, which its checks name by position.
-    pub(in crate::compilation) entries: Vec<ConstantContractEntry>,
+    /// Every asserted postcondition of the callable in order, with its source, which its checks
+    /// name by position.
+    pub(in crate::compilation) entries: Vec<(CheckedTemplatePostcondition, SourceSpan)>,
     /// The checks of the entries that the body doesn't prove.
     pub(in crate::compilation) checks: Vec<ConstantPostconditionCheck>,
 }
@@ -543,7 +483,7 @@ pub(in crate::compilation) struct ConstantPostconditions {
 struct AnonymousAssertedPostcondition {
     span: SourceSpan,
     /// What a failed check of the entry shows.
-    entry: ConstantContractEntry,
+    entry: CheckedTemplatePostcondition,
     clause: SyntaxAnchor,
     expression: SyntaxAnchor,
     /// The guards of the `when` groups that enclose the clause.
@@ -556,7 +496,7 @@ fn postcondition_checks<S>(
     entries: impl IntoIterator<Item = (SourceSpan, Vec<S>, S)>,
     proven: &std::collections::BTreeSet<SourceSpan>,
     diagnostics: &mut DiagnosticBag,
-    mut template: impl FnMut(S) -> Result<DiagnosticResult<Option<CheckedTemplate>>, FactQueryError>,
+    mut template: impl FnMut(S) -> Result<DiagnosticResult<Option<LocatedTemplate>>, FactQueryError>,
 ) -> Result<Vec<ConstantPostconditionCheck>, FactQueryError> {
     let mut checks = Vec::new();
 
@@ -587,25 +527,38 @@ fn postcondition_checks<S>(
     Ok(checks)
 }
 
-/// Describes the contract entry `predicate` that a failed check names, with its `origin`. Only
-/// an entry asserted without a message names its condition, over the inputs that `arguments`
-/// names.
-pub(in crate::compilation) fn contract_entry(
-    origin: Option<SourceSpan>,
-    predicate: bray_symbols::PredicateSemanticSummary,
-    arguments: &Arc<[Option<DiagnosticName>]>,
-) -> ConstantContractEntry {
-    let condition = (predicate.assertion() == Some(None)).then(|| {
+/// Returns the condition that a failed check of the contract entry `predicate` names. Only an
+/// entry asserted without a message names it.
+fn asserted_condition(predicate: bray_symbols::PredicateSemanticSummary) -> Option<bray_symbols::ConstantTermId> {
+    (predicate.assertion() == Some(None)).then(|| {
         predicate
             .condition()
             .expect("asserted contract entry retains its checked condition")
-    });
+    })
+}
 
+/// Describes the contract entry `predicate` that a failed check names, with its `origin`. Its
+/// condition reads the inputs that `arguments` names.
+pub(in crate::compilation) fn contract_entry(
+    origin: Option<SourceSpan>,
+    predicate: bray_symbols::PredicateSemanticSummary,
+    arguments: Arc<[Option<DiagnosticName>]>,
+) -> ConstantContractEntry {
     ConstantContractEntry {
         origin,
-        condition,
-        arguments: Arc::clone(arguments),
+        condition: asserted_condition(predicate),
+        arguments,
     }
+}
+
+/// Describes the asserted postcondition `predicate` of a callable whose conditions read a
+/// `receiver` if it has one and then `parameters`.
+fn template_postcondition(
+    predicate: bray_symbols::PredicateSemanticSummary,
+    receiver: bool,
+    parameters: &[bray_symbols::CallableParameterName],
+) -> CheckedTemplatePostcondition {
+    CheckedTemplatePostcondition::new(asserted_condition(predicate), receiver, parameters.iter().cloned())
 }
 
 /// Returns the parameter names of the callable type `ty`.
@@ -620,24 +573,15 @@ pub(in crate::compilation) fn parameter_names(
     callable.parameters().iter().map(|parameter| parameter.name().clone()).collect()
 }
 
-/// Names the inputs of a callable with `explicit` parameters, receiver first, from the parameter
-/// names of its callable type. A callable type may list a receiver among its parameters, so the
-/// explicit parameters are its last ones.
-pub(in crate::compilation) fn argument_names(
+/// Returns the last `explicit` of the parameter names of a callable type. A callable type may
+/// list a receiver among its parameters, so the explicit parameters are its last ones.
+pub(in crate::compilation) fn explicit_parameters(
     parameters: &[bray_symbols::CallableParameterName],
-    receiver: bool,
     explicit: usize,
-) -> Arc<[Option<DiagnosticName>]> {
-    let explicit = parameters
+) -> &[bray_symbols::CallableParameterName] {
+    parameters
         .len()
         .checked_sub(explicit)
         .map(|first| &parameters[first..])
-        .expect("a callable type lists every explicit parameter");
-
-    receiver
-        .then(|| DiagnosticName::keyword(bray_syntax::SyntaxKind::SelfValueKeyword))
-        .into_iter()
-        .chain(explicit.iter().map(DiagnosticName::of))
-        .map(Some)
-        .collect()
+        .expect("a callable type lists every explicit parameter")
 }

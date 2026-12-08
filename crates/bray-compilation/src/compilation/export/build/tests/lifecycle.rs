@@ -779,7 +779,7 @@ fn aggregate_static_initializers_export_for_source_independent_consumers() {
     }
 }
 
-fn static_initializer_evaluation(
+pub(super) fn static_initializer_evaluation(
     consumer: &Compilation,
     function: &str,
 ) -> bray_diagnostics::DiagnosticResult<bray_checker::EvaluatedConstantCall> {
