@@ -69,7 +69,7 @@ impl Scope {
             let retired = scope.retire();
 
             if !retired.is_success() && retired != status {
-                super::host::record_cleanup_failure(1);
+                super::host::record_cleanup_failure(super::host::NativeCleanupFailure::ExecutionScope, 1);
             }
 
             return Err(status);
@@ -100,7 +100,7 @@ impl Scope {
 impl Drop for Scope {
     fn drop(&mut self) {
         if !self.retire().is_success() {
-            super::host::record_cleanup_failure(1);
+            super::host::record_cleanup_failure(super::host::NativeCleanupFailure::ExecutionScope, 1);
         }
     }
 }

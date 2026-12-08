@@ -145,11 +145,7 @@ pub(crate) fn infrastructure_failure(identity: &str, failure: bray_test_protocol
         Kind::EntryWithoutOutcome => "the test entry finished without recording an outcome".to_owned(),
         Kind::ResultFileMissing => "the test host's result file no longer exists".to_owned(),
         Kind::ResultFileEmpty => "the test host exited without writing its result file".to_owned(),
-        Kind::Cleanup => match detail {
-            Some(1) => "1 test cleanup failed".to_owned(),
-            Some(count) => format!("{count} test cleanups failed"),
-            None => "test cleanup failed".to_owned(),
-        },
+        Kind::Cleanup(failures) => format!("{} failed during test cleanup", cleanup_failures(failures)),
         Kind::ForcedAfterTimeout => match detail {
             Some(grace) => {
                 format!("the test host did not stop within {grace} ms after its timeout, so the runner stopped it")
@@ -215,6 +211,57 @@ pub(crate) fn infrastructure_failure(identity: &str, failure: bray_test_protocol
     format!("Test {identity}: {cause}")
 }
 
+/// Lists every cleanup cause with failures, such as "1 execution scope retirement and 2 thread attachment releases".
+fn cleanup_failures(failures: bray_test_protocol::TestCleanupFailures) -> String {
+    let causes = [
+        (
+            failures.execution_scopes,
+            "execution scope retirement",
+            "execution scope retirements",
+        ),
+        (
+            failures.thread_attachments,
+            "thread attachment release",
+            "thread attachment releases",
+        ),
+        (
+            failures.retained_owners,
+            "retained runtime owner release",
+            "retained runtime owner releases",
+        ),
+        (
+            failures.entry_continuations,
+            "step after the test entry",
+            "steps after the test entry",
+        ),
+        (
+            failures.product_task_entries,
+            "product task entry retirement",
+            "product task entry retirements",
+        ),
+        (
+            failures.timeout_registrations,
+            "timeout registration release",
+            "timeout registration releases",
+        ),
+    ];
+
+    let phrases = causes
+        .into_iter()
+        .filter(|(count, _, _)| *count != 0)
+        .map(|(count, singular, plural)| match count {
+            1 => format!("1 {singular}"),
+            count => format!("{count} {plural}"),
+        })
+        .collect::<Vec<_>>();
+
+    match phrases.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        None => panic!("a cleanup failure reports at least one failed cause"),
+    }
+}
+
 fn with_status(description: &str, detail: Option<u64>) -> String {
     match detail {
         Some(code) => format!("{description} (status {code})"),
@@ -228,7 +275,7 @@ mod tests {
         DiagnosticTestProtocolContext, DiagnosticTestProtocolField, DiagnosticTestProtocolLimit,
         DiagnosticTestProtocolLimitExceeded, DiagnosticTestProtocolMalformed, DiagnosticTestProtocolMalformedCause,
     };
-    use bray_test_protocol::{TestInfrastructureFailure, TestInfrastructureFailureKind};
+    use bray_test_protocol::{TestCleanupFailures, TestInfrastructureFailure, TestInfrastructureFailureKind};
 
     use super::infrastructure_failure;
 
@@ -291,9 +338,36 @@ mod tests {
                 "Test app.example: the test host exited without writing its result file",
             ),
             (
-                TestInfrastructureFailureKind::Cleanup,
-                Some(2),
-                "Test app.example: 2 test cleanups failed",
+                TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {
+                    thread_attachments: 1,
+                    ..Default::default()
+                }),
+                None,
+                "Test app.example: 1 thread attachment release failed during test cleanup",
+            ),
+            (
+                TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {
+                    execution_scopes: 2,
+                    timeout_registrations: 1,
+                    ..Default::default()
+                }),
+                None,
+                "Test app.example: 2 execution scope retirements and 1 timeout registration release failed during \
+                 test cleanup",
+            ),
+            (
+                TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {
+                    execution_scopes: 1,
+                    thread_attachments: 2,
+                    retained_owners: 1,
+                    entry_continuations: 1,
+                    product_task_entries: 3,
+                    timeout_registrations: 1,
+                }),
+                None,
+                "Test app.example: 1 execution scope retirement, 2 thread attachment releases, 1 retained runtime \
+                 owner release, 1 step after the test entry, 3 product task entry retirements and 1 timeout \
+                 registration release failed during test cleanup",
             ),
             (
                 TestInfrastructureFailureKind::ForcedAfterTimeout,

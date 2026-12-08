@@ -9,15 +9,15 @@ use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
 use bray_test_protocol::{
     AssertionFailure, CapturedStream, ExplicitTestFailure, TEST_HOST_COMMAND_REJECTED_EXIT_CODE,
     TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE, TEST_HOST_CONTROL_REJECTED_EXIT_CODE,
-    TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE, TestCancellationSource, TestCapturePolicy, TestHostCommand, TestHostControl,
-    TestHostResult, TestInfrastructureFailure, TestInfrastructureFailureKind, TestOutcome, TestPanicCause,
-    TestPanicReport, TestProtocolError, TestSourceAnchor, TestTimeoutPolicy, read_host_command, read_host_control,
-    write_host_result,
+    TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE, TestCancellationSource, TestCapturePolicy, TestCleanupFailures,
+    TestHostCommand, TestHostControl, TestHostResult, TestInfrastructureFailure, TestInfrastructureFailureKind,
+    TestOutcome, TestPanicCause, TestPanicReport, TestProtocolError, TestSourceAnchor, TestTimeoutPolicy,
+    read_host_command, read_host_control, write_host_result,
 };
 
 use bray_runtime::{RootCancellationHandle, RootCancellationSource, TimerRegistration, register_run_timeout};
 
-use bray_runtime::native::implementation::NativeHostCallbacks;
+use bray_runtime::native::implementation::{NativeCleanupFailure, NativeHostCallbacks};
 
 const RESULT_PATH_VARIABLE: &str = "BRAY_TEST_RESULT_PATH";
 
@@ -33,6 +33,8 @@ struct NativeTestSession {
     suppressed: Vec<Observation>,
     /// First failure to retain an observation, which replaces the outcome.
     capture_failure: Option<TestInfrastructureFailure>,
+    /// Runtime cleanup failures per cause, reported once when the result is written.
+    cleanup_failures: TestCleanupFailures,
     cancellation: Option<RootCancellationHandle>,
     timer: Option<TimerRegistration>,
 }
@@ -332,7 +334,7 @@ pub(super) fn record_returned_error() -> NativeRuntimeStatus {
     })
 }
 
-pub(super) fn record_cleanup_failure(count: usize) {
+pub(super) fn record_cleanup_failure(cause: NativeCleanupFailure, count: usize) {
     TEST_SESSION.with(|session| {
         let mut session = session.borrow_mut();
 
@@ -340,11 +342,18 @@ pub(super) fn record_cleanup_failure(count: usize) {
             return;
         };
 
-        if count != 0 {
-            session.observe(Observation::Outcome(TestOutcome::InfrastructureFailed(
-                TestInfrastructureFailure::new(TestInfrastructureFailureKind::Cleanup, u64::try_from(count).ok()),
-            )));
-        }
+        let failures = &mut session.cleanup_failures;
+
+        let slot = match cause {
+            NativeCleanupFailure::ExecutionScope => &mut failures.execution_scopes,
+            NativeCleanupFailure::ThreadAttachment => &mut failures.thread_attachments,
+            NativeCleanupFailure::RetainedOwner => &mut failures.retained_owners,
+            NativeCleanupFailure::EntryContinuation => &mut failures.entry_continuations,
+            NativeCleanupFailure::ProductTaskEntry => &mut failures.product_task_entries,
+            NativeCleanupFailure::TimeoutRegistration => &mut failures.timeout_registrations,
+        };
+
+        *slot = slot.saturating_add(u32::try_from(count).unwrap_or(u32::MAX));
     });
 }
 
@@ -415,6 +424,7 @@ impl NativeTestSession {
             outcome: None,
             suppressed: Vec::new(),
             capture_failure: None,
+            cleanup_failures: TestCleanupFailures::default(),
             cancellation: None,
             timer: None,
         }
@@ -433,7 +443,14 @@ impl NativeTestSession {
         }
     }
 
-    fn write_result(self) {
+    fn write_result(mut self) {
+        // Cleanup failures accumulate per cause, so the result reports them once with every count.
+        if self.cleanup_failures.total() != 0 {
+            self.observe(Observation::Outcome(TestOutcome::InfrastructureFailed(
+                TestInfrastructureFailure::new(TestInfrastructureFailureKind::Cleanup(self.cleanup_failures), None),
+            )));
+        }
+
         let outcome = self.outcome.map(Observation::into_outcome).unwrap_or_else(|| {
             TestOutcome::InfrastructureFailed(TestInfrastructureFailure::new(
                 TestInfrastructureFailureKind::EntryWithoutOutcome,
@@ -646,6 +663,7 @@ mod tests {
             outcome: None,
             suppressed: Vec::new(),
             capture_failure: None,
+            cleanup_failures: bray_test_protocol::TestCleanupFailures::default(),
             cancellation: None,
             timer: None,
         }
@@ -712,6 +730,29 @@ mod tests {
             ]
         );
     }
+    #[test]
+    fn cleanup_failures_accumulate_per_cause() {
+        TEST_SESSION.set(Some(session()));
+        super::record_cleanup_failure(bray_runtime::native::implementation::NativeCleanupFailure::ThreadAttachment, 2);
+        super::record_cleanup_failure(bray_runtime::native::implementation::NativeCleanupFailure::ThreadAttachment, 1);
+
+        super::record_cleanup_failure(
+            bray_runtime::native::implementation::NativeCleanupFailure::TimeoutRegistration,
+            1,
+        );
+
+        let result = TEST_SESSION.take().expect("fixture owner must contain the value being taken");
+
+        assert_eq!(
+            result.cleanup_failures,
+            bray_test_protocol::TestCleanupFailures {
+                thread_attachments: 3,
+                timeout_registrations: 1,
+                ..Default::default()
+            }
+        );
+    }
+
     #[test]
     fn cleanup_type_does_not_come_from_the_test_entry() {
         TEST_SESSION.set(Some(session()));

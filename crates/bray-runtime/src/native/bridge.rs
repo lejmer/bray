@@ -134,7 +134,7 @@ impl Scope {
 
             if status != 0 {
                 if attachment.finish() != 0 {
-                    super::host::record_cleanup_failure(1);
+                    super::host::record_cleanup_failure(super::host::NativeCleanupFailure::ThreadAttachment, 1);
                 }
 
                 return Err(NativeRuntimeStatus::RUNTIME_FAILURE);
@@ -257,7 +257,7 @@ impl Drop for Scope {
         let failures = self.retire();
 
         if failures != 0 {
-            super::host::record_cleanup_failure(failures);
+            super::host::record_cleanup_failure(super::host::NativeCleanupFailure::ThreadAttachment, failures);
         }
     }
 }
@@ -289,7 +289,7 @@ extern "C" fn invoke(
         }
 
         if status != 0 {
-            super::host::record_cleanup_failure(1);
+            super::host::record_cleanup_failure(super::host::NativeCleanupFailure::EntryContinuation, 1);
         }
 
         status

@@ -1,8 +1,10 @@
+mod cleanup;
 #[cfg(feature = "test-output")]
 mod selected;
 #[cfg(not(feature = "test-output"))]
 mod unselected;
 
+pub use cleanup::NativeCleanupFailure;
 #[cfg(feature = "test-output")]
 pub(crate) use selected::record_cleanup_failure;
 #[cfg(feature = "test-output")]

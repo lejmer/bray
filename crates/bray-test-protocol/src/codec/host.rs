@@ -9,10 +9,10 @@ use bray_diagnostics::{
 
 use crate::{
     AssertionFailure, CapturedStream, CapturedStreamPolicy, ExplicitTestFailure, TestCancellationSource,
-    TestCaptureLimits, TestCapturePolicy, TestCatalogDigest, TestCatalogEntryId, TestDuration, TestHostCommand,
-    TestHostCommandId, TestHostControl, TestHostResult, TestHostTermination, TestInfrastructureFailure,
-    TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport, TestSourceAnchor, TestStreamFailure,
-    TestStreamFailureKind, TestTimeoutPolicy,
+    TestCaptureLimits, TestCapturePolicy, TestCatalogDigest, TestCatalogEntryId, TestCleanupFailures, TestDuration,
+    TestHostCommand, TestHostCommandId, TestHostControl, TestHostResult, TestHostTermination,
+    TestInfrastructureFailure, TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport,
+    TestSourceAnchor, TestStreamFailure, TestStreamFailureKind, TestTimeoutPolicy,
 };
 
 use super::support::{
@@ -477,9 +477,8 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
         | TestInfrastructureFailureKind::ForcedAfterCancellation) => {
             panic!("only the runner observes this failure, so a host never reports it: {kind:?}")
         }
-        // Numbers 1 to 4 and 6 belonged to retired kinds and stay unused.
+        // Numbers 1 to 6 belonged to retired kinds and stay unused.
         TestInfrastructureFailureKind::EntryErrorWithoutDeclaredType => 0,
-        TestInfrastructureFailureKind::Cleanup => 5,
         TestInfrastructureFailureKind::TimeoutRuntime => 7,
         TestInfrastructureFailureKind::TimeoutCallbackResources => 8,
         TestInfrastructureFailureKind::TimeoutDeadlineOverflow => 9,
@@ -494,6 +493,7 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
         TestInfrastructureFailureKind::PanicMessageStorage => 18,
         TestInfrastructureFailureKind::PanicMessageCopy => 19,
         TestInfrastructureFailureKind::EntryWithoutOutcome => 20,
+        TestInfrastructureFailureKind::Cleanup(_) => 21,
     });
 
     if let TestInfrastructureFailureKind::TimeoutClock(status) = failure.kind() {
@@ -503,6 +503,15 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
 
     if let TestInfrastructureFailureKind::ResultResourceLimit(limit) = failure.kind() {
         encode_limit(encoder, limit);
+    }
+
+    if let TestInfrastructureFailureKind::Cleanup(failures) = failure.kind() {
+        encoder.u32(failures.execution_scopes);
+        encoder.u32(failures.thread_attachments);
+        encoder.u32(failures.retained_owners);
+        encoder.u32(failures.entry_continuations);
+        encoder.u32(failures.product_task_entries);
+        encoder.u32(failures.timeout_registrations);
     }
 
     match failure.detail_code() {
@@ -529,7 +538,6 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
 fn decode_infrastructure_failure(decoder: &mut Decoder<'_>) -> Result<TestInfrastructureFailure, TestProtocolError> {
     let kind = match decoder.u8(Field::InfrastructureFailureKind)? {
         0 => TestInfrastructureFailureKind::EntryErrorWithoutDeclaredType,
-        5 => TestInfrastructureFailureKind::Cleanup,
         7 => TestInfrastructureFailureKind::TimeoutRuntime,
         8 => TestInfrastructureFailureKind::TimeoutCallbackResources,
         9 => TestInfrastructureFailureKind::TimeoutDeadlineOverflow,
@@ -547,6 +555,14 @@ fn decode_infrastructure_failure(decoder: &mut Decoder<'_>) -> Result<TestInfras
         18 => TestInfrastructureFailureKind::PanicMessageStorage,
         19 => TestInfrastructureFailureKind::PanicMessageCopy,
         20 => TestInfrastructureFailureKind::EntryWithoutOutcome,
+        21 => TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {
+            execution_scopes: decoder.u32(Field::CleanupExecutionScopes)?,
+            thread_attachments: decoder.u32(Field::CleanupThreadAttachments)?,
+            retained_owners: decoder.u32(Field::CleanupRetainedOwners)?,
+            entry_continuations: decoder.u32(Field::CleanupEntryContinuations)?,
+            product_task_entries: decoder.u32(Field::CleanupProductTaskEntries)?,
+            timeout_registrations: decoder.u32(Field::CleanupTimeoutRegistrations)?,
+        }),
         actual => return Err(unknown(decoder, Field::InfrastructureFailureKind, actual)),
     };
 
@@ -678,7 +694,17 @@ mod tests {
             (TestInfrastructureFailureKind::PanicMessageStorage, None),
             (TestInfrastructureFailureKind::PanicMessageCopy, Some(4)),
             (TestInfrastructureFailureKind::EntryWithoutOutcome, None),
-            (TestInfrastructureFailureKind::Cleanup, Some(2)),
+            (
+                TestInfrastructureFailureKind::Cleanup(crate::TestCleanupFailures {
+                    execution_scopes: 1,
+                    thread_attachments: 2,
+                    retained_owners: 3,
+                    entry_continuations: 4,
+                    product_task_entries: 5,
+                    timeout_registrations: 6,
+                }),
+                None,
+            ),
             (TestInfrastructureFailureKind::TimeoutRuntime, Some(5)),
             (TestInfrastructureFailureKind::TimeoutCallbackResources, Some(3)),
             (TestInfrastructureFailureKind::TimeoutDeadlineOverflow, None),

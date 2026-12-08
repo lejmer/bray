@@ -13,7 +13,7 @@ mod export;
 #[cfg(test)]
 mod fixtures;
 mod host;
-pub(crate) use host::record_cleanup_failure;
+pub(crate) use host::{NativeCleanupFailure, record_cleanup_failure};
 #[doc(hidden)]
 pub mod implementation;
 mod outgoing;

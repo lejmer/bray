@@ -130,7 +130,7 @@ extern "C" fn admit(execution: &NativeProductExecution, output: &mut usize) -> N
 
     // Entry retirement cannot revoke the independently admitted source claim.
     if !status.is_success() {
-        crate::native::record_cleanup_failure(1);
+        crate::native::record_cleanup_failure(crate::native::NativeCleanupFailure::ProductTaskEntry, 1);
     }
 
     *output = usize::try_from(task.raw()).expect("native product admission retains its Source task word");
@@ -154,7 +154,7 @@ extern "C" fn discard(execution: &NativeProductExecution, admission: usize) {
     );
 
     if !retired.is_success() {
-        crate::native::record_cleanup_failure(1);
+        crate::native::record_cleanup_failure(crate::native::NativeCleanupFailure::ProductTaskEntry, 1);
     }
 }
 

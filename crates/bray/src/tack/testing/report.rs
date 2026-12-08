@@ -514,6 +514,8 @@ enum JsonTestOutcome<'report> {
         detail_code: Option<u64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         protocol_failure: Option<serde_json::Value>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cleanup_failures: Option<JsonCleanupFailures>,
         host_termination: Option<TestHostTermination>,
     },
 }
@@ -562,8 +564,36 @@ impl<'report> From<&'report TestOutcome> for JsonTestOutcome<'report> {
                     }
                     _ => None,
                 },
+                cleanup_failures: match failure.kind() {
+                    TestInfrastructureFailureKind::Cleanup(failures) => Some(failures.into()),
+                    _ => None,
+                },
                 host_termination: failure.host_termination(),
             },
+        }
+    }
+}
+
+/// Every cleanup cause with its count, zeros included, so the shape stays stable.
+#[derive(Serialize)]
+struct JsonCleanupFailures {
+    execution_scopes: u32,
+    thread_attachments: u32,
+    retained_owners: u32,
+    entry_continuations: u32,
+    product_task_entries: u32,
+    timeout_registrations: u32,
+}
+
+impl From<bray_test_protocol::TestCleanupFailures> for JsonCleanupFailures {
+    fn from(failures: bray_test_protocol::TestCleanupFailures) -> Self {
+        Self {
+            execution_scopes: failures.execution_scopes,
+            thread_attachments: failures.thread_attachments,
+            retained_owners: failures.retained_owners,
+            entry_continuations: failures.entry_continuations,
+            product_task_entries: failures.product_task_entries,
+            timeout_registrations: failures.timeout_registrations,
         }
     }
 }
@@ -686,7 +716,7 @@ const fn infrastructure_failure(kind: TestInfrastructureFailureKind) -> &'static
         TestInfrastructureFailureKind::EntryWithoutOutcome => "entry_without_outcome",
         TestInfrastructureFailureKind::ResultFileMissing => "result_file_missing",
         TestInfrastructureFailureKind::ResultFileEmpty => "result_file_empty",
-        TestInfrastructureFailureKind::Cleanup => "cleanup",
+        TestInfrastructureFailureKind::Cleanup(_) => "cleanup",
         TestInfrastructureFailureKind::ForcedAfterTimeout => "forced_after_timeout",
         TestInfrastructureFailureKind::ForcedAfterCancellation => "forced_after_cancellation",
         TestInfrastructureFailureKind::HostCommandUnreadable => "host_command_unreadable",

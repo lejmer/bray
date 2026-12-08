@@ -209,8 +209,8 @@ pub enum TestInfrastructureFailureKind {
     ResultFileMissing,
     /// The host's result file is empty after the host exited.
     ResultFileEmpty,
-    /// Test-local cleanup failed. The detail code is the number of failed cleanups.
-    Cleanup,
+    /// Runtime cleanup after the test entry failed, with the number of failures per cause.
+    Cleanup(TestCleanupFailures),
     /// The host did not stop within the grace period after its timeout. The detail code is that period in
     /// milliseconds.
     ForcedAfterTimeout,
@@ -251,6 +251,35 @@ pub enum TestInfrastructureFailureKind {
     TimeoutClosed,
     /// The target monotonic clock failed with its original platform cause.
     TimeoutClock(bray_runtime_abi::NativePlatformStatus),
+}
+
+/// Number of runtime cleanup failures per cause after one test entry.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub struct TestCleanupFailures {
+    /// Execution scopes that could not be retired.
+    pub execution_scopes: u32,
+    /// Thread attachments that could not be released.
+    pub thread_attachments: u32,
+    /// Retained runtime owners that could not be released.
+    pub retained_owners: u32,
+    /// Failures reported by the work that runs after the test entry returned.
+    pub entry_continuations: u32,
+    /// Product task entries that could not be retired.
+    pub product_task_entries: u32,
+    /// Rejected timeout registrations that could not be released.
+    pub timeout_registrations: u32,
+}
+
+impl TestCleanupFailures {
+    /// Returns the number of failures across every cause.
+    pub const fn total(self) -> u64 {
+        self.execution_scopes as u64
+            + self.thread_attachments as u64
+            + self.retained_owners as u64
+            + self.entry_continuations as u64
+            + self.product_task_entries as u64
+            + self.timeout_registrations as u64
+    }
 }
 
 /// Native termination observed after a test host stopped.
