@@ -194,14 +194,19 @@ fn read_external_module_key(
         5,
     )?;
 
+    if segment_count == 0 {
+        return Err(InterfaceValidationError::Malformed {
+            context,
+            cause: InterfaceMalformedCause::Missing { field: InterfaceValidationField::ModulePath },
+        });
+    }
+
     for _ in 0..segment_count {
         segments.push(read_string(reader, budget.limits(), context, InterfaceValidationField::String)?);
     }
 
-    let path = ModulePathKey::try_new(segments).ok_or(InterfaceValidationError::Malformed {
-        context,
-        cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Value },
-    })?;
+    // read_string rejects empty segments, so a path with at least one segment forms a key.
+    let path = ModulePathKey::try_new(segments).expect("nonempty module path segments form a module path key");
 
     ExternalSymbolKey::module(owner, path).ok_or(InterfaceValidationError::Malformed {
         context,
@@ -410,4 +415,40 @@ fn read_string(
 
 fn checked_u32(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_symbols::{ExternalSymbolKey, PackageIdentity};
+
+    use super::read_external_module_key;
+    use crate::decode::DecodeBudget;
+    use crate::wire::{WireEncoder, WireReader};
+    use crate::{
+        InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
+        InterfaceValidationLimits,
+    };
+
+    #[test]
+    fn module_paths_without_segments_are_rejected() {
+        let owner = ExternalSymbolKey::package(
+            PackageIdentity::try_new("example.keys").expect("fixture package identity must be valid"),
+        );
+
+        let mut encoder = WireEncoder::new();
+
+        encoder.write_u32(0);
+
+        let bytes = encoder.into_bytes();
+        let mut reader = WireReader::new(&bytes);
+        let mut budget = DecodeBudget::new(InterfaceValidationLimits::default());
+
+        assert_eq!(
+            read_external_module_key(&mut reader, &mut budget, InterfaceValidationContext::Artifact, owner),
+            Err(InterfaceValidationError::Malformed {
+                context: InterfaceValidationContext::Artifact,
+                cause: InterfaceMalformedCause::Missing { field: InterfaceValidationField::ModulePath },
+            })
+        );
+    }
 }

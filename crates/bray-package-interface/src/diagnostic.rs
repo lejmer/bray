@@ -168,6 +168,18 @@ pub enum InterfaceValidationField {
     EntryKind,
     /// Stable ordering contract.
     Ordering,
+    /// Reserved bytes that must be zero.
+    ReservedBytes,
+    /// Discriminator that selects an implementation payload within its owner.
+    PayloadDiscriminator,
+    /// Number of payloads in an executable template family.
+    FamilySize,
+    /// Platform service that an implementation payload provides.
+    PlatformService,
+    /// Module path of an external symbol key.
+    ModulePath,
+    /// Shape tag of a symbol reference.
+    SymbolReferenceShape,
     /// Generic structural value.
     Value,
     /// Field of an executable template payload.

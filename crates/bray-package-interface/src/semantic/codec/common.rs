@@ -59,7 +59,7 @@ pub(crate) fn read_symbol_reference(
 
             Ok(InterfaceSymbolReference::CompilerKnown(reference))
         }
-        _ => Err(invalid_discriminant(InterfaceValidationField::Discriminant, shape)),
+        _ => Err(invalid_discriminant(InterfaceValidationField::SymbolReferenceShape, shape)),
     }
 }
 

@@ -88,6 +88,12 @@ define_interface_validation_fields! {
     EntryEncoding => "entry_encoding", "Implementation entry encoding.";
     EntryKind => "entry_kind", "Implementation entry category.";
     Ordering => "ordering", "Stable ordering contract.";
+    ReservedBytes => "reserved_bytes", "Reserved bytes that must be zero.";
+    PayloadDiscriminator => "payload_discriminator", "Discriminator that selects an implementation payload within its owner.";
+    FamilySize => "family_size", "Number of payloads in an executable template family.";
+    PlatformService => "platform_service", "Platform service that an implementation payload provides.";
+    ModulePath => "module_path", "Module path of an external symbol key.";
+    SymbolReferenceShape => "symbol_reference_shape", "Shape tag of a symbol reference.";
     Value => "value", "Generic structural value.";
 }
 

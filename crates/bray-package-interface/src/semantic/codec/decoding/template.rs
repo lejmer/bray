@@ -575,7 +575,7 @@ mod tests {
                     index: 0,
                 },
                 cause: crate::InterfaceMalformedCause::InvalidDiscriminant {
-                    field: crate::InterfaceValidationField::Discriminant,
+                    field: crate::InterfaceValidationField::SymbolReferenceShape,
                     actual: u64::from(u32::MAX),
                 },
             })

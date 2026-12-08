@@ -333,6 +333,12 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::EntryEncoding => Diagnostic::EntryEncoding,
         Field::EntryKind => Diagnostic::EntryKind,
         Field::Ordering => Diagnostic::Ordering,
+        Field::ReservedBytes => Diagnostic::ReservedBytes,
+        Field::PayloadDiscriminator => Diagnostic::PayloadDiscriminator,
+        Field::FamilySize => Diagnostic::FamilySize,
+        Field::PlatformService => Diagnostic::PlatformService,
+        Field::ModulePath => Diagnostic::ModulePath,
+        Field::SymbolReferenceShape => Diagnostic::SymbolReferenceShape,
         Field::Value => Diagnostic::Value,
         Field::ExecutableTemplate(field) => Diagnostic::ExecutableTemplate(field.diagnostic()),
     }

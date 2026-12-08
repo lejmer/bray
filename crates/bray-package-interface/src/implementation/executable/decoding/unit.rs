@@ -1108,7 +1108,7 @@ mod tests {
         assert_eq!(
             decode_words(&[9], None, |decoder| decoder.exact_symbol::<bray_symbols::FunctionSymbolId>()),
             Err(template_error(InterfaceMalformedCause::InvalidDiscriminant {
-                field: crate::InterfaceValidationField::Discriminant,
+                field: crate::InterfaceValidationField::SymbolReferenceShape,
                 actual: 9,
             }))
         );

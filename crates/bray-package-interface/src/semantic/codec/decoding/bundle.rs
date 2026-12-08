@@ -1171,7 +1171,7 @@ mod tests {
                     index: 1,
                 },
                 cause: InterfaceMalformedCause::InvalidDiscriminant {
-                    field: InterfaceValidationField::Discriminant,
+                    field: InterfaceValidationField::SymbolReferenceShape,
                     actual: u64::from(u32::MAX),
                 },
             })
