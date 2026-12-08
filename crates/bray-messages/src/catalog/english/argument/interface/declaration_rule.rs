@@ -131,7 +131,7 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         Rule::SynthesizedOrdinalForbidden => {
             "gives an ordinal to a synthesized symbol whose role names a single symbol"
         }
-        Rule::CompilerKnownReferenceDepth => "nests a compiler-known reference more than 256 synthesized symbols deep",
+        Rule::CompilerKnownReferenceDepth => "builds a compiler-known reference from more than 256 key components",
         Rule::CompilerKnownReferenceRoot => {
             "gives a compiler-known reference a key that leads to no compiler-known declaration"
         }

@@ -379,7 +379,7 @@ define_interface_rules! {
         SynthesizedOrdinalRequired => "synthesized_ordinal_required";
         /// A synthesized symbol key has an ordinal although its role names a single symbol.
         SynthesizedOrdinalForbidden => "synthesized_ordinal_forbidden";
-        /// A compiler-known reference nests more synthesized symbols than its limit.
+        /// A compiler-known reference has more key components than its limit of 256.
         CompilerKnownReferenceDepth => "compiler_known_reference_depth";
         /// A compiler-known reference does not lead to a compiler-known declaration.
         CompilerKnownReferenceRoot => "compiler_known_reference_root";
