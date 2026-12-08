@@ -406,7 +406,7 @@ mod tests {
         );
 
         let invalid = InterfaceCheckedTemplate::from_checked_parts(
-            CheckedTemplateKind::RuntimeDefault,
+            first_template(&semantics).kind(),
             [],
             [InterfaceCheckedTemplateNode::new(
                 InterfaceCheckedTemplateOperation::tuple([CheckedTemplateNodeId::new(0)]),
