@@ -45,6 +45,9 @@ where
     let mut read_kinds = BTreeMap::new();
     let mut diagnostics = DiagnosticBag::new();
 
+    // Set when a call is left unchecked because an earlier pass rejected a value it needs.
+    let mut recovered = false;
+
     for entry in selections.entries() {
         if request.is_cancelled() {
             return CheckerOutcome::Cancelled;
@@ -102,10 +105,12 @@ where
         let target_control = match crate::target_control::check_contract(
             request,
             resolution.hook(),
+            entry.expression(),
             &type_arguments,
             arguments.as_slice(),
             literals,
             selections,
+            &mut diagnostics,
         ) {
             Ok(check) => check,
             Err(crate::CheckerQueryError::Cancelled) => return CheckerOutcome::Cancelled,
@@ -130,31 +135,9 @@ where
                     Err(outcome) => return outcome,
                 }
             }
-            crate::target_control::TargetControlCheck::Invalid => {
-                let Some(operation) = crate::memory_diagnostics::diagnostic_memory_operation(resolution.hook()) else {
-                    panic!(
-                        "Semantic-selection inputs do not describe the requested bound unit or operation category. in check_memory_operations"
-                    );
-                };
-
-                let span = expression_span(request, entry.expression());
-
-                diagnostics.add(
-                    Diagnostic::new(
-                        diagnostic_id(diagnostics.len()),
-                        DiagnosticKind::CheckingInvalidTargetControlContract,
-                        SeverityKind::Error,
-                    )
-                    .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(
-                        DiagnosticLabelKind::UnsupportedTargetRequirement,
-                        span,
-                    ))
-                    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(
-                        &request.selected_target().identity(),
-                    )))
-                    .with_arg(DiagnosticArg::memory_operation(operation)),
-                );
+            crate::target_control::TargetControlCheck::Invalid => continue,
+            crate::target_control::TargetControlCheck::Recovered => {
+                recovered = true;
 
                 continue;
             }
@@ -192,7 +175,7 @@ where
         request.unit().unit(),
         request.unit().key().kind(),
         operations,
-        false,
+        recovered,
     ) {
         Ok(operations) => operations,
         Err(error) => {

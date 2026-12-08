@@ -127,6 +127,10 @@ const REFINEMENT_CAPACITY_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePa
 )];
 const MEMORY_OPERATION_FAILURE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("memory operation fails here")];
 
+const TARGET_CONTROL_CONTRACT_BREAK: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the call breaks its contract here",
+)];
+
 const DUPLICATE_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text("duplicate declaration")];
 
 const INVALID_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text("invalid declaration form")];
@@ -284,6 +288,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::CompilerCapacityExceeded => MessageTemplate::new(COMPILER_CAPACITY_EXCEEDED),
         DiagnosticLabelKind::RefinementCapacityExceeded => MessageTemplate::new(REFINEMENT_CAPACITY_EXCEEDED),
         DiagnosticLabelKind::MemoryOperationFailure => MessageTemplate::new(MEMORY_OPERATION_FAILURE),
+        DiagnosticLabelKind::TargetControlContractBreak => MessageTemplate::new(TARGET_CONTROL_CONTRACT_BREAK),
         DiagnosticLabelKind::TrustedObligationFailure => MessageTemplate::new(&[MessageTemplatePart::Text(
             "the required condition is not established here",
         )]),

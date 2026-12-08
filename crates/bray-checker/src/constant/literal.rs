@@ -366,51 +366,124 @@ pub(crate) fn check_byte_string_literal(
 
 fn decode_quoted_bytes(content: &str, kind: BoundLiteralKind) -> Result<Vec<u8>, ConstantLiteralError> {
     let mut decoded = Vec::new();
-    let mut characters = content.chars();
 
-    while let Some(character) = characters.next() {
-        if character != '\\' {
-            push_utf8(&mut decoded, character);
-            continue;
-        }
-
-        let Some(escaped) = characters.next() else {
-            return Err(ConstantLiteralError::Invalid);
-        };
-
-        match escaped {
-            '"' => decoded.push(b'"'),
-            '\'' if kind == BoundLiteralKind::Character => decoded.push(b'\''),
-            '\\' => decoded.push(b'\\'),
-            'n' => decoded.push(b'\n'),
-            'r' => decoded.push(b'\r'),
-            't' => decoded.push(b'\t'),
-            '0' => decoded.push(b'\0'),
-            'u' => push_utf8(&mut decoded, decode_unicode_escape(&mut characters)?),
-            'x' if kind == BoundLiteralKind::ByteString => {
-                let high = characters
-                    .next()
-                    .and_then(|digit| digit.to_digit(16))
-                    .ok_or(ConstantLiteralError::Invalid)?;
-
-                let low = characters
-                    .next()
-                    .and_then(|digit| digit.to_digit(16))
-                    .ok_or(ConstantLiteralError::Invalid)?;
-
-                decoded.push(u8::try_from(high * 16 + low).expect("two hex digits fit in u8"));
-            }
-            _ => return Err(ConstantLiteralError::Invalid),
-        }
-    }
+    decode_quoted_units(content, kind, |_, bytes| decoded.extend_from_slice(bytes))?;
 
     Ok(decoded)
 }
 
-fn push_utf8(decoded: &mut Vec<u8>, character: char) {
-    let mut bytes = [0_u8; 4];
+/// Maps byte ranges of a string literal's decoded value back to the source text of the literal.
+///
+/// Each decoded byte maps to its whole source unit, a plain character or an escape, so a mapped range never splits a
+/// unit. Building the map decodes the literal once.
+pub(crate) struct StringLiteralSourceMap {
+    /// Start and end of the source unit of each decoded byte, measured from the opening quote.
+    units: Vec<(usize, usize)>,
+    /// Offset of the closing quote.
+    closing_quote: usize,
+}
 
-    decoded.extend_from_slice(character.encode_utf8(&mut bytes).as_bytes());
+impl StringLiteralSourceMap {
+    /// Maps `literal`, the complete source spelling of a checked string literal, quotes included.
+    pub(crate) fn new(literal: &str) -> Self {
+        let content = literal
+            .strip_prefix('"')
+            .and_then(|text| text.strip_suffix('"'))
+            .unwrap_or_else(|| panic!("checked string literal {literal:?} must be quoted"));
+
+        let mut units = Vec::new();
+
+        decode_quoted_units(content, BoundLiteralKind::String, |source, bytes| {
+            // The opening quote precedes the content.
+            units.extend(bytes.iter().map(|_| (source.start + 1, source.end + 1)));
+        })
+        .unwrap_or_else(|error| panic!("checked string literal {literal:?} must decode: {error:?}"));
+
+        Self { units, closing_quote: content.len() + 1 }
+    }
+
+    /// Returns the source start and length that spell the decoded bytes `start..start + length`.
+    ///
+    /// An empty range maps to the empty source range where the unit of its decoded position starts, or to the closing
+    /// quote at the end of the value.
+    pub(crate) fn range(&self, (start, length): (usize, usize)) -> (usize, usize) {
+        assert!(
+            start + length <= self.units.len(),
+            "decoded range {start}+{length} must lie within the {} decoded bytes",
+            self.units.len()
+        );
+
+        let source_start = self.units.get(start).map_or(self.closing_quote, |unit| unit.0);
+
+        let source_end = match length {
+            0 => source_start,
+            _ => self.units[start + length - 1].1,
+        };
+
+        (source_start, source_end - source_start)
+    }
+}
+
+/// Decodes a quoted literal body and passes each source unit, a plain character or a whole escape, with the bytes it
+/// decodes to.
+fn decode_quoted_units(
+    content: &str,
+    kind: BoundLiteralKind,
+    mut unit: impl FnMut(std::ops::Range<usize>, &[u8]),
+) -> Result<(), ConstantLiteralError> {
+    let mut characters = content.char_indices().peekable();
+
+    while let Some((start, character)) = characters.next() {
+        let mut bytes = [0_u8; 4];
+
+        if character != '\\' {
+            unit(
+                start..start + character.len_utf8(),
+                character.encode_utf8(&mut bytes).as_bytes(),
+            );
+
+            continue;
+        }
+
+        let Some((_, escaped)) = characters.next() else {
+            return Err(ConstantLiteralError::Invalid);
+        };
+
+        let decoded: &[u8] = match escaped {
+            '"' => b"\"",
+            '\'' if kind == BoundLiteralKind::Character => b"'",
+            '\\' => b"\\",
+            'n' => b"\n",
+            'r' => b"\r",
+            't' => b"\t",
+            '0' => b"\0",
+            'u' => decode_unicode_escape(&mut characters.by_ref().map(|(_, character)| character))?
+                .encode_utf8(&mut bytes)
+                .as_bytes(),
+            'x' if kind == BoundLiteralKind::ByteString => {
+                let mut digit = || {
+                    characters
+                        .next()
+                        .and_then(|(_, digit)| digit.to_digit(16))
+                        .ok_or(ConstantLiteralError::Invalid)
+                };
+
+                let high = digit()?;
+                let low = digit()?;
+
+                bytes[0] = u8::try_from(high * 16 + low).expect("two hex digits fit in u8");
+
+                &bytes[..1]
+            }
+            _ => return Err(ConstantLiteralError::Invalid),
+        };
+
+        let end = characters.peek().map_or(content.len(), |&(index, _)| index);
+
+        unit(start..end, decoded);
+    }
+
+    Ok(())
 }
 
 fn decode_unicode_escape(characters: &mut impl Iterator<Item = char>) -> Result<char, ConstantLiteralError> {
@@ -459,7 +532,20 @@ mod tests {
     use bray_compiler_known::RepresentationRole;
     use bray_symbols::{ConstantValueKind, IntegerSign, RealConstantBits};
 
-    use super::{ConstantLiteralError, MAX_INTEGER_LITERAL_BYTES, parse_literal};
+    use super::{ConstantLiteralError, MAX_INTEGER_LITERAL_BYTES, StringLiteralSourceMap, parse_literal};
+
+    #[test]
+    fn decoded_string_ranges_map_to_whole_source_escapes() {
+        // Decoded "a\n{é}" has bytes a, newline, '{', é (two bytes), '}'.
+        let map = StringLiteralSourceMap::new(r#""a\n{\u{e9}}""#);
+
+        assert_eq!(map.range((0, 1)), (1, 1));
+        assert_eq!(map.range((1, 1)), (2, 2));
+        assert_eq!(map.range((2, 4)), (4, 8));
+        assert_eq!(map.range((3, 1)), (5, 6));
+        assert_eq!(map.range((1, 0)), (2, 0));
+        assert_eq!(map.range((6, 0)), (12, 0));
+    }
 
     #[test]
     fn source_literals_are_canonicalized_for_their_selected_types() {

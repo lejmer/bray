@@ -6,6 +6,7 @@ mod pattern;
 mod refinement;
 mod selection;
 mod storage;
+mod target_control;
 
 pub use callable::{
     DiagnosticCallableBehaviorComponent, DiagnosticCallableBehaviorPhase, DiagnosticCallableConstness,
@@ -33,6 +34,10 @@ pub use selection::{
 };
 pub use storage::{
     DiagnosticStorageAccess, DiagnosticStorageAccessPurpose, DiagnosticStorageProjection, DiagnosticStorageRoot,
+};
+pub use target_control::{
+    DiagnosticInlineAssemblyGroup, DiagnosticTargetControlParameter, DiagnosticTargetControlProblem,
+    DiagnosticTargetControlRequirement,
 };
 
 pub use contract::{

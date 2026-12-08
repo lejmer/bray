@@ -902,11 +902,15 @@ const CHECKING_STATIC_CONSTRAINT_UNSATISFIED: &[MessageTemplatePart] = &[Message
     "static generic arguments must satisfy every declared constraint",
 )];
 
-const CHECKING_INVALID_TARGET_CONTROL_CONTRACT: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("the "),
-    MessageTemplatePart::Arg(DiagnosticArgName::MemoryOperation),
-    MessageTemplatePart::Text(" contract is invalid for target "),
+const CHECKING_INVALID_TARGET_CONTROL_CONTRACT: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::TargetControlProblem,
+)];
+
+const CHECKING_TARGET_CONTROL_UNSUPPORTED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("target "),
     MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
+    MessageTemplatePart::Text(" does not provide "),
+    MessageTemplatePart::Arg(DiagnosticArgName::TargetControlRequirement),
 ];
 
 const CHECKING_INVALID_ATOMIC_MEMORY_ORDER: &[MessageTemplatePart] = &[
@@ -2653,6 +2657,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingInvalidTargetControlContract => {
             MessageTemplate::new(CHECKING_INVALID_TARGET_CONTROL_CONTRACT)
         }
+        DiagnosticKind::CheckingTargetControlUnsupported => MessageTemplate::new(CHECKING_TARGET_CONTROL_UNSUPPORTED),
         DiagnosticKind::CheckingInvalidAtomicMemoryOrder => MessageTemplate::new(CHECKING_INVALID_ATOMIC_MEMORY_ORDER),
         DiagnosticKind::CheckingInvalidCallbackStateContext => {
             MessageTemplate::new(CHECKING_INVALID_CALLBACK_STATE_CONTEXT)

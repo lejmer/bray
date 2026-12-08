@@ -570,10 +570,21 @@ fn renderer_localizes_memory_operation_and_callback_causes() {
         DiagnosticKind::CheckingInvalidTargetControlContract,
         SeverityKind::Error,
     )
+    .with_arg(DiagnosticArg::target_control_problem(
+        bray_diagnostics::DiagnosticTargetControlProblem::RelaxedFence,
+    ));
+
+    let unsupported = Diagnostic::new(
+        DiagnosticId::new(3),
+        DiagnosticKind::CheckingTargetControlUnsupported,
+        SeverityKind::Error,
+    )
     .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
-        "x86_64-unknown-linux-gnu",
+        "aarch64-unknown-linux-gnu",
     )))
-    .with_arg(DiagnosticArg::memory_operation(DiagnosticMemoryOperation::InlineAssembly));
+    .with_arg(DiagnosticArg::target_control_requirement(
+        bray_diagnostics::DiagnosticTargetControlRequirement::IntelDialect,
+    ));
 
     let callback = Diagnostic::new(
         DiagnosticId::new(2),
@@ -594,7 +605,12 @@ fn renderer_localizes_memory_operation_and_callback_causes() {
 
     assert_eq!(
         renderer.render(&invalid).message(),
-        "the inline assembly contract is invalid for target 'x86_64-unknown-linux-gnu'"
+        "a fence cannot use the 'Relaxed' memory order"
+    );
+
+    assert_eq!(
+        renderer.render(&unsupported).message(),
+        "target 'aarch64-unknown-linux-gnu' does not provide the Intel assembly dialect"
     );
 
     let callback = renderer.render(&callback);

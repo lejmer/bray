@@ -387,8 +387,10 @@ define_diagnostic_kinds! {
     CheckingExportedStaticSurfaceUnsupported,
     /// A native static uses a stored type without a supported native data representation.
     CheckingNativeStaticTypeUnsupported,
-    /// A target-control literal contract is invalid for the selected target.
+    /// A target-control operation breaks one exact target-independent contract rule.
     CheckingInvalidTargetControlContract,
+    /// A target-control operation requires a facility that the selected target does not provide.
+    CheckingTargetControlUnsupported,
     /// A compiler-provided atomic operation received an invalid compile-time memory order.
     CheckingInvalidAtomicMemoryOrder,
     /// A compiler-provided memory operation lacks a required trusted guarantee.
@@ -933,6 +935,7 @@ impl DiagnosticKind {
             Self::CheckingExportedStaticSurfaceUnsupported => 7109,
             Self::CheckingNativeStaticTypeUnsupported => 7110,
             Self::CheckingInvalidTargetControlContract => 7096,
+            Self::CheckingTargetControlUnsupported => 7148,
             Self::CheckingInvalidAtomicMemoryOrder => 7097,
             Self::CheckingMissingTrustedMemoryGuarantees => 7084,
             Self::CheckingTrustedObligationNotProven => 7123,
@@ -1305,6 +1308,7 @@ impl DiagnosticKind {
             Self::CheckingExportedStaticSurfaceUnsupported => "checking_exported_static_surface_unsupported",
             Self::CheckingNativeStaticTypeUnsupported => "checking_native_static_type_unsupported",
             Self::CheckingInvalidTargetControlContract => "checking_invalid_target_control_contract",
+            Self::CheckingTargetControlUnsupported => "checking_target_control_unsupported",
             Self::CheckingInvalidAtomicMemoryOrder => "checking_invalid_atomic_memory_order",
             Self::CheckingMissingTrustedMemoryGuarantees => "checking_missing_trusted_memory_guarantees",
             Self::CheckingTrustedObligationNotProven => "checking_trusted_obligation_not_proven",

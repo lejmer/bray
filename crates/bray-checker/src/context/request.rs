@@ -3,7 +3,7 @@ use bray_base::Cancellation;
 use bray_bound_tree::BoundSourceAnchor;
 use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::{DiagnosticResult, DiagnosticSnippet};
-use bray_source::{SourceSnapshot, SourceSpan, TextRange};
+use bray_source::{SourceSnapshot, SourceSpan, TextRange, TextSize};
 use bray_symbols::{
     AnySymbolId, AvailableCompilerKnownSymbols, DeclaredTypeRepresentation, GenericConstraintObligationKey,
     ImplementationRequirementKey, ImplementationSelection, MemberLookupResult, NamedTypeSymbolId, ProofOutcome,
@@ -89,6 +89,30 @@ impl<'source> CheckerSource<'source> {
     /// Returns the diagnostic snippet of the source text covered by the anchor.
     pub fn snippet(self) -> DiagnosticSnippet {
         DiagnosticSnippet::from_source(self.snapshot, self.range)
+    }
+
+    /// Returns the view of the part that starts `start` bytes into this source and spans `length` bytes.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the part leaves this source or splits a character.
+    pub fn part(self, start: usize, length: usize) -> Self {
+        let size = |bytes: usize| TextSize::new(u32::try_from(bytes).expect("source part offsets fit in u32"));
+
+        let range = self
+            .range
+            .start()
+            .checked_add(size(start))
+            .and_then(|start| TextRange::with_len(start, size(length)))
+            .unwrap_or_else(|| panic!("source part {start}+{length} of {:?} must fit in u32", self.range));
+
+        assert!(
+            self.range.contains_range(range),
+            "source part {range:?} must lie within {:?}",
+            self.range
+        );
+
+        Self::new(self.snapshot, range)
     }
 
     /// Returns text for an exact subrange of this resolved source view.

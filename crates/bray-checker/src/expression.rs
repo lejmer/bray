@@ -10,8 +10,7 @@ mod template;
 
 pub use candidate::{active_trait_constraint_evidence, generic_constraint_outcome};
 pub(crate) use check::check_expression_semantics;
-pub(crate) use generic_inference::infer_generic_arguments_from_type;
 pub(crate) use literal::check_literal_values;
 pub use nested::NestedCallableEvidence;
-pub(crate) use template::{TemplateResolution, resolve_signature, resolve_type_template};
+pub(crate) use template::{TemplateResolution, resolve_type_template};
 pub use template::{call_result, check_generic_arguments};

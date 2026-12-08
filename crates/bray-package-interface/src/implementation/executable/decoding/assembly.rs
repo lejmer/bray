@@ -1,6 +1,7 @@
 use bray_bound_tree::{
-    InlineAssemblyContract, InlineAssemblyContractError, InlineAssemblyOperand, InlineAssemblyOperandKind,
-    InlineAssemblyOperandPart, InlineAssemblyOrdinalSequence, InlineAssemblyTypeMismatch, MAX_INLINE_ASSEMBLY_OPERANDS,
+    InlineAssemblyConstraintError, InlineAssemblyContract, InlineAssemblyContractError, InlineAssemblyOperand,
+    InlineAssemblyOperandKind, InlineAssemblyOperandPart, InlineAssemblyOrdinalSequence, InlineAssemblyTypeMismatch,
+    MAX_INLINE_ASSEMBLY_OPERANDS,
 };
 
 use crate::{ExecutableTemplateField, InterfaceConstantValueKind, InterfaceMalformedCause, InterfaceSymbolResolver};
@@ -58,10 +59,10 @@ fn assembly_constant_payload(
 }
 
 fn validate_assembly_options(bits: u64, has_normal_output: bool) -> Result<(), ExecutableTemplateDecodeError> {
-    let options = InlineAssemblyOptions::try_new(bits).ok_or_else(|| {
+    let options = InlineAssemblyOptions::try_new(bits).map_err(|unknown| {
         malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::InvalidDiscriminant {
             field: ExecutableTemplateField::InlineAssemblyOptions.into(),
-            actual: bits,
+            actual: unknown.value(),
         })
     })?;
 
@@ -344,7 +345,9 @@ fn decoded_inline_assembly_contract(
             InlineAssemblyContractError::OperandSlots => {
                 unreachable!("the decoder fills exactly the checked operand count of slots, in order")
             }
-            InlineAssemblyContractError::ConstraintEmpty => broken_rule(Rule::InlineAssemblyConstraintEmpty, None),
+            InlineAssemblyContractError::ConstraintEmpty { .. } => {
+                broken_rule(Rule::InlineAssemblyConstraintEmpty, None)
+            }
             InlineAssemblyContractError::ConstraintCount { constraints } => {
                 malformed(InterfaceMalformedCause::CountMismatch {
                     field: ExecutableTemplateField::InlineAssemblyConstraintPartCount.into(),
@@ -384,8 +387,8 @@ fn decoded_inline_assembly_contract(
             InlineAssemblyContractError::ConstraintSpan { operand: index } => {
                 broken_rule(Rule::InlineAssemblyConstraintSpan, operand(index))
             }
-            InlineAssemblyContractError::ConstraintUnknown { operand: index } => {
-                broken_rule(Rule::InlineAssemblyConstraintUnknown, operand(index))
+            InlineAssemblyContractError::ConstraintUnknown { operand: index, reason } => {
+                broken_rule(constraint_rule(reason), operand(index))
             }
             InlineAssemblyContractError::ConstraintKind { operand: index } => {
                 broken_rule(Rule::InlineAssemblyConstraintKind, operand(index))
@@ -403,22 +406,37 @@ fn decoded_inline_assembly_contract(
                     count: count as u64,
                 })
             }
-            InlineAssemblyContractError::OutputAfterInput { operand: index } => {
+            InlineAssemblyContractError::OutputAfterNonOutput { operand: index } => {
                 malformed(InterfaceMalformedCause::OrderingViolationAt {
                     field: ExecutableTemplateField::InlineAssemblyOutputPosition.into(),
                     index: index as u64,
                 })
             }
-            InlineAssemblyContractError::TemplateNul => broken_rule(Rule::InlineAssemblyTemplateNul, None),
-            InlineAssemblyContractError::TemplatePlaceholderNumber => {
+            InlineAssemblyContractError::TemplateNul { .. } => broken_rule(Rule::InlineAssemblyTemplateNul, None),
+            InlineAssemblyContractError::TemplatePlaceholderNumber { .. } => {
                 broken_rule(Rule::InlineAssemblyTemplatePlaceholderNumber, None)
             }
-            InlineAssemblyContractError::TemplatePlaceholderUnclosed => {
+            InlineAssemblyContractError::TemplatePlaceholderUnclosed { .. } => {
                 broken_rule(Rule::InlineAssemblyTemplatePlaceholderUnclosed, None)
             }
-            InlineAssemblyContractError::TemplateOperand => broken_rule(Rule::InlineAssemblyTemplateOperand, None),
+            InlineAssemblyContractError::TemplateOperand { .. } => {
+                broken_rule(Rule::InlineAssemblyTemplateOperand, None)
+            }
         }
     })
+}
+
+const fn constraint_rule(reason: InlineAssemblyConstraintError) -> Rule {
+    match reason {
+        InlineAssemblyConstraintError::MissingClass => Rule::InlineAssemblyConstraintMissingClass,
+        InlineAssemblyConstraintError::ModifierInClass => Rule::InlineAssemblyConstraintModifierInClass,
+        InlineAssemblyConstraintError::Nul => Rule::InlineAssemblyConstraintNul,
+        InlineAssemblyConstraintError::UnclosedRegister => Rule::InlineAssemblyConstraintUnclosedRegister,
+        InlineAssemblyConstraintError::UnopenedRegister => Rule::InlineAssemblyConstraintUnopenedRegister,
+        InlineAssemblyConstraintError::EmptyRegister => Rule::InlineAssemblyConstraintEmptyRegister,
+        InlineAssemblyConstraintError::BraceInClass => Rule::InlineAssemblyConstraintBraceInClass,
+        InlineAssemblyConstraintError::ReservedClassOutput => Rule::InlineAssemblyConstraintReservedClassOutput,
+    }
 }
 
 const fn position_field(sequence: InlineAssemblyOrdinalSequence) -> ExecutableTemplateField {
@@ -532,12 +550,12 @@ mod tests {
             }))
         );
 
-        // Bit 4 names no inline assembly option.
+        // Bit 4 names no inline assembly option, and the cause reports the whole stored value.
         assert_eq!(
-            validate_assembly_options(1 << 4, true),
+            validate_assembly_options(0x13, true),
             Err(malformed(InterfaceMalformedCause::InvalidDiscriminant {
                 field: ExecutableTemplateField::InlineAssemblyOptions.into(),
-                actual: 1 << 4,
+                actual: 0x13,
             }))
         );
     }

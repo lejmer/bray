@@ -45,6 +45,12 @@ impl Compilation {
                     &operation_diagnostics,
                 ]);
 
+                // A call is left unchecked only after an earlier pass rejected a value it needs.
+                assert!(
+                    !operations.is_recovered() || diagnostics.has_errors(),
+                    "memory-operation checking of {key:?} left a call unchecked although no pass reported an error"
+                );
+
                 Ok((DiagnosticResult::new(operations, diagnostics), Box::new([])))
             },
         )

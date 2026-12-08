@@ -14,7 +14,7 @@ mod properties;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
-pub use control::{InlineAssemblyOptions, TargetControlSupport};
+pub use control::{InlineAssemblyOptions, InlineAssemblyUnknownOptions, TargetControlSupport};
 pub use identity::TargetIdentity;
 pub use layout::{TargetLayoutContract, TargetValueLayout, allocation_count_limit};
 pub use machine::{

@@ -13,6 +13,7 @@ mod semantics;
 mod source;
 mod syntax;
 mod target;
+mod target_control;
 mod test_protocol;
 mod value;
 
