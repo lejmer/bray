@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use super::inventory::SelectedTest;
 
-pub(super) const REPORT_SCHEMA: u32 = 1;
+pub(super) const REPORT_SCHEMA: u32 = 2;
 
 #[derive(Serialize)]
 pub(super) struct TestTiming {
@@ -20,6 +20,7 @@ pub(super) struct TestTiming {
 pub(super) struct Report {
     pub(super) schema: u32,
     pub(super) tier: String,
+    pub(super) packages: String,
     pub(super) shard: usize,
     pub(super) shards: usize,
     pub(super) preparation_seconds: f64,
@@ -184,6 +185,7 @@ mod tests {
         let mut report = super::Report {
             schema: super::REPORT_SCHEMA,
             tier: "fast".to_owned(),
+            packages: "all".to_owned(),
             shard: 1,
             shards: 1,
             preparation_seconds: 0.0,

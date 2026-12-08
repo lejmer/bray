@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use syn::visit::Visit;
 
-use super::options::{Options, Tier};
+use super::options::{Options, Packages, Tier};
 
 /// Every workspace package except these belongs to the compiler. The runtime crates link the bootstrap that
 /// `runtime-artifact build` publishes. The task runner and tool packages do not depend on the compiler.
@@ -16,6 +16,10 @@ const NON_COMPILER_PACKAGES: &[&str] = &[
     "bray-llvm-toolchain",
     "bray-worktree-cache",
 ];
+
+/// The package whose tests dominate the build and execution time. `Packages::Compilation` selects it alone, and
+/// `Packages::Others` selects every other compiler package.
+const COMPILATION_PACKAGE: &str = "bray-compilation";
 
 #[derive(Serialize)]
 pub(super) struct SelectedTest {
@@ -29,21 +33,30 @@ pub(super) struct SelectedTest {
     pub(super) tier: String,
 }
 
-/// Builds every compiler package's tests in one Cargo invocation, so they share one feature set.
-pub(super) fn inventory(root: &Path, profile: &str) -> Result<Vec<SelectedTest>, String> {
+/// Builds the tests of the selected compiler packages in one Cargo invocation, so they share one feature set.
+pub(super) fn inventory(root: &Path, profile: &str, packages: Packages) -> Result<Vec<SelectedTest>, String> {
     let mut build = std::process::Command::new("cargo");
 
     build.current_dir(root).args([
         "test",
         "--profile",
         profile,
-        "--workspace",
         "--no-run",
         "--message-format=json",
     ]);
 
-    for package in NON_COMPILER_PACKAGES {
-        build.args(["--exclude", package]);
+    if packages == Packages::Compilation {
+        build.args(["--package", COMPILATION_PACKAGE]);
+    } else {
+        build.arg("--workspace");
+
+        for package in NON_COMPILER_PACKAGES {
+            build.args(["--exclude", package]);
+        }
+
+        if packages == Packages::Others {
+            build.args(["--exclude", COMPILATION_PACKAGE]);
+        }
     }
 
     let output = crate::command::require_success(build, "compiler test preparation")?;
@@ -100,6 +113,11 @@ pub(super) fn inventory(root: &Path, profile: &str) -> Result<Vec<SelectedTest>,
         }
     }
 
+    // Every package set holds tests, so an empty inventory means that the cut lost its packages.
+    if tests.is_empty() {
+        return Err(format!("the {} compiler packages have no tests", packages.name()));
+    }
+
     tests.sort_by(|left, right| (&left.binary, &left.name).cmp(&(&right.binary, &right.name)));
 
     Ok(tests)
@@ -149,7 +167,7 @@ pub(super) fn select(tests: Vec<SelectedTest>, options: &Options) -> Vec<Selecte
     tests
         .into_iter()
         .filter(|test| options.filter.as_ref().is_none_or(|filter| test.name.contains(filter)))
-        .filter(|test| options.tier == Tier::All || test.tier == options.tier.name())
+        .filter(|test| options.tier.selects(&test.tier))
         .enumerate()
         .filter_map(|(index, test)| (index % options.shards == options.shard - 1).then_some(test))
         .collect()

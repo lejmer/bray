@@ -59,7 +59,11 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  compiler-tests:
+  # The compiler tests run in two jobs on separate runners, because building them dominates their time.
+  # `compilation-tests` builds and runs the tests of `bray-compilation`, which hold most of the test
+  # execution time. `compiler-crate-tests` builds and runs the tests of every other compiler package and
+  # lints the workspace. Together they cover every compiler test of every tier exactly once.
+  compilation-tests:
     runs-on: ${{ inputs.os }}
     timeout-minutes: 90
     steps:
@@ -71,27 +75,63 @@ jobs:
       - name: Build the dependency-light runner
         id: prepare
         run: cargo build --profile ci -p xtask --bin xtask
-      # Builds the tests of every compiler package, which the later tiers reuse. The report records
-      # the build as preparation time, separate from test execution.
+      # Builds the `bray-compilation` tests, which the later tiers reuse. The report records the build
+      # as preparation time, separate from test execution.
       - name: Report fast compiler reference timing
-        run: cargo run --profile ci -p xtask --bin xtask -- test compiler --profile ci
+        run: cargo run --profile ci -p xtask --bin xtask -- test compiler --packages compilation --profile ci
       - name: Run native compiler integration coverage
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: cargo run --profile ci -p xtask --bin xtask -- test compiler --profile ci --tier native
+        run: cargo run --profile ci -p xtask --bin xtask -- test compiler --packages compilation --profile ci --tier native
       - name: Run nightly or manual proof and exhaustive coverage
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && inputs.full }}
         shell: bash
         run: |
           status=0
           for tier in proof exhaustive; do
-            cargo run --profile ci -p xtask --bin xtask -- test compiler --profile ci --tier "$tier" || status=1
+            cargo run --profile ci -p xtask --bin xtask -- test compiler --packages compilation --profile ci --tier "$tier" || status=1
           done
           exit "$status"
       - name: Retain selection, timing, phase, and failure reports
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: compiler-test-reports-${{ inputs.os }}
+          name: compilation-test-reports-${{ inputs.os }}
+          path: target/compiler-tests/
+          if-no-files-found: error
+
+  compiler-crate-tests:
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/prepare-native-host
+        with:
+          os: ${{ inputs.os }}
+          rust-cache: 'true'
+      - name: Build the dependency-light runner
+        id: prepare
+        run: cargo build --profile ci -p xtask --bin xtask
+      # Builds the tests of every compiler package except `bray-compilation`, which the later tiers
+      # reuse. A tier with no tests in these packages reports an empty selection and succeeds.
+      - name: Report fast compiler reference timing
+        run: cargo run --profile ci -p xtask --bin xtask -- test compiler --packages others --profile ci
+      - name: Run native compiler integration coverage
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: cargo run --profile ci -p xtask --bin xtask -- test compiler --packages others --profile ci --tier native
+      - name: Run nightly or manual proof and exhaustive coverage
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && inputs.full }}
+        shell: bash
+        run: |
+          status=0
+          for tier in proof exhaustive; do
+            cargo run --profile ci -p xtask --bin xtask -- test compiler --packages others --profile ci --tier "$tier" || status=1
+          done
+          exit "$status"
+      - name: Retain selection, timing, phase, and failure reports
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: compiler-crate-test-reports-${{ inputs.os }}
           path: target/compiler-tests/
           if-no-files-found: error
       # Reuses the build scripts and procedural macros of the test builds. `runtime-tests` lints the
