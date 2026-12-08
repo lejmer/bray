@@ -131,7 +131,9 @@ where
         }
 
         // Only input operands have an element in the inputs tuple, and `element` found it.
-        let input_expression = input.zip(input_expressions.as_ref()).map(|(ordinal, expressions)| expressions[ordinal]);
+        let input_expression = input
+            .zip(input_expressions.as_ref())
+            .map(|(ordinal, expressions)| expressions[ordinal]);
 
         let constant = match parsed.kind() {
             Kind::Immediate => match immediate(request, literals, input_expression, source) {
