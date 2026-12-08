@@ -38,7 +38,7 @@ pub(super) fn decode_local_key_component(
                 local_owner(container, symbols, context)?,
                 decode_module_path(reader, strings, budget, context)?,
             )
-            .ok_or_else(|| invalid_value(context, InterfaceValidationField::Identity))
+            .ok_or_else(|| malformed(context, InterfaceMalformedCause::DeclarationRule { rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::ModuleOwnerNotPackage, subject: None }))
         }
         3 => decode_declaration_key(reader, strings, local_owner(container, symbols, context)?, kind, context),
         4 => decode_synthesized_key(reader, local_owner(container, symbols, context)?, kind, context),
@@ -134,12 +134,12 @@ pub(super) fn decode_compiler_known_key(
                     strings,
                     component_context,
                 )?))
-                .ok_or_else(|| invalid_value(component_context, InterfaceValidationField::Declaration))?;
+                .ok_or_else(|| malformed(component_context, InterfaceMalformedCause::DeclarationRule { rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::CompilerKnownKeyNotIdentifier, subject: None }))?;
 
                 let kind = read_tag(reader, component_context, InterfaceValidationField::SymbolKind)?;
 
                 SymbolKey::compiler_known_declaration(declaration, kind)
-                    .ok_or_else(|| invalid_value(component_context, InterfaceValidationField::Identity))?
+                    .ok_or_else(|| malformed(component_context, InterfaceMalformedCause::DeclarationRule { rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::CompilerKnownDeclarationKind, subject: None }))?
             }
             2 if index > 0 => {
                 let subject = key.ok_or_else(|| {
@@ -197,7 +197,7 @@ fn decode_external_key_component(
             })?,
             decode_module_path(reader, strings, budget, context)?,
         )
-        .ok_or_else(|| invalid_value(context, InterfaceValidationField::Identity)),
+        .ok_or_else(|| malformed(context, InterfaceMalformedCause::DeclarationRule { rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::ModuleOwnerNotPackage, subject: None })),
         3 => decode_declaration_key(
             reader,
             strings,
@@ -253,7 +253,7 @@ fn decode_declaration_key(
         ExternalDeclarationIdentity::Name(name) => ExternalSymbolKey::named(owner, kind, name),
         ExternalDeclarationIdentity::Ordinal(ordinal) => ExternalSymbolKey::ordinal(owner, kind, ordinal),
     }
-    .ok_or_else(|| invalid_value(context, InterfaceValidationField::Identity))
+    .ok_or_else(|| malformed(context, InterfaceMalformedCause::DeclarationRule { rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::ExternalDeclarationKind, subject: None }))
 }
 
 fn decode_synthesized_key(

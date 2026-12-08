@@ -121,6 +121,12 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         Rule::DirectoryTemplateRecords => {
             "lists declaration template entries that do not name each template record exactly once"
         }
+        Rule::ModuleOwnerNotPackage => "gives a module key an owner that is not a package",
+        Rule::ExternalDeclarationKind => "names an external declaration of a kind that another package cannot declare",
+        Rule::CompilerKnownDeclarationKind => "names a compiler-known declaration of a kind that source cannot declare",
+        Rule::CompilerKnownKeyNotIdentifier => {
+            "names a compiler-known declaration by a key that is not a catalog identifier"
+        }
         Rule::DirectoryRecordDuplicate => "lists more than one record of one kind for an owner",
     }
 }

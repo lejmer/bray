@@ -210,7 +210,7 @@ fn read_external_module_key(
 
     ExternalSymbolKey::module(owner, path).ok_or(InterfaceValidationError::Malformed {
         context,
-        cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Identity },
+        cause: InterfaceMalformedCause::DeclarationRule { rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::ModuleOwnerNotPackage, subject: None },
     })
 }
 
@@ -262,7 +262,7 @@ fn read_external_declaration_key(
 
     key.ok_or(InterfaceValidationError::Malformed {
         context,
-        cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Identity },
+        cause: InterfaceMalformedCause::DeclarationRule { rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::ExternalDeclarationKind, subject: None },
     })
 }
 

@@ -126,7 +126,7 @@ fn read_compiler_known_key(
             1 if index == 0 => {
                 let declaration =
                     bray_compiler_known::CompilerKnownDeclarationKey::try_new(read_string(reader, context)?)
-                        .ok_or_else(|| invalid_value(InterfaceValidationField::Declaration))?;
+                        .ok_or_else(|| malformed(InterfaceMalformedCause::DeclarationRule { rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::CompilerKnownKeyNotIdentifier, subject: None }))?;
 
                 let kind_raw = read_u32(reader, InterfaceValidationField::SymbolKind)?;
 
@@ -134,7 +134,7 @@ fn read_compiler_known_key(
                     .ok_or_else(|| invalid_discriminant(InterfaceValidationField::SymbolKind, kind_raw))?;
 
                 SymbolKey::compiler_known_declaration(declaration, kind)
-                    .ok_or_else(|| invalid_value(InterfaceValidationField::Identity))?
+                    .ok_or_else(|| malformed(InterfaceMalformedCause::DeclarationRule { rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::CompilerKnownDeclarationKind, subject: None }))?
             }
             2 if index > 0 => {
                 let subject = key.ok_or_else(|| {

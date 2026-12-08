@@ -367,6 +367,14 @@ define_interface_rules! {
         DirectoryRecordMissing => "directory_record_missing";
         /// The directory entries of declaration templates do not name each template record exactly once.
         DirectoryTemplateRecords => "directory_template_records";
+        /// A module key belongs to a symbol that is not a package.
+        ModuleOwnerNotPackage => "module_owner_not_package";
+        /// An external declaration key names a kind that another package cannot declare.
+        ExternalDeclarationKind => "external_declaration_kind";
+        /// A compiler-known declaration key names a kind that source cannot declare.
+        CompilerKnownDeclarationKind => "compiler_known_declaration_kind";
+        /// A compiler-known declaration key is not a catalog identifier.
+        CompilerKnownKeyNotIdentifier => "compiler_known_key_not_identifier";
         /// A directory lists more than one record of one kind for an owner.
         DirectoryRecordDuplicate => "directory_record_duplicate";
     }
