@@ -20,7 +20,13 @@ impl<'bytes> RecordTable<'bytes> {
         section: InterfaceSectionTag,
     ) -> Result<Self, InterfaceValidationError> {
         let table_offset = reader.position();
-        let count = read_count(reader, context.limits(), InterfaceLimit::RecordCount)?;
+
+        let count = read_count(
+            reader,
+            context.limits(),
+            InterfaceLimit::RecordCount,
+            crate::InterfaceValidationField::RecordCount,
+        )?;
 
         let minimum_length = count.saturating_mul(std::mem::size_of::<u32>());
 

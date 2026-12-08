@@ -91,7 +91,14 @@ pub(super) fn decode_implementation_record(
     context: &mut SemanticDecodeContext,
 ) -> Result<DecodedImplementationRecord, InterfaceValidationError> {
     let implementation = decode_value(reader, context)?;
-    let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
+
+    let count = read_count(
+        reader,
+        limits,
+        InterfaceLimit::RecordCount,
+        crate::InterfaceValidationField::CoherenceIndex,
+    )?;
+
     let mut coherence = context.allocate_items(reader, count)?;
 
     for _ in 0..count {
@@ -205,7 +212,13 @@ fn read_frames(
     limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<Vec<ProtectedAsyncFrameId>, InterfaceValidationError> {
-    let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
+    let count = read_count(
+        reader,
+        limits,
+        InterfaceLimit::RecordCount,
+        crate::InterfaceValidationField::ProtectedFrame,
+    )?;
+
     let mut frames: Vec<ProtectedAsyncFrameId> = context.allocate_items(reader, count)?;
 
     for index in 0..count {
@@ -279,7 +292,7 @@ fn read_tags<T: WireTag + Ord>(
     limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<Vec<T>, InterfaceValidationError> {
-    let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
+    let count = read_count(reader, limits, InterfaceLimit::RecordCount, field)?;
     let mut values: Vec<T> = context.allocate_items(reader, count)?;
 
     for index in 0..count {

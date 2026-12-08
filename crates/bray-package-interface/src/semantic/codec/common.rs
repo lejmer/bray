@@ -102,7 +102,12 @@ fn read_compiler_known_key(
     reader: &mut WireReader<'_>,
     context: &mut SemanticDecodeContext,
 ) -> Result<SymbolKey, InterfaceValidationError> {
-    let count = read_count(reader, context.limits(), InterfaceLimit::ExternalReferenceCount)?;
+    let count = read_count(
+        reader,
+        context.limits(),
+        InterfaceLimit::ExternalReferenceCount,
+        InterfaceValidationField::CompilerKnownReference,
+    )?;
 
     context.charge_external_reference(count)?;
 
@@ -256,7 +261,12 @@ pub(super) fn read_string(
     reader: &mut WireReader<'_>,
     context: &mut SemanticDecodeContext,
 ) -> Result<Arc<str>, InterfaceValidationError> {
-    let length = read_count(reader, context.limits(), InterfaceLimit::StringLength)?;
+    let length = read_count(
+        reader,
+        context.limits(),
+        InterfaceLimit::StringLength,
+        InterfaceValidationField::String,
+    )?;
 
     context.charge(length)?;
 
@@ -289,14 +299,15 @@ pub(super) fn read_count(
     reader: &mut WireReader<'_>,
     limits: InterfaceValidationLimits,
     limit: InterfaceLimit,
+    field: InterfaceValidationField,
 ) -> Result<usize, InterfaceValidationError> {
-    let value = read_u32(reader, InterfaceValidationField::RecordCount)?;
+    let value = read_u32(reader, field)?;
 
     limits.check(limit, u64::from(value))?;
 
     usize::try_from(value).map_err(|_| {
         malformed(InterfaceMalformedCause::NumericOverflow {
-            field: InterfaceValidationField::RecordCount,
+            field,
             value: u64::from(value),
             target: InterfaceIntegerTarget::Usize,
         })
