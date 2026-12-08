@@ -560,7 +560,11 @@ const fn format_english_integer_target(target: bray_diagnostics::DiagnosticInter
 
 /// Puts the English indefinite article before a value kind phrase.
 fn with_article(phrase: &str) -> String {
-    let article = if phrase.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+    let article = if phrase.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    };
 
     format!("{article} {phrase}")
 }

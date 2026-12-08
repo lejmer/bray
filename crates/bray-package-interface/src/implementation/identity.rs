@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use bray_base::{NonEmptySharedStr, shared_slice};
-use bray_runtime_interface::{PanicAbiIdentity, RuntimeAbiVersion, RuntimeIdentity, RuntimeRequirements};
 use bray_diagnostics::DiagnosticTargetPredicateValueKind as ValueKind;
+use bray_runtime_interface::{PanicAbiIdentity, RuntimeAbiVersion, RuntimeIdentity, RuntimeRequirements};
 use bray_target::{TargetIdentity, TargetMachineProperties, TargetPropertyKind, TargetPropertyValue};
 
 use crate::{InterfaceContentHash, InterfaceDependency, InterfaceLanguageRevision, PackageInterfaceIdentity};
@@ -244,9 +244,7 @@ const fn target_property_value_kind(kind: TargetPropertyKind) -> ValueKind {
         | TargetPropertyKind::CBool
         | TargetPropertyKind::CFloat
         | TargetPropertyKind::CDouble
-        | TargetPropertyKind::CLongDouble => {
-            ValueKind::String
-        }
+        | TargetPropertyKind::CLongDouble => ValueKind::String,
         TargetPropertyKind::PointerBits
         | TargetPropertyKind::PointerBytes
         | TargetPropertyKind::AtomicU8Alignment
@@ -256,9 +254,7 @@ const fn target_property_value_kind(kind: TargetPropertyKind) -> ValueKind {
         | TargetPropertyKind::AtomicU128Alignment
         | TargetPropertyKind::AtomicPointerAlignment
         | TargetPropertyKind::AlignmentMaxStorage
-        | TargetPropertyKind::AlignmentMaxAllocation => {
-            ValueKind::UnsignedInteger
-        }
+        | TargetPropertyKind::AlignmentMaxAllocation => ValueKind::UnsignedInteger,
         TargetPropertyKind::EndianLittle
         | TargetPropertyKind::EndianBig
         | TargetPropertyKind::ScalarBool
@@ -312,9 +308,7 @@ const fn target_property_value_kind(kind: TargetPropertyKind) -> ValueKind {
         | TargetPropertyKind::AddressSpaceHost
         | TargetPropertyKind::AddressSpaceDevice
         | TargetPropertyKind::PlatformDynamicLoading
-        | TargetPropertyKind::PlatformNativeThreads => {
-            ValueKind::Boolean
-        }
+        | TargetPropertyKind::PlatformNativeThreads => ValueKind::Boolean,
     }
 }
 

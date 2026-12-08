@@ -141,7 +141,12 @@ fn target_property_of_another_value_kind_names_the_property_and_both_kinds() {
     // Ordinal 0, Boolean tag 2, value false.
     let boolean_property = [0, 0, 2, 0];
 
-    let bytes = [&bytes[..start], &boolean_property, &bytes[start + string_property.len()..]].concat();
+    let bytes = [
+        &bytes[..start],
+        &boolean_property,
+        &bytes[start + string_property.len()..],
+    ]
+    .concat();
 
     let mut reader = WireReader::new(&bytes);
     let mut budget = DecodeBudget::new(InterfaceValidationLimits::default());
