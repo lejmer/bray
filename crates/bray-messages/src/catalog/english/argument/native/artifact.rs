@@ -165,7 +165,9 @@ const fn format_english_native_resolution_reason(
 }
 
 fn format_runtime_role_abi_failure(
-    detail: &bray_diagnostics::DiagnosticNativeProductFailureDetail<bray_diagnostics::DiagnosticRuntimeRoleSourceReason>,
+    detail: &bray_diagnostics::DiagnosticNativeProductFailureDetail<
+        bray_diagnostics::DiagnosticRuntimeRoleSourceReason,
+    >,
 ) -> String {
     use bray_diagnostics::DiagnosticRuntimeRoleSourceReason as Reason;
 

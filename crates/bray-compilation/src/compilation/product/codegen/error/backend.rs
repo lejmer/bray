@@ -70,13 +70,15 @@ fn codegen_limit_kind(limit: bray_diagnostics::DiagnosticCodegenLimit) -> Diagno
     use bray_diagnostics::DiagnosticCodegenLimit as Limit;
 
     let (reason, kind): (_, fn(_) -> _) = match limit {
-        Limit::TargetValue { .. } => {
-            ("codegen_backend_unsupported_target_value", Kind::CodegenBackendUnsupportedTargetDetail)
-        }
+        Limit::TargetValue { .. } => (
+            "codegen_backend_unsupported_target_value",
+            Kind::CodegenBackendUnsupportedTargetDetail,
+        ),
         Limit::Resource { .. } => ("codegen_backend_resource_limit", Kind::CodegenBackendResourceLimit),
-        Limit::ArtifactContent { .. } => {
-            ("codegen_backend_invalid_artifact_content", Kind::CodegenBackendArtifactConstruction)
-        }
+        Limit::ArtifactContent { .. } => (
+            "codegen_backend_invalid_artifact_content",
+            Kind::CodegenBackendArtifactConstruction,
+        ),
     };
 
     kind(failure_detail(reason, []).with_facts([bray_diagnostics::DiagnosticFailureFact::CodegenLimit(limit)]))

@@ -346,6 +346,7 @@ fn policy_scope_and_strict_waiver_schema_reject_silent_extensions() {
 fn structural_operations_count_executions_instead_of_profiled_time() {
     let baseline = report(BASE, 10_000_000, 10);
     let mut candidate = report(CANDIDATE, 10_000_000, 10);
+
     let metric = format!(
         "compiler.operation.{}.executions",
         bray_profile::ProfileOperation::CompilationLoad.name()
@@ -412,7 +413,10 @@ fn timing_metrics_cannot_bypass_confirmation_as_structural_rules() {
         .get_mut("small_output")
         .expect("workload policy")
         .insert(
-            format!("compiler.metric.{}", bray_profile::ProfileMetricKind::SourceUnits.descriptor().0),
+            format!(
+                "compiler.metric.{}",
+                bray_profile::ProfileMetricKind::SourceUnits.descriptor().0
+            ),
             super::model::StructuralLimit { maximum_increase: 0, maximum_value: None },
         );
 

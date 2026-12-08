@@ -776,7 +776,10 @@ fn comparison_attributes_compiler_artifact_retention_and_observation_changes() {
         super::model::ChangeAssessment::Indeterminate
     );
 
-    assert_eq!(workload.compiler_metrics[ProfileMetricKind::SourceUnits.descriptor().0].delta, 2);
+    assert_eq!(
+        workload.compiler_metrics[ProfileMetricKind::SourceUnits.descriptor().0].delta,
+        2
+    );
 
     assert_eq!(
         workload.compiler_metrics[ProfileMetricKind::SourceUnits.descriptor().0].assessment,

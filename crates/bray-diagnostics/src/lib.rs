@@ -42,12 +42,12 @@ pub use argument::{
     DiagnosticLinkRequirement, DiagnosticLinkRequirementKind, DiagnosticLinkedArtifactKind,
     DiagnosticLinkedProductKind, DiagnosticModuleTrust, DiagnosticName, DiagnosticNameKind, DiagnosticNameSource,
     DiagnosticNamedType, DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
-    DiagnosticNativeProductFailureKind, DiagnosticNativeResolutionReason,
-    DiagnosticOutputSink, DiagnosticProductKind, DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem,
-    DiagnosticRuntimeArtifactPurpose, DiagnosticRuntimeRole, DiagnosticRuntimeRoleSourceReason,
-    DiagnosticSelectionKind, DiagnosticSnippet, DiagnosticSnippetSource, DiagnosticStandardLibraryManifestProblem,
-    DiagnosticTargetConstraint, DiagnosticTargetFact, DiagnosticTargetRepresentation, DiagnosticTargetValue,
-    DiagnosticType, DiagnosticTypeArgument, DiagnosticVisibility, bounded_snippet,
+    DiagnosticNativeProductFailureKind, DiagnosticNativeResolutionReason, DiagnosticOutputSink, DiagnosticProductKind,
+    DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose,
+    DiagnosticRuntimeRole, DiagnosticRuntimeRoleSourceReason, DiagnosticSelectionKind, DiagnosticSnippet,
+    DiagnosticSnippetSource, DiagnosticStandardLibraryManifestProblem, DiagnosticTargetConstraint,
+    DiagnosticTargetFact, DiagnosticTargetRepresentation, DiagnosticTargetValue, DiagnosticType,
+    DiagnosticTypeArgument, DiagnosticVisibility, bounded_snippet,
 };
 pub use bag::DiagnosticBag;
 pub use checking::{
