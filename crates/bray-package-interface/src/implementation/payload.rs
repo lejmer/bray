@@ -201,10 +201,15 @@ fn decode_producer_options(reader: &mut WireReader<'_>) -> Result<CodegenOptions
         0 => RuntimeObservationMode::None,
         1 => RuntimeObservationMode::Memory,
         2 => {
-            let iterations = reader.read_u64().map_err(wire_error(InterfaceValidationField::RecordPayload))?;
+            let iterations = reader.read_u64().map_err(wire_error(InterfaceValidationField::InnerIterations))?;
 
-            let inner_iterations = std::num::NonZeroU64::new(iterations)
-                .ok_or(crate::implementation::invalid_value(InterfaceValidationField::RecordPayload))?;
+            let inner_iterations = std::num::NonZeroU64::new(iterations).ok_or(InterfaceValidationError::Malformed {
+                context: InterfaceValidationContext::Artifact,
+                cause: crate::InterfaceMalformedCause::InvalidSemanticValue {
+                    field: InterfaceValidationField::InnerIterations,
+                    defect: bray_diagnostics::DiagnosticSemanticValueDefect::NonZeroIntegerZero,
+                },
+            })?;
 
             RuntimeObservationMode::PerformanceInterval { inner_iterations }
         }

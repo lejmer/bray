@@ -73,6 +73,10 @@ define_semantic_value_defects! {
     LayoutAlignment => "layout_alignment";
     /// A layout size is not a multiple of its alignment.
     LayoutSize => "layout_size";
+    /// A bit width is not a whole number of bytes.
+    NotWholeBytes => "not_whole_bytes";
+    /// An alignment is not a power of two.
+    NotPowerOfTwo => "not_power_of_two";
     /// A checked template node proves an unsigned value width above 64 bits.
     TemplateIntegerWidth => "template_integer_width";
     /// Members of a set are not in strictly increasing order.

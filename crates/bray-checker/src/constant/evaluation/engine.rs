@@ -2590,7 +2590,7 @@ mod tests {
 
         let pointer_width = NonZeroU16::new(32).unwrap_or(NonZeroU16::MIN);
 
-        let Some(machine) = TargetMachineProperties::try_new(
+        let Ok(machine) = TargetMachineProperties::try_new(
             TargetArchitecture::X86,
             ObjectFormat::Elf,
             Endianness::Little,

@@ -281,6 +281,14 @@ pub enum InterfaceValidationField {
     PublicSurface,
     /// Library name of a native link requirement.
     NativeLinkName,
+    /// Pointer width of a target machine, in bits.
+    PointerWidth,
+    /// Pointer alignment of a target machine, in bytes.
+    PointerAlignment,
+    /// Stack alignment of a target machine, in bytes.
+    StackAlignment,
+    /// Inner iteration count of a performance observation interval.
+    InnerIterations,
     /// Protected asynchronous frame identity.
     ProtectedFrame,
     /// Runtime ABI version.

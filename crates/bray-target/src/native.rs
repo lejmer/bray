@@ -123,7 +123,7 @@ impl NativeTarget {
             pointer_alignment,
             stack_alignment,
         )
-        .unwrap_or_else(|| panic!("native target machine properties must be valid"));
+        .unwrap_or_else(|error| panic!("native target machine properties must be valid: {error:?}"));
 
         let (vendor, system, environment, abi) = self.identity_properties();
 

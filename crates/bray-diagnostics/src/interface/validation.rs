@@ -142,6 +142,10 @@ define_interface_validation_fields! {
     RuntimeIdentity => "runtime_identity", "Runtime identity named by an implementation configuration.";
     PublicSurface => "public_surface", "Public surface identity of a package interface.";
     NativeLinkName => "native_link_name", "Library name of a native link requirement.";
+    PointerWidth => "pointer_width", "Pointer width of a target machine, in bits.";
+    PointerAlignment => "pointer_alignment", "Pointer alignment of a target machine, in bytes.";
+    StackAlignment => "stack_alignment", "Stack alignment of a target machine, in bytes.";
+    InnerIterations => "inner_iterations", "Inner iteration count of a performance observation interval.";
     ProtectedFrame => "protected_frame", "Protected asynchronous frame identity.";
     RuntimeAbiVersion => "runtime_abi_version", "Runtime ABI version.";
     ProvenanceRange => "provenance_range", "Source range of a provenance record.";

@@ -107,6 +107,17 @@ pub enum CodeModel {
     Kernel,
 }
 
+/// Why machine properties are not valid.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TargetMachinePropertiesError {
+    /// The pointer width is not a whole number of bytes.
+    PointerWidthNotWholeBytes,
+    /// The pointer alignment is not a power of two.
+    PointerAlignmentNotPowerOfTwo,
+    /// The stack alignment is not a power of two.
+    StackAlignmentNotPowerOfTwo,
+}
+
 /// Validated machine representation properties shared by backend-neutral compiler phases.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct TargetMachineProperties {
@@ -127,15 +138,20 @@ impl TargetMachineProperties {
         pointer_width_bits: NonZeroU16,
         pointer_alignment_bytes: NonZeroU32,
         stack_alignment_bytes: NonZeroU32,
-    ) -> Option<Self> {
-        if !pointer_width_bits.get().is_multiple_of(8)
-            || !pointer_alignment_bytes.is_power_of_two()
-            || !stack_alignment_bytes.is_power_of_two()
-        {
-            return None;
+    ) -> Result<Self, TargetMachinePropertiesError> {
+        if !pointer_width_bits.get().is_multiple_of(8) {
+            return Err(TargetMachinePropertiesError::PointerWidthNotWholeBytes);
         }
 
-        Some(Self {
+        if !pointer_alignment_bytes.is_power_of_two() {
+            return Err(TargetMachinePropertiesError::PointerAlignmentNotPowerOfTwo);
+        }
+
+        if !stack_alignment_bytes.is_power_of_two() {
+            return Err(TargetMachinePropertiesError::StackAlignmentNotPowerOfTwo);
+        }
+
+        Ok(Self {
             architecture,
             object_format,
             endianness,
@@ -250,7 +266,7 @@ mod tests {
                 alignment,
                 alignment,
             ),
-            None
+            Err(super::TargetMachinePropertiesError::PointerWidthNotWholeBytes)
         );
 
         let pointer_width = NonZeroU16::new(64).unwrap_or(NonZeroU16::MIN);
@@ -265,7 +281,7 @@ mod tests {
                 invalid_alignment,
                 alignment,
             ),
-            None
+            Err(super::TargetMachinePropertiesError::PointerAlignmentNotPowerOfTwo)
         );
     }
 }

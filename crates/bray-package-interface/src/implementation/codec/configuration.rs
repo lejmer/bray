@@ -4,7 +4,7 @@ use bray_runtime_interface::{
     RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity, RuntimeRequirements,
 };
 use bray_target::{
-    Endianness, ObjectFormat, TargetArchitecture, TargetIdentity, TargetMachineProperties, TargetPropertyKind,
+    Endianness, ObjectFormat, TargetArchitecture, TargetIdentity, TargetMachineProperties, TargetMachinePropertiesError, TargetPropertyKind,
 };
 use std::hash::Hasher;
 use std::num::{NonZeroU16, NonZeroU32};
@@ -12,6 +12,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 use crate::decode::DecodeBudget;
 use crate::wire::{WireEncoder, WireReader};
 use crate::{InterfaceLimit, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField};
+use bray_diagnostics::DiagnosticSemanticValueDefect as Defect;
 
 use super::super::{
     PackageImplementationConfiguration, PackageImplementationTargetProperties, PackageImplementationTargetProperty,
@@ -260,32 +261,14 @@ fn read_machine(reader: &mut WireReader<'_>) -> Result<TargetMachineProperties, 
         }
     };
 
-    let pointer_width = NonZeroU16::new(
-        reader
-            .read_u16()
-            .map_err(wire_error(InterfaceValidationField::TargetProperty))?,
-    )
-    .ok_or(crate::implementation::invalid_value(
-        crate::InterfaceValidationField::TargetProperty,
-    ))?;
+    let pointer_width = NonZeroU16::new(reader.read_u16().map_err(wire_error(InterfaceValidationField::PointerWidth))?)
+        .ok_or(invalid_semantic_value(InterfaceValidationField::PointerWidth, Defect::NonZeroIntegerZero))?;
 
-    let pointer_alignment = NonZeroU32::new(
-        reader
-            .read_u32()
-            .map_err(wire_error(InterfaceValidationField::TargetProperty))?,
-    )
-    .ok_or(crate::implementation::invalid_value(
-        crate::InterfaceValidationField::TargetProperty,
-    ))?;
+    let pointer_alignment = NonZeroU32::new(reader.read_u32().map_err(wire_error(InterfaceValidationField::PointerAlignment))?)
+        .ok_or(invalid_semantic_value(InterfaceValidationField::PointerAlignment, Defect::NonZeroIntegerZero))?;
 
-    let stack_alignment = NonZeroU32::new(
-        reader
-            .read_u32()
-            .map_err(wire_error(InterfaceValidationField::TargetProperty))?,
-    )
-    .ok_or(crate::implementation::invalid_value(
-        crate::InterfaceValidationField::TargetProperty,
-    ))?;
+    let stack_alignment = NonZeroU32::new(reader.read_u32().map_err(wire_error(InterfaceValidationField::StackAlignment))?)
+        .ok_or(invalid_semantic_value(InterfaceValidationField::StackAlignment, Defect::NonZeroIntegerZero))?;
 
     TargetMachineProperties::try_new(
         architecture,
@@ -295,9 +278,24 @@ fn read_machine(reader: &mut WireReader<'_>) -> Result<TargetMachineProperties, 
         pointer_alignment,
         stack_alignment,
     )
-    .ok_or(crate::implementation::invalid_value(
-        crate::InterfaceValidationField::TargetProperty,
-    ))
+    .map_err(|error| match error {
+        TargetMachinePropertiesError::PointerWidthNotWholeBytes => {
+            invalid_semantic_value(InterfaceValidationField::PointerWidth, Defect::NotWholeBytes)
+        }
+        TargetMachinePropertiesError::PointerAlignmentNotPowerOfTwo => {
+            invalid_semantic_value(InterfaceValidationField::PointerAlignment, Defect::NotPowerOfTwo)
+        }
+        TargetMachinePropertiesError::StackAlignmentNotPowerOfTwo => {
+            invalid_semantic_value(InterfaceValidationField::StackAlignment, Defect::NotPowerOfTwo)
+        }
+    })
+}
+
+const fn invalid_semantic_value(field: InterfaceValidationField, defect: Defect) -> InterfaceValidationError {
+    InterfaceValidationError::Malformed {
+        context: crate::InterfaceValidationContext::Artifact,
+        cause: crate::InterfaceMalformedCause::InvalidSemanticValue { field, defect },
+    }
 }
 
 pub(super) fn write_runtime_requirements(encoder: &mut WireEncoder, requirements: &RuntimeRequirements) {

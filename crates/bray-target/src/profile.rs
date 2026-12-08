@@ -270,7 +270,7 @@ mod tests {
             pointer_alignment,
             stack_alignment,
         )
-        .unwrap_or_else(|| panic!("test machine must be valid"));
+        .unwrap_or_else(|error| panic!("test machine must be valid: {error:?}"));
 
         let maximum = NonZeroU64::new(1 << 40).unwrap_or(NonZeroU64::MIN);
 
