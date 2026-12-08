@@ -14,7 +14,7 @@ use crate::{
 };
 
 use super::super::support::{
-    ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, invalid_value, malformed, read_count,
+    ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, malformed, read_count,
     read_optional, read_u32, slot_index, unknown_tag, wire_error,
 };
 
@@ -334,11 +334,8 @@ fn validate_frame_descriptor(
     target_abi: bray_runtime_interface::RuntimeAbiVersion,
 ) -> Result<(), ExecutableTemplateDecodeError> {
     match kind {
-        MirUnitKind::ProtectedAsyncFrame(expected) if *expected == frame.frame() => {}
-        // Frame identities are digests, which the structural causes cannot carry.
-        MirUnitKind::ProtectedAsyncFrame(_) => {
-            return Err(invalid_value(ExecutableTemplateField::FrameDescriptorFrame));
-        }
+        // Unit validation reports a descriptor for another protected frame as FrameDescriptorFrame.
+        MirUnitKind::ProtectedAsyncFrame(_) => {}
         MirUnitKind::Synchronous | MirUnitKind::ExecutableHost(_) => {
             return Err(malformed(InterfaceMalformedCause::Unsupported {
                 field: ExecutableTemplateField::FrameDescriptor.into(),

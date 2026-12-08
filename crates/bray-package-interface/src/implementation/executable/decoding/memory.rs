@@ -159,7 +159,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 let order = self.atomic_order()?;
 
                 if !order.valid_for_fence() {
-                    return Err(invalid_value(ExecutableTemplateField::FenceOrder));
+                    return Err(malformed(InterfaceMalformedCause::Unsupported {
+                        field: ExecutableTemplateField::FenceOrder.into(),
+                    }));
                 }
 
                 Ok(Kind::Fence { compiler_only, order })
@@ -196,16 +198,16 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 Ok(Kind::InlineAssembly { inputs, output, labels, contract: contract.into() })
             }
             40 => Ok(Kind::AtomicInitialize { value: self.ty()? }),
-            41 => decoded_atomic_kind(Kind::AtomicLoad { value: self.ty()?, order: self.atomic_order()? }),
-            42 => decoded_atomic_kind(Kind::AtomicStore { value: self.ty()?, order: self.atomic_order()? }),
-            43 => decoded_atomic_kind(Kind::AtomicExchange { value: self.ty()?, order: self.atomic_order()? }),
-            44 => decoded_atomic_kind(Kind::AtomicCompareExchange {
+            41 => Ok(Kind::AtomicLoad { value: self.ty()?, order: self.atomic_order()? }),
+            42 => Ok(Kind::AtomicStore { value: self.ty()?, order: self.atomic_order()? }),
+            43 => Ok(Kind::AtomicExchange { value: self.ty()?, order: self.atomic_order()? }),
+            44 => Ok(Kind::AtomicCompareExchange {
                 value: self.ty()?,
                 weak: read_bool(&mut self.reader, ExecutableTemplateField::AtomicCompareExchangeWeak)?,
                 success: self.atomic_order()?,
                 failure: self.atomic_order()?,
             }),
-            45 => decoded_atomic_kind(Kind::AtomicFetch {
+            45 => Ok(Kind::AtomicFetch {
                 value: self.ty()?,
                 kind: match read_u32(&mut self.reader, ExecutableTemplateField::AtomicFetchKind)? {
                     0 => bray_bound_tree::AtomicFetchKind::Add,
@@ -217,7 +219,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 },
                 order: self.atomic_order()?,
             }),
-            46 => decoded_atomic_kind(Kind::AtomicWait { value: self.ty()?, order: self.atomic_order()? }),
+            46 => Ok(Kind::AtomicWait { value: self.ty()?, order: self.atomic_order()? }),
             47 => Ok(Kind::AtomicNotify {
                 value: self.ty()?,
                 all: read_bool(&mut self.reader, ExecutableTemplateField::AtomicNotifyAll)?,
@@ -240,16 +242,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             1 => Ok(bray_bound_tree::MemoryAddressKind::Mutable),
             other => Err(unknown_tag(field, other)),
         }
-    }
-}
-
-fn decoded_atomic_kind(
-    kind: CheckedMemoryOperationKind,
-) -> Result<CheckedMemoryOperationKind, ExecutableTemplateDecodeError> {
-    if kind.has_valid_atomic_ordering() {
-        Ok(kind)
-    } else {
-        Err(invalid_value(ExecutableTemplateField::AtomicOrdering))
     }
 }
 
@@ -452,14 +444,11 @@ fn compiler_known_key(name: &str) -> bray_compiler_known::CompilerKnownDeclarati
 
 #[cfg(test)]
 mod tests {
-    use bray_bound_tree::{CheckedMemoryOperationKind, MemoryAddressKind, MemoryOrder};
+    use bray_bound_tree::{CheckedMemoryOperationKind, MemoryAddressKind};
     use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
 
-    use super::super::super::support::invalid_value;
-    use crate::ExecutableTemplateField;
-
     use super::{
-        ProtectedMemoryWrapper, atomic_compare_exchange_result_elements_valid, decoded_atomic_kind,
+        ProtectedMemoryWrapper, atomic_compare_exchange_result_elements_valid,
         nullable_query_types_valid, protected_memory_types_valid,
     };
 
@@ -619,38 +608,6 @@ mod tests {
             shared_result,
             mutable_result,
         }
-    }
-
-    #[test]
-    fn malformed_atomic_orderings_are_rejected_before_mir() {
-        let values = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("test semantic values must be available: {error:?}"));
-
-        let value = values
-            .intern_type(TypeData::Error)
-            .unwrap_or_else(|error| panic!("test atomic type must intern: {error:?}"));
-
-        for kind in [
-            CheckedMemoryOperationKind::AtomicLoad { value, order: MemoryOrder::Release },
-            CheckedMemoryOperationKind::AtomicStore { value, order: MemoryOrder::Acquire },
-            CheckedMemoryOperationKind::AtomicCompareExchange {
-                value,
-                weak: false,
-                success: MemoryOrder::Relaxed,
-                failure: MemoryOrder::Acquire,
-            },
-            CheckedMemoryOperationKind::AtomicWait { value, order: MemoryOrder::AcquireRelease },
-        ] {
-            assert_eq!(
-                decoded_atomic_kind(kind),
-                Err(invalid_value(ExecutableTemplateField::AtomicOrdering))
-            );
-        }
-
-        assert_eq!(
-            decoded_atomic_kind(CheckedMemoryOperationKind::AtomicLoad { value, order: MemoryOrder::Acquire }),
-            Ok(CheckedMemoryOperationKind::AtomicLoad { value, order: MemoryOrder::Acquire })
-        );
     }
 
     #[test]

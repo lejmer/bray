@@ -37,11 +37,16 @@ fn assembly_constant_payload(
 
 fn validate_assembly_options(bits: u64, has_normal_output: bool) -> Result<(), ExecutableTemplateDecodeError> {
     let options = InlineAssemblyOptions::try_new(bits).ok_or_else(|| {
-        invalid_value::<ExecutableTemplateDecodeError>(ExecutableTemplateField::InlineAssemblyOptions)
+        malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::InvalidDiscriminant {
+            field: ExecutableTemplateField::InlineAssemblyOptions.into(),
+            actual: bits,
+        })
     })?;
 
     if options.may_unwind() {
-        return Err(invalid_value(ExecutableTemplateField::InlineAssemblyUnwindOption));
+        return Err(malformed(InterfaceMalformedCause::Unsupported {
+            field: ExecutableTemplateField::InlineAssemblyUnwindOption.into(),
+        }));
     }
 
     if options.pure() && !has_normal_output {
@@ -386,13 +391,18 @@ mod tests {
 
         assert_eq!(
             validate_assembly_options(1 << 3, true),
-            Err(invalid_value(ExecutableTemplateField::InlineAssemblyUnwindOption))
+            Err(malformed(InterfaceMalformedCause::Unsupported {
+                field: ExecutableTemplateField::InlineAssemblyUnwindOption.into(),
+            }))
         );
 
         // Bit 4 names no inline assembly option.
         assert_eq!(
             validate_assembly_options(1 << 4, true),
-            Err(invalid_value(ExecutableTemplateField::InlineAssemblyOptions))
+            Err(malformed(InterfaceMalformedCause::InvalidDiscriminant {
+                field: ExecutableTemplateField::InlineAssemblyOptions.into(),
+                actual: 1 << 4,
+            }))
         );
     }
 
