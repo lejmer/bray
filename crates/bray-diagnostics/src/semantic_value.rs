@@ -77,4 +77,46 @@ define_semantic_value_defects! {
     TemplateIntegerWidth => "template_integer_width";
     /// Members of a set are not in strictly increasing order.
     SetOrder => "set_order";
+    /// A group of simultaneous ownership mappings directly contains another such group.
+    OwnershipAllNested => "ownership_all_nested";
+    /// A group of simultaneous ownership mappings holds exactly one mapping.
+    OwnershipAllSingle => "ownership_all_single";
+    /// A choice of ownership layouts directly contains another choice.
+    OwnershipChoiceNested => "ownership_choice_nested";
+    /// A choice of ownership layouts has no alternatives.
+    OwnershipChoiceEmpty => "ownership_choice_empty";
+    /// A choice of ownership layouts has exactly one alternative.
+    OwnershipChoiceSingle => "ownership_choice_single";
+    /// An ownership condition guards a choice instead of each alternative.
+    OwnershipCaseOverChoice => "ownership_case_over_choice";
+    /// Nested ownership conditions are not in increasing order from the outside in.
+    OwnershipCaseOrder => "ownership_case_order";
+    /// An ownership condition directly guards the same condition again.
+    OwnershipCaseRepeated => "ownership_case_repeated";
+    /// An ordered retirement lists no discharges.
+    RetirementWithoutDischarges => "retirement_without_discharges";
+    /// An ordered retirement retires through a route that is not an addressed retirement.
+    RetirementNotAddressed => "retirement_not_addressed";
+    /// An ordered retirement lists a discharge that is not an addressed discharge of a typed cell.
+    RetiredDischargeNotAddressed => "retired_discharge_not_addressed";
+    /// A direct or indirect disposal has no addressed route.
+    UnaddressedDisposal => "unaddressed_disposal";
+    /// A direct or indirect discharge has no addressed route.
+    UnaddressedDischarge => "unaddressed_discharge";
+    /// A direct or indirect disposal of captured values has an addressed route.
+    AddressedCapturedDisposal => "addressed_captured_disposal";
+    /// An unbounded mutation disposes captured values.
+    UnboundedCapturedDisposal => "unbounded_captured_disposal";
+    /// An unbounded mutation discharges a typed cell.
+    UnboundedDischarge => "unbounded_discharge";
+    /// The read positions of an indirect effect are not in increasing order.
+    IndirectReadOrder => "indirect_read_order";
+    /// An indirect effect reads at a position past its projections.
+    IndirectReadPastProjections => "indirect_read_past_projections";
+    /// A pending invocation binds an input through a route that is not indirect.
+    InvocationRouteNotIndirect => "invocation_route_not_indirect";
+    /// An outcome records a cell change that is not an addressed replacement or discharge of a typed cell.
+    CellChangeKind => "cell_change_kind";
+    /// The possible effects of a dependency contract include a definite discharge.
+    PossibleEffectDischarge => "possible_effect_discharge";
 }

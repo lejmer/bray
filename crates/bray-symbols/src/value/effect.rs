@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use bray_diagnostics::DiagnosticSemanticValueDefect;
+
 use super::{DependencyFailureKind, DependencyProjection, DependencySubject};
 
 /// Possible transitions and the prefixes that can reach each completion channel.
@@ -605,56 +607,79 @@ impl<Subject, Projection, Type, Callable, Requirement>
         )
     }
 
-    /// Whether the route can be executed in order and its precision admits the requested layout.
-    pub fn is_valid_route(&self) -> bool {
+    /// Checks that the route can be executed in order and its precision admits the requested layout.
+    pub fn check_route(&self) -> Result<(), DiagnosticSemanticValueDefect> {
+        type Kind<Type> = DependencyMutationKind<Type>;
+
         match self {
             Self::OrderedRetirement { retirement, discharged } => {
-                !discharged.is_empty()
-                    && retirement.is_addressed_retirement()
-                    && retirement.is_valid_route()
-                    && discharged
-                        .iter()
-                        .all(|effect| effect.is_addressed_discharge() && effect.is_valid_route())
+                if discharged.is_empty() {
+                    return Err(DiagnosticSemanticValueDefect::RetirementWithoutDischarges);
+                }
+
+                if !retirement.is_addressed_retirement() {
+                    return Err(DiagnosticSemanticValueDefect::RetirementNotAddressed);
+                }
+
+                retirement.check_route()?;
+
+                for effect in discharged.iter() {
+                    if !effect.is_addressed_discharge() {
+                        return Err(DiagnosticSemanticValueDefect::RetiredDischargeNotAddressed);
+                    }
+
+                    effect.check_route()?;
+                }
+
+                Ok(())
+            }
+            Self::Direct { addressed: false, kind: Kind::Dispose(_), .. }
+            | Self::Indirect { addressed: false, kind: Kind::Dispose(_), .. } => {
+                Err(DiagnosticSemanticValueDefect::UnaddressedDisposal)
+            }
+            Self::Direct { addressed: false, kind: Kind::Discharge(_), .. }
+            | Self::Indirect { addressed: false, kind: Kind::Discharge(_), .. } => {
+                Err(DiagnosticSemanticValueDefect::UnaddressedDischarge)
             }
             Self::Direct {
-                addressed: false,
-                kind: DependencyMutationKind::Dispose(_),
-                ..
-            }
-            | Self::Indirect {
-                addressed: false,
-                kind: DependencyMutationKind::Dispose(_) | DependencyMutationKind::Discharge(_),
-                ..
-            }
-            | Self::Direct {
-                addressed: false,
-                kind: DependencyMutationKind::Discharge(_),
-                ..
-            }
-            | Self::Direct {
                 addressed: true,
-                kind: DependencyMutationKind::DisposeCaptured { .. },
+                kind: Kind::DisposeCaptured { .. },
                 ..
             }
             | Self::Indirect {
                 addressed: true,
-                kind: DependencyMutationKind::DisposeCaptured { .. },
+                kind: Kind::DisposeCaptured { .. },
                 ..
+            } => Err(DiagnosticSemanticValueDefect::AddressedCapturedDisposal),
+            Self::UnboundedMutation { kind: Kind::DisposeCaptured { .. }, .. } => {
+                Err(DiagnosticSemanticValueDefect::UnboundedCapturedDisposal)
             }
-            | Self::UnboundedMutation {
-                kind: DependencyMutationKind::DisposeCaptured { .. },
-                ..
+            Self::UnboundedMutation { kind: Kind::Discharge(_), .. } => {
+                Err(DiagnosticSemanticValueDefect::UnboundedDischarge)
             }
-            | Self::UnboundedMutation { kind: DependencyMutationKind::Discharge(_), .. } => false,
             Self::Indirect { reads, projections, .. } => {
-                reads.is_sorted() && reads.last().is_none_or(|index| (*index as usize) <= projections.len())
+                if !reads.is_sorted() {
+                    return Err(DiagnosticSemanticValueDefect::IndirectReadOrder);
+                }
+
+                if reads.last().is_some_and(|index| (*index as usize) > projections.len()) {
+                    return Err(DiagnosticSemanticValueDefect::IndirectReadPastProjections);
+                }
+
+                Ok(())
             }
-            Self::Invocation(invocation) => invocation
-                .inputs
-                .iter()
-                .flat_map(|(_, routes)| routes.iter())
-                .all(|route| matches!(route, Self::Indirect { .. }) && route.is_valid_route()),
-            _ => true,
+            Self::Invocation(invocation) => {
+                for route in invocation.inputs.iter().flat_map(|(_, routes)| routes.iter()) {
+                    if !matches!(route, Self::Indirect { .. }) {
+                        return Err(DiagnosticSemanticValueDefect::InvocationRouteNotIndirect);
+                    }
+
+                    route.check_route()?;
+                }
+
+                Ok(())
+            }
+            _ => Ok(()),
         }
     }
 
@@ -852,6 +877,83 @@ mod tests {
     }
 
     #[test]
+    fn route_checks_name_the_rejected_combination() {
+        use bray_diagnostics::DiagnosticSemanticValueDefect as Defect;
+        use std::sync::Arc;
+
+        type Effect = DependencyStorageEffect<(), (), (), (), ()>;
+        type Kind = DependencyMutationKind<()>;
+
+        let direct = |addressed, kind| Effect::Direct { addressed, subject: (), access_type: None, kind };
+
+        let indirect = |addressed, kind, reads: &[u32], projections: usize| Effect::Indirect {
+            addressed,
+            reference: (),
+            reads: Arc::from(reads),
+            projections: std::iter::repeat_n((), projections).collect(),
+            access_type: None,
+            kind,
+        };
+
+        let unbounded = |kind| Effect::UnboundedMutation { kind, access_type: None, ambient: false };
+
+        let retirement = |retirement, discharged: &[Effect]| Effect::OrderedRetirement {
+            retirement: Box::new(retirement),
+            discharged: Arc::from(discharged),
+        };
+
+        let invocation = |routes: &[Effect]| {
+            Effect::Invocation(Arc::new(super::DependencyEffectInvocation {
+                callable: (),
+                requirement: (),
+                inputs: Arc::from([((), Arc::from(routes))]),
+            }))
+        };
+
+        let captured = Kind::DisposeCaptured { ty: (), include_inline: false };
+        let discharge = direct(true, Kind::Discharge(()));
+
+        for (effect, expected) in [
+            (direct(false, Kind::Write), Ok(())),
+            (indirect(false, Kind::Write, &[0, 1, 1], 1), Ok(())),
+            (retirement(direct(true, Kind::Retire), std::slice::from_ref(&discharge)), Ok(())),
+            (invocation(&[indirect(false, Kind::Write, &[], 0)]), Ok(())),
+            (
+                retirement(direct(true, Kind::Retire), &[]),
+                Err(Defect::RetirementWithoutDischarges),
+            ),
+            (
+                retirement(direct(false, Kind::Retire), std::slice::from_ref(&discharge)),
+                Err(Defect::RetirementNotAddressed),
+            ),
+            (
+                retirement(direct(true, Kind::Retire), &[direct(true, Kind::Replace(()))]),
+                Err(Defect::RetiredDischargeNotAddressed),
+            ),
+            (direct(false, Kind::Dispose(())), Err(Defect::UnaddressedDisposal)),
+            (indirect(false, Kind::Dispose(()), &[], 0), Err(Defect::UnaddressedDisposal)),
+            (direct(false, Kind::Discharge(())), Err(Defect::UnaddressedDischarge)),
+            (indirect(false, Kind::Discharge(()), &[], 0), Err(Defect::UnaddressedDischarge)),
+            (direct(true, captured), Err(Defect::AddressedCapturedDisposal)),
+            (indirect(true, captured, &[], 0), Err(Defect::AddressedCapturedDisposal)),
+            (unbounded(captured), Err(Defect::UnboundedCapturedDisposal)),
+            (unbounded(Kind::Discharge(())), Err(Defect::UnboundedDischarge)),
+            (indirect(false, Kind::Write, &[1, 0], 1), Err(Defect::IndirectReadOrder)),
+            (indirect(false, Kind::Write, &[2], 1), Err(Defect::IndirectReadPastProjections)),
+            (
+                invocation(&[direct(false, Kind::Write)]),
+                Err(Defect::InvocationRouteNotIndirect),
+            ),
+            (
+                invocation(&[indirect(false, Kind::Write, &[1], 0)]),
+                Err(Defect::IndirectReadPastProjections),
+            ),
+        ] {
+            assert_eq!(effect.check_route(), expected, "{effect:?}");
+        }
+    }
+
+    #[test]
     fn an_unbounded_cleanup_region_cannot_publish_a_typed_discharge() {
         type Effect = DependencyStorageEffect<(), (), ()>;
 
@@ -871,6 +973,6 @@ mod tests {
             }
         );
 
-        assert!(scope.is_valid_route());
+        assert_eq!(scope.check_route(), Ok(()));
     }
 }

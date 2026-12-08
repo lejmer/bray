@@ -66,9 +66,7 @@ impl InterfaceSemantics {
             self.validate_captured_value_graph(contract, limits)?;
 
             for outcome in contract.captured_values() {
-                if outcome.ownership.canonical() != outcome.ownership {
-                    return Err(invalid_dependency());
-                }
+                outcome.ownership.check_canonical().map_err(invalid_dependency_value)?;
 
                 validate_owned_result(&outcome.ownership, limits)?;
             }
@@ -133,26 +131,7 @@ impl InterfaceSemantics {
                 }
             }
 
-            if !contract
-                .cell_changes()
-                .all(bray_symbols::DependencyStorageEffect::is_cell_change)
-                || contract
-                    .effects()
-                    .iter()
-                    .any(bray_symbols::DependencyStorageEffect::is_discharge)
-            {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Dependency,
-                ));
-            }
-
-            for effect in contract.effects().iter().chain(contract.cell_changes()) {
-                if !effect.is_valid_route() {
-                    return Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Dependency,
-                    ));
-                }
-            }
+            contract.check_storage_effects().map_err(invalid_dependency_value)?;
         }
 
         Ok(())
@@ -306,6 +285,10 @@ fn validate_dependency_requirement(
 
 const fn invalid_dependency() -> InterfaceValidationError {
     crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency)
+}
+
+const fn invalid_dependency_value(defect: bray_diagnostics::DiagnosticSemanticValueDefect) -> InterfaceValidationError {
+    crate::semantic::codec::invalid_semantic_value(crate::InterfaceValidationField::Dependency, defect)
 }
 
 fn validate_type_depth(
@@ -622,7 +605,13 @@ mod tests {
             (payloads, rule(DiagnosticInterfaceSemanticRule::ReportPayloadOrder)),
             (stored_values, dependency()),
             (references, dependency()),
-            (ownership, dependency()),
+            (
+                ownership,
+                Err(crate::semantic::codec::invalid_semantic_value(
+                    crate::InterfaceValidationField::Dependency,
+                    bray_diagnostics::DiagnosticSemanticValueDefect::OwnershipChoiceEmpty,
+                )),
+            ),
         ] {
             assert_eq!(validate(outcome), expected);
         }

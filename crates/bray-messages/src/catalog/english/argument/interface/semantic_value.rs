@@ -44,6 +44,41 @@ pub(super) const fn format_english_semantic_value_defect(defect: Defect) -> &'st
         Defect::TemplateIntegerWidth => "with an unsigned value width above 64 bits",
         Defect::SetOrder => "with set members that are not in strictly increasing order",
         Defect::LayoutSize => "with a layout size that is not a multiple of its alignment",
+        Defect::OwnershipAllNested => {
+            "with a group of simultaneous ownership mappings directly inside another such group"
+        }
+        Defect::OwnershipAllSingle => "with a group of simultaneous ownership mappings that holds exactly one mapping",
+        Defect::OwnershipChoiceNested => "with a choice of ownership layouts directly inside another choice",
+        Defect::OwnershipChoiceEmpty => "with a choice of ownership layouts that has no alternatives",
+        Defect::OwnershipChoiceSingle => "with a choice of ownership layouts that has exactly one alternative",
+        Defect::OwnershipCaseOverChoice => {
+            "with an ownership condition that guards a choice instead of each of its alternatives"
+        }
+        Defect::OwnershipCaseOrder => {
+            "with nested ownership conditions that are not in increasing order from the outside in"
+        }
+        Defect::OwnershipCaseRepeated => "with an ownership condition that directly guards the same condition again",
+        Defect::RetirementWithoutDischarges => "with an ordered retirement that lists no discharges",
+        Defect::RetirementNotAddressed => "with an ordered retirement whose retirement is not an addressed retirement",
+        Defect::RetiredDischargeNotAddressed => {
+            "with an ordered retirement that lists a discharge that is not an addressed discharge of a typed cell"
+        }
+        Defect::UnaddressedDisposal => "with a direct or indirect disposal that has no addressed route",
+        Defect::UnaddressedDischarge => "with a direct or indirect discharge that has no addressed route",
+        Defect::AddressedCapturedDisposal => {
+            "with a direct or indirect disposal of captured values that has an addressed route"
+        }
+        Defect::UnboundedCapturedDisposal => "with an unbounded mutation that disposes captured values",
+        Defect::UnboundedDischarge => "with an unbounded mutation that discharges a typed cell",
+        Defect::IndirectReadOrder => "with an indirect effect whose read positions are not in increasing order",
+        Defect::IndirectReadPastProjections => "with an indirect effect that reads at a position past its projections",
+        Defect::InvocationRouteNotIndirect => {
+            "with a pending invocation that binds an input through a route that is not indirect"
+        }
+        Defect::CellChangeKind => {
+            "with an outcome cell change that is not an addressed replacement or discharge of a typed cell"
+        }
+        Defect::PossibleEffectDischarge => "with possible effects that include a definite discharge",
     }
 }
 
