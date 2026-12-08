@@ -476,10 +476,15 @@ pub(super) fn read_ordinals<T: Copy + Ord, const N: usize>(
 
     budget.limits().check(InterfaceLimit::RecordCount, u64::from(count))?;
 
-    let count = usize::try_from(count)
-        .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount))?;
+    let count = usize::try_from(count).map_err(|_| {
+        malformed(crate::InterfaceMalformedCause::NumericOverflow {
+            field: InterfaceValidationField::RecordCount,
+            value: u64::from(count),
+            target: crate::InterfaceIntegerTarget::Usize,
+        })
+    })?;
 
-    let mut values = budget.allocate_items_with_minimum(
+    let mut values: Vec<T> = budget.allocate_items_with_minimum(
         reader,
         InterfaceValidationContext::Artifact,
         InterfaceValidationField::Ordinal,
@@ -490,16 +495,30 @@ pub(super) fn read_ordinals<T: Copy + Ord, const N: usize>(
     for _ in 0..count {
         let ordinal = usize::from(reader.read_u16().map_err(wire_error(InterfaceValidationField::Ordinal))?);
 
-        let value = universe
-            .get(ordinal)
-            .copied()
-            .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordinal))?;
+        let value = universe.get(ordinal).copied().ok_or(malformed(
+            crate::InterfaceMalformedCause::InvalidReference {
+                field: InterfaceValidationField::Ordinal,
+                index: ordinal as u64,
+                available: N as u64,
+            },
+        ))?;
+
+        if let Some(previous) = values.last() {
+            let field = InterfaceValidationField::Ordinal;
+            let index = values.len() as u64;
+
+            match previous.cmp(&value) {
+                std::cmp::Ordering::Less => {}
+                std::cmp::Ordering::Equal => {
+                    return Err(malformed(crate::InterfaceMalformedCause::DuplicateAt { field, index }));
+                }
+                std::cmp::Ordering::Greater => {
+                    return Err(malformed(crate::InterfaceMalformedCause::OrderingViolationAt { field, index }));
+                }
+            }
+        }
 
         values.push(value);
-    }
-
-    if values.windows(2).any(|pair| pair[0] >= pair[1]) {
-        return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordering));
     }
 
     Ok(values)

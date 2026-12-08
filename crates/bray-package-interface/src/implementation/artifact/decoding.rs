@@ -34,12 +34,19 @@ pub(super) fn decode_directory_entry(
 
     let context = InterfaceValidationContext::ImplementationEntry { index, raw_kind };
 
-    let compatibility = crate::InterfaceSectionCompatibility::from_wire_value(
-        reader
-            .read_u8()
-            .map_err(wire_error(context, InterfaceValidationField::SectionCompatibility))?,
-    )
-    .ok_or_else(|| invalid_value(context, InterfaceValidationField::SectionCompatibility))?;
+    let raw_compatibility = reader
+        .read_u8()
+        .map_err(wire_error(context, InterfaceValidationField::SectionCompatibility))?;
+
+    let compatibility = crate::InterfaceSectionCompatibility::from_wire_value(raw_compatibility).ok_or_else(|| {
+        InterfaceValidationError::Malformed {
+            context,
+            cause: InterfaceMalformedCause::InvalidDiscriminant {
+                field: InterfaceValidationField::SectionCompatibility,
+                actual: u64::from(raw_compatibility),
+            },
+        }
+    })?;
 
     let raw_encoding = reader
         .read_u8()
@@ -85,12 +92,20 @@ pub(super) fn decode_directory_entry(
         .read_u32()
         .map_err(wire_error(context, InterfaceValidationField::RecordCount))?;
 
-    let platform_service = match reader.read_u32().map_err(wire_error(context, InterfaceValidationField::Role))? {
+    let platform_service = match reader
+        .read_u32()
+        .map_err(wire_error(context, InterfaceValidationField::PlatformService))?
+    {
         0 => None,
-        id => Some(
-            bray_runtime_interface::PlatformServiceRole::from_id(id)
-                .ok_or_else(|| invalid_value(context, InterfaceValidationField::Role))?,
-        ),
+        id => Some(bray_runtime_interface::PlatformServiceRole::from_id(id).ok_or_else(|| {
+            InterfaceValidationError::Malformed {
+                context,
+                cause: InterfaceMalformedCause::InvalidDiscriminant {
+                    field: InterfaceValidationField::PlatformService,
+                    actual: u64::from(id),
+                },
+            }
+        })?),
     };
 
     let offset = reader
@@ -174,7 +189,12 @@ pub(super) fn decode_directory_entry(
 
     if kind.is_some() {
         if compatibility != crate::InterfaceSectionCompatibility::Required {
-            return Err(invalid_value(context, InterfaceValidationField::SectionCompatibility));
+            return Err(value_mismatch(
+                context,
+                InterfaceValidationField::SectionCompatibility,
+                u64::from(crate::InterfaceSectionCompatibility::Required.wire_value()),
+                u64::from(compatibility.wire_value()),
+            ));
         }
 
         if section_revision != crate::InterfaceSectionRevision::CURRENT {
@@ -190,7 +210,14 @@ pub(super) fn decode_directory_entry(
             return Err(value_mismatch(context, InterfaceValidationField::RecordCount, 1, record_count));
         }
     } else if compatibility == crate::InterfaceSectionCompatibility::Required {
-        return Err(invalid_value(context, InterfaceValidationField::SectionCompatibility));
+        // A reader may skip an unknown payload kind only when the entry says it may.
+        return Err(InterfaceValidationError::Malformed {
+            context,
+            cause: InterfaceMalformedCause::InvalidDiscriminant {
+                field: InterfaceValidationField::EntryKind,
+                actual: u64::from(raw_kind),
+            },
+        });
     }
 
     validate_payload_address(context, kind, owner, discriminator, family_size, platform_service, limits)?;
@@ -280,16 +307,6 @@ pub(super) fn decode_entry_payload(
     Ok(decoded)
 }
 
-const fn invalid_value(
-    context: InterfaceValidationContext,
-    field: InterfaceValidationField,
-) -> InterfaceValidationError {
-    InterfaceValidationError::Malformed {
-        context,
-        cause: InterfaceMalformedCause::InvalidValue { field },
-    }
-}
-
 const fn invalid_discriminant(
     context: InterfaceValidationContext,
     field: InterfaceValidationField,
@@ -351,12 +368,14 @@ fn validate_payload_address(
         }
     };
 
-    let discriminator_is_zero_from = |start: usize| {
-        if discriminator[start..].iter().all(|byte| *byte == 0) {
-            Ok(())
-        } else {
-            Err(invalid_value(context, InterfaceValidationField::PayloadDiscriminator))
-        }
+    let discriminator_is_zero_from = |start: usize| match discriminator[start..].iter().find(|byte| **byte != 0) {
+        None => Ok(()),
+        Some(byte) => Err(value_mismatch(
+            context,
+            InterfaceValidationField::PayloadDiscriminator,
+            0,
+            u64::from(*byte),
+        )),
     };
 
     let family_size_is_zero = || {
@@ -385,7 +404,13 @@ fn validate_payload_address(
             limits.check(InterfaceLimit::RecordCount, u64::from(family_size))?;
 
             if family_size == 0 {
-                return Err(invalid_value(context, InterfaceValidationField::FamilySize));
+                return Err(InterfaceValidationError::Malformed {
+                    context,
+                    cause: InterfaceMalformedCause::InvalidSemanticValue {
+                        field: InterfaceValidationField::FamilySize,
+                        defect: bray_diagnostics::DiagnosticSemanticValueDefect::NonZeroIntegerZero,
+                    },
+                });
             }
 
             let slot = u32::from_le_bytes([
@@ -497,7 +522,7 @@ mod tests {
                 padded,
                 0,
                 None,
-                Cause::InvalidValue { field: Field::PayloadDiscriminator },
+                Cause::ValueMismatch { field: Field::PayloadDiscriminator, expected: 0, actual: 1 },
             ),
             (
                 Kind::Identity,
@@ -521,7 +546,10 @@ mod tests {
                 [0; 32],
                 0,
                 None,
-                Cause::InvalidValue { field: Field::FamilySize },
+                Cause::InvalidSemanticValue {
+                    field: Field::FamilySize,
+                    defect: bray_diagnostics::DiagnosticSemanticValueDefect::NonZeroIntegerZero,
+                },
             ),
             (
                 Kind::ExecutableTemplate,

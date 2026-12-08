@@ -8,14 +8,16 @@ pub(super) fn validate_record_count(
     let mut total = 0_u64;
 
     for count in counts {
-        total = total
-            .checked_add(
-                u64::try_from(count)
-                    .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::RecordCount))?,
-            )
-            .ok_or(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::RecordCount,
-            ))?;
+        // Every supported host has at most 64-bit sizes.
+        let count = count as u64;
+
+        total = total.checked_add(count).ok_or(crate::semantic::codec::malformed(
+            crate::InterfaceMalformedCause::NumericOverflow {
+                field: crate::InterfaceValidationField::RecordCount,
+                value: count,
+                target: crate::InterfaceIntegerTarget::U64,
+            },
+        ))?;
     }
 
     if total != section.record_count() {
