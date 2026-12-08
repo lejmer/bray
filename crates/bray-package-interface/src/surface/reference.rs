@@ -287,10 +287,9 @@ fn decode_package_key(
         ));
     }
 
-    Ok(ExternalSymbolKey::package(package_identity(
-        read_string(reader, strings, context)?,
-        context,
-    )?))
+    Ok(ExternalSymbolKey::package(package_identity(read_string(
+        reader, strings, context,
+    )?)))
 }
 
 fn decode_declaration_key(
@@ -369,10 +368,9 @@ fn decode_declaration_identity(
     let shape = read_u32(reader, context, InterfaceValidationField::DeclarationIdentityShape)?;
 
     match shape {
-        1 => Ok(ExternalDeclarationIdentity::Name(symbol_name(
-            read_string(reader, strings, context)?,
-            context,
-        )?)),
+        1 => Ok(ExternalDeclarationIdentity::Name(symbol_name(read_string(
+            reader, strings, context,
+        )?))),
         2 => Ok(ExternalDeclarationIdentity::Ordinal(SymbolOrdinal::new(read_u32(
             reader,
             context,

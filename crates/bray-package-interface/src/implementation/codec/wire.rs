@@ -79,11 +79,12 @@ pub(super) fn read_dependency(
     reader: &mut WireReader<'_>,
     limits: InterfaceValidationLimits,
 ) -> Result<InterfaceDependency, InterfaceValidationError> {
-    let package = PackageIdentity::try_new(read_string(reader, limits)?)
-        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::PackageName))?;
+    let package = PackageIdentity::try_new(read_string(reader, limits, InterfaceValidationField::PackageName)?)
+        .expect("the string reader rejects an empty string");
 
-    let product = InterfaceProductIdentity::try_new(read_string(reader, limits)?)
-        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::ProductName))?;
+    let product =
+        InterfaceProductIdentity::try_new(read_string(reader, limits, InterfaceValidationField::ProductName)?)
+            .expect("the string reader rejects an empty string");
 
     let content_hash = InterfaceContentHash::from_bytes(
         reader
@@ -102,22 +103,21 @@ pub(super) fn write_string(encoder: &mut WireEncoder, value: &str) {
 pub(super) fn read_string(
     reader: &mut WireReader<'_>,
     limits: InterfaceValidationLimits,
+    field: InterfaceValidationField,
 ) -> Result<Arc<str>, InterfaceValidationError> {
-    let length = reader.read_u32().map_err(wire_error(InterfaceValidationField::String))?;
+    let length = reader.read_u32().map_err(wire_error(field))?;
 
     limits.check(InterfaceLimit::StringLength, u64::from(length))?;
 
-    let length = host_size(InterfaceValidationField::String, length)?;
+    let length = host_size(field, length)?;
 
     let offset = reader.position();
 
-    let bytes = reader
-        .read_bytes(length)
-        .map_err(wire_error(InterfaceValidationField::String))?;
+    let bytes = reader.read_bytes(length).map_err(wire_error(field))?;
 
     let value = str::from_utf8(bytes).map_err(|cause| InterfaceValidationError::InvalidUtf8 {
         context: InterfaceValidationContext::Artifact,
-        field: InterfaceValidationField::String,
+        field,
         offset: offset as u64,
         length: length as u64,
         cause: cause
@@ -128,7 +128,7 @@ pub(super) fn read_string(
     })?;
 
     if value.is_empty() {
-        return Err(missing(InterfaceValidationField::String));
+        return Err(missing(field));
     }
 
     Ok(Arc::from(value))

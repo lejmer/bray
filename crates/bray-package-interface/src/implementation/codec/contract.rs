@@ -61,10 +61,10 @@ pub(in crate::implementation) fn decode_identity(
     let mut reader = WireReader::new(bytes);
     let mut budget = DecodeBudget::new(limits);
 
-    let package = PackageIdentity::try_new(read_string(&mut reader, limits)?)
-        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::PackageName))?;
+    let package = PackageIdentity::try_new(read_string(&mut reader, limits, InterfaceValidationField::PackageName)?)
+        .expect("the string reader rejects an empty string");
 
-    let version_text = read_string(&mut reader, limits)?;
+    let version_text = read_string(&mut reader, limits, InterfaceValidationField::PackageVersion)?;
 
     let version =
         PackageVersion::try_new(&version_text).ok_or_else(|| InterfaceValidationError::InvalidPackageVersion {
@@ -72,15 +72,16 @@ pub(in crate::implementation) fn decode_identity(
             text: version_text.as_ref().into(),
         })?;
 
-    let product = InterfaceProductIdentity::try_new(read_string(&mut reader, limits)?)
-        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::ProductName))?;
+    let product =
+        InterfaceProductIdentity::try_new(read_string(&mut reader, limits, InterfaceValidationField::ProductName)?)
+            .expect("the string reader rejects an empty string");
 
     let kind = product_kind_from_wire(reader.read_u32().map_err(wire_error(InterfaceValidationField::ProductKind))?)?;
 
-    let public_surface = read_string(&mut reader, limits)?;
+    let public_surface = read_string(&mut reader, limits, InterfaceValidationField::PublicSurface)?;
 
     let interface = PackageInterfaceIdentity::try_new(package, version, product, kind, public_surface)
-        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::PublicSurface))?;
+        .expect("the string reader rejects an empty public surface");
 
     let interface_content_hash = InterfaceContentHash::from_bytes(
         reader

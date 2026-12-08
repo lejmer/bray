@@ -61,8 +61,8 @@ pub(super) fn read_configuration(
     let runtime = match reader.read_u8().map_err(wire_error(InterfaceValidationField::RuntimeKind))? {
         0 => None,
         1 => Some(
-            RuntimeIdentity::try_new(read_string(reader, budget.limits())?)
-                .ok_or(crate::implementation::missing(crate::InterfaceValidationField::RuntimeIdentity))?,
+            RuntimeIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::RuntimeIdentity)?)
+                .expect("the string reader rejects an empty string"),
         ),
         actual => {
             return Err(invalid_discriminant(InterfaceValidationField::RuntimeKind, u64::from(actual)));
@@ -78,8 +78,9 @@ pub(super) fn read_configuration(
             .map_err(wire_error(InterfaceValidationField::RuntimeRequirements))?,
     );
 
-    let panic_abi = PanicAbiIdentity::try_new(read_string(reader, budget.limits())?)
-        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::PanicAbi))?;
+    let panic_abi =
+        PanicAbiIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::PanicAbi)?)
+            .expect("the string reader rejects an empty string");
 
     Ok(PackageImplementationConfiguration::new(target, runtime, runtime_abi, panic_abi))
 }
@@ -119,8 +120,9 @@ fn read_target_properties(
     reader: &mut WireReader<'_>,
     budget: &mut DecodeBudget,
 ) -> Result<PackageImplementationTargetProperties, InterfaceValidationError> {
-    let identity = TargetIdentity::try_new(read_string(reader, budget.limits())?)
-        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::TargetIdentity))?;
+    let identity =
+        TargetIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::TargetIdentity)?)
+            .expect("the string reader rejects an empty string");
 
     let machine = read_machine(reader)?;
 
@@ -166,8 +168,12 @@ fn read_target_properties(
             .map_err(wire_error(InterfaceValidationField::TargetPropertyValueKind))?
         {
             0 => PackageImplementationTargetPropertyValue::String(
-                bray_base::NonEmptySharedStr::try_new(read_string(reader, budget.limits())?)
-                    .ok_or(crate::implementation::missing(crate::InterfaceValidationField::TargetProperty))?,
+                bray_base::NonEmptySharedStr::try_new(read_string(
+                    reader,
+                    budget.limits(),
+                    InterfaceValidationField::TargetProperty,
+                )?)
+                .expect("the string reader rejects an empty string"),
             ),
             1 => PackageImplementationTargetPropertyValue::Usize(
                 reader
@@ -402,8 +408,8 @@ pub(super) fn read_runtime_requirements(
     let runtime = match reader.read_u8().map_err(wire_error(InterfaceValidationField::RuntimeKind))? {
         0 => None,
         1 => Some(
-            RuntimeIdentity::try_new(read_string(reader, budget.limits())?)
-                .ok_or(crate::implementation::missing(crate::InterfaceValidationField::RuntimeIdentity))?,
+            RuntimeIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::RuntimeIdentity)?)
+                .expect("the string reader rejects an empty string"),
         ),
         actual => {
             return Err(invalid_discriminant(InterfaceValidationField::RuntimeKind, u64::from(actual)));
@@ -426,11 +432,13 @@ pub(super) fn read_runtime_requirements(
         }
     };
 
-    let target = TargetIdentity::try_new(read_string(reader, budget.limits())?)
-        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::TargetIdentity))?;
+    let target =
+        TargetIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::TargetIdentity)?)
+            .expect("the string reader rejects an empty string");
 
-    let panic_abi = PanicAbiIdentity::try_new(read_string(reader, budget.limits())?)
-        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::PanicAbi))?;
+    let panic_abi =
+        PanicAbiIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::PanicAbi)?)
+            .expect("the string reader rejects an empty string");
 
     let roles = read_ordinals(reader, budget, RuntimeAbiRole::ALL)?;
     let capabilities = read_ordinals(reader, budget, RuntimeCapability::ALL)?;
