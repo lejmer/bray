@@ -68,11 +68,11 @@ jobs:
         with:
           os: ${{ inputs.os }}
           rust-cache: 'true'
-      - name: Prepare compiler tests and dependency-light runner
+      - name: Build the dependency-light runner
         id: prepare
-        run: |
-          cargo test --profile ci -p bray-compilation --no-run
-          cargo build --profile ci -p xtask --bin xtask
+        run: cargo build --profile ci -p xtask --bin xtask
+      # Builds the tests of every compiler package, which the later tiers reuse. The report records
+      # the build as preparation time, separate from test execution.
       - name: Report fast compiler reference timing
         run: cargo run --profile ci -p xtask --bin xtask -- test compiler --profile ci
       - name: Run native compiler integration coverage
@@ -94,12 +94,6 @@ jobs:
           name: compiler-test-reports-${{ inputs.os }}
           path: target/compiler-tests/
           if-no-files-found: error
-      # Tests every other compiler crate and the compiler task runner. `bray` enables a platform
-      # feature that the `bray-compilation` tests do not, so this compiles the compiler library a
-      # second time with that feature.
-      - name: Run the other compiler crate tests
-        if: ${{ !cancelled() }}
-        run: cargo test --profile ci --workspace --exclude bray-compilation --exclude bray-runtime --exclude bray-runtime-adapter --exclude xtask --exclude rust-style --exclude bray-llvm-toolchain --exclude bray-worktree-cache
       # Reuses the build scripts and procedural macros of the test builds. `runtime-tests` lints the
       # runtime crates, whose build script needs the bootstrap from `build`.
       - name: Lint the workspace

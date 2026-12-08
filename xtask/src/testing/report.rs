@@ -193,6 +193,7 @@ mod tests {
         let tests = ["normal", "panics"].map(|name| SelectedTest {
             binary: "compiler".to_owned(),
             executable: "compiler".into(),
+            directory: std::path::PathBuf::new(),
             name: name.to_owned(),
             tier: "fast".to_owned(),
         });

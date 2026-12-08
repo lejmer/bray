@@ -15,7 +15,6 @@ pub(super) struct Execution {
 }
 
 pub(super) fn run(
-    root: &Path,
     directory: &Path,
     tests: &[SelectedTest],
     started: Instant,
@@ -49,7 +48,7 @@ pub(super) fn run(
                     };
 
                     let result =
-                        execute_batch(root, directory, batch, threads, timeout.saturating_sub(started.elapsed()));
+                        execute_batch(directory, batch, threads, timeout.saturating_sub(started.elapsed()));
 
                     let success = result.success;
 
@@ -74,7 +73,6 @@ pub(super) fn run(
 }
 
 fn execute_batch(
-    root: &Path,
     directory: &Path,
     batch: &[SelectedTest],
     threads: usize,
@@ -88,7 +86,7 @@ fn execute_batch(
             "--color=never",
         ])
         .args(batch.iter().map(|test| test.name.as_str()))
-        .cwd(root.join("crates/bray-compilation"))
+        .cwd(&batch[0].directory)
         .env("BRAY_TEST_PROFILE_OUTPUT", directory.join("phases"));
 
     let mut recorder = Recorder::new(batch);

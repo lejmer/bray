@@ -78,7 +78,7 @@ fn execute(root: &Path, options: &Options) -> Result<(), String> {
         options.timeout.as_secs()
     );
 
-    let result = super::execution::run(root, &directory, &tests, execution_started, options.timeout);
+    let result = super::execution::run(&directory, &tests, execution_started, options.timeout);
 
     report.success = result.success;
     report.tests = result.tests;
