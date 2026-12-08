@@ -48,7 +48,7 @@ fn runtime_role_signature_failure_detail(
     role: bray_runtime_interface::RuntimeAbiRole,
     expected: &bray_codegen::CodegenCallableSignature,
     actual: &bray_codegen::CodegenCallableSignature,
-) -> DiagnosticNativeProductFailureDetail {
+) -> DiagnosticNativeProductFailureDetail<bray_diagnostics::DiagnosticRuntimeRoleSourceReason> {
     let expected_parameters = expected
         .parameters()
         .iter()

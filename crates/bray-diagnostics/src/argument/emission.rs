@@ -10,6 +10,6 @@ pub use codegen::{
 };
 pub use product::{
     DiagnosticLinkInputProvenanceKind, DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
-    DiagnosticNativeProductFailureKind, DiagnosticNativeProductFailureReason, DiagnosticNativeResolutionReason,
+    DiagnosticNativeProductFailureKind, DiagnosticNativeResolutionReason,
     DiagnosticProductKind, DiagnosticRuntimeRoleSourceReason,
 };

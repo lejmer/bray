@@ -26,7 +26,7 @@ pub use emission::{
     DiagnosticArtifactContentProblem, DiagnosticArtifactRequirement, DiagnosticAssemblySyntaxKind,
     DiagnosticCodegenLimit, DiagnosticCodegenResource, DiagnosticDebugInformationMode, DiagnosticDebugOutputMode,
     DiagnosticEmissionArtifactOperation, DiagnosticLinkInputProvenanceKind, DiagnosticNativeLinkInputFailure,
-    DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind, DiagnosticNativeProductFailureReason,
+    DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind,
     DiagnosticNativeResolutionReason, DiagnosticProductKind, DiagnosticRuntimeRoleSourceReason,
     DiagnosticTargetConstraint,
 };

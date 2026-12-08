@@ -42,7 +42,7 @@ pub use argument::{
     DiagnosticLinkRequirement, DiagnosticLinkRequirementKind, DiagnosticLinkedArtifactKind,
     DiagnosticLinkedProductKind, DiagnosticModuleTrust, DiagnosticName, DiagnosticNameKind, DiagnosticNameSource,
     DiagnosticNamedType, DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
-    DiagnosticNativeProductFailureKind, DiagnosticNativeProductFailureReason, DiagnosticNativeResolutionReason,
+    DiagnosticNativeProductFailureKind, DiagnosticNativeResolutionReason,
     DiagnosticOutputSink, DiagnosticProductKind, DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem,
     DiagnosticRuntimeArtifactPurpose, DiagnosticRuntimeRole, DiagnosticRuntimeRoleSourceReason,
     DiagnosticSelectionKind, DiagnosticSnippet, DiagnosticSnippetSource, DiagnosticStandardLibraryManifestProblem,

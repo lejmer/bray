@@ -143,15 +143,11 @@ pub(crate) fn format_english_native_product_failure(
 }
 
 const fn format_english_native_resolution_reason(
-    detail: &bray_diagnostics::DiagnosticNativeProductFailureDetail,
+    detail: &bray_diagnostics::DiagnosticNativeProductFailureDetail<bray_diagnostics::DiagnosticNativeResolutionReason>,
 ) -> &'static str {
     use bray_diagnostics::DiagnosticNativeResolutionReason as Reason;
 
-    let bray_diagnostics::DiagnosticNativeProductFailureReason::NativeResolution(reason) = detail.reason() else {
-        panic!("a native resolution failure must carry a native resolution reason");
-    };
-
-    match reason {
+    match detail.reason() {
         Reason::VariantConflict => {
             "the selected artifacts disagree about the native implementation of the same library"
         }
@@ -168,14 +164,12 @@ const fn format_english_native_resolution_reason(
     }
 }
 
-fn format_runtime_role_abi_failure(detail: &bray_diagnostics::DiagnosticNativeProductFailureDetail) -> String {
+fn format_runtime_role_abi_failure(
+    detail: &bray_diagnostics::DiagnosticNativeProductFailureDetail<bray_diagnostics::DiagnosticRuntimeRoleSourceReason>,
+) -> String {
     use bray_diagnostics::DiagnosticRuntimeRoleSourceReason as Reason;
 
-    let bray_diagnostics::DiagnosticNativeProductFailureReason::RuntimeRoleSource(reason) = detail.reason() else {
-        panic!("a callable ABI mapping detail must carry a runtime role source reason");
-    };
-
-    let message = match reason {
+    let message = match detail.reason() {
         Reason::Binding => "a runtime role source signature does not match the required native ABI",
         Reason::Contract => "a runtime role source function does not satisfy its entry contract",
     };

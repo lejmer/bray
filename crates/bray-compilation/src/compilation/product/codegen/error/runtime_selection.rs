@@ -51,7 +51,7 @@ pub(super) fn runtime_selection_failure_kind(
 
 pub(super) fn native_resolution_detail(
     error: &bray_native_artifact::NativeResolutionError,
-) -> bray_diagnostics::DiagnosticNativeProductFailureDetail {
+) -> bray_diagnostics::DiagnosticNativeProductFailureDetail<bray_diagnostics::DiagnosticNativeResolutionReason> {
     use super::context::identity_failure_detail;
     use bray_diagnostics::DiagnosticNativeResolutionReason as Reason;
     use bray_native_artifact::NativeResolutionError as Error;

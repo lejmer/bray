@@ -337,6 +337,16 @@ impl DiagnosticArgValueJson {
     }
 }
 
+fn native_product_detail_context<Reason: Copy>(
+    detail: &bray_diagnostics::DiagnosticNativeProductFailureDetail<Reason>,
+) -> Vec<super::emission::DiagnosticEmissionFieldJson> {
+    let mut context = diagnostic_failure_context(detail.context());
+
+    context.extend(diagnostic_failure_facts(detail.facts()));
+
+    context
+}
+
 fn retained_generation_problem_json(
     problem: &bray_diagnostics::DiagnosticRetainedGenerationProblem,
 ) -> DiagnosticArgValueJson {
@@ -388,8 +398,9 @@ impl DiagnosticNativeProductFailureJson {
             NativeFailureKind::EvaluationProduct(failure) => product_query_failure_context(failure),
             NativeFailureKind::EvaluationForeign(failure) => foreign_query_failure_context(failure),
             NativeFailureKind::InvalidNativeLinkInput(failure) => native_link_input_failure_context(failure),
-            NativeFailureKind::NativeResolution(detail)
-            | NativeFailureKind::RuntimeSelectionIncompatible(detail)
+            NativeFailureKind::NativeResolution(detail) => native_product_detail_context(detail),
+            NativeFailureKind::CodegenInvalidAbiMapping(Some(detail)) => native_product_detail_context(detail),
+            NativeFailureKind::RuntimeSelectionIncompatible(detail)
             | NativeFailureKind::RuntimeSelectionMissingRoleOwner(detail)
             | NativeFailureKind::RuntimeSelectionMissingCapabilityOwner(detail)
             | NativeFailureKind::CodegenBackendUnsupportedArtifact(detail)
@@ -401,14 +412,7 @@ impl DiagnosticNativeProductFailureJson {
             | NativeFailureKind::CodegenBackendArtifactConstruction(detail)
             | NativeFailureKind::CodegenBackendResourceLimit(detail)
             | NativeFailureKind::CodegenUnsupportedType(detail)
-            | NativeFailureKind::CodegenLayoutOverflow(detail)
-            | NativeFailureKind::CodegenInvalidAbiMapping(Some(detail)) => {
-                let mut context = diagnostic_failure_context(detail.context());
-
-                context.extend(diagnostic_failure_facts(detail.facts()));
-
-                context
-            }
+            | NativeFailureKind::CodegenLayoutOverflow(detail) => native_product_detail_context(detail),
             NativeFailureKind::CodegenExactIntegerCapacity { minimum_bits, maximum_bits } => {
                 diagnostic_failure_context(&[
                     bray_diagnostics::DiagnosticFailureField::new(
