@@ -152,6 +152,50 @@ fn json_output_serializes_runtime_artifact_problems_with_typed_details() {
 }
 
 #[test]
+fn json_output_keeps_the_parse_problems_of_runtime_artifact_problems() {
+    use bray_diagnostics::{DiagnosticDocumentParseKind, DiagnosticNativeArtifactCause};
+
+    let cases = [
+        (
+            DiagnosticRuntimeArtifactProblem::MalformedMetadata(DiagnosticDocumentParseKind::UnexpectedEnd),
+            serde_json::json!({"category": "malformed_metadata", "parse_problem": "unexpected_end"}),
+        ),
+        (
+            DiagnosticRuntimeArtifactProblem::InvalidNativeArtifact(DiagnosticNativeArtifactCause::IndexMalformed(
+                DiagnosticDocumentParseKind::Schema,
+            )),
+            serde_json::json!({
+                "category": "invalid_native_artifact",
+                "native_cause": {
+                    "reason": "index_malformed",
+                    "context": [{"name": "parse_problem", "value": {"kind": "text", "value": "schema"}}],
+                },
+            }),
+        ),
+    ];
+
+    for (problem, expected) in cases {
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::RuntimeArtifactMetadataInvalid,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
+        .with_arg(DiagnosticArg::runtime_artifact_problem(problem));
+
+        let mut output = Vec::new();
+
+        write_json_diagnostics(&DiagnosticBag::single(diagnostic), None, &mut output)
+            .unwrap_or_else(|error| panic!("JSON diagnostics should write: {error:?}"));
+
+        let output: serde_json::Value =
+            serde_json::from_slice(&output).unwrap_or_else(|error| panic!("JSON diagnostics should parse: {error:?}"));
+
+        assert_eq!(output["diagnostics"][0]["args"][1]["value"]["value"], expected);
+    }
+}
+
+#[test]
 fn unsupported_emission_reasons_keep_exact_json_payloads() {
     let failures = [
         (
