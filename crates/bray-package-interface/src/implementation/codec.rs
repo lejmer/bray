@@ -9,4 +9,4 @@ pub(in crate::implementation) use configuration::{configuration_identity, runtim
 pub(super) use contract::{
     decode_identity, decode_specialization_key, encode_identity, encode_specialization_key, specialization_key_identity,
 };
-pub(crate) use wire::{invalid_value, missing};
+pub(crate) use wire::missing;

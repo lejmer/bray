@@ -197,13 +197,6 @@ pub(crate) const fn missing(field: InterfaceValidationField) -> InterfaceValidat
     }
 }
 
-pub(crate) const fn invalid_value(field: InterfaceValidationField) -> InterfaceValidationError {
-    InterfaceValidationError::Malformed {
-        context: InterfaceValidationContext::Artifact,
-        cause: InterfaceMalformedCause::InvalidValue { field },
-    }
-}
-
 pub(super) const fn invalid_discriminant(field: InterfaceValidationField, actual: u64) -> InterfaceValidationError {
     InterfaceValidationError::Malformed {
         context: InterfaceValidationContext::Artifact,
