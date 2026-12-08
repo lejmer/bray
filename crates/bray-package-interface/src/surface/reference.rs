@@ -389,17 +389,21 @@ fn local_owner(
     symbols: &[ImportedSymbolIdentityInput],
     context: InterfaceValidationContext,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
+    let field = InterfaceValidationField::Container;
+
+    let container = container.ok_or_else(|| malformed(context, InterfaceMalformedCause::Missing { field }))?;
+
     // External keys are Arc-backed immutable identities and are cheap to share while decoding.
     container
-        .and_then(InterfaceSymbolId::to_index)
+        .to_index()
         .and_then(|index| symbols.get(index))
         .map(|symbol| symbol.key().clone())
         .ok_or_else(|| {
             malformed(
                 context,
                 InterfaceMalformedCause::InvalidReference {
-                    field: InterfaceValidationField::Container,
-                    index: container.map_or(u64::MAX, |id| u64::from(id.raw())),
+                    field,
+                    index: u64::from(container.raw()),
                     available: symbols.len() as u64,
                 },
             )

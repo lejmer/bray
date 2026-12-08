@@ -147,21 +147,15 @@ fn read_target_properties(
     for (position, expected) in TargetPropertyKind::ALL.iter().enumerate() {
         let ordinal = usize::from(reader.read_u16().map_err(wire_error(InterfaceValidationField::Ordinal))?);
 
-        let kind = TargetPropertyKind::ALL.get(ordinal).copied().ok_or(malformed(
-            crate::InterfaceMalformedCause::InvalidReference {
-                field: InterfaceValidationField::Ordinal,
-                index: ordinal as u64,
-                available: TargetPropertyKind::ALL.len() as u64,
-            },
-        ))?;
-
-        if kind != *expected {
+        if ordinal != position {
             return Err(malformed(crate::InterfaceMalformedCause::ValueMismatch {
                 field: InterfaceValidationField::Ordinal,
                 expected: position as u64,
                 actual: ordinal as u64,
             }));
         }
+
+        let kind = *expected;
 
         let value = match reader
             .read_u8()
@@ -536,10 +530,9 @@ pub(super) fn read_ordinals<T: Copy + Ord, const N: usize>(
             universe
                 .get(ordinal)
                 .copied()
-                .ok_or(malformed(crate::InterfaceMalformedCause::InvalidReference {
+                .ok_or(malformed(crate::InterfaceMalformedCause::InvalidDiscriminant {
                     field: InterfaceValidationField::Ordinal,
-                    index: ordinal as u64,
-                    available: N as u64,
+                    actual: ordinal as u64,
                 }))?;
 
         if let Some(previous) = values.last() {

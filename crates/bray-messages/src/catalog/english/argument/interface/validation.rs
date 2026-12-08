@@ -301,6 +301,18 @@ fn format_malformed(
                 format_english_interface_field(field)
             )
         }
+        Cause::PositionPastSequence { field, position, count } => {
+            let sequence = match count {
+                0 => "the end of its empty sequence".to_owned(),
+                1 => "the 1 position in its sequence".to_owned(),
+                count => format!("the {count} positions in its sequence"),
+            };
+
+            format!(
+                "{context} has {} {position}, which is past {sequence}",
+                format_english_interface_field(field)
+            )
+        }
         Cause::UndeclaredReference { field, index } => {
             format!(
                 "{context} has undeclared {} reference {index}",
