@@ -534,7 +534,7 @@ mod tests {
         let package =
             PackageIdentity::try_new(package).unwrap_or_else(|| panic!("test package identity must be valid"));
 
-        let module = ModulePathKey::try_new(["shared"]).unwrap_or_else(|| panic!("test module path must be valid"));
+        let module = ModulePathKey::try_new(["shared"]).unwrap_or_else(|_| panic!("test module path must be valid"));
 
         let module = ExternalSymbolKey::module(ExternalSymbolKey::package(package), module)
             .unwrap_or_else(|| panic!("test module key must be valid"));

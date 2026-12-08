@@ -102,8 +102,13 @@ impl<'a> SemanticExporter<'a> {
             Some(SymbolKeyData::CompilerKnownDeclaration { .. }) | Some(SymbolKeyData::Synthesized(_)) => {
                 let key = key.cloned().ok_or_else(|| incomplete(symbol))?;
 
-                let reference = bray_package_interface::CompilerKnownSymbolReference::try_new(key)
-                    .ok_or_else(|| incomplete(symbol))?;
+                let reference =
+                    bray_package_interface::CompilerKnownSymbolReference::try_new(key).unwrap_or_else(|error| {
+                        panic!(
+                            "export IncompletePublicDeclarationSemantics contract failed: declaration={:?}, cause={error:?}",
+                            symbol.kind()
+                        )
+                    });
 
                 Ok(InterfaceSymbolReference::CompilerKnown(reference))
             }

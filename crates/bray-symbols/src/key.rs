@@ -45,21 +45,25 @@ enum ModulePathKeyData {
 pub struct ModulePathKey(ModulePathKeyData);
 
 impl ModulePathKey {
-    /// Creates a logical path when it contains at least one non-empty segment.
-    pub fn try_new<I, S>(segments: I) -> Option<Self>
+    /// Creates a logical path when it contains at least one segment and no segment is empty.
+    pub fn try_new<I, S>(segments: I) -> Result<Self, ModulePathKeyError>
     where
         I: IntoIterator<Item = S>,
         S: Into<Arc<str>>,
     {
-        let segments: Option<Vec<_>> = segments.into_iter().map(NonEmptySharedStr::try_new).collect();
-
-        let segments = segments?;
+        let segments = segments
+            .into_iter()
+            .enumerate()
+            .map(|(index, segment)| {
+                NonEmptySharedStr::try_new(segment).ok_or(ModulePathKeyError::EmptySegment { index })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
 
         if segments.is_empty() {
-            return None;
+            return Err(ModulePathKeyError::NoSegments);
         }
 
-        Some(Self(ModulePathKeyData::Present(shared_slice(segments))))
+        Ok(Self(ModulePathKeyData::Present(shared_slice(segments))))
     }
 
     /// Iterates over the path segments in semantic order.
@@ -130,6 +134,27 @@ impl SymbolRootKey {
     }
 }
 
+/// Why segments cannot form a module path key.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ModulePathKeyError {
+    /// The path has no segments.
+    NoSegments,
+    /// One segment is empty.
+    EmptySegment {
+        /// Zero-based position of the empty segment.
+        index: usize,
+    },
+}
+
+/// Why a synthesized symbol role and an ordinal do not agree.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SynthesizedOrdinalError {
+    /// The role numbers its symbols, but no ordinal was given.
+    Required,
+    /// The role names a single symbol, but an ordinal was given.
+    Forbidden,
+}
+
 /// The closed role vocabulary for synthesized declaration-surface symbols.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum SynthesizedSymbolRole {
@@ -156,6 +181,23 @@ pub enum SynthesizedSymbolRole {
 }
 
 impl SynthesizedSymbolRole {
+    /// Checks that an ordinal is present exactly when this role numbers its symbols.
+    pub const fn check_ordinal(self, ordinal: Option<SymbolOrdinal>) -> Result<(), SynthesizedOrdinalError> {
+        let numbered = !matches!(
+            self,
+            Self::ReceiverParameter
+                | Self::CallableParameterDefaultProvider
+                | Self::StructFieldDefaultProvider
+                | Self::UnionPayloadDefaultProvider
+        );
+
+        match (numbered, ordinal) {
+            (true, None) => Err(SynthesizedOrdinalError::Required),
+            (false, Some(_)) => Err(SynthesizedOrdinalError::Forbidden),
+            (true, Some(_)) | (false, None) => Ok(()),
+        }
+    }
+
     /// Returns the exact symbol kind produced by this synthesized role.
     pub const fn kind(self) -> SymbolKind {
         match self {
@@ -183,26 +225,14 @@ pub struct SynthesizedSymbolKey {
 
 impl SynthesizedSymbolKey {
     /// Creates a synthesized key when the role and ordinal shape agree.
-    pub fn try_new(role: SynthesizedSymbolRole, subject: SymbolKey, ordinal: Option<SymbolOrdinal>) -> Option<Self> {
-        match (role, ordinal) {
-            (
-                SynthesizedSymbolRole::DeclaredGenericTypeParameter
-                | SynthesizedSymbolRole::DeclaredGenericConstParameter
-                | SynthesizedSymbolRole::CallableParameter
-                | SynthesizedSymbolRole::PredicateParameter
-                | SynthesizedSymbolRole::InferredImplementationTypeParameter
-                | SynthesizedSymbolRole::InferredImplementationConstParameter,
-                Some(ordinal),
-            ) => Some(Self::with_ordinal(role, subject, ordinal)),
-            (
-                SynthesizedSymbolRole::ReceiverParameter
-                | SynthesizedSymbolRole::CallableParameterDefaultProvider
-                | SynthesizedSymbolRole::StructFieldDefaultProvider
-                | SynthesizedSymbolRole::UnionPayloadDefaultProvider,
-                None,
-            ) => Some(Self::without_ordinal(role, subject)),
-            _ => None,
-        }
+    pub fn try_new(
+        role: SynthesizedSymbolRole,
+        subject: SymbolKey,
+        ordinal: Option<SymbolOrdinal>,
+    ) -> Result<Self, SynthesizedOrdinalError> {
+        role.check_ordinal(ordinal)?;
+
+        Ok(Self { role, subject, ordinal })
     }
 
     /// Creates the implicit receiver key for a callable member.
@@ -448,8 +478,8 @@ mod tests {
 
     fn module_path() -> ModulePathKey {
         match ModulePathKey::try_new(["example", "module"]) {
-            Some(path) => path,
-            None => panic!("test module path is valid"),
+            Ok(path) => path,
+            Err(error) => panic!("test module path is valid: {error:?}"),
         }
     }
 
@@ -467,8 +497,16 @@ mod tests {
     #[test]
     fn package_and_module_path_keys_reject_empty_components() {
         assert_eq!(PackageIdentity::try_new(""), None);
-        assert_eq!(ModulePathKey::try_new(Vec::<&str>::new()), None);
-        assert_eq!(ModulePathKey::try_new(["example", ""]), None);
+
+        assert_eq!(
+            ModulePathKey::try_new(Vec::<&str>::new()),
+            Err(crate::ModulePathKeyError::NoSegments)
+        );
+
+        assert_eq!(
+            ModulePathKey::try_new(["example", ""]),
+            Err(crate::ModulePathKeyError::EmptySegment { index: 1 })
+        );
 
         let path = module_path();
 

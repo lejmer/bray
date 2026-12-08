@@ -595,7 +595,7 @@ mod tests {
         constraint: TestExecutionConstraint,
     ) -> TestEntryMetadata {
         let module =
-            ModulePathKey::try_new(["example", "tests"]).unwrap_or_else(|| panic!("test module path must be valid"));
+            ModulePathKey::try_new(["example", "tests"]).unwrap_or_else(|_| panic!("test module path must be valid"));
 
         let name = SymbolName::try_new(name).unwrap_or_else(|| panic!("test function name must be valid"));
 

@@ -429,7 +429,7 @@ fn module_path_key(
         return Err(SymbolGraphBuildError::MissingModulePath { container: container_id });
     };
 
-    if let Some(path) = ModulePathKey::try_new(path.segments().iter().map(String::as_str)) {
+    if let Ok(path) = ModulePathKey::try_new(path.segments().iter().map(String::as_str)) {
         return Ok(path);
     }
 
@@ -1074,8 +1074,8 @@ mod tests {
 
     fn valid_module_path<const N: usize>(segments: [&str; N]) -> ModulePathKey {
         match ModulePathKey::try_new(segments) {
-            Some(path) => path,
-            None => panic!("test module path is valid"),
+            Ok(path) => path,
+            Err(error) => panic!("test module path is valid: {error:?}"),
         }
     }
 

@@ -111,6 +111,7 @@ pub(super) const fn format_english_interface_template_rule(rule: Rule) -> &'stat
         Rule::TemplateWithoutPredicate => {
             "gives a predicate definition template to a declaration without a predicate definition"
         }
+        Rule::ConstantBodyTemplateKind => "holds a template of another kind in a constant callable body",
         Rule::NodeNotPrior => "refers to a node that does not come before the referring node",
         Rule::BorrowTypeNotBorrow => "gives a borrow node a type that is not a borrow",
         Rule::ConvertType => "gives a conversion node a type other than its target",

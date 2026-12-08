@@ -4,7 +4,8 @@ use bray_runtime_interface::{
     RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity, RuntimeRequirements,
 };
 use bray_target::{
-    Endianness, ObjectFormat, TargetArchitecture, TargetIdentity, TargetMachineProperties, TargetPropertyKind,
+    Endianness, ObjectFormat, TargetArchitecture, TargetIdentity, TargetMachineProperties,
+    TargetMachinePropertiesError, TargetPropertyKind,
 };
 use std::hash::Hasher;
 use std::num::{NonZeroU16, NonZeroU32};
@@ -12,10 +13,11 @@ use std::num::{NonZeroU16, NonZeroU32};
 use crate::decode::DecodeBudget;
 use crate::wire::{WireEncoder, WireReader};
 use crate::{InterfaceLimit, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField};
+use bray_diagnostics::DiagnosticSemanticValueDefect as Defect;
 
 use super::super::{
     PackageImplementationConfiguration, PackageImplementationTargetProperties, PackageImplementationTargetProperty,
-    PackageImplementationTargetPropertyValue,
+    PackageImplementationTargetPropertyValue, identity::TargetPropertiesError,
 };
 use super::wire::{checked_u32, invalid_discriminant, read_string, wire_error, write_string};
 
@@ -59,8 +61,8 @@ pub(super) fn read_configuration(
     let runtime = match reader.read_u8().map_err(wire_error(InterfaceValidationField::RuntimeKind))? {
         0 => None,
         1 => Some(
-            RuntimeIdentity::try_new(read_string(reader, budget.limits())?)
-                .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?,
+            RuntimeIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::RuntimeIdentity)?)
+                .expect("the string reader rejects an empty string"),
         ),
         actual => {
             return Err(invalid_discriminant(InterfaceValidationField::RuntimeKind, u64::from(actual)));
@@ -76,8 +78,9 @@ pub(super) fn read_configuration(
             .map_err(wire_error(InterfaceValidationField::RuntimeRequirements))?,
     );
 
-    let panic_abi = PanicAbiIdentity::try_new(read_string(reader, budget.limits())?)
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?;
+    let panic_abi =
+        PanicAbiIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::PanicAbi)?)
+            .expect("the string reader rejects an empty string");
 
     Ok(PackageImplementationConfiguration::new(target, runtime, runtime_abi, panic_abi))
 }
@@ -117,17 +120,20 @@ fn read_target_properties(
     reader: &mut WireReader<'_>,
     budget: &mut DecodeBudget,
 ) -> Result<PackageImplementationTargetProperties, InterfaceValidationError> {
-    let identity = TargetIdentity::try_new(read_string(reader, budget.limits())?)
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?;
+    let identity =
+        TargetIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::TargetIdentity)?)
+            .expect("the string reader rejects an empty string");
 
     let machine = read_machine(reader)?;
 
     let count = usize::from(reader.read_u16().map_err(wire_error(InterfaceValidationField::RecordCount))?);
 
     if count != TargetPropertyKind::ALL.len() {
-        return Err(crate::implementation::invalid_value(
-            crate::InterfaceValidationField::RecordCount,
-        ));
+        return Err(malformed(crate::InterfaceMalformedCause::ValueMismatch {
+            field: InterfaceValidationField::RecordCount,
+            expected: TargetPropertyKind::ALL.len() as u64,
+            actual: count as u64,
+        }));
     }
 
     let mut properties = budget.allocate_items_with_minimum(
@@ -138,16 +144,23 @@ fn read_target_properties(
         3,
     )?;
 
-    for expected in TargetPropertyKind::ALL {
+    for (position, expected) in TargetPropertyKind::ALL.iter().enumerate() {
         let ordinal = usize::from(reader.read_u16().map_err(wire_error(InterfaceValidationField::Ordinal))?);
 
-        let kind = TargetPropertyKind::ALL
-            .get(ordinal)
-            .copied()
-            .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordinal))?;
+        let kind = TargetPropertyKind::ALL.get(ordinal).copied().ok_or(malformed(
+            crate::InterfaceMalformedCause::InvalidReference {
+                field: InterfaceValidationField::Ordinal,
+                index: ordinal as u64,
+                available: TargetPropertyKind::ALL.len() as u64,
+            },
+        ))?;
 
         if kind != *expected {
-            return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordering));
+            return Err(malformed(crate::InterfaceMalformedCause::ValueMismatch {
+                field: InterfaceValidationField::Ordinal,
+                expected: position as u64,
+                actual: ordinal as u64,
+            }));
         }
 
         let value = match reader
@@ -155,8 +168,12 @@ fn read_target_properties(
             .map_err(wire_error(InterfaceValidationField::TargetPropertyValueKind))?
         {
             0 => PackageImplementationTargetPropertyValue::String(
-                bray_base::NonEmptySharedStr::try_new(read_string(reader, budget.limits())?)
-                    .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::String))?,
+                bray_base::NonEmptySharedStr::try_new(read_string(
+                    reader,
+                    budget.limits(),
+                    InterfaceValidationField::TargetProperty,
+                )?)
+                .expect("the string reader rejects an empty string"),
             ),
             1 => PackageImplementationTargetPropertyValue::Usize(
                 reader
@@ -189,9 +206,25 @@ fn read_target_properties(
         properties.push(PackageImplementationTargetProperty::new(kind, value));
     }
 
-    PackageImplementationTargetProperties::try_from_parts(identity, machine, properties).ok_or(
-        crate::implementation::invalid_value(crate::InterfaceValidationField::TargetProperty),
-    )
+    PackageImplementationTargetProperties::try_from_parts(identity, machine, properties).map_err(|error| match error {
+        TargetPropertiesError::ValueKind { index } => malformed(crate::InterfaceMalformedCause::InvalidValueAt {
+            field: InterfaceValidationField::TargetPropertyValueKind,
+            index: index as u64,
+        }),
+        TargetPropertiesError::MachineMismatch(kind) => {
+            let defect = match kind {
+                TargetPropertyKind::IdentityName => Defect::TargetIdentityNameMismatch,
+                TargetPropertyKind::IdentityArchitecture => Defect::TargetArchitectureMismatch,
+                TargetPropertyKind::PointerBits => Defect::TargetPointerBitsMismatch,
+                TargetPropertyKind::PointerBytes => Defect::TargetPointerBytesMismatch,
+                TargetPropertyKind::EndianLittle => Defect::TargetLittleEndianMismatch,
+                TargetPropertyKind::EndianBig => Defect::TargetBigEndianMismatch,
+                kind => unreachable!("only machine-derived properties can disagree with the machine: {kind:?}"),
+            };
+
+            invalid_semantic_value(InterfaceValidationField::TargetProperty, defect)
+        }
+    })
 }
 
 fn write_machine(encoder: &mut WireEncoder, machine: &TargetMachineProperties) {
@@ -260,31 +293,29 @@ fn read_machine(reader: &mut WireReader<'_>) -> Result<TargetMachineProperties, 
         }
     };
 
-    let pointer_width = NonZeroU16::new(
-        reader
-            .read_u16()
-            .map_err(wire_error(InterfaceValidationField::TargetProperty))?,
-    )
-    .ok_or(crate::implementation::invalid_value(
-        crate::InterfaceValidationField::TargetProperty,
-    ))?;
+    let pointer_width =
+        NonZeroU16::new(reader.read_u16().map_err(wire_error(InterfaceValidationField::PointerWidth))?).ok_or(
+            invalid_semantic_value(InterfaceValidationField::PointerWidth, Defect::NonZeroIntegerZero),
+        )?;
 
     let pointer_alignment = NonZeroU32::new(
         reader
             .read_u32()
-            .map_err(wire_error(InterfaceValidationField::TargetProperty))?,
+            .map_err(wire_error(InterfaceValidationField::PointerAlignment))?,
     )
-    .ok_or(crate::implementation::invalid_value(
-        crate::InterfaceValidationField::TargetProperty,
+    .ok_or(invalid_semantic_value(
+        InterfaceValidationField::PointerAlignment,
+        Defect::NonZeroIntegerZero,
     ))?;
 
     let stack_alignment = NonZeroU32::new(
         reader
             .read_u32()
-            .map_err(wire_error(InterfaceValidationField::TargetProperty))?,
+            .map_err(wire_error(InterfaceValidationField::StackAlignment))?,
     )
-    .ok_or(crate::implementation::invalid_value(
-        crate::InterfaceValidationField::TargetProperty,
+    .ok_or(invalid_semantic_value(
+        InterfaceValidationField::StackAlignment,
+        Defect::NonZeroIntegerZero,
     ))?;
 
     TargetMachineProperties::try_new(
@@ -295,9 +326,28 @@ fn read_machine(reader: &mut WireReader<'_>) -> Result<TargetMachineProperties, 
         pointer_alignment,
         stack_alignment,
     )
-    .ok_or(crate::implementation::invalid_value(
-        crate::InterfaceValidationField::TargetProperty,
-    ))
+    .map_err(|error| match error {
+        TargetMachinePropertiesError::PointerWidthNotWholeBytes => {
+            invalid_semantic_value(InterfaceValidationField::PointerWidth, Defect::NotWholeBytes)
+        }
+        TargetMachinePropertiesError::PointerAlignmentNotPowerOfTwo => {
+            invalid_semantic_value(InterfaceValidationField::PointerAlignment, Defect::NotPowerOfTwo)
+        }
+        TargetMachinePropertiesError::StackAlignmentNotPowerOfTwo => {
+            invalid_semantic_value(InterfaceValidationField::StackAlignment, Defect::NotPowerOfTwo)
+        }
+    })
+}
+
+const fn invalid_semantic_value(field: InterfaceValidationField, defect: Defect) -> InterfaceValidationError {
+    malformed(crate::InterfaceMalformedCause::InvalidSemanticValue { field, defect })
+}
+
+const fn malformed(cause: crate::InterfaceMalformedCause) -> InterfaceValidationError {
+    InterfaceValidationError::Malformed {
+        context: crate::InterfaceValidationContext::Artifact,
+        cause,
+    }
 }
 
 pub(super) fn write_runtime_requirements(encoder: &mut WireEncoder, requirements: &RuntimeRequirements) {
@@ -368,8 +418,8 @@ pub(super) fn read_runtime_requirements(
     let runtime = match reader.read_u8().map_err(wire_error(InterfaceValidationField::RuntimeKind))? {
         0 => None,
         1 => Some(
-            RuntimeIdentity::try_new(read_string(reader, budget.limits())?)
-                .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?,
+            RuntimeIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::RuntimeIdentity)?)
+                .expect("the string reader rejects an empty string"),
         ),
         actual => {
             return Err(invalid_discriminant(InterfaceValidationField::RuntimeKind, u64::from(actual)));
@@ -392,11 +442,13 @@ pub(super) fn read_runtime_requirements(
         }
     };
 
-    let target = TargetIdentity::try_new(read_string(reader, budget.limits())?)
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?;
+    let target =
+        TargetIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::TargetIdentity)?)
+            .expect("the string reader rejects an empty string");
 
-    let panic_abi = PanicAbiIdentity::try_new(read_string(reader, budget.limits())?)
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?;
+    let panic_abi =
+        PanicAbiIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::PanicAbi)?)
+            .expect("the string reader rejects an empty string");
 
     let roles = read_ordinals(reader, budget, RuntimeAbiRole::ALL)?;
     let capabilities = read_ordinals(reader, budget, RuntimeCapability::ALL)?;
@@ -462,10 +514,15 @@ pub(super) fn read_ordinals<T: Copy + Ord, const N: usize>(
 
     budget.limits().check(InterfaceLimit::RecordCount, u64::from(count))?;
 
-    let count = usize::try_from(count)
-        .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount))?;
+    let count = usize::try_from(count).map_err(|_| {
+        malformed(crate::InterfaceMalformedCause::NumericOverflow {
+            field: InterfaceValidationField::RecordCount,
+            value: u64::from(count),
+            target: crate::InterfaceIntegerTarget::Usize,
+        })
+    })?;
 
-    let mut values = budget.allocate_items_with_minimum(
+    let mut values: Vec<T> = budget.allocate_items_with_minimum(
         reader,
         InterfaceValidationContext::Artifact,
         InterfaceValidationField::Ordinal,
@@ -476,16 +533,32 @@ pub(super) fn read_ordinals<T: Copy + Ord, const N: usize>(
     for _ in 0..count {
         let ordinal = usize::from(reader.read_u16().map_err(wire_error(InterfaceValidationField::Ordinal))?);
 
-        let value = universe
-            .get(ordinal)
-            .copied()
-            .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordinal))?;
+        let value =
+            universe
+                .get(ordinal)
+                .copied()
+                .ok_or(malformed(crate::InterfaceMalformedCause::InvalidReference {
+                    field: InterfaceValidationField::Ordinal,
+                    index: ordinal as u64,
+                    available: N as u64,
+                }))?;
+
+        if let Some(previous) = values.last() {
+            let field = InterfaceValidationField::Ordinal;
+            let index = values.len() as u64;
+
+            match previous.cmp(&value) {
+                std::cmp::Ordering::Less => {}
+                std::cmp::Ordering::Equal => {
+                    return Err(malformed(crate::InterfaceMalformedCause::DuplicateAt { field, index }));
+                }
+                std::cmp::Ordering::Greater => {
+                    return Err(malformed(crate::InterfaceMalformedCause::OrderingViolationAt { field, index }));
+                }
+            }
+        }
 
         values.push(value);
-    }
-
-    if values.windows(2).any(|pair| pair[0] >= pair[1]) {
-        return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordering));
     }
 
     Ok(values)

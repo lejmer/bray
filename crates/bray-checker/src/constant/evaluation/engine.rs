@@ -2267,7 +2267,7 @@ mod tests {
             panic!("test package identity must be non-empty");
         };
 
-        let Some(path) = ModulePathKey::try_new(["example"]) else {
+        let Ok(path) = ModulePathKey::try_new(["example"]) else {
             panic!("test module path must be non-empty");
         };
 
@@ -2590,7 +2590,7 @@ mod tests {
 
         let pointer_width = NonZeroU16::new(32).unwrap_or(NonZeroU16::MIN);
 
-        let Some(machine) = TargetMachineProperties::try_new(
+        let Ok(machine) = TargetMachineProperties::try_new(
             TargetArchitecture::X86,
             ObjectFormat::Elf,
             Endianness::Little,

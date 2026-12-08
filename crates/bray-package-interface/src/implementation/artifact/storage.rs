@@ -87,8 +87,14 @@ impl ImplementationStorage {
 
         limits.check(InterfaceLimit::ImplementationFileSize, length)?;
 
-        let length = usize::try_from(length)
-            .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::DeclaredFileLength))?;
+        let length = usize::try_from(length).map_err(|_| InterfaceValidationError::Malformed {
+            context: crate::InterfaceValidationContext::Artifact,
+            cause: crate::InterfaceMalformedCause::NumericOverflow {
+                field: crate::InterfaceValidationField::DeclaredFileLength,
+                value: length,
+                target: crate::InterfaceIntegerTarget::Usize,
+            },
+        })?;
 
         Ok(Self {
             source: StorageSource::File {

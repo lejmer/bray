@@ -1016,6 +1016,10 @@ fn executable_template_failures_name_their_field_and_values() {
             "executable template has 1 trailing byte starting at byte 8",
         ),
         (
+            Failure::InvalidPackageVersion { context: Context::Artifact, text: "1.02".into() },
+            "package interface has package version '1.02', which is not a semantic version",
+        ),
+        (
             Failure::Truncated {
                 context: Context::ExecutableTemplate,
                 field: DiagnosticInterfaceValidationField::RuntimeAbiVersion,

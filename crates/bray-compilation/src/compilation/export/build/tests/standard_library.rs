@@ -3187,7 +3187,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
     );
 
     let format_path =
-        ModulePathKey::try_new(["std", "format"]).unwrap_or_else(|| panic!("format module path must be valid"));
+        ModulePathKey::try_new(["std", "format"]).unwrap_or_else(|_| panic!("format module path must be valid"));
 
     let format = skeleton
         .module_by_path(package.id(), &format_path)
@@ -3208,7 +3208,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
     }
 
     let bytes_path =
-        ModulePathKey::try_new(["std", "bytes"]).unwrap_or_else(|| panic!("bytes module path must be valid"));
+        ModulePathKey::try_new(["std", "bytes"]).unwrap_or_else(|_| panic!("bytes module path must be valid"));
 
     let bytes = skeleton
         .module_by_path(package.id(), &bytes_path)
@@ -3220,7 +3220,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
     ));
 
     let memory_path =
-        ModulePathKey::try_new(["std", "memory"]).unwrap_or_else(|| panic!("memory module path must be valid"));
+        ModulePathKey::try_new(["std", "memory"]).unwrap_or_else(|_| panic!("memory module path must be valid"));
 
     let memory = skeleton
         .module_by_path(package.id(), &memory_path)
@@ -3231,7 +3231,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         MemberLookupResult::NotFound
     ));
 
-    let io_path = ModulePathKey::try_new(["std", "io"]).unwrap_or_else(|| panic!("io module path must be valid"));
+    let io_path = ModulePathKey::try_new(["std", "io"]).unwrap_or_else(|_| panic!("io module path must be valid"));
 
     let io = skeleton
         .module_by_path(package.id(), &io_path)

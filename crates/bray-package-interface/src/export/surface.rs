@@ -287,7 +287,7 @@ mod tests {
     }
 
     fn module_key(package: ExternalSymbolKey, segment: &str) -> ExternalSymbolKey {
-        let path = ModulePathKey::try_new([segment]).unwrap_or_else(|| panic!("test module path must be valid"));
+        let path = ModulePathKey::try_new([segment]).unwrap_or_else(|_| panic!("test module path must be valid"));
 
         ExternalSymbolKey::module(package, path).unwrap_or_else(|| panic!("test module key must be valid"))
     }

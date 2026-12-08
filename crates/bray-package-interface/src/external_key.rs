@@ -1,3 +1,4 @@
+use bray_diagnostics::DiagnosticInterfaceDeclarationRule as DeclarationRule;
 use bray_symbols::{
     ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData, ModulePathKey, PackageIdentity, SymbolKind,
     SymbolName, SymbolOrdinal, SynthesizedSymbolRole,
@@ -78,11 +79,7 @@ pub(crate) fn read_external_key(
     if count == 0 {
         return Err(InterfaceValidationError::Malformed {
             context: root_context,
-            cause: InterfaceMalformedCause::CountMismatch {
-                field: InterfaceValidationField::RecordCount,
-                expected: 1,
-                actual: 0,
-            },
+            cause: InterfaceMalformedCause::Missing { field: InterfaceValidationField::Identity },
         });
     }
 
@@ -126,9 +123,29 @@ fn read_external_key_component(
     shape: u32,
     key: &mut Option<ExternalSymbolKey>,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
+    let rule = |rule| InterfaceValidationError::Malformed {
+        context,
+        cause: InterfaceMalformedCause::DeclarationRule { rule, subject: None },
+    };
+
     match shape {
-        1 if key.is_none() && kind == SymbolKind::Package => read_external_package_key(reader, budget, context),
-        2 if kind == SymbolKind::Module => {
+        1 => {
+            // A package key starts the chain, so it has no container.
+            if key.is_some() {
+                return Err(rule(DeclarationRule::PackageKeyContainer));
+            }
+
+            if kind != SymbolKind::Package {
+                return Err(rule(DeclarationRule::PackageKeyKind));
+            }
+
+            read_external_package_key(reader, budget, context)
+        }
+        2 => {
+            if kind != SymbolKind::Module {
+                return Err(rule(DeclarationRule::ModuleKeyKind));
+            }
+
             let owner = take_external_key_owner(key, context)?;
 
             read_external_module_key(reader, budget, context, owner)
@@ -166,7 +183,7 @@ fn read_external_package_key(
     )?)
     .ok_or(InterfaceValidationError::Malformed {
         context,
-        cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::PackageName },
+        cause: InterfaceMalformedCause::Missing { field: InterfaceValidationField::PackageName },
     })?;
 
     Ok(ExternalSymbolKey::package(package))
@@ -210,7 +227,10 @@ fn read_external_module_key(
 
     ExternalSymbolKey::module(owner, path).ok_or(InterfaceValidationError::Malformed {
         context,
-        cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Identity },
+        cause: InterfaceMalformedCause::DeclarationRule {
+            rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::ModuleOwnerNotPackage,
+            subject: None,
+        },
     })
 }
 
@@ -235,7 +255,7 @@ fn read_external_declaration_key(
             )?)
             .ok_or(InterfaceValidationError::Malformed {
                 context,
-                cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::SymbolName },
+                cause: InterfaceMalformedCause::Missing { field: InterfaceValidationField::SymbolName },
             })?;
 
             ExternalSymbolKey::named(owner, kind, name)
@@ -262,7 +282,10 @@ fn read_external_declaration_key(
 
     key.ok_or(InterfaceValidationError::Malformed {
         context,
-        cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Identity },
+        cause: InterfaceMalformedCause::DeclarationRule {
+            rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::ExternalDeclarationKind,
+            subject: None,
+        },
     })
 }
 
@@ -304,18 +327,15 @@ fn read_external_synthesized_key(
         }
     };
 
-    let key = ExternalSymbolKey::synthesized(owner, role, ordinal).ok_or(InterfaceValidationError::Malformed {
-        context,
-        cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Identity },
-    })?;
+    let key = ExternalSymbolKey::synthesized(owner, role, ordinal)
+        .map_err(|error| InterfaceValidationError::Malformed { context, cause: error.into() })?;
 
     if key.kind() != kind {
         return Err(InterfaceValidationError::Malformed {
             context,
-            cause: InterfaceMalformedCause::CountMismatch {
-                field: InterfaceValidationField::SymbolKind,
-                expected: u64::from(key.kind().to_wire()),
-                actual: u64::from(kind.to_wire()),
+            cause: InterfaceMalformedCause::DeclarationRule {
+                rule: DeclarationRule::SynthesizedKeyKind,
+                subject: None,
             },
         });
     }
@@ -406,7 +426,7 @@ fn read_string(
     if value.is_empty() {
         return Err(InterfaceValidationError::Malformed {
             context,
-            cause: InterfaceMalformedCause::InvalidValue { field },
+            cause: InterfaceMalformedCause::Missing { field },
         });
     }
 

@@ -199,12 +199,8 @@ impl ValidatedPackageInterface {
 
         let bytes = decoded.as_ref().map_err(Clone::clone)?.as_deref().unwrap_or(stored);
 
-        ValidatedInterfaceSection::new(entry, bytes).ok_or_else(|| {
-            malformed(
-                directory_entry_context(index, entry.raw_tag()),
-                InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::SectionEncoding },
-            )
-        })
+        // Decoding the section already rejected an unknown tag or encoding.
+        Ok(ValidatedInterfaceSection::new(entry, bytes).expect("a decoded section has a known tag and encoding"))
     }
 
     /// Decodes and validates the eager package identity and symbol-surface sections.

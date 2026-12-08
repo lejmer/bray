@@ -319,7 +319,7 @@ mod tests {
     }
 
     fn module_key() -> SymbolKey {
-        let path = ModulePathKey::try_new(["app"]).unwrap_or_else(|| panic!("module path must be valid"));
+        let path = ModulePathKey::try_new(["app"]).unwrap_or_else(|_| panic!("module path must be valid"));
 
         SymbolKey::module(SymbolRootKey::Package(package()), path)
     }

@@ -604,7 +604,7 @@ mod tests {
     #[test]
     fn invocation_plans_retain_typed_timeout_and_capture_policy() {
         let module =
-            ModulePathKey::try_new(["example", "tests"]).unwrap_or_else(|| panic!("test module path must be valid"));
+            ModulePathKey::try_new(["example", "tests"]).unwrap_or_else(|_| panic!("test module path must be valid"));
 
         let name = SymbolName::try_new("runs").unwrap_or_else(|| panic!("test name must be valid"));
 

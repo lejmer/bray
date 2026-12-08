@@ -56,7 +56,7 @@ pub(super) fn imported_path_prefix(
 
     if !remaining.is_empty()
         && let Some(package) = root.symbols().package(root.package())
-        && let Some(path) = ModulePathKey::try_new(package.identity().as_str().split('.'))
+        && let Ok(path) = ModulePathKey::try_new(package.identity().as_str().split('.'))
         && let Some(module) = root.symbols().module_by_path(root.package(), &path)
     {
         return (
@@ -86,7 +86,7 @@ pub(super) fn next_module_prefix(
     for length in 1..=references.len() {
         let parent_segments = parent.into_iter().flat_map(ModulePathKey::segments);
         let child_segments = references[..length].iter().map(NameReference::text);
-        let path = ModulePathKey::try_new(parent_segments.chain(child_segments))?;
+        let path = ModulePathKey::try_new(parent_segments.chain(child_segments)).ok()?;
 
         let Some(module) = symbols.module_by_path(owner, &path) else {
             continue;
@@ -135,7 +135,7 @@ pub(super) fn next_imported_module_prefix(
     for length in 1..=references.len() {
         let parent_segments = parent.into_iter().flat_map(ModulePathKey::segments);
         let child_segments = references[..length].iter().map(NameReference::text);
-        let path = ModulePathKey::try_new(parent_segments.chain(child_segments))?;
+        let path = ModulePathKey::try_new(parent_segments.chain(child_segments)).ok()?;
 
         let module = symbols.module_by_path(package, &path).or_else(|| {
             if parent.is_some() {
@@ -144,8 +144,9 @@ pub(super) fn next_imported_module_prefix(
 
             let package = symbols.package(package).expect("imported module prefix has a selected package");
 
-            let qualified = ModulePathKey::try_new(package.identity().as_str().split('.').chain(path.segments()))
-                .expect("qualified imported module path is nonempty");
+            // A package identity with an empty dot-separated part names no module.
+            let qualified =
+                ModulePathKey::try_new(package.identity().as_str().split('.').chain(path.segments())).ok()?;
 
             symbols.module_by_path(package.id(), &qualified)
         });
@@ -186,8 +187,8 @@ pub(super) fn compiler_known_module_for_imported(
     let path = if qualified {
         module.path().clone()
     } else {
-        ModulePathKey::try_new(package_components.chain(module.path().segments()))
-            .expect("compiler-known module path is nonempty")
+        // A package identity with an empty dot-separated part names no module.
+        ModulePathKey::try_new(package_components.chain(module.path().segments())).ok()?
     };
 
     symbols

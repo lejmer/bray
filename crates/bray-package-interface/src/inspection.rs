@@ -342,7 +342,7 @@ fn decode_surface_inspection_records(
         | InterfaceSectionTag::SourceProvenance => {
             return Err(InterfaceValidationError::Malformed {
                 context: crate::InterfaceValidationContext::Section(section.tag()),
-                cause: crate::InterfaceMalformedCause::InvalidValue {
+                cause: crate::InterfaceMalformedCause::Unsupported {
                     field: crate::InterfaceValidationField::SectionTag,
                 },
             });

@@ -177,7 +177,7 @@ fn library_interfaces_exclude_test_only_block_module_suffixes() {
 
     let production_module = ExternalSymbolKey::module(
         package.clone(),
-        ModulePathKey::try_new(["net"]).unwrap_or_else(|| panic!("production module path must be valid")),
+        ModulePathKey::try_new(["net"]).unwrap_or_else(|_| panic!("production module path must be valid")),
     )
     .unwrap_or_else(|| panic!("production module key must be valid"));
 
@@ -190,7 +190,7 @@ fn library_interfaces_exclude_test_only_block_module_suffixes() {
 
     let test_module = ExternalSymbolKey::module(
         package,
-        ModulePathKey::try_new(["net", "tests"]).unwrap_or_else(|| panic!("test module path must be valid")),
+        ModulePathKey::try_new(["net", "tests"]).unwrap_or_else(|_| panic!("test module path must be valid")),
     )
     .unwrap_or_else(|| panic!("test module key must be valid"));
 
@@ -492,7 +492,7 @@ fn target_gated_contributions_do_not_invalidate_package_interface_export() {
 
     let module = ExternalSymbolKey::module(
         package,
-        ModulePathKey::try_new(["app"]).unwrap_or_else(|| panic!("test module path must be valid")),
+        ModulePathKey::try_new(["app"]).unwrap_or_else(|_| panic!("test module path must be valid")),
     )
     .unwrap_or_else(|| panic!("test module key must be valid"));
 

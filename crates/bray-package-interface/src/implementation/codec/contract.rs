@@ -14,8 +14,8 @@ use super::super::{
     PackageImplementationIdentity, PackageImplementationSpecializationKey,
 };
 use super::wire::{
-    checked_u32, product_kind_from_wire, product_kind_to_wire, read_arguments, read_dependency, read_string,
-    wire_error, write_arguments, write_dependency, write_string,
+    check_strictly_increasing, checked_u32, host_size, product_kind_from_wire, product_kind_to_wire, read_arguments,
+    read_dependency, read_string, wire_error, write_arguments, write_dependency, write_string,
 };
 use crate::external_key::{read_external_key, write_external_key};
 
@@ -61,24 +61,27 @@ pub(in crate::implementation) fn decode_identity(
     let mut reader = WireReader::new(bytes);
     let mut budget = DecodeBudget::new(limits);
 
-    let package = PackageIdentity::try_new(read_string(&mut reader, limits)?).ok_or(
-        crate::implementation::invalid_value(crate::InterfaceValidationField::PackageName),
-    )?;
+    let package = PackageIdentity::try_new(read_string(&mut reader, limits, InterfaceValidationField::PackageName)?)
+        .expect("the string reader rejects an empty string");
 
-    let version = PackageVersion::try_new(&read_string(&mut reader, limits)?).ok_or(
-        crate::implementation::invalid_value(crate::InterfaceValidationField::PackageVersion),
-    )?;
+    let version_text = read_string(&mut reader, limits, InterfaceValidationField::PackageVersion)?;
 
-    let product = InterfaceProductIdentity::try_new(read_string(&mut reader, limits)?).ok_or(
-        crate::implementation::invalid_value(crate::InterfaceValidationField::ProductName),
-    )?;
+    let version =
+        PackageVersion::try_new(&version_text).ok_or_else(|| InterfaceValidationError::InvalidPackageVersion {
+            context: crate::InterfaceValidationContext::Artifact,
+            text: version_text.as_ref().into(),
+        })?;
+
+    let product =
+        InterfaceProductIdentity::try_new(read_string(&mut reader, limits, InterfaceValidationField::ProductName)?)
+            .expect("the string reader rejects an empty string");
 
     let kind = product_kind_from_wire(reader.read_u32().map_err(wire_error(InterfaceValidationField::ProductKind))?)?;
 
-    let public_surface = read_string(&mut reader, limits)?;
+    let public_surface = read_string(&mut reader, limits, InterfaceValidationField::PublicSurface)?;
 
     let interface = PackageInterfaceIdentity::try_new(package, version, product, kind, public_surface)
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?;
+        .expect("the string reader rejects an empty public surface");
 
     let interface_content_hash = InterfaceContentHash::from_bytes(
         reader
@@ -97,9 +100,7 @@ pub(in crate::implementation) fn decode_identity(
         .map_err(wire_error(InterfaceValidationField::SchemaRevision))?;
 
     if template_schema_revision != CURRENT_TEMPLATE_SCHEMA_REVISION.raw() {
-        return Err(crate::implementation::invalid_value(
-            crate::InterfaceValidationField::SchemaRevision,
-        ));
+        return Err(schema_revision_mismatch(template_schema_revision));
     }
 
     let configuration = read_configuration(&mut reader, &mut budget)?;
@@ -111,8 +112,7 @@ pub(in crate::implementation) fn decode_identity(
 
     limits.check(InterfaceLimit::RecordCount, u64::from(runtime_requirements_count))?;
 
-    let runtime_requirements_count = usize::try_from(runtime_requirements_count)
-        .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount))?;
+    let runtime_requirements_count = host_size(InterfaceValidationField::RecordCount, runtime_requirements_count)?;
 
     let mut runtime_requirements = budget.allocate_items_with_minimum(
         &reader,
@@ -126,20 +126,22 @@ pub(in crate::implementation) fn decode_identity(
         runtime_requirements.push(read_runtime_requirements(&mut reader, &mut budget)?);
     }
 
-    if runtime_requirements.windows(2).any(|pair| pair[0] >= pair[1])
-        || runtime_requirements_identity(runtime_requirements.iter()) != expected_runtime_requirements_identity
-    {
-        return Err(crate::implementation::invalid_value(
-            crate::InterfaceValidationField::RuntimeRequirements,
-        ));
+    check_strictly_increasing(InterfaceValidationField::RuntimeRequirements, &runtime_requirements)?;
+
+    let actual_runtime_requirements_identity = runtime_requirements_identity(runtime_requirements.iter());
+
+    if actual_runtime_requirements_identity != expected_runtime_requirements_identity {
+        return Err(InterfaceValidationError::RuntimeRequirementsIdentityMismatch {
+            expected: expected_runtime_requirements_identity,
+            actual: actual_runtime_requirements_identity,
+        });
     }
 
     let dependency_count = reader.read_u32().map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
     limits.check(InterfaceLimit::RecordCount, u64::from(dependency_count))?;
 
-    let dependency_count = usize::try_from(dependency_count)
-        .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount))?;
+    let dependency_count = host_size(InterfaceValidationField::RecordCount, dependency_count)?;
 
     let mut dependencies = budget.allocate_items_with_minimum(
         &reader,
@@ -155,9 +157,7 @@ pub(in crate::implementation) fn decode_identity(
 
     reader.finish().map_err(wire_error(InterfaceValidationField::Value))?;
 
-    if dependencies.windows(2).any(|pair| pair[0] >= pair[1]) {
-        return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordering));
-    }
+    check_strictly_increasing(InterfaceValidationField::Dependency, &dependencies)?;
 
     Ok(PackageImplementationIdentity::new(
         interface,
@@ -205,8 +205,7 @@ pub(in crate::implementation) fn decode_specialization_key(
 
     limits.check(InterfaceLimit::RecordCount, u64::from(witness_count))?;
 
-    let witness_count = usize::try_from(witness_count)
-        .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount))?;
+    let witness_count = host_size(InterfaceValidationField::RecordCount, witness_count)?;
 
     let mut witnesses = budget.allocate_items_with_minimum(
         reader,
@@ -225,9 +224,7 @@ pub(in crate::implementation) fn decode_specialization_key(
         ));
     }
 
-    if witnesses.windows(2).any(|pair| pair[0] >= pair[1]) {
-        return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordering));
-    }
+    check_strictly_increasing(InterfaceValidationField::Reference, &witnesses)?;
 
     let configuration = read_configuration(reader, &mut budget)?;
 
@@ -238,17 +235,14 @@ pub(in crate::implementation) fn decode_specialization_key(
     );
 
     if template_schema_revision != CURRENT_TEMPLATE_SCHEMA_REVISION {
-        return Err(crate::implementation::invalid_value(
-            crate::InterfaceValidationField::SchemaRevision,
-        ));
+        return Err(schema_revision_mismatch(template_schema_revision.raw()));
     }
 
     let dependency_count = reader.read_u32().map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
     limits.check(InterfaceLimit::RecordCount, u64::from(dependency_count))?;
 
-    let dependency_count = usize::try_from(dependency_count)
-        .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount))?;
+    let dependency_count = host_size(InterfaceValidationField::RecordCount, dependency_count)?;
 
     let mut dependencies = budget.allocate_items_with_minimum(
         reader,
@@ -262,9 +256,7 @@ pub(in crate::implementation) fn decode_specialization_key(
         dependencies.push(read_dependency(reader, limits)?);
     }
 
-    if dependencies.windows(2).any(|pair| pair[0] >= pair[1]) {
-        return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordering));
-    }
+    check_strictly_increasing(InterfaceValidationField::Dependency, &dependencies)?;
 
     Ok(PackageImplementationSpecializationKey::new(
         declaration,
@@ -287,4 +279,15 @@ pub(in crate::implementation) fn specialization_key_identity(key: &PackageImplem
     digest.write(encoder.bytes());
 
     digest.finalize()
+}
+
+fn schema_revision_mismatch(actual: u16) -> InterfaceValidationError {
+    InterfaceValidationError::Malformed {
+        context: InterfaceValidationContext::Artifact,
+        cause: crate::InterfaceMalformedCause::ValueMismatch {
+            field: InterfaceValidationField::SchemaRevision,
+            expected: u64::from(CURRENT_TEMPLATE_SCHEMA_REVISION.raw()),
+            actual: u64::from(actual),
+        },
+    }
 }

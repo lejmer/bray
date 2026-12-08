@@ -237,7 +237,7 @@ fn test_u32(value: usize) -> u32 {
 }
 
 fn module_key(package_key: &ExternalSymbolKey, module_path: &[std::sync::Arc<str>]) -> ExternalSymbolKey {
-    let Some(module_path) = ModulePathKey::try_new(module_path.iter().cloned()) else {
+    let Ok(module_path) = ModulePathKey::try_new(module_path.iter().cloned()) else {
         panic!("test module path must be valid");
     };
 

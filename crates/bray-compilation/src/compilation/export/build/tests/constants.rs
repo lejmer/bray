@@ -138,7 +138,7 @@ fn public_constant_callables_round_trip_as_implementation_bodies() {
 
     let module = ExternalSymbolKey::module(
         package.clone(),
-        ModulePathKey::try_new(["math"]).unwrap_or_else(|| panic!("test module path must be valid")),
+        ModulePathKey::try_new(["math"]).unwrap_or_else(|_| panic!("test module path must be valid")),
     )
     .unwrap_or_else(|| panic!("test module key must be valid"));
 

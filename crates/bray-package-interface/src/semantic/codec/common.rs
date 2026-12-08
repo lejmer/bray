@@ -55,8 +55,8 @@ pub(crate) fn read_symbol_reference(
         3 => {
             let key = read_compiler_known_key(reader, context)?;
 
-            let reference = crate::CompilerKnownSymbolReference::try_new(key)
-                .ok_or_else(|| invalid_value(InterfaceValidationField::CompilerKnownReference))?;
+            let reference =
+                crate::CompilerKnownSymbolReference::try_new(key).map_err(|error| malformed(error.into()))?;
 
             Ok(InterfaceSymbolReference::CompilerKnown(reference))
         }
@@ -126,15 +126,25 @@ fn read_compiler_known_key(
             1 if index == 0 => {
                 let declaration =
                     bray_compiler_known::CompilerKnownDeclarationKey::try_new(read_string(reader, context)?)
-                        .ok_or_else(|| invalid_value(InterfaceValidationField::Declaration))?;
+                        .ok_or_else(|| {
+                            malformed(InterfaceMalformedCause::DeclarationRule {
+                                rule:
+                                    bray_diagnostics::DiagnosticInterfaceDeclarationRule::CompilerKnownKeyNotIdentifier,
+                                subject: None,
+                            })
+                        })?;
 
                 let kind_raw = read_u32(reader, InterfaceValidationField::SymbolKind)?;
 
                 let kind = SymbolKind::from_wire(kind_raw)
                     .ok_or_else(|| invalid_discriminant(InterfaceValidationField::SymbolKind, kind_raw))?;
 
-                SymbolKey::compiler_known_declaration(declaration, kind)
-                    .ok_or_else(|| invalid_value(InterfaceValidationField::Identity))?
+                SymbolKey::compiler_known_declaration(declaration, kind).ok_or_else(|| {
+                    malformed(InterfaceMalformedCause::DeclarationRule {
+                        rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::CompilerKnownDeclarationKind,
+                        subject: None,
+                    })
+                })?
             }
             2 if index > 0 => {
                 let subject = key.ok_or_else(|| {
@@ -148,8 +158,8 @@ fn read_compiler_known_key(
 
                 let ordinal = read_optional_u32(reader, InterfaceValidationField::Ordinal)?.map(SymbolOrdinal::new);
 
-                let synthesized = SynthesizedSymbolKey::try_new(role, subject, ordinal)
-                    .ok_or_else(|| invalid_value(InterfaceValidationField::Identity))?;
+                let synthesized =
+                    SynthesizedSymbolKey::try_new(role, subject, ordinal).map_err(|error| malformed(error.into()))?;
 
                 SymbolKey::synthesized(synthesized)
             }
@@ -359,10 +369,6 @@ pub(in crate::semantic) const fn malformed(cause: InterfaceMalformedCause) -> In
         context: InterfaceValidationContext::Section(InterfaceSectionTag::SemanticRecordDirectory),
         cause,
     }
-}
-
-pub(in crate::semantic) const fn invalid_value(field: InterfaceValidationField) -> InterfaceValidationError {
-    malformed(InterfaceMalformedCause::InvalidValue { field })
 }
 
 /// Reports a broken package-interface semantic rule, with the local entity it concerns.

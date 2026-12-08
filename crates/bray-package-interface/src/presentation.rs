@@ -44,6 +44,7 @@ const fn diagnostic_kind(error: &InterfaceValidationError) -> DiagnosticKind {
         | InterfaceValidationError::TrailingBytes { .. }
         | InterfaceValidationError::Malformed { .. }
         | InterfaceValidationError::InvalidUtf8 { .. }
+        | InterfaceValidationError::InvalidPackageVersion { .. }
         | InterfaceValidationError::Compression { .. }
         | InterfaceValidationError::DigestUnavailable { .. }
         | InterfaceValidationError::AllocationUnavailable { .. }
@@ -57,6 +58,7 @@ const fn diagnostic_kind(error: &InterfaceValidationError) -> DiagnosticKind {
         }
         InterfaceValidationError::ArtifactHashMismatch { .. }
         | InterfaceValidationError::ContentHashMismatch { .. }
+        | InterfaceValidationError::RuntimeRequirementsIdentityMismatch { .. }
         | InterfaceValidationError::NativeUnitDigestMismatch { .. }
         | InterfaceValidationError::PayloadContentHashMismatch { .. }
         | InterfaceValidationError::UnknownSectionChecksumMismatch { .. } => DiagnosticKind::InterfaceHashMismatch,
@@ -160,6 +162,12 @@ pub(crate) fn diagnostic_failure(error: &InterfaceValidationError) -> Diagnostic
                 actual: diagnostic_digest(*actual.as_bytes()),
             }
         }
+        InterfaceValidationError::RuntimeRequirementsIdentityMismatch { expected, actual } => {
+            DiagnosticInterfaceValidationFailure::RuntimeRequirementsIdentityMismatch {
+                expected: diagnostic_digest(*expected),
+                actual: diagnostic_digest(*actual),
+            }
+        }
         InterfaceValidationError::ContentHashMismatch { expected, actual } => {
             DiagnosticInterfaceValidationFailure::ContentHashMismatch {
                 expected: diagnostic_digest(*expected.as_bytes()),
@@ -221,6 +229,12 @@ pub(crate) fn diagnostic_failure(error: &InterfaceValidationError) -> Diagnostic
             DiagnosticInterfaceValidationFailure::ExecutableTemplateTargetMismatch {
                 expected: *expected,
                 actual: *actual,
+            }
+        }
+        InterfaceValidationError::InvalidPackageVersion { context, text } => {
+            DiagnosticInterfaceValidationFailure::InvalidPackageVersion {
+                context: diagnostic_context(*context),
+                text: text.clone(),
             }
         }
         InterfaceValidationError::ImplementationInterfaceIdentityMismatch { expected, actual } => {
@@ -338,6 +352,7 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::Ordering => Diagnostic::Ordering,
         Field::ReservedBytes => Diagnostic::ReservedBytes,
         Field::PayloadDiscriminator => Diagnostic::PayloadDiscriminator,
+        Field::PayloadDiscriminatorPadding => Diagnostic::PayloadDiscriminatorPadding,
         Field::FamilySize => Diagnostic::FamilySize,
         Field::PlatformService => Diagnostic::PlatformService,
         Field::ModulePath => Diagnostic::ModulePath,
@@ -387,6 +402,13 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::TargetIdentity => Diagnostic::TargetIdentity,
         Field::PanicAbi => Diagnostic::PanicAbi,
         Field::CoherenceIndex => Diagnostic::CoherenceIndex,
+        Field::RuntimeIdentity => Diagnostic::RuntimeIdentity,
+        Field::PublicSurface => Diagnostic::PublicSurface,
+        Field::NativeLinkName => Diagnostic::NativeLinkName,
+        Field::PointerWidth => Diagnostic::PointerWidth,
+        Field::PointerAlignment => Diagnostic::PointerAlignment,
+        Field::StackAlignment => Diagnostic::StackAlignment,
+        Field::InnerIterations => Diagnostic::InnerIterations,
         Field::ProtectedFrame => Diagnostic::ProtectedFrame,
         Field::RuntimeAbiVersion => Diagnostic::RuntimeAbiVersion,
         Field::ProvenanceRange => Diagnostic::ProvenanceRange,

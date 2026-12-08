@@ -121,6 +121,25 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         Rule::DirectoryTemplateRecords => {
             "lists declaration template entries that do not name each template record exactly once"
         }
+        Rule::ModuleOwnerNotPackage => "gives a module key an owner that is not a package",
+        Rule::ExternalDeclarationKind => "names an external declaration of a kind that another package cannot declare",
+        Rule::CompilerKnownDeclarationKind => "names a compiler-known declaration of a kind that source cannot declare",
+        Rule::CompilerKnownKeyNotIdentifier => {
+            "names a compiler-known declaration by a key that is not a catalog identifier"
+        }
+        Rule::SynthesizedOrdinalRequired => "omits the ordinal of a synthesized symbol whose role numbers its symbols",
+        Rule::SynthesizedOrdinalForbidden => {
+            "gives an ordinal to a synthesized symbol whose role names a single symbol"
+        }
+        Rule::CompilerKnownReferenceDepth => "builds a compiler-known reference from more than 256 key components",
+        Rule::CompilerKnownReferenceRoot => {
+            "gives a compiler-known reference a key that leads to no compiler-known declaration"
+        }
+        Rule::ConstantBodyOwnerNotCallable => "gives a constant callable body to a declaration that is not callable",
+        Rule::ModuleKeyKind => "gives a module key to a symbol that is not a module",
+        Rule::PackageKeyKind => "gives a package key to a symbol that is not a package",
+        Rule::PackageKeyContainer => "gives a package key to a symbol that has a container",
+        Rule::SynthesizedKeyKind => "gives a symbol a synthesized key whose role produces another kind",
         Rule::DirectoryRecordDuplicate => "lists more than one record of one kind for an owner",
     }
 }

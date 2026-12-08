@@ -85,8 +85,8 @@ pub use imported::{
 };
 pub use interface::{ImportedInterfaceId, InterfaceSymbolId};
 pub use key::{
-    ModulePathKey, PackageIdentity, SymbolKey, SymbolKeyData, SymbolOrdinal, SymbolRootKey, SynthesizedSymbolKey,
-    SynthesizedSymbolRole,
+    ModulePathKey, ModulePathKeyError, PackageIdentity, SymbolKey, SymbolKeyData, SymbolOrdinal, SymbolRootKey,
+    SynthesizedOrdinalError, SynthesizedSymbolKey, SynthesizedSymbolRole,
 };
 pub use kind::{SymbolKind, SymbolRelationshipKind};
 pub use local::{

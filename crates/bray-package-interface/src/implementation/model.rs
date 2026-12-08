@@ -259,8 +259,8 @@ pub enum PackageImplementationArtifactBuildError {
     InvalidExecutableOwner(InterfaceSymbolId),
     /// A native boundary owner is missing or is not a function.
     InvalidNativeBoundaryOwner(InterfaceSymbolId),
-    /// A payload owner is missing, is not callable, or disagrees with the body category.
-    InvalidCallableOwner(InterfaceSymbolId),
+    /// A payload owner is missing, is not callable, or disagrees with the body category, for the given cause.
+    InvalidCallableOwner(InterfaceSymbolId, crate::InterfaceMalformedCause),
     /// A checked body does not form a valid source-independent template graph.
     InvalidBody(InterfaceValidationError),
     /// The encoded artifact does not form a canonical demand-addressable container.

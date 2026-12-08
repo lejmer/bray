@@ -449,7 +449,7 @@ mod tests {
         let package = package_identity("example.package");
         let package_key = ExternalSymbolKey::package(package_identity("example.package"));
 
-        let Some(path) = ModulePathKey::try_new(["example"]) else {
+        let Ok(path) = ModulePathKey::try_new(["example"]) else {
             panic!("test module path must be valid");
         };
 

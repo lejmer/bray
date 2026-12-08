@@ -147,7 +147,14 @@ fn decode_entry(decoder: &mut Decoder<'_>, product: &ProductIdentity) -> Result<
         .map(|_| decoder.string().map(str::to_owned))
         .collect::<Result<Vec<_>, _>>()?;
 
-    let module = ModulePathKey::try_new(segments).ok_or(TestProtocolError::Malformed)?;
+    let module = match ModulePathKey::try_new(segments) {
+        Ok(module) => module,
+        // The protocol reports every shape violation as one malformed record.
+        Err(bray_symbols::ModulePathKeyError::NoSegments | bray_symbols::ModulePathKeyError::EmptySegment { .. }) => {
+            return Err(TestProtocolError::Malformed);
+        }
+    };
+
     let name = SymbolName::try_new(decoder.string()?).ok_or(TestProtocolError::Malformed)?;
 
     let package: [u8; 32] = decoder.bytes()?.try_into().map_err(|_| TestProtocolError::Malformed)?;
@@ -235,7 +242,7 @@ mod tests {
 
     fn entry(product: ProductIdentity) -> TestEntryMetadata {
         let module =
-            ModulePathKey::try_new(["example", "tests"]).unwrap_or_else(|| panic!("test module path must be valid"));
+            ModulePathKey::try_new(["example", "tests"]).unwrap_or_else(|_| panic!("test module path must be valid"));
 
         let name = SymbolName::try_new("runs").unwrap_or_else(|| panic!("test function name must be valid"));
 

@@ -90,6 +90,7 @@ define_interface_validation_fields! {
     Ordering => "ordering", "Stable ordering contract.";
     ReservedBytes => "reserved_bytes", "Reserved bytes that must be zero.";
     PayloadDiscriminator => "payload_discriminator", "Discriminator that selects an implementation payload within its owner.";
+    PayloadDiscriminatorPadding => "payload_discriminator_padding", "Zero padding after the used part of a payload discriminator.";
     FamilySize => "family_size", "Number of payloads in an executable template family.";
     PlatformService => "platform_service", "Platform service that an implementation payload provides.";
     ModulePath => "module_path", "Module path of an external symbol key.";
@@ -139,6 +140,13 @@ define_interface_validation_fields! {
     TargetIdentity => "target_identity", "Target identity of a runtime requirement.";
     PanicAbi => "panic_abi", "Panic calling convention of a runtime requirement.";
     CoherenceIndex => "coherence_index", "Coherence record index listed by an implementation.";
+    RuntimeIdentity => "runtime_identity", "Runtime identity named by an implementation configuration.";
+    PublicSurface => "public_surface", "Public surface identity of a package interface.";
+    NativeLinkName => "native_link_name", "Library name of a native link requirement.";
+    PointerWidth => "pointer_width", "Pointer width of a target machine, in bits.";
+    PointerAlignment => "pointer_alignment", "Pointer alignment of a target machine, in bytes.";
+    StackAlignment => "stack_alignment", "Stack alignment of a target machine, in bytes.";
+    InnerIterations => "inner_iterations", "Inner iteration count of a performance observation interval.";
     ProtectedFrame => "protected_frame", "Protected asynchronous frame identity.";
     RuntimeAbiVersion => "runtime_abi_version", "Runtime ABI version.";
     ProvenanceRange => "provenance_range", "Source range of a provenance record.";
@@ -614,6 +622,13 @@ pub enum DiagnosticInterfaceValidationFailure {
         /// Hash computed from retained bytes.
         actual: DiagnosticArtifactDigest,
     },
+    /// Runtime requirements identity does not match the retained runtime requirements.
+    RuntimeRequirementsIdentityMismatch {
+        /// Identity declared by the artifact.
+        expected: DiagnosticArtifactDigest,
+        /// Identity computed from the retained runtime requirements.
+        actual: DiagnosticArtifactDigest,
+    },
     /// Semantic content hash does not match retained section identities.
     ContentHashMismatch {
         /// Content hash declared by the artifact.
@@ -659,6 +674,13 @@ pub enum DiagnosticInterfaceValidationFailure {
         expected: [u8; 32],
         /// Target compatibility digest declared by the executable template.
         actual: [u8; 32],
+    },
+    /// A package version is not a valid semantic version.
+    InvalidPackageVersion {
+        /// Region containing the version.
+        context: DiagnosticInterfaceValidationContext,
+        /// Rejected version text.
+        text: Box<str>,
     },
     /// An implementation artifact belongs to a different package interface.
     ImplementationInterfaceIdentityMismatch {
@@ -745,11 +767,13 @@ impl DiagnosticInterfaceValidationFailure {
             Self::SurfaceBuild { .. } => "surface_build",
             Self::ArtifactHashMismatch { .. } => "artifact_hash_mismatch",
             Self::ContentHashMismatch { .. } => "content_hash_mismatch",
+            Self::RuntimeRequirementsIdentityMismatch { .. } => "runtime_requirements_identity_mismatch",
             Self::PayloadChecksumMismatch { .. } => "payload_checksum_mismatch",
             Self::PayloadContentHashMismatch { .. } => "payload_content_hash_mismatch",
             Self::SpecializationKeyMismatch { .. } => "specialization_key_mismatch",
             Self::ImplementationConfigurationMismatch { .. } => "implementation_configuration_mismatch",
             Self::ExecutableTemplateTargetMismatch { .. } => "executable_template_target_mismatch",
+            Self::InvalidPackageVersion { .. } => "invalid_package_version",
             Self::ImplementationInterfaceIdentityMismatch { .. } => "implementation_interface_identity_mismatch",
             Self::ImplementationDependencyMismatch { .. } => "implementation_dependency_mismatch",
             Self::SectionChecksumMismatch { .. } => "section_checksum_mismatch",

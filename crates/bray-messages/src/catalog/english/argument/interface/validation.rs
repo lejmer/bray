@@ -8,7 +8,9 @@ use super::semantic_value::format_english_semantic_value_defect;
 use super::template_rule::format_english_interface_template_rule;
 use super::unit_rule::{format_english_mir_validation_rule, format_english_unit_rule_location};
 use super::{format_english_interface_limit, format_english_interface_section};
-use crate::catalog::english::argument::source::{format_english_artifact_digest, format_english_io_error_kind};
+use crate::catalog::english::argument::source::{
+    format_english_artifact_digest, format_english_io_error_kind, format_english_quoted_code,
+};
 
 pub(crate) fn format_english_interface_validation_failure(
     failure: &bray_diagnostics::DiagnosticInterfaceValidationFailure,
@@ -103,6 +105,9 @@ pub(crate) fn format_english_interface_validation_failure(
         Failure::ContentHashMismatch { expected, actual } => {
             format_digest_mismatch("semantic content hash", expected, actual)
         }
+        Failure::RuntimeRequirementsIdentityMismatch { expected, actual } => {
+            format_digest_mismatch("runtime requirements identity", expected, actual)
+        }
         Failure::PayloadChecksumMismatch { context, expected, actual } => format!(
             "{} declares checksum {}, but its encoded bytes have checksum {}",
             format_context(context),
@@ -129,6 +134,11 @@ pub(crate) fn format_english_interface_validation_failure(
             "executable template was lowered for target contract 0x{}, but target contract 0x{} is required",
             hex_bytes(actual),
             hex_bytes(expected),
+        ),
+        Failure::InvalidPackageVersion { context, text } => format!(
+            "{} has package version {}, which is not a semantic version",
+            format_context(context),
+            format_english_quoted_code(text),
         ),
         Failure::ImplementationInterfaceIdentityMismatch { expected, actual } => format!(
             "implementation artifact targets {}, but {} is required",

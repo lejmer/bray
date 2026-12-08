@@ -60,9 +60,26 @@ pub(crate) fn decode_semantics_with_context(
 
     let encoded_directory = directory::decode_semantic_directory(directory, limits, &mut context)?;
 
-    if encoded_directory.as_ref() != semantics.semantic_directory().as_ref() {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::RecordPayload,
+    let expected = semantics.semantic_directory();
+    let field = crate::InterfaceValidationField::SemanticDirectoryEntry;
+
+    if encoded_directory.len() != expected.len() {
+        return Err(crate::semantic::codec::malformed(
+            crate::InterfaceMalformedCause::CountMismatch {
+                field,
+                expected: expected.len() as u64,
+                actual: encoded_directory.len() as u64,
+            },
+        ));
+    }
+
+    if let Some(index) = encoded_directory
+        .iter()
+        .zip(expected.iter())
+        .position(|(actual, expected)| actual != expected)
+    {
+        return Err(crate::semantic::codec::malformed(
+            crate::InterfaceMalformedCause::InvalidValueAt { field, index: index as u64 },
         ));
     }
 
@@ -243,9 +260,10 @@ pub(super) fn required_section<'bytes>(
     sections: &'bytes [ValidatedInterfaceSection<'bytes>],
     tag: InterfaceSectionTag,
 ) -> Result<ValidatedInterfaceSection<'bytes>, InterfaceValidationError> {
-    optional_section(sections, tag).ok_or(crate::semantic::codec::invalid_value(
-        crate::InterfaceValidationField::RecordPayload,
-    ))
+    optional_section(sections, tag).ok_or(InterfaceValidationError::Malformed {
+        context: crate::InterfaceValidationContext::Section(tag),
+        cause: crate::InterfaceMalformedCause::Missing { field: crate::InterfaceValidationField::SectionTag },
+    })
 }
 
 fn optional_section<'bytes>(

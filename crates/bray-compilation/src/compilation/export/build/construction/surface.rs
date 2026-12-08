@@ -322,9 +322,15 @@ fn external_key(
 
     let key = match graph.symbol_key(symbol).map(|key| key.data()) {
         Some(SymbolKeyData::Module { path, .. }) => ExternalSymbolKey::module(owner_key.clone(), path.clone()),
-        Some(SymbolKeyData::Synthesized(synthesized)) => {
+        Some(SymbolKeyData::Synthesized(synthesized)) => Some(
             ExternalSymbolKey::synthesized(owner_key, synthesized.role(), external_synthesized_ordinal(synthesized))
-        }
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "export IncompletePublicDeclarationSemantics contract failed: declaration={:?}, cause={error:?}",
+                        symbol.kind()
+                    )
+                }),
+        ),
         Some(SymbolKeyData::SourceDeclaration { .. }) => external_declaration_key(graph, owner, owner_key, symbol),
         _ => None,
     }

@@ -93,7 +93,9 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
                 value: DiagnosticProblemFieldValueJson::Problem(Box::new(interface_symbol_graph_problem_json(cause))),
             }],
         ),
-        Failure::ArtifactHashMismatch { expected, actual } | Failure::ContentHashMismatch { expected, actual } => {
+        Failure::ArtifactHashMismatch { expected, actual }
+        | Failure::ContentHashMismatch { expected, actual }
+        | Failure::RuntimeRequirementsIdentityMismatch { expected, actual } => {
             problem(failure.as_str(), digest_fields(expected, actual))
         }
         Failure::PayloadChecksumMismatch { context, expected, actual }
@@ -111,6 +113,12 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
                 problem_text("expected", hex_bytes(expected)),
                 problem_text("actual", hex_bytes(actual)),
             ],
+        ),
+        Failure::InvalidPackageVersion { context, text } => problem(
+            failure.as_str(),
+            validation_context_fields(context)
+                .into_iter()
+                .chain([problem_text("text", text.as_ref())]),
         ),
         Failure::ImplementationInterfaceIdentityMismatch { expected, actual } => problem(
             failure.as_str(),

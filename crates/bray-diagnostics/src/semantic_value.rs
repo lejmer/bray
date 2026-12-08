@@ -73,6 +73,22 @@ define_semantic_value_defects! {
     LayoutAlignment => "layout_alignment";
     /// A layout size is not a multiple of its alignment.
     LayoutSize => "layout_size";
+    /// A bit width is not a whole number of bytes.
+    NotWholeBytes => "not_whole_bytes";
+    /// The target name property differs from the target identity.
+    TargetIdentityNameMismatch => "target_identity_name_mismatch";
+    /// The target architecture property differs from the target machine.
+    TargetArchitectureMismatch => "target_architecture_mismatch";
+    /// The pointer bits property differs from the target machine.
+    TargetPointerBitsMismatch => "target_pointer_bits_mismatch";
+    /// The pointer bytes property differs from the target machine.
+    TargetPointerBytesMismatch => "target_pointer_bytes_mismatch";
+    /// The little-endian property differs from the target machine.
+    TargetLittleEndianMismatch => "target_little_endian_mismatch";
+    /// The big-endian property differs from the target machine.
+    TargetBigEndianMismatch => "target_big_endian_mismatch";
+    /// An alignment is not a power of two.
+    NotPowerOfTwo => "not_power_of_two";
     /// A checked template node proves an unsigned value width above 64 bits.
     TemplateIntegerWidth => "template_integer_width";
     /// Members of a set are not in strictly increasing order.

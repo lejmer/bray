@@ -78,8 +78,8 @@ fn required_section(
 ) -> Result<ValidatedInterfaceSection<'_>, InterfaceValidationError> {
     interface.section(tag)?.ok_or_else(|| {
         malformed(
-            InterfaceValidationContext::Artifact,
-            InterfaceMalformedCause::Missing { field: section_field(tag) },
+            InterfaceValidationContext::Section(tag),
+            InterfaceMalformedCause::Missing { field: InterfaceValidationField::SectionTag },
         )
     })
 }
@@ -135,7 +135,7 @@ pub(crate) fn decode_strings(
         })?;
 
         if value.is_empty() {
-            return Err(invalid_value(record_context, InterfaceValidationField::String));
+            return Err(missing(record_context, InterfaceValidationField::String));
         }
 
         if strings.last().is_some_and(|previous: &Arc<str>| previous.as_ref() >= value) {
@@ -168,7 +168,7 @@ pub(crate) fn decode_metadata(
     if section.record_count() != 1 {
         return Err(malformed(
             context,
-            InterfaceMalformedCause::CountMismatch {
+            InterfaceMalformedCause::ValueMismatch {
                 field: InterfaceValidationField::RecordCount,
                 expected: 1,
                 actual: section.record_count(),
@@ -178,9 +178,9 @@ pub(crate) fn decode_metadata(
 
     let mut reader = WireReader::new(section.bytes());
 
-    let package = package_identity(read_string(&mut reader, strings, context)?, context)?;
+    let package = package_identity(read_string(&mut reader, strings, context)?);
     let version = package_version(read_string(&mut reader, strings, context)?, context)?;
-    let product = product_identity(read_string(&mut reader, strings, context)?, context)?;
+    let product = product_identity(read_string(&mut reader, strings, context)?);
 
     let kind = read_tag(&mut reader, context, InterfaceValidationField::ProductKind)?;
     let public_surface = read_string(&mut reader, strings, context)?;
@@ -189,8 +189,10 @@ pub(crate) fn decode_metadata(
         .finish()
         .map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
 
-    PackageInterfaceIdentity::try_new(package, version, product, kind, Arc::clone(public_surface))
-        .ok_or_else(|| invalid_value(context, InterfaceValidationField::Identity))
+    Ok(
+        PackageInterfaceIdentity::try_new(package, version, product, kind, Arc::clone(public_surface))
+            .expect("the string table rejects an empty string"),
+    )
 }
 
 pub(crate) fn decode_dependencies(
@@ -209,9 +211,9 @@ pub(crate) fn decode_dependencies(
     for index in 0..count {
         let record_context = record_context(section, index);
 
-        let package = package_identity(read_string(&mut reader, strings, record_context)?, record_context)?;
+        let package = package_identity(read_string(&mut reader, strings, record_context)?);
 
-        let product = product_identity(read_string(&mut reader, strings, record_context)?, record_context)?;
+        let product = product_identity(read_string(&mut reader, strings, record_context)?);
 
         let hash = InterfaceContentHash::from_bytes(
             reader
@@ -351,7 +353,7 @@ pub(crate) fn decode_exports(
 
         let owner = InterfaceSymbolId::new(read_u32(&mut reader, record_context, InterfaceValidationField::Owner)?);
 
-        let name = symbol_name(read_string(&mut reader, strings, record_context)?, record_context)?;
+        let name = symbol_name(read_string(&mut reader, strings, record_context)?);
 
         let kind: ExportedLookupKind = read_tag(&mut reader, record_context, InterfaceValidationField::SymbolKind)?;
 
@@ -377,7 +379,7 @@ pub(crate) fn decode_exports(
                 let key = super::reference::decode_compiler_known_key(&mut reader, strings, budget, record_context)?;
 
                 let reference = crate::CompilerKnownSymbolReference::try_new(key)
-                    .ok_or_else(|| invalid_value(record_context, InterfaceValidationField::CompilerKnownReference))?;
+                    .map_err(|error| malformed(record_context, error.into()))?;
 
                 InterfaceSymbolReference::CompilerKnown(reference)
             }
@@ -428,34 +430,24 @@ pub(super) fn read_string<'a>(
     })
 }
 
-pub(super) fn package_identity(
-    value: &Arc<str>,
-    context: InterfaceValidationContext,
-) -> Result<PackageIdentity, InterfaceValidationError> {
-    PackageIdentity::try_new(Arc::clone(value))
-        .ok_or_else(|| invalid_value(context, InterfaceValidationField::PackageName))
+pub(super) fn package_identity(value: &Arc<str>) -> PackageIdentity {
+    PackageIdentity::try_new(Arc::clone(value)).expect("the string table rejects an empty string")
 }
 
 fn package_version(
     value: &str,
     context: InterfaceValidationContext,
 ) -> Result<PackageVersion, InterfaceValidationError> {
-    PackageVersion::try_new(value).ok_or_else(|| invalid_value(context, InterfaceValidationField::PackageVersion))
+    PackageVersion::try_new(value)
+        .ok_or_else(|| InterfaceValidationError::InvalidPackageVersion { context, text: value.into() })
 }
 
-fn product_identity(
-    value: &Arc<str>,
-    context: InterfaceValidationContext,
-) -> Result<InterfaceProductIdentity, InterfaceValidationError> {
-    InterfaceProductIdentity::try_new(Arc::clone(value))
-        .ok_or_else(|| invalid_value(context, InterfaceValidationField::ProductName))
+fn product_identity(value: &Arc<str>) -> InterfaceProductIdentity {
+    InterfaceProductIdentity::try_new(Arc::clone(value)).expect("the string table rejects an empty string")
 }
 
-pub(super) fn symbol_name(
-    value: &Arc<str>,
-    context: InterfaceValidationContext,
-) -> Result<SymbolName, InterfaceValidationError> {
-    SymbolName::try_new(Arc::clone(value)).ok_or_else(|| invalid_value(context, InterfaceValidationField::SymbolName))
+pub(super) fn symbol_name(value: &Arc<str>) -> SymbolName {
+    SymbolName::try_new(Arc::clone(value)).expect("the string table rejects an empty string")
 }
 
 pub(super) fn read_tag<T: WireTag>(
@@ -484,18 +476,6 @@ fn record_context(section: ValidatedInterfaceSection<'_>, index: usize) -> Inter
     InterfaceValidationContext::Record { section: section.tag(), index: index as u64 }
 }
 
-fn section_field(tag: InterfaceSectionTag) -> InterfaceValidationField {
-    match tag {
-        InterfaceSectionTag::Strings => InterfaceValidationField::String,
-        InterfaceSectionTag::PackageMetadata => InterfaceValidationField::Identity,
-        InterfaceSectionTag::Dependencies => InterfaceValidationField::Dependency,
-        InterfaceSectionTag::SymbolIdentities => InterfaceValidationField::SymbolName,
-        InterfaceSectionTag::Relationships => InterfaceValidationField::Reference,
-        InterfaceSectionTag::ExportedLookup => InterfaceValidationField::Reference,
-        _ => InterfaceValidationField::Value,
-    }
-}
-
 fn validate_order<T: Ord>(values: &[T], section: InterfaceSectionTag) -> Result<(), InterfaceValidationError> {
     if let Some(index) = values.windows(2).position(|pair| pair[0] >= pair[1]) {
         return Err(malformed(
@@ -520,11 +500,11 @@ pub(super) const fn malformed(
     InterfaceValidationError::Malformed { context, cause }
 }
 
-pub(super) const fn invalid_value(
+pub(super) const fn missing(
     context: InterfaceValidationContext,
     field: InterfaceValidationField,
 ) -> InterfaceValidationError {
-    malformed(context, InterfaceMalformedCause::InvalidValue { field })
+    malformed(context, InterfaceMalformedCause::Missing { field })
 }
 
 pub(super) const fn invalid_discriminant(

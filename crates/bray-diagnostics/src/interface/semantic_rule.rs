@@ -367,6 +367,32 @@ define_interface_rules! {
         DirectoryRecordMissing => "directory_record_missing";
         /// The directory entries of declaration templates do not name each template record exactly once.
         DirectoryTemplateRecords => "directory_template_records";
+        /// A module key belongs to a symbol that is not a package.
+        ModuleOwnerNotPackage => "module_owner_not_package";
+        /// An external declaration key names a kind that another package cannot declare.
+        ExternalDeclarationKind => "external_declaration_kind";
+        /// A compiler-known declaration key names a kind that source cannot declare.
+        CompilerKnownDeclarationKind => "compiler_known_declaration_kind";
+        /// A compiler-known declaration key is not a catalog identifier.
+        CompilerKnownKeyNotIdentifier => "compiler_known_key_not_identifier";
+        /// A synthesized symbol key has no ordinal although its role numbers its symbols.
+        SynthesizedOrdinalRequired => "synthesized_ordinal_required";
+        /// A synthesized symbol key has an ordinal although its role names a single symbol.
+        SynthesizedOrdinalForbidden => "synthesized_ordinal_forbidden";
+        /// A compiler-known reference has more key components than its limit of 256.
+        CompilerKnownReferenceDepth => "compiler_known_reference_depth";
+        /// A compiler-known reference does not lead to a compiler-known declaration.
+        CompilerKnownReferenceRoot => "compiler_known_reference_root";
+        /// A constant callable body belongs to a declaration that is not callable.
+        ConstantBodyOwnerNotCallable => "constant_body_owner_not_callable";
+        /// A module key belongs to a symbol that is not a module.
+        ModuleKeyKind => "module_key_kind";
+        /// A package key belongs to a symbol that is not a package.
+        PackageKeyKind => "package_key_kind";
+        /// A package key belongs to a symbol that has a container.
+        PackageKeyContainer => "package_key_container";
+        /// A synthesized key produces a kind other than the kind of its symbol.
+        SynthesizedKeyKind => "synthesized_key_kind";
         /// A directory lists more than one record of one kind for an owner.
         DirectoryRecordDuplicate => "directory_record_duplicate";
     }
@@ -521,6 +547,8 @@ define_interface_rules! {
         PredicateTemplateCount => "predicate_template_count";
         /// A predicate definition template belongs to a declaration without a predicate definition.
         TemplateWithoutPredicate => "template_without_predicate";
+        /// A constant callable body holds a template of another kind.
+        ConstantBodyTemplateKind => "constant_body_template_kind";
         /// A node refers to a node that does not come before it.
         NodeNotPrior => "node_not_prior";
         /// A borrow node has a type that is not a borrow.
