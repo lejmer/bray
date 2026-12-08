@@ -469,6 +469,8 @@ pub enum DiagnosticProjectCommandFailure {
     MalformedTestCatalog {
         /// Exact catalog file that could not be decoded.
         path: PathBuf,
+        /// Exact defect and the part of the catalog that holds it.
+        failure: crate::DiagnosticTestProtocolMalformed,
     },
     /// Published test data repeats one product-qualified declaration identity.
     DuplicateTestCatalogEntry {
@@ -497,6 +499,8 @@ pub enum DiagnosticProjectCommandFailure {
     TestCatalogCapacityExceeded {
         /// Exact catalog file exceeding decoder limits.
         path: PathBuf,
+        /// Exceeded bound with the declared and supported sizes.
+        limit: crate::DiagnosticTestProtocolLimitExceeded,
     },
     /// A test-host file changed after its publication identity was established.
     TestHostChanged {

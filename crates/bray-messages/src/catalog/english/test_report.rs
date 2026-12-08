@@ -137,9 +137,16 @@ pub(crate) fn infrastructure_failure(
         TestInfrastructureFailureKind::TimeoutClosed => "timeout admission is closed",
         TestInfrastructureFailureKind::HostCommandUnreadable => {
             return Some(format!(
-                "Test {identity}: the test host exited with status {}, which means it could not read or decode the \
-                 command that the runner sent",
+                "Test {identity}: the test host exited with status {}, which means it could not read the command that \
+                 the runner sent",
                 bray_test_protocol::TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE
+            ));
+        }
+        TestInfrastructureFailureKind::HostMessageRejected => {
+            return Some(format!(
+                "Test {identity}: the test host exited with status {}, which means it rejected a message that the \
+                 runner sent",
+                bray_test_protocol::TEST_HOST_MESSAGE_REJECTED_EXIT_CODE
             ));
         }
         TestInfrastructureFailureKind::HostResultUnwritable => {
@@ -148,19 +155,11 @@ pub(crate) fn infrastructure_failure(
                 bray_test_protocol::TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE
             ));
         }
-        TestInfrastructureFailureKind::ResultMalformed => {
+        TestInfrastructureFailureKind::ResultMalformed(malformed) => {
             return Some(format!(
-                "Test {identity}: the test host wrote a result file that is not a valid test result"
+                "Test {identity}: {}",
+                super::argument::format_english_test_protocol_malformed("the test host's result", malformed)
             ));
-        }
-        TestInfrastructureFailureKind::ResultInvalidUtf8 => {
-            return Some(match failure.detail_code() {
-                Some(offset) => format!(
-                    "Test {identity}: a text field in the test host's result is not valid UTF-8: invalid byte at \
-                     offset {offset} of that field"
-                ),
-                None => format!("Test {identity}: a text field in the test host's result is not valid UTF-8"),
-            });
         }
         TestInfrastructureFailureKind::ResultUnsupportedVersion => {
             return Some(match failure.detail_code() {
@@ -174,9 +173,10 @@ pub(crate) fn infrastructure_failure(
                 ),
             });
         }
-        TestInfrastructureFailureKind::ResultResourceLimit => {
+        TestInfrastructureFailureKind::ResultResourceLimit(limit) => {
             return Some(format!(
-                "Test {identity}: the test host's result exceeds a size limit of the test protocol"
+                "Test {identity}: {}",
+                super::argument::format_english_test_protocol_limit("the test host's result", limit)
             ));
         }
         TestInfrastructureFailureKind::TimeoutClock(status) => {
@@ -203,6 +203,10 @@ pub(crate) fn infrastructure_failure(
 
 #[cfg(test)]
 mod tests {
+    use bray_diagnostics::{
+        DiagnosticTestProtocolContext, DiagnosticTestProtocolField, DiagnosticTestProtocolLimit,
+        DiagnosticTestProtocolLimitExceeded, DiagnosticTestProtocolMalformed, DiagnosticTestProtocolMalformedCause,
+    };
     use bray_test_protocol::{TestInfrastructureFailure, TestInfrastructureFailureKind};
 
     use super::infrastructure_failure;
@@ -213,8 +217,14 @@ mod tests {
             (
                 TestInfrastructureFailureKind::HostCommandUnreadable,
                 None,
-                "Test app.example: the test host exited with status 121, which means it could not read or decode the \
-                 command that the runner sent",
+                "Test app.example: the test host exited with status 121, which means it could not read the command \
+                 that the runner sent",
+            ),
+            (
+                TestInfrastructureFailureKind::HostMessageRejected,
+                None,
+                "Test app.example: the test host exited with status 123, which means it rejected a message that the \
+                 runner sent",
             ),
             (
                 TestInfrastructureFailureKind::HostResultUnwritable,
@@ -222,15 +232,16 @@ mod tests {
                 "Test app.example: the test host exited with status 122, which means it could not write its result",
             ),
             (
-                TestInfrastructureFailureKind::ResultMalformed,
+                TestInfrastructureFailureKind::ResultMalformed(DiagnosticTestProtocolMalformed {
+                    context: DiagnosticTestProtocolContext::SuppressedOutcome { index: 1 },
+                    cause: DiagnosticTestProtocolMalformedCause::InvalidUtf8 {
+                        field: DiagnosticTestProtocolField::PanicMessage,
+                        offset: 7,
+                    },
+                }),
                 None,
-                "Test app.example: the test host wrote a result file that is not a valid test result",
-            ),
-            (
-                TestInfrastructureFailureKind::ResultInvalidUtf8,
-                Some(7),
-                "Test app.example: a text field in the test host's result is not valid UTF-8: invalid byte at offset \
-                 7 of that field",
+                "Test app.example: suppressed outcome 1 in the test host's result has a panic message that is not \
+                 valid UTF-8 at byte 7",
             ),
             (
                 TestInfrastructureFailureKind::ResultUnsupportedVersion,
@@ -239,9 +250,14 @@ mod tests {
                  does not support",
             ),
             (
-                TestInfrastructureFailureKind::ResultResourceLimit,
+                TestInfrastructureFailureKind::ResultResourceLimit(DiagnosticTestProtocolLimitExceeded {
+                    context: DiagnosticTestProtocolContext::Record,
+                    limit: DiagnosticTestProtocolLimit::RecordBytes,
+                    actual: 544_501_614,
+                    maximum: 16_777_216,
+                }),
                 None,
-                "Test app.example: the test host's result exceeds a size limit of the test protocol",
+                "Test app.example: the test host's result has 544501614 bytes, but at most 16777216 are supported",
             ),
         ];
 

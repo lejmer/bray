@@ -98,8 +98,16 @@ fn test_host_file_failures_preserve_the_path_and_specific_cause() {
             "test 'sample/tests::checks.works' has a result type that disagrees with its recoverable error type in the test product data at tests.braytest",
         ),
         (
-            Failure::MalformedTestCatalog { path: "tests.braytest".into() },
-            "the test catalog at tests.braytest has malformed contents",
+            Failure::MalformedTestCatalog {
+                path: "tests.braytest".into(),
+                failure: bray_diagnostics::DiagnosticTestProtocolMalformed {
+                    context: bray_diagnostics::DiagnosticTestProtocolContext::CatalogEntry { index: 3 },
+                    cause: bray_diagnostics::DiagnosticTestProtocolMalformedCause::Empty {
+                        field: bray_diagnostics::DiagnosticTestProtocolField::TestName,
+                    },
+                },
+            },
+            "entry 3 of the test catalog at tests.braytest has an empty test name",
         ),
         (
             Failure::UnsupportedTestCatalogVersion {
@@ -110,8 +118,18 @@ fn test_host_file_failures_preserve_the_path_and_specific_cause() {
             "the test catalog at tests.braytest uses format version 2, but this compiler supports version 1",
         ),
         (
-            Failure::TestCatalogCapacityExceeded { path: "tests.braytest".into() },
-            "the test catalog at tests.braytest exceeds the supported size limits",
+            Failure::TestCatalogCapacityExceeded {
+                path: "tests.braytest".into(),
+                limit: bray_diagnostics::DiagnosticTestProtocolLimitExceeded {
+                    context: bray_diagnostics::DiagnosticTestProtocolContext::Record,
+                    limit: bray_diagnostics::DiagnosticTestProtocolLimit::Items(
+                        bray_diagnostics::DiagnosticTestProtocolField::Entries,
+                    ),
+                    actual: 1_000_001,
+                    maximum: 1_000_000,
+                },
+            },
+            "the test catalog at tests.braytest has an entry list with 1000001 items, but at most 1000000 are supported",
         ),
         (
             Failure::TestHostChanged { path: "tests.exe".into() },

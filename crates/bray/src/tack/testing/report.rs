@@ -512,6 +512,8 @@ enum JsonTestOutcome<'report> {
         #[serde(skip_serializing_if = "Option::is_none", serialize_with = "serialize_platform_failure")]
         platform_failure: Option<bray_runtime_abi::NativePlatformStatus>,
         detail_code: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        protocol_failure: Option<serde_json::Value>,
         host_termination: Option<TestHostTermination>,
     },
 }
@@ -551,6 +553,15 @@ impl<'report> From<&'report TestOutcome> for JsonTestOutcome<'report> {
                     _ => None,
                 },
                 detail_code: failure.detail_code(),
+                protocol_failure: match failure.kind() {
+                    TestInfrastructureFailureKind::ResultMalformed(failure) => {
+                        Some(bray_tooling::test_protocol_malformed_json(failure))
+                    }
+                    TestInfrastructureFailureKind::ResultResourceLimit(limit) => {
+                        Some(bray_tooling::test_protocol_limit_json(limit))
+                    }
+                    _ => None,
+                },
                 host_termination: failure.host_termination(),
             },
         }
@@ -673,11 +684,11 @@ const fn infrastructure_failure(kind: TestInfrastructureFailureKind) -> &'static
         TestInfrastructureFailureKind::Cleanup => "cleanup",
         TestInfrastructureFailureKind::ForcedTermination => "forced_termination",
         TestInfrastructureFailureKind::HostCommandUnreadable => "host_command_unreadable",
+        TestInfrastructureFailureKind::HostMessageRejected => "host_message_rejected",
         TestInfrastructureFailureKind::HostResultUnwritable => "host_result_unwritable",
-        TestInfrastructureFailureKind::ResultMalformed => "result_malformed",
-        TestInfrastructureFailureKind::ResultInvalidUtf8 => "result_invalid_utf8",
+        TestInfrastructureFailureKind::ResultMalformed(_) => "result_malformed",
         TestInfrastructureFailureKind::ResultUnsupportedVersion => "result_unsupported_version",
-        TestInfrastructureFailureKind::ResultResourceLimit => "result_resource_limit",
+        TestInfrastructureFailureKind::ResultResourceLimit(_) => "result_resource_limit",
         TestInfrastructureFailureKind::TimeoutRuntime => "timeout_runtime",
         TestInfrastructureFailureKind::TimeoutCallbackResources => "timeout_callback_resources",
         TestInfrastructureFailureKind::TimeoutDeadlineOverflow => "timeout_deadline_overflow",

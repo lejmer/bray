@@ -79,9 +79,6 @@ pub(super) fn product_emission_failure_diagnostics(
             product,
             target,
         ),
-        ProductEmissionErrorKind::TestCatalogContent(_) => {
-            emission_failure_diagnostics(DiagnosticEmissionFailure::TestCatalogCapacityExceeded, product, target)
-        }
         // The compilation errors themselves explain this failure.
         ProductEmissionErrorKind::InvalidCompilation => DiagnosticBag::new(),
         ProductEmissionErrorKind::Codegen(error) => codegen_failure_diagnostics(error, product, target),

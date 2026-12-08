@@ -9,10 +9,10 @@ use bray_runtime_abi::{NativePanicCause, NativeRunOutcome, NativeRunState, Nativ
 use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
 use bray_test_protocol::{
     AssertionFailure, CapturedStream, ExplicitTestFailure, TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE,
-    TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE, TestCancellationSource, TestCapturePolicy, TestHostCommand, TestHostControl,
-    TestHostResult, TestInfrastructureFailure, TestInfrastructureFailureKind, TestOutcome, TestPanicCause,
-    TestPanicReport, TestProtocolError, TestSourceAnchor, TestTimeoutPolicy, read_host_command, read_host_control,
-    write_host_result,
+    TEST_HOST_MESSAGE_REJECTED_EXIT_CODE, TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE, TestCancellationSource,
+    TestCapturePolicy, TestHostCommand, TestHostControl, TestHostResult, TestInfrastructureFailure,
+    TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport, TestProtocolError, TestSourceAnchor,
+    TestTimeoutPolicy, read_host_command, read_host_control, write_host_result,
 };
 
 use bray_runtime::{RootCancellationHandle, RootCancellationSource, TimerRegistration, register_run_timeout};
@@ -373,8 +373,12 @@ impl NativeTestSession {
     fn read() -> Self {
         let command = match read_host_command(&mut io::stdin().lock()) {
             Ok(command) => command,
-            // rust-style: allow(discarded-failure-cause, reason = "before a result exists, the exit status is the host's only channel to the runner, and it names this step")
-            Err(_) => std::process::exit(TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE),
+            Err(TestProtocolError::Io(_)) => std::process::exit(TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE),
+            Err(
+                TestProtocolError::Malformed(_)
+                | TestProtocolError::UnsupportedVersion(_)
+                | TestProtocolError::ResourceLimit(_),
+            ) => std::process::exit(TEST_HOST_MESSAGE_REJECTED_EXIT_CODE),
         };
 
         let command_cancellation = Arc::new(CommandCancellation::new());
@@ -479,9 +483,16 @@ impl CommandCancellation {
         std::thread::spawn(move || {
             let mut input = io::stdin().lock();
 
-            while let Ok(control) = read_host_control(&mut input) {
-                match control {
-                    TestHostControl::Cancel => cancellation.request(),
+            loop {
+                match read_host_control(&mut input) {
+                    Ok(TestHostControl::Cancel) => cancellation.request(),
+                    // The runner closed its end of the control stream, so no further control can arrive.
+                    Err(TestProtocolError::Io(_)) => return,
+                    Err(
+                        TestProtocolError::Malformed(_)
+                        | TestProtocolError::UnsupportedVersion(_)
+                        | TestProtocolError::ResourceLimit(_),
+                    ) => std::process::exit(TEST_HOST_MESSAGE_REJECTED_EXIT_CODE),
                 }
             }
         });

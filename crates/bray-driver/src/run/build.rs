@@ -347,9 +347,8 @@ fn test_catalog_failure(
     product: &ProductIdentity,
     target: &TargetIdentity,
 ) -> Diagnostic {
-    match error {
-        bray_test_protocol::TestProtocolError::ResourceLimit => {}
-        _ => panic!("checked test catalog encoding failed: product={product}, cause={error:?}"),
+    let bray_test_protocol::TestProtocolError::ResourceLimit(limit) = error else {
+        panic!("checked test catalog encoding failed: product={product}, cause={error:?}")
     };
 
     Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
@@ -358,7 +357,7 @@ fn test_catalog_failure(
         )))
         .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
         .with_arg(DiagnosticArg::emission_failure(
-            DiagnosticEmissionFailure::TestCatalogCapacityExceeded,
+            DiagnosticEmissionFailure::TestCatalogCapacityExceeded(limit),
         ))
 }
 
@@ -634,8 +633,17 @@ mod tests {
         let product = bray_symbols::ProductIdentity::try_new(package, "test")
             .unwrap_or_else(|| panic!("test product identity must be valid"));
 
+        let limit = bray_diagnostics::DiagnosticTestProtocolLimitExceeded {
+            context: bray_diagnostics::DiagnosticTestProtocolContext::CatalogEntry { index: 3 },
+            limit: bray_diagnostics::DiagnosticTestProtocolLimit::Bytes(
+                bray_diagnostics::DiagnosticTestProtocolField::TestName,
+            ),
+            actual: 2_000_000,
+            maximum: 1_048_576,
+        };
+
         let diagnostic = test_catalog_failure(
-            bray_test_protocol::TestProtocolError::ResourceLimit,
+            bray_test_protocol::TestProtocolError::ResourceLimit(limit),
             &product,
             &bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc").expect("fixture target identity"),
         );
@@ -649,7 +657,7 @@ mod tests {
             })
             .unwrap_or_else(|| panic!("test-catalog failure must retain emission context"));
 
-        assert_eq!(failure, &DiagnosticEmissionFailure::TestCatalogCapacityExceeded);
+        assert_eq!(failure, &DiagnosticEmissionFailure::TestCatalogCapacityExceeded(limit));
     }
 
     #[test]

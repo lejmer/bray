@@ -24,7 +24,9 @@ pub(crate) fn format_english_emission_failure(failure: &bray_diagnostics::Diagno
         ),
         Failure::LinkPlan(failure) => format_english_emission_link_plan_failure(failure),
         Failure::Evaluation(failure) => format_english_emission_evaluation_failure(failure),
-        Failure::TestCatalogCapacityExceeded => "the test catalog exceeds its supported encoding size".to_owned(),
+        Failure::TestCatalogCapacityExceeded(limit) => {
+            super::super::format_english_test_protocol_limit("the test catalog", *limit)
+        }
         Failure::MissingContribution(artifact) => format!(
             "the required {} artifact #{} has no generated content",
             format_english_artifact_kind(artifact.kind()),

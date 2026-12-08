@@ -8,6 +8,7 @@ mod path;
 mod project;
 mod report;
 mod runtime;
+mod test_protocol;
 #[cfg(test)]
 mod tests;
 mod value;
@@ -43,6 +44,10 @@ pub(crate) use report::write_json_diagnostics;
 #[cfg(feature = "analysis")]
 pub(crate) use report::{DiagnosticJson, diagnostic_jsons};
 pub(in crate::output::diagnostic::json) use runtime::DiagnosticRuntimeArtifactProblemJson;
+pub(in crate::output::diagnostic::json) use test_protocol::{
+    DiagnosticTestProtocolLimitExceededJson, DiagnosticTestProtocolMalformedJson,
+};
+pub use test_protocol::{test_protocol_limit_json, test_protocol_malformed_json};
 pub(in crate::output::diagnostic::json) use value::{
     DiagnosticArtifactDigestJson, DiagnosticLinkRequirementJson, DiagnosticOutputSinkJson,
     DiagnosticRuntimeAbiVersionJson, DiagnosticTypeJson, SourceSpanJson,
