@@ -128,6 +128,40 @@ pub(in crate::standard_library) fn compare_bundles(first: &Path, second: &Path) 
     Ok(())
 }
 
+/// Requires the bundle's manifest to decode, to list a target, and to list only artifacts that exist in the bundle.
+pub(crate) fn verify_bundle_completeness(bundle: &Path) -> Result<(), String> {
+    let manifest = read_manifest(bundle).map_err(|error| error.to_string())?;
+    let manifest_path = bundle.join(STANDARD_LIBRARY_MANIFEST_FILE_NAME);
+
+    if manifest.targets().is_empty() {
+        return Err(BuildError::conformance(
+            "bundle-completeness",
+            format!("manifest {} lists no target", manifest_path.display()),
+        )
+        .to_string());
+    }
+
+    for artifact in manifest
+        .targets()
+        .iter()
+        .flat_map(StandardLibraryTargetArtifacts::artifacts)
+    {
+        if !artifact.beneath(bundle).is_file() {
+            return Err(BuildError::conformance(
+                "bundle-completeness",
+                format!(
+                    "manifest {} lists artifact {}, which is missing",
+                    manifest_path.display(),
+                    artifact.path()
+                ),
+            )
+            .to_string());
+        }
+    }
+
+    Ok(())
+}
+
 pub(in crate::standard_library) fn read_manifest(root: &Path) -> Result<StandardLibraryBundleManifest, BuildError> {
     let bytes = read_manifest_bytes(root)?;
 

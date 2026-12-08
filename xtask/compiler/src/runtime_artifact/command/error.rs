@@ -18,6 +18,7 @@ pub(in crate::runtime_artifact) enum CommandError {
     DependencyAudit(crate::dependency_audit::DependencyAuditError),
     NativeArchive(crate::native_archive::BuildError),
     Bootstrap(String),
+    StandardLibraryBundle(String),
     Read {
         path: PathBuf,
         error: std::io::Error,
@@ -95,7 +96,7 @@ impl fmt::Display for CommandError {
             Self::InputIdentity(error) => formatter.write_str(error),
             Self::DependencyAudit(error) => write!(formatter, "{error}"),
             Self::NativeArchive(error) => write!(formatter, "{error}"),
-            Self::Bootstrap(error) => formatter.write_str(error),
+            Self::Bootstrap(error) | Self::StandardLibraryBundle(error) => formatter.write_str(error),
             Self::Read { path, error } => {
                 write!(formatter, "could not read {}: {error}", path.display())
             }
