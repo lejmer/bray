@@ -21,10 +21,10 @@ pub(super) const fn format_english_executable_template_rule(rule: Rule) -> &'sta
             "gives a compare-exchange a result whose first element is not the exchanged value type"
         }
         Rule::CompareExchangeResultFlag => "gives a compare-exchange a result whose second element is not Boolean",
-        Rule::NullableQueryTypeNotNullable => "gives a nullable query a queried type that is not nullable",
-        Rule::NullableQueryResultNotBoolean => "gives a nullable query a result type that is not Boolean",
+        Rule::NullableQueryTypeNotNullable => "gives a nullable test a tested type that is not nullable",
+        Rule::NullableQueryResultNotBoolean => "gives a nullable test a result type that is not Boolean",
         Rule::NullableQueryOperandType => {
-            "gives a nullable query an operand that is neither the queried value nor a shared borrow of it"
+            "gives a nullable test an operand that is neither the tested value nor a shared borrow of it"
         }
         Rule::InlineAssemblyOperandLimit => "gives inline assembly more than 32 operands",
         Rule::InlineAssemblyValueGroupType => {
