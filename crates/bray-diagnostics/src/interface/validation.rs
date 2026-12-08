@@ -208,6 +208,8 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Missing field.
         field: DiagnosticInterfaceValidationField,
     },
+    /// A required section is absent from the artifact. The context names the section.
+    SectionMissing,
     /// A required value was absent for one indexed entry.
     MissingAt {
         /// Missing field.
@@ -399,6 +401,7 @@ impl DiagnosticInterfaceMalformedCause {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Missing { .. } => "missing",
+            Self::SectionMissing => "section_missing",
             Self::MissingAt { .. } => "missing_at",
             Self::InvalidValue { .. } => "invalid_value",
             Self::InvalidValueAt { .. } => "invalid_value_at",

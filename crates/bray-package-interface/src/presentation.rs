@@ -419,6 +419,7 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
 
 const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> DiagnosticInterfaceMalformedCause {
     match cause {
+        InterfaceMalformedCause::SectionMissing => DiagnosticInterfaceMalformedCause::SectionMissing,
         InterfaceMalformedCause::Missing { field } => {
             DiagnosticInterfaceMalformedCause::Missing { field: diagnostic_field(field) }
         }

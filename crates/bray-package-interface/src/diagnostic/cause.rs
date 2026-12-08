@@ -28,6 +28,8 @@ pub enum InterfaceUtf8Failure {
 /// Exact malformed structural contract retained by interface validation.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum InterfaceMalformedCause {
+    /// A required section is absent from the artifact. The context names the section.
+    SectionMissing,
     /// A required value was absent.
     Missing {
         field: InterfaceValidationField,

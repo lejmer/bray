@@ -166,7 +166,7 @@ impl ValidatedPackageInterface {
                 self.section(*tag)?.ok_or_else(|| {
                     malformed(
                         InterfaceValidationContext::Section(*tag),
-                        InterfaceMalformedCause::Missing { field: InterfaceValidationField::SectionTag },
+                        InterfaceMalformedCause::SectionMissing,
                     )
                 })
             })

@@ -288,6 +288,7 @@ fn malformed_cause_fields(
     let mut fields = vec![problem_text("cause", cause.as_str())];
 
     match cause {
+        Cause::SectionMissing => {}
         Cause::Missing { field } | Cause::InvalidValue { field } | Cause::Unsupported { field } => {
             fields.push(problem_text("field", field.as_str()));
         }

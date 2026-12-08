@@ -260,6 +260,7 @@ fn format_malformed(
     let context = format_context(context);
 
     match cause {
+        Cause::SectionMissing => format!("{context} is missing from the artifact"),
         Cause::Missing { field } => {
             format!("{context} is missing required {}", format_english_interface_field(field))
         }
