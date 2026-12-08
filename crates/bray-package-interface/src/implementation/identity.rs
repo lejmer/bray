@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use bray_base::{NonEmptySharedStr, shared_slice};
 use bray_runtime_interface::{PanicAbiIdentity, RuntimeAbiVersion, RuntimeIdentity, RuntimeRequirements};
+use bray_diagnostics::DiagnosticTargetPredicateValueKind as ValueKind;
 use bray_target::{TargetIdentity, TargetMachineProperties, TargetPropertyKind, TargetPropertyValue};
 
 use crate::{InterfaceContentHash, InterfaceDependency, InterfaceLanguageRevision, PackageInterfaceIdentity};
@@ -169,11 +170,13 @@ impl PackageImplementationTargetProperties {
             "the decoder reads exactly one target property of each kind in order"
         );
 
-        if let Some(index) = properties
-            .iter()
-            .position(|property| !target_property_value_matches_kind(property.kind(), property.value()))
-        {
-            return Err(TargetPropertiesError::ValueKind { index });
+        for property in properties.iter() {
+            let expected = target_property_value_kind(property.kind());
+            let actual = value_kind(property.value());
+
+            if expected != actual {
+                return Err(TargetPropertiesError::ValueKind { property: property.kind(), expected, actual });
+            }
         }
 
         if let Some(kind) = machine_property_mismatch(&identity, &machine, &properties) {
@@ -204,17 +207,19 @@ impl PackageImplementationTargetProperties {
 pub(crate) enum TargetPropertiesError {
     /// A property holds a value of another kind than its property kind requires.
     ValueKind {
-        /// Zero-based position of the property.
-        index: usize,
+        /// The property.
+        property: TargetPropertyKind,
+        /// Value kind the property takes.
+        expected: ValueKind,
+        /// Value kind the artifact holds.
+        actual: ValueKind,
     },
     /// An identity, architecture, pointer or endianness property disagrees with the target.
     MachineMismatch(TargetPropertyKind),
 }
 
-fn target_property_value_matches_kind(
-    kind: TargetPropertyKind,
-    value: &PackageImplementationTargetPropertyValue,
-) -> bool {
+/// Returns the value kind that a target property takes.
+const fn target_property_value_kind(kind: TargetPropertyKind) -> ValueKind {
     match kind {
         TargetPropertyKind::IdentityName
         | TargetPropertyKind::IdentityArchitecture
@@ -240,7 +245,7 @@ fn target_property_value_matches_kind(
         | TargetPropertyKind::CFloat
         | TargetPropertyKind::CDouble
         | TargetPropertyKind::CLongDouble => {
-            matches!(value, PackageImplementationTargetPropertyValue::String(_))
+            ValueKind::String
         }
         TargetPropertyKind::PointerBits
         | TargetPropertyKind::PointerBytes
@@ -252,7 +257,7 @@ fn target_property_value_matches_kind(
         | TargetPropertyKind::AtomicPointerAlignment
         | TargetPropertyKind::AlignmentMaxStorage
         | TargetPropertyKind::AlignmentMaxAllocation => {
-            matches!(value, PackageImplementationTargetPropertyValue::Usize(_))
+            ValueKind::UnsignedInteger
         }
         TargetPropertyKind::EndianLittle
         | TargetPropertyKind::EndianBig
@@ -308,8 +313,17 @@ fn target_property_value_matches_kind(
         | TargetPropertyKind::AddressSpaceDevice
         | TargetPropertyKind::PlatformDynamicLoading
         | TargetPropertyKind::PlatformNativeThreads => {
-            matches!(value, PackageImplementationTargetPropertyValue::Boolean(_))
+            ValueKind::Boolean
         }
+    }
+}
+
+/// Returns the kind of a decoded target property value.
+const fn value_kind(value: &PackageImplementationTargetPropertyValue) -> ValueKind {
+    match value {
+        PackageImplementationTargetPropertyValue::String(_) => ValueKind::String,
+        PackageImplementationTargetPropertyValue::Usize(_) => ValueKind::UnsignedInteger,
+        PackageImplementationTargetPropertyValue::Boolean(_) => ValueKind::Boolean,
     }
 }
 

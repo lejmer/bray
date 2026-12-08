@@ -280,10 +280,9 @@ fn executable_template_family_failures_name_the_directory_entry() {
     assert_eq!(
         PackageImplementationArtifact::try_from_bytes(nested, InterfaceValidationLimits::default()).map(|_| ()),
         Err(InterfaceValidationError::Malformed {
-            context: crate::InterfaceValidationContext::Directory,
-            cause: crate::InterfaceMalformedCause::InvalidValueAt {
+            context: crate::InterfaceValidationContext::ImplementationEntry { index: 2, raw_kind: 2 },
+            cause: crate::InterfaceMalformedCause::Unsupported {
                 field: crate::InterfaceValidationField::PlatformService,
-                index: 2,
             },
         })
     );

@@ -117,6 +117,48 @@ fn target_machine_properties_must_match_their_individual_target_properties() {
     );
 }
 
+#[test]
+fn target_property_of_another_value_kind_names_the_property_and_both_kinds() {
+    let configuration = crate::test_support::implementation_configuration();
+    let mut encoder = WireEncoder::new();
+
+    write_configuration(&mut encoder, &configuration);
+
+    let bytes = encoder.into_bytes();
+    let identity = configuration.target().as_str().as_bytes();
+
+    // The identity name property comes first: ordinal 0, string tag 0, then the identity as a string.
+    let mut string_property = vec![0, 0, 0];
+
+    string_property.extend_from_slice(&u32::try_from(identity.len()).unwrap_or(u32::MAX).to_le_bytes());
+    string_property.extend_from_slice(identity);
+
+    let start = bytes
+        .windows(string_property.len())
+        .position(|window| window == string_property.as_slice())
+        .unwrap_or_else(|| panic!("the encoded configuration must hold the identity name property"));
+
+    // Ordinal 0, Boolean tag 2, value false.
+    let boolean_property = [0, 0, 2, 0];
+
+    let bytes = [&bytes[..start], &boolean_property, &bytes[start + string_property.len()..]].concat();
+
+    let mut reader = WireReader::new(&bytes);
+    let mut budget = DecodeBudget::new(InterfaceValidationLimits::default());
+
+    assert_eq!(
+        read_configuration(&mut reader, &mut budget),
+        Err(crate::InterfaceValidationError::Malformed {
+            context: crate::InterfaceValidationContext::Artifact,
+            cause: crate::InterfaceMalformedCause::TargetPropertyValueKind {
+                property: bray_target::TargetPropertyKind::IdentityName,
+                expected: bray_diagnostics::DiagnosticTargetPredicateValueKind::String,
+                actual: bray_diagnostics::DiagnosticTargetPredicateValueKind::Boolean,
+            },
+        })
+    );
+}
+
 fn nested_external_key() -> ExternalSymbolKey {
     let package = PackageIdentity::try_new("example.codec").unwrap_or_else(|| panic!("package identity must be valid"));
 

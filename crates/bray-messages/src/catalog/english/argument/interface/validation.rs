@@ -381,6 +381,12 @@ fn format_malformed(
             format_english_interface_declaration_rule(rule),
             subject.map(format_english_interface_semantic_subject).unwrap_or_default()
         ),
+        Cause::TargetPropertyValueKind { property, expected, actual } => format!(
+            "{context} gives target property {} {} value, but that property takes {}",
+            super::super::source::format_english_quoted_code(property),
+            with_article(super::super::target::format_english_target_predicate_value_kind(actual)),
+            with_article(super::super::target::format_english_target_predicate_value_kind(expected)),
+        ),
         Cause::ExecutableTemplateRule { rule, subject } => format!(
             "{context} {}{}",
             format_english_executable_template_rule(rule),
@@ -550,4 +556,11 @@ const fn format_english_integer_target(target: bray_diagnostics::DiagnosticInter
         bray_diagnostics::DiagnosticInterfaceIntegerTarget::U64 => "a 64-bit unsigned integer",
         bray_diagnostics::DiagnosticInterfaceIntegerTarget::Usize => "a host-sized unsigned integer",
     }
+}
+
+/// Puts the English indefinite article before a value kind phrase.
+fn with_article(phrase: &str) -> String {
+    let article = if phrase.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+
+    format!("{article} {phrase}")
 }

@@ -390,12 +390,18 @@ fn validate_encoded_executable_template_families(
 
             // The members need not appear in ordinal order, because discriminators order by their little-endian
             // bytes. Entry decoding keeps each ordinal below the family size and the directory order keeps them
-            // distinct, so a family of the right size holds each ordinal once. Ordinal 0 sorts first.
+            // distinct, so a family of the right size holds each ordinal once. Ordinal 0 sorts first, so only the
+            // first member carries the family's platform service.
             if expected != 0 && entry.platform_service.is_some() {
-                return Err(directory_error(crate::InterfaceMalformedCause::InvalidValueAt {
-                    field: InterfaceValidationField::PlatformService,
-                    index: entry.index,
-                }));
+                return Err(InterfaceValidationError::Malformed {
+                    context: InterfaceValidationContext::ImplementationEntry {
+                        index: entry.index,
+                        raw_kind: entry.raw_kind,
+                    },
+                    cause: crate::InterfaceMalformedCause::Unsupported {
+                        field: InterfaceValidationField::PlatformService,
+                    },
+                });
             }
 
             if let Some(role) = entry.platform_service

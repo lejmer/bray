@@ -9,6 +9,9 @@ pub(super) const fn format_english_executable_template_rule(rule: Rule) -> &'sta
         Rule::FrameDescriptorOtherFrame => {
             "attaches a protected frame layout that describes another protected frame than its own"
         }
+        Rule::PanicSourceGenerated => "names a generated source instead of a stored source file in a panic location",
+        Rule::BlockParameterFromOperation => "lists a value that an operation produces as a block parameter",
+        Rule::OperationResultFromBlock => "names a block parameter as the result of an operation",
         Rule::ProtectedMemoryOperandType => {
             "gives a protected memory operation an operand whose type its kind does not accept"
         }

@@ -73,14 +73,13 @@ pub(crate) fn decode_semantics_with_context(
         ));
     }
 
-    if let Some(index) = encoded_directory
+    if let Some((index, (actual, expected))) = encoded_directory
         .iter()
         .zip(expected.iter())
-        .position(|(actual, expected)| actual != expected)
+        .enumerate()
+        .find(|(_, (actual, expected))| actual != expected)
     {
-        return Err(crate::semantic::codec::malformed(
-            crate::InterfaceMalformedCause::InvalidValueAt { field, index: index as u64 },
-        ));
+        return Err(directory::entry_mismatch(index, actual, expected));
     }
 
     semantics.validate(surface, limits)?;

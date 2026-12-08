@@ -1021,6 +1021,25 @@ fn executable_template_failures_name_their_field_and_values() {
         ),
         (
             Failure::Malformed {
+                context: Context::Artifact,
+                cause: Cause::TargetPropertyValueKind {
+                    property: "target.pointer.BITS",
+                    expected: bray_diagnostics::DiagnosticTargetPredicateValueKind::UnsignedInteger,
+                    actual: bray_diagnostics::DiagnosticTargetPredicateValueKind::Boolean,
+                },
+            },
+            "package interface gives target property 'target.pointer.BITS' a Boolean value, but that property \
+             takes an unsigned integer",
+        ),
+        (
+            malformed(Cause::ExecutableTemplateRule {
+                rule: bray_diagnostics::DiagnosticExecutableTemplateRule::BlockParameterFromOperation,
+                subject: Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Value(3)),
+            }),
+            "executable template lists a value that an operation produces as a block parameter, concerning value 3",
+        ),
+        (
+            Failure::Malformed {
                 context: Context::Section(bray_diagnostics::DiagnosticInterfaceSection::Dependencies),
                 cause: Cause::SectionMissing,
             },

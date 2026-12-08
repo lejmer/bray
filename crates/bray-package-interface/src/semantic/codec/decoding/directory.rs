@@ -123,6 +123,50 @@ fn read_semantic_directory(
     Ok(entries.into())
 }
 
+/// Names the first part of a semantic directory entry that differs from the entry the semantics require there.
+pub(super) fn entry_mismatch(
+    index: usize,
+    actual: &crate::InterfaceSemanticRecord,
+    expected: &crate::InterfaceSemanticRecord,
+) -> InterfaceValidationError {
+    use crate::tag::WireTag;
+
+    let value_mismatch = |field, expected: u32, actual: u32| crate::InterfaceMalformedCause::ValueMismatch {
+        field,
+        expected: u64::from(expected),
+        actual: u64::from(actual),
+    };
+
+    let cause = if actual.kind() != expected.kind() {
+        value_mismatch(
+            crate::InterfaceValidationField::SemanticRecordKind,
+            expected.kind().to_wire(),
+            actual.kind().to_wire(),
+        )
+    } else if actual.owner() != expected.owner() {
+        crate::InterfaceMalformedCause::DeclarationRule {
+            rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::DirectoryRecordOwner,
+            subject: None,
+        }
+    } else if actual.section() != expected.section() {
+        value_mismatch(
+            crate::InterfaceValidationField::SectionTag,
+            expected.section().wire_value(),
+            actual.section().wire_value(),
+        )
+    } else {
+        value_mismatch(crate::InterfaceValidationField::Index, expected.record(), actual.record())
+    };
+
+    InterfaceValidationError::Malformed {
+        context: crate::InterfaceValidationContext::Record {
+            section: crate::InterfaceSectionTag::SemanticRecordDirectory,
+            index: index as u64,
+        },
+        cause,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -236,5 +280,68 @@ mod tests {
 
             assert_eq!(decode_semantic_directory(section, limits, &mut context), expected);
         }
+    }
+
+    #[test]
+    fn directory_entry_mismatch_names_the_first_part_that_differs() {
+        let local = |id| InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(id));
+
+        let expected = crate::InterfaceSemanticRecord {
+            owner: local(0),
+            kind: InterfaceSemanticRecordKind::CallableSignature,
+            section: InterfaceSectionTag::DeclarationSemantics,
+            record: 4,
+        };
+
+        let differ = |change: fn(&mut crate::InterfaceSemanticRecord)| {
+            let mut actual = expected.clone();
+
+            change(&mut actual);
+
+            match super::entry_mismatch(3, &actual, &expected) {
+                crate::InterfaceValidationError::Malformed {
+                    context: crate::InterfaceValidationContext::Record { section, index: 3 },
+                    cause,
+                } if section == InterfaceSectionTag::SemanticRecordDirectory => cause,
+                error => panic!("a directory entry mismatch must name the directory record: {error:?}"),
+            }
+        };
+
+        let value_mismatch = |field, expected: u32, actual: u32| crate::InterfaceMalformedCause::ValueMismatch {
+            field,
+            expected: u64::from(expected),
+            actual: u64::from(actual),
+        };
+
+        assert_eq!(
+            differ(|actual| actual.kind = InterfaceSemanticRecordKind::GenericDeclaration),
+            value_mismatch(
+                crate::InterfaceValidationField::SemanticRecordKind,
+                InterfaceSemanticRecordKind::CallableSignature.to_wire(),
+                InterfaceSemanticRecordKind::GenericDeclaration.to_wire(),
+            )
+        );
+
+        assert_eq!(
+            differ(|actual| actual.owner = InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(1))),
+            crate::InterfaceMalformedCause::DeclarationRule {
+                rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::DirectoryRecordOwner,
+                subject: None,
+            }
+        );
+
+        assert_eq!(
+            differ(|actual| actual.section = InterfaceSectionTag::DeclarationTemplates),
+            value_mismatch(
+                crate::InterfaceValidationField::SectionTag,
+                InterfaceSectionTag::DeclarationSemantics.wire_value(),
+                InterfaceSectionTag::DeclarationTemplates.wire_value(),
+            )
+        );
+
+        assert_eq!(
+            differ(|actual| actual.record = 5),
+            value_mismatch(crate::InterfaceValidationField::Index, 4, 5)
+        );
     }
 }

@@ -385,6 +385,15 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Local entity that the violation concerns.
         subject: Option<super::DiagnosticInterfaceSemanticSubject>,
     },
+    /// A target property holds a value of another kind than the property takes.
+    TargetPropertyValueKind {
+        /// Language-defined path of the property.
+        property: &'static str,
+        /// Value kind the property takes.
+        expected: crate::DiagnosticTargetPredicateValueKind,
+        /// Value kind the artifact holds.
+        actual: crate::DiagnosticTargetPredicateValueKind,
+    },
     /// A decoded executable template payload broke a rule.
     ExecutableTemplateRule {
         /// Broken rule.
@@ -432,6 +441,7 @@ impl DiagnosticInterfaceMalformedCause {
             Self::SemanticRule { .. } => "semantic_rule",
             Self::DeclarationRule { .. } => "declaration_rule",
             Self::TemplateRule { .. } => "template_rule",
+            Self::TargetPropertyValueKind { .. } => "target_property_value_kind",
             Self::ExecutableTemplateRule { .. } => "executable_template_rule",
             Self::UnitRule { .. } => "unit_rule",
         }

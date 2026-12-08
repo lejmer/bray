@@ -567,6 +567,12 @@ define_interface_rules! {
     DiagnosticExecutableTemplateRule {
         /// A frame descriptor describes another protected frame than its unit.
         FrameDescriptorOtherFrame => "frame_descriptor_other_frame";
+        /// A panic location names a generated source instead of a stored source file.
+        PanicSourceGenerated => "panic_source_generated";
+        /// A block lists a value that an operation produces as one of its parameters.
+        BlockParameterFromOperation => "block_parameter_from_operation";
+        /// An operation names a block parameter as its result.
+        OperationResultFromBlock => "operation_result_from_block";
         /// A protected memory operation has an operand whose type its kind does not accept.
         ProtectedMemoryOperandType => "protected_memory_operand_type";
         /// A protected memory operation has a result whose type its kind does not produce.
@@ -659,6 +665,10 @@ pub enum DiagnosticInterfaceSemanticSubject {
     Capture(u32),
     /// Inline assembly operand, by zero-based position.
     Operand(u32),
+    /// Executable template value, by table slot.
+    Value(u32),
+    /// Executable template operation, by table slot.
+    Operation(u32),
 }
 
 impl DiagnosticInterfaceSemanticSubject {
@@ -672,6 +682,8 @@ impl DiagnosticInterfaceSemanticSubject {
             Self::ConstantValue(_) => "constant_value",
             Self::Capture(_) => "capture",
             Self::Operand(_) => "operand",
+            Self::Value(_) => "value",
+            Self::Operation(_) => "operation",
         }
     }
 
@@ -684,7 +696,9 @@ impl DiagnosticInterfaceSemanticSubject {
             | Self::Parameter(slot)
             | Self::ConstantValue(slot)
             | Self::Capture(slot)
-            | Self::Operand(slot) => slot,
+            | Self::Operand(slot)
+            | Self::Value(slot)
+            | Self::Operation(slot) => slot,
         }
     }
 }
