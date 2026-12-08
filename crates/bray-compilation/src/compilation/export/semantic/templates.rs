@@ -86,7 +86,12 @@ impl bray_package_interface::ExecutableTemplateEncodeContext for ExecutableTempl
 }
 
 pub(super) fn index(length: usize) -> Result<u32, PackageInterfaceExportError> {
-    u32::try_from(length).map_err(|_| super::super::capacity_export_error(bray_diagnostics::DiagnosticInterfaceCapacity::SemanticTemplateNodes, length))
+    u32::try_from(length).map_err(|_| {
+        super::super::capacity_export_error(
+            bray_diagnostics::DiagnosticInterfaceCapacity::SemanticTemplateNodes,
+            length,
+        )
+    })
 }
 
 pub(super) fn checked_constraint_expression(

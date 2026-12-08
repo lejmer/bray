@@ -268,8 +268,8 @@ fn generator_reports_render_quoted_in_terminal_and_native_product_text() {
          'x86_64-unknown-linux-gnu' and reported \"bitcode writer failed\""
     );
 
-    let detail = DiagnosticNativeProductFailureDetail::new((), [])
-        .with_facts([DiagnosticFailureFact::BackendReport(report)]);
+    let detail =
+        DiagnosticNativeProductFailureDetail::new((), []).with_facts([DiagnosticFailureFact::BackendReport(report)]);
 
     let native = Diagnostic::new(
         DiagnosticId::new(0),
@@ -334,15 +334,15 @@ fn target_causes_render_what_happened_in_terminal_and_native_product_text() {
          reported \"No available targets are compatible with triple\""
     );
 
-    let unbuilt = DiagnosticNativeProductFailureDetail::new((), [])
-        .with_facts([DiagnosticFailureFact::BackendReport(report)]);
+    let unbuilt =
+        DiagnosticNativeProductFailureDetail::new((), []).with_facts([DiagnosticFailureFact::BackendReport(report)]);
 
-    let limit = DiagnosticNativeProductFailureDetail::new((), []).with_facts([
-        DiagnosticFailureFact::CodegenLimit(DiagnosticCodegenLimit::TargetValue {
+    let limit = DiagnosticNativeProductFailureDetail::new((), []).with_facts([DiagnosticFailureFact::CodegenLimit(
+        DiagnosticCodegenLimit::TargetValue {
             constraint: DiagnosticTargetConstraint::AllocationAlignment,
             actual: 1 << 40,
-        }),
-    ]);
+        },
+    )]);
 
     for (kind, expected) in [
         (
@@ -421,7 +421,9 @@ fn invalid_library_interfaces_name_the_exact_cause() {
         ),
     ] {
         let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
-            .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.math")))
+            .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name(
+                "example.math",
+            )))
             .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
                 "x86_64-unknown-linux-gnu",
             )))
@@ -470,8 +472,9 @@ fn runtime_capabilities_and_selection_causes_render_as_phrases() {
     for (kind, expected) in [
         (
             Kind::RuntimeSelectionIncompatible(
-                DiagnosticNativeProductFailureDetail::new(Reason::MissingCapability, [])
-                    .with_facts([DiagnosticFailureFact::RuntimeCapability(DiagnosticRuntimeCapability::LocalLanes)]),
+                DiagnosticNativeProductFailureDetail::new(Reason::MissingCapability, []).with_facts([
+                    DiagnosticFailureFact::RuntimeCapability(DiagnosticRuntimeCapability::LocalLanes),
+                ]),
             ),
             "the selected runtime lacks a required capability. runtime capability: thread-local task lanes",
         ),
@@ -480,10 +483,9 @@ fn runtime_capabilities_and_selection_causes_render_as_phrases() {
             "the selected runtime targets another platform",
         ),
         (
-            Kind::RuntimeSelectionMissingRoleOwner(
-                DiagnosticNativeProductFailureDetail::new((), [])
-                    .with_facts([DiagnosticFailureFact::RuntimeRole(DiagnosticRuntimeRole::SchedulerAdmission)]),
-            ),
+            Kind::RuntimeSelectionMissingRoleOwner(DiagnosticNativeProductFailureDetail::new((), []).with_facts([
+                DiagnosticFailureFact::RuntimeRole(DiagnosticRuntimeRole::SchedulerAdmission),
+            ])),
             "the selected runtime has no owner for a required role. runtime role: scheduler admission",
         ),
     ] {

@@ -329,7 +329,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
         }
     }
-
 }
 
 #[cfg(test)]

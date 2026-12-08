@@ -43,11 +43,12 @@ pub use argument::{
     DiagnosticLinkedProductKind, DiagnosticModuleTrust, DiagnosticName, DiagnosticNameKind, DiagnosticNameSource,
     DiagnosticNamedType, DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
     DiagnosticNativeProductFailureKind, DiagnosticNativeResolutionReason, DiagnosticOutputSink, DiagnosticProductKind,
-    DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose, DiagnosticRuntimeCapability,
-    DiagnosticRuntimeRole, DiagnosticRuntimeRoleSourceReason, DiagnosticRuntimeSelectionReason, DiagnosticSelectionKind, DiagnosticSnippet,
-    DiagnosticSnippetSource, DiagnosticStandardLibraryManifestProblem, DiagnosticTargetConstraint,
-    DiagnosticTargetFact, DiagnosticTargetRepresentation, DiagnosticTargetValue, DiagnosticType,
-    DiagnosticTypeArgument, DiagnosticVisibility, bounded_snippet,
+    DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose,
+    DiagnosticRuntimeCapability, DiagnosticRuntimeRole, DiagnosticRuntimeRoleSourceReason,
+    DiagnosticRuntimeSelectionReason, DiagnosticSelectionKind, DiagnosticSnippet, DiagnosticSnippetSource,
+    DiagnosticStandardLibraryManifestProblem, DiagnosticTargetConstraint, DiagnosticTargetFact,
+    DiagnosticTargetRepresentation, DiagnosticTargetValue, DiagnosticType, DiagnosticTypeArgument,
+    DiagnosticVisibility, bounded_snippet,
 };
 pub use bag::DiagnosticBag;
 pub use checking::{
@@ -81,8 +82,9 @@ pub use emission::{
     DiagnosticEmissionPlanningFailure, DiagnosticEmissionStagingFailure, DiagnosticEvaluationFailureDetail,
     DiagnosticFactRuntimeFailure, DiagnosticFailureFact, DiagnosticFailureField, DiagnosticFailureValue,
     DiagnosticForeignQueryFailure, DiagnosticForeignQueryReason, DiagnosticHostEnvironmentVariable,
-    DiagnosticInterfaceCapacity, DiagnosticSemanticData, DiagnosticInterfaceSemanticTable, DiagnosticInvalidCompilationReason, DiagnosticLlvmToolRole, DiagnosticPackageInterfaceFailure,
-    DiagnosticProductQueryFailure, DiagnosticProductQueryReason, DiagnosticSemanticQueryFailure,
+    DiagnosticInterfaceCapacity, DiagnosticInterfaceSemanticTable, DiagnosticInvalidCompilationReason,
+    DiagnosticLlvmToolRole, DiagnosticPackageInterfaceFailure, DiagnosticProductQueryFailure,
+    DiagnosticProductQueryReason, DiagnosticSemanticData, DiagnosticSemanticQueryFailure,
     DiagnosticSemanticQueryReason, DiagnosticSemanticValueFailure, DiagnosticSourceRole,
     DiagnosticUnsupportedEmissionReason,
 };

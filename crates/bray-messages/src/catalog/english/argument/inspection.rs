@@ -148,10 +148,11 @@ mod tests {
         assert!(rendered.contains("type nesting depth"));
         assert!(rendered.contains("supported limit: 256"));
 
-        let report = DiagnosticInspectionFailureDetail::new(DiagnosticInspectionFailureReason::Json, [])
-            .with_facts([DiagnosticFailureFact::HostReport(
-                bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other("invalid map key")),
-            )]);
+        let report = DiagnosticInspectionFailureDetail::new(DiagnosticInspectionFailureReason::Json, []).with_facts([
+            DiagnosticFailureFact::HostReport(bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other(
+                "invalid map key",
+            ))),
+        ]);
 
         let rendered = super::inspection_detail_cause(&report);
 

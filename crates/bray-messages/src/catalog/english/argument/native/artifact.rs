@@ -126,7 +126,10 @@ pub(crate) fn format_english_native_product_failure(
             "the native-code generator could not create a target machine for the selected target"
         }
         Kind::CodegenBackendTargetLimit(detail) => {
-            return format_failure_detail("native code generation cannot compile for the selected target", detail.facts());
+            return format_failure_detail(
+                "native code generation cannot compile for the selected target",
+                detail.facts(),
+            );
         }
         Kind::CodegenBackendUnsupportedArtifact(_) => "native code generation cannot produce a requested artifact",
         Kind::CodegenBackendInvalidConfiguration => "native-code configuration is internally inconsistent",
@@ -364,10 +367,9 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
             Fact::ExpectedParameters(parameters) => ("expected parameter count", parameters.len().to_string()),
             Fact::ActualParameters(parameters) => ("actual parameter count", parameters.len().to_string()),
             Fact::RuntimeRole(role) => ("runtime role", format_english_runtime_role(*role).to_owned()),
-            Fact::RuntimeCapability(capability) => (
-                "runtime capability",
-                format_english_runtime_capability(*capability).to_owned(),
-            ),
+            Fact::RuntimeCapability(capability) => {
+                ("runtime capability", format_english_runtime_capability(*capability).to_owned())
+            }
             Fact::PlatformRole(role) => ("platform role", format_english_quoted_text(role.bounded())),
             Fact::FirstRole(role) => ("first role", format_english_source_role(role)),
             Fact::DuplicateRole(role) => ("duplicate role", format_english_source_role(role)),
@@ -564,7 +566,9 @@ const fn format_english_runtime_capability(capability: bray_diagnostics::Diagnos
     }
 }
 
-const fn format_english_runtime_selection_reason(reason: bray_diagnostics::DiagnosticRuntimeSelectionReason) -> &'static str {
+const fn format_english_runtime_selection_reason(
+    reason: bray_diagnostics::DiagnosticRuntimeSelectionReason,
+) -> &'static str {
     use bray_diagnostics::DiagnosticRuntimeSelectionReason as Reason;
 
     match reason {

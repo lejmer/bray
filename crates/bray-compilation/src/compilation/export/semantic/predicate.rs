@@ -61,8 +61,12 @@ pub(super) fn export_predicate_semantics(
     let mut inputs = Vec::new();
 
     for (index, parameter) in signature.value().parameters().iter().enumerate() {
-        let ordinal = u32::try_from(index)
-            .map_err(|_| super::super::capacity_export_error(bray_diagnostics::DiagnosticInterfaceCapacity::PredicateParameters, index))?;
+        let ordinal = u32::try_from(index).map_err(|_| {
+            super::super::capacity_export_error(
+                bray_diagnostics::DiagnosticInterfaceCapacity::PredicateParameters,
+                index,
+            )
+        })?;
 
         inputs.push(SourceTemplateInput::new(
             CheckedTemplateInputKind::Parameter(SymbolOrdinal::new(ordinal)),

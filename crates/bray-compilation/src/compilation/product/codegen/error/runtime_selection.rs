@@ -26,7 +26,9 @@ pub(super) fn runtime_selection_failure_kind(
                     )],
                 ),
                 Compatibility::MissingCapability(capability) => failure_detail(Reason::MissingCapability, [])
-                    .with_facts([DiagnosticFailureFact::RuntimeCapability((*capability).into())]),
+                    .with_facts([DiagnosticFailureFact::RuntimeCapability(
+                        (*capability).into(),
+                    )]),
                 Compatibility::MissingRole(role) => failure_detail(Reason::MissingRole, [])
                     .with_facts([DiagnosticFailureFact::RuntimeRole(role.diagnostic_role())]),
             };
@@ -34,14 +36,12 @@ pub(super) fn runtime_selection_failure_kind(
             Kind::RuntimeSelectionIncompatible(detail)
         }
         RuntimeArtifactSelectionError::MissingRoleOwner(role) => Kind::RuntimeSelectionMissingRoleOwner(
-            failure_detail((), [])
-                .with_facts([DiagnosticFailureFact::RuntimeRole(role.diagnostic_role())]),
+            failure_detail((), []).with_facts([DiagnosticFailureFact::RuntimeRole(role.diagnostic_role())]),
         ),
         RuntimeArtifactSelectionError::MissingCapabilityOwner(capability) => {
-            Kind::RuntimeSelectionMissingCapabilityOwner(
-                failure_detail((), [])
-                    .with_facts([DiagnosticFailureFact::RuntimeCapability((*capability).into())]),
-            )
+            Kind::RuntimeSelectionMissingCapabilityOwner(failure_detail((), []).with_facts([
+                DiagnosticFailureFact::RuntimeCapability((*capability).into()),
+            ]))
         }
     }
 }

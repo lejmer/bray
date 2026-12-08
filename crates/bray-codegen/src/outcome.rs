@@ -344,8 +344,11 @@ mod tests {
 
         assert_goal_state_diagnostic_kind(unbuilt_target.diagnostics(), DiagnosticKind::CodegenUnbuiltTarget);
 
-        let target_machine =
-            CodegenOutcome::failed(fixture.request(), CodegenFailure::TargetMachineUnavailable, DiagnosticBag::new());
+        let target_machine = CodegenOutcome::failed(
+            fixture.request(),
+            CodegenFailure::TargetMachineUnavailable,
+            DiagnosticBag::new(),
+        );
 
         assert_goal_state_diagnostic_kind(
             target_machine.diagnostics(),

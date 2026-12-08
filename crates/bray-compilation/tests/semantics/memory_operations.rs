@@ -54,12 +54,7 @@ fn raw_memory_operations_are_rejected_without_target_raw_memory() {
 
 #[test]
 fn allocation_operations_are_rejected_without_target_allocation() {
-    assert_unavailable_memory_operation(
-        ALLOCATION_SOURCE,
-        true,
-        false,
-        "core.memory.allocate(bytes = 16, align = 4)",
-    );
+    assert_unavailable_memory_operation(ALLOCATION_SOURCE, true, false, "core.memory.allocate(bytes = 16, align = 4)");
 }
 
 // Every native target profile lacks a device address space, so the baseline rejects device access.
@@ -90,7 +85,10 @@ fn assert_unavailable_memory_operation(source: &str, raw_memory: bool, allocatio
         .collect::<Vec<_>>();
 
     let [diagnostic] = unavailable.as_slice() else {
-        panic!("the unavailable operation must publish one diagnostic: {:#?}", operations.diagnostics());
+        panic!(
+            "the unavailable operation must publish one diagnostic: {:#?}",
+            operations.diagnostics()
+        );
     };
 
     // The span covers the whole call, including the namespace qualifier.

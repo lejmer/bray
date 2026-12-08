@@ -181,12 +181,10 @@ where
 #[track_caller]
 pub(in crate::compilation::export) fn commit_error(cause: InterfaceSemanticCommitError) -> PackageInterfaceExportError {
     match cause {
-        InterfaceSemanticCommitError::IdentityOverflow(table) => {
-            capacity_export_error(
-                bray_diagnostics::DiagnosticInterfaceCapacity::SemanticTable(semantic_table(table)),
-                u64::from(u32::MAX) + 1,
-            )
-        }
+        InterfaceSemanticCommitError::IdentityOverflow(table) => capacity_export_error(
+            bray_diagnostics::DiagnosticInterfaceCapacity::SemanticTable(semantic_table(table)),
+            u64::from(u32::MAX) + 1,
+        ),
         _ => panic!("compiler-assembled semantic fragment commit failed: {cause:?}"),
     }
 }

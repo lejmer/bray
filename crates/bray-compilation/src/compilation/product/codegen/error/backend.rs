@@ -8,9 +8,9 @@ pub(super) fn codegen_backend_failure_kind(error: &bray_codegen::CodegenFailure)
 
     match error {
         Error::UnsupportedTarget => Kind::CodegenBackendUnsupportedTarget,
-        Error::UnbuiltTarget { report } => Kind::CodegenBackendUnbuiltTarget(
-            failure_detail((), []).with_facts([backend_report(report)]),
-        ),
+        Error::UnbuiltTarget { report } => {
+            Kind::CodegenBackendUnbuiltTarget(failure_detail((), []).with_facts([backend_report(report)]))
+        }
         Error::TargetMachineUnavailable => Kind::CodegenBackendTargetMachineUnavailable,
         Error::Limit(limit) => codegen_limit_kind(*limit),
         Error::UnsupportedArtifact(artifact) => Kind::CodegenBackendUnsupportedArtifact(failure_detail(
@@ -18,12 +18,12 @@ pub(super) fn codegen_backend_failure_kind(error: &bray_codegen::CodegenFailure)
             [key_failure_field("artifact_kind", artifact.as_str())],
         )),
         Error::InvalidConfiguration => Kind::CodegenBackendInvalidConfiguration,
-        Error::InvalidConfigurationReport { report } => Kind::CodegenBackendInvalidConfigurationDetail(
-            failure_detail((), []).with_facts([backend_report(report)]),
-        ),
-        Error::BackendLibrary { report } => Kind::CodegenBackendLibraryFailure(
-            failure_detail((), []).with_facts([backend_report(report)]),
-        ),
+        Error::InvalidConfigurationReport { report } => {
+            Kind::CodegenBackendInvalidConfigurationDetail(failure_detail((), []).with_facts([backend_report(report)]))
+        }
+        Error::BackendLibrary { report } => {
+            Kind::CodegenBackendLibraryFailure(failure_detail((), []).with_facts([backend_report(report)]))
+        }
         Error::BackendToolExited { program, exit } => {
             Kind::CodegenBackendToolFailure(failure_detail(
                 (),
@@ -41,11 +41,8 @@ pub(super) fn codegen_backend_failure_kind(error: &bray_codegen::CodegenFailure)
             ))
         }
         Error::ArtifactSerialization { artifact, report } => Kind::CodegenBackendArtifactConstruction(
-            failure_detail(
-                (),
-                [key_failure_field("artifact_kind", artifact.as_str())],
-            )
-            .with_facts([backend_report(report)]),
+            failure_detail((), [key_failure_field("artifact_kind", artifact.as_str())])
+                .with_facts([backend_report(report)]),
         ),
         Error::ArtifactRead { artifact, operation, kind } => Kind::CodegenBackendArtifactRead(failure_detail(
             (),
