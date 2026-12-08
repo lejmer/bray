@@ -208,11 +208,10 @@ fn runtime_roles_render_as_catalog_phrases_and_platform_roles_as_spellings() {
         },
     ));
 
-    assert!(
-        DiagnosticRenderer::english()
-            .render(&ownership)
-            .message()
-            .contains("product runtime surface has no owner for role: current worker ownership check")
+    assert_eq!(
+        DiagnosticRenderer::english().render(&ownership).message(),
+        "runtime artifact metadata is invalid: runtime/bray-runtime.brayrt: product runtime surface has no owner for \
+         role: current worker ownership check"
     );
 
     let conflict = DiagnosticForeignQueryFailure::new(DiagnosticForeignQueryReason::ConflictingSourceRoles, [])
@@ -234,11 +233,11 @@ fn runtime_roles_render_as_catalog_phrases_and_platform_roles_as_spellings() {
         DiagnosticNativeProductFailureKind::EvaluationForeign(conflict),
     ));
 
-    assert!(
-        DiagnosticRenderer::english()
-            .render(&diagnostic)
-            .message()
-            .contains("runtime role: root cancellation request. platform role: 'platform.context.identity'")
+    assert_eq!(
+        DiagnosticRenderer::english().render(&diagnostic).message(),
+        "cannot prepare native product 'example.app' for target 'x86_64-unknown-linux-gnu': the same declaration \
+         cannot supply both a runtime role and a platform service. runtime role: root cancellation request. \
+         platform role: 'platform.context.identity'"
     );
 }
 
@@ -461,13 +460,17 @@ fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context()
     };
 
     for (reason, expected) in [
-        (DiagnosticRuntimeRoleSourceReason::Binding, "source signature does not match"),
+        (
+            DiagnosticRuntimeRoleSourceReason::Binding,
+            "a runtime role source signature does not match the required native ABI",
+        ),
         (
             DiagnosticRuntimeRoleSourceReason::Contract,
-            "does not satisfy its entry contract",
+            "a runtime role source function does not satisfy its entry contract",
         ),
     ] {
         let detail = DiagnosticNativeProductFailureDetail::new(reason, []).with_facts([
+            DiagnosticFailureFact::RuntimeRole(bray_diagnostics::DiagnosticRuntimeRole::SchedulerAdmission),
             DiagnosticFailureFact::ExpectedPanicReportContext(false),
             DiagnosticFailureFact::ActualPanicReportContext(true),
         ]);
@@ -489,11 +492,14 @@ fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context()
 
         let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
-        assert!(rendered.message().contains(expected));
-
-        assert!(rendered.message().contains("expected panic report context: false"));
-
-        assert!(rendered.message().contains("actual panic report context: true"));
+        assert_eq!(
+            rendered.message(),
+            format!(
+                "cannot prepare native product 'example.runtime' for target 'x86_64-unknown-linux-gnu': {expected}. \
+                 runtime role: scheduler admission. expected panic report context: false. actual panic report \
+                 context: true"
+            )
+        );
     }
 }
 
