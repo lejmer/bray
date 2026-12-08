@@ -156,6 +156,11 @@ pub enum InterfaceMalformedCause {
         rule: bray_diagnostics::DiagnosticInterfaceTemplateRule,
         subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,
     },
+    /// A decoded executable template payload broke a rule.
+    ExecutableTemplateRule {
+        rule: bray_diagnostics::DiagnosticExecutableTemplateRule,
+        subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,
+    },
     /// A decoded executable template body broke a structural rule.
     UnitRule(bray_ir::MirValidationError),
 }

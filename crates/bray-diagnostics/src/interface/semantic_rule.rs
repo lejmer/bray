@@ -562,6 +562,62 @@ define_interface_rules! {
     }
 }
 
+define_interface_rules! {
+    /// Rule of executable template payloads that structural decoding cannot check.
+    DiagnosticExecutableTemplateRule {
+        /// A protected memory operation has a number of operands that its kind does not take.
+        ProtectedMemoryOperandCount => "protected_memory_operand_count";
+        /// A protected memory operation has an operand whose type its kind does not accept.
+        ProtectedMemoryOperandType => "protected_memory_operand_type";
+        /// A protected memory operation has a result whose type its kind does not produce.
+        ProtectedMemoryResultType => "protected_memory_result_type";
+        /// A compare-exchange has a result type that is not a tuple.
+        CompareExchangeResultNotTuple => "compare_exchange_result_not_tuple";
+        /// A compare-exchange has a result tuple without exactly two elements.
+        CompareExchangeResultArity => "compare_exchange_result_arity";
+        /// A compare-exchange result's first element is not the exchanged value type.
+        CompareExchangeResultValue => "compare_exchange_result_value";
+        /// A compare-exchange result's second element is not Boolean.
+        CompareExchangeResultFlag => "compare_exchange_result_flag";
+        /// A nullable query queries a type that is not nullable.
+        NullableQueryTypeNotNullable => "nullable_query_type_not_nullable";
+        /// A nullable query has a result type that is not Boolean.
+        NullableQueryResultNotBoolean => "nullable_query_result_not_boolean";
+        /// A nullable query operand is neither the queried value nor a shared borrow of it.
+        NullableQueryOperandType => "nullable_query_operand_type";
+        /// Inline assembly has more than 32 operands.
+        InlineAssemblyOperandLimit => "inline_assembly_operand_limit";
+        /// An inline assembly operand group has a type that is neither a tuple nor the unit type.
+        InlineAssemblyValueGroupType => "inline_assembly_value_group_type";
+        /// An inline assembly integer constant does not fit 64 unsigned bits.
+        InlineAssemblyIntegerRange => "inline_assembly_integer_range";
+        /// An inline assembly operand has a type other than the matching element of its operand group.
+        InlineAssemblyOperandType => "inline_assembly_operand_type";
+        /// Inline assembly has an operand count that does not match its filled operand slots.
+        InlineAssemblyOperandSlots => "inline_assembly_operand_slots";
+        /// An inline assembly constraint list has an empty part.
+        InlineAssemblyConstraintEmpty => "inline_assembly_constraint_empty";
+        /// An inline assembly constraint lies past the offsets an operand can record.
+        InlineAssemblyConstraintLength => "inline_assembly_constraint_length";
+        /// An inline assembly operand has input, output, constant and symbol parts that its kind does not take.
+        InlineAssemblyOperandFields => "inline_assembly_operand_fields";
+        /// An inline assembly operand records a constraint span other than its part of the constraint list.
+        InlineAssemblyConstraintSpan => "inline_assembly_constraint_span";
+        /// An inline assembly operand has a constraint that is not a known constraint.
+        InlineAssemblyConstraintUnknown => "inline_assembly_constraint_unknown";
+        /// An inline assembly operand has a constraint of another kind than the operand.
+        InlineAssemblyConstraintKind => "inline_assembly_constraint_kind";
+        /// Inline assembly input, runtime input and output ordinals skip a number.
+        InlineAssemblyOrdinalGap => "inline_assembly_ordinal_gap";
+        /// An inline assembly template contains a NUL character.
+        InlineAssemblyTemplateNul => "inline_assembly_template_nul";
+        /// An inline assembly template has a placeholder without an operand number.
+        InlineAssemblyTemplatePlaceholder => "inline_assembly_template_placeholder";
+        /// An inline assembly template names an operand past the last one.
+        InlineAssemblyTemplateOperand => "inline_assembly_template_operand";
+    }
+}
+
 /// Local entity that a broken package-interface semantic rule concerns.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticInterfaceSemanticSubject {
@@ -577,6 +633,8 @@ pub enum DiagnosticInterfaceSemanticSubject {
     ConstantValue(u32),
     /// Captured value of a deferred alternative, by zero-based position.
     Capture(u32),
+    /// Inline assembly operand, by zero-based position.
+    Operand(u32),
 }
 
 impl DiagnosticInterfaceSemanticSubject {
@@ -589,6 +647,7 @@ impl DiagnosticInterfaceSemanticSubject {
             Self::Parameter(_) => "parameter",
             Self::ConstantValue(_) => "constant_value",
             Self::Capture(_) => "capture",
+            Self::Operand(_) => "operand",
         }
     }
 
@@ -600,7 +659,8 @@ impl DiagnosticInterfaceSemanticSubject {
             | Self::Type(slot)
             | Self::Parameter(slot)
             | Self::ConstantValue(slot)
-            | Self::Capture(slot) => slot,
+            | Self::Capture(slot)
+            | Self::Operand(slot) => slot,
         }
     }
 }

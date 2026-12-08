@@ -20,7 +20,7 @@ pub use problem::{
 };
 pub use semantic_rule::{
     DiagnosticInterfaceDeclarationRule, DiagnosticInterfaceSemanticRule, DiagnosticInterfaceSemanticSubject,
-    DiagnosticInterfaceTemplateRule,
+    DiagnosticExecutableTemplateRule, DiagnosticInterfaceTemplateRule,
 };
 pub use template::DiagnosticExecutableTemplateField;
 pub use validation::{

@@ -102,7 +102,7 @@ pub use interface::{
     DiagnosticInterfaceRelationshipKind, DiagnosticInterfaceSection, DiagnosticInterfaceSemanticProblem,
     DiagnosticInterfaceSemanticRecordKind, DiagnosticInterfaceSemanticRule, DiagnosticInterfaceSemanticSubject,
     DiagnosticInterfaceSymbolGraphProblem, DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind,
-    DiagnosticInterfaceSymbolReference, DiagnosticInterfaceSynthesizedIdentity, DiagnosticInterfaceTemplateRule,
+    DiagnosticInterfaceSymbolReference, DiagnosticInterfaceSynthesizedIdentity, DiagnosticInterfaceTemplateRule, DiagnosticExecutableTemplateRule,
     DiagnosticInterfaceUtf8Failure, DiagnosticInterfaceValidationContext, DiagnosticInterfaceValidationFailure,
     DiagnosticInterfaceValidationField, DiagnosticNativeArtifactCause, DiagnosticPackageInterfaceIdentity,
     DiagnosticSemanticContentProblem, DiagnosticSemanticValueKind,
