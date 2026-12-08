@@ -190,6 +190,16 @@ pub enum InterfaceValidationField {
     CallableInstance,
     /// Trait application table slot.
     TraitApplication,
+    /// Dependency contract table slot.
+    DependencyContract,
+    /// Implementation instance table slot.
+    ImplementationInstance,
+    /// Input slot of a declaration template.
+    TemplateInput,
+    /// Temporary slot of a declaration template.
+    TemplateTemporary,
+    /// Node slot of a declaration template.
+    TemplateNode,
     /// Generic structural value.
     Value,
     /// Field of an executable template payload.

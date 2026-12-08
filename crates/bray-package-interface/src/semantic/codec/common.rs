@@ -368,6 +368,10 @@ pub(in crate::semantic) fn missing_slot(
     })
 }
 
+pub(in crate::semantic) const fn unsupported(field: InterfaceValidationField) -> InterfaceValidationError {
+    malformed(InterfaceMalformedCause::Unsupported { field })
+}
+
 pub(in crate::semantic) const fn invalid_semantic_value(
     field: InterfaceValidationField,
     defect: bray_diagnostics::DiagnosticSemanticValueDefect,

@@ -560,15 +560,33 @@ mod tests {
 
         let invalid_kind = InterfaceTypeRepresentation::with_storage(structure, DeclaredStorageShape::Union([].into()));
 
-        for (representation, field) in [
-            (invalid_type, crate::InterfaceValidationField::Discriminant),
-            (invalid_kind, crate::InterfaceValidationField::Reference),
+        let representation_error = |cause| InterfaceValidationError::Malformed {
+            context: InterfaceValidationContext::SemanticRecord {
+                kind: InterfaceSemanticRecordKind::TypeRepresentation,
+                index: 0,
+            },
+            cause,
+        };
+
+        for (representation, cause) in [
+            (
+                invalid_type,
+                InterfaceMalformedCause::InvalidReference {
+                    field: InterfaceValidationField::Type,
+                    index: u64::from(u32::MAX),
+                    available: 5,
+                },
+            ),
+            (
+                invalid_kind,
+                InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Reference },
+            ),
         ] {
             let semantics = bundle.semantics().clone().with_type_representations([representation]);
 
             assert_eq!(
                 encode_semantics(&semantics, surface, InterfaceValidationLimits::default()),
-                Err(semantic_invalid_value(InterfaceSemanticRecordKind::TypeRepresentation, field,))
+                Err(representation_error(cause))
             );
         }
     }

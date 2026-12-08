@@ -73,6 +73,11 @@ pub(super) const fn format_english_interface_field(field: DiagnosticInterfaceVal
         Field::Substitution => "substitution",
         Field::CallableInstance => "callable instance",
         Field::TraitApplication => "trait application",
+        Field::DependencyContract => "dependency contract",
+        Field::ImplementationInstance => "implementation instance",
+        Field::TemplateInput => "template input",
+        Field::TemplateTemporary => "template temporary",
+        Field::TemplateNode => "template node",
         Field::Value => "value",
         Field::ExecutableTemplate(field) => format_english_executable_template_field(field),
     }

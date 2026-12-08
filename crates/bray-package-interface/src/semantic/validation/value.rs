@@ -9,6 +9,7 @@ use crate::{
 
 use super::saturating_u64;
 use super::surface::{validate_index, validate_symbol};
+use crate::InterfaceValidationField as Field;
 use crate::semantic::model::{
     InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantValueKind, InterfaceType,
 };
@@ -162,20 +163,32 @@ impl InterfaceSemantics {
         dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
         match reference {
-            SemanticReference::Type(id) => validate_index(id.to_index(), self.types.len()),
-            SemanticReference::ConstantValue(id) => validate_index(id.to_index(), self.constant_values.len()),
-            SemanticReference::ConstantTerm(id) => validate_index(id.to_index(), self.constant_terms.len()),
-            SemanticReference::Substitution(id) => validate_index(id.to_index(), self.substitutions.len()),
-            SemanticReference::TraitApplication(id) => validate_index(id.to_index(), self.trait_applications.len()),
-            SemanticReference::DependencyContract(id) => validate_index(id.to_index(), self.dependency_contracts.len()),
-            SemanticReference::CallableInstance(id) => validate_index(id.to_index(), self.callable_instances.len()),
+            SemanticReference::Type(id) => validate_index(Field::Type, id.raw(), self.types.len()),
+            SemanticReference::ConstantValue(id) => {
+                validate_index(Field::ConstantValue, id.raw(), self.constant_values.len())
+            }
+            SemanticReference::ConstantTerm(id) => {
+                validate_index(Field::ConstantTerm, id.raw(), self.constant_terms.len())
+            }
+            SemanticReference::Substitution(id) => {
+                validate_index(Field::Substitution, id.raw(), self.substitutions.len())
+            }
+            SemanticReference::TraitApplication(id) => {
+                validate_index(Field::TraitApplication, id.raw(), self.trait_applications.len())
+            }
+            SemanticReference::DependencyContract(id) => {
+                validate_index(Field::DependencyContract, id.raw(), self.dependency_contracts.len())
+            }
+            SemanticReference::CallableInstance(id) => {
+                validate_index(Field::CallableInstance, id.raw(), self.callable_instances.len())
+            }
             SemanticReference::ImplementationInstance(id) => {
-                validate_index(id.to_index(), self.implementation_instances.len())
+                validate_index(Field::ImplementationInstance, id.raw(), self.implementation_instances.len())
             }
             SemanticReference::ImplementationRequirement((subject, application)) => {
-                validate_index(subject.to_index(), self.types.len())?;
+                validate_index(Field::Type, subject.raw(), self.types.len())?;
 
-                validate_index(application.to_index(), self.trait_applications.len())
+                validate_index(Field::TraitApplication, application.raw(), self.trait_applications.len())
             }
             SemanticReference::StaticReference(id) => self.validate_references(&id, symbol_count, dependency_count),
             SemanticReference::Symbol(id) => validate_symbol(&id, symbol_count, dependency_count),

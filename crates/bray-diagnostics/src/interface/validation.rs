@@ -99,6 +99,11 @@ define_interface_validation_fields! {
     Substitution => "substitution", "Generic substitution table slot.";
     CallableInstance => "callable_instance", "Callable instance table slot.";
     TraitApplication => "trait_application", "Trait application table slot.";
+    DependencyContract => "dependency_contract", "Dependency contract table slot.";
+    ImplementationInstance => "implementation_instance", "Implementation instance table slot.";
+    TemplateInput => "template_input", "Input slot of a declaration template.";
+    TemplateTemporary => "template_temporary", "Temporary slot of a declaration template.";
+    TemplateNode => "template_node", "Node slot of a declaration template.";
     Value => "value", "Generic structural value.";
 }
 

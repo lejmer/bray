@@ -1,5 +1,7 @@
 use bray_symbols::SymbolKind;
 
+use crate::InterfaceValidationField as Field;
+use crate::semantic::codec::{missing_slot, unsupported};
 use crate::{InterfaceSymbolReference, InterfaceValidationError, PackageInterfaceSurface};
 
 pub(in crate::semantic::validation) fn validate_owned_parameter(
@@ -59,19 +61,9 @@ pub(in crate::semantic::validation) fn reference_key<'surface>(
     surface: &'surface PackageInterfaceSurface,
 ) -> Result<&'surface bray_symbols::ExternalSymbolKey, InterfaceValidationError> {
     match reference {
-        InterfaceSymbolReference::Local(id) => {
-            surface
-                .symbols()
-                .symbol(*id)
-                .map(|symbol| symbol.key())
-                .ok_or(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ))
-        }
+        InterfaceSymbolReference::Local(id) => local_symbol_entry(*id, surface).map(|symbol| symbol.key()),
         InterfaceSymbolReference::Dependency { key, .. } => Ok(key),
-        InterfaceSymbolReference::CompilerKnown(_) => Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Reference,
-        )),
+        InterfaceSymbolReference::CompilerKnown(_) => Err(unsupported_reference_shape()),
     }
 }
 
@@ -80,9 +72,9 @@ pub(in crate::semantic::validation) fn local_symbol(
 ) -> Result<bray_symbols::InterfaceSymbolId, InterfaceValidationError> {
     match reference {
         InterfaceSymbolReference::Local(symbol) => Ok(*symbol),
-        InterfaceSymbolReference::Dependency { .. } | InterfaceSymbolReference::CompilerKnown(_) => Err(
-            crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference),
-        ),
+        InterfaceSymbolReference::Dependency { .. } | InterfaceSymbolReference::CompilerKnown(_) => {
+            Err(unsupported_reference_shape())
+        }
     }
 }
 
@@ -92,9 +84,9 @@ pub(in crate::semantic::validation) fn validate_symbol(
     dependency_count: usize,
 ) -> Result<(), InterfaceValidationError> {
     match reference {
-        InterfaceSymbolReference::Local(id) => validate_index(id.to_index(), symbol_count),
+        InterfaceSymbolReference::Local(id) => validate_index(Field::Declaration, id.raw(), symbol_count),
         InterfaceSymbolReference::Dependency { dependency, .. } => {
-            validate_index(dependency.to_index(), dependency_count)
+            validate_index(Field::Dependency, dependency.raw(), dependency_count)
         }
         InterfaceSymbolReference::CompilerKnown(_) => Ok(()),
     }
@@ -105,19 +97,15 @@ pub(in crate::semantic::validation) fn validate_symbol_kind(
     surface: &PackageInterfaceSurface,
 ) -> Result<SymbolKind, InterfaceValidationError> {
     match reference {
-        InterfaceSymbolReference::Local(id) => {
-            surface
-                .symbols()
-                .symbol(*id)
-                .map(|symbol| symbol.kind())
-                .ok_or(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ))
-        }
-        InterfaceSymbolReference::Dependency { dependency, key } => {
-            let Some(dependency) = dependency.to_index().and_then(|index| surface.dependencies().get(index)) else {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
+        InterfaceSymbolReference::Local(id) => local_symbol_entry(*id, surface).map(|symbol| symbol.kind()),
+        InterfaceSymbolReference::Dependency { dependency: id, key } => {
+            let dependencies = surface.dependencies();
+
+            let Some(dependency) = id.to_index().and_then(|index| dependencies.get(index)) else {
+                return Err(missing_slot(
+                    crate::InterfaceValidationField::Dependency,
+                    id.raw(),
+                    dependencies.len(),
                 ));
             };
 
@@ -133,11 +121,28 @@ pub(in crate::semantic::validation) fn validate_symbol_kind(
     }
 }
 
+/// Returns the surface entry of a local symbol.
+fn local_symbol_entry(
+    id: bray_symbols::InterfaceSymbolId,
+    surface: &PackageInterfaceSurface,
+) -> Result<&bray_symbols::ImportedSymbolIdentity, InterfaceValidationError> {
+    let symbols = surface.symbols();
+
+    symbols
+        .symbol(id)
+        .ok_or_else(|| missing_slot(crate::InterfaceValidationField::Declaration, id.raw(), symbols.symbols().len()))
+}
+
+const fn unsupported_reference_shape() -> InterfaceValidationError {
+    unsupported(crate::InterfaceValidationField::SymbolReferenceShape)
+}
+
 pub(in crate::semantic::validation) fn validate_index(
-    index: Option<usize>,
+    field: Field,
+    raw: u32,
     length: usize,
 ) -> Result<(), InterfaceValidationError> {
-    super::super::checked_index(index, length).map(|_| ())
+    super::super::checked_index(field, raw, length).map(|_| ())
 }
 
 pub(in crate::semantic::validation) fn reference_has_owner(
