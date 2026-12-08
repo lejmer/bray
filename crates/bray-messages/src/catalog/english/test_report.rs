@@ -215,6 +215,10 @@ fn cleanup_failures(failures: bray_test_protocol::TestCleanupFailures) -> String
 
     let attachment = |status| format!(" (first failure: {})", attachment_exit(status));
 
+    // The entry continuation returns statuses from several runtime steps with different code spaces, so it keeps
+    // the number.
+    let entry = |status| format!(" (first failure: entry status {status})");
+
     let causes: [(_, _, _, &dyn Fn(u32) -> String); 6] = [
         (
             failures.execution_scopes,
@@ -238,7 +242,7 @@ fn cleanup_failures(failures: bray_test_protocol::TestCleanupFailures) -> String
             failures.entry_continuations,
             "step after the test entry",
             "steps after the test entry",
-            &runtime,
+            &entry,
         ),
         (
             failures.product_task_entries,
@@ -298,6 +302,7 @@ fn runtime_status(code: u32) -> String {
 fn attachment_exit(code: u32) -> String {
     match code {
         1 => "attachment left with cleanup incidents".to_owned(),
+        4 => "the runtime rejected the attachment release request".to_owned(),
         code => format!("attachment exit code {code}"),
     }
 }
@@ -426,9 +431,18 @@ mod tests {
                 None,
                 "Test app.example: 1 execution scope retirement (first failure: runtime not initialized on this \
                  thread), 2 thread attachment releases (first failure: attachment exit code 7), 1 retained runtime \
-                 owner release, 1 step after the test entry (first failure: panic inside the runtime), 3 product task \
+                 owner release, 1 step after the test entry (first failure: entry status 5), 3 product task \
                  entry retirements (first failure: unknown runtime status 37) and 1 timeout registration release \
                  (first failure: runtime contract failure) failed during test cleanup",
+            ),
+            (
+                TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {
+                    thread_attachments: cause(1, Some(4)),
+                    ..Default::default()
+                }),
+                None,
+                "Test app.example: 1 thread attachment release (first failure: the runtime rejected the attachment \
+                 release request) failed during test cleanup",
             ),
             (
                 TestInfrastructureFailureKind::TimeoutRuntime,

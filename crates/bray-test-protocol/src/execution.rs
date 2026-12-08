@@ -282,7 +282,8 @@ pub struct TestCleanupFailures {
     pub thread_attachments: TestCleanupCause,
     /// Retained runtime owners that could not be released. This cause reports no status.
     pub retained_owners: TestCleanupCause,
-    /// Failures of the step after the test entry returned. The status is a runtime status code.
+    /// Failures of the step after the test entry returned. The status comes from whichever runtime step failed, so it
+    /// has no single code space.
     pub entry_continuations: TestCleanupCause,
     /// Product task entries that could not be retired. The status is a runtime status code.
     pub product_task_entries: TestCleanupCause,

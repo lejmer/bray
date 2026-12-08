@@ -296,6 +296,7 @@ extern "C" fn invoke(
         }
 
         if status != 0 {
+            // The Source continuation returns statuses of several runtime steps, so its code is reported as is.
             super::host::record_cleanup_failure(super::host::NativeCleanupFailure::EntryContinuation, 1, Some(status));
         }
 
