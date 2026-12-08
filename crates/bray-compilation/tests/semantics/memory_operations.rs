@@ -247,11 +247,13 @@ trusted func main()
     assert!(!operations.value().is_recovered());
 }
 
-// Each program's only error is in another declaration. Checking the assembly call must leave that error to its own
-// declaration without crashing.
+// Each program names a declaration that is broken, in a symbol, a label or an operand type. The body's own
+// diagnostics report the broken part, and the memory pass neither crashes nor leaves a call unchecked silently. A
+// constraint on a rejected trait is the one row that leaves the call unchecked, and the body reports why.
 #[test]
 fn target_control_calls_naming_broken_declarations_report_without_crashing() {
-    let declarations = r#"func marker<T: Missing>() -> usize
+    let declarations = r#"func marker<T>() -> usize
+    with(T: Missing)
 {
     return 0;
 }
@@ -267,17 +269,50 @@ struct Broken
 }
 
 type Alias = Missing;
+
+trait Rejected
+{
+    func use_missing(pos value: Missing);
+}
+
+func guarded<T>() -> usize
+    with(T: Rejected)
+{
+    return 0;
+}
 "#;
 
-    let statements = [
-        typed_operands("(func() -> usize,), (i32,)", "=reg,s", "(marker<i32>,)"),
-        typed_operands("(func(pos value: Missing) -> never,), (i32,)", "=reg,s", "(broken,)"),
-        label_row("(func(pos value: Missing) -> never,)", "(broken,)").replace("[[label]]", "label"),
-        typed_operands("(Broken,), (i32,)", "=reg,reg", "(Broken { value = 0 },)"),
-        typed_operands("(Alias,), (i32,)", "=reg,reg", "(number,)"),
+    // Each row also names whether the call is left unchecked and how many operations the body records.
+    let rows = [
+        (
+            typed_operands("(func() -> usize,), (i32,)", "=reg,s", "(marker<i32>,)"),
+            false,
+            1,
+        ),
+        (
+            typed_operands("(func() -> usize,), (i32,)", "=reg,s", "(guarded<i32>,)"),
+            true,
+            0,
+        ),
+        (
+            typed_operands("(func(pos value: Missing) -> never,), (i32,)", "=reg,s", "(broken,)"),
+            false,
+            0,
+        ),
+        (
+            label_row("(func(pos value: Missing) -> never,)", "(broken,)").replace("[[label]]", "label"),
+            false,
+            0,
+        ),
+        (
+            typed_operands("(Broken,), (i32,)", "=reg,reg", "(Broken { value = 0 },)"),
+            false,
+            0,
+        ),
+        (typed_operands("(Alias,), (i32,)", "=reg,reg", "(number,)"), false, 0),
     ];
 
-    for statement in statements {
+    for (statement, recovered, recorded) in rows {
         let source = format!("{TARGET_CONTROL_PRELUDE}{statement}\nreturn;\n}}\n\n{declarations}");
 
         let compilation = compilation_with_options(
@@ -293,9 +328,9 @@ type Alias = Missing;
             .memory_operations(source_function_body_key(&compilation, "main"))
             .unwrap_or_else(|error| panic!("memory operations must publish: {error:?}"));
 
-        // The body's own bags name the broken declaration, so the call is never left unchecked silently.
         assert!(operations.diagnostics().has_errors(), "{statement}");
-        assert!(operations.value().operations().is_empty(), "{statement}");
+        assert_eq!(operations.value().is_recovered(), recovered, "{statement}");
+        assert_eq!(operations.value().operations().len(), recorded, "{statement}");
     }
 }
 
