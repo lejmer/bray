@@ -95,6 +95,28 @@ fn native_artifact_read_failures_identify_output_and_io_cause() {
 }
 
 #[test]
+fn unsupported_artifacts_read_true_as_errors_and_as_optional_warnings() {
+    for severity in [SeverityKind::Error, SeverityKind::Warning] {
+        let diagnostic = Diagnostic::new(DiagnosticId::new(12), DiagnosticKind::CodegenUnsupportedArtifact, severity)
+            .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
+            .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+                "x86_64-unknown-linux-gnu",
+            )))
+            .with_arg(DiagnosticArg::artifact_kind(
+                bray_diagnostics::DiagnosticArtifactKind::ExecutableModule,
+            ));
+
+        let rendered = DiagnosticRenderer::english().render(&diagnostic);
+
+        assert_eq!(
+            rendered.message(),
+            "native-code generator 'llvm' cannot produce executable module output for target 'x86_64-unknown-linux-gnu'",
+            "{severity:?}"
+        );
+    }
+}
+
+#[test]
 fn backend_support_program_failures_render_captured_output_as_text() {
     let diagnostic = Diagnostic::new(
         DiagnosticId::new(10),

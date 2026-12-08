@@ -29,7 +29,7 @@ const CODEGEN_UNSUPPORTED_TARGET: &[MessageTemplatePart] = &[
 const CODEGEN_UNSUPPORTED_ARTIFACT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("native-code generator "),
     MessageTemplatePart::Arg(DiagnosticArgName::CodegenBackendIdentity),
-    MessageTemplatePart::Text(" cannot produce required "),
+    MessageTemplatePart::Text(" cannot produce "),
     MessageTemplatePart::Arg(DiagnosticArgName::ArtifactKind),
     MessageTemplatePart::Text(" output for target "),
     MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
