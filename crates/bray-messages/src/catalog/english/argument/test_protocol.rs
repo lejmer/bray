@@ -170,6 +170,12 @@ const fn format_field(field: Field) -> &'static str {
         Field::LimitField => "exceeded bound field",
         Field::LimitActual => "exceeded bound size",
         Field::LimitMaximum => "exceeded bound maximum",
+        Field::CleanupExecutionScopes => "execution scope cleanup failures",
+        Field::CleanupThreadAttachments => "thread attachment cleanup failures",
+        Field::CleanupRetainedOwners => "retained owner cleanup failures",
+        Field::CleanupEntryContinuations => "failed runtime steps around the test entry",
+        Field::CleanupProductTaskEntries => "product task entry cleanup failures",
+        Field::CleanupTimeoutRegistrations => "timeout registration cleanup failures",
     }
 }
 

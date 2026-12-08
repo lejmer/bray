@@ -189,20 +189,34 @@ pub const TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE: i32 = 122;
 /// Stable category for a test-host or runner infrastructure failure.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum TestInfrastructureFailureKind {
-    /// Runner and host protocol state was malformed or incompatible.
-    Protocol,
-    /// The native host could not execute an admitted invocation.
-    Host,
-    /// Per-invocation stream capture could not preserve its contract.
-    Capture,
-    /// A configured process, invocation, protocol, or capture budget was exhausted.
-    ResourceExhausted,
-    /// An admitted invocation produced no terminal outcome.
-    MissingOutcome,
-    /// Test-local cleanup could not complete normally.
-    Cleanup,
-    /// The host process required forced termination.
-    ForcedTermination,
+    /// The test entry returned an error, but the command declares no error type for it.
+    EntryErrorWithoutDeclaredType,
+    /// The test runtime reported a failure. The detail code is the native status when the runtime supplied one.
+    RuntimeFailure,
+    /// A host-process operation that the runner performs failed. The runner reports this itself.
+    HostOperation(TestHostOperationFailure),
+    /// The host exited unsuccessfully without a readable result and without a status that names a protocol step.
+    HostExitedUnsuccessfully,
+    /// The host could not reserve storage to retain a suppressed outcome.
+    SuppressedOutcomeStorage,
+    /// The host could not reserve storage to retain a panic message.
+    PanicMessageStorage,
+    /// The host could not copy a panic message. The detail code is the native status.
+    PanicMessageCopy,
+    /// The test entry finished without recording an outcome.
+    EntryWithoutOutcome,
+    /// The host's result file does not exist after the host exited.
+    ResultFileMissing,
+    /// The host's result file is empty after the host exited.
+    ResultFileEmpty,
+    /// Runtime cleanup after the test entry failed, with the number of failures per cause.
+    Cleanup(TestCleanupFailures),
+    /// The host did not stop within the grace period after its timeout. The detail code is that period in
+    /// milliseconds.
+    ForcedAfterTimeout,
+    /// The host did not stop within the grace period after a cancellation request. The detail code is that period in
+    /// milliseconds.
+    ForcedAfterCancellation,
     /// The host could not read the runner's command from its input stream.
     HostCommandUnreadable,
     /// The host rejected the command that the runner sent.
@@ -237,6 +251,56 @@ pub enum TestInfrastructureFailureKind {
     TimeoutClosed,
     /// The target monotonic clock failed with its original platform cause.
     TimeoutClock(bray_runtime_abi::NativePlatformStatus),
+}
+
+/// Failed cleanups of one cause, with the status of the first failure when the cause reports one.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub struct TestCleanupCause {
+    /// Number of failed cleanups.
+    pub count: u32,
+    /// Status of the first failure, absent when the cause reports none or nothing failed.
+    pub first_status: Option<u32>,
+}
+
+impl TestCleanupCause {
+    /// Counts failed cleanups, keeping the status of the first failure.
+    pub fn record(&mut self, count: u32, status: Option<u32>) {
+        if self.count == 0 {
+            self.first_status = status;
+        }
+
+        self.count = self.count.saturating_add(count);
+    }
+}
+
+/// Runtime cleanup failures per cause after one test entry.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub struct TestCleanupFailures {
+    /// Execution scopes that could not be retired. The status is a runtime status code.
+    pub execution_scopes: TestCleanupCause,
+    /// Thread attachments that could not be released. The status is the attachment exit code.
+    pub thread_attachments: TestCleanupCause,
+    /// Retained runtime owners that could not be released. This cause reports no status.
+    pub retained_owners: TestCleanupCause,
+    /// Failed runtime steps around the test entry, before or after it. The status comes from whichever step failed, so
+    /// it has no single code space.
+    pub entry_continuations: TestCleanupCause,
+    /// Product task entries that could not be retired. The status is a runtime status code.
+    pub product_task_entries: TestCleanupCause,
+    /// Rejected timeout registrations that could not be released. The status is a runtime status code.
+    pub timeout_registrations: TestCleanupCause,
+}
+
+impl TestCleanupFailures {
+    /// Returns the number of failures across every cause.
+    pub const fn total(self) -> u64 {
+        self.execution_scopes.count as u64
+            + self.thread_attachments.count as u64
+            + self.retained_owners.count as u64
+            + self.entry_continuations.count as u64
+            + self.product_task_entries.count as u64
+            + self.timeout_registrations.count as u64
+    }
 }
 
 /// Native termination observed after a test host stopped.
@@ -290,35 +354,17 @@ pub struct TestInfrastructureFailure {
     kind: TestInfrastructureFailureKind,
     detail_code: Option<u64>,
     host_termination: Option<TestHostTermination>,
-    host_operation: Option<TestHostOperationFailure>,
 }
 
 impl TestInfrastructureFailure {
     /// Creates an infrastructure failure with an optional domain-specific code.
     pub const fn new(kind: TestInfrastructureFailureKind, detail_code: Option<u64>) -> Self {
-        Self {
-            kind,
-            detail_code,
-            host_termination: None,
-            host_operation: None,
-        }
+        Self { kind, detail_code, host_termination: None }
     }
 
     /// Creates the runner's failure for a host-process operation that failed.
-    ///
-    /// The runner creates this failure itself, so the host protocol never encodes it.
     pub const fn host_operation(failure: TestHostOperationFailure) -> Self {
-        Self {
-            kind: TestInfrastructureFailureKind::Host,
-            detail_code: None,
-            host_termination: None,
-            host_operation: Some(failure),
-        }
-    }
-
-    /// Returns the runner-side host operation that failed, when one caused this failure.
-    pub const fn failed_host_operation(self) -> Option<TestHostOperationFailure> {
-        self.host_operation
+        Self::new(TestInfrastructureFailureKind::HostOperation(failure), None)
     }
 
     /// Retains native termination alongside the failure that prevented a host result.

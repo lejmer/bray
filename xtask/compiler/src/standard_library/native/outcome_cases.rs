@@ -217,7 +217,7 @@ pub(super) const OUTCOME_CASES: &[OutcomeCase] = &[
     OutcomeCase::timed(
         "timeout-requires-forced-termination",
         "timeout_requires_forced_termination",
-        OutcomeExpectation::ForcedTermination,
+        OutcomeExpectation::ForcedAfterTimeout,
     ),
 ];
 
@@ -268,7 +268,7 @@ pub(super) enum OutcomeExpectation {
     },
     ReturnedError,
     TimedOut,
-    ForcedTermination,
+    ForcedAfterTimeout,
 }
 
 impl OutcomeExpectation {
@@ -300,10 +300,11 @@ impl OutcomeExpectation {
                 is_lowercase_sha256(error_type) && formatted_value.is_none()
             }
             (Self::TimedOut, NativeOutcome::TimedOut { nanoseconds }) => *nanoseconds == 100_000_000,
+            // The runner's cancellation grace period is one second, and the failure reports it in milliseconds.
             (
-                Self::ForcedTermination,
+                Self::ForcedAfterTimeout,
                 NativeOutcome::InfrastructureFailed { failure, detail_code, host_termination },
-            ) => failure == "forced_termination" && detail_code.is_none() && host_termination.is_none(),
+            ) => failure == "forced_after_timeout" && *detail_code == Some(1000) && host_termination.is_none(),
             _ => false,
         };
 

@@ -89,5 +89,5 @@ fn main() {
         std::process::exit(122);
     }
 
-    std::process::exit(if mode == "missing" || mode == "malformed" || mode == "record" { 0 } else { 37 });
+    std::process::exit(if mode == "empty" || mode == "malformed" || mode == "record" { 0 } else { 37 });
 }

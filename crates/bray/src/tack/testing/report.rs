@@ -141,7 +141,7 @@ pub(super) fn render_details(report: &TestCommandReport, show_output: bool) -> S
 
         let admission = match result.outcome() {
             TestOutcome::Panicked(report) => renderer.worker_failure(&identity, report),
-            TestOutcome::InfrastructureFailed(failure) => renderer.infrastructure_failure(&identity, *failure),
+            TestOutcome::InfrastructureFailed(failure) => Some(renderer.infrastructure_failure(&identity, *failure)),
             _ => None,
         };
 
@@ -514,6 +514,8 @@ enum JsonTestOutcome<'report> {
         detail_code: Option<u64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         protocol_failure: Option<serde_json::Value>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cleanup_failures: Option<JsonCleanupFailures>,
         host_termination: Option<TestHostTermination>,
     },
 }
@@ -562,8 +564,51 @@ impl<'report> From<&'report TestOutcome> for JsonTestOutcome<'report> {
                     }
                     _ => None,
                 },
+                cleanup_failures: match failure.kind() {
+                    TestInfrastructureFailureKind::Cleanup(failures) => Some(failures.into()),
+                    _ => None,
+                },
                 host_termination: failure.host_termination(),
             },
+        }
+    }
+}
+
+/// Every cleanup cause with its count and first status, zeros included, so the shape stays stable.
+#[derive(Serialize)]
+struct JsonCleanupFailures {
+    execution_scopes: JsonCleanupCause,
+    thread_attachments: JsonCleanupCause,
+    retained_owners: JsonCleanupCause,
+    entry_continuations: JsonCleanupCause,
+    product_task_entries: JsonCleanupCause,
+    timeout_registrations: JsonCleanupCause,
+}
+
+#[derive(Serialize)]
+struct JsonCleanupCause {
+    count: u32,
+    first_status: Option<u32>,
+}
+
+impl From<bray_test_protocol::TestCleanupCause> for JsonCleanupCause {
+    fn from(cause: bray_test_protocol::TestCleanupCause) -> Self {
+        Self {
+            count: cause.count,
+            first_status: cause.first_status,
+        }
+    }
+}
+
+impl From<bray_test_protocol::TestCleanupFailures> for JsonCleanupFailures {
+    fn from(failures: bray_test_protocol::TestCleanupFailures) -> Self {
+        Self {
+            execution_scopes: failures.execution_scopes.into(),
+            thread_attachments: failures.thread_attachments.into(),
+            retained_owners: failures.retained_owners.into(),
+            entry_continuations: failures.entry_continuations.into(),
+            product_task_entries: failures.product_task_entries.into(),
+            timeout_registrations: failures.timeout_registrations.into(),
         }
     }
 }
@@ -676,13 +721,19 @@ const fn cancellation_source(source: TestCancellationSource) -> &'static str {
 
 const fn infrastructure_failure(kind: TestInfrastructureFailureKind) -> &'static str {
     match kind {
-        TestInfrastructureFailureKind::Protocol => "protocol",
-        TestInfrastructureFailureKind::Host => "host",
-        TestInfrastructureFailureKind::Capture => "capture",
-        TestInfrastructureFailureKind::ResourceExhausted => "resource_exhausted",
-        TestInfrastructureFailureKind::MissingOutcome => "missing_outcome",
-        TestInfrastructureFailureKind::Cleanup => "cleanup",
-        TestInfrastructureFailureKind::ForcedTermination => "forced_termination",
+        TestInfrastructureFailureKind::EntryErrorWithoutDeclaredType => "entry_error_without_declared_type",
+        TestInfrastructureFailureKind::RuntimeFailure => "runtime_failure",
+        TestInfrastructureFailureKind::HostOperation(_) => "host_operation",
+        TestInfrastructureFailureKind::HostExitedUnsuccessfully => "host_exited_unsuccessfully",
+        TestInfrastructureFailureKind::SuppressedOutcomeStorage => "suppressed_outcome_storage",
+        TestInfrastructureFailureKind::PanicMessageStorage => "panic_message_storage",
+        TestInfrastructureFailureKind::PanicMessageCopy => "panic_message_copy",
+        TestInfrastructureFailureKind::EntryWithoutOutcome => "entry_without_outcome",
+        TestInfrastructureFailureKind::ResultFileMissing => "result_file_missing",
+        TestInfrastructureFailureKind::ResultFileEmpty => "result_file_empty",
+        TestInfrastructureFailureKind::Cleanup(_) => "cleanup",
+        TestInfrastructureFailureKind::ForcedAfterTimeout => "forced_after_timeout",
+        TestInfrastructureFailureKind::ForcedAfterCancellation => "forced_after_cancellation",
         TestInfrastructureFailureKind::HostCommandUnreadable => "host_command_unreadable",
         TestInfrastructureFailureKind::HostCommandRejected => "host_command_rejected",
         TestInfrastructureFailureKind::HostControlRejected => "host_control_rejected",

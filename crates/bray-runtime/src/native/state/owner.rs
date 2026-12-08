@@ -65,14 +65,31 @@ impl Drop for RetainedRuntime {
         self.owner = 0;
 
         let status = execution.finish();
-        let attachment_incidents = bridge.map_or(0, super::super::bridge::Scope::finish);
+        let attachment_exit = bridge.map_or(0, super::super::bridge::Scope::finish);
 
+        // Source reports only how many owner releases failed, so this cause has no status.
         if incidents != 0 {
-            super::super::host::record_cleanup_failure(incidents as usize);
+            super::super::host::record_cleanup_failure(
+                super::super::host::NativeCleanupFailure::RetainedOwner,
+                incidents as usize,
+                None,
+            );
         }
 
-        if !status.is_success() || attachment_incidents != 0 {
-            super::super::host::record_cleanup_failure(attachment_incidents.max(1));
+        if !status.is_success() {
+            super::super::host::record_cleanup_failure(
+                super::super::host::NativeCleanupFailure::ExecutionScope,
+                1,
+                Some(status.code()),
+            );
+        }
+
+        if attachment_exit != 0 {
+            super::super::host::record_cleanup_failure(
+                super::super::host::NativeCleanupFailure::ThreadAttachment,
+                1,
+                Some(attachment_exit),
+            );
         }
     }
 }

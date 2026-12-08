@@ -104,118 +104,218 @@ pub(crate) fn worker_failure(identity: &str, report: &bray_test_protocol::TestPa
     ))
 }
 
-pub(crate) fn infrastructure_failure(
-    identity: &str,
-    failure: bray_test_protocol::TestInfrastructureFailure,
-) -> Option<String> {
-    use bray_test_protocol::{TestHostOperation, TestInfrastructureFailureKind};
+pub(crate) fn infrastructure_failure(identity: &str, failure: bray_test_protocol::TestInfrastructureFailure) -> String {
+    use bray_test_protocol::{TestHostOperation, TestInfrastructureFailureKind as Kind};
 
-    if let Some(host) = failure.failed_host_operation() {
-        let operation = match host.operation {
-            TestHostOperation::Start => "start the test host",
-            TestHostOperation::SendCommand => "send the test host its command",
-            TestHostOperation::CheckStatus => "check the test host's status",
-            TestHostOperation::Stop => "stop the test host",
-            TestHostOperation::Wait => "wait for the test host",
-            TestHostOperation::CreateResultFile => "create the result file",
-            TestHostOperation::ReadResultFile => "read the result file",
-        };
+    let detail = failure.detail_code();
 
-        return Some(format!(
-            "Test {identity}: could not {operation}: {}",
-            super::argument::format_english_process_failure_cause(host.failure)
-        ));
-    }
+    let cause = match failure.kind() {
+        Kind::EntryErrorWithoutDeclaredType => {
+            "the test returned an error, but its catalog entry declares no error type".to_owned()
+        }
+        Kind::RuntimeFailure => match detail {
+            Some(_) => with_runtime_status("the test runtime failed", detail),
+            None => "the test runtime failed without a status".to_owned(),
+        },
+        Kind::HostOperation(host) => {
+            let operation = match host.operation {
+                TestHostOperation::Start => "start the test host",
+                TestHostOperation::SendCommand => "send the test host its command",
+                TestHostOperation::CheckStatus => "check the test host's status",
+                TestHostOperation::Stop => "stop the test host",
+                TestHostOperation::Wait => "wait for the test host",
+                TestHostOperation::CreateResultFile => "create the result file",
+                TestHostOperation::ReadResultFile => "read the result file",
+            };
 
-    let description = match failure.kind() {
-        TestInfrastructureFailureKind::TimeoutRuntime => "execution services are unavailable",
-        TestInfrastructureFailureKind::TimeoutCallbackResources => "cancellation callback storage is unavailable",
-        TestInfrastructureFailureKind::TimeoutDeadlineOverflow => "deadline is outside the target clock range",
-        TestInfrastructureFailureKind::TimeoutCapacity => "pending timeout capacity is exhausted",
-        TestInfrastructureFailureKind::TimeoutStorage => "pending timeout storage is unavailable",
-        TestInfrastructureFailureKind::TimeoutIdentityExhausted => "pending timeout identities are exhausted",
-        TestInfrastructureFailureKind::TimeoutClosed => "timeout admission is closed",
-        TestInfrastructureFailureKind::HostCommandUnreadable => {
-            return Some(format!(
-                "Test {identity}: the test host exited with status {}, which means it could not read the command that \
-                 the runner sent",
-                bray_test_protocol::TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE
-            ));
+            format!(
+                "could not {operation}: {}",
+                super::argument::format_english_process_failure_cause(host.failure)
+            )
         }
-        TestInfrastructureFailureKind::HostCommandRejected => {
-            return Some(format!(
-                "Test {identity}: the test host exited with status {}, which means it rejected the command that the \
-                 runner sent",
-                bray_test_protocol::TEST_HOST_COMMAND_REJECTED_EXIT_CODE
-            ));
+        Kind::HostExitedUnsuccessfully => "the test host exited unsuccessfully without writing a result".to_owned(),
+        Kind::SuppressedOutcomeStorage => {
+            "the test host could not reserve memory to keep a suppressed outcome".to_owned()
         }
-        TestInfrastructureFailureKind::HostControlRejected => {
-            return Some(format!(
-                "Test {identity}: the test host exited with status {}, which means it rejected a control message \
-                 that the runner sent",
-                bray_test_protocol::TEST_HOST_CONTROL_REJECTED_EXIT_CODE
-            ));
+        Kind::PanicMessageStorage => "the test host could not reserve memory to keep a panic message".to_owned(),
+        Kind::PanicMessageCopy => with_runtime_status("the test host could not copy a panic message", detail),
+        Kind::EntryWithoutOutcome => "the test entry finished without recording an outcome".to_owned(),
+        Kind::ResultFileMissing => "the test host's result file no longer exists".to_owned(),
+        Kind::ResultFileEmpty => "the test host exited without writing its result file".to_owned(),
+        Kind::Cleanup(failures) => format!("{} failed during test cleanup", cleanup_failures(failures)),
+        Kind::ForcedAfterTimeout => match detail {
+            Some(grace) => {
+                format!("the test host did not stop within {grace} ms after its timeout, so the runner stopped it")
+            }
+            None => "the test host did not stop after its timeout, so the runner stopped it".to_owned(),
+        },
+        Kind::ForcedAfterCancellation => match detail {
+            Some(grace) => format!(
+                "the test host did not stop within {grace} ms after the run was cancelled, so the runner stopped it"
+            ),
+            None => "the test host did not stop after the run was cancelled, so the runner stopped it".to_owned(),
+        },
+        Kind::HostCommandUnreadable => format!(
+            "the test host exited with status {}, which means it could not read the command that the runner sent",
+            bray_test_protocol::TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE
+        ),
+        Kind::HostCommandRejected => format!(
+            "the test host exited with status {}, which means it rejected the command that the runner sent",
+            bray_test_protocol::TEST_HOST_COMMAND_REJECTED_EXIT_CODE
+        ),
+        Kind::HostControlRejected => format!(
+            "the test host exited with status {}, which means it rejected a control message that the runner sent",
+            bray_test_protocol::TEST_HOST_CONTROL_REJECTED_EXIT_CODE
+        ),
+        Kind::ResultCommandMismatch => {
+            "the test host's result belongs to another command than the runner sent".to_owned()
         }
-        TestInfrastructureFailureKind::ResultCommandMismatch => {
-            return Some(format!(
-                "Test {identity}: the test host's result belongs to another command than the runner sent"
-            ));
+        Kind::ResultCatalogMismatch => {
+            "the test host's result belongs to another test catalog than the runner's command".to_owned()
         }
-        TestInfrastructureFailureKind::ResultCatalogMismatch => {
-            return Some(format!(
-                "Test {identity}: the test host's result belongs to another test catalog than the runner's command"
-            ));
+        Kind::HostResultUnwritable => format!(
+            "the test host exited with status {}, which means it could not write its result",
+            bray_test_protocol::TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE
+        ),
+        Kind::ResultMalformed(malformed) => {
+            super::argument::format_english_test_protocol_malformed("the test host's result", malformed)
         }
-        TestInfrastructureFailureKind::HostResultUnwritable => {
-            return Some(format!(
-                "Test {identity}: the test host exited with status {}, which means it could not write its result",
-                bray_test_protocol::TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE
-            ));
+        Kind::ResultUnsupportedVersion => match detail {
+            Some(version) => format!(
+                "the test host wrote its result in test protocol version {version}, which this runner does not support"
+            ),
+            None => {
+                "the test host wrote its result in a test protocol version that this runner does not support".to_owned()
+            }
+        },
+        Kind::ResultResourceLimit(limit) => {
+            super::argument::format_english_test_protocol_limit("the test host's result", limit)
         }
-        TestInfrastructureFailureKind::ResultMalformed(malformed) => {
-            return Some(format!(
-                "Test {identity}: {}",
-                super::argument::format_english_test_protocol_malformed("the test host's result", malformed)
-            ));
-        }
-        TestInfrastructureFailureKind::ResultUnsupportedVersion => {
-            return Some(match failure.detail_code() {
-                Some(version) => format!(
-                    "Test {identity}: the test host wrote its result in test protocol version {version}, which \
-                     this runner does not support"
-                ),
-                None => format!(
-                    "Test {identity}: the test host wrote its result in a test protocol version that this runner \
-                     does not support"
-                ),
-            });
-        }
-        TestInfrastructureFailureKind::ResultResourceLimit(limit) => {
-            return Some(format!(
-                "Test {identity}: {}",
-                super::argument::format_english_test_protocol_limit("the test host's result", limit)
-            ));
-        }
-        TestInfrastructureFailureKind::TimeoutClock(status) => {
-            return Some(format!(
-                "Test {identity}: timeout clock failed (category {}, native code {})",
-                status.category(),
-                status.native_code(),
-            ));
-        }
-        TestInfrastructureFailureKind::Protocol
-        | TestInfrastructureFailureKind::Host
-        | TestInfrastructureFailureKind::Capture
-        | TestInfrastructureFailureKind::ResourceExhausted
-        | TestInfrastructureFailureKind::MissingOutcome
-        | TestInfrastructureFailureKind::Cleanup
-        | TestInfrastructureFailureKind::ForcedTermination => return None,
+        Kind::TimeoutClock(status) => format!(
+            "timeout clock failed (category {}, native code {})",
+            status.category(),
+            status.native_code()
+        ),
+        Kind::TimeoutRuntime => with_runtime_status("execution services are unavailable", detail),
+        Kind::TimeoutCallbackResources => with_runtime_status("cancellation callback storage is unavailable", detail),
+        Kind::TimeoutDeadlineOverflow => "deadline is outside the target clock range".to_owned(),
+        Kind::TimeoutCapacity => "pending timeout capacity is exhausted".to_owned(),
+        Kind::TimeoutStorage => "pending timeout storage is unavailable".to_owned(),
+        Kind::TimeoutIdentityExhausted => "pending timeout identities are exhausted".to_owned(),
+        Kind::TimeoutClosed => "timeout admission is closed".to_owned(),
     };
 
-    Some(match failure.detail_code() {
-        Some(code) => format!("Test {identity}: {description} (status {code})"),
-        None => format!("Test {identity}: {description}"),
-    })
+    format!("Test {identity}: {cause}")
+}
+
+/// Lists every cleanup cause with failures and the first failure's status, such as
+/// "1 execution scope retirement (first failure: runtime contract failure)".
+fn cleanup_failures(failures: bray_test_protocol::TestCleanupFailures) -> String {
+    let runtime = |status| format!(" (first failure: {})", runtime_status(status));
+
+    let attachment = |status| format!(" (first failure: {})", attachment_exit(status));
+
+    // The entry continuation returns statuses from several runtime steps with different code spaces, so it keeps
+    // the number.
+    let entry = |status| format!(" (first failure: entry status {status})");
+
+    let causes: [(_, _, _, &dyn Fn(u32) -> String); 6] = [
+        (
+            failures.execution_scopes,
+            "execution scope retirement",
+            "execution scope retirements",
+            &runtime,
+        ),
+        (
+            failures.thread_attachments,
+            "thread attachment release",
+            "thread attachment releases",
+            &attachment,
+        ),
+        (
+            failures.retained_owners,
+            "retained runtime owner release",
+            "retained runtime owner releases",
+            &runtime,
+        ),
+        (
+            failures.entry_continuations,
+            "runtime step around the test entry",
+            "runtime steps around the test entry",
+            &entry,
+        ),
+        (
+            failures.product_task_entries,
+            "product task entry retirement",
+            "product task entry retirements",
+            &runtime,
+        ),
+        (
+            failures.timeout_registrations,
+            "timeout registration release",
+            "timeout registration releases",
+            &runtime,
+        ),
+    ];
+
+    let phrases = causes
+        .into_iter()
+        .filter(|(cause, ..)| cause.count != 0)
+        .map(|(cause, singular, plural, status)| {
+            let counted = match cause.count {
+                1 => format!("1 {singular}"),
+                count => format!("{count} {plural}"),
+            };
+
+            format!("{counted}{}", cause.first_status.map(status).unwrap_or_default())
+        })
+        .collect::<Vec<_>>();
+
+    match phrases.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        None => panic!("a cleanup failure reports at least one failed cause"),
+    }
+}
+
+/// Names a status code of the native runtime.
+fn runtime_status(code: u32) -> String {
+    use bray_runtime_abi::NativeRuntimeStatus as Status;
+
+    match Status::from_code(code) {
+        Status::SUCCESS => "success",
+        Status::NOT_INITIALIZED => "runtime not initialized on this thread",
+        Status::ALREADY_INITIALIZED => "runtime already initialized on this thread",
+        Status::INVALID_ARGUMENT => "invalid argument to a runtime call",
+        Status::RUNTIME_FAILURE => "runtime contract failure",
+        Status::PANICKED => "panic inside the runtime",
+        Status::PENDING => "task not yet finished",
+        Status::UNKNOWN_TASK => "unknown task",
+        Status::IDENTITY_EXHAUSTED => "runtime identities exhausted",
+        Status::OUTGOING_STORAGE_UNAVAILABLE => "no storage for outgoing cleanup",
+        _ => return format!("unknown runtime status {code}"),
+    }
+    .to_owned()
+}
+
+/// Names the exit code of a thread attachment release.
+fn attachment_exit(code: u32) -> String {
+    match code {
+        1 => "attachment left with cleanup incidents".to_owned(),
+        4 => "the runtime rejected the attachment release request".to_owned(),
+        code => format!("attachment exit code {code}"),
+    }
+}
+
+/// Describes a failure with the runtime status that caused it, when one is known.
+fn with_runtime_status(description: &str, detail: Option<u64>) -> String {
+    match detail {
+        Some(code) => match u32::try_from(code) {
+            Ok(code) => format!("{description}: {}", runtime_status(code)),
+            Err(_) => format!("{description}: unknown runtime status {code}"),
+        },
+        None => description.to_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -224,13 +324,142 @@ mod tests {
         DiagnosticTestProtocolContext, DiagnosticTestProtocolField, DiagnosticTestProtocolLimit,
         DiagnosticTestProtocolLimitExceeded, DiagnosticTestProtocolMalformed, DiagnosticTestProtocolMalformedCause,
     };
-    use bray_test_protocol::{TestInfrastructureFailure, TestInfrastructureFailureKind};
+    use bray_test_protocol::{TestCleanupFailures, TestInfrastructureFailure, TestInfrastructureFailureKind};
 
-    use super::infrastructure_failure;
+    use super::{infrastructure_failure, runtime_status};
+
+    const fn cause(count: u32, first_status: Option<u32>) -> bray_test_protocol::TestCleanupCause {
+        bray_test_protocol::TestCleanupCause { count, first_status }
+    }
+
+    #[test]
+    fn every_runtime_status_has_its_own_phrase() {
+        let phrases = (0..=9).map(runtime_status).collect::<std::collections::BTreeSet<_>>();
+
+        assert_eq!(phrases.len(), 10);
+        assert!(phrases.iter().all(|phrase| !phrase.starts_with("unknown runtime status")));
+        assert_eq!(runtime_status(10), "unknown runtime status 10");
+    }
 
     #[test]
     fn host_protocol_failures_name_the_failed_step_and_its_detail() {
         let cases = [
+            (
+                TestInfrastructureFailureKind::EntryErrorWithoutDeclaredType,
+                None,
+                "Test app.example: the test returned an error, but its catalog entry declares no error type",
+            ),
+            (
+                TestInfrastructureFailureKind::RuntimeFailure,
+                Some(5),
+                "Test app.example: the test runtime failed: panic inside the runtime",
+            ),
+            (
+                TestInfrastructureFailureKind::HostOperation(bray_test_protocol::TestHostOperationFailure {
+                    operation: bray_test_protocol::TestHostOperation::Wait,
+                    failure: bray_diagnostics::DiagnosticProjectProcessFailure::Io(
+                        bray_diagnostics::DiagnosticIoErrorKind::from(std::io::ErrorKind::NotFound),
+                    ),
+                }),
+                None,
+                "Test app.example: could not wait for the test host: not found",
+            ),
+            (
+                TestInfrastructureFailureKind::HostExitedUnsuccessfully,
+                None,
+                "Test app.example: the test host exited unsuccessfully without writing a result",
+            ),
+            (
+                TestInfrastructureFailureKind::SuppressedOutcomeStorage,
+                None,
+                "Test app.example: the test host could not reserve memory to keep a suppressed outcome",
+            ),
+            (
+                TestInfrastructureFailureKind::PanicMessageStorage,
+                None,
+                "Test app.example: the test host could not reserve memory to keep a panic message",
+            ),
+            (
+                TestInfrastructureFailureKind::PanicMessageCopy,
+                Some(3),
+                "Test app.example: the test host could not copy a panic message: invalid argument to a runtime call",
+            ),
+            (
+                TestInfrastructureFailureKind::EntryWithoutOutcome,
+                None,
+                "Test app.example: the test entry finished without recording an outcome",
+            ),
+            (
+                TestInfrastructureFailureKind::ResultFileMissing,
+                None,
+                "Test app.example: the test host's result file no longer exists",
+            ),
+            (
+                TestInfrastructureFailureKind::ResultFileEmpty,
+                None,
+                "Test app.example: the test host exited without writing its result file",
+            ),
+            (
+                TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {
+                    thread_attachments: cause(1, Some(1)),
+                    ..Default::default()
+                }),
+                None,
+                "Test app.example: 1 thread attachment release (first failure: attachment left with cleanup \
+                 incidents) failed during test cleanup",
+            ),
+            (
+                TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {
+                    execution_scopes: cause(2, Some(4)),
+                    timeout_registrations: cause(1, Some(9)),
+                    ..Default::default()
+                }),
+                None,
+                "Test app.example: 2 execution scope retirements (first failure: runtime contract failure) and 1 \
+                 timeout registration release (first failure: no storage for outgoing cleanup) failed during test \
+                 cleanup",
+            ),
+            (
+                TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {
+                    execution_scopes: cause(1, Some(1)),
+                    thread_attachments: cause(2, Some(7)),
+                    retained_owners: cause(1, None),
+                    entry_continuations: cause(1, Some(5)),
+                    product_task_entries: cause(3, Some(37)),
+                    timeout_registrations: cause(1, Some(4)),
+                }),
+                None,
+                "Test app.example: 1 execution scope retirement (first failure: runtime not initialized on this \
+                 thread), 2 thread attachment releases (first failure: attachment exit code 7), 1 retained runtime \
+                 owner release, 1 runtime step around the test entry (first failure: entry status 5), 3 product task \
+                 entry retirements (first failure: unknown runtime status 37) and 1 timeout registration release \
+                 (first failure: runtime contract failure) failed during test cleanup",
+            ),
+            (
+                TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {
+                    thread_attachments: cause(1, Some(4)),
+                    ..Default::default()
+                }),
+                None,
+                "Test app.example: 1 thread attachment release (first failure: the runtime rejected the attachment \
+                 release request) failed during test cleanup",
+            ),
+            (
+                TestInfrastructureFailureKind::TimeoutRuntime,
+                Some(8),
+                "Test app.example: execution services are unavailable: runtime identities exhausted",
+            ),
+            (
+                TestInfrastructureFailureKind::ForcedAfterTimeout,
+                Some(1000),
+                "Test app.example: the test host did not stop within 1000 ms after its timeout, so the runner stopped it",
+            ),
+            (
+                TestInfrastructureFailureKind::ForcedAfterCancellation,
+                Some(1000),
+                "Test app.example: the test host did not stop within 1000 ms after the run was cancelled, so the \
+                 runner stopped it",
+            ),
             (
                 TestInfrastructureFailureKind::HostCommandUnreadable,
                 None,
@@ -296,8 +525,8 @@ mod tests {
 
         for (kind, detail, expected) in cases {
             assert_eq!(
-                infrastructure_failure("app.example", TestInfrastructureFailure::new(kind, detail)).as_deref(),
-                Some(expected)
+                infrastructure_failure("app.example", TestInfrastructureFailure::new(kind, detail)),
+                expected
             );
         }
     }

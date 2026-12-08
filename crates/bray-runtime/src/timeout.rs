@@ -90,7 +90,11 @@ pub fn register_run_timeout(
             match rejected {
                 Ok((Err(error), status)) => {
                     if !status.is_success() {
-                        crate::native::record_cleanup_failure(1);
+                        crate::native::record_cleanup_failure(
+                            crate::native::NativeCleanupFailure::TimeoutRegistration,
+                            1,
+                            Some(status.code()),
+                        );
                     }
 
                     Err(error)

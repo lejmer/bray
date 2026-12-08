@@ -68,10 +68,20 @@ fn host_result(
         HostProcessCompletion::Completed { status, stdout, stderr } => terminal_result(path, command)
             .map(|result| result.into_invocation_result(admission.invocation().identity().clone()))
             .unwrap_or_else(|failure| infrastructure_result_after_exit(admission, status, failure, stdout, stderr)),
-        HostProcessCompletion::ForcedTermination { stdout, stderr, send_failure } => {
+        HostProcessCompletion::ForcedTermination { stdout, stderr, send_failure, deadline } => {
+            let grace = Some(CANCELLATION_GRACE_PERIOD.as_millis() as u64);
+
             // A host that never received its command was stopped because of that failure.
             let failure = send_failure.map_or_else(
-                || TestInfrastructureFailure::new(TestInfrastructureFailureKind::ForcedTermination, None),
+                || {
+                    TestInfrastructureFailure::new(
+                        match deadline {
+                            ForcedDeadline::Timeout => TestInfrastructureFailureKind::ForcedAfterTimeout,
+                            ForcedDeadline::Cancellation => TestInfrastructureFailureKind::ForcedAfterCancellation,
+                        },
+                        grace,
+                    )
+                },
                 TestInfrastructureFailure::host_operation,
             );
 
@@ -86,19 +96,22 @@ fn host_result(
 }
 
 fn terminal_result(path: &Path, command: &TestHostCommand) -> Result<TestHostResult, TestInfrastructureFailure> {
-    let missing_outcome = || TestInfrastructureFailure::new(TestInfrastructureFailureKind::MissingOutcome, None);
-
     let read_failure = |error: std::io::Error| {
         TestInfrastructureFailure::host_operation(io_failure(TestHostOperation::ReadResultFile, &error))
     };
 
     let mut file = fs::File::open(path).map_err(|error| match error.kind() {
-        std::io::ErrorKind::NotFound => missing_outcome(),
+        std::io::ErrorKind::NotFound => {
+            TestInfrastructureFailure::new(TestInfrastructureFailureKind::ResultFileMissing, None)
+        }
         _ => read_failure(error),
     })?;
 
     if file.metadata().map_err(read_failure)?.len() == 0 {
-        return Err(missing_outcome());
+        return Err(TestInfrastructureFailure::new(
+            TestInfrastructureFailureKind::ResultFileEmpty,
+            None,
+        ));
     }
 
     // The protocol reader enforces its frame budget before allocating the payload.
@@ -223,14 +236,22 @@ fn run_host_process(
             cancellation_deadline = Some(Instant::now() + CANCELLATION_GRACE_PERIOD);
         }
 
-        if timeout_deadline.is_some_and(|deadline| Instant::now() >= deadline)
-            || cancellation_deadline.is_some_and(|deadline| Instant::now() >= deadline)
-        {
+        let now = Instant::now();
+
+        let deadline = if timeout_deadline.is_some_and(|deadline| now >= deadline) {
+            Some(ForcedDeadline::Timeout)
+        } else if cancellation_deadline.is_some_and(|deadline| now >= deadline) {
+            Some(ForcedDeadline::Cancellation)
+        } else {
+            None
+        };
+
+        if let Some(deadline) = deadline {
             child.force_terminate().map_err(TestInfrastructureFailure::host_operation)?;
 
             let (stdout, stderr) = child.output(command.capture());
 
-            return Ok(HostProcessCompletion::ForcedTermination { stdout, stderr, send_failure });
+            return Ok(HostProcessCompletion::ForcedTermination { stdout, stderr, send_failure, deadline });
         }
 
         std::thread::sleep(HOST_POLL_INTERVAL);
@@ -416,7 +437,17 @@ enum HostProcessCompletion {
         stdout: CapturedStream,
         stderr: CapturedStream,
         send_failure: Option<TestHostOperationFailure>,
+        deadline: ForcedDeadline,
     },
+}
+
+/// Grace deadline after which the runner terminated a host that had not stopped.
+#[derive(Clone, Copy, Debug)]
+enum ForcedDeadline {
+    /// The deadline after the invocation's timeout.
+    Timeout,
+    /// The deadline after a cancellation request or a failed command send.
+    Cancellation,
 }
 
 fn infrastructure_result_after_exit(
@@ -441,7 +472,7 @@ fn infrastructure_result_after_exit(
         Some(TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE) => {
             TestInfrastructureFailure::new(TestInfrastructureFailureKind::HostResultUnwritable, None)
         }
-        _ => TestInfrastructureFailure::new(TestInfrastructureFailureKind::Host, None),
+        _ => TestInfrastructureFailure::new(TestInfrastructureFailureKind::HostExitedUnsuccessfully, None),
     };
 
     let termination = status
@@ -614,7 +645,7 @@ mod tests {
             panic!("native crash must be infrastructure failure");
         };
 
-        assert_eq!(failure.kind(), TestInfrastructureFailureKind::Host);
+        assert_eq!(failure.kind(), TestInfrastructureFailureKind::HostExitedUnsuccessfully);
         assert_eq!(failure.host_termination(), Some(termination));
         assert_eq!(result.standard_output().bytes(), b"startup stdout\n");
         assert_eq!(result.standard_error().bytes(), b"fatal host startup\n");
@@ -704,11 +735,10 @@ mod tests {
                 panic!("a host that cannot run must fail");
             };
 
-            assert_eq!(failure.kind(), TestInfrastructureFailureKind::Host);
+            assert!(matches!(failure.kind(), TestInfrastructureFailureKind::HostOperation(_)));
 
-            let rendered = bray_messages::TestReportMessageRenderer::english()
-                .infrastructure_failure("app.example", *failure)
-                .expect("a failed host operation renders its cause");
+            let rendered =
+                bray_messages::TestReportMessageRenderer::english().infrastructure_failure("app.example", *failure);
 
             assert_eq!(rendered, expected);
         }
@@ -724,7 +754,7 @@ mod tests {
             panic!("a host without a terminal result must fail");
         };
 
-        assert_eq!(failure.kind(), TestInfrastructureFailureKind::MissingOutcome);
+        assert_eq!(failure.kind(), TestInfrastructureFailureKind::ResultFileEmpty);
 
         let recorded =
             std::fs::read_to_string(directory.path().join("result-path")).expect("host records its result path");
@@ -800,7 +830,7 @@ mod tests {
     #[test]
     fn missing_and_malformed_terminal_results_keep_their_specific_failure() {
         for (scenario, kind) in [
-            ("missing", TestInfrastructureFailureKind::MissingOutcome),
+            ("empty", TestInfrastructureFailureKind::ResultFileEmpty),
             // The fixture's text reads as an oversized frame length, so the frame budget rejects it first.
             (
                 "malformed",
@@ -881,7 +911,8 @@ mod tests {
             panic!("host must be forced to terminate");
         };
 
-        assert_eq!(failure.kind(), TestInfrastructureFailureKind::ForcedTermination);
+        assert_eq!(failure.kind(), TestInfrastructureFailureKind::ForcedAfterTimeout);
+        assert_eq!(failure.detail_code(), Some(1000));
 
         assert_eq!(failure.host_termination(), None);
     }

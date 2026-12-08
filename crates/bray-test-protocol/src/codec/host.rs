@@ -9,10 +9,10 @@ use bray_diagnostics::{
 
 use crate::{
     AssertionFailure, CapturedStream, CapturedStreamPolicy, ExplicitTestFailure, TestCancellationSource,
-    TestCaptureLimits, TestCapturePolicy, TestCatalogDigest, TestCatalogEntryId, TestDuration, TestHostCommand,
-    TestHostCommandId, TestHostControl, TestHostResult, TestHostTermination, TestInfrastructureFailure,
-    TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport, TestSourceAnchor, TestStreamFailure,
-    TestStreamFailureKind, TestTimeoutPolicy,
+    TestCaptureLimits, TestCapturePolicy, TestCatalogDigest, TestCatalogEntryId, TestCleanupCause, TestCleanupFailures,
+    TestDuration, TestHostCommand, TestHostCommandId, TestHostControl, TestHostResult, TestHostTermination,
+    TestInfrastructureFailure, TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport,
+    TestSourceAnchor, TestStreamFailure, TestStreamFailureKind, TestTimeoutPolicy,
 };
 
 use super::support::{
@@ -468,16 +468,17 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
         | TestInfrastructureFailureKind::ResultCatalogMismatch
         | TestInfrastructureFailureKind::HostResultUnwritable
         | TestInfrastructureFailureKind::ResultMalformed(_)
-        | TestInfrastructureFailureKind::ResultUnsupportedVersion) => {
+        | TestInfrastructureFailureKind::ResultUnsupportedVersion
+        | TestInfrastructureFailureKind::HostOperation(_)
+        | TestInfrastructureFailureKind::HostExitedUnsuccessfully
+        | TestInfrastructureFailureKind::ResultFileMissing
+        | TestInfrastructureFailureKind::ResultFileEmpty
+        | TestInfrastructureFailureKind::ForcedAfterTimeout
+        | TestInfrastructureFailureKind::ForcedAfterCancellation) => {
             panic!("only the runner observes this failure, so a host never reports it: {kind:?}")
         }
-        TestInfrastructureFailureKind::Protocol => 0,
-        TestInfrastructureFailureKind::Host => 1,
-        TestInfrastructureFailureKind::Capture => 2,
-        TestInfrastructureFailureKind::ResourceExhausted => 3,
-        TestInfrastructureFailureKind::MissingOutcome => 4,
-        TestInfrastructureFailureKind::Cleanup => 5,
-        TestInfrastructureFailureKind::ForcedTermination => 6,
+        // Numbers 1 to 6 belonged to retired kinds and stay unused.
+        TestInfrastructureFailureKind::EntryErrorWithoutDeclaredType => 0,
         TestInfrastructureFailureKind::TimeoutRuntime => 7,
         TestInfrastructureFailureKind::TimeoutCallbackResources => 8,
         TestInfrastructureFailureKind::TimeoutDeadlineOverflow => 9,
@@ -487,6 +488,12 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
         TestInfrastructureFailureKind::TimeoutClosed => 13,
         TestInfrastructureFailureKind::TimeoutClock(_) => 14,
         TestInfrastructureFailureKind::ResultResourceLimit(_) => 15,
+        TestInfrastructureFailureKind::RuntimeFailure => 16,
+        TestInfrastructureFailureKind::SuppressedOutcomeStorage => 17,
+        TestInfrastructureFailureKind::PanicMessageStorage => 18,
+        TestInfrastructureFailureKind::PanicMessageCopy => 19,
+        TestInfrastructureFailureKind::EntryWithoutOutcome => 20,
+        TestInfrastructureFailureKind::Cleanup(_) => 21,
     });
 
     if let TestInfrastructureFailureKind::TimeoutClock(status) = failure.kind() {
@@ -496,6 +503,27 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
 
     if let TestInfrastructureFailureKind::ResultResourceLimit(limit) = failure.kind() {
         encode_limit(encoder, limit);
+    }
+
+    if let TestInfrastructureFailureKind::Cleanup(failures) = failure.kind() {
+        for cause in [
+            failures.execution_scopes,
+            failures.thread_attachments,
+            failures.retained_owners,
+            failures.entry_continuations,
+            failures.product_task_entries,
+            failures.timeout_registrations,
+        ] {
+            encoder.u32(cause.count);
+
+            match cause.first_status {
+                Some(status) => {
+                    encoder.u8(1);
+                    encoder.u32(status);
+                }
+                None => encoder.u8(0),
+            }
+        }
     }
 
     match failure.detail_code() {
@@ -521,13 +549,7 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
 
 fn decode_infrastructure_failure(decoder: &mut Decoder<'_>) -> Result<TestInfrastructureFailure, TestProtocolError> {
     let kind = match decoder.u8(Field::InfrastructureFailureKind)? {
-        0 => TestInfrastructureFailureKind::Protocol,
-        1 => TestInfrastructureFailureKind::Host,
-        2 => TestInfrastructureFailureKind::Capture,
-        3 => TestInfrastructureFailureKind::ResourceExhausted,
-        4 => TestInfrastructureFailureKind::MissingOutcome,
-        5 => TestInfrastructureFailureKind::Cleanup,
-        6 => TestInfrastructureFailureKind::ForcedTermination,
+        0 => TestInfrastructureFailureKind::EntryErrorWithoutDeclaredType,
         7 => TestInfrastructureFailureKind::TimeoutRuntime,
         8 => TestInfrastructureFailureKind::TimeoutCallbackResources,
         9 => TestInfrastructureFailureKind::TimeoutDeadlineOverflow,
@@ -540,6 +562,19 @@ fn decode_infrastructure_failure(decoder: &mut Decoder<'_>) -> Result<TestInfras
             decoder.u64(Field::ClockNativeCode)?.cast_signed(),
         )),
         15 => TestInfrastructureFailureKind::ResultResourceLimit(decode_limit(decoder)?),
+        16 => TestInfrastructureFailureKind::RuntimeFailure,
+        17 => TestInfrastructureFailureKind::SuppressedOutcomeStorage,
+        18 => TestInfrastructureFailureKind::PanicMessageStorage,
+        19 => TestInfrastructureFailureKind::PanicMessageCopy,
+        20 => TestInfrastructureFailureKind::EntryWithoutOutcome,
+        21 => TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {
+            execution_scopes: decode_cleanup_cause(decoder, Field::CleanupExecutionScopes)?,
+            thread_attachments: decode_cleanup_cause(decoder, Field::CleanupThreadAttachments)?,
+            retained_owners: decode_cleanup_cause(decoder, Field::CleanupRetainedOwners)?,
+            entry_continuations: decode_cleanup_cause(decoder, Field::CleanupEntryContinuations)?,
+            product_task_entries: decode_cleanup_cause(decoder, Field::CleanupProductTaskEntries)?,
+            timeout_registrations: decode_cleanup_cause(decoder, Field::CleanupTimeoutRegistrations)?,
+        }),
         actual => return Err(unknown(decoder, Field::InfrastructureFailureKind, actual)),
     };
 
@@ -557,6 +592,18 @@ fn decode_infrastructure_failure(decoder: &mut Decoder<'_>) -> Result<TestInfras
     };
 
     Ok(TestInfrastructureFailure::new(kind, detail).with_host_termination(termination))
+}
+
+fn decode_cleanup_cause(decoder: &mut Decoder<'_>, field: Field) -> Result<TestCleanupCause, TestProtocolError> {
+    let count = decoder.u32(field)?;
+
+    let first_status = if decoder.present(field)? {
+        Some(decoder.u32(field)?)
+    } else {
+        None
+    };
+
+    Ok(TestCleanupCause { count, first_status })
 }
 
 /// Encodes a protocol bound that the host's original result exceeded.
@@ -665,7 +712,21 @@ mod tests {
     #[test]
     fn infrastructure_failures_preserve_causes_and_native_termination() {
         let failures = [
-            (TestInfrastructureFailureKind::Host, None),
+            (TestInfrastructureFailureKind::EntryErrorWithoutDeclaredType, None),
+            (TestInfrastructureFailureKind::RuntimeFailure, Some(9)),
+            (TestInfrastructureFailureKind::SuppressedOutcomeStorage, None),
+            (TestInfrastructureFailureKind::PanicMessageStorage, None),
+            (TestInfrastructureFailureKind::PanicMessageCopy, Some(4)),
+            (TestInfrastructureFailureKind::EntryWithoutOutcome, None),
+            (
+                TestInfrastructureFailureKind::Cleanup(crate::TestCleanupFailures {
+                    execution_scopes: crate::TestCleanupCause { count: 1, first_status: Some(4) },
+                    thread_attachments: crate::TestCleanupCause { count: 2, first_status: Some(1) },
+                    retained_owners: crate::TestCleanupCause { count: 3, first_status: None },
+                    ..Default::default()
+                }),
+                None,
+            ),
             (TestInfrastructureFailureKind::TimeoutRuntime, Some(5)),
             (TestInfrastructureFailureKind::TimeoutCallbackResources, Some(3)),
             (TestInfrastructureFailureKind::TimeoutDeadlineOverflow, None),
@@ -1102,17 +1163,14 @@ mod tests {
     }
 
     #[test]
-    fn decoded_results_reject_failures_that_only_the_runner_observes() {
-        let failure = [7, 16, 0, 0];
+    fn decoded_results_reject_retired_failure_numbers() {
+        let failure = [7, 1, 0, 0];
 
         assert_eq!(
             super::read_host_result(&mut raw_result(&failure, &[], &stream(0, b"", 0, false)).as_slice()).map(|_| ()),
             malformed(
                 Context::Outcome,
-                Cause::InvalidDiscriminant {
-                    field: Field::InfrastructureFailureKind,
-                    actual: 16
-                }
+                Cause::InvalidDiscriminant { field: Field::InfrastructureFailureKind, actual: 1 }
             )
         );
     }

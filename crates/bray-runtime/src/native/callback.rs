@@ -93,16 +93,27 @@ fn execute_callback_boundary(
 
     // Restore the complete Source context while this bridge still owns the
     // attachment and native callbacks needed by its terminal cleanup.
-    let execution_incidents = execution.map(|scope| usize::from(!scope.finish().is_success())).unwrap_or(0);
+    let execution_status = execution.map_or(NativeRuntimeStatus::SUCCESS, super::scope::Scope::finish);
+    let attachment_exit = thread.map_or(0, super::bridge::Scope::finish);
 
-    let cleanup_incidents = execution_incidents + thread.map_or(0, super::bridge::Scope::finish);
+    if !execution_status.is_success() {
+        super::host::record_cleanup_failure(
+            super::host::NativeCleanupFailure::ExecutionScope,
+            1,
+            Some(execution_status.code()),
+        );
+    }
 
-    if cleanup_incidents != 0 {
-        super::host::record_cleanup_failure(cleanup_incidents);
+    if attachment_exit != 0 {
+        super::host::record_cleanup_failure(
+            super::host::NativeCleanupFailure::ThreadAttachment,
+            1,
+            Some(attachment_exit),
+        );
+    }
 
-        if outcome.state() != NativeRunState::PANICKED {
-            outcome = runtime_failure(NativeRuntimeStatus::RUNTIME_FAILURE);
-        }
+    if (!execution_status.is_success() || attachment_exit != 0) && outcome.state() != NativeRunState::PANICKED {
+        outcome = runtime_failure(NativeRuntimeStatus::RUNTIME_FAILURE);
     }
 
     outcome

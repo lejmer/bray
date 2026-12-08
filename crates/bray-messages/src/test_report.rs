@@ -139,12 +139,12 @@ impl TestReportMessageRenderer {
         self.catalog.test_report_worker_failure(identity, report)
     }
 
-    /// Renders the specific cause of an infrastructure failure, when one is known.
+    /// Renders the specific cause of an infrastructure failure.
     pub fn infrastructure_failure(
         self,
         identity: &str,
         failure: bray_test_protocol::TestInfrastructureFailure,
-    ) -> Option<String> {
+    ) -> String {
         self.catalog.test_report_infrastructure_failure(identity, failure)
     }
 }
