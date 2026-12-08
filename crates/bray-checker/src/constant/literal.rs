@@ -192,7 +192,7 @@ fn multiply_add_magnitude(magnitude: &mut Vec<u8>, multiplier: u8, addend: u8) {
 }
 
 fn parse_real(text: &str, representation: RepresentationRole) -> Result<RealConstantBits, ConstantLiteralError> {
-    let text = text.replace('_', "");
+    let text = decimal_real_spelling(text)?;
 
     match representation {
         RepresentationRole::ScalarR16 => parse_float_bits::<Half, u16>(&text).map(RealConstantBits::Binary16),
@@ -202,6 +202,24 @@ fn parse_real(text: &str, representation: RepresentationRole) -> Result<RealCons
             parse_float::<Quad>(&text).map(|value| RealConstantBits::Binary128(value.to_bits().to_be_bytes()))
         }
         _ => Err(ConstantLiteralError::Invalid),
+    }
+}
+
+/// Returns the decimal spelling of a real or integer literal body, which the binary format parser reads.
+///
+/// An imaginary literal can wrap a binary or hexadecimal integer literal, whose value is spelled out in decimal.
+fn decimal_real_spelling(text: &str) -> Result<String, ConstantLiteralError> {
+    match integer_digits(text)? {
+        (10, digits) => Ok(digits.replace('_', "")),
+        (radix, digits) => {
+            if text.len() > MAX_INTEGER_LITERAL_BYTES {
+                return Err(literal_size_error(text.len()));
+            }
+
+            let magnitude = parse_unsigned_magnitude(digits, radix)?;
+
+            Ok(num_bigint::BigUint::from_bytes_be(&magnitude).to_string())
+        }
     }
 }
 
@@ -220,7 +238,7 @@ fn parse_float<F>(text: &str) -> Result<F, ConstantLiteralError>
 where
     F: Float,
 {
-    // The lexer accepts only decimal real literals, which the binary format parser reads.
+    // The lexer accepts only decimal digits here, and radix integer bodies are spelled out in decimal first.
     let value = text
         .parse::<F>()
         .unwrap_or_else(|error| panic!("lexer-validated real literal `{text}` must parse: {error:?}"));
@@ -471,6 +489,71 @@ mod tests {
         );
 
         assert_eq!(real, Ok(ConstantValueKind::Real(RealConstantBits::Binary32(0x3fc0_0000))));
+    }
+
+    #[test]
+    fn imaginary_literals_accept_every_integer_radix() {
+        let target_width = target_width();
+
+        for (text, bits) in [
+            ("0xFi", 0x402e_0000_0000_0000),
+            ("0b1i", 0x3ff0_0000_0000_0000),
+            ("2i", 0x4000_0000_0000_0000),
+        ] {
+            assert_eq!(
+                parse_literal(BoundLiteralKind::Imaginary, text, RepresentationRole::ScalarR64, || {
+                    target_width
+                }),
+                Ok(ConstantValueKind::Real(RealConstantBits::Binary64(bits))),
+                "{text}"
+            );
+
+            assert_eq!(
+                parse_literal(BoundLiteralKind::Imaginary, text, RepresentationRole::ScalarC128, || {
+                    target_width
+                }),
+                Ok(ConstantValueKind::Complex {
+                    real: RealConstantBits::Binary64(0),
+                    imaginary: RealConstantBits::Binary64(bits),
+                }),
+                "{text}"
+            );
+        }
+
+        // A value beyond the binary format is not representable, whatever its radix.
+        let oversized = format!("0x1{}i", "0".repeat(300));
+
+        assert_eq!(
+            parse_literal(BoundLiteralKind::Imaginary, &oversized, RepresentationRole::ScalarR64, || {
+                target_width
+            }),
+            Err(ConstantLiteralError::NotRepresentable)
+        );
+    }
+
+    #[test]
+    fn real_literals_with_extreme_exponents_are_values_or_unrepresentable() {
+        let target_width = target_width();
+
+        assert_eq!(
+            parse_literal(
+                BoundLiteralKind::Real,
+                "1e99999999999999999999",
+                RepresentationRole::ScalarR64,
+                || { target_width }
+            ),
+            Err(ConstantLiteralError::NotRepresentable)
+        );
+
+        assert_eq!(
+            parse_literal(
+                BoundLiteralKind::Real,
+                "1e-99999999999999999999",
+                RepresentationRole::ScalarR64,
+                || { target_width }
+            ),
+            Ok(ConstantValueKind::Real(RealConstantBits::Binary64(0)))
+        );
     }
 
     #[test]
