@@ -59,20 +59,15 @@ where
             .ok_or_else(|| Rejection::Problem(expression_span(request, expression), Problem::GroupNotTuple { group }))
     };
 
-    let elements = (
-        group(inputs_type, Group::Inputs, inputs_expression),
-        groups
-            .outputs
-            .map_or(Ok(Vec::new()), |ty| group(ty, Group::Outputs, groups.call)),
-        groups
-            .labels
-            .map_or(Ok(Vec::new()), |(ty, labels)| group(ty, Group::Labels, labels)),
-    );
+    let inputs = group(inputs_type, Group::Inputs, inputs_expression)?;
 
-    let (inputs, outputs, labels) = match elements {
-        (Ok(inputs), Ok(outputs), Ok(labels)) => (inputs, outputs, labels),
-        (Err(rejection), _, _) | (_, Err(rejection), _) | (_, _, Err(rejection)) => return Err(rejection),
-    };
+    let outputs = groups
+        .outputs
+        .map_or(Ok(Vec::new()), |ty| group(ty, Group::Outputs, groups.call))?;
+
+    let labels = groups
+        .labels
+        .map_or(Ok(Vec::new()), |(ty, labels)| group(ty, Group::Labels, labels))?;
 
     let input_expressions = tuple_expression_elements(request, inputs_expression);
 
@@ -91,10 +86,8 @@ where
     for (descriptor, &(start, length)) in ranges.iter().enumerate() {
         let source = constraints.part((start, length));
 
-        let parsed = match parse_constraint(control, &constraints.text()[start..start + length]) {
-            Ok(parsed) => parsed,
-            Err(rejection) => return Err(constraint_rejection(constraints, start, source, rejection)),
-        };
+        let parsed = parse_constraint(control, &constraints.text()[start..start + length])
+            .map_err(|rejection| constraint_rejection(constraints, start, source, rejection))?;
 
         let element = |elements: &[TypeId], ordinal: usize, group| {
             elements.get(ordinal).copied().ok_or_else(|| {
@@ -128,19 +121,14 @@ where
             Kind::Label => element(&labels, next.label, Group::Labels).map(|ty| (None, None, ty)),
         };
 
-        let (input, output, ty) = match element {
-            Ok(element) => element,
-            Err(rejection) => return Err(rejection),
-        };
+        let (input, output, ty) = element?;
 
         // A recovered element type comes with the diagnostic that explains it.
         if is_recovered_type(request, ty) {
             return Err(Rejection::Recovered);
         }
 
-        if let Err(rejection) = check_operand_type(request, parsed, ty, source, pointer_width) {
-            return Err(rejection);
-        }
+        check_operand_type(request, parsed, ty, source, pointer_width)?;
 
         // Only input operands have an element in the inputs tuple, and `element` found it.
         let input_expression = input
@@ -159,10 +147,7 @@ where
         };
 
         let constant = match (parsed.kind(), compile_time_expression) {
-            (Kind::Immediate, Some(expression)) => match immediate(request, literals, expression, source) {
-                Ok(constant) => Some(constant),
-                Err(rejection) => return Err(rejection),
-            },
+            (Kind::Immediate, Some(expression)) => Some(immediate(request, literals, expression, source)?),
             _ => None,
         };
 
