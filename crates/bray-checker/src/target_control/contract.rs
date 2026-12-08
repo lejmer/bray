@@ -22,6 +22,8 @@ pub(super) enum ConstraintRejection {
 pub(super) enum ClobberRejection {
     /// Pure assembly names the `memory` clobber.
     PureMemory,
+    /// An `abi:` clobber names no ABI.
+    EmptyAbi,
     /// An `abi:` clobber names an ABI that the target does not define.
     Abi,
     /// The clobber names neither a portable clobber nor a target register.
@@ -31,8 +33,10 @@ pub(super) enum ClobberRejection {
 /// Why a value type does not fit a register constraint class.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum RegisterTypeMismatch {
-    /// The type is neither a scalar number nor a pointer.
-    Unsupported,
+    /// The type has no machine representation.
+    NoRepresentation,
+    /// The type has a machine representation that is neither a number nor a pointer.
+    NotScalar,
     /// An integer goes to a floating-point class.
     IntegerInFloatingClass,
     /// A pointer goes to a floating-point class.
@@ -93,6 +97,7 @@ pub(super) fn check_clobber(
     }
 
     match clobber.strip_prefix("abi:") {
+        Some("") => Err(ClobberRejection::EmptyAbi),
         Some(abi) if control.supports_clobber_abi(abi) => Ok(()),
         Some(_) => Err(ClobberRejection::Abi),
         None => Err(ClobberRejection::Unknown),
@@ -110,7 +115,7 @@ pub(super) fn check_register_type(
     class: &str,
     pointer_width: u16,
 ) -> Result<(), RegisterTypeMismatch> {
-    let role = representation.ok_or(RegisterTypeMismatch::Unsupported)?;
+    let role = representation.ok_or(RegisterTypeMismatch::NoRepresentation)?;
     let floating_class = floating_register_class(class);
     let limit = register_width_limit(class, pointer_width);
 
@@ -135,7 +140,7 @@ pub(super) fn check_register_type(
             RepresentationRole::ScalarR32 => 32,
             RepresentationRole::ScalarR64 => 64,
             RepresentationRole::ScalarR128 => 128,
-            _ => return Err(RegisterTypeMismatch::Unsupported),
+            _ => return Err(RegisterTypeMismatch::NotScalar),
         };
 
         if !floating_class {
@@ -220,7 +225,7 @@ mod tests {
 
         assert_eq!(check(RepresentationRole::ScalarI8, "reg_byte"), Ok(()));
         assert_eq!(check(RepresentationRole::ScalarI32, "reg"), Ok(()));
-        assert_eq!(check(RepresentationRole::ScalarR32, "xmm_reg"), Ok(()));
+        assert_eq!(check(RepresentationRole::ScalarR32, "xmm"), Ok(()));
         assert_eq!(check(RepresentationRole::RawPointer, "reg"), Ok(()));
 
         assert_eq!(
@@ -234,17 +239,21 @@ mod tests {
         );
 
         assert_eq!(
-            check(RepresentationRole::ScalarI32, "xmm_reg"),
+            check(RepresentationRole::ScalarI32, "xmm"),
             Err(RegisterTypeMismatch::IntegerInFloatingClass)
         );
 
         assert_eq!(
-            check(RepresentationRole::DevicePointer, "xmm_reg"),
+            check(RepresentationRole::DevicePointer, "xmm"),
             Err(RegisterTypeMismatch::PointerInFloatingClass)
         );
 
-        assert_eq!(check(RepresentationRole::Unit, "reg"), Err(RegisterTypeMismatch::Unsupported));
-        assert_eq!(check_register_type(None, "reg", 64), Err(RegisterTypeMismatch::Unsupported));
+        assert_eq!(check(RepresentationRole::Unit, "reg"), Err(RegisterTypeMismatch::NotScalar));
+
+        assert_eq!(
+            check_register_type(None, "reg", 64),
+            Err(RegisterTypeMismatch::NoRepresentation)
+        );
     }
 
     #[test]
@@ -261,5 +270,6 @@ mod tests {
         assert_eq!(check_clobber(control, "memory", pure), Err(ClobberRejection::PureMemory));
         assert_eq!(check_clobber(control, "x0", impure), Err(ClobberRejection::Unknown));
         assert_eq!(check_clobber(control, "abi:unknown", impure), Err(ClobberRejection::Abi));
+        assert_eq!(check_clobber(control, "abi:", impure), Err(ClobberRejection::EmptyAbi));
     }
 }

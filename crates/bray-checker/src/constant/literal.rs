@@ -372,50 +372,56 @@ fn decode_quoted_bytes(content: &str, kind: BoundLiteralKind) -> Result<Vec<u8>,
     Ok(decoded)
 }
 
-/// Maps a byte range of a string literal's decoded value back to the source text of the literal.
+/// Maps byte ranges of a string literal's decoded value back to the source text of the literal.
 ///
-/// `literal` is the complete source spelling, quotes included. The result is the start and length of the source
-/// units, plain characters or whole escapes, that decode to the bytes in `decoded`. An empty `decoded` range maps to
-/// the empty source range at the unit where that decoded position starts.
-pub(crate) fn string_literal_source_range(literal: &str, decoded: (usize, usize)) -> (usize, usize) {
-    let content = literal
-        .strip_prefix('"')
-        .and_then(|text| text.strip_suffix('"'))
-        .unwrap_or_else(|| panic!("checked string literal {literal:?} must be quoted"));
+/// Each decoded byte maps to its whole source unit, a plain character or an escape, so a mapped range never splits a
+/// unit. Building the map decodes the literal once.
+pub(crate) struct StringLiteralSourceMap {
+    /// Start and end of the source unit of each decoded byte, measured from the opening quote.
+    units: Vec<(usize, usize)>,
+    /// Offset of the closing quote.
+    closing_quote: usize,
+}
 
-    let (decoded_start, decoded_length) = decoded;
+impl StringLiteralSourceMap {
+    /// Maps `literal`, the complete source spelling of a checked string literal, quotes included.
+    pub(crate) fn new(literal: &str) -> Self {
+        let content = literal
+            .strip_prefix('"')
+            .and_then(|text| text.strip_suffix('"'))
+            .unwrap_or_else(|| panic!("checked string literal {literal:?} must be quoted"));
 
-    let decoded_end = decoded_start + decoded_length;
-    let mut position = 0_usize;
-    let mut start = None;
-    let mut end = None;
+        let mut units = Vec::new();
 
-    decode_quoted_units(content, BoundLiteralKind::String, |source, bytes| {
-        let next = position + bytes.len();
+        decode_quoted_units(content, BoundLiteralKind::String, |source, bytes| {
+            // The opening quote precedes the content.
+            units.extend(bytes.iter().map(|_| (source.start + 1, source.end + 1)));
+        })
+        .unwrap_or_else(|error| panic!("checked string literal {literal:?} must decode: {error:?}"));
 
-        if start.is_none() && (decoded_start < next || (decoded_length == 0 && decoded_start == position)) {
-            start = Some(source.start);
-        }
+        Self { units, closing_quote: content.len() + 1 }
+    }
 
-        if end.is_none() && decoded_length > 0 && decoded_end <= next {
-            end = Some(source.end);
-        }
+    /// Returns the source start and length that spell the decoded bytes `start..start + length`.
+    ///
+    /// An empty range maps to the empty source range where the unit of its decoded position starts, or to the closing
+    /// quote at the end of the value.
+    pub(crate) fn range(&self, (start, length): (usize, usize)) -> (usize, usize) {
+        assert!(
+            start + length <= self.units.len(),
+            "decoded range {start}+{length} must lie within the {} decoded bytes",
+            self.units.len()
+        );
 
-        position = next;
-    })
-    .unwrap_or_else(|error| panic!("checked string literal {literal:?} must decode: {error:?}"));
+        let source_start = self.units.get(start).map_or(self.closing_quote, |unit| unit.0);
 
-    // A range that starts at the end of the value maps to the closing quote.
-    let start = start.unwrap_or(content.len());
-    let end = end.unwrap_or(start);
+        let source_end = match length {
+            0 => source_start,
+            _ => self.units[start + length - 1].1,
+        };
 
-    assert!(
-        decoded_end <= position,
-        "decoded range {decoded:?} must lie within the {position} decoded bytes of {literal:?}"
-    );
-
-    // The opening quote precedes the content.
-    (start + 1, end - start)
+        (source_start, source_end - source_start)
+    }
 }
 
 /// Decodes a quoted literal body and passes each source unit, a plain character or a whole escape, with the bytes it
@@ -526,19 +532,19 @@ mod tests {
     use bray_compiler_known::RepresentationRole;
     use bray_symbols::{ConstantValueKind, IntegerSign, RealConstantBits};
 
-    use super::{ConstantLiteralError, MAX_INTEGER_LITERAL_BYTES, parse_literal, string_literal_source_range};
+    use super::{ConstantLiteralError, MAX_INTEGER_LITERAL_BYTES, StringLiteralSourceMap, parse_literal};
 
     #[test]
     fn decoded_string_ranges_map_to_whole_source_escapes() {
         // Decoded "a\n{é}" has bytes a, newline, '{', é (two bytes), '}'.
-        let literal = r#""a\n{\u{e9}}""#;
+        let map = StringLiteralSourceMap::new(r#""a\n{\u{e9}}""#);
 
-        assert_eq!(string_literal_source_range(literal, (0, 1)), (1, 1));
-        assert_eq!(string_literal_source_range(literal, (1, 1)), (2, 2));
-        assert_eq!(string_literal_source_range(literal, (2, 4)), (4, 8));
-        assert_eq!(string_literal_source_range(literal, (3, 1)), (5, 6));
-        assert_eq!(string_literal_source_range(literal, (1, 0)), (2, 0));
-        assert_eq!(string_literal_source_range(literal, (6, 0)), (12, 0));
+        assert_eq!(map.range((0, 1)), (1, 1));
+        assert_eq!(map.range((1, 1)), (2, 2));
+        assert_eq!(map.range((2, 4)), (4, 8));
+        assert_eq!(map.range((3, 1)), (5, 6));
+        assert_eq!(map.range((1, 0)), (2, 0));
+        assert_eq!(map.range((6, 0)), (12, 0));
     }
 
     #[test]

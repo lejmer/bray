@@ -3,6 +3,7 @@ use bray_bound_tree::{
     InlineAssemblyContractError, MAX_INLINE_ASSEMBLY_OPERANDS,
 };
 use bray_compiler_known::ImplementationHook;
+use bray_diagnostics::DiagnosticBag;
 use bray_diagnostics::{
     DiagnosticTargetControlParameter as Parameter, DiagnosticTargetControlProblem as Problem,
     DiagnosticTargetControlRequirement as Requirement,
@@ -36,6 +37,7 @@ pub(super) fn checked_assembly<C>(
     types: &[TypeId],
     arguments: &[BoundExpressionId],
     literals: &CheckedLiteralValues,
+    diagnostics: &mut DiagnosticBag,
 ) -> Checked<CheckedMemoryOperationKind, C::UpstreamError>
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
@@ -86,6 +88,7 @@ where
         &assembly.constraints,
         &assembly.constraint_ranges,
         groups,
+        diagnostics,
     )? {
         Ok(operands) => operands,
         Err(rejection) => return Ok(Err(rejection)),
@@ -134,8 +137,9 @@ where
 
     let (options, bits) = literal_integer(request, literals, *options, Parameter::Options)?;
 
-    let option_set = InlineAssemblyOptions::try_new(bits)
-        .map_err(|unknown| Rejection::Problem(options_span, Problem::UnknownOptionBits { bits: unknown.bits() }))?;
+    let option_set = InlineAssemblyOptions::try_new(bits).map_err(|unknown| {
+        Rejection::Problem(options_span, Problem::UnknownOptionBits { bits: unknown.unknown_bits() })
+    })?;
 
     if option_set.may_unwind() {
         return Err(Rejection::Problem(options_span, Problem::UnwindOption));
@@ -205,6 +209,9 @@ fn check_clobbers(
             Ok(()) => continue,
             Err(ClobberRejection::PureMemory) => {
                 Rejection::Problem(source.span(), Problem::PureMemoryClobber { clobber: source.snippet() })
+            }
+            Err(ClobberRejection::EmptyAbi) => {
+                Rejection::Problem(source.span(), Problem::EmptyClobberAbi { clobber: source.snippet() })
             }
             Err(ClobberRejection::Abi) => {
                 let prefix = "abi:".len();
@@ -290,10 +297,10 @@ fn contract_rejection(error: InlineAssemblyContractError, assembly: &AssemblyLit
                 Problem::TemplateOperand { placeholder: source.snippet(), count: count as u64 },
             )
         }
-        InlineAssemblyContractError::OutputAfterInput { operand } => {
+        InlineAssemblyContractError::OutputAfterNonOutput { operand } => {
             let source = assembly.constraints.part(assembly.constraint_ranges[operand]);
 
-            Rejection::Problem(source.span(), Problem::OutputAfterInput { constraint: source.snippet() })
+            Rejection::Problem(source.span(), Problem::OutputAfterNonOutput { constraint: source.snippet() })
         }
         // `checked_operands` fills exactly one slot per range of the constraint list, gives each the range it was
         // parsed from with the parsed kind, sets the parts that kind requires and numbers each sequence densely.

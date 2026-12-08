@@ -32,6 +32,8 @@ pub(super) enum Rejection {
     Unsupported(SourceSpan, Requirement),
     /// The selected target has no inline assembly.
     InlineAssemblyUnavailable,
+    /// An earlier pass rejected a value the call needs and reported why, so the call is not checked further.
+    Recovered,
 }
 
 /// A rejection or a checked value, inside a result that carries query failures.
@@ -168,7 +170,7 @@ where
         ImplementationHook::InlineAssembly
         | ImplementationHook::DivergingInlineAssembly
         | ImplementationHook::BranchingInlineAssembly => {
-            super::assembly::checked_assembly(request, hook, call, types, arguments, literals)?
+            super::assembly::checked_assembly(request, hook, call, types, arguments, literals, diagnostics)?
         }
         _ => return Ok(TargetControlCheck::NotApplicable),
     };
@@ -195,6 +197,7 @@ fn report<C>(
     let target = DiagnosticName::of(request.selected_target().identity());
 
     let diagnostic = match rejection {
+        Rejection::Recovered => return,
         Rejection::InlineAssemblyUnavailable => {
             let operation = crate::memory_diagnostics::diagnostic_memory_operation(hook)
                 .unwrap_or_else(|| panic!("inline assembly hook {hook:?} must name a memory operation"));
@@ -238,6 +241,7 @@ pub(super) struct LiteralText<'request> {
     value: ConstantValueId,
     text: String,
     source: CheckerSource<'request>,
+    map: crate::constant::StringLiteralSourceMap,
 }
 
 impl<'request> LiteralText<'request> {
@@ -252,13 +256,21 @@ impl<'request> LiteralText<'request> {
         C: CheckerRequestContext + ?Sized,
     {
         let value = literal_value(request, literals, expression, parameter)?;
-        let source = expression_source(request, expression);
 
+        // The literal pass reports a literal it cannot read as a string, and the argument check reports a literal of
+        // another type.
         let ConstantValueKind::String(text) = request.semantic_values().constant_value_data(value).kind() else {
-            panic!("string literal argument {expression:?} must hold a string constant");
+            return Err(Rejection::Recovered);
         };
 
-        Ok(Self { value, text: text.to_string(), source })
+        let source = expression_source(request, expression);
+
+        Ok(Self {
+            value,
+            text: text.to_string(),
+            map: crate::constant::StringLiteralSourceMap::new(source.text()),
+            source,
+        })
     }
 
     pub(super) const fn value(&self) -> ConstantValueId {
@@ -275,8 +287,8 @@ impl<'request> LiteralText<'request> {
     }
 
     /// Returns the source that spells the decoded bytes `start..start + length`.
-    pub(super) fn part(&self, (start, length): (usize, usize)) -> CheckerSource<'request> {
-        let (start, length) = crate::constant::string_literal_source_range(self.source.text(), (start, length));
+    pub(super) fn part(&self, decoded: (usize, usize)) -> CheckerSource<'request> {
+        let (start, length) = self.map.range(decoded);
 
         self.source.part(start, length)
     }
@@ -294,15 +306,14 @@ where
 {
     let value = literal_value(request, literals, expression, parameter)?;
 
-    let ConstantValueKind::Integer(integer) = request.semantic_values().constant_value_data(value).kind() else {
-        panic!("integer literal argument {expression:?} must hold an integer constant");
-    };
-
-    let integer = integer
-        .to_u64()
-        .unwrap_or_else(|| panic!("the u32 literal argument {expression:?} must fit in u64"));
-
-    Ok((value, integer))
+    // The literal pass reports an integer that does not fit its `u32` parameter, and the argument check reports a
+    // literal of another type.
+    match request.semantic_values().constant_value_data(value).kind() {
+        ConstantValueKind::Integer(integer) => {
+            integer.to_u64().map(|integer| (value, integer)).ok_or(Rejection::Recovered)
+        }
+        _ => Err(Rejection::Recovered),
+    }
 }
 
 fn literal_value<C>(
@@ -348,27 +359,22 @@ where
     let Some(SemanticSelection::Operation(SelectedOperation::Construction(construction))) =
         selections.expression(expression)
     else {
-        return Ok(Err(Rejection::Problem(
-            span,
-            Problem::NotLiteral { parameter: Parameter::Order },
-        )));
+        return Ok(Err(Rejection::Problem(span, Problem::FenceOrderNotWrittenInPlace)));
     };
 
+    // The argument check against `MemoryOrder`, whose variants carry no payload, reports any construction other
+    // than a payload-free `MemoryOrder` variant.
     let ConstructionTarget::UnionVariant(variant) = construction.target() else {
-        return Ok(Err(Rejection::Problem(
-            span,
-            Problem::NotLiteral { parameter: Parameter::Order },
-        )));
+        return Ok(Err(Rejection::Recovered));
     };
 
-    assert!(
-        construction.inputs().is_empty(),
-        "a MemoryOrder variant construction {expression:?} takes no inputs"
-    );
+    if !construction.inputs().is_empty() {
+        return Ok(Err(Rejection::Recovered));
+    }
 
-    let name = request
-        .member_name(variant.into())?
-        .unwrap_or_else(|| panic!("MemoryOrder variant {variant:?} must have a name"));
+    let Some(name) = request.member_name(variant.into())? else {
+        return Ok(Err(Rejection::Recovered));
+    };
 
     let order = match name.as_str() {
         "Relaxed" => return Ok(Err(Rejection::Problem(span, Problem::RelaxedFence))),
@@ -376,7 +382,7 @@ where
         "Release" => MemoryOrder::Release,
         "AcquireRelease" => MemoryOrder::AcquireRelease,
         "SequentiallyConsistent" => MemoryOrder::SequentiallyConsistent,
-        other => panic!("MemoryOrder has no variant {other:?}"),
+        _ => return Ok(Err(Rejection::Recovered)),
     };
 
     Ok(Ok(order))

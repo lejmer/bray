@@ -15,14 +15,12 @@ impl InlineAssemblyOptions {
 
     /// Validates and retains a complete inline-assembly option bit set.
     ///
-    /// On failure the error holds the bits that name no option.
+    /// On failure the error holds the value, with the bits that name no option.
     pub const fn try_new(bits: u64) -> Result<Self, InlineAssemblyUnknownOptions> {
-        let unknown = bits & !Self::SUPPORTED;
-
-        if unknown == 0 {
+        if bits & !Self::SUPPORTED == 0 {
             Ok(Self { bits })
         } else {
-            Err(InlineAssemblyUnknownOptions { bits: unknown })
+            Err(InlineAssemblyUnknownOptions { value: bits })
         }
     }
 
@@ -47,16 +45,21 @@ impl InlineAssemblyOptions {
     }
 }
 
-/// The bits of an inline-assembly option value that name no option.
+/// An inline-assembly option value with bits that name no option.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct InlineAssemblyUnknownOptions {
-    bits: u64,
+    value: u64,
 }
 
 impl InlineAssemblyUnknownOptions {
-    /// Returns the nonzero set of unknown bits.
-    pub const fn bits(self) -> u64 {
-        self.bits
+    /// Returns the whole rejected option value.
+    pub const fn value(self) -> u64 {
+        self.value
+    }
+
+    /// Returns the nonzero set of bits that name no option.
+    pub const fn unknown_bits(self) -> u64 {
+        self.value & !InlineAssemblyOptions::SUPPORTED
     }
 }
 
@@ -306,8 +309,8 @@ mod tests {
         assert!(options.may_unwind());
 
         assert_eq!(
-            InlineAssemblyOptions::try_new(0b11_0001).map_err(|unknown| unknown.bits()),
-            Err(0b11_0000)
+            InlineAssemblyOptions::try_new(0b11_0001).map_err(|unknown| (unknown.value(), unknown.unknown_bits())),
+            Err((0b11_0001, 0b11_0000))
         );
     }
 }

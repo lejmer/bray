@@ -4,8 +4,8 @@ use bray_bound_tree::{
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    DiagnosticInlineAssemblyGroup as Group, DiagnosticSnippet, DiagnosticTargetControlProblem as Problem,
-    DiagnosticTargetControlRequirement as Requirement,
+    DiagnosticBag, DiagnosticInlineAssemblyGroup as Group, DiagnosticSnippet,
+    DiagnosticTargetControlProblem as Problem, DiagnosticTargetControlRequirement as Requirement,
 };
 use bray_symbols::{CallableExecution, CallableSignatureQuery, ConstantValueId, ConstantValueKind, TypeData, TypeId};
 use bray_target::TargetControlSupport;
@@ -43,6 +43,7 @@ pub(super) fn checked_operands<C>(
     constraints: &LiteralText<'_>,
     ranges: &[(usize, usize)],
     groups: AssemblyGroups,
+    diagnostics: &mut DiagnosticBag,
 ) -> Checked<CheckedAssemblyOperands, C::UpstreamError>
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
@@ -50,6 +51,10 @@ where
     let (inputs_type, inputs_expression) = groups.inputs;
 
     let group = |ty, group, expression| {
+        if is_recovered_type(request, ty) {
+            return Err(Rejection::Recovered);
+        }
+
         tuple_elements(request, ty)
             .ok_or_else(|| Rejection::Problem(expression_span(request, expression), Problem::GroupNotTuple { group }))
     };
@@ -71,12 +76,12 @@ where
 
     let input_expressions = tuple_expression_elements(request, inputs_expression);
 
-    if let Some(expressions) = &input_expressions {
-        assert_eq!(
-            expressions.len(),
-            inputs.len(),
-            "a tuple expression has one operand per element type"
-        );
+    // The argument check reports a tuple written with another number of elements than `Inputs`.
+    if input_expressions
+        .as_ref()
+        .is_some_and(|expressions| expressions.len() != inputs.len())
+    {
+        return Ok(Err(Rejection::Recovered));
     }
 
     let pointer_width = request.selected_target().machine().pointer_width_bits().get();
@@ -88,7 +93,7 @@ where
 
         let parsed = match parse_constraint(control, &constraints.text()[start..start + length]) {
             Ok(parsed) => parsed,
-            Err(rejection) => return Ok(Err(constraint_rejection(source, rejection))),
+            Err(rejection) => return Ok(Err(constraint_rejection(constraints, start, source, rejection))),
         };
 
         let element = |elements: &[TypeId], ordinal: usize, group| {
@@ -110,7 +115,9 @@ where
             Kind::InOut | Kind::EarlyInOut => element(&inputs, next.input, Group::Inputs).and_then(|input| {
                 let output = element(&outputs, next.output, Group::Outputs)?;
 
-                if input == output {
+                if is_recovered_type(request, input) || is_recovered_type(request, output) {
+                    Err(Rejection::Recovered)
+                } else if input == output {
                     Ok((Some(next.input), Some(next.output), input))
                 } else {
                     Err(constraint_problem(source, |constraint| Problem::InOutTypeMismatch {
@@ -126,6 +133,11 @@ where
             Err(rejection) => return Ok(Err(rejection)),
         };
 
+        // A recovered element type comes with the diagnostic that explains it.
+        if is_recovered_type(request, ty) {
+            return Ok(Err(Rejection::Recovered));
+        }
+
         if let Err(rejection) = check_operand_type(request, parsed, ty, source, pointer_width) {
             return Ok(Err(rejection));
         }
@@ -135,25 +147,31 @@ where
             .zip(input_expressions.as_ref())
             .map(|(ordinal, expressions)| expressions[ordinal]);
 
-        let constant = match parsed.kind() {
-            Kind::Immediate => match immediate(request, literals, input_expression, source) {
+        // Immediate and symbol operands are compile-time values, read from the inputs tuple as written.
+        let compile_time_expression = match (parsed.kind(), input_expression) {
+            (Kind::Immediate | Kind::Symbol, None) => {
+                return Ok(Err(constraint_problem(source, |constraint| Problem::InputsNotWrittenInPlace {
+                    constraint,
+                })));
+            }
+            (Kind::Immediate | Kind::Symbol, Some(expression)) => Some(expression),
+            _ => None,
+        };
+
+        let constant = match (parsed.kind(), compile_time_expression) {
+            (Kind::Immediate, Some(expression)) => match immediate(request, literals, expression, source) {
                 Ok(constant) => Some(constant),
                 Err(rejection) => return Ok(Err(rejection)),
             },
             _ => None,
         };
 
-        let symbol = match (parsed.kind(), input_expression) {
+        let symbol = match (parsed.kind(), compile_time_expression) {
             (Kind::Symbol, Some(expression)) => {
-                match super::symbol::callable_symbol(request, expression, ty, source)? {
+                match super::symbol::callable_symbol(request, expression, ty, source, diagnostics)? {
                     Ok(symbol) => Some(symbol),
                     Err(rejection) => return Ok(Err(rejection)),
                 }
-            }
-            (Kind::Symbol, None) => {
-                return Ok(Err(constraint_problem(source, |constraint| {
-                    Problem::SymbolNotDeclarationName { constraint }
-                })));
             }
             _ => None,
         };
@@ -214,7 +232,13 @@ pub(super) fn constraint_problem(
     Rejection::Problem(constraint.span(), problem(constraint.snippet()))
 }
 
-fn constraint_rejection(source: CheckerSource<'_>, rejection: ConstraintRejection) -> Rejection {
+/// Names the rule a constraint breaks. `start` is where the constraint starts in the decoded constraint list.
+fn constraint_rejection(
+    constraints: &LiteralText<'_>,
+    start: usize,
+    source: CheckerSource<'_>,
+    rejection: ConstraintRejection,
+) -> Rejection {
     use bray_bound_tree::InlineAssemblyConstraintError as Error;
 
     let problem = |problem: fn(DiagnosticSnippet) -> Problem| constraint_problem(source, problem);
@@ -243,12 +267,12 @@ fn constraint_rejection(source: CheckerSource<'_>, rejection: ConstraintRejectio
             problem(|constraint| Problem::ConstraintReservedClassOutput { constraint })
         }
         ConstraintRejection::RegisterClass { class } => {
-            let class = source.part(class.0, class.1);
+            let class = constraints.part((start + class.0, class.1));
 
             Rejection::Unsupported(class.span(), Requirement::RegisterClass { class: class.snippet() })
         }
         ConstraintRejection::PhysicalRegister { register } => {
-            let register = source.part(register.0, register.1);
+            let register = constraints.part((start + register.0, register.1));
 
             Rejection::Unsupported(register.span(), Requirement::PhysicalRegister { register: register.snippet() })
         }
@@ -283,13 +307,12 @@ where
         {
             fail(|constraint| Problem::MemoryNotPointer { constraint })
         }
-        Kind::Label if !label_type_valid(request, ty) => {
-            fail(|constraint| Problem::LabelNotNeverCallable { constraint })
-        }
+        Kind::Label => check_label_type(request, ty).map_err(|problem| constraint_problem(source, problem)),
         Kind::Input | Kind::Output | Kind::LateOutput | Kind::InOut | Kind::EarlyInOut => {
             check_register_type(representation, constraint.class(), pointer_width).map_err(|mismatch| {
                 constraint_problem(source, |constraint| match mismatch {
-                    RegisterTypeMismatch::Unsupported => Problem::RegisterTypeUnsupported { constraint },
+                    RegisterTypeMismatch::NoRepresentation => Problem::RegisterTypeNoRepresentation { constraint },
+                    RegisterTypeMismatch::NotScalar => Problem::RegisterTypeNotScalar { constraint },
                     RegisterTypeMismatch::IntegerInFloatingClass => {
                         Problem::RegisterIntegerInFloatingClass { constraint }
                     }
@@ -307,7 +330,7 @@ where
                 })
             })
         }
-        Kind::Immediate | Kind::Symbol | Kind::Memory | Kind::Label => Ok(()),
+        Kind::Immediate | Kind::Symbol | Kind::Memory => Ok(()),
     }
 }
 
@@ -315,42 +338,61 @@ where
 fn immediate<C>(
     request: CheckerUnitView<'_, C>,
     literals: &CheckedLiteralValues,
-    expression: Option<BoundExpressionId>,
+    expression: BoundExpressionId,
     source: CheckerSource<'_>,
 ) -> Result<ConstantValueId, Rejection>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(constant) = expression.and_then(|expression| literals.expression(expression)) else {
+    let Some(constant) = literals.expression(expression) else {
         return Err(constraint_problem(source, |constraint| Problem::ImmediateNotLiteral {
             constraint,
         }));
     };
 
-    let ConstantValueKind::Integer(integer) = request.semantic_values().constant_value_data(constant).kind() else {
-        panic!("an integer-typed immediate literal {constant:?} must hold an integer constant");
-    };
-
-    if integer.to_u64().is_none() {
-        return Err(constraint_problem(source, |constraint| Problem::ImmediateTooLarge {
-            constraint,
-        }));
+    match request.semantic_values().constant_value_data(constant).kind() {
+        ConstantValueKind::Integer(integer) if integer.to_u64().is_none() => {
+            Err(constraint_problem(source, |constraint| Problem::ImmediateTooLarge {
+                constraint,
+            }))
+        }
+        ConstantValueKind::Integer(_) => Ok(constant),
+        // The literal pass reports an integer that does not fit its operand type.
+        _ => Err(Rejection::Recovered),
     }
-
-    Ok(constant)
 }
 
-fn label_type_valid<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> bool
+/// Checks that a label is a synchronous callable without parameters that never returns, and names the first part
+/// it lacks.
+fn check_label_type<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Result<(), fn(DiagnosticSnippet) -> Problem>
 where
     C: CheckerRequestContext + ?Sized,
 {
     let TypeData::Callable(callable) = request.semantic_values().type_data(ty) else {
-        return false;
+        return Err(|constraint| Problem::LabelNotCallable { constraint });
     };
 
-    callable.parameters().is_empty()
-        && callable.execution() == CallableExecution::Synchronous
-        && crate::representation::type_representation(request, callable.result()) == Some(RepresentationRole::Never)
+    if !callable.parameters().is_empty() {
+        return Err(|constraint| Problem::LabelHasParameters { constraint });
+    }
+
+    if callable.execution() != CallableExecution::Synchronous {
+        return Err(|constraint| Problem::LabelNotSynchronous { constraint });
+    }
+
+    if crate::representation::type_representation(request, callable.result()) != Some(RepresentationRole::Never) {
+        return Err(|constraint| Problem::LabelReturns { constraint });
+    }
+
+    Ok(())
+}
+
+/// Returns whether `ty` is the type that recovery gives a value an earlier pass rejected with a diagnostic.
+fn is_recovered_type<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    matches!(request.semantic_values().type_data(ty), TypeData::Error)
 }
 
 fn tuple_elements<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Option<Vec<TypeId>>

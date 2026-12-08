@@ -4,7 +4,6 @@ use crate::DiagnosticSnippet;
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticTargetControlParameter {
     Feature,
-    Order,
     Template,
     Constraints,
     Clobbers,
@@ -17,7 +16,6 @@ impl DiagnosticTargetControlParameter {
     pub const fn source_name(self) -> &'static str {
         match self {
             Self::Feature => "feature",
-            Self::Order => "order",
             Self::Template => "template",
             Self::Constraints => "constraints",
             Self::Clobbers => "clobbers",
@@ -55,12 +53,16 @@ pub enum DiagnosticTargetControlProblem {
         parameter: DiagnosticTargetControlParameter,
     },
     RelaxedFence,
+    FenceOrderNotWrittenInPlace,
     UnknownOptionBits {
         bits: u64,
     },
     UnwindOption,
     PureDivergingAssembly,
     PureMemoryClobber {
+        clobber: DiagnosticSnippet,
+    },
+    EmptyClobberAbi {
         clobber: DiagnosticSnippet,
     },
     EmptyListEntry {
@@ -113,7 +115,10 @@ pub enum DiagnosticTargetControlProblem {
     InOutTypeMismatch {
         constraint: DiagnosticSnippet,
     },
-    OutputAfterInput {
+    OutputAfterNonOutput {
+        constraint: DiagnosticSnippet,
+    },
+    InputsNotWrittenInPlace {
         constraint: DiagnosticSnippet,
     },
     ImmediateNotLiteral {
@@ -128,19 +133,34 @@ pub enum DiagnosticTargetControlProblem {
     SymbolNotCallable {
         constraint: DiagnosticSnippet,
     },
-    SymbolNotDeclarationName {
+    SymbolNotName {
         constraint: DiagnosticSnippet,
     },
-    SymbolNotInstantiable {
+    SymbolNotDeclaration {
+        constraint: DiagnosticSnippet,
+    },
+    SymbolNotCallableDeclaration {
         constraint: DiagnosticSnippet,
     },
     MemoryNotPointer {
         constraint: DiagnosticSnippet,
     },
-    LabelNotNeverCallable {
+    LabelNotCallable {
         constraint: DiagnosticSnippet,
     },
-    RegisterTypeUnsupported {
+    LabelHasParameters {
+        constraint: DiagnosticSnippet,
+    },
+    LabelNotSynchronous {
+        constraint: DiagnosticSnippet,
+    },
+    LabelReturns {
+        constraint: DiagnosticSnippet,
+    },
+    RegisterTypeNoRepresentation {
+        constraint: DiagnosticSnippet,
+    },
+    RegisterTypeNotScalar {
         constraint: DiagnosticSnippet,
     },
     RegisterIntegerInFloatingClass {
@@ -179,10 +199,12 @@ impl DiagnosticTargetControlProblem {
         match self {
             Self::NotLiteral { .. } => "not_literal",
             Self::RelaxedFence => "relaxed_fence",
+            Self::FenceOrderNotWrittenInPlace => "fence_order_not_written_in_place",
             Self::UnknownOptionBits { .. } => "unknown_option_bits",
             Self::UnwindOption => "unwind_option",
             Self::PureDivergingAssembly => "pure_diverging_assembly",
             Self::PureMemoryClobber { .. } => "pure_memory_clobber",
+            Self::EmptyClobberAbi { .. } => "empty_clobber_abi",
             Self::EmptyListEntry { .. } => "empty_list_entry",
             Self::TooManyOperands { .. } => "too_many_operands",
             Self::ConstraintListTooLong { .. } => "constraint_list_too_long",
@@ -198,16 +220,22 @@ impl DiagnosticTargetControlProblem {
             Self::ConstraintWithoutElement { .. } => "constraint_without_element",
             Self::ElementsWithoutConstraint { .. } => "elements_without_constraint",
             Self::InOutTypeMismatch { .. } => "in_out_type_mismatch",
-            Self::OutputAfterInput { .. } => "output_after_input",
+            Self::OutputAfterNonOutput { .. } => "output_after_non_output",
+            Self::InputsNotWrittenInPlace { .. } => "inputs_not_written_in_place",
             Self::ImmediateNotLiteral { .. } => "immediate_not_literal",
             Self::ImmediateNotInteger { .. } => "immediate_not_integer",
             Self::ImmediateTooLarge { .. } => "immediate_too_large",
             Self::SymbolNotCallable { .. } => "symbol_not_callable",
-            Self::SymbolNotDeclarationName { .. } => "symbol_not_declaration_name",
-            Self::SymbolNotInstantiable { .. } => "symbol_not_instantiable",
+            Self::SymbolNotName { .. } => "symbol_not_name",
+            Self::SymbolNotDeclaration { .. } => "symbol_not_declaration",
+            Self::SymbolNotCallableDeclaration { .. } => "symbol_not_callable_declaration",
             Self::MemoryNotPointer { .. } => "memory_not_pointer",
-            Self::LabelNotNeverCallable { .. } => "label_not_never_callable",
-            Self::RegisterTypeUnsupported { .. } => "register_type_unsupported",
+            Self::LabelNotCallable { .. } => "label_not_callable",
+            Self::LabelHasParameters { .. } => "label_has_parameters",
+            Self::LabelNotSynchronous { .. } => "label_not_synchronous",
+            Self::LabelReturns { .. } => "label_returns",
+            Self::RegisterTypeNoRepresentation { .. } => "register_type_no_representation",
+            Self::RegisterTypeNotScalar { .. } => "register_type_not_scalar",
             Self::RegisterIntegerInFloatingClass { .. } => "register_integer_in_floating_class",
             Self::RegisterPointerInFloatingClass { .. } => "register_pointer_in_floating_class",
             Self::RegisterFloatingInIntegerClass { .. } => "register_floating_in_integer_class",

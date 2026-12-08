@@ -10,7 +10,9 @@ pub(in crate::output::diagnostic::json) fn target_control_problem_json(problem: 
     let context = match problem {
         Problem::NotLiteral { parameter } => vec![problem_text("parameter", parameter.source_name())],
         Problem::UnknownOptionBits { bits } => vec![problem_count_u64("bits", *bits)],
-        Problem::PureMemoryClobber { clobber } => vec![text("clobber", clobber)],
+        Problem::PureMemoryClobber { clobber } | Problem::EmptyClobberAbi { clobber } => {
+            vec![text("clobber", clobber)]
+        }
         Problem::EmptyListEntry { list } => vec![problem_text("list", list.source_name())],
         Problem::TooManyOperands { count, maximum } => {
             vec![
@@ -50,16 +52,22 @@ pub(in crate::output::diagnostic::json) fn target_control_problem_json(problem: 
         | Problem::ConstraintBraceInClass { constraint }
         | Problem::ConstraintReservedClassOutput { constraint }
         | Problem::InOutTypeMismatch { constraint }
-        | Problem::OutputAfterInput { constraint }
+        | Problem::OutputAfterNonOutput { constraint }
+        | Problem::InputsNotWrittenInPlace { constraint }
         | Problem::ImmediateNotLiteral { constraint }
         | Problem::ImmediateNotInteger { constraint }
         | Problem::ImmediateTooLarge { constraint }
         | Problem::SymbolNotCallable { constraint }
-        | Problem::SymbolNotDeclarationName { constraint }
-        | Problem::SymbolNotInstantiable { constraint }
+        | Problem::SymbolNotName { constraint }
+        | Problem::SymbolNotDeclaration { constraint }
+        | Problem::SymbolNotCallableDeclaration { constraint }
         | Problem::MemoryNotPointer { constraint }
-        | Problem::LabelNotNeverCallable { constraint }
-        | Problem::RegisterTypeUnsupported { constraint }
+        | Problem::LabelNotCallable { constraint }
+        | Problem::LabelHasParameters { constraint }
+        | Problem::LabelNotSynchronous { constraint }
+        | Problem::LabelReturns { constraint }
+        | Problem::RegisterTypeNoRepresentation { constraint }
+        | Problem::RegisterTypeNotScalar { constraint }
         | Problem::RegisterIntegerInFloatingClass { constraint }
         | Problem::RegisterPointerInFloatingClass { constraint }
         | Problem::RegisterFloatingInIntegerClass { constraint } => vec![text("constraint", constraint)],
@@ -73,9 +81,11 @@ pub(in crate::output::diagnostic::json) fn target_control_problem_json(problem: 
             ]
         }
         Problem::FeatureNameCharacter { feature } => vec![text("feature", feature)],
-        Problem::RelaxedFence | Problem::UnwindOption | Problem::PureDivergingAssembly | Problem::TemplateNul => {
-            Vec::new()
-        }
+        Problem::RelaxedFence
+        | Problem::FenceOrderNotWrittenInPlace
+        | Problem::UnwindOption
+        | Problem::PureDivergingAssembly
+        | Problem::TemplateNul => Vec::new(),
     };
 
     DiagnosticProblemJson { reason: problem.as_str(), context }

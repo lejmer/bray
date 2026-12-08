@@ -14,12 +14,20 @@ pub(super) fn format_english_target_control_problem(problem: &Problem) -> String
         Problem::RelaxedFence => {
             format!("a fence cannot use the {} memory order", format_english_quoted_code("Relaxed"))
         }
+        Problem::FenceOrderNotWrittenInPlace => format!(
+            "the {} argument is not a {} variant written in place",
+            format_english_quoted_code("order"),
+            format_english_quoted_code("MemoryOrder")
+        ),
         Problem::UnknownOptionBits { bits } => {
             format!("the options set bits {bits:#x} outside the known option bits 0xf")
         }
         Problem::UnwindOption => String::from("assembly cannot unwind, so the options cannot set bit 0x8"),
         Problem::PureDivergingAssembly => String::from("diverging assembly cannot set the pure option"),
         Problem::PureMemoryClobber { clobber } => format!("pure assembly cannot clobber {}", code(clobber)),
+        Problem::EmptyClobberAbi { clobber } => {
+            format!("clobber {} names no ABI after its 'abi:' prefix", code(clobber))
+        }
         Problem::EmptyListEntry { list } => {
             format!("the {} list has an empty entry", format_english_quoted_code(list.source_name()))
         }
@@ -49,7 +57,7 @@ pub(super) fn format_english_target_control_problem(problem: &Problem) -> String
             format!("constraint {} names no register between its braces", code(constraint))
         }
         Problem::ConstraintBraceInClass { constraint } => {
-            format!("the register name of constraint {} contains a brace", code(constraint))
+            format!("constraint {} has a stray brace inside its name", code(constraint))
         }
         Problem::ConstraintReservedClassOutput { constraint } => format!(
             "constraint {} gives an output modifier to a class that cannot hold an output",
@@ -65,15 +73,25 @@ pub(super) fn format_english_target_control_problem(problem: &Problem) -> String
             format_english_quoted_code(group.source_name())
         ),
         Problem::ElementsWithoutConstraint { group, elements, constraints } => format!(
-            "{} has {elements} elements but the constraints describe {constraints}",
-            format_english_quoted_code(group.source_name())
+            "{} has {elements} {} but the constraints describe {constraints}",
+            format_english_quoted_code(group.source_name()),
+            if *elements == 1 {
+                "element"
+            } else {
+                "elements"
+            }
         ),
         Problem::InOutTypeMismatch { constraint } => {
             format!("constraint {} ties an input to an output of a different type", code(constraint))
         }
-        Problem::OutputAfterInput { constraint } => {
-            format!("output constraint {} follows an input constraint", code(constraint))
+        Problem::OutputAfterNonOutput { constraint } => {
+            format!("output constraint {} follows a constraint without an output", code(constraint))
         }
+        Problem::InputsNotWrittenInPlace { constraint } => format!(
+            "constraint {} needs its value from a tuple written in place as the {} argument",
+            code(constraint),
+            format_english_quoted_code("inputs")
+        ),
         Problem::ImmediateNotLiteral { constraint } => format!(
             "the value for immediate constraint {} is not an integer literal",
             code(constraint)
@@ -89,26 +107,42 @@ pub(super) fn format_english_target_control_problem(problem: &Problem) -> String
         Problem::SymbolNotCallable { constraint } => {
             format!("the value for symbol constraint {} is not a callable", code(constraint))
         }
-        Problem::SymbolNotDeclarationName { constraint } => format!(
-            "the value for symbol constraint {} does not name a callable declaration",
+        Problem::SymbolNotName { constraint } => {
+            format!("the value for symbol constraint {} is not a name", code(constraint))
+        }
+        Problem::SymbolNotDeclaration { constraint } => format!(
+            "the value for symbol constraint {} names a local value, not a declaration",
             code(constraint)
         ),
-        Problem::SymbolNotInstantiable { constraint } => format!(
-            "the callable for symbol constraint {} has no instance of the operand's type",
+        Problem::SymbolNotCallableDeclaration { constraint } => format!(
+            "the value for symbol constraint {} names a declaration that is not a function",
+            code(constraint)
+        ),
+        Problem::LabelNotCallable { constraint } => {
+            format!("the label for constraint {} is not a function value", code(constraint))
+        }
+        Problem::LabelHasParameters { constraint } => {
+            format!("the label for constraint {} takes parameters", code(constraint))
+        }
+        Problem::LabelNotSynchronous { constraint } => {
+            format!("the label for constraint {} is not synchronous", code(constraint))
+        }
+        Problem::LabelReturns { constraint } => format!(
+            "the label for constraint {} returns a value instead of {}",
+            code(constraint),
+            format_english_quoted_code("never")
+        ),
+        Problem::RegisterTypeNoRepresentation { constraint } => format!(
+            "the value for constraint {} has a type without a machine representation",
+            code(constraint)
+        ),
+        Problem::RegisterTypeNotScalar { constraint } => format!(
+            "the value for constraint {} is neither a number nor a pointer",
             code(constraint)
         ),
         Problem::MemoryNotPointer { constraint } => {
             format!("the value for memory constraint {} is not a pointer", code(constraint))
         }
-        Problem::LabelNotNeverCallable { constraint } => format!(
-            "the label for constraint {} is not a synchronous {}",
-            code(constraint),
-            format_english_quoted_code("func() -> never")
-        ),
-        Problem::RegisterTypeUnsupported { constraint } => format!(
-            "the value for constraint {} has a type that registers cannot hold",
-            code(constraint)
-        ),
         Problem::RegisterIntegerInFloatingClass { constraint } => format!(
             "constraint {} places an integer in a floating-point register class",
             code(constraint)
@@ -189,10 +223,12 @@ mod tests {
         vec![
             Problem::NotLiteral { parameter: Parameter::Template },
             Problem::RelaxedFence,
+            Problem::FenceOrderNotWrittenInPlace,
             Problem::UnknownOptionBits { bits: 16 },
             Problem::UnwindOption,
             Problem::PureDivergingAssembly,
             Problem::PureMemoryClobber { clobber: text() },
+            Problem::EmptyClobberAbi { clobber: text() },
             Problem::EmptyListEntry { list: Parameter::Clobbers },
             Problem::TooManyOperands { count: 33, maximum: 32 },
             Problem::ConstraintListTooLong { length: 70_000, maximum: 65_535 },
@@ -208,16 +244,22 @@ mod tests {
             Problem::ConstraintWithoutElement { constraint: text(), group: Group::Outputs },
             Problem::ElementsWithoutConstraint { group: Group::Labels, elements: 2, constraints: 1 },
             Problem::InOutTypeMismatch { constraint: text() },
-            Problem::OutputAfterInput { constraint: text() },
+            Problem::OutputAfterNonOutput { constraint: text() },
+            Problem::InputsNotWrittenInPlace { constraint: text() },
             Problem::ImmediateNotLiteral { constraint: text() },
             Problem::ImmediateNotInteger { constraint: text() },
             Problem::ImmediateTooLarge { constraint: text() },
             Problem::SymbolNotCallable { constraint: text() },
-            Problem::SymbolNotDeclarationName { constraint: text() },
-            Problem::SymbolNotInstantiable { constraint: text() },
+            Problem::SymbolNotName { constraint: text() },
+            Problem::SymbolNotDeclaration { constraint: text() },
+            Problem::SymbolNotCallableDeclaration { constraint: text() },
             Problem::MemoryNotPointer { constraint: text() },
-            Problem::LabelNotNeverCallable { constraint: text() },
-            Problem::RegisterTypeUnsupported { constraint: text() },
+            Problem::LabelNotCallable { constraint: text() },
+            Problem::LabelHasParameters { constraint: text() },
+            Problem::LabelNotSynchronous { constraint: text() },
+            Problem::LabelReturns { constraint: text() },
+            Problem::RegisterTypeNoRepresentation { constraint: text() },
+            Problem::RegisterTypeNotScalar { constraint: text() },
             Problem::RegisterIntegerInFloatingClass { constraint: text() },
             Problem::RegisterPointerInFloatingClass { constraint: text() },
             Problem::RegisterFloatingInIntegerClass { constraint: text() },
@@ -263,7 +305,7 @@ mod tests {
         }
 
         // The list above holds every variant once, so a new variant must join it.
-        assert_eq!(keys.len(), 40);
+        assert_eq!(keys.len(), 48);
     }
 
     #[test]

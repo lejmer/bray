@@ -91,7 +91,7 @@ pub enum InlineAssemblyContractError {
         count: usize,
     },
     /// An operand with an output comes after an operand without one.
-    OutputAfterInput {
+    OutputAfterNonOutput {
         /// Zero-based operand position.
         operand: usize,
     },
@@ -411,8 +411,8 @@ impl InlineAssemblyContract {
 
         check_dense_ordinals(InlineAssemblyOrdinalSequence::Output, &operands, InlineAssemblyOperand::output)?;
 
-        if let Some(operand) = output_after_input(&operands) {
-            return Err(InlineAssemblyContractError::OutputAfterInput { operand });
+        if let Some(operand) = output_after_non_output(&operands) {
+            return Err(InlineAssemblyContractError::OutputAfterNonOutput { operand });
         }
 
         check_template(template, llvm_operand_count(&operands))
@@ -495,7 +495,7 @@ fn check_dense_ordinals(
 }
 
 /// Returns the first operand with an output that comes after an operand without one.
-fn output_after_input(operands: &[InlineAssemblyOperand]) -> Option<usize> {
+fn output_after_non_output(operands: &[InlineAssemblyOperand]) -> Option<usize> {
     let mut saw_pure_input = false;
 
     for (index, operand) in operands.iter().enumerate() {

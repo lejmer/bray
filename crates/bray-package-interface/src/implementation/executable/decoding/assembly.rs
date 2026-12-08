@@ -62,7 +62,7 @@ fn validate_assembly_options(bits: u64, has_normal_output: bool) -> Result<(), E
     let options = InlineAssemblyOptions::try_new(bits).map_err(|unknown| {
         malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::InvalidDiscriminant {
             field: ExecutableTemplateField::InlineAssemblyOptions.into(),
-            actual: unknown.bits(),
+            actual: unknown.value(),
         })
     })?;
 
@@ -406,7 +406,7 @@ fn decoded_inline_assembly_contract(
                     available: count as u64,
                 })
             }
-            InlineAssemblyContractError::OutputAfterInput { operand: index } => {
+            InlineAssemblyContractError::OutputAfterNonOutput { operand: index } => {
                 malformed(InterfaceMalformedCause::OrderingViolationAt {
                     field: ExecutableTemplateField::InlineAssemblyOutputPosition.into(),
                     index: index as u64,
@@ -550,12 +550,12 @@ mod tests {
             }))
         );
 
-        // Bit 4 names no inline assembly option.
+        // Bit 4 names no inline assembly option, and the cause reports the whole stored value.
         assert_eq!(
-            validate_assembly_options(1 << 4, true),
+            validate_assembly_options(0x13, true),
             Err(malformed(InterfaceMalformedCause::InvalidDiscriminant {
                 field: ExecutableTemplateField::InlineAssemblyOptions.into(),
-                actual: 1 << 4,
+                actual: 0x13,
             }))
         );
     }
