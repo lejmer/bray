@@ -68,6 +68,11 @@ pub(super) const fn format_english_interface_field(field: DiagnosticInterfaceVal
         Field::PlatformService => "platform service",
         Field::ModulePath => "module path",
         Field::SymbolReferenceShape => "symbol reference shape",
+        Field::ConstantTerm => "constant term",
+        Field::ConstantValue => "constant value",
+        Field::Substitution => "substitution",
+        Field::CallableInstance => "callable instance",
+        Field::TraitApplication => "trait application",
         Field::Value => "value",
         Field::ExecutableTemplate(field) => format_english_executable_template_field(field),
     }
