@@ -86,9 +86,12 @@ pub(super) fn unknown_tag<E: From<InterfaceValidationError>>(field: ExecutableTe
     malformed(InterfaceMalformedCause::InvalidDiscriminant { field: field.into(), actual: u64::from(raw) })
 }
 
-/// Reports a decoded value that its executable template field cannot hold.
-pub(super) fn invalid_value<E: From<InterfaceValidationError>>(field: ExecutableTemplateField) -> E {
-    malformed(InterfaceMalformedCause::InvalidValue { field: field.into() })
+/// Reports a rule that a decoded executable template payload breaks.
+pub(super) fn broken_rule<E: From<InterfaceValidationError>>(
+    rule: bray_diagnostics::DiagnosticExecutableTemplateRule,
+    subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,
+) -> E {
+    malformed(InterfaceMalformedCause::ExecutableTemplateRule { rule, subject })
 }
 
 /// Widens a wire slot to an index. Supported hosts have at least 32-bit pointers.

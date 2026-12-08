@@ -3,7 +3,8 @@ mod operation;
 mod table;
 
 pub use assembly::{
-    InlineAssemblyConstraint, InlineAssemblyContract, InlineAssemblyOperand, InlineAssemblyOperandKind,
+    InlineAssemblyConstraint, InlineAssemblyContract, InlineAssemblyContractError, InlineAssemblyOperand,
+    InlineAssemblyOperandKind,
     InlineAssemblySymbol, MAX_INLINE_ASSEMBLY_OPERANDS,
 };
 pub use operation::{

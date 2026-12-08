@@ -319,7 +319,9 @@ where
         operand_count,
         &template,
         &constraints,
-    ))
+    )
+    // The checker reports every invalid contract with one diagnostic, so it only needs to know validity.
+    .ok())
 }
 
 type CheckedAssemblyOperands = ([Option<InlineAssemblyOperand>; MAX_INLINE_ASSEMBLY_OPERANDS], u8);
