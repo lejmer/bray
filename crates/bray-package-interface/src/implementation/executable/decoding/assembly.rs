@@ -268,7 +268,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             .zip(semantics.interface_constant_values().get(slot))
             .ok_or_else(|| {
                 malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::InvalidReference {
-                    field: TemplateTable::ConstantValue.field().into(),
+                    field: TemplateTable::ConstantValue.field(),
                     index: slot as u64,
                     available: semantics.constant_values().len() as u64,
                 })

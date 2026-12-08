@@ -17,6 +17,10 @@ pub(crate) const USER_FACING_SOURCES: &[(&str, &str)] = &[
         include_str!("interface/semantic_rule.rs"),
     ),
     (
+        "argument/interface/declaration_rule.rs",
+        include_str!("interface/declaration_rule.rs"),
+    ),
+    (
         "argument/interface/semantic_value.rs",
         include_str!("interface/semantic_value.rs"),
     ),

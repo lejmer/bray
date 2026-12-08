@@ -262,19 +262,11 @@ pub(super) fn validate_dependency_template_data(
         }
     }
 
-    assert!(
-        data.cell_changes().all(crate::DependencyStorageEffect::is_cell_change),
-        "an exit establishes only exact typed cell changes"
-    );
-
-    assert!(
-        !data.effects().iter().any(crate::DependencyStorageEffect::is_discharge),
-        "possible effects cannot establish a definite discharge"
-    );
+    if let Err((defect, effect)) = data.check_storage_effects() {
+        panic!("invalid storage effect {effect:?}: {defect:?}");
+    }
 
     for effect in data.effects().iter().chain(data.cell_changes()) {
-        assert!(effect.is_valid_route(), "invalid storage effect route: {effect:?}");
-
         if let crate::DependencyStorageEffect::Invocation(invocation) = effect {
             for (root, _) in invocation.inputs.iter() {
                 assert!(

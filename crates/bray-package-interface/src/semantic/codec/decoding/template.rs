@@ -490,8 +490,10 @@ mod tests {
 
         assert_eq!(
             encode_semantics(&missing, &surface, InterfaceValidationLimits::default()),
-            Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Discriminant
+            Err(crate::semantic::codec::missing_slot(
+                crate::InterfaceValidationField::TemplateTemporary,
+                1,
+                1
             ))
         );
 

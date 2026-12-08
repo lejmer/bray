@@ -53,13 +53,12 @@ pub(in crate::semantic) fn saturating_u64(value: usize) -> u64 {
 }
 
 pub(in crate::semantic) fn checked_index(
-    index: Option<usize>,
+    field: crate::InterfaceValidationField,
+    raw: u32,
     length: usize,
 ) -> Result<usize, InterfaceValidationError> {
-    match index {
-        Some(index) if index < length => Ok(index),
-        _ => Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Discriminant,
-        )),
-    }
+    usize::try_from(raw)
+        .ok()
+        .filter(|index| *index < length)
+        .ok_or_else(|| crate::semantic::codec::missing_slot(field, raw, length))
 }

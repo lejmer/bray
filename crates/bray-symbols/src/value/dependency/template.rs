@@ -528,6 +528,28 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
         &self.synchronous_cleanup
     }
 
+    /// Checks that outcomes record only exact typed cell changes, that possible effects
+    /// establish no definite discharge, and that every effect route is valid. A failure names
+    /// the defect and the effect that has it.
+    pub fn check_storage_effects(
+        &self,
+    ) -> Result<(), (bray_diagnostics::DiagnosticSemanticValueDefect, &super::super::StorageEffect<I>)> {
+        use bray_diagnostics::DiagnosticSemanticValueDefect as Defect;
+
+        if let Some(effect) = self.cell_changes().find(|effect| !effect.is_cell_change()) {
+            return Err((Defect::CellChangeKind, effect));
+        }
+
+        if let Some(effect) = self.effects().iter().find(|effect| effect.is_discharge()) {
+            return Err((Defect::PossibleEffectDischarge, effect));
+        }
+
+        self.effects()
+            .iter()
+            .chain(self.cell_changes())
+            .try_for_each(|effect| effect.check_route().map_err(|defect| (defect, effect)))
+    }
+
     /// Returns possible mutations. An empty slice proves storage is unchanged.
     pub fn effects(&self) -> &[super::super::StorageEffect<I>] {
         self.effects.possible()
@@ -557,6 +579,47 @@ mod tests {
         DependencyContractTemplateData, DependencyRequirement, DependencyRequirementKind, DependencySubject,
         DependencySubjectRoot,
     };
+
+    #[test]
+    fn storage_effect_checks_name_misplaced_cell_changes_and_discharges() {
+        use bray_diagnostics::DiagnosticSemanticValueDefect as Defect;
+
+        let effect = |kind| crate::DependencyStorageEffect::Direct {
+            addressed: true,
+            subject: DependencySubject::root(DependencySubjectRoot::Receiver),
+            access_type: None,
+            kind,
+        };
+
+        let write = effect(crate::DependencyMutationKind::Write);
+        let store = crate::SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+
+        let ty = store
+            .intern_type(crate::TypeData::tuple([]))
+            .expect("fixture type must be interned");
+
+        let discharge = effect(crate::DependencyMutationKind::Discharge(ty));
+
+        let outcome = |cell_change| {
+            <DependencyContractTemplateData>::new([]).with_captured_values([
+                crate::NormalOutcome::new(None, []).with_cell_changes(Some([cell_change].into()))
+            ])
+        };
+
+        assert_eq!(outcome(discharge.clone()).check_storage_effects(), Ok(()));
+
+        assert_eq!(
+            outcome(write.clone()).check_storage_effects(),
+            Err((Defect::CellChangeKind, &write))
+        );
+
+        assert_eq!(
+            <DependencyContractTemplateData>::new([])
+                .with_possible_effects([discharge.clone()])
+                .check_storage_effects(),
+            Err((Defect::PossibleEffectDischarge, &discharge)),
+        );
+    }
 
     #[test]
     fn output_mapping_preserves_absence_and_normalizes_every_owned_output() {

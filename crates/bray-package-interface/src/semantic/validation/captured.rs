@@ -99,7 +99,7 @@ impl InterfaceSemantics {
                             }) {
                                 return Err(broken_rule(
                                     Rule::OwnedInputOutOfRange,
-                                    Some(Subject::Parameter(ordinal.raw())),
+                                    Some(Subject::Capture(ordinal.raw())),
                                 ));
                             }
 
@@ -339,12 +339,9 @@ impl InterfaceSemantics {
 fn validate_captured_projection(
     projection: &DependencyProjection<crate::InterfaceIds>,
 ) -> Result<(), InterfaceValidationError> {
-    if matches!(
-        projection,
-        DependencyProjection::AnyElement | DependencyProjection::AddressTarget
-    ) {
-        return Err(broken_rule(Rule::CapturedProjectionKind, None));
+    match projection {
+        DependencyProjection::AnyElement => Err(broken_rule(Rule::CapturedProjectionAnyElement, None)),
+        DependencyProjection::AddressTarget => Err(broken_rule(Rule::CapturedProjectionAddressTarget, None)),
+        _ => Ok(()),
     }
-
-    Ok(())
 }

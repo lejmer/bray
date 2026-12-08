@@ -46,6 +46,11 @@ pub enum InterfaceValidationContext {
         /// Zero-based semantic record index.
         index: u64,
     },
+    /// One dependency contract in the semantic value tables.
+    DependencyContract {
+        /// Zero-based dependency contract table slot.
+        index: u64,
+    },
     /// Payload of one imported executable template.
     ExecutableTemplate,
     /// One component of a length-delimited external symbol key.
@@ -190,6 +195,16 @@ pub enum InterfaceValidationField {
     CallableInstance,
     /// Trait application table slot.
     TraitApplication,
+    /// Dependency contract table slot.
+    DependencyContract,
+    /// Implementation instance table slot.
+    ImplementationInstance,
+    /// Input slot of a declaration template.
+    TemplateInput,
+    /// Temporary slot of a declaration template.
+    TemplateTemporary,
+    /// Node slot of a declaration template.
+    TemplateNode,
     /// Generic structural value.
     Value,
     /// Field of an executable template payload.
@@ -328,6 +343,11 @@ pub enum InterfaceMalformedCause {
     /// Decoded package-interface contracts broke a semantic rule.
     SemanticRule {
         rule: bray_diagnostics::DiagnosticInterfaceSemanticRule,
+        subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,
+    },
+    /// Decoded package-interface declaration records broke a rule.
+    DeclarationRule {
+        rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule,
         subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,
     },
     /// A decoded executable template body broke a structural rule.

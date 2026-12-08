@@ -5,14 +5,22 @@ pub(super) fn semantic_record_error(
     kind: InterfaceSemanticRecordKind,
     index: usize,
 ) -> InterfaceValidationError {
+    with_context(
+        error,
+        InterfaceValidationContext::SemanticRecord { kind, index: super::super::saturating_u64(index) },
+    )
+}
+
+/// Names the record a semantic validation failure concerns, unless the failure already names a narrower one.
+pub(in crate::semantic::validation) fn with_context(
+    error: InterfaceValidationError,
+    context: InterfaceValidationContext,
+) -> InterfaceValidationError {
     match error {
         InterfaceValidationError::Malformed {
             context: InterfaceValidationContext::Section(InterfaceSectionTag::SemanticRecordDirectory),
             cause,
-        } => InterfaceValidationError::Malformed {
-            context: InterfaceValidationContext::SemanticRecord { kind, index: super::super::saturating_u64(index) },
-            cause,
-        },
+        } => InterfaceValidationError::Malformed { context, cause },
         error => error,
     }
 }

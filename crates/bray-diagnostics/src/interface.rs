@@ -18,7 +18,9 @@ pub use problem::{
     DiagnosticInterfaceSymbolReference, DiagnosticInterfaceSynthesizedIdentity, DiagnosticSemanticContentProblem,
     DiagnosticSemanticValueKind,
 };
-pub use semantic_rule::{DiagnosticInterfaceSemanticRule, DiagnosticInterfaceSemanticSubject};
+pub use semantic_rule::{
+    DiagnosticInterfaceDeclarationRule, DiagnosticInterfaceSemanticRule, DiagnosticInterfaceSemanticSubject,
+};
 pub use template::DiagnosticExecutableTemplateField;
 pub use validation::{
     DiagnosticInterfaceCompressionFailure, DiagnosticInterfaceIntegerTarget, DiagnosticInterfaceMalformedCause,

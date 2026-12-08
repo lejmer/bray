@@ -42,13 +42,6 @@ define_executable_template_fields! {
     StorageKind => "Storage category.";
     StorageCount => "Number of storages.";
     StorageParameter => "Parameter index of a parameter storage.";
-    Type => "Type table slot.";
-    ConstantValue => "Constant-value table slot.";
-    ConstantTerm => "Constant-term table slot.";
-    Substitution => "Generic-substitution table slot.";
-    TraitApplication => "Trait-application table slot.";
-    ImplementationInstance => "Implementation-instance table slot.";
-    DependencyContract => "Dependency-contract table slot.";
     SemanticValue => "Semantic value decoded through the shared value codec.";
     SemanticValueCount => "Number of values in a semantic sequence.";
     TextValue => "Text semantic value.";

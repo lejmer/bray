@@ -268,11 +268,10 @@ impl InterfaceSemantics {
         let subject = declaration_subject(&signature.owner);
         let callable_type = *signature.signature().callable_type();
 
-        let InterfaceType::Callable(callable) = self.type_at(callable_type)? else {
-            return Err(broken_rule(
-                Rule::PhaseSignatureNotCallable,
-                Some(Subject::Type(callable_type.raw())),
-            ));
+        // Signature validation checks the callable type before it checks the phase promises.
+        let InterfaceType::Callable(callable) = self.type_at(callable_type).expect("signature types are in range")
+        else {
+            panic!("signature validation establishes that type {callable_type:?} is a callable type");
         };
 
         let phase_behaviors = callable.phase_behaviors();

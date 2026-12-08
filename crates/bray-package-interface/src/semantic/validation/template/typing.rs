@@ -2,11 +2,11 @@ use std::collections::BTreeSet;
 
 use bray_bound_tree::CheckedTemplateNodeId;
 
-use crate::InterfaceValidationError;
 use crate::semantic::model::{
     InterfaceCheckedTemplate, InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceSemantics,
     InterfaceType,
 };
+use crate::{InterfaceValidationError, InterfaceValidationField as Field};
 
 use super::super::checked_index;
 
@@ -87,7 +87,7 @@ pub(super) fn validate_operation_type(
         InterfaceCheckedTemplateOperation::Snapshot { value }
         | InterfaceCheckedTemplateOperation::Sequence { value, .. } => node_type(template, *value) == Some(node.ty()),
         InterfaceCheckedTemplateOperation::Input(input) => {
-            let input_index = checked_index(compact_index(input.raw()), template.inputs().len())?;
+            let input_index = checked_index(Field::TemplateInput, input.raw(), template.inputs().len())?;
 
             template.inputs()[input_index].ty() == node.ty()
         }
@@ -100,7 +100,7 @@ pub(super) fn validate_operation_type(
         | InterfaceCheckedTemplateOperation::VariantTest { .. } => true,
         InterfaceCheckedTemplateOperation::Borrow { kind, operand } => {
             let Some(InterfaceType::Borrow { kind: ty_kind, target }) = type_at(semantics, node.ty()) else {
-                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
+                return Err(crate::semantic::codec::invalid_value(Field::Template));
             };
 
             let mut operand_type = node_type(template, *operand);
@@ -164,7 +164,7 @@ pub(super) fn validate_operation_type(
         }
         InterfaceCheckedTemplateOperation::Array(elements) => {
             let Some(InterfaceType::Array { element, .. }) = type_at(semantics, node.ty()) else {
-                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
+                return Err(crate::semantic::codec::invalid_value(Field::Template));
             };
 
             elements.iter().all(|node| node_type(template, *node) == Some(*element))
@@ -242,9 +242,9 @@ pub(super) fn validate_operation_type(
             matches_element
         }
         InterfaceCheckedTemplateOperation::Temporary(temporary) => {
-            let temporary_index = checked_index(compact_index(temporary.raw()), template.temporaries().len())?;
+            let index = checked_index(Field::TemplateTemporary, temporary.raw(), template.temporaries().len())?;
 
-            template.temporaries()[temporary_index].ty() == node.ty()
+            template.temporaries()[index].ty() == node.ty()
         }
         InterfaceCheckedTemplateOperation::Index { call: Some(_), .. }
         | InterfaceCheckedTemplateOperation::Slice { call: Some(_), .. }
@@ -255,7 +255,7 @@ pub(super) fn validate_operation_type(
     };
 
     if !valid {
-        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
+        return Err(crate::semantic::codec::invalid_value(Field::Template));
     }
 
     Ok(())

@@ -266,6 +266,9 @@ const fn diagnostic_context(context: InterfaceValidationContext) -> DiagnosticIn
         InterfaceValidationContext::SemanticRecord { kind, index } => {
             DiagnosticInterfaceValidationContext::SemanticRecord { kind: diagnostic_semantic_record_kind(kind), index }
         }
+        InterfaceValidationContext::DependencyContract { index } => {
+            DiagnosticInterfaceValidationContext::DependencyContract { index }
+        }
         InterfaceValidationContext::ExecutableTemplate => DiagnosticInterfaceValidationContext::ExecutableTemplate,
         InterfaceValidationContext::ExternalSymbolKey { component } => {
             DiagnosticInterfaceValidationContext::ExternalSymbolKey { component }
@@ -344,6 +347,11 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::Substitution => Diagnostic::Substitution,
         Field::CallableInstance => Diagnostic::CallableInstance,
         Field::TraitApplication => Diagnostic::TraitApplication,
+        Field::DependencyContract => Diagnostic::DependencyContract,
+        Field::ImplementationInstance => Diagnostic::ImplementationInstance,
+        Field::TemplateInput => Diagnostic::TemplateInput,
+        Field::TemplateTemporary => Diagnostic::TemplateTemporary,
+        Field::TemplateNode => Diagnostic::TemplateNode,
         Field::Value => Diagnostic::Value,
         Field::ExecutableTemplate(field) => Diagnostic::ExecutableTemplate(field.diagnostic()),
     }
@@ -422,6 +430,9 @@ const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> Diagnosti
         }
         InterfaceMalformedCause::SemanticRule { rule, subject } => {
             DiagnosticInterfaceMalformedCause::SemanticRule { rule, subject }
+        }
+        InterfaceMalformedCause::DeclarationRule { rule, subject } => {
+            DiagnosticInterfaceMalformedCause::DeclarationRule { rule, subject }
         }
         InterfaceMalformedCause::UnitRule(error) => DiagnosticInterfaceMalformedCause::UnitRule {
             rule: error.rule(),
