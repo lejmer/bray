@@ -6,6 +6,10 @@ on:
     paths:
       - '**'
       - '!docs/**'
+      # Agent skills and the Markdown files in the repository root. No check reads them. `*` does
+      # not match `/`, so Markdown below the root, such as fixtures and crate guides, still runs.
+      - '!.agents/**'
+      - '!*.md'
       # The parser readiness audit checks this grammar against the parser coverage fixture.
       - 'docs/language/syntax-grammar.ebnf'
   schedule:

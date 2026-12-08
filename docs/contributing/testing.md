@@ -31,8 +31,9 @@ Non-draft pull requests select CI from their changed paths:
 | Changed paths | Compiler tests | Documentation tests |
 | --- | --- | --- |
 | Only `docs/**` | Skip | Run |
-| Only paths outside `docs/**` | Run | Skip |
-| Both | Run | Run |
+| Only `.agents/**` or Markdown files in the repository root | Skip | Skip |
+| Any other path | Run | Skip |
+| `docs/**` and any other path | Run | Run |
 
 The compiler tests include the `tool-tests` job, which runs the documentation tests too. Deleted paths participate in
 the same selection, so deleting the specification still runs and fails the documentation check. Scheduled and manually
