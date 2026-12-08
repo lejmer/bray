@@ -115,6 +115,8 @@ pub enum InterfaceValidationField {
     ReservedBytes,
     /// Discriminator that selects an implementation payload within its owner.
     PayloadDiscriminator,
+    /// Zero padding after the used part of a payload discriminator.
+    PayloadDiscriminatorPadding,
     /// Number of payloads in an executable template family.
     FamilySize,
     /// Platform service that an implementation payload provides.

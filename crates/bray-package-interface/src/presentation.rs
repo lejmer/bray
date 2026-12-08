@@ -352,6 +352,7 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::Ordering => Diagnostic::Ordering,
         Field::ReservedBytes => Diagnostic::ReservedBytes,
         Field::PayloadDiscriminator => Diagnostic::PayloadDiscriminator,
+        Field::PayloadDiscriminatorPadding => Diagnostic::PayloadDiscriminatorPadding,
         Field::FamilySize => Diagnostic::FamilySize,
         Field::PlatformService => Diagnostic::PlatformService,
         Field::ModulePath => Diagnostic::ModulePath,

@@ -64,6 +64,7 @@ pub(super) const fn format_english_interface_field(field: DiagnosticInterfaceVal
         Field::Ordering => "ordering",
         Field::ReservedBytes => "reserved bytes",
         Field::PayloadDiscriminator => "payload discriminator",
+        Field::PayloadDiscriminatorPadding => "payload discriminator padding",
         Field::FamilySize => "payload family size",
         Field::PlatformService => "platform service",
         Field::ModulePath => "module path",

@@ -368,14 +368,16 @@ fn validate_payload_address(
         }
     };
 
-    let discriminator_is_zero_from = |start: usize| match discriminator[start..].iter().find(|byte| **byte != 0) {
+    // The bytes past the part a payload kind uses are padding and must be zero.
+    let discriminator_is_zero_from = |start: usize| match discriminator[start..].iter().position(|byte| *byte != 0) {
         None => Ok(()),
-        Some(byte) => Err(value_mismatch(
+        Some(offset) => Err(InterfaceValidationError::Malformed {
             context,
-            InterfaceValidationField::PayloadDiscriminator,
-            0,
-            u64::from(*byte),
-        )),
+            cause: InterfaceMalformedCause::InvalidValueAt {
+                field: InterfaceValidationField::PayloadDiscriminatorPadding,
+                index: (start + offset) as u64,
+            },
+        }),
     };
 
     let family_size_is_zero = || {
@@ -522,10 +524,9 @@ mod tests {
                 padded,
                 0,
                 None,
-                Cause::ValueMismatch {
-                    field: Field::PayloadDiscriminator,
-                    expected: 0,
-                    actual: 1,
+                Cause::InvalidValueAt {
+                    field: Field::PayloadDiscriminatorPadding,
+                    index: 5,
                 },
             ),
             (

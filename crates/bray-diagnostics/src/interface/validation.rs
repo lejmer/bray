@@ -90,6 +90,7 @@ define_interface_validation_fields! {
     Ordering => "ordering", "Stable ordering contract.";
     ReservedBytes => "reserved_bytes", "Reserved bytes that must be zero.";
     PayloadDiscriminator => "payload_discriminator", "Discriminator that selects an implementation payload within its owner.";
+    PayloadDiscriminatorPadding => "payload_discriminator_padding", "Zero padding after the used part of a payload discriminator.";
     FamilySize => "family_size", "Number of payloads in an executable template family.";
     PlatformService => "platform_service", "Platform service that an implementation payload provides.";
     ModulePath => "module_path", "Module path of an external symbol key.";
