@@ -10,8 +10,8 @@ pub enum NativeCleanupFailure {
     ThreadAttachment,
     /// A retained runtime owner could not be released. Only a count of these failures is known, with no status.
     RetainedOwner,
-    /// The work that runs after the test entry returned reported a failure. Its status comes from whichever runtime
-    /// step failed, so it has no single code space.
+    /// A runtime step around the test entry failed, such as attaching the thread before it or retiring its scope
+    /// after it. Its status comes from whichever step failed, so it has no single code space.
     EntryContinuation,
     /// The entry of a product task could not be retired.
     ProductTaskEntry,

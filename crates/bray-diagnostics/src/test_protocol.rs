@@ -82,7 +82,7 @@ define_test_protocol_fields! {
     CleanupExecutionScopes => "cleanup_execution_scopes", "Failed execution scope cleanups.";
     CleanupThreadAttachments => "cleanup_thread_attachments", "Failed thread attachment cleanups.";
     CleanupRetainedOwners => "cleanup_retained_owners", "Failed retained owner cleanups.";
-    CleanupEntryContinuations => "cleanup_entry_continuations", "Failures after the test entry returned.";
+    CleanupEntryContinuations => "cleanup_entry_continuations", "Failed runtime steps around the test entry.";
     CleanupProductTaskEntries => "cleanup_product_task_entries", "Failed product task entry cleanups.";
     CleanupTimeoutRegistrations => "cleanup_timeout_registrations", "Failed timeout registration cleanups.";
 }

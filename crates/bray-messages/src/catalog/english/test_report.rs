@@ -240,8 +240,8 @@ fn cleanup_failures(failures: bray_test_protocol::TestCleanupFailures) -> String
         ),
         (
             failures.entry_continuations,
-            "step after the test entry",
-            "steps after the test entry",
+            "runtime step around the test entry",
+            "runtime steps around the test entry",
             &entry,
         ),
         (
@@ -431,7 +431,7 @@ mod tests {
                 None,
                 "Test app.example: 1 execution scope retirement (first failure: runtime not initialized on this \
                  thread), 2 thread attachment releases (first failure: attachment exit code 7), 1 retained runtime \
-                 owner release, 1 step after the test entry (first failure: entry status 5), 3 product task \
+                 owner release, 1 runtime step around the test entry (first failure: entry status 5), 3 product task \
                  entry retirements (first failure: unknown runtime status 37) and 1 timeout registration release \
                  (first failure: runtime contract failure) failed during test cleanup",
             ),
