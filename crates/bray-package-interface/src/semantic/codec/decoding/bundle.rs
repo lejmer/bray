@@ -713,6 +713,10 @@ mod tests {
 
             let is_trusted = definition.signature().is_trusted();
 
+            let InterfaceSymbolReference::Local(owner) = definition.signature().owner() else {
+                panic!("test predicates must be local");
+            };
+
             let mut definitions = base.predicate_definitions().to_vec();
 
             definitions[invalid_index] = InterfacePredicateDefinition::new(
@@ -734,7 +738,10 @@ mod tests {
                         kind: InterfaceSemanticRecordKind::PredicateDefinition,
                         index: invalid_index as u64,
                     },
-                    cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Declaration },
+                    cause: InterfaceMalformedCause::DeclarationRule {
+                        rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::PredicateDefinitionTrust,
+                        subject: Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Declaration(owner.raw())),
+                    },
                 })
             );
         }

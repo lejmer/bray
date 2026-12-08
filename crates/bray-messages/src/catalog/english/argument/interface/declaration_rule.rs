@@ -100,6 +100,14 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         Rule::ImplementationCoherenceMismatch => {
             "lists coherence records for an implementation that differ from the records that list the implementation"
         }
+        Rule::PredicateDefinitionRecovered => "exports a predicate definition that was recovered from an error",
+        Rule::PredicateDefinitionTrust => "marks the trust of a predicate definition against its definition state",
+        Rule::PredicateDefinitionOwnerKind => {
+            "gives a predicate definition to a declaration whose kind its definition state does not admit"
+        }
+        Rule::PredicateParametersMismatch => {
+            "lists predicate parameters that differ from the declared predicate parameters"
+        }
         Rule::ProvenanceDocumentEmpty => "gives a provenance record an empty document name",
         Rule::CoherenceOmitsImplementation => {
             "refers an implementation to a coherence record that does not list the implementation"
@@ -107,6 +115,9 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         Rule::DirectoryRecordOwner => "lists a record under an owner that the record does not name",
         Rule::DirectoryRecordSection => "lists a record in a section that does not hold that record kind",
         Rule::DirectoryRecordMissing => "lists no record for an owner that requires exactly one",
+        Rule::DirectoryTemplateRecords => {
+            "lists declaration template entries that do not name each template record exactly once"
+        }
         Rule::DirectoryRecordDuplicate => "lists more than one record of one kind for an owner",
     }
 }

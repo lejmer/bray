@@ -351,10 +351,20 @@ define_interface_rules! {
         ImplementationCoherenceMismatch => "implementation_coherence_mismatch";
         /// A provenance record names an empty document.
         ProvenanceDocumentEmpty => "provenance_document_empty";
+        /// A predicate definition was recovered from an error.
+        PredicateDefinitionRecovered => "predicate_definition_recovered";
+        /// A predicate definition is marked trusted when its state requires otherwise.
+        PredicateDefinitionTrust => "predicate_definition_trust";
+        /// A predicate definition belongs to a declaration whose kind its state does not admit.
+        PredicateDefinitionOwnerKind => "predicate_definition_owner_kind";
+        /// A predicate signature lists parameters other than the declared predicate parameters.
+        PredicateParametersMismatch => "predicate_parameters_mismatch";
         /// A directory entry places a record in a section that does not hold that record kind.
         DirectoryRecordSection => "directory_record_section";
         /// A directory lists no record for an owner that requires exactly one.
         DirectoryRecordMissing => "directory_record_missing";
+        /// The directory entries of declaration templates do not name each template record exactly once.
+        DirectoryTemplateRecords => "directory_template_records";
         /// A directory lists more than one record of one kind for an owner.
         DirectoryRecordDuplicate => "directory_record_duplicate";
     }

@@ -1,6 +1,8 @@
+use bray_diagnostics::DiagnosticInterfaceDeclarationRule as Rule;
 use bray_symbols::{InterfaceSymbolId, PredicateDefinitionState};
 
 use super::super::{bundle, declaration as codec, directory as directory_codec, template as template_codec};
+use super::builder::directory_rule;
 use crate::semantic::codec::common::SemanticDecodeContext;
 use crate::semantic::codec::traversal::decode_value;
 use crate::{
@@ -28,9 +30,7 @@ pub(super) fn decode_callable_parameter_default(
         tables.callable_parameter_defaults.decode(record, &mut context, decode_value)?;
 
     if default.parameter() != &owner {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
-        ));
+        return Err(directory_rule(Rule::DirectoryRecordOwner, &owner));
     }
 
     let semantics = InterfaceSemantics::new().with_declarations([], [], [default], []);
@@ -65,9 +65,7 @@ pub(super) fn decode_predicate_definition(
     }
 
     if definition.signature().owner() != owner {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
-        ));
+        return Err(directory_rule(Rule::DirectoryRecordOwner, &owner));
     }
 
     crate::semantic::validation::validate_predicate_definition(&definition, surface)?;
@@ -91,9 +89,7 @@ pub(super) fn decode_predicate_definition(
         let template: InterfaceDeclarationTemplate = templates.decode(entry.record(), &mut context, decode_value)?;
 
         if template.owner() != &owner {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Declaration,
-            ));
+            return Err(directory_rule(Rule::DirectoryRecordOwner, &owner));
         }
 
         if crate::semantic::validation::validate_predicate_template(&template)? {
@@ -115,21 +111,25 @@ fn validate_declaration_template_directory(
         .filter(|entry| entry.kind() == InterfaceSemanticRecordKind::DeclarationTemplate)
         .map(|entry| {
             if entry.section() != InterfaceSectionTag::DeclarationTemplates {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Declaration,
-                ));
+                return Err(directory_rule(Rule::DirectoryRecordSection, entry.owner()));
             }
 
-            usize::try_from(entry.record())
-                .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Declaration))
+            usize::try_from(entry.record()).map_err(|_| {
+                crate::semantic::codec::malformed(crate::InterfaceMalformedCause::NumericOverflow {
+                    field: crate::InterfaceValidationField::Index,
+                    value: u64::from(entry.record()),
+                    target: crate::InterfaceIntegerTarget::Usize,
+                })
+            })
         })
         .collect::<Result<Vec<_>, _>>()?;
 
     records.sort_unstable();
 
     if records.len() != record_count || !records.into_iter().enumerate().all(|(expected, actual)| expected == actual) {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
+        return Err(crate::semantic::codec::broken_declaration_rule(
+            Rule::DirectoryTemplateRecords,
+            None,
         ));
     }
 
@@ -146,15 +146,11 @@ fn declaration_record(
         .filter(|entry| entry.section() == InterfaceSectionTag::DeclarationSemantics);
 
     let Some(entry) = entries.next() else {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
-        ));
+        return Err(directory_rule(Rule::DirectoryRecordMissing, owner));
     };
 
     if entries.next().is_some() {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
-        ));
+        return Err(directory_rule(Rule::DirectoryRecordDuplicate, owner));
     }
 
     Ok(entry.record())
