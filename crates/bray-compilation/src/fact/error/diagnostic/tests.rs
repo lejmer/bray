@@ -41,9 +41,13 @@ fn compiler_known_symbol_failures_retain_expected_and_actual_ids() {
 fn symbol_graph_failures_retain_exact_capacity_index() {
     let failure = diagnostic_symbol_capacity_failure(47);
 
-    assert_eq!(failure.category(), "symbol_capacity");
-    assert_eq!(failure.reason(), "symbol_capacity_exceeded");
-    assert_eq!(failure.context()[0].name(), "index");
+    assert_eq!(
+        failure.reason(),
+        bray_diagnostics::DiagnosticSemanticQueryReason::SymbolCapacityExceeded
+    );
 
-    assert_eq!(failure.context()[0].value(), &DiagnosticFailureValue::Natural(47));
+    assert_eq!(failure.reason().category(), "symbol_capacity");
+    assert!(failure.context().is_empty());
+
+    assert_eq!(failure.facts(), [bray_diagnostics::DiagnosticFailureFact::ActualValue(47)]);
 }

@@ -46,6 +46,14 @@ const CODEGEN_RESOURCE_EXHAUSTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" exhausted an available resource while compiling target "),
     MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
 ];
+const CODEGEN_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("native-code generator "),
+    MessageTemplatePart::Arg(DiagnosticArgName::CodegenBackendIdentity),
+    MessageTemplatePart::Text(" cannot compile for target "),
+    MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::CodegenLimit),
+];
 const CODEGEN_BACKEND_LIBRARY_FAILED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("native-code generation failed for target "),
     MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
@@ -1030,6 +1038,7 @@ const BINDING_MALFORMED_DIRECTIVE_ARGUMENT: &[MessageTemplatePart] =
 const CHECKING_DUPLICATE_MODULE_CONTRIBUTION_DIRECTIVE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("duplicate "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind),
+    MessageTemplatePart::Text(" directive"),
 ];
 
 const CHECKING_INVALID_STORED_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
@@ -2811,6 +2820,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CodegenUnsupportedArtifact => MessageTemplate::new(CODEGEN_UNSUPPORTED_ARTIFACT),
         DiagnosticKind::CodegenInvalidConfiguration => MessageTemplate::new(CODEGEN_INVALID_CONFIGURATION),
         DiagnosticKind::CodegenResourceExhausted => MessageTemplate::new(CODEGEN_RESOURCE_EXHAUSTED),
+        DiagnosticKind::CodegenLimitExceeded => MessageTemplate::new(CODEGEN_LIMIT_EXCEEDED),
         DiagnosticKind::CodegenBackendLibraryFailed => MessageTemplate::new(CODEGEN_BACKEND_LIBRARY_FAILED),
         DiagnosticKind::CodegenBackendToolExited => MessageTemplate::new(CODEGEN_BACKEND_TOOL_EXITED),
         DiagnosticKind::CodegenArtifactConstructionFailed => MessageTemplate::new(CODEGEN_ARTIFACT_CONSTRUCTION_FAILED),

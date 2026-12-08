@@ -661,6 +661,8 @@ define_diagnostic_kinds! {
     CodegenInvalidConfiguration,
     /// Code generation exhausted an available resource budget.
     CodegenResourceExhausted,
+    /// A required value exceeds an exact code generation or target limit.
+    CodegenLimitExceeded,
     /// The selected backend library failed while processing a valid request.
     CodegenBackendLibraryFailed,
     /// A support program used by the selected backend exited unsuccessfully.
@@ -1063,6 +1065,7 @@ impl DiagnosticKind {
             Self::CodegenUnsupportedArtifact => 9052,
             Self::CodegenInvalidConfiguration => 9053,
             Self::CodegenResourceExhausted => 9054,
+            Self::CodegenLimitExceeded => 9062,
             Self::CodegenBackendLibraryFailed => 9055,
             Self::CodegenBackendToolExited => 9060,
             Self::CodegenArtifactConstructionFailed => 9057,
@@ -1439,6 +1442,7 @@ impl DiagnosticKind {
             Self::CodegenUnsupportedArtifact => "codegen_unsupported_artifact",
             Self::CodegenInvalidConfiguration => "codegen_invalid_configuration",
             Self::CodegenResourceExhausted => "codegen_resource_exhausted",
+            Self::CodegenLimitExceeded => "codegen_limit_exceeded",
             Self::CodegenBackendLibraryFailed => "codegen_backend_library_failed",
             Self::CodegenBackendToolExited => "codegen_backend_tool_exited",
             Self::CodegenArtifactConstructionFailed => "codegen_artifact_construction_failed",

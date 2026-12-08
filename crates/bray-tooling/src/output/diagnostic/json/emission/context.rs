@@ -97,7 +97,13 @@ pub(super) fn package_interface_failure_context(
     use bray_diagnostics::DiagnosticPackageInterfaceFailure as Failure;
 
     match failure {
-        Failure::InvalidCompilationCause { context, .. } => diagnostic_failure_context(context),
+        Failure::InvalidCompilationCause { context, facts, .. } => {
+            let mut fields = diagnostic_failure_context(context);
+
+            fields.extend(diagnostic_failure_facts(facts));
+
+            fields
+        }
         Failure::SemanticValueStoreCreate => Vec::new(),
         Failure::SemanticValue(failure) => semantic_value_failure_context(*failure),
         Failure::RecoveredPublicSymbol(kind) => vec![text_field("symbol_kind", kind.as_str())],
@@ -140,9 +146,10 @@ pub(super) fn evaluation_failure_context(
         }
         Failure::Runtime(failure) => fact_runtime_failure_context(failure),
         Failure::SemanticQuery(failure) => {
-            let mut context = vec![text_field("category", failure.category())];
+            let mut context = vec![text_field("category", failure.reason().category())];
 
             context.extend(diagnostic_failure_context(failure.context()));
+            context.extend(diagnostic_failure_facts(failure.facts()));
 
             context
         }
@@ -213,11 +220,6 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_context(
                         value,
                     ))
                 }
-                bray_diagnostics::DiagnosticFailureValue::InterfaceValidationFailure(value) => {
-                    DiagnosticEmissionFieldValueJson::InterfaceValidationFailure(
-                        super::super::interface_validation_failure_json(value),
-                    )
-                }
                 bray_diagnostics::DiagnosticFailureValue::IoErrorKind(value) => {
                     DiagnosticEmissionFieldValueJson::IoErrorKind(value.as_str())
                 }
@@ -253,6 +255,78 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_context(
             field(diagnostic_field.name(), value)
         })
         .collect()
+}
+
+/// Serializes the values that a failure message presents, under their stable names.
+pub(in crate::output::diagnostic::json) fn diagnostic_failure_facts(
+    facts: &[bray_diagnostics::DiagnosticFailureFact],
+) -> Vec<DiagnosticEmissionFieldJson> {
+    use bray_diagnostics::DiagnosticFailureFact as Fact;
+
+    facts
+        .iter()
+        .flat_map(|fact| {
+            let value = match fact {
+                Fact::HostReport(report) => DiagnosticEmissionFieldValueJson::Foreign(report.into()),
+                Fact::ActualValue(value) | Fact::SupportedLimit(value) | Fact::SourceBytes(value) => {
+                    DiagnosticEmissionFieldValueJson::Natural(value.to_string())
+                }
+                Fact::RequestedProduct(name) | Fact::LoadedPackage(name) => {
+                    DiagnosticEmissionFieldValueJson::Text(name.into())
+                }
+                Fact::LoadedProductKind(kind) => DiagnosticEmissionFieldValueJson::Text(kind.as_str().to_owned()),
+                Fact::ExpectedVariadic(value)
+                | Fact::ActualVariadic(value)
+                | Fact::ExpectedPanicReportContext(value)
+                | Fact::ActualPanicReportContext(value) => DiagnosticEmissionFieldValueJson::Boolean(*value),
+                Fact::ExpectedParameters(values) | Fact::ActualParameters(values) => {
+                    DiagnosticEmissionFieldValueJson::IdentityList(
+                        values.iter().map(|value| bray_base::lowercase_hex(value)).collect(),
+                    )
+                }
+                Fact::CodegenLimit(limit) => return codegen_limit_fields(*limit),
+                Fact::InterfaceValidation(failure) => DiagnosticEmissionFieldValueJson::InterfaceValidationFailure(
+                    super::super::interface_validation_failure_json(failure),
+                ),
+                Fact::RuntimeRole(role) => DiagnosticEmissionFieldValueJson::Text(role.as_str().to_owned()),
+                Fact::PlatformRole(role) => {
+                    DiagnosticEmissionFieldValueJson::Text(role.structured_output_source().to_owned())
+                }
+                Fact::FirstRole(role) | Fact::DuplicateRole(role) => {
+                    DiagnosticEmissionFieldValueJson::Text(match role {
+                        bray_diagnostics::DiagnosticSourceRole::Runtime(role) => role.as_str().to_owned(),
+                        bray_diagnostics::DiagnosticSourceRole::Platform(role) => {
+                            role.structured_output_source().to_owned()
+                        }
+                    })
+                }
+            };
+
+            vec![field(fact.key(), value)]
+        })
+        .collect()
+}
+
+/// Serializes the exact limit that stopped native code generation as named fields.
+pub(in crate::output::diagnostic::json) fn codegen_limit_fields(
+    limit: bray_diagnostics::DiagnosticCodegenLimit,
+) -> Vec<DiagnosticEmissionFieldJson> {
+    use bray_diagnostics::DiagnosticCodegenLimit as Limit;
+
+    match limit {
+        Limit::TargetValue { constraint, actual } => vec![
+            text_field("constraint", constraint.as_str()),
+            field("actual", DiagnosticEmissionFieldValueJson::Natural(actual.to_string())),
+        ],
+        Limit::Resource { resource, actual } => vec![
+            text_field("resource", resource.as_str()),
+            field("actual", DiagnosticEmissionFieldValueJson::Natural(actual.to_string())),
+        ],
+        Limit::ArtifactContent { artifact, problem } => vec![
+            text_field("artifact_kind", artifact.as_str()),
+            text_field("cause", problem.as_str()),
+        ],
+    }
 }
 
 pub(in crate::output::diagnostic::json) fn semantic_value_failure_context(
@@ -420,6 +494,101 @@ mod tests {
     }
 
     #[test]
+    fn every_failure_fact_serializes_under_its_stable_key() {
+        use bray_diagnostics::{
+            DiagnosticArtifactContentProblem, DiagnosticArtifactKind, DiagnosticCodegenLimit,
+            DiagnosticCodegenResource, DiagnosticFailureFact as Fact, DiagnosticForeignText, DiagnosticProductKind,
+            DiagnosticRuntimeRole, DiagnosticSourceRole, DiagnosticTargetConstraint,
+        };
+
+        let role = DiagnosticRuntimeRole::AtomicWordWait;
+
+        let facts = super::diagnostic_failure_facts(&[
+            Fact::HostReport(DiagnosticForeignText::of(&std::io::Error::other("disk full"))),
+            Fact::ActualValue(70_000),
+            Fact::SupportedLimit(65_535),
+            Fact::SourceBytes(12),
+            Fact::RequestedProduct(bray_testing::diagnostic_name("example.app")),
+            Fact::LoadedPackage(bray_testing::diagnostic_name("example")),
+            Fact::LoadedProductKind(DiagnosticProductKind::Library),
+            Fact::ExpectedVariadic(false),
+            Fact::ActualVariadic(true),
+            Fact::ExpectedPanicReportContext(true),
+            Fact::ActualPanicReportContext(false),
+            Fact::ExpectedParameters(Box::new([[1; 32]])),
+            Fact::ActualParameters(Box::new([])),
+            Fact::CodegenLimit(DiagnosticCodegenLimit::TargetValue {
+                constraint: DiagnosticTargetConstraint::AllocationAlignment,
+                actual: 1 << 40,
+            }),
+            Fact::CodegenLimit(DiagnosticCodegenLimit::Resource {
+                resource: DiagnosticCodegenResource::StaticArrayLength,
+                actual: 5_000_000_000,
+            }),
+            Fact::CodegenLimit(DiagnosticCodegenLimit::ArtifactContent {
+                artifact: DiagnosticArtifactKind::RelocatableObject,
+                problem: DiagnosticArtifactContentProblem::LengthExceeded,
+            }),
+            Fact::RuntimeRole(role),
+            Fact::PlatformRole(bray_testing::diagnostic_snippet("bray.thread.spawn")),
+            Fact::FirstRole(DiagnosticSourceRole::Runtime(role)),
+            Fact::DuplicateRole(DiagnosticSourceRole::Platform(bray_testing::diagnostic_snippet(
+                "bray.thread.spawn",
+            ))),
+            Fact::InterfaceValidation(Box::new(
+                bray_diagnostics::DiagnosticInterfaceValidationFailure::UnsupportedFormatRevision {
+                    expected: 3,
+                    actual: 2,
+                },
+            )),
+        ]);
+
+        let facts = serde_json::to_value(facts).expect("fixture JSON must serialize");
+
+        assert_eq!(
+            facts,
+            serde_json::json!([
+            {"name": "report", "value": {"kind": "foreign", "value": "disk full"}},
+            {"name": "actual", "value": {"kind": "natural", "value": "70000"}},
+            {"name": "maximum", "value": {"kind": "natural", "value": "65535"}},
+            {"name": "source_byte_count", "value": {"kind": "natural", "value": "12"}},
+            {"name": "requested_product", "value": {"kind": "text", "value": "example.app"}},
+            {"name": "compilation_package", "value": {"kind": "text", "value": "example"}},
+            {"name": "compilation_product_kind", "value": {"kind": "text", "value": "library"}},
+            {"name": "expected_variadic", "value": {"kind": "boolean", "value": false}},
+            {"name": "actual_variadic", "value": {"kind": "boolean", "value": true}},
+            {"name": "expected_panic_report_context", "value": {"kind": "boolean", "value": true}},
+            {"name": "actual_panic_report_context", "value": {"kind": "boolean", "value": false}},
+            {"name": "expected_parameters", "value": {"kind": "identity_list", "value": ["0101010101010101010101010101010101010101010101010101010101010101"]}},
+            {"name": "actual_parameters", "value": {"kind": "identity_list", "value": []}},
+            {"name": "constraint", "value": {"kind": "text", "value": "allocation_alignment"}},
+            {"name": "actual", "value": {"kind": "natural", "value": "1099511627776"}},
+            {"name": "resource", "value": {"kind": "text", "value": "static_array_length"}},
+            {"name": "actual", "value": {"kind": "natural", "value": "5000000000"}},
+            {"name": "artifact_kind", "value": {"kind": "text", "value": "relocatable_object"}},
+            {"name": "cause", "value": {"kind": "text", "value": "length_exceeded"}},
+            {"name": "runtime_role", "value": {"kind": "text", "value": "atomic_word_wait"}},
+            {"name": "platform_role", "value": {"kind": "text", "value": "bray.thread.spawn"}},
+            {"name": "first_role", "value": {"kind": "text", "value": "atomic_word_wait"}},
+            {"name": "duplicate_role", "value": {"kind": "text", "value": "bray.thread.spawn"}},
+            {
+                "name": "interface_validation_cause",
+                "value": {
+                    "kind": "interface_validation_failure",
+                    "value": {
+                        "reason": "unsupported_format_revision",
+                        "context": [
+                            {"name": "expected", "value": {"kind": "count", "value": 3}},
+                            {"name": "actual", "value": {"kind": "count", "value": 2}},
+                        ],
+                    },
+                },
+            },
+            ])
+        );
+    }
+
+    #[test]
     fn evaluation_failure_preserves_its_declaration_and_cause() {
         let context =
             package_interface_failure_context(&DiagnosticPackageInterfaceFailure::ExecutableTemplateEvaluation {
@@ -460,31 +629,6 @@ mod tests {
         assert_eq!(context[0]["value"]["value"]["context"][1]["name"], "owner");
 
         assert_eq!(context[0]["value"]["value"]["context"][1]["value"]["value"], 29);
-    }
-
-    #[test]
-    fn nested_interface_validation_failures_serialize_their_exact_payload() {
-        let context = diagnostic_failure_context(&[DiagnosticFailureField::new(
-            "interface_validation_cause",
-            DiagnosticFailureValue::InterfaceValidationFailure(
-                bray_diagnostics::DiagnosticInterfaceValidationFailure::Truncated {
-                    context: bray_diagnostics::DiagnosticInterfaceValidationContext::Header,
-                    field: bray_diagnostics::DiagnosticInterfaceValidationField::RecordCount,
-                    offset: 13,
-                    expected_length: 8,
-                    actual_length: 3,
-                },
-            ),
-        )]);
-
-        let context = serde_json::to_value(context)
-            .unwrap_or_else(|error| panic!("nested validation context should serialize: {error:?}"));
-
-        assert_eq!(context[0]["value"]["value"]["reason"], "truncated");
-
-        assert_eq!(context[0]["value"]["value"]["context"][0]["value"]["value"], "header");
-
-        assert_eq!(context[0]["value"]["value"]["context"][2]["value"]["value"], 13);
     }
 
     #[test]

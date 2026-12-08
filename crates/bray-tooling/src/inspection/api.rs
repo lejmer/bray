@@ -1,8 +1,9 @@
 use bray_compilation::Compilation;
 use bray_diagnostics::{
-    DiagnosticBoundInspectionFailure, DiagnosticFailureField, DiagnosticFailureValue, DiagnosticForeignText,
-    DiagnosticInspectionFailure, DiagnosticInspectionFailureDetail, DiagnosticInspectionOutputFormat,
-    DiagnosticInspectionTarget, DiagnosticLoweredInspectionFailure, DiagnosticSymbolInspectionFailure,
+    DiagnosticBoundInspectionFailure, DiagnosticFailureFact, DiagnosticForeignText, DiagnosticInspectionFailure,
+    DiagnosticInspectionFailureDetail, DiagnosticInspectionFailureReason as Reason, DiagnosticInspectionOutputFormat,
+    DiagnosticInspectionResource, DiagnosticInspectionTarget, DiagnosticLoweredInspectionFailure,
+    DiagnosticSymbolInspectionFailure,
 };
 
 use crate::{InspectionTarget, OutputFormat};
@@ -151,28 +152,28 @@ fn source_inspection_failure(error: SourceInspectionRenderError) -> DiagnosticIn
     match error {
         SourceInspectionRenderError::Capacity { resource, actual } => capacity_detail(resource, actual),
         SourceInspectionRenderError::SourceIndexOverflow(error) => source_overflow_detail(error),
-        SourceInspectionRenderError::Json(report) => report_detail("source_inspection_json", &report),
+        SourceInspectionRenderError::Json(report) => report_detail(Reason::SourceJson, &report),
     }
 }
 
 fn token_inspection_failure(error: TokenInspectionRenderError) -> DiagnosticInspectionFailureDetail {
     match error {
         TokenInspectionRenderError::SourceIndexOverflow(error) => source_overflow_detail(error),
-        TokenInspectionRenderError::Json(report) => report_detail("token_inspection_json", &report),
+        TokenInspectionRenderError::Json(report) => report_detail(Reason::TokenJson, &report),
     }
 }
 
 fn syntax_inspection_failure(error: SyntaxInspectionRenderError) -> DiagnosticInspectionFailureDetail {
     match error {
         SyntaxInspectionRenderError::SourceIndexOverflow(error) => source_overflow_detail(error),
-        SyntaxInspectionRenderError::Json(report) => report_detail("syntax_inspection_json", &report),
+        SyntaxInspectionRenderError::Json(report) => report_detail(Reason::SyntaxJson, &report),
     }
 }
 
 fn declaration_inspection_failure(error: DeclarationInspectionRenderError) -> DiagnosticInspectionFailureDetail {
     match error {
         DeclarationInspectionRenderError::SourceIndexOverflow(error) => source_overflow_detail(error),
-        DeclarationInspectionRenderError::Json(report) => report_detail("declaration_inspection_json", &report),
+        DeclarationInspectionRenderError::Json(report) => report_detail(Reason::DeclarationJson, &report),
     }
 }
 
@@ -182,7 +183,7 @@ fn symbol_inspection_failure(error: SymbolInspectionRenderError) -> DiagnosticSy
             DiagnosticSymbolInspectionFailure::Evaluation(error.diagnostic_evaluation_failure())
         }
         SymbolInspectionRenderError::Json(report) => {
-            DiagnosticSymbolInspectionFailure::Detail(report_detail("symbol_inspection_json", &report))
+            DiagnosticSymbolInspectionFailure::Detail(report_detail(Reason::SymbolJson, &report))
         }
         SymbolInspectionRenderError::SourceIndexOverflow(error) => {
             DiagnosticSymbolInspectionFailure::Detail(source_overflow_detail(error))
@@ -197,7 +198,7 @@ fn bound_inspection_failure(error: BoundInspectionRenderError) -> DiagnosticBoun
             DiagnosticBoundInspectionFailure::Evaluation(error.diagnostic_evaluation_failure())
         }
         BoundInspectionRenderError::Json(report) => {
-            DiagnosticBoundInspectionFailure::Detail(report_detail("bound_inspection_json", &report))
+            DiagnosticBoundInspectionFailure::Detail(report_detail(Reason::BoundJson, &report))
         }
         BoundInspectionRenderError::Source => DiagnosticBoundInspectionFailure::Source,
         BoundInspectionRenderError::SourceIndexOverflow(error) => {
@@ -216,7 +217,7 @@ fn lowered_inspection_failure(error: LoweredInspectionRenderError) -> Diagnostic
             DiagnosticLoweredInspectionFailure::Evaluation(error.diagnostic_evaluation_failure())
         }
         LoweredInspectionRenderError::Json(report) => {
-            DiagnosticLoweredInspectionFailure::Detail(report_detail("lowered_inspection_json", &report))
+            DiagnosticLoweredInspectionFailure::Detail(report_detail(Reason::LoweredJson, &report))
         }
         LoweredInspectionRenderError::Model(super::lowered::MirInspectionModelError::Type(error)) => {
             DiagnosticLoweredInspectionFailure::Detail(type_error_detail(error))
@@ -228,58 +229,32 @@ fn lowered_inspection_failure(error: LoweredInspectionRenderError) -> Diagnostic
     }
 }
 
-fn report_detail(reason: &'static str, report: &serde_json::Error) -> DiagnosticInspectionFailureDetail {
-    inspection_detail(
-        reason,
-        [DiagnosticFailureField::new(
-            "report",
-            DiagnosticFailureValue::Foreign(DiagnosticForeignText::of(report)),
-        )],
-    )
+fn report_detail(reason: Reason, report: &serde_json::Error) -> DiagnosticInspectionFailureDetail {
+    DiagnosticInspectionFailureDetail::new(reason, []).with_facts([DiagnosticFailureFact::HostReport(
+        DiagnosticForeignText::of(report),
+    )])
 }
 
 fn source_overflow_detail(error: bray_source::TextSizeOverflow) -> DiagnosticInspectionFailureDetail {
-    capacity_detail("source_text_bytes", error.bytes())
+    capacity_detail(DiagnosticInspectionResource::SourceTextBytes, error.bytes())
 }
 
 fn type_error_detail(error: super::types::TypeInspectionError) -> DiagnosticInspectionFailureDetail {
     match error {
-        super::types::TypeInspectionError::Depth => inspection_detail(
-            "inspection_resource_limit",
-            [
-                key_field("resource", "type_depth"),
-                natural_field("maximum", super::types::MAXIMUM_TYPE_DEPTH),
-            ],
-        ),
+        super::types::TypeInspectionError::Depth => {
+            DiagnosticInspectionFailureDetail::new(Reason::ResourceLimit(DiagnosticInspectionResource::TypeDepth), [])
+                .with_facts([DiagnosticFailureFact::SupportedLimit(natural(
+                    super::types::MAXIMUM_TYPE_DEPTH,
+                ))])
+        }
     }
 }
 
-fn capacity_detail(resource: &'static str, actual: usize) -> DiagnosticInspectionFailureDetail {
-    inspection_detail(
-        "inspection_resource_limit",
-        [
-            key_field("resource", resource),
-            natural_field("actual", actual),
-        ],
-    )
+fn capacity_detail(resource: DiagnosticInspectionResource, actual: usize) -> DiagnosticInspectionFailureDetail {
+    DiagnosticInspectionFailureDetail::new(Reason::ResourceLimit(resource), [])
+        .with_facts([DiagnosticFailureFact::ActualValue(natural(actual))])
 }
 
-fn inspection_detail<const N: usize>(
-    reason: &'static str,
-    context: [DiagnosticFailureField; N],
-) -> DiagnosticInspectionFailureDetail {
-    DiagnosticInspectionFailureDetail::new(reason, context)
-}
-
-fn key_field(name: &'static str, value: &'static str) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(name, DiagnosticFailureValue::Key(value))
-}
-
-fn natural_field(name: &'static str, value: usize) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(
-        name,
-        DiagnosticFailureValue::Natural(
-            u128::try_from(value).unwrap_or_else(|_| panic!("platform counts fit in u128")),
-        ),
-    )
+fn natural(value: usize) -> u128 {
+    u128::try_from(value).unwrap_or_else(|_| panic!("platform counts fit in u128"))
 }

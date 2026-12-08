@@ -252,14 +252,12 @@ fn inspection_failures_keep_exact_leaf_context_in_json() {
     let failure = DiagnosticInspectionFailure::Source {
         format: DiagnosticInspectionOutputFormat::Json,
         cause: DiagnosticInspectionFailureDetail::new(
-            "source_inspection_json",
-            [DiagnosticFailureField::new(
-                "report",
-                DiagnosticFailureValue::Foreign(bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other(
-                    "invalid map key",
-                ))),
-            )],
-        ),
+            bray_diagnostics::DiagnosticInspectionFailureReason::SourceJson,
+            [],
+        )
+        .with_facts([bray_diagnostics::DiagnosticFailureFact::HostReport(
+            bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other("invalid map key")),
+        )]),
     };
 
     let diagnostic = DiagnosticProjectCommandFailure::Inspection(failure).diagnostic(DiagnosticId::new(0));
@@ -269,12 +267,18 @@ fn inspection_failures_keep_exact_leaf_context_in_json() {
     write_json_diagnostics(&DiagnosticBag::single(diagnostic), None, &mut output)
         .unwrap_or_else(|error| panic!("inspection diagnostic should write: {error:?}"));
 
-    let output =
-        String::from_utf8(output).unwrap_or_else(|error| panic!("inspection diagnostic should be UTF-8: {error}"));
+    let output: serde_json::Value =
+        serde_json::from_slice(&output).unwrap_or_else(|error| panic!("inspection diagnostic should parse: {error:?}"));
 
-    assert!(output.contains(r#""cause": "source_inspection_json""#));
-    assert!(output.contains(r#""name": "report""#));
-    assert!(output.contains(r#""value": "invalid map key""#));
+    assert_eq!(
+        output["diagnostics"][0]["args"][0]["value"]["value"]["failure"],
+        serde_json::json!({
+            "domain": "source",
+            "format": "json",
+            "cause": "source_inspection_json",
+            "context": [{"name": "report", "value": {"kind": "foreign", "value": "invalid map key"}}],
+        })
+    );
 }
 
 #[test]
@@ -304,7 +308,7 @@ fn emission_evaluation_failures_use_domain_named_json_categories() {
 #[test]
 fn product_query_failures_preserve_exact_context_in_emission_and_native_json() {
     let failure = DiagnosticProductQueryFailure::new(
-        "product_query_missing",
+        bray_diagnostics::DiagnosticProductQueryReason::UnsupportedConstantValue,
         [
             DiagnosticFailureField::new(
                 "product_context_kind",
@@ -337,7 +341,7 @@ fn product_query_failures_preserve_exact_context_in_emission_and_native_json() {
     let emission = &output["diagnostics"][0]["args"][0]["value"]["value"];
     let native = &output["diagnostics"][0]["args"][1]["value"]["value"];
 
-    assert_eq!(emission["reason"], "product_query_missing");
+    assert_eq!(emission["reason"], "product_query_unsupported_constant_value");
     assert_eq!(emission["context"][1]["name"], "product_context_kind");
     assert_eq!(emission["context"][1]["value"]["value"], "instance");
 
@@ -348,7 +352,7 @@ fn product_query_failures_preserve_exact_context_in_emission_and_native_json() {
 
     assert_eq!(emission["context"][3]["value"]["value"], "callable_signature");
 
-    assert_eq!(native["reason"], "product_query_missing");
+    assert_eq!(native["reason"], "product_query_unsupported_constant_value");
     assert_eq!(native["context"], emission["context"]);
 }
 
@@ -398,8 +402,7 @@ fn runtime_failures_preserve_exact_context_in_emission_and_native_json() {
 #[test]
 fn imported_template_mismatches_preserve_exact_context_in_emission_and_native_json() {
     let failure = DiagnosticSemanticQueryFailure::new(
-        "imported_query",
-        "imported_query_executable_template_mismatch",
+        bray_diagnostics::DiagnosticSemanticQueryReason::ImportedInterfaceCapacityExceeded,
         [
             DiagnosticFailureField::new("interface", DiagnosticFailureValue::Count(7)),
             DiagnosticFailureField::new("symbol", DiagnosticFailureValue::Count(11)),
@@ -438,7 +441,7 @@ fn imported_template_mismatches_preserve_exact_context_in_emission_and_native_js
     let emission = &output["diagnostics"][0]["args"][0]["value"]["value"];
     let native = &output["diagnostics"][0]["args"][1]["value"]["value"];
 
-    assert_eq!(emission["reason"], "imported_query_executable_template_mismatch");
+    assert_eq!(emission["reason"], "imported_query_interface_capacity_exceeded");
 
     assert_eq!(emission["context"][0]["name"], "category");
     assert_eq!(emission["context"][0]["value"]["value"], "imported_query");

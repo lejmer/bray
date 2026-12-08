@@ -30,18 +30,21 @@ pub(crate) fn diagnostic_evaluation_failure(error: &FactQueryError) -> Diagnosti
         FactQueryError::SymbolCapacity { index } => {
             DiagnosticEmissionEvaluationFailure::SemanticQuery(crate::fact::diagnostic_symbol_capacity_failure(*index))
         }
-        FactQueryError::UnsupportedCodegenProfile => DiagnosticEmissionEvaluationFailure::Product(
-            bray_diagnostics::DiagnosticProductQueryFailure::new("codegen_target_unsupported_profile", []),
-        ),
-        FactQueryError::PackageInterface(error) => {
+        FactQueryError::UnsupportedCodegenProfile => {
             DiagnosticEmissionEvaluationFailure::Product(bray_diagnostics::DiagnosticProductQueryFailure::new(
-                interface_validation_reason(error.as_ref()),
-                [bray_diagnostics::DiagnosticFailureField::new(
-                    "interface_validation_cause",
-                    bray_diagnostics::DiagnosticFailureValue::InterfaceValidationFailure(error.diagnostic_failure()),
-                )],
+                bray_diagnostics::DiagnosticProductQueryReason::CodegenTargetUnsupportedProfile,
+                [],
             ))
         }
+        FactQueryError::PackageInterface(error) => DiagnosticEmissionEvaluationFailure::Product(
+            bray_diagnostics::DiagnosticProductQueryFailure::new(
+                bray_diagnostics::DiagnosticProductQueryReason::InterfaceValidation,
+                [],
+            )
+            .with_facts([
+                bray_diagnostics::DiagnosticFailureFact::InterfaceValidation(Box::new(error.diagnostic_failure())),
+            ]),
+        ),
         FactQueryError::ImportedQuery(error) => {
             DiagnosticEmissionEvaluationFailure::SemanticQuery(diagnostic_imported_query_failure(error))
         }
@@ -73,60 +76,20 @@ fn diagnostic_imported_query_failure(
 ) -> bray_diagnostics::DiagnosticSemanticQueryFailure {
     use crate::fact::ImportedQueryFailure as Error;
 
-    let (reason, context) = match error {
-        Error::InterfaceCapacityExceeded(index) => (
-            "imported_query_interface_capacity_exceeded",
-            vec![crate::fact::diagnostic_context::natural_field(
-                "index", *index,
-            )],
-        ),
-    };
-
-    bray_diagnostics::DiagnosticSemanticQueryFailure::new("imported_query", reason, context)
-}
-
-pub(super) const fn interface_validation_reason(
-    error: &bray_package_interface::InterfaceValidationError,
-) -> &'static str {
-    use bray_package_interface::InterfaceValidationError as Error;
-
     match error {
-        Error::Read { .. } => "package_artifact_read_failed",
-        Error::InvalidMagic { .. } => "interface_invalid_magic",
-        Error::UnsupportedFormatRevision { .. } => "interface_unsupported_format_revision",
-        Error::UnsupportedLanguageRevision { .. } => "interface_unsupported_language_revision",
-        Error::UnsupportedByteOrder { .. } => "interface_unsupported_byte_order",
-        Error::UnsupportedRequiredFlags { .. } => "interface_unsupported_required_flags",
-        Error::Truncated { .. } => "interface_truncated",
-        Error::TrailingBytes { .. } => "interface_trailing_bytes",
-        Error::Malformed { .. } => "interface_malformed",
-        Error::InvalidUtf8 { .. } => "interface_invalid_utf8",
-        Error::Compression { .. } => "interface_compression",
-        Error::DigestUnavailable { .. } => "interface_digest_unavailable",
-        Error::AllocationUnavailable { .. } => "interface_allocation_unavailable",
-        Error::SurfaceBuild { .. } => "interface_surface_build",
-        Error::ArtifactHashMismatch { .. } => "interface_artifact_hash_mismatch",
-        Error::ContentHashMismatch { .. } => "interface_content_hash_mismatch",
-        Error::SectionChecksumMismatch { .. } => "interface_section_checksum_mismatch",
-        Error::UnknownSectionChecksumMismatch { .. } => "interface_unknown_section_checksum_mismatch",
-        Error::SectionContentHashMismatch { .. } => "interface_section_content_hash_mismatch",
-        Error::PayloadChecksumMismatch { .. } => "interface_payload_checksum_mismatch",
-        Error::NativeUnitDigestMismatch { .. } => "native_payload_digest_mismatch",
-        Error::PayloadContentHashMismatch { .. } => "interface_payload_content_hash_mismatch",
-        Error::SpecializationKeyMismatch { .. } => "interface_specialization_key_mismatch",
-        Error::ImplementationConfigurationMismatch { .. } => "interface_implementation_configuration_mismatch",
-        Error::ExecutableTemplateTargetMismatch { .. } => "interface_executable_template_target_mismatch",
-        Error::ImplementationInterfaceIdentityMismatch { .. } => "interface_implementation_identity_mismatch",
-        Error::ImplementationDependencyMismatch { .. } => "interface_implementation_dependency_mismatch",
-        Error::ResourceLimitExceeded { .. } => "interface_resource_limit_exceeded",
+        Error::InterfaceCapacityExceeded(index) => bray_diagnostics::DiagnosticSemanticQueryFailure::new(
+            bray_diagnostics::DiagnosticSemanticQueryReason::ImportedInterfaceCapacityExceeded,
+            [],
+        )
+        .with_facts([bray_diagnostics::DiagnosticFailureFact::ActualValue(
+            crate::fact::diagnostic_context::natural(*index),
+        )]),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{
-        DiagnosticEmissionEvaluationFailure, DiagnosticFailureValue, DiagnosticInterfaceValidationFailure,
-    };
+    use bray_diagnostics::{DiagnosticEmissionEvaluationFailure, DiagnosticInterfaceValidationFailure};
 
     use super::diagnostic_evaluation_failure;
     use crate::fact::FactQueryError;
@@ -141,14 +104,18 @@ mod tests {
             panic!("package-interface validation must remain a product query failure");
         };
 
-        assert_eq!(failure.as_str(), "interface_invalid_magic");
-        assert_eq!(failure.context()[0].name(), "interface_validation_cause");
+        assert_eq!(
+            failure.reason(),
+            bray_diagnostics::DiagnosticProductQueryReason::InterfaceValidation
+        );
 
         assert_eq!(
-            failure.context()[0].value(),
-            &DiagnosticFailureValue::InterfaceValidationFailure(DiagnosticInterfaceValidationFailure::InvalidMagic {
-                actual: *b"not-bray",
-            })
+            failure.facts(),
+            [
+                bray_diagnostics::DiagnosticFailureFact::InterfaceValidation(Box::new(
+                    DiagnosticInterfaceValidationFailure::InvalidMagic { actual: *b"not-bray" },
+                ))
+            ]
         );
     }
 }

@@ -1,4 +1,5 @@
-use super::super::source::{format_english_artifact_digest, format_english_artifact_kind};
+use super::super::role::format_english_runtime_role;
+use super::super::source::{format_english_artifact_digest, format_english_artifact_kind, format_english_quoted_text};
 
 use super::foreign_query::format_english_foreign_query_failure;
 use super::linking::format_english_native_link_input_failure;
@@ -25,7 +26,7 @@ pub(crate) fn format_english_emission_evaluation_failure(
     let message = match failure {
         Failure::Cancelled => "evaluation was cancelled",
         Failure::Cycle(_) => "evaluation encountered a dependency cycle",
-        Failure::Runtime(failure) => return format_english_fact_runtime_failure(failure),
+        Failure::Runtime(_) => FACT_RUNTIME_FAILURE,
         Failure::SemanticValueStoreCreate => {
             "process-local semantic-value store identity capacity was exhausted during evaluation"
         }
@@ -45,16 +46,20 @@ pub(crate) fn format_english_emission_evaluation_failure(
 }
 
 fn format_english_semantic_query_failure(failure: &bray_diagnostics::DiagnosticSemanticQueryFailure) -> String {
+    use bray_diagnostics::DiagnosticSemanticQueryReason as Reason;
+
     let message = match failure.reason() {
-        "generic_substitution_ordinal_overflow" => "the generic parameter count exceeds the compiler's supported limit",
-        "symbol_capacity_exceeded" => "the declaration count exceeds the compiler's supported limit",
-        "imported_query_interface_capacity_exceeded" => {
+        Reason::GenericSubstitutionOrdinalOverflow => {
+            "the generic parameter count exceeds the compiler's supported limit"
+        }
+        Reason::SymbolCapacityExceeded => "the declaration count exceeds the compiler's supported limit",
+        Reason::ImportedInterfaceCapacityExceeded => {
             "the compiled dependency count exceeds the compiler's supported limit"
         }
-        _ => "this construct exceeds the compiler's declaration or expression limits",
+        Reason::CapacityExceeded => "this construct exceeds the compiler's declaration or expression limits",
     };
 
-    format_failure_detail(message, failure.context())
+    format_failure_detail(message, failure.facts())
 }
 
 pub(crate) fn format_english_native_product_failure(
@@ -73,7 +78,7 @@ pub(crate) fn format_english_native_product_failure(
         }
         Kind::EvaluationCancelled => "product construction was cancelled",
         Kind::EvaluationCycle(_) => "evaluation encountered a dependency cycle",
-        Kind::EvaluationRuntime(failure) => return format_english_fact_runtime_failure(failure),
+        Kind::EvaluationRuntime(_) => FACT_RUNTIME_FAILURE,
         Kind::EvaluationSemanticValueStoreCreate => {
             "process-local semantic-value store identity capacity was exhausted during product construction"
         }
@@ -89,39 +94,35 @@ pub(crate) fn format_english_native_product_failure(
         Kind::EvaluationProduct(failure) => return format_english_product_query_failure(failure),
         Kind::EvaluationForeign(failure) => return format_english_foreign_query_failure(failure),
         Kind::CodegenTargetUnsupportedProfile => "the selected target profile cannot generate native code",
-        Kind::NativeResolution(detail) => match detail.reason() {
-            "native_variant_conflict" => {
-                "the selected artifacts disagree about the native implementation of the same library"
-            }
-            "native_static_conflict" => {
-                "the selected libraries disagree about the cleanup requirements of the same static declaration"
-            }
-            "native_static_ambiguous_order" => {
-                "distinct static instances in the selected libraries have the same cleanup ordering key"
-            }
-            "native_static_missing" => "a selected library requires a static instance whose cleanup provider is absent",
-            "native_static_lifecycle_cycle" => "static cleanup dependencies in the selected libraries form a cycle",
-            "native_symbol_unresolved" => "the selected libraries do not define a required native symbol",
-            _ => "the selected libraries define the same required native symbol more than once",
-        },
+        Kind::NativeResolution(detail) => format_english_native_resolution_reason(detail),
         Kind::RuntimeSelectionIncompatible(_) => "the selected runtime is incompatible with the product",
         Kind::RuntimeSelectionMissingRoleOwner(_) => "the selected runtime has no owner for a required ABI role",
         Kind::RuntimeSelectionMissingCapabilityOwner(_) => {
             "the selected runtime has no owner for a required capability"
         }
         Kind::CodegenBackendUnsupportedTarget => "native code generation is unavailable for the selected target",
-        Kind::CodegenBackendUnsupportedTargetDetail(_) => {
-            "native code generation is unavailable for the selected target"
+        Kind::CodegenBackendUnsupportedTargetDetail(detail) => {
+            return format_failure_detail(
+                "native code generation is unavailable for the selected target",
+                detail.facts(),
+            );
         }
         Kind::CodegenBackendUnsupportedArtifact(_) => "native code generation cannot produce a requested artifact",
         Kind::CodegenBackendInvalidConfiguration | Kind::CodegenBackendInvalidConfigurationDetail(_) => {
             "native-code configuration is internally inconsistent"
         }
         Kind::CodegenBackendResourceExhausted => "native code generation exceeded an available resource budget",
-        Kind::CodegenBackendResourceLimit(_) => "native code generation exceeded an available resource budget",
+        Kind::CodegenBackendResourceLimit(detail) => {
+            return format_failure_detail(
+                "native code generation exceeded an available resource budget",
+                detail.facts(),
+            );
+        }
         Kind::CodegenBackendLibraryFailure(_) => "backend-library processing failed for valid native-code input",
         Kind::CodegenBackendToolFailure(_) => "native code generation received an unsuccessful support-program result",
-        Kind::CodegenBackendArtifactConstruction(_) => "a requested native artifact could not be constructed",
+        Kind::CodegenBackendArtifactConstruction(detail) => {
+            return format_failure_detail("a requested native artifact could not be constructed", detail.facts());
+        }
         Kind::CodegenBackendArtifactRead(_) => "native artifact storage could not be read",
         Kind::CodegenBackendUnavailable => "no native-code generator is available",
         Kind::CodegenMirCapacityExceeded => "generated executable code exceeded the compiler implementation capacity",
@@ -141,54 +142,51 @@ pub(crate) fn format_english_native_product_failure(
     message.to_owned()
 }
 
-fn format_runtime_role_abi_failure(detail: &bray_diagnostics::DiagnosticNativeProductFailureDetail) -> String {
-    use bray_diagnostics::DiagnosticFailureValue as Value;
+const fn format_english_native_resolution_reason(
+    detail: &bray_diagnostics::DiagnosticNativeProductFailureDetail<bray_diagnostics::DiagnosticNativeResolutionReason>,
+) -> &'static str {
+    use bray_diagnostics::DiagnosticNativeResolutionReason as Reason;
+
+    match detail.reason() {
+        Reason::VariantConflict => {
+            "the selected artifacts disagree about the native implementation of the same library"
+        }
+        Reason::StaticConflict => {
+            "the selected libraries disagree about the cleanup requirements of the same static declaration"
+        }
+        Reason::StaticAmbiguousOrder => {
+            "distinct static instances in the selected libraries have the same cleanup ordering key"
+        }
+        Reason::StaticMissing => "a selected library requires a static instance whose cleanup provider is absent",
+        Reason::StaticLifecycleCycle => "static cleanup dependencies in the selected libraries form a cycle",
+        Reason::SymbolUnresolved => "the selected libraries do not define a required native symbol",
+        Reason::SymbolDuplicate => "the selected libraries define the same required native symbol more than once",
+    }
+}
+
+fn format_runtime_role_abi_failure(
+    detail: &bray_diagnostics::DiagnosticNativeProductFailureDetail<
+        bray_diagnostics::DiagnosticRuntimeRoleSourceReason,
+    >,
+) -> String {
+    use bray_diagnostics::DiagnosticRuntimeRoleSourceReason as Reason;
 
     let message = match detail.reason() {
-        "codegen_invalid_runtime_role_source_binding" => {
-            "a runtime role source signature does not match the required native ABI"
-        }
-        "codegen_invalid_runtime_role_source_contract" => {
-            "a runtime role source function does not satisfy its entry contract"
-        }
-        _ => "a callable ABI mapping is invalid",
+        Reason::Binding => "a runtime role source signature does not match the required native ABI",
+        Reason::Contract => "a runtime role source function does not satisfy its entry contract",
     };
 
-    let mut output = message.to_owned();
+    format_failure_detail(message, detail.facts())
+}
 
-    for field in detail.context() {
-        let label = match field.name() {
-            "role" => "runtime role",
-            "expected_abi" => "expected ABI",
-            "actual_abi" => "actual ABI",
-            "expected_variadic" => "expected variadic signature",
-            "actual_variadic" => "actual variadic signature",
-            "expected_panic_report_context" => "expected panic report context",
-            "actual_panic_report_context" => "actual panic report context",
-            "expected_parameters" => "expected parameter count",
-            "actual_parameters" => "actual parameter count",
-            _ => continue,
-        };
-
-        let value = match field.value() {
-            Value::Name(value) => value.to_string(),
-            Value::Boolean(value) => value.to_string(),
-            Value::IdentityList(values) => values.len().to_string(),
-            _ => continue,
-        };
-
-        output.push_str(". ");
-        output.push_str(label);
-        output.push_str(": ");
-        output.push_str(&value);
+fn format_english_source_role(role: &bray_diagnostics::DiagnosticSourceRole) -> String {
+    match role {
+        bray_diagnostics::DiagnosticSourceRole::Runtime(role) => format_english_runtime_role(*role).to_owned(),
+        bray_diagnostics::DiagnosticSourceRole::Platform(role) => format_english_quoted_text(role.bounded()),
     }
-
-    output
 }
 
-fn format_english_fact_runtime_failure(failure: &bray_diagnostics::DiagnosticFactRuntimeFailure) -> String {
-    format_failure_detail("this compilation exceeds a compiler resource limit", failure.context())
-}
+const FACT_RUNTIME_FAILURE: &str = "this compilation exceeds a compiler resource limit";
 
 pub(crate) fn format_english_runtime_artifact_problem(
     problem: &bray_diagnostics::DiagnosticRuntimeArtifactProblem,
@@ -216,9 +214,14 @@ pub(crate) fn format_english_runtime_artifact_problem(
         Problem::UnknownComponentPurpose => "unknown runtime component purpose".to_owned(),
         Problem::InvalidComponentIdentity => "invalid runtime component identity".to_owned(),
         Problem::InvalidNativeIndexDigest => "invalid runtime native-index digest".to_owned(),
-        Problem::DuplicateContractRole(role) => format!("duplicate runtime contract role `{role}`"),
+        Problem::DuplicateContractRole(role) => {
+            format!("duplicate runtime contract role: {}", format_english_runtime_role(*role))
+        }
         Problem::CompilerOwnedRole(role) => {
-            format!("compiler-owned role `{role}` is published by the runtime")
+            format!(
+                "the runtime publishes a compiler-owned role: {}",
+                format_english_runtime_role(*role)
+            )
         }
         Problem::MissingCooperativeExecution => "runtime contract omits cooperative execution".to_owned(),
         Problem::InvalidNativeIndexFileName => "invalid runtime native-index file name".to_owned(),
@@ -230,7 +233,10 @@ pub(crate) fn format_english_runtime_artifact_problem(
             format!("duplicate runtime component `{component}`")
         }
         Problem::UnknownComponentRole(role) => {
-            format!("component claims unknown runtime role `{role}`")
+            format!(
+                "a component claims a runtime role that the runtime contract lacks: {}",
+                format_english_runtime_role(*role)
+            )
         }
         Problem::UnknownComponentCapability(capability) => {
             format!("component claims unknown runtime capability `{capability}`")
@@ -239,12 +245,14 @@ pub(crate) fn format_english_runtime_artifact_problem(
             format!("product component `{component}` claims the test-entry role")
         }
         Problem::MissingRoleOwner { purpose, role } => format!(
-            "{} runtime surface has no owner for role `{role}`",
+            "{} runtime surface has no owner for role: {}",
             format_english_runtime_artifact_purpose(*purpose),
+            format_english_runtime_role(*role),
         ),
         Problem::DuplicateRoleOwner { purpose, role } => format!(
-            "{} runtime surface has multiple owners for role `{role}`",
+            "{} runtime surface has multiple owners for role: {}",
             format_english_runtime_artifact_purpose(*purpose),
+            format_english_runtime_role(*role),
         ),
         Problem::MissingCapabilityOwner { purpose, capability } => format!(
             "{} runtime surface has no owner for capability `{capability}`",
@@ -277,10 +285,7 @@ fn format_english_binding_failure(failure: &bray_diagnostics::DiagnosticBindingF
         return format_english_semantic_value_failure(cause);
     }
 
-    format_failure_detail(
-        "this declaration exceeds the compiler's expression or local binding limits",
-        failure.context(),
-    )
+    "this declaration exceeds the compiler's expression or local binding limits".to_owned()
 }
 
 pub(super) fn format_english_semantic_value_failure(
@@ -303,35 +308,46 @@ pub(crate) const fn format_english_semantic_value_failure_detail(
 
 pub(in crate::catalog::english::argument) fn format_failure_detail(
     message: &str,
-    fields: &[bray_diagnostics::DiagnosticFailureField],
+    facts: &[bray_diagnostics::DiagnosticFailureFact],
 ) -> String {
+    use bray_diagnostics::DiagnosticFailureFact as Fact;
+
     let mut output = message.to_owned();
 
-    for field in fields {
-        let label = match field.name() {
-            "report" => "host report",
-            "index" | "value" | "actual" | "capacity_actual" => "requested count",
-            "maximum" => "supported limit",
-            "source_byte_count" => "source bytes",
-            "requested_product" => "requested product",
-            "compilation_package" => "loaded package",
-            "compilation_product_kind" => "loaded product kind",
-            "backend" => "backend",
-            "runtime_role" => "runtime role",
-            "platform_role" => "platform role",
-            "first_role" => "first role",
-            "duplicate_role" => "duplicate role",
-            _ => continue,
-        };
+    for fact in facts {
+        let (label, value) = match fact {
+            Fact::HostReport(report) => ("host report", super::super::source::format_english_foreign_text(report)),
+            Fact::ActualValue(value) => ("actual value", value.to_string()),
+            Fact::SupportedLimit(limit) => ("supported limit", limit.to_string()),
+            Fact::SourceBytes(bytes) => ("source bytes", bytes.to_string()),
+            Fact::RequestedProduct(product) => ("requested product", product.to_string()),
+            Fact::LoadedPackage(package) => ("loaded package", package.to_string()),
+            Fact::LoadedProductKind(kind) => (
+                "loaded product kind",
+                super::super::emission::format_english_product_kind(*kind).to_owned(),
+            ),
+            Fact::ExpectedVariadic(variadic) => ("expected variadic signature", variadic.to_string()),
+            Fact::ActualVariadic(variadic) => ("actual variadic signature", variadic.to_string()),
+            Fact::ExpectedPanicReportContext(context) => ("expected panic report context", context.to_string()),
+            Fact::ActualPanicReportContext(context) => ("actual panic report context", context.to_string()),
+            Fact::ExpectedParameters(parameters) => ("expected parameter count", parameters.len().to_string()),
+            Fact::ActualParameters(parameters) => ("actual parameter count", parameters.len().to_string()),
+            Fact::RuntimeRole(role) => ("runtime role", format_english_runtime_role(*role).to_owned()),
+            Fact::PlatformRole(role) => ("platform role", format_english_quoted_text(role.bounded())),
+            Fact::FirstRole(role) => ("first role", format_english_source_role(role)),
+            Fact::DuplicateRole(role) => ("duplicate role", format_english_source_role(role)),
+            Fact::InterfaceValidation(failure) => {
+                output.push_str(". ");
+                output.push_str(&super::super::interface::format_english_interface_validation_failure(failure));
 
-        let value = match field.value() {
-            bray_diagnostics::DiagnosticFailureValue::Key(value) => (*value).to_owned(),
-            bray_diagnostics::DiagnosticFailureValue::Name(value) => value.to_string(),
-            bray_diagnostics::DiagnosticFailureValue::Natural(value) => value.to_string(),
-            bray_diagnostics::DiagnosticFailureValue::Foreign(value) => {
-                super::super::source::format_english_foreign_text(value)
+                continue;
             }
-            _ => continue,
+            Fact::CodegenLimit(limit) => {
+                output.push_str(". ");
+                output.push_str(&format_english_codegen_limit(*limit));
+
+                continue;
+            }
         };
 
         output.push_str(". ");
@@ -343,41 +359,103 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
     output
 }
 
-/// Renders the exact limit or cause retained from a code generation failure.
-pub(in crate::catalog::english::argument) fn format_codegen_failure_detail(
-    fields: &[bray_diagnostics::DiagnosticFailureField],
+/// Renders the exact limit that stopped native code generation.
+pub(in crate::catalog::english::argument) fn format_english_codegen_limit(
+    limit: bray_diagnostics::DiagnosticCodegenLimit,
 ) -> String {
-    fields
-        .iter()
-        .filter_map(|field| {
-            let value = match field.value() {
-                bray_diagnostics::DiagnosticFailureValue::Key(value) => (*value).to_owned(),
-                bray_diagnostics::DiagnosticFailureValue::Name(value) => value.to_string(),
-                bray_diagnostics::DiagnosticFailureValue::Natural(value) => value.to_string(),
-                _ => return None,
-            };
+    use bray_diagnostics::DiagnosticArtifactContentProblem as Problem;
+    use bray_diagnostics::DiagnosticCodegenLimit as Limit;
 
-            Some(format!("{} {value}", field.name().replace('_', " ")))
-        })
-        .collect::<Vec<_>>()
-        .join(", ")
+    match limit {
+        Limit::TargetValue { constraint, actual } => {
+            format!(
+                "{} {actual} exceeds what the target supports",
+                format_english_target_constraint(constraint)
+            )
+        }
+        Limit::Resource { resource, actual } => {
+            format!(
+                "{} {actual} exceeds the supported range",
+                format_english_codegen_resource(resource)
+            )
+        }
+        Limit::ArtifactContent { artifact, problem: Problem::LengthExceeded } => format!(
+            "{} content exceeds the supported artifact length",
+            format_english_artifact_kind(artifact)
+        ),
+    }
+}
+
+const fn format_english_codegen_resource(resource: bray_diagnostics::DiagnosticCodegenResource) -> &'static str {
+    use bray_diagnostics::DiagnosticCodegenResource as Resource;
+
+    match resource {
+        Resource::AbiParameterCount => "ABI parameter count",
+        Resource::AbiParameterIndex => "ABI parameter index",
+        Resource::AbiResultPiece => "ABI result piece index",
+        Resource::AggregateElementIndex => "aggregate element index",
+        Resource::AggregateFieldIndex => "aggregate field index",
+        Resource::ArrayElementIndex => "array element index",
+        Resource::ArrayLength => "array length",
+        Resource::AssemblyArgumentOrdinal => "inline assembly argument position",
+        Resource::AssemblyParameterCount => "inline assembly parameter count",
+        Resource::CallbackFieldIndex => "callback field index",
+        Resource::ConstantArrayLength => "constant array length",
+        Resource::ConstructionFieldOrdinal => "construction field position",
+        Resource::ConstructionInputOrdinal => "construction input position",
+        Resource::FrameStateCount => "suspension state count",
+        Resource::FrameTerminalState => "final suspension state",
+        Resource::FrameContextFieldIndex => "suspension context field index",
+        Resource::FrameDescriptorFieldIndex => "suspension layout field index",
+        Resource::FrameProgressFieldIndex => "suspension progress field index",
+        Resource::HostEffectProgressKind => "host effect progress kind",
+        Resource::PlaceFieldIndex => "field index",
+        Resource::RangeStartIndex => "range start index",
+        Resource::StaticArrayIndex => "static array index",
+        Resource::StaticArrayLength => "static array length",
+        Resource::StaticPaddingSize => "static padding size",
+        Resource::TextValueFieldIndex => "text value field index",
+        Resource::CallBrIndirectDestinationCount => "inline assembly jump target count",
+        Resource::CallBrArgumentCount => "inline assembly argument count",
+    }
+}
+
+const fn format_english_target_constraint(constraint: bray_diagnostics::DiagnosticTargetConstraint) -> &'static str {
+    use bray_diagnostics::DiagnosticTargetConstraint as Constraint;
+
+    match constraint {
+        Constraint::AddressSpace => "address space",
+        Constraint::AggregateFieldCount => "aggregate field count",
+        Constraint::AlignmentCarrierLanes => "alignment carrier width",
+        Constraint::AllocationAlignment => "allocation alignment",
+        Constraint::ArrayLength => "array length",
+        Constraint::CallPanicReportAlignment => "call panic report alignment",
+        Constraint::MemoryBufferAlignment => "memory buffer alignment",
+        Constraint::MemoryCopyAlignment => "memory copy alignment",
+        Constraint::NormalReportAlignment => "normal report alignment",
+        Constraint::PaddingSize => "padding size",
+        Constraint::PanicReportAlignment => "panic report alignment",
+        Constraint::PanicReportMoveAlignment => "panic report move alignment",
+        Constraint::StaticFinalizationErrorAlignment => "static finalization error alignment",
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue};
+    use bray_diagnostics::{DiagnosticFailureFact, DiagnosticFailureField, DiagnosticFailureValue};
 
     #[test]
     fn capacity_rendering_retains_the_count_without_internal_identities() {
-        let message =
-            super::format_english_semantic_query_failure(&bray_diagnostics::DiagnosticSemanticQueryFailure::new(
-                "semantic_query_capacity",
-                "symbol_capacity_exceeded",
-                [
-                    DiagnosticFailureField::new("value", DiagnosticFailureValue::Natural(4294967296)),
-                    DiagnosticFailureField::new("symbol", DiagnosticFailureValue::Identity([7; 32])),
-                ],
-            ));
+        let message = super::format_english_semantic_query_failure(
+            &bray_diagnostics::DiagnosticSemanticQueryFailure::new(
+                bray_diagnostics::DiagnosticSemanticQueryReason::SymbolCapacityExceeded,
+                [DiagnosticFailureField::new(
+                    "symbol",
+                    DiagnosticFailureValue::Identity([7; 32]),
+                )],
+            )
+            .with_facts([DiagnosticFailureFact::ActualValue(4294967296)]),
+        );
 
         assert!(message.contains("declaration count"));
         assert!(message.contains("4294967296"));

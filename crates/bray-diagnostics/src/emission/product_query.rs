@@ -1,3 +1,3 @@
 mod failure;
 
-pub use failure::DiagnosticProductQueryFailure;
+pub use failure::{DiagnosticProductQueryFailure, DiagnosticProductQueryReason};

@@ -112,72 +112,52 @@ fn lowered_inspection_cause(cause: &bray_diagnostics::DiagnosticLoweredInspectio
 }
 
 fn inspection_detail_cause(detail: &bray_diagnostics::DiagnosticInspectionFailureDetail) -> String {
+    use bray_diagnostics::DiagnosticInspectionFailureReason as Reason;
+    use bray_diagnostics::DiagnosticInspectionResource as Resource;
+
     let message = match detail.reason() {
-        "inspection_resource_limit" => {
-            let resource = detail
-                .context()
-                .iter()
-                .find_map(|field| {
-                    if field.name() != "resource" {
-                        return None;
-                    }
-
-                    match field.value() {
-                        bray_diagnostics::DiagnosticFailureValue::Key(value) => Some(*value),
-                        _ => None,
-                    }
-                })
-                .expect("inspection capacity failure must identify its resource");
-
-            match resource {
-                "source_text_bytes" => "exceeds the supported source size",
-                "source_line_count" => "exceeds the supported source line count",
-                "type_depth" => "exceeds the supported type nesting depth",
-                "inspection_storage_alternative_count" => "exceeds the supported number of storage alternatives",
-                _ => panic!("inspection capacity has no English message: {resource}"),
-            }
+        Reason::ResourceLimit(Resource::SourceTextBytes) => "exceeds the supported source size",
+        Reason::ResourceLimit(Resource::SourceLineCount) => "exceeds the supported source line count",
+        Reason::ResourceLimit(Resource::TypeDepth) => "exceeds the supported type nesting depth",
+        Reason::ResourceLimit(Resource::StorageAlternativeCount) => {
+            "exceeds the supported number of storage alternatives"
         }
-        "source_inspection_json"
-        | "token_inspection_json"
-        | "syntax_inspection_json"
-        | "declaration_inspection_json"
-        | "symbol_inspection_json"
-        | "bound_inspection_json"
-        | "lowered_inspection_json" => "could not serialize its JSON report",
-        reason => panic!("inspection failure has no English message: {reason}"),
+        Reason::SourceJson
+        | Reason::TokenJson
+        | Reason::SyntaxJson
+        | Reason::DeclarationJson
+        | Reason::SymbolJson
+        | Reason::BoundJson
+        | Reason::LoweredJson => "could not serialize its JSON report",
     };
 
-    super::native::format_failure_detail(message, detail.context())
+    super::native::format_failure_detail(message, detail.facts())
 }
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue, DiagnosticInspectionFailureDetail};
+    use bray_diagnostics::{
+        DiagnosticFailureFact, DiagnosticInspectionFailureDetail, DiagnosticInspectionFailureReason,
+        DiagnosticInspectionResource,
+    };
 
     #[test]
     fn inspection_failures_render_their_specific_limit_and_report() {
         let limit = DiagnosticInspectionFailureDetail::new(
-            "inspection_resource_limit",
-            [
-                DiagnosticFailureField::new("resource", DiagnosticFailureValue::Key("type_depth")),
-                DiagnosticFailureField::new("maximum", DiagnosticFailureValue::Natural(256)),
-            ],
-        );
+            DiagnosticInspectionFailureReason::ResourceLimit(DiagnosticInspectionResource::TypeDepth),
+            [],
+        )
+        .with_facts([DiagnosticFailureFact::SupportedLimit(256)]);
 
         let rendered = super::inspection_detail_cause(&limit);
 
         assert!(rendered.contains("type nesting depth"));
         assert!(rendered.contains("supported limit: 256"));
 
-        let report = DiagnosticInspectionFailureDetail::new(
-            "bound_inspection_json",
-            [DiagnosticFailureField::new(
-                "report",
-                DiagnosticFailureValue::Foreign(bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other(
-                    "invalid map key",
-                ))),
-            )],
-        );
+        let report = DiagnosticInspectionFailureDetail::new(DiagnosticInspectionFailureReason::BoundJson, [])
+            .with_facts([DiagnosticFailureFact::HostReport(
+                bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other("invalid map key")),
+            )]);
 
         let rendered = super::inspection_detail_cause(&report);
 

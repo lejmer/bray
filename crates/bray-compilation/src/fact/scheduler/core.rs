@@ -8,7 +8,8 @@ use std::thread::Scope;
 use super::super::task::run_with_evaluations;
 use super::super::{FactQueryError, LocalStateFailure, QueryPriority, QueryPriorityDemand, SchedulerLocalOperation};
 use crate::WorkerBudget;
-use crate::profile::{CompilationProfileOutcome, ProfileMetricKind, ProfileOperation, ProfileSession};
+use crate::profile::{CompilationProfileOutcome, ProfileSession};
+use bray_profile::{ProfileMetricKind, ProfileOperation};
 
 use super::execution::{ExecutionLease, ExecutionSlot, ExecutionSlots};
 #[cfg(test)]

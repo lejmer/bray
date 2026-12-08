@@ -12,7 +12,7 @@ use super::aggregate::{
     merge_aggregates, merge_metrics, merge_queries,
 };
 use super::concurrency::{ProfileConcurrency, ProfileWaveWorkers};
-use super::descriptor::{ProfileMetricKind, ProfileOperation, ProfileQueryKind, records_trace};
+use super::descriptor::{profile_query_kind, records_trace};
 use super::report::{
     descriptor_catalog, event_reports, metric_reports, operation_reports, query_reports, scheduler_report,
     time_breakdown,
@@ -24,6 +24,7 @@ use bray_profile::{
     CompilationProfileLibraryArtifact, CompilationProfileNativeCodegen, CompilationProfileOutcome,
     CompilationProfileReport, CompilationProfileRuntimeArtifact, ProfileText,
 };
+use bray_profile::{ProfileMetricKind, ProfileOperation, ProfileQueryKind};
 
 #[inline(always)]
 pub(crate) fn record_query_diagnostic_collection(
@@ -125,7 +126,7 @@ impl ProfileSession {
     }
 
     pub(crate) fn start_query(&self, operation: ProfileOperation, key: &CompilationFactKey) -> ProfileSpan<'_> {
-        let query = ProfileQueryKind::from_key(key);
+        let query = profile_query_kind(key);
 
         let subject = records_trace(self.configuration.mode()).then(|| profile_subject(query, key));
 
@@ -760,9 +761,10 @@ mod tests {
     use super::{ProfileClock, ProfileSession, ProfileText, descriptor_catalog, merge_metrics};
     use crate::profile::{
         CompilationProfileAggregation, CompilationProfileConfiguration, CompilationProfileMode,
-        CompilationProfileOutcome, ProfileMetricKind, ProfileOperation, ProfileQueryKind,
+        CompilationProfileOutcome,
     };
     use crate::test_support::profile_context;
+    use bray_profile::{ProfileMetricKind, ProfileOperation, ProfileQueryKind};
 
     struct TestClock(AtomicU64);
 

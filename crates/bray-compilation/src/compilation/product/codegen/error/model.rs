@@ -60,22 +60,6 @@ pub(in crate::compilation::product::codegen) fn native_batch_error<K>(
 }
 
 impl NativeProductPlanningError {
-    /// Returns whether the selected target cannot realize a demanded native representation.
-    pub const fn is_unsupported(&self) -> bool {
-        matches!(
-            self,
-            Self::CodegenUnavailable
-                | Self::BitcodeTargetContract(
-                    bray_codegen::CodegenFailure::UnsupportedTarget
-                        | bray_codegen::CodegenFailure::UnsupportedTargetReport { .. }
-                        | bray_codegen::CodegenFailure::UnsupportedTargetValue { .. }
-                        | bray_codegen::CodegenFailure::UnsupportedArtifact(_)
-                )
-                | Self::MissingRuntime
-                | Self::Codegen(crate::compilation::CodegenPreparationError::UnsupportedType(_))
-        )
-    }
-
     /// Returns structured diagnostics produced while deriving native product plans.
     pub const fn diagnostics(&self) -> Option<&DiagnosticBag> {
         match self {

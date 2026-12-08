@@ -301,8 +301,7 @@ mod tests {
         assert!(
             diagnostics.items.iter().any(|diagnostic| {
                 diagnostic.code == 3003
-                    && diagnostic.message
-                        == "unexpected end of file while expecting semicolon token\nsource ends here\ninsert semicolon token"
+                    && diagnostic.message == "unexpected end of file while expecting ';'\nsource ends here\ninsert ';'"
             }),
             "missing localized syntax diagnostic: {:?}",
             diagnostics.items

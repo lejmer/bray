@@ -1,10 +1,15 @@
 mod artifact;
 mod backend;
+mod codegen;
 mod product;
 
 pub use artifact::{DiagnosticArtifactRequirement, DiagnosticEmissionArtifactOperation};
 pub use backend::{DiagnosticAssemblySyntaxKind, DiagnosticDebugInformationMode, DiagnosticDebugOutputMode};
+pub use codegen::{
+    DiagnosticArtifactContentProblem, DiagnosticCodegenLimit, DiagnosticCodegenResource, DiagnosticTargetConstraint,
+};
 pub use product::{
-    DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind,
-    DiagnosticProductKind,
+    DiagnosticLinkInputProvenanceKind, DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
+    DiagnosticNativeProductFailureKind, DiagnosticNativeResolutionReason, DiagnosticProductKind,
+    DiagnosticRuntimeRoleSourceReason,
 };

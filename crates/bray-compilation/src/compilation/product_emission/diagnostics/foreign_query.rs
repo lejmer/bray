@@ -1,43 +1,40 @@
-use bray_diagnostics::{DiagnosticFailureField, DiagnosticForeignQueryFailure};
+use bray_diagnostics::{
+    DiagnosticFailureFact, DiagnosticFailureField, DiagnosticForeignQueryFailure, DiagnosticForeignQueryReason,
+    DiagnosticSnippet, DiagnosticSourceRole,
+};
 
 use crate::compilation::{ForeignQueryContext, ForeignQueryError, ForeignQueryFailure};
-use crate::fact::diagnostic_context::{
-    boolean_field, count_field, identity_field, key_field, natural_field, push_symbol,
-};
+use crate::fact::diagnostic_context::{boolean_field, count_field, identity_field, key_field, natural, push_symbol};
 
 pub(super) fn diagnostic_foreign_query_failure(error: &ForeignQueryError) -> DiagnosticForeignQueryFailure {
     use ForeignQueryFailure as Failure;
 
-    let (reason, context) = match error.cause() {
+    match error.cause() {
         Failure::NumericOverflow { context, value, target } => {
             let mut fields = foreign_query_context(context);
 
-            fields.extend([
-                natural_field("value", *value),
-                key_field("integer_width", foreign_integer_width(*target)),
-            ]);
+            fields.push(key_field("integer_width", foreign_integer_width(*target)));
 
-            ("foreign_query_numeric_overflow", fields)
+            DiagnosticForeignQueryFailure::new(DiagnosticForeignQueryReason::NumericOverflow, fields)
+                .with_facts([DiagnosticFailureFact::ActualValue(natural(*value))])
         }
-        Failure::ConflictingSourceRoles { function, runtime, platform } => (
-            "foreign_query_conflicting_source_roles",
-            vec![
-                identity_field("function", function),
-                key_field("runtime_role", runtime.as_str()),
-                key_field("platform_role", platform.as_str()),
-            ],
-        ),
-        Failure::DuplicateSourceRole { function, first, duplicate } => (
-            "foreign_query_duplicate_source_role",
-            vec![
-                identity_field("function", function),
-                key_field("first_role", foreign_source_role(*first)),
-                key_field("duplicate_role", foreign_source_role(*duplicate)),
-            ],
-        ),
-    };
-
-    DiagnosticForeignQueryFailure::new(reason, context)
+        Failure::ConflictingSourceRoles { function, runtime, platform } => DiagnosticForeignQueryFailure::new(
+            DiagnosticForeignQueryReason::ConflictingSourceRoles,
+            [identity_field("function", function)],
+        )
+        .with_facts([
+            DiagnosticFailureFact::RuntimeRole(runtime.diagnostic_role()),
+            DiagnosticFailureFact::PlatformRole(DiagnosticSnippet::of(platform)),
+        ]),
+        Failure::DuplicateSourceRole { function, first, duplicate } => DiagnosticForeignQueryFailure::new(
+            DiagnosticForeignQueryReason::DuplicateSourceRole,
+            [identity_field("function", function)],
+        )
+        .with_facts([
+            DiagnosticFailureFact::FirstRole(foreign_source_role(*first)),
+            DiagnosticFailureFact::DuplicateRole(foreign_source_role(*duplicate)),
+        ]),
+    }
 }
 
 const fn foreign_integer_width(width: crate::compilation::ForeignIntegerWidth) -> &'static str {
@@ -46,10 +43,12 @@ const fn foreign_integer_width(width: crate::compilation::ForeignIntegerWidth) -
     }
 }
 
-const fn foreign_source_role(role: crate::compilation::ForeignSourceRole) -> &'static str {
+fn foreign_source_role(role: crate::compilation::ForeignSourceRole) -> DiagnosticSourceRole {
     match role {
-        crate::compilation::ForeignSourceRole::Runtime(role) => role.as_str(),
-        crate::compilation::ForeignSourceRole::Platform(role) => role.as_str(),
+        crate::compilation::ForeignSourceRole::Runtime(role) => DiagnosticSourceRole::Runtime(role.diagnostic_role()),
+        crate::compilation::ForeignSourceRole::Platform(role) => {
+            DiagnosticSourceRole::Platform(DiagnosticSnippet::of(&role))
+        }
     }
 }
 
@@ -136,9 +135,17 @@ mod tests {
 
         assert!(failure.context().iter().any(|field| field.name() == "function"));
 
-        assert!(failure.context().iter().any(|field| field.name() == "runtime_role"));
-
-        assert!(failure.context().iter().any(|field| field.name() == "platform_role"));
+        assert_eq!(
+            failure.facts(),
+            [
+                bray_diagnostics::DiagnosticFailureFact::RuntimeRole(
+                    bray_diagnostics::DiagnosticRuntimeRole::RootExecution
+                ),
+                bray_diagnostics::DiagnosticFailureFact::PlatformRole(bray_diagnostics::DiagnosticSnippet::of(
+                    &bray_runtime_interface::PlatformServiceRole::StandardOutputFlush,
+                )),
+            ]
+        );
     }
 
     #[test]

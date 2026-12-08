@@ -46,7 +46,7 @@ where
 
         let profile = runtime
             .profile()
-            .map(|profile| (profile, crate::profile::ProfileQueryKind::from_key(&key)));
+            .map(|profile| (profile, crate::profile::profile_query_kind(&key)));
 
         let cell = self.cells.cell(request.owner())?;
 

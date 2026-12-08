@@ -14,7 +14,7 @@ use super::aggregate::{
     ProfileSchedulingWaveAggregate, ProfileSchedulingWaveKey,
 };
 use super::concurrency::ProfileConcurrency;
-use super::descriptor::{ProfileMetricKind, ProfileOperation, ProfileQueryKind};
+use bray_profile::{ProfileMetricKind, ProfileOperation, ProfileQueryKind};
 pub(super) fn operation_reports(
     aggregates: &[ProfileAggregate; ProfileOperation::COUNT],
     concurrency: &ProfileConcurrency,

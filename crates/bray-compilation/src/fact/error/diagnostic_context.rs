@@ -63,12 +63,11 @@ pub(crate) fn path_field(name: &'static str, value: &std::path::Path) -> Diagnos
 }
 
 pub(crate) fn natural_field(name: &'static str, value: usize) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(
-        name,
-        DiagnosticFailureValue::Natural(
-            u128::try_from(value).unwrap_or_else(|_| panic!("platform counts fit in u128")),
-        ),
-    )
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::Natural(natural(value)))
+}
+
+pub(crate) fn natural(value: usize) -> u128 {
+    u128::try_from(value).unwrap_or_else(|_| panic!("platform counts fit in u128"))
 }
 
 pub(crate) fn count_field(name: &'static str, value: u64) -> DiagnosticFailureField {

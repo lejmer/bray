@@ -18,14 +18,16 @@ mod text;
 
 pub use artifact::{
     DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind, DiagnosticOutputSink,
-    DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose,
+    DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose, DiagnosticRuntimeRole,
 };
 pub use dependency::{DiagnosticDependencyRequirementKind, DiagnosticDependencySubjectKind};
 pub use document::DiagnosticDocumentParseKind;
 pub use emission::{
-    DiagnosticArtifactRequirement, DiagnosticAssemblySyntaxKind, DiagnosticDebugInformationMode,
-    DiagnosticDebugOutputMode, DiagnosticEmissionArtifactOperation, DiagnosticNativeLinkInputFailure,
-    DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind, DiagnosticProductKind,
+    DiagnosticArtifactContentProblem, DiagnosticArtifactRequirement, DiagnosticAssemblySyntaxKind,
+    DiagnosticCodegenLimit, DiagnosticCodegenResource, DiagnosticDebugInformationMode, DiagnosticDebugOutputMode,
+    DiagnosticEmissionArtifactOperation, DiagnosticLinkInputProvenanceKind, DiagnosticNativeLinkInputFailure,
+    DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind, DiagnosticNativeResolutionReason,
+    DiagnosticProductKind, DiagnosticRuntimeRoleSourceReason, DiagnosticTargetConstraint,
 };
 pub use external::{DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation, DiagnosticIoErrorKind};
 pub use linking::{

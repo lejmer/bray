@@ -162,10 +162,10 @@ fn metadata_problem(error: &RuntimeArtifactMetadataDecodeError) -> DiagnosticRun
 fn contract_problem(error: RuntimeContractBuildError) -> DiagnosticRuntimeArtifactProblem {
     match error {
         RuntimeContractBuildError::DuplicateRole(role) => {
-            DiagnosticRuntimeArtifactProblem::DuplicateContractRole(role.as_str())
+            DiagnosticRuntimeArtifactProblem::DuplicateContractRole(role.diagnostic_role())
         }
         RuntimeContractBuildError::CompilerOwnedRole(role) => {
-            DiagnosticRuntimeArtifactProblem::CompilerOwnedRole(role.as_str())
+            DiagnosticRuntimeArtifactProblem::CompilerOwnedRole(role.diagnostic_role())
         }
         RuntimeContractBuildError::MissingCooperativeExecution => {
             DiagnosticRuntimeArtifactProblem::MissingCooperativeExecution
@@ -185,7 +185,7 @@ fn catalog_problem(error: &RuntimeArtifactMetadataBuildError) -> DiagnosticRunti
             DiagnosticRuntimeArtifactProblem::DuplicateComponent(bray_diagnostics::DiagnosticName::of(&component))
         }
         RuntimeArtifactMetadataBuildError::UnknownComponentRole(role) => {
-            DiagnosticRuntimeArtifactProblem::UnknownComponentRole(role.as_str())
+            DiagnosticRuntimeArtifactProblem::UnknownComponentRole(role.diagnostic_role())
         }
         RuntimeArtifactMetadataBuildError::UnknownComponentCapability(capability) => {
             DiagnosticRuntimeArtifactProblem::UnknownComponentCapability(capability.as_str())
@@ -198,13 +198,13 @@ fn catalog_problem(error: &RuntimeArtifactMetadataBuildError) -> DiagnosticRunti
         RuntimeArtifactMetadataBuildError::MissingRoleOwner { purpose, role } => {
             DiagnosticRuntimeArtifactProblem::MissingRoleOwner {
                 purpose: diagnostic_purpose(*purpose),
-                role: role.as_str(),
+                role: role.diagnostic_role(),
             }
         }
         RuntimeArtifactMetadataBuildError::DuplicateRoleOwner { purpose, role } => {
             DiagnosticRuntimeArtifactProblem::DuplicateRoleOwner {
                 purpose: diagnostic_purpose(*purpose),
-                role: role.as_str(),
+                role: role.diagnostic_role(),
             }
         }
         RuntimeArtifactMetadataBuildError::MissingCapabilityOwner { purpose, capability } => {
@@ -373,7 +373,7 @@ mod tests {
                 RuntimeArtifactMetadataDecodeError::InvalidContract(RuntimeContractBuildError::DuplicateRole(
                     RuntimeAbiRole::Wake,
                 )),
-                DiagnosticRuntimeArtifactProblem::DuplicateContractRole("wake"),
+                DiagnosticRuntimeArtifactProblem::DuplicateContractRole(bray_diagnostics::DiagnosticRuntimeRole::Wake),
             ),
             (
                 RuntimeArtifactMetadataDecodeError::InvalidMetadata(

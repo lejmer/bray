@@ -297,7 +297,7 @@ fn parallel_interface_discovery_preserves_encoded_identity() {
     use std::sync::{Condvar, Mutex};
     use std::time::Duration;
 
-    use crate::profile::ProfileOperation;
+    use bray_profile::ProfileOperation;
 
     let sources = [
         r#"

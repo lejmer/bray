@@ -369,6 +369,16 @@ fn format_english_profile_validation_problem(problem: &bray_diagnostics::Diagnos
                 format_english_profile_descriptor_kind(*kind)
             )
         }
+        Problem::UnknownDescriptorName { kind, id, name } => format!(
+            "names {} descriptor {id} {}, which this toolchain does not define",
+            format_english_profile_descriptor_kind(*kind),
+            format_english_quoted_text(name.bounded())
+        ),
+        Problem::MismatchedDescriptorIdentity { kind, id, name, expected } => format!(
+            "names {kind} descriptor {id} {}, which this toolchain identifies as {kind} descriptor {expected}",
+            format_english_quoted_text(name.bounded()),
+            kind = format_english_profile_descriptor_kind(*kind),
+        ),
         Problem::InvalidRuntimeArtifactIdentity { index } => {
             format!("contains an empty runtime artifact identity at index {index}")
         }

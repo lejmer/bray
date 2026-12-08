@@ -164,7 +164,7 @@ impl Compilation {
         if configuration.uses_thin_lto()
             && let Some(profile) = self.state.fact_runtime.profile()
         {
-            use crate::profile::ProfileMetricKind as Metric;
+            use bray_profile::ProfileMetricKind as Metric;
 
             for (metric, value) in [
                 (Metric::OptimizationModules, libraries.optimization_modules),

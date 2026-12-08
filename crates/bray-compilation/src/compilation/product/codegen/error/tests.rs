@@ -56,7 +56,10 @@ fn runtime_selection_reports_unresolved_native_symbol() {
         panic!("native resolution must retain its exact diagnostic leaf");
     };
 
-    assert_eq!(detail.reason(), "native_symbol_unresolved");
+    assert_eq!(
+        detail.reason(),
+        bray_diagnostics::DiagnosticNativeResolutionReason::SymbolUnresolved
+    );
 
     assert!(matches!(
         detail.context()[0].value(),
@@ -115,7 +118,7 @@ fn native_link_input_failures_use_stable_leaf_fields() {
         bray_diagnostics::DiagnosticNativeLinkInputFailure::InvalidRequirement {
             name: bray_testing::diagnostic_snippet("provider"),
             link_kind: bray_diagnostics::DiagnosticNativeLinkKind::Static,
-            provenance_kind: "package",
+            provenance_kind: bray_diagnostics::DiagnosticLinkInputProvenanceKind::Package,
             provenance_identity: Some(bray_testing::diagnostic_name("example.provider")),
         }
     );
@@ -176,7 +179,7 @@ fn native_library_failures_preserve_product_target_and_exact_symbol() {
 
     assert!(diagnostic.args().iter().any(|arg| matches!(arg.value(),
         DiagnosticArgValue::NativeProductFailureKind(DiagnosticNativeProductFailureKind::NativeResolution(detail))
-        if detail.reason() == "native_symbol_unresolved"
+        if detail.reason() == bray_diagnostics::DiagnosticNativeResolutionReason::SymbolUnresolved
             && detail.context().iter().any(|field| matches!(field.value(), DiagnosticFailureValue::Name(name) if name == "provider_entry"))
     )));
 }

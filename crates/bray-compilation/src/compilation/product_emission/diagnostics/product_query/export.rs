@@ -1,9 +1,10 @@
-use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue};
+use bray_diagnostics::{DiagnosticFailureFact, DiagnosticFailureField, DiagnosticFailureValue};
 
 use crate::fact::diagnostic_context::key_field;
 
 pub(super) fn push_package_interface_export_failure(
     fields: &mut Vec<DiagnosticFailureField>,
+    facts: &mut Vec<DiagnosticFailureFact>,
     error: &crate::compilation::PackageInterfaceExportError,
 ) {
     use crate::compilation::PackageInterfaceExportError as Error;
@@ -21,7 +22,7 @@ pub(super) fn push_package_interface_export_failure(
             "query"
         }
         Error::InvalidCompilationCause(cause) => {
-            push_invalid_compilation_cause(fields, cause);
+            push_invalid_compilation_cause(fields, facts, cause);
 
             "invalid_compilation_cause"
         }
@@ -60,6 +61,7 @@ pub(super) fn push_package_interface_export_failure(
 
 fn push_invalid_compilation_cause(
     fields: &mut Vec<DiagnosticFailureField>,
+    facts: &mut Vec<DiagnosticFailureFact>,
     cause: &crate::compilation::PackageInterfaceInvalidCompilationCause,
 ) {
     use crate::compilation::PackageInterfaceInvalidCompilationCause as Cause;
@@ -67,11 +69,7 @@ fn push_invalid_compilation_cause(
     match cause {
         Cause::Capacity { field, actual } => {
             fields.push(key_field("capacity_field", field));
-
-            fields.push(DiagnosticFailureField::new(
-                "capacity_actual",
-                bray_diagnostics::DiagnosticFailureValue::Natural(*actual),
-            ));
+            facts.push(DiagnosticFailureFact::ActualValue(*actual));
         }
         Cause::RuntimeRequirements(cause) => {
             fields.push(key_field("runtime_requirements_cause", cause.as_str()));

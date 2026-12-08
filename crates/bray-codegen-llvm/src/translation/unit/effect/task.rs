@@ -508,7 +508,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let context = extract_value(
             &self.builder,
             frame,
-            crate::conversion::resource_limit(self.aggregate_value_element(&fields, 0)?, "frame_context_field_index")?,
+            crate::conversion::resource_limit(
+                self.aggregate_value_element(&fields, 0)?,
+                bray_diagnostics::DiagnosticCodegenResource::FrameContextFieldIndex,
+            )?,
         )?
         .into_pointer_value();
 
@@ -517,7 +520,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             frame,
             crate::conversion::resource_limit(
                 self.aggregate_value_element(&fields, 1)?,
-                "frame_descriptor_field_index",
+                bray_diagnostics::DiagnosticCodegenResource::FrameDescriptorFieldIndex,
             )?,
         )?
         .into_pointer_value();

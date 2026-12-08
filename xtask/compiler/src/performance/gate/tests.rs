@@ -346,13 +346,17 @@ fn policy_scope_and_strict_waiver_schema_reject_silent_extensions() {
 fn structural_operations_count_executions_instead_of_profiled_time() {
     let baseline = report(BASE, 10_000_000, 10);
     let mut candidate = report(CANDIDATE, 10_000_000, 10);
-    let metric = "compiler.operation.compile.executions";
+
+    let metric = format!(
+        "compiler.operation.{}.executions",
+        bray_profile::ProfileOperation::CompilationLoad.name()
+    );
 
     let operation_policy = || {
         let mut policy = policy();
 
         policy.structural.get_mut("small_output").expect("workload policy").insert(
-            metric.to_owned(),
+            metric.clone(),
             super::model::StructuralLimit { maximum_increase: 0, maximum_value: None },
         );
 
@@ -409,7 +413,10 @@ fn timing_metrics_cannot_bypass_confirmation_as_structural_rules() {
         .get_mut("small_output")
         .expect("workload policy")
         .insert(
-            "compiler.metric.source_units".to_owned(),
+            format!(
+                "compiler.metric.{}",
+                bray_profile::ProfileMetricKind::SourceUnits.descriptor().0
+            ),
             super::model::StructuralLimit { maximum_increase: 0, maximum_value: None },
         );
 
@@ -422,7 +429,7 @@ fn timing_metrics_cannot_bypass_confirmation_as_structural_rules() {
     let mut policy = policy();
 
     policy.structural.get_mut("small_output").expect("workload policy").insert(
-        "compiler.operation.compile".to_owned(),
+        format!("compiler.operation.{}", bray_profile::ProfileOperation::CompilationLoad.name()),
         super::model::StructuralLimit { maximum_increase: 0, maximum_value: None },
     );
 

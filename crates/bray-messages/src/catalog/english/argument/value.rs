@@ -14,7 +14,7 @@ use super::interface::{
     format_english_interface_validation_failure, format_english_source_input,
 };
 use super::native::{
-    format_codegen_failure_detail, format_english_dependency_requirement, format_english_dependency_subject,
+    format_english_codegen_limit, format_english_dependency_requirement, format_english_dependency_subject,
     format_english_document_parse_kind, format_english_external_tool_exit, format_english_external_tool_failure,
     format_english_external_tool_operation, format_english_link_optimization_report_problem,
     format_english_link_requirement, format_english_linker_driver_identity, format_english_native_product_failure,
@@ -43,30 +43,15 @@ use super::source::{
     format_english_artifact_digest, format_english_artifact_kind, format_english_character,
     format_english_foreign_text, format_english_io_error_kind, format_english_module_trust, format_english_name_kind,
     format_english_output_sink, format_english_path, format_english_quoted_code, format_english_quoted_text,
-    format_english_source_input_kind, format_english_syntax_kind, format_english_syntax_kind_without_suffix,
-    format_english_type, format_source_span,
+    format_english_source_input_kind, format_english_type, format_source_span,
 };
+use super::syntax::format_english_syntax_kind;
 use super::target::{
     format_english_target_fact, format_english_target_predicate_value_kind, format_english_target_value,
 };
-use bray_diagnostics::{DiagnosticArgName, DiagnosticArgValue};
+use bray_diagnostics::DiagnosticArgValue;
 
-pub(crate) fn format_value(name: DiagnosticArgName, value: &DiagnosticArgValue) -> String {
-    if let DiagnosticArgValue::SyntaxKind(kind) = value {
-        match name {
-            DiagnosticArgName::ModifierKind | DiagnosticArgName::ConflictingModifierKind => {
-                return format_english_syntax_kind_without_suffix(*kind, "_keyword");
-            }
-            DiagnosticArgName::DirectiveKind | DiagnosticArgName::ConflictingDirectiveKind => {
-                return format_english_syntax_kind_without_suffix(*kind, "_directive");
-            }
-            DiagnosticArgName::TraitMemberName => {
-                return format_english_quoted_text(&format_english_syntax_kind_without_suffix(*kind, "_keyword"));
-            }
-            _ => {}
-        }
-    }
-
+pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
     match value {
         DiagnosticArgValue::Count(count) => count.to_string(),
         DiagnosticArgValue::Byte(byte) => format!("0x{byte:02X}"),
@@ -82,7 +67,7 @@ pub(crate) fn format_value(name: DiagnosticArgName, value: &DiagnosticArgValue) 
         DiagnosticArgValue::ReferencedName(name) => format_english_quoted_code(name.as_str()),
         DiagnosticArgValue::CodegenBackendIdentity(identity) => format_english_quoted_text(identity.as_str()),
         DiagnosticArgValue::CodegenBackendReport(report) => format_english_foreign_text(report),
-        DiagnosticArgValue::CodegenFailureDetail(fields) => format_codegen_failure_detail(fields),
+        DiagnosticArgValue::CodegenLimit(limit) => format_english_codegen_limit(*limit),
         DiagnosticArgValue::LinkerDriverIdentity(identity) => format_english_linker_driver_identity(identity),
         DiagnosticArgValue::PackageIdentity(identity) => format_english_quoted_text(identity.as_str()),
         DiagnosticArgValue::ProductIdentity(identity) => format_english_quoted_text(identity.as_str()),

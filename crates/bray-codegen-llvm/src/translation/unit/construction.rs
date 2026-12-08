@@ -77,7 +77,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 let element = self.operand(element)?;
 
-                let length = crate::conversion::resource_limit(length, "array_length")?;
+                let length = crate::conversion::resource_limit(
+                    length,
+                    bray_diagnostics::DiagnosticCodegenResource::ArrayLength,
+                )?;
 
                 for index in 0..length {
                     value = self.insert_array_element(value, result, index, element)?;
@@ -154,7 +157,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         (0..construction.inputs().len())
             .map(|ordinal| {
-                let ordinal = crate::conversion::resource_limit(ordinal, "construction_field_ordinal")?;
+                let ordinal = crate::conversion::resource_limit(
+                    ordinal,
+                    bray_diagnostics::DiagnosticCodegenResource::ConstructionFieldOrdinal,
+                )?;
 
                 Ok(values
                     .get(&ordinal)
@@ -190,7 +196,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             let input_value = inputs
                 .get(crate::conversion::resource_limit::<usize, _>(
                     construction_input.ordinal(),
-                    "construction_input_ordinal",
+                    bray_diagnostics::DiagnosticCodegenResource::ConstructionInputOrdinal,
                 )?)
                 .expect("checked MIR construction translation requires an established mapping or value");
 
@@ -243,7 +249,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             let input_value = inputs
                 .get(crate::conversion::resource_limit::<usize, _>(
                     construction_input.ordinal(),
-                    "construction_input_ordinal",
+                    bray_diagnostics::DiagnosticCodegenResource::ConstructionInputOrdinal,
                 )?)
                 .expect("checked MIR construction translation requires an established mapping or value");
 

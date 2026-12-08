@@ -2,19 +2,15 @@ use bray_diagnostics::{
     DiagnosticFailureField, DiagnosticFailureValue, DiagnosticForeignText, DiagnosticNativeProductFailureDetail,
 };
 
-pub(super) fn failure_detail(
-    reason: &'static str,
+pub(super) fn failure_detail<Reason: Copy>(
+    reason: Reason,
     context: impl Into<Box<[DiagnosticFailureField]>>,
-) -> DiagnosticNativeProductFailureDetail {
+) -> DiagnosticNativeProductFailureDetail<Reason> {
     DiagnosticNativeProductFailureDetail::new(reason, context)
 }
 
 pub(super) fn key_failure_field(name: &'static str, value: &'static str) -> DiagnosticFailureField {
     DiagnosticFailureField::new(name, DiagnosticFailureValue::Key(value))
-}
-
-pub(super) fn natural_failure_field(name: &'static str, value: u128) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(name, DiagnosticFailureValue::Natural(value))
 }
 
 pub(super) fn foreign_failure_field(
@@ -28,11 +24,11 @@ pub(super) fn path_failure_field(name: &'static str, value: impl Into<std::path:
     DiagnosticFailureField::new(name, DiagnosticFailureValue::Path(value.into()))
 }
 
-pub(super) fn identity_failure_detail(
-    reason: &'static str,
+pub(super) fn identity_failure_detail<Reason: Copy>(
+    reason: Reason,
     name: &'static str,
     identity: &impl std::hash::Hash,
-) -> DiagnosticNativeProductFailureDetail {
+) -> DiagnosticNativeProductFailureDetail<Reason> {
     failure_detail(
         reason,
         [crate::fact::diagnostic_context::identity_field(

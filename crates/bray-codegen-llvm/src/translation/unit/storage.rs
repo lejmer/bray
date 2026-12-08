@@ -196,7 +196,10 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
                 CodegenParameterMapping::Direct { ty, coercion, .. } => {
                     let value = self
                         .function
-                        .get_nth_param(crate::conversion::resource_limit(llvm_index, "aggregate_element_index")?)
+                        .get_nth_param(crate::conversion::resource_limit(
+                            llvm_index,
+                            bray_diagnostics::DiagnosticCodegenResource::AbiParameterIndex,
+                        )?)
                         .expect("checked MIR translation requires an established mapping or value");
 
                     if let Some(storage) = storage {
@@ -207,7 +210,7 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
                                         .function
                                         .get_nth_param(crate::conversion::resource_limit(
                                             llvm_index + index,
-                                            "ABI parameter index",
+                                            bray_diagnostics::DiagnosticCodegenResource::AbiParameterIndex,
                                         )?)
                                         .expect("ABI parameters match their classified signature"))
                                 })
@@ -242,7 +245,10 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
                 CodegenParameterMapping::Indirect { pointee, .. } => {
                     let source = self
                         .function
-                        .get_nth_param(crate::conversion::resource_limit(llvm_index, "aggregate_element_index")?)
+                        .get_nth_param(crate::conversion::resource_limit(
+                            llvm_index,
+                            bray_diagnostics::DiagnosticCodegenResource::AbiParameterIndex,
+                        )?)
                         .and_then(pointer_value)
                         .expect("checked MIR translation requires an established mapping or value");
 

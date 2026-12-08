@@ -9,7 +9,7 @@ use crate::output::SourceOriginOutput;
 #[derive(Debug)]
 pub(crate) enum SourceInspectionRenderError {
     Capacity {
-        resource: &'static str,
+        resource: bray_diagnostics::DiagnosticInspectionResource,
         actual: usize,
     },
     SourceIndexOverflow(TextSizeOverflow),
@@ -90,8 +90,10 @@ fn line_start_offsets(index: &LineIndex) -> Result<Vec<u32>, SourceInspectionRen
     let mut starts = Vec::with_capacity(index.line_count());
 
     for line in 0..index.line_count() {
-        let line = u32::try_from(line)
-            .map_err(|_| SourceInspectionRenderError::Capacity { resource: "source_line_count", actual: line })?;
+        let line = u32::try_from(line).map_err(|_| SourceInspectionRenderError::Capacity {
+            resource: bray_diagnostics::DiagnosticInspectionResource::SourceLineCount,
+            actual: line,
+        })?;
 
         let start = index
             .line_start(line)

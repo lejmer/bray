@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::WorkerBudget;
 use crate::profile::{
-    CompilationProfileConfiguration, CompilationProfileContext, CompilationProfileReport, ProfileQueryKind,
-    ProfileSession,
+    CompilationProfileConfiguration, CompilationProfileContext, CompilationProfileReport, ProfileSession,
+    profile_query_kind,
 };
 #[cfg(test)]
 use std::fmt;
@@ -589,11 +589,11 @@ fn record_snapshot_profile(
     };
 
     for fact in reusable {
-        profile.record_cross_snapshot_reuse(ProfileQueryKind::from_key(fact));
+        profile.record_cross_snapshot_reuse(profile_query_kind(fact));
     }
 
     for fact in invalidated.iter().filter(|fact| state.records.contains_key(*fact)) {
-        profile.record_invalidation(ProfileQueryKind::from_key(fact));
+        profile.record_invalidation(profile_query_kind(fact));
     }
 }
 

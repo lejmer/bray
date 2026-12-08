@@ -1,6 +1,9 @@
 use std::collections::BTreeSet;
 
-use crate::{COMPILATION_PROFILE_SCHEMA_REVISION, CompilationProfileReport, ProfileText};
+use crate::{
+    COMPILATION_PROFILE_SCHEMA_REVISION, CompilationProfileReport, ProfileMetricKind, ProfileOperation,
+    ProfileQueryKind, ProfileText,
+};
 
 /// Structural reason a compiler profile report cannot be analyzed safely.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -35,6 +38,19 @@ pub enum CompilationProfileValidationError {
     UnknownDescriptor {
         kind: CompilationProfileDescriptorKind,
         id: u16,
+    },
+    /// A descriptor uses a name that this toolchain does not define.
+    UnknownDescriptorName {
+        kind: CompilationProfileDescriptorKind,
+        id: u16,
+        name: ProfileText,
+    },
+    /// A descriptor names a kind this toolchain defines under another numeric identity.
+    MismatchedDescriptorIdentity {
+        kind: CompilationProfileDescriptorKind,
+        id: u16,
+        name: ProfileText,
+        expected: u16,
     },
     /// A selected runtime artifact has no stable identity.
     InvalidRuntimeArtifactIdentity {
@@ -96,6 +112,24 @@ impl CompilationProfileReport {
         validate_unique(
             self.descriptors.metrics.iter().map(|entry| entry.id),
             CompilationProfileDescriptorKind::Metric,
+        )?;
+
+        validate_names(
+            self.descriptors.operations.iter().map(|entry| (entry.id, entry.name.as_str())),
+            CompilationProfileDescriptorKind::Operation,
+            |name| ProfileOperation::from_name(name).map(ProfileOperation::id),
+        )?;
+
+        validate_names(
+            self.descriptors.queries.iter().map(|entry| (entry.id, entry.name.as_str())),
+            CompilationProfileDescriptorKind::Query,
+            |name| ProfileQueryKind::from_name(name).map(ProfileQueryKind::id),
+        )?;
+
+        validate_names(
+            self.descriptors.metrics.iter().map(|entry| (entry.id, entry.name.as_str())),
+            CompilationProfileDescriptorKind::Metric,
+            |name| ProfileMetricKind::from_name(name).map(ProfileMetricKind::id),
         )?;
 
         validate_observations(
@@ -483,6 +517,36 @@ fn validate_unique(
     Ok(())
 }
 
+/// Checks that every descriptor names a kind this toolchain defines, under that kind's schema identity.
+fn validate_names<'report>(
+    descriptors: impl IntoIterator<Item = (u16, &'report str)>,
+    kind: CompilationProfileDescriptorKind,
+    schema_id: fn(&str) -> Option<u16>,
+) -> Result<(), CompilationProfileValidationError> {
+    for (id, name) in descriptors {
+        match schema_id(name) {
+            None => {
+                return Err(CompilationProfileValidationError::UnknownDescriptorName {
+                    kind,
+                    id,
+                    name: ProfileText::recorded(name),
+                });
+            }
+            Some(expected) if expected != id => {
+                return Err(CompilationProfileValidationError::MismatchedDescriptorIdentity {
+                    kind,
+                    id,
+                    name: ProfileText::recorded(name),
+                    expected,
+                });
+            }
+            Some(_) => {}
+        }
+    }
+
+    Ok(())
+}
+
 fn validate_observations(
     observations: impl IntoIterator<Item = u16>,
     descriptors: impl IntoIterator<Item = u16>,
@@ -534,6 +598,39 @@ mod tests {
             Err(CompilationProfileValidationError::DuplicateObservation {
                 kind: CompilationProfileDescriptorKind::Operation,
                 id: duplicate.operations[0].id,
+            })
+        );
+    }
+
+    #[test]
+    fn validation_rejects_descriptor_names_this_toolchain_does_not_define() {
+        let mut unknown = report(1_000_000);
+
+        unknown.descriptors.queries[0].name = "retired_query".to_owned();
+
+        assert_eq!(
+            unknown.validate(),
+            Err(CompilationProfileValidationError::UnknownDescriptorName {
+                kind: CompilationProfileDescriptorKind::Query,
+                id: 1_071,
+                name: crate::test_support::text("retired_query"),
+            })
+        );
+    }
+
+    #[test]
+    fn validation_rejects_descriptor_names_under_another_identity() {
+        let mut mismatched = report(1_000_000);
+
+        mismatched.descriptors.queries[0].name = "check_diagnostics".to_owned();
+
+        assert_eq!(
+            mismatched.validate(),
+            Err(CompilationProfileValidationError::MismatchedDescriptorIdentity {
+                kind: CompilationProfileDescriptorKind::Query,
+                id: 1_071,
+                name: crate::test_support::text("check_diagnostics"),
+                expected: 1_007,
             })
         );
     }
@@ -846,7 +943,7 @@ mod tests {
 
         let class = CompilationProfileSchedulingWaveStatistics {
             operation_id: Some(1),
-            query_id: Some(1_000),
+            query_id: Some(1_071),
             waves: 1,
             planned_items: 1,
             ready_items: 1,

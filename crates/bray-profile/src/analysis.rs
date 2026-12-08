@@ -642,12 +642,12 @@ mod tests {
 
         let mut diagnostic_descriptor = report.descriptors.queries[0].clone();
 
-        diagnostic_descriptor.id = 1_001;
+        diagnostic_descriptor.id = 1_007;
         diagnostic_descriptor.name = "check_diagnostics".to_owned();
 
         let mut diagnostic_query = report.queries[0].clone();
 
-        diagnostic_query.id = 1_001;
+        diagnostic_query.id = 1_007;
         diagnostic_query.published_values = 0;
         diagnostic_query.cloned_values = 0;
         diagnostic_query.diagnostic_collections = 1;
@@ -658,7 +658,7 @@ mod tests {
 
         let summary = CompilationProfileSummary::new(&report);
 
-        assert_eq!(summary.top_query_propagation(1)[0].0.id, 1_000);
-        assert_eq!(summary.top_query_diagnostics(1)[0].0.id, 1_001);
+        assert_eq!(summary.top_query_propagation(1)[0].0.id, 1_071);
+        assert_eq!(summary.top_query_diagnostics(1)[0].0.id, 1_007);
     }
 }

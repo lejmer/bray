@@ -5,9 +5,9 @@ use bray_diagnostics::{
 use serde::Serialize;
 
 use super::emission::{
-    DiagnosticEmissionFieldJson, diagnostic_failure_context, fact_runtime_failure_context,
-    foreign_query_failure_context, native_link_input_failure_context, product_query_failure_context,
-    semantic_value_failure_context, text_field,
+    DiagnosticEmissionFieldJson, codegen_limit_fields, diagnostic_failure_context, diagnostic_failure_facts,
+    fact_runtime_failure_context, foreign_query_failure_context, native_link_input_failure_context,
+    product_query_failure_context, semantic_value_failure_context, text_field,
 };
 use super::{
     DiagnosticArtifactDigestJson, DiagnosticCallableOverloadProblemJson, DiagnosticEmissionFailureJson,
@@ -49,7 +49,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     ReferencedName(String),
     CodegenBackendIdentity(String),
     CodegenBackendReport(String),
-    CodegenFailureDetail(Vec<DiagnosticEmissionFieldJson>),
+    CodegenLimit(Vec<DiagnosticEmissionFieldJson>),
     LinkerDriverIdentity(DiagnosticLinkerDriverIdentityJson),
     PackageIdentity(String),
     ProductIdentity(String),
@@ -182,9 +182,7 @@ impl DiagnosticArgValueJson {
                 Self::CodegenBackendIdentity(identity.as_str().to_owned())
             }
             DiagnosticArgValue::CodegenBackendReport(report) => Self::CodegenBackendReport(report.into()),
-            DiagnosticArgValue::CodegenFailureDetail(fields) => {
-                Self::CodegenFailureDetail(diagnostic_failure_context(fields))
-            }
+            DiagnosticArgValue::CodegenLimit(limit) => Self::CodegenLimit(codegen_limit_fields(*limit)),
             DiagnosticArgValue::LinkerDriverIdentity(identity) => Self::LinkerDriverIdentity(identity.into()),
             DiagnosticArgValue::PackageIdentity(identity) => Self::PackageIdentity(identity.as_str().to_owned()),
             DiagnosticArgValue::ProductIdentity(identity) => Self::ProductIdentity(identity.as_str().to_owned()),
@@ -339,6 +337,16 @@ impl DiagnosticArgValueJson {
     }
 }
 
+fn native_product_detail_context<Reason: Copy>(
+    detail: &bray_diagnostics::DiagnosticNativeProductFailureDetail<Reason>,
+) -> Vec<super::emission::DiagnosticEmissionFieldJson> {
+    let mut context = diagnostic_failure_context(detail.context());
+
+    context.extend(diagnostic_failure_facts(detail.facts()));
+
+    context
+}
+
 fn retained_generation_problem_json(
     problem: &bray_diagnostics::DiagnosticRetainedGenerationProblem,
 ) -> DiagnosticArgValueJson {
@@ -375,9 +383,10 @@ impl DiagnosticNativeProductFailureJson {
             NativeFailureKind::EvaluationCycle(failure) => diagnostic_failure_context(failure.context()),
             NativeFailureKind::EvaluationRuntime(failure) => fact_runtime_failure_context(failure),
             NativeFailureKind::EvaluationSemanticQuery(failure) => {
-                let mut context = vec![text_field("category", failure.category())];
+                let mut context = vec![text_field("category", failure.reason().category())];
 
                 context.extend(diagnostic_failure_context(failure.context()));
+                context.extend(diagnostic_failure_facts(failure.facts()));
 
                 context
             }
@@ -389,8 +398,9 @@ impl DiagnosticNativeProductFailureJson {
             NativeFailureKind::EvaluationProduct(failure) => product_query_failure_context(failure),
             NativeFailureKind::EvaluationForeign(failure) => foreign_query_failure_context(failure),
             NativeFailureKind::InvalidNativeLinkInput(failure) => native_link_input_failure_context(failure),
-            NativeFailureKind::NativeResolution(detail)
-            | NativeFailureKind::RuntimeSelectionIncompatible(detail)
+            NativeFailureKind::NativeResolution(detail) => native_product_detail_context(detail),
+            NativeFailureKind::CodegenInvalidAbiMapping(Some(detail)) => native_product_detail_context(detail),
+            NativeFailureKind::RuntimeSelectionIncompatible(detail)
             | NativeFailureKind::RuntimeSelectionMissingRoleOwner(detail)
             | NativeFailureKind::RuntimeSelectionMissingCapabilityOwner(detail)
             | NativeFailureKind::CodegenBackendUnsupportedArtifact(detail)
@@ -402,8 +412,7 @@ impl DiagnosticNativeProductFailureJson {
             | NativeFailureKind::CodegenBackendArtifactConstruction(detail)
             | NativeFailureKind::CodegenBackendResourceLimit(detail)
             | NativeFailureKind::CodegenUnsupportedType(detail)
-            | NativeFailureKind::CodegenLayoutOverflow(detail)
-            | NativeFailureKind::CodegenInvalidAbiMapping(Some(detail)) => diagnostic_failure_context(detail.context()),
+            | NativeFailureKind::CodegenLayoutOverflow(detail) => native_product_detail_context(detail),
             NativeFailureKind::CodegenExactIntegerCapacity { minimum_bits, maximum_bits } => {
                 diagnostic_failure_context(&[
                     bray_diagnostics::DiagnosticFailureField::new(

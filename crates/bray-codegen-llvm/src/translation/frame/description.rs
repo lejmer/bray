@@ -65,7 +65,10 @@ pub(super) fn declare<'context>(
         context
             .i32_type()
             .const_int(
-                crate::conversion::resource_limit(descriptor.states().len(), "frame state count")?,
+                crate::conversion::resource_limit(
+                    descriptor.states().len(),
+                    bray_diagnostics::DiagnosticCodegenResource::FrameStateCount,
+                )?,
                 false,
             )
             .into(),

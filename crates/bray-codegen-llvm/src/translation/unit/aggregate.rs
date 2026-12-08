@@ -492,7 +492,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             extract_value(
                 &self.builder,
                 subject,
-                crate::conversion::resource_limit(index, "array element index")?,
+                crate::conversion::resource_limit(
+                    index,
+                    bray_diagnostics::DiagnosticCodegenResource::ArrayElementIndex,
+                )?,
             )
         }
     }

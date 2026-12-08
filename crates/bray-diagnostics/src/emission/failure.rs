@@ -99,8 +99,9 @@ pub enum DiagnosticEmissionPlanningFailure {
 pub enum DiagnosticPackageInterfaceFailure {
     Unavailable,
     InvalidCompilationCause {
-        reason: &'static str,
+        reason: DiagnosticInvalidCompilationReason,
         context: Box<[crate::DiagnosticFailureField]>,
+        facts: Box<[crate::DiagnosticFailureFact]>,
     },
     SemanticValueStoreCreate,
     SemanticValue(DiagnosticSemanticValueFailure),
@@ -249,31 +250,97 @@ impl DiagnosticEvaluationFailureDetail {
     }
 }
 
+/// Way in which a compilation cannot produce the requested package interface.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticInvalidCompilationReason {
+    /// The interface exceeds a supported declaration or expression limit.
+    Capacity,
+    /// The exported declarations require different runtimes.
+    RuntimeIdentityMismatch,
+    /// The exported declarations require incompatible runtime interfaces.
+    RuntimeAbiMismatch,
+    /// The exported declarations require incompatible execution interfaces.
+    RuntimeFrameAbiMismatch,
+    /// The exported declarations require different target platforms.
+    RuntimeTargetMismatch,
+    /// The exported declarations require incompatible panic interfaces.
+    RuntimePanicAbiMismatch,
+    /// The requested library identity or product differs from the compilation.
+    ExportContract,
+}
+
+impl DiagnosticInvalidCompilationReason {
+    /// Returns the stable machine key for this reason.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Capacity => "invalid_compilation_capacity",
+            Self::RuntimeIdentityMismatch => "invalid_compilation_runtime_identity_mismatch",
+            Self::RuntimeAbiMismatch => "invalid_compilation_runtime_abi_mismatch",
+            Self::RuntimeFrameAbiMismatch => "invalid_compilation_runtime_frame_abi_mismatch",
+            Self::RuntimeTargetMismatch => "invalid_compilation_runtime_target_mismatch",
+            Self::RuntimePanicAbiMismatch => "invalid_compilation_runtime_panic_abi_mismatch",
+            Self::ExportContract => "invalid_compilation_export_contract",
+        }
+    }
+}
+
+/// Leaf reason of one semantic-query failure.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticSemanticQueryReason {
+    /// A semantic query exceeded one of its data capacities.
+    CapacityExceeded,
+    /// A generic substitution has more parameters than the compiler can number.
+    GenericSubstitutionOrdinalOverflow,
+    /// The compilation declares more symbols than the compiler can number.
+    SymbolCapacityExceeded,
+    /// The compilation imports more package interfaces than the compiler can number.
+    ImportedInterfaceCapacityExceeded,
+}
+
+impl DiagnosticSemanticQueryReason {
+    /// Returns the stable machine key for this reason.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::CapacityExceeded => "semantic_query_capacity_exceeded",
+            Self::GenericSubstitutionOrdinalOverflow => "generic_substitution_ordinal_overflow",
+            Self::SymbolCapacityExceeded => "symbol_capacity_exceeded",
+            Self::ImportedInterfaceCapacityExceeded => "imported_query_interface_capacity_exceeded",
+        }
+    }
+
+    /// Returns the stable machine key of the semantic-query domain this reason belongs to.
+    pub const fn category(self) -> &'static str {
+        match self {
+            Self::CapacityExceeded | Self::GenericSubstitutionOrdinalOverflow => "semantic_query_capacity",
+            Self::SymbolCapacityExceeded => "symbol_capacity",
+            Self::ImportedInterfaceCapacityExceeded => "imported_query",
+        }
+    }
+}
+
 /// Exact semantic-query failure retained for product diagnostics.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticSemanticQueryFailure {
-    category: &'static str,
-    reason: &'static str,
+    reason: DiagnosticSemanticQueryReason,
     context: Box<[crate::DiagnosticFailureField]>,
+    facts: Box<[crate::DiagnosticFailureFact]>,
 }
 
 impl DiagnosticSemanticQueryFailure {
-    /// Creates one semantic-query failure with stable category, reason, and typed leaf context.
+    /// Creates one semantic-query failure with its leaf reason and typed leaf context.
     pub fn new(
-        category: &'static str,
-        reason: &'static str,
+        reason: DiagnosticSemanticQueryReason,
         context: impl Into<Box<[crate::DiagnosticFailureField]>>,
     ) -> Self {
-        Self { category, reason, context: context.into() }
+        Self {
+            reason,
+            context: context.into(),
+            facts: Box::new([]),
+        }
     }
 
-    /// Returns the stable semantic-query domain category.
-    pub const fn category(&self) -> &'static str {
-        self.category
-    }
-
-    /// Returns the stable machine-readable leaf reason.
-    pub const fn reason(&self) -> &'static str {
+    /// Returns the leaf reason.
+    pub const fn reason(&self) -> DiagnosticSemanticQueryReason {
         self.reason
     }
 
@@ -284,7 +351,20 @@ impl DiagnosticSemanticQueryFailure {
 
     /// Returns this failure's stable machine-readable name.
     pub const fn as_str(&self) -> &'static str {
-        self.reason
+        self.reason.as_str()
+    }
+
+    /// Adds the values that the failure message presents.
+    #[must_use]
+    pub fn with_facts(mut self, facts: impl Into<Box<[crate::DiagnosticFailureFact]>>) -> Self {
+        self.facts = facts.into();
+
+        self
+    }
+
+    /// Returns the values that the failure message presents.
+    pub const fn facts(&self) -> &[crate::DiagnosticFailureFact] {
+        &self.facts
     }
 }
 
@@ -411,7 +491,7 @@ impl DiagnosticPackageInterfaceFailure {
     pub const fn as_str(&self) -> &'static str {
         match self {
             Self::Unavailable => "unavailable",
-            Self::InvalidCompilationCause { reason, .. } => reason,
+            Self::InvalidCompilationCause { reason, .. } => reason.as_str(),
             Self::SemanticValueStoreCreate => "semantic_value_store_create",
             Self::SemanticValue(_) => "semantic_value",
             Self::RecoveredPublicSymbol(_) => "recovered_public_symbol",

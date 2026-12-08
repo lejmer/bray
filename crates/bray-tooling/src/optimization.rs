@@ -106,12 +106,8 @@ impl BackendBitcodeOptimizer for NativeBitcodeOptimizer {
             }
         };
 
-        let content = ArtifactContent::try_memory(output.standard_output()).map_err(|cause| {
-            CodegenFailure::InvalidArtifactContent {
-                artifact: BackendArtifactKind::BackendBitcode,
-                cause,
-            }
-        })?;
+        let content = ArtifactContent::try_memory(output.standard_output())
+            .map_err(|cause| CodegenFailure::invalid_artifact_content(BackendArtifactKind::BackendBitcode, cause))?;
 
         Ok(BackendBitcodeOptimizationOutcome::Complete(content))
     }

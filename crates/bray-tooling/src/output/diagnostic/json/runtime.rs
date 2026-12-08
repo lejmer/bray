@@ -40,7 +40,7 @@ impl DiagnosticRuntimeArtifactProblemJson {
             Problem::DuplicateContractRole(role)
             | Problem::CompilerOwnedRole(role)
             | Problem::UnknownComponentRole(role) => {
-                output.role = Some((*role).to_owned());
+                output.role = Some(role.as_str().to_owned());
             }
             Problem::UnknownComponentCapability(capability) => {
                 output.capability = Some((*capability).to_owned());
@@ -50,7 +50,7 @@ impl DiagnosticRuntimeArtifactProblemJson {
             }
             Problem::MissingRoleOwner { purpose, role } | Problem::DuplicateRoleOwner { purpose, role } => {
                 output.purpose = Some(purpose.as_str());
-                output.role = Some((*role).to_owned());
+                output.role = Some(role.as_str().to_owned());
             }
             Problem::MissingCapabilityOwner { purpose, capability }
             | Problem::DuplicateCapabilityOwner { purpose, capability } => {

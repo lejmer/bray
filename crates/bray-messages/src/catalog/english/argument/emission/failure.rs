@@ -157,30 +157,24 @@ fn format_english_package_interface_failure(failure: &bray_diagnostics::Diagnost
 
     match failure {
         Failure::Unavailable => "package-interface output was requested without export configuration".to_owned(),
-        Failure::InvalidCompilationCause { reason, context } => {
-            let message = match *reason {
-                "invalid_compilation_capacity" => {
-                    "the library interface exceeds a supported declaration or expression limit"
-                }
-                "invalid_compilation_runtime_identity_mismatch" => {
-                    "the exported declarations require different runtimes"
-                }
-                "invalid_compilation_runtime_abi_mismatch" => {
-                    "the exported declarations require incompatible runtime interfaces"
-                }
-                "invalid_compilation_runtime_frame_abi_mismatch" => {
+        Failure::InvalidCompilationCause { reason, facts, .. } => {
+            use bray_diagnostics::DiagnosticInvalidCompilationReason as Reason;
+
+            let message = match reason {
+                Reason::Capacity => "the library interface exceeds a supported declaration or expression limit",
+                Reason::RuntimeIdentityMismatch => "the exported declarations require different runtimes",
+                Reason::RuntimeAbiMismatch => "the exported declarations require incompatible runtime interfaces",
+                Reason::RuntimeFrameAbiMismatch => {
                     "the exported declarations require incompatible execution interfaces"
                 }
-                "invalid_compilation_runtime_target_mismatch" => {
-                    "the exported declarations require different target platforms"
+                Reason::RuntimeTargetMismatch => "the exported declarations require different target platforms",
+                Reason::RuntimePanicAbiMismatch => "the exported declarations require incompatible panic interfaces",
+                Reason::ExportContract => {
+                    "the requested library identity or product does not match the selected compilation"
                 }
-                "invalid_compilation_runtime_panic_abi_mismatch" => {
-                    "the exported declarations require incompatible panic interfaces"
-                }
-                _ => "the requested library identity or product does not match the selected compilation",
             };
 
-            super::super::native::format_failure_detail(message, context)
+            super::super::native::format_failure_detail(message, facts)
         }
         Failure::SemanticValueStoreCreate => format_english_package_interface_store_create(),
         Failure::SemanticValue(failure) => format_english_package_interface_semantic_value(*failure),

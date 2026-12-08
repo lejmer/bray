@@ -334,7 +334,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .and_then(bray_codegen::CodegenTypeMapping::layout)
             .expect("normal reports have represented codegen layouts");
 
-        let alignment = crate::conversion::target_value(layout.alignment().get(), "normal_report_alignment")?;
+        let alignment = crate::conversion::target_value(
+            layout.alignment().get(),
+            bray_diagnostics::DiagnosticTargetConstraint::NormalReportAlignment,
+        )?;
 
         let source = self.place(place)?;
 
@@ -503,7 +506,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let destination = self.place(destination)?;
 
-        let alignment = crate::conversion::target_value(layout.alignment().get(), "call_panic_report_alignment")?;
+        let alignment = crate::conversion::target_value(
+            layout.alignment().get(),
+            bray_diagnostics::DiagnosticTargetConstraint::CallPanicReportAlignment,
+        )?;
 
         let outcome_type = crate::native::run_outcome_type(self.types.context(), self.request.target());
 

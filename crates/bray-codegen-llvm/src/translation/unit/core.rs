@@ -268,7 +268,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         fields: &[CodegenFieldLayout],
         semantic_index: usize,
     ) -> Result<usize, CodegenFailure> {
-        crate::conversion::resource_limit(self.aggregate_element(fields, semantic_index)?, "aggregate_element_index")
+        crate::conversion::resource_limit(
+            self.aggregate_element(fields, semantic_index)?,
+            bray_diagnostics::DiagnosticCodegenResource::AggregateElementIndex,
+        )
     }
 
     pub(super) fn pointer_field_index(&self, fields: &[CodegenFieldLayout]) -> usize {

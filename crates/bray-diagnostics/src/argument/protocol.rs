@@ -87,7 +87,7 @@ pub enum DiagnosticArgName {
     /// Exact report returned by the native-code generator.
     CodegenBackendReport,
     /// Exact backend-independent limit or cause behind a code generation failure.
-    CodegenFailureDetail,
+    CodegenLimit,
     /// Complete identity of the selected native linker or archiver driver.
     LinkerDriverIdentity,
     /// Semantic category required at a name reference.
@@ -342,7 +342,7 @@ impl DiagnosticArgName {
             Self::ReferencedName => "referenced_name",
             Self::CodegenBackendIdentity => "codegen_backend_identity",
             Self::CodegenBackendReport => "codegen_backend_report",
-            Self::CodegenFailureDetail => "codegen_failure_detail",
+            Self::CodegenLimit => "codegen_limit",
             Self::LinkerDriverIdentity => "linker_driver_identity",
             Self::ExpectedNameKind => "expected_name_kind",
             Self::ExpectedByteCount => "expected_byte_count",
@@ -501,7 +501,7 @@ pub enum DiagnosticArgValue {
     /// Exact report returned by the native-code generator.
     CodegenBackendReport(DiagnosticForeignText),
     /// Exact limit or cause retained from a code generation failure.
-    CodegenFailureDetail(Box<[crate::DiagnosticFailureField]>),
+    CodegenLimit(crate::DiagnosticCodegenLimit),
     /// Complete identity of the selected native linker or archiver driver.
     LinkerDriverIdentity(crate::DiagnosticLinkerDriverIdentity),
     /// Stable package identity.

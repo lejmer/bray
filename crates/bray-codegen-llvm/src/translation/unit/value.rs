@@ -559,7 +559,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .expect("checked MIR value translation requires an established mapping or value");
 
         *length_value = length_type
-            .const_int(crate::conversion::resource_limit(length, "constant_array_length")?, false)
+            .const_int(
+                crate::conversion::resource_limit(
+                    length,
+                    bray_diagnostics::DiagnosticCodegenResource::ConstantArrayLength,
+                )?,
+                false,
+            )
             .into();
 
         Ok(value_type.const_named_struct(&values))

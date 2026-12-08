@@ -1,5 +1,5 @@
-use super::descriptor::ProfileOperation;
 use super::session::ProfileSession;
+use bray_profile::ProfileOperation;
 
 #[inline(always)]
 pub(crate) fn profile_operation<T>(

@@ -49,7 +49,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             &self.builder,
             range,
             next,
-            crate::conversion::resource_limit(start_index, "range_start_index")?,
+            crate::conversion::resource_limit(
+                start_index,
+                bray_diagnostics::DiagnosticCodegenResource::RangeStartIndex,
+            )?,
         )?;
 
         llvm(self.builder.build_store(pointer, range))?;

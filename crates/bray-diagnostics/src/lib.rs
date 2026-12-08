@@ -31,21 +31,23 @@ mod target_predicate;
 mod type_representation;
 
 pub use argument::{
-    DiagnosticAlignmentKind, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticArtifactDigest,
-    DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind, DiagnosticArtifactRequirement,
+    DiagnosticAlignmentKind, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticArtifactContentProblem,
+    DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind, DiagnosticArtifactRequirement,
     DiagnosticAssemblySyntaxKind, DiagnosticBorrowKind, DiagnosticCallableAbi, DiagnosticCallableParameter,
-    DiagnosticDebugInformationMode, DiagnosticDebugOutputMode, DiagnosticDependencyRequirementKind,
-    DiagnosticDependencySubjectKind, DiagnosticDocumentParseKind, DiagnosticEmissionArtifactOperation,
-    DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation, DiagnosticForeignSource, DiagnosticForeignText,
-    DiagnosticIoErrorKind, DiagnosticLayoutMeasure, DiagnosticLinkInputKind, DiagnosticLinkOptimizationReportProblem,
+    DiagnosticCodegenLimit, DiagnosticCodegenResource, DiagnosticDebugInformationMode, DiagnosticDebugOutputMode,
+    DiagnosticDependencyRequirementKind, DiagnosticDependencySubjectKind, DiagnosticDocumentParseKind,
+    DiagnosticEmissionArtifactOperation, DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation,
+    DiagnosticForeignSource, DiagnosticForeignText, DiagnosticIoErrorKind, DiagnosticLayoutMeasure,
+    DiagnosticLinkInputKind, DiagnosticLinkInputProvenanceKind, DiagnosticLinkOptimizationReportProblem,
     DiagnosticLinkRequirement, DiagnosticLinkRequirementKind, DiagnosticLinkedArtifactKind,
     DiagnosticLinkedProductKind, DiagnosticModuleTrust, DiagnosticName, DiagnosticNameKind, DiagnosticNameSource,
     DiagnosticNamedType, DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
-    DiagnosticNativeProductFailureKind, DiagnosticOutputSink, DiagnosticProductKind, DiagnosticRuntimeAbiVersion,
-    DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose, DiagnosticSelectionKind, DiagnosticSnippet,
-    DiagnosticSnippetSource, DiagnosticStandardLibraryManifestProblem, DiagnosticTargetFact,
-    DiagnosticTargetRepresentation, DiagnosticTargetValue, DiagnosticType, DiagnosticTypeArgument,
-    DiagnosticVisibility, bounded_snippet,
+    DiagnosticNativeProductFailureKind, DiagnosticNativeResolutionReason, DiagnosticOutputSink, DiagnosticProductKind,
+    DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose,
+    DiagnosticRuntimeRole, DiagnosticRuntimeRoleSourceReason, DiagnosticSelectionKind, DiagnosticSnippet,
+    DiagnosticSnippetSource, DiagnosticStandardLibraryManifestProblem, DiagnosticTargetConstraint,
+    DiagnosticTargetFact, DiagnosticTargetRepresentation, DiagnosticTargetValue, DiagnosticType,
+    DiagnosticTypeArgument, DiagnosticVisibility, bounded_snippet,
 };
 pub use bag::DiagnosticBag;
 pub use checking::{
@@ -77,16 +79,18 @@ pub use emission::{
     DiagnosticBindingFailure, DiagnosticEmissionArtifact, DiagnosticEmissionCodegenFailure,
     DiagnosticEmissionEvaluationFailure, DiagnosticEmissionFailure, DiagnosticEmissionLinkPlanFailure,
     DiagnosticEmissionPlanningFailure, DiagnosticEmissionStagingFailure, DiagnosticEvaluationFailureDetail,
-    DiagnosticFactRuntimeFailure, DiagnosticFailureField, DiagnosticFailureValue, DiagnosticForeignQueryFailure,
-    DiagnosticHostEnvironmentVariable, DiagnosticLlvmToolRole, DiagnosticPackageInterfaceFailure,
-    DiagnosticProductQueryFailure, DiagnosticSemanticQueryFailure, DiagnosticSemanticValueFailure,
+    DiagnosticFactRuntimeFailure, DiagnosticFailureFact, DiagnosticFailureField, DiagnosticFailureValue,
+    DiagnosticForeignQueryFailure, DiagnosticForeignQueryReason, DiagnosticHostEnvironmentVariable,
+    DiagnosticInvalidCompilationReason, DiagnosticLlvmToolRole, DiagnosticPackageInterfaceFailure,
+    DiagnosticProductQueryFailure, DiagnosticProductQueryReason, DiagnosticSemanticQueryFailure,
+    DiagnosticSemanticQueryReason, DiagnosticSemanticValueFailure, DiagnosticSourceRole,
     DiagnosticUnsupportedEmissionReason,
 };
 pub use id::DiagnosticId;
 pub use inspection::{
     DiagnosticBoundInspectionFailure, DiagnosticInspectionFailure, DiagnosticInspectionFailureDetail,
-    DiagnosticInspectionOutputFormat, DiagnosticInspectionTarget, DiagnosticLoweredInspectionFailure,
-    DiagnosticSymbolInspectionFailure,
+    DiagnosticInspectionFailureReason, DiagnosticInspectionOutputFormat, DiagnosticInspectionResource,
+    DiagnosticInspectionTarget, DiagnosticLoweredInspectionFailure, DiagnosticSymbolInspectionFailure,
 };
 pub use interface::{
     DiagnosticExecutableTemplateField, DiagnosticGenericArgumentKind, DiagnosticInterfaceCompressionFailure,

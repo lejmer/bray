@@ -355,7 +355,8 @@ fn field_pointer<'context>(
     field: usize,
     name: &str,
 ) -> Result<PointerValue<'context>, CodegenFailure> {
-    let field = crate::conversion::resource_limit(field, "callback_field_index")?;
+    let field =
+        crate::conversion::resource_limit(field, bray_diagnostics::DiagnosticCodegenResource::CallbackFieldIndex)?;
 
     llvm(builder.build_struct_gep(state_type, state, field, name))
 }

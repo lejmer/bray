@@ -278,7 +278,10 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             CodegenTypeKind::Opaque => Ok(self.context.struct_type(&[], false).into()),
             CodegenTypeKind::Aggregate(fields) => self.map_aggregate(mapping, fields),
             CodegenTypeKind::Array { element, length } => {
-                let length = crate::conversion::target_value(*length, "array_length")?;
+                let length = crate::conversion::target_value(
+                    *length,
+                    bray_diagnostics::DiagnosticTargetConstraint::ArrayLength,
+                )?;
 
                 Ok(self.map(*element)?.array_type(length).into())
             }
@@ -363,7 +366,10 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
 
             let field_type = self.map(field.ty())?;
 
-            let element = crate::conversion::target_value(elements.len(), "aggregate_field_count")?;
+            let element = crate::conversion::target_value(
+                elements.len(),
+                bray_diagnostics::DiagnosticTargetConstraint::AggregateFieldCount,
+            )?;
 
             elements.push(field_type);
             field_elements.push((element, field.offset_bytes()));
@@ -445,7 +451,7 @@ fn push_padding<'context>(
         return Ok(());
     }
 
-    let size = crate::conversion::target_value(size, "padding_size")?;
+    let size = crate::conversion::target_value(size, bray_diagnostics::DiagnosticTargetConstraint::PaddingSize)?;
 
     elements.push(context.i8_type().array_type(size).into());
 
@@ -463,7 +469,10 @@ fn push_alignment_carrier<'context>(
         .alignment()
         .get();
 
-    let lanes = crate::conversion::target_value(alignment, "alignment_carrier_lanes")?;
+    let lanes = crate::conversion::target_value(
+        alignment,
+        bray_diagnostics::DiagnosticTargetConstraint::AlignmentCarrierLanes,
+    )?;
 
     // Wide integers have target-limited ABI alignment. A zero-length vector array supplies
     // the requested power-of-two alignment without adding payload bytes or instructions.

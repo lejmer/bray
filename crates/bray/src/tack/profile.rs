@@ -117,6 +117,21 @@ fn load_profile(path: &Path) -> Result<CompilationProfileReport, DiagnosticBag> 
                 CompilationProfileValidationError::UnknownDescriptor { kind, id } => {
                     DiagnosticProfileValidationProblem::UnknownDescriptor { kind: diagnostic_descriptor_kind(kind), id }
                 }
+                CompilationProfileValidationError::UnknownDescriptorName { kind, id, name } => {
+                    DiagnosticProfileValidationProblem::UnknownDescriptorName {
+                        kind: diagnostic_descriptor_kind(kind),
+                        id,
+                        name: bray_diagnostics::DiagnosticSnippet::of(&name),
+                    }
+                }
+                CompilationProfileValidationError::MismatchedDescriptorIdentity { kind, id, name, expected } => {
+                    DiagnosticProfileValidationProblem::MismatchedDescriptorIdentity {
+                        kind: diagnostic_descriptor_kind(kind),
+                        id,
+                        name: bray_diagnostics::DiagnosticSnippet::of(&name),
+                        expected,
+                    }
+                }
                 CompilationProfileValidationError::InvalidRuntimeArtifactIdentity { index } => {
                     DiagnosticProfileValidationProblem::InvalidRuntimeArtifactIdentity { index }
                 }
@@ -223,13 +238,13 @@ mod tests {
             descriptors: CompilationProfileDescriptorCatalog {
                 operations: vec![CompilationProfileOperationDescriptor {
                     id: 1,
-                    name: "compiler.query.evaluate".to_owned(),
+                    name: "compiler.compilation.load".to_owned(),
                     category: CompilationProfileCategory::Work,
                     unit: CompilationProfileUnit::Nanoseconds,
                     aggregation: CompilationProfileAggregation::SumAndMaximum,
                     allowed_subjects: Vec::new(),
                 }],
-                queries: vec![CompilationProfileQueryDescriptor { id: 1_000, name: "syntax_tree".to_owned() }],
+                queries: vec![CompilationProfileQueryDescriptor { id: 1_071, name: "syntax_tree".to_owned() }],
                 metrics: vec![CompilationProfileMetricDescriptor {
                     id: 2_000,
                     name: "compiler.source.units".to_owned(),
@@ -252,7 +267,7 @@ mod tests {
                 maximum_active_workers: 1,
             }],
             queries: vec![CompilationProfileQueryStatistics {
-                id: 1_000,
+                id: 1_071,
                 requests: 2,
                 cache_hits: 1,
                 cache_misses: 1,
@@ -352,5 +367,73 @@ mod tests {
                 && *actual == unsupported.schema_revision
                 && *expected == COMPILATION_PROFILE_SCHEMA_REVISION
         )));
+    }
+
+    #[test]
+    fn stored_profiles_reject_descriptor_names_this_toolchain_does_not_define() {
+        let mut unknown = report(1_000_000);
+
+        unknown.descriptors.metrics[0].name = "compiler.retired.metric".to_owned();
+
+        let file = report_file(&unknown);
+
+        let result = run_profile_command(file.path().to_path_buf(), None, bray_tooling::OutputFormat::Text);
+
+        let diagnostic = result
+            .diagnostics()
+            .by_kind(bray_diagnostics::DiagnosticKind::ProjectCommandFailed)
+            .next()
+            .expect("profile validation must reject the unknown descriptor name");
+
+        assert!(diagnostic.args().iter().any(|argument| matches!(
+            argument.value(),
+            bray_diagnostics::DiagnosticArgValue::ProjectCommandFailure(
+                bray_diagnostics::DiagnosticProjectCommandFailure::ProfileValidation {
+                    path,
+                    problem: bray_diagnostics::DiagnosticProfileValidationProblem::UnknownDescriptorName {
+                        kind: bray_diagnostics::DiagnosticProfileDescriptorKind::Metric,
+                        id: 2_000,
+                        name,
+                    },
+                },
+            ) if path == file.path() && name.structured_output_source() == "compiler.retired.metric"
+        )));
+
+        assert!(
+            bray_messages::DiagnosticRenderer::english()
+                .render(diagnostic)
+                .message()
+                .contains(
+                    "names metric descriptor 2000 'compiler.retired.metric', which this toolchain does not define"
+                )
+        );
+    }
+
+    #[test]
+    fn stored_profiles_reject_descriptors_whose_identity_disagrees_with_their_name() {
+        let mut mismatched = report(1_000_000);
+
+        mismatched.descriptors.metrics[0].id = 2_001;
+        mismatched.metrics[0].id = 2_001;
+
+        let file = report_file(&mismatched);
+
+        let result = run_profile_command(file.path().to_path_buf(), None, bray_tooling::OutputFormat::Text);
+
+        let diagnostic = result
+            .diagnostics()
+            .by_kind(bray_diagnostics::DiagnosticKind::ProjectCommandFailed)
+            .next()
+            .expect("profile validation must reject the mismatched descriptor identity");
+
+        let rendered = bray_messages::DiagnosticRenderer::english().render(diagnostic);
+
+        // The temporary path differs between runs and platforms, so the text around it is exact.
+        assert!(rendered.message().starts_with("project command failed: profile report "));
+
+        assert!(rendered.message().ends_with(
+            "profile.json names metric descriptor 2001 'compiler.source.units', which this toolchain identifies as \
+             metric descriptor 2000"
+        ));
     }
 }

@@ -143,6 +143,105 @@ fn backend_support_program_failures_render_captured_output_as_text() {
 }
 
 #[test]
+fn codegen_limit_failures_name_the_exceeded_quantity_and_value() {
+    use bray_diagnostics::{
+        DiagnosticArtifactContentProblem, DiagnosticArtifactKind, DiagnosticCodegenLimit, DiagnosticCodegenResource,
+        DiagnosticTargetConstraint,
+    };
+
+    for (limit, expected) in [
+        (
+            DiagnosticCodegenLimit::Resource {
+                resource: DiagnosticCodegenResource::StaticArrayLength,
+                actual: 5_000_000_000,
+            },
+            "native-code generator 'llvm' cannot compile for target 'x86_64-unknown-linux-gnu': static array length \
+             5000000000 exceeds the supported range",
+        ),
+        (
+            DiagnosticCodegenLimit::TargetValue {
+                constraint: DiagnosticTargetConstraint::AllocationAlignment,
+                actual: 1 << 40,
+            },
+            "native-code generator 'llvm' cannot compile for target 'x86_64-unknown-linux-gnu': allocation alignment \
+             1099511627776 exceeds what the target supports",
+        ),
+        (
+            DiagnosticCodegenLimit::ArtifactContent {
+                artifact: DiagnosticArtifactKind::RelocatableObject,
+                problem: DiagnosticArtifactContentProblem::LengthExceeded,
+            },
+            "native-code generator 'llvm' cannot compile for target 'x86_64-unknown-linux-gnu': relocatable object \
+             content exceeds the supported artifact length",
+        ),
+    ] {
+        let diagnostic =
+            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::CodegenLimitExceeded, SeverityKind::Error)
+                .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
+                .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+                    "x86_64-unknown-linux-gnu",
+                )))
+                .with_arg(DiagnosticArg::codegen_limit(limit));
+
+        assert_eq!(DiagnosticRenderer::english().render(&diagnostic).message(), expected);
+    }
+}
+
+#[test]
+fn runtime_roles_render_as_catalog_phrases_and_platform_roles_as_spellings() {
+    use bray_diagnostics::{
+        DiagnosticFailureFact, DiagnosticForeignQueryFailure, DiagnosticForeignQueryReason,
+        DiagnosticNativeProductFailureKind, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose,
+        DiagnosticRuntimeRole,
+    };
+
+    let ownership = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::RuntimeArtifactMetadataInvalid,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
+    .with_arg(DiagnosticArg::runtime_artifact_problem(
+        DiagnosticRuntimeArtifactProblem::MissingRoleOwner {
+            purpose: DiagnosticRuntimeArtifactPurpose::Product,
+            role: DiagnosticRuntimeRole::ExecutionOwnerWorker,
+        },
+    ));
+
+    assert_eq!(
+        DiagnosticRenderer::english().render(&ownership).message(),
+        "runtime artifact metadata is invalid: runtime/bray-runtime.brayrt: product runtime surface has no owner for \
+         role: current worker ownership check"
+    );
+
+    let conflict = DiagnosticForeignQueryFailure::new(DiagnosticForeignQueryReason::ConflictingSourceRoles, [])
+        .with_facts([
+            DiagnosticFailureFact::RuntimeRole(DiagnosticRuntimeRole::RootCancellationRequest),
+            DiagnosticFailureFact::PlatformRole(crate::test_support::snippet("platform.context.identity")),
+        ]);
+
+    let diagnostic = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::NativeProductPreparationFailed,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.app")))
+    .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+        "x86_64-unknown-linux-gnu",
+    )))
+    .with_arg(DiagnosticArg::native_product_failure_kind(
+        DiagnosticNativeProductFailureKind::EvaluationForeign(conflict),
+    ));
+
+    assert_eq!(
+        DiagnosticRenderer::english().render(&diagnostic).message(),
+        "cannot prepare native product 'example.app' for target 'x86_64-unknown-linux-gnu': the same declaration \
+         cannot supply both a runtime role and a platform service. runtime role: root cancellation request. \
+         platform role: 'platform.context.identity'"
+    );
+}
+
+#[test]
 fn renderer_localizes_structured_emission_diagnostics() {
     let diagnostic = Diagnostic::new(
         DiagnosticId::new(0),
@@ -330,8 +429,7 @@ fn compiler_capacity_labels_identify_the_affected_source_construct() {
     .with_arg(DiagnosticArg::emission_failure(DiagnosticEmissionFailure::Evaluation(
         bray_diagnostics::DiagnosticEmissionEvaluationFailure::SemanticQuery(
             bray_diagnostics::DiagnosticSemanticQueryFailure::new(
-                "semantic_query_capacity",
-                "semantic_query_capacity_exceeded",
+                bray_diagnostics::DiagnosticSemanticQueryReason::CapacityExceeded,
                 [],
             ),
         ),
@@ -357,28 +455,25 @@ fn compiler_capacity_labels_identify_the_affected_source_construct() {
 #[test]
 fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context() {
     use bray_diagnostics::{
-        DiagnosticFailureField, DiagnosticFailureValue, DiagnosticNativeProductFailureDetail,
-        DiagnosticNativeProductFailureKind,
+        DiagnosticFailureFact, DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind,
+        DiagnosticRuntimeRoleSourceReason,
     };
 
     for (reason, expected) in [
-        ("codegen_invalid_runtime_role_source_binding", "source signature does not match"),
         (
-            "codegen_invalid_runtime_role_source_contract",
-            "does not satisfy its entry contract",
+            DiagnosticRuntimeRoleSourceReason::Binding,
+            "a runtime role source signature does not match the required native ABI",
+        ),
+        (
+            DiagnosticRuntimeRoleSourceReason::Contract,
+            "a runtime role source function does not satisfy its entry contract",
         ),
     ] {
-        let detail = DiagnosticNativeProductFailureDetail::new(
-            reason,
-            [
-                DiagnosticFailureField::new(
-                    "role",
-                    DiagnosticFailureValue::Name(crate::test_support::name("scheduler_admission")),
-                ),
-                DiagnosticFailureField::new("expected_panic_report_context", DiagnosticFailureValue::Boolean(false)),
-                DiagnosticFailureField::new("actual_panic_report_context", DiagnosticFailureValue::Boolean(true)),
-            ],
-        );
+        let detail = DiagnosticNativeProductFailureDetail::new(reason, []).with_facts([
+            DiagnosticFailureFact::RuntimeRole(bray_diagnostics::DiagnosticRuntimeRole::SchedulerAdmission),
+            DiagnosticFailureFact::ExpectedPanicReportContext(false),
+            DiagnosticFailureFact::ActualPanicReportContext(true),
+        ]);
 
         let diagnostic = Diagnostic::new(
             DiagnosticId::new(0),
@@ -397,13 +492,14 @@ fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context()
 
         let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
-        assert!(rendered.message().contains(expected));
-
-        assert!(rendered.message().contains("runtime role: scheduler_admission"));
-
-        assert!(rendered.message().contains("expected panic report context: false"));
-
-        assert!(rendered.message().contains("actual panic report context: true"));
+        assert_eq!(
+            rendered.message(),
+            format!(
+                "cannot prepare native product 'example.runtime' for target 'x86_64-unknown-linux-gnu': {expected}. \
+                 runtime role: scheduler admission. expected panic report context: false. actual panic report \
+                 context: true"
+            )
+        );
     }
 }
 

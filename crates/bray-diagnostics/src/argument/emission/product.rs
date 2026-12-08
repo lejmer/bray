@@ -52,27 +52,101 @@ pub enum DiagnosticProductKind {
     Test,
 }
 
-/// Exact locale-neutral context retained by one native-product planning failure.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct DiagnosticNativeProductFailureDetail {
-    reason: &'static str,
-    context: Box<[crate::DiagnosticFailureField]>,
+/// Way in which the selected native libraries disagree.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticNativeResolutionReason {
+    /// Two artifacts provide different native implementations of one library.
+    VariantConflict,
+    /// Two libraries disagree about the cleanup of one static declaration.
+    StaticConflict,
+    /// Distinct static instances share one cleanup ordering key.
+    StaticAmbiguousOrder,
+    /// A required static instance has no cleanup provider.
+    StaticMissing,
+    /// Static cleanup dependencies form a cycle.
+    StaticLifecycleCycle,
+    /// No selected library defines a required native symbol.
+    SymbolUnresolved,
+    /// More than one selected library defines a required native symbol.
+    SymbolDuplicate,
 }
 
-impl DiagnosticNativeProductFailureDetail {
-    /// Creates one exact failure detail from its stable leaf reason and typed context.
-    pub fn new(reason: &'static str, context: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
-        Self { reason, context: context.into() }
+impl DiagnosticNativeResolutionReason {
+    /// Returns the stable machine key for this reason.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::VariantConflict => "native_variant_conflict",
+            Self::StaticConflict => "native_static_conflict",
+            Self::StaticAmbiguousOrder => "native_static_ambiguous_order",
+            Self::StaticMissing => "native_static_missing",
+            Self::StaticLifecycleCycle => "native_static_lifecycle_cycle",
+            Self::SymbolUnresolved => "native_symbol_unresolved",
+            Self::SymbolDuplicate => "native_symbol_duplicate",
+        }
+    }
+}
+
+/// Way in which a runtime role source function does not fit its role.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticRuntimeRoleSourceReason {
+    /// The source signature differs from the role's native ABI.
+    Binding,
+    /// The source function does not satisfy the role's entry contract.
+    Contract,
+}
+
+impl DiagnosticRuntimeRoleSourceReason {
+    /// Returns the stable machine key for this reason.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Binding => "codegen_invalid_runtime_role_source_binding",
+            Self::Contract => "codegen_invalid_runtime_role_source_contract",
+        }
+    }
+}
+
+/// Exact locale-neutral context retained by one native-product planning failure.
+///
+/// A failure kind whose message depends on the reason fixes a typed reason. Every other kind keeps a stable key that
+/// only structured output presents.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct DiagnosticNativeProductFailureDetail<Reason = &'static str> {
+    reason: Reason,
+    context: Box<[crate::DiagnosticFailureField]>,
+    facts: Box<[crate::DiagnosticFailureFact]>,
+}
+
+impl<Reason: Copy> DiagnosticNativeProductFailureDetail<Reason> {
+    /// Creates one exact failure detail from its leaf reason and typed context.
+    pub fn new(reason: Reason, context: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
+        Self {
+            reason,
+            context: context.into(),
+            facts: Box::new([]),
+        }
     }
 
-    /// Returns the stable leaf reason.
-    pub const fn reason(&self) -> &'static str {
+    /// Returns the leaf reason.
+    pub const fn reason(&self) -> Reason {
         self.reason
     }
 
     /// Returns the complete typed leaf context.
     pub const fn context(&self) -> &[crate::DiagnosticFailureField] {
         &self.context
+    }
+
+    /// Adds the values that the failure message presents.
+    #[must_use]
+    pub fn with_facts(mut self, facts: impl Into<Box<[crate::DiagnosticFailureFact]>>) -> Self {
+        self.facts = facts.into();
+
+        self
+    }
+
+    /// Returns the values that the failure message presents.
+    pub const fn facts(&self) -> &[crate::DiagnosticFailureFact] {
+        &self.facts
     }
 }
 
@@ -85,11 +159,45 @@ pub enum DiagnosticNativeLinkInputFailure {
         name: crate::DiagnosticSnippet,
         /// Requested native-link category.
         link_kind: crate::DiagnosticNativeLinkKind,
-        /// Exact retained provider identity.
-        provenance_kind: &'static str,
+        /// Kind of provider that requested the input.
+        provenance_kind: DiagnosticLinkInputProvenanceKind,
         /// Stable provider identity when the provenance names one.
         provenance_identity: Option<crate::DiagnosticName>,
     },
+}
+
+/// Kind of provider that requested one native link input.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticLinkInputProvenanceKind {
+    /// The product itself.
+    Product,
+    /// A package dependency.
+    Package,
+    /// A platform-service provider package.
+    PlatformProvider,
+    /// The selected target profile.
+    TargetProfile,
+    /// The selected runtime.
+    Runtime,
+    /// A dependency of the selected runtime.
+    RuntimeDependency,
+    /// The host configuration.
+    HostConfiguration,
+}
+
+impl DiagnosticLinkInputProvenanceKind {
+    /// Returns the stable machine key for this provider kind.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Product => "product",
+            Self::Package => "package",
+            Self::PlatformProvider => "platform_provider",
+            Self::TargetProfile => "target_profile",
+            Self::Runtime => "runtime",
+            Self::RuntimeDependency => "runtime_dependency",
+            Self::HostConfiguration => "host_configuration",
+        }
+    }
 }
 
 impl DiagnosticNativeLinkInputFailure {
@@ -131,7 +239,7 @@ pub enum DiagnosticNativeProductFailureKind {
     /// Foreign-boundary construction violated an exact retained contract.
     EvaluationForeign(crate::DiagnosticForeignQueryFailure),
     CodegenTargetUnsupportedProfile,
-    NativeResolution(DiagnosticNativeProductFailureDetail),
+    NativeResolution(DiagnosticNativeProductFailureDetail<DiagnosticNativeResolutionReason>),
     RuntimeSelectionIncompatible(DiagnosticNativeProductFailureDetail),
     RuntimeSelectionMissingRoleOwner(DiagnosticNativeProductFailureDetail),
     RuntimeSelectionMissingCapabilityOwner(DiagnosticNativeProductFailureDetail),
@@ -155,7 +263,7 @@ pub enum DiagnosticNativeProductFailureKind {
         /// Largest width this compiler implementation can represent.
         maximum_bits: u16,
     },
-    CodegenInvalidAbiMapping(Option<DiagnosticNativeProductFailureDetail>),
+    CodegenInvalidAbiMapping(Option<DiagnosticNativeProductFailureDetail<DiagnosticRuntimeRoleSourceReason>>),
     CodegenUnsupportedType(DiagnosticNativeProductFailureDetail),
     CodegenLayoutOverflow(DiagnosticNativeProductFailureDetail),
 }
@@ -178,8 +286,8 @@ impl DiagnosticNativeProductFailureKind {
             Self::EvaluationProduct(failure) => failure.as_str(),
             Self::EvaluationForeign(failure) => failure.as_str(),
             Self::CodegenTargetUnsupportedProfile => "codegen_target_unsupported_profile",
-            Self::NativeResolution(detail)
-            | Self::RuntimeSelectionIncompatible(detail)
+            Self::NativeResolution(detail) => detail.reason().as_str(),
+            Self::RuntimeSelectionIncompatible(detail)
             | Self::RuntimeSelectionMissingRoleOwner(detail)
             | Self::RuntimeSelectionMissingCapabilityOwner(detail) => detail.reason(),
             Self::CodegenBackendUnsupportedTarget => "codegen_backend_unsupported_target",
@@ -197,7 +305,7 @@ impl DiagnosticNativeProductFailureKind {
             Self::CodegenUnsupportedType(detail) | Self::CodegenLayoutOverflow(detail) => detail.reason(),
             Self::CodegenExactIntegerCapacity { .. } => "codegen_exact_integer_capacity",
             Self::CodegenMirCapacityExceeded => "codegen_mir_capacity_exceeded",
-            Self::CodegenInvalidAbiMapping(Some(detail)) => detail.reason(),
+            Self::CodegenInvalidAbiMapping(Some(detail)) => detail.reason().as_str(),
             Self::CodegenInvalidAbiMapping(None) => "codegen_invalid_abi_mapping",
         }
     }

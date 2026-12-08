@@ -4,9 +4,9 @@ use std::thread::ThreadId;
 
 use bray_profile::CompilationProfileOutcome;
 
-use super::descriptor::{ProfileMetricKind, ProfileOperation, ProfileQueryKind};
 use super::distribution::{CountHistogram, DurationHistogram};
 use super::subject::ProfileSubjectRecord;
+use bray_profile::{ProfileMetricKind, ProfileOperation, ProfileQueryKind};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct ProfileAggregate {

@@ -239,7 +239,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             progress = llvm(self.builder.build_insert_value(
                 progress,
                 field,
-                crate::conversion::resource_limit(index, "frame_progress_field_index")?,
+                crate::conversion::resource_limit(
+                    index,
+                    bray_diagnostics::DiagnosticCodegenResource::FrameProgressFieldIndex,
+                )?,
                 "frame.progress.field",
             ))?
             .into_struct_value();

@@ -37,8 +37,6 @@ pub enum DiagnosticFailureValue {
     InterfaceSymbolIdentity(crate::DiagnosticInterfaceSymbolIdentity),
     /// Exact package-interface symbol graph problem.
     InterfaceSymbolGraphProblem(crate::DiagnosticInterfaceSymbolGraphProblem),
-    /// Exact package-interface validation failure.
-    InterfaceValidationFailure(crate::DiagnosticInterfaceValidationFailure),
     IoErrorKind(crate::DiagnosticIoErrorKind),
     /// Exact message reported by the host or an external library.
     Foreign(crate::DiagnosticForeignText),

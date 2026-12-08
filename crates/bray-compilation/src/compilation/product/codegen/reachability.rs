@@ -297,7 +297,7 @@ impl Compilation {
             .state
             .fact_runtime
             .complete_batch(root_instances, cancellation, |realization| {
-                self.profile_native_product_operation(crate::profile::ProfileOperation::NativeReachability, || {
+                self.profile_native_product_operation(bray_profile::ProfileOperation::NativeReachability, || {
                     cancellation.check()?;
 
                     let key = realization.key();

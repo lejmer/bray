@@ -54,7 +54,7 @@ pub(super) fn native_product_failure_kind(
         NativeProductPlanningError::InvalidRuntimeSelection(error) => runtime_selection_failure_kind(error),
         NativeProductPlanningError::ConflictingNativeArtifacts { first, second } => {
             Kind::NativeResolution(failure_detail(
-                "native_variant_conflict",
+                bray_diagnostics::DiagnosticNativeResolutionReason::VariantConflict,
                 [
                     path_failure_field("first_artifact", first),
                     path_failure_field("second_artifact", second),

@@ -440,7 +440,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         };
 
         let progress = self.build_frame_progress(
-            crate::conversion::resource_limit(kind, "host_effect_progress_kind")?,
+            crate::conversion::resource_limit(
+                kind,
+                bray_diagnostics::DiagnosticCodegenResource::HostEffectProgressKind,
+            )?,
             self.types
                 .context()
                 .i32_type()

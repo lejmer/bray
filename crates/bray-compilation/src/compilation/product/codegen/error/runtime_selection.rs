@@ -51,16 +51,17 @@ pub(super) fn runtime_selection_failure_kind(
 
 pub(super) fn native_resolution_detail(
     error: &bray_native_artifact::NativeResolutionError,
-) -> bray_diagnostics::DiagnosticNativeProductFailureDetail {
+) -> bray_diagnostics::DiagnosticNativeProductFailureDetail<bray_diagnostics::DiagnosticNativeResolutionReason> {
     use super::context::identity_failure_detail;
+    use bray_diagnostics::DiagnosticNativeResolutionReason as Reason;
     use bray_native_artifact::NativeResolutionError as Error;
 
     match error {
         Error::Unresolved(symbol) | Error::DuplicateStrong(symbol) => {
             let reason = if matches!(error, Error::Unresolved(_)) {
-                "native_symbol_unresolved"
+                Reason::SymbolUnresolved
             } else {
-                "native_symbol_duplicate"
+                Reason::SymbolDuplicate
             };
 
             failure_detail(
@@ -71,17 +72,17 @@ pub(super) fn native_resolution_detail(
                 )],
             )
         }
-        Error::ConflictingStatic(identity) => identity_failure_detail("native_static_conflict", "static", identity),
+        Error::ConflictingStatic(identity) => identity_failure_detail(Reason::StaticConflict, "static", identity),
         Error::AmbiguousStaticOrder { first, second } => failure_detail(
-            "native_static_ambiguous_order",
+            Reason::StaticAmbiguousOrder,
             [
                 crate::fact::diagnostic_context::identity_field("first_static", first),
                 crate::fact::diagnostic_context::identity_field("second_static", second),
             ],
         ),
-        Error::MissingStatic(identity) => identity_failure_detail("native_static_missing", "static", identity),
+        Error::MissingStatic(identity) => identity_failure_detail(Reason::StaticMissing, "static", identity),
         Error::StaticLifecycleCycle(identities) => failure_detail(
-            "native_static_lifecycle_cycle",
+            Reason::StaticLifecycleCycle,
             identities
                 .iter()
                 .map(|identity| crate::fact::diagnostic_context::identity_field("static", identity))

@@ -4,7 +4,10 @@ mod foreign_query;
 mod native_link;
 mod product_query;
 
-pub(super) use context::{diagnostic_failure_context, fact_runtime_failure_context, semantic_value_failure_context};
+pub(super) use context::{
+    codegen_limit_fields, diagnostic_failure_context, diagnostic_failure_facts, fact_runtime_failure_context,
+    semantic_value_failure_context,
+};
 #[cfg(feature = "analysis")]
 pub use failure::diagnostic_evaluation_failure_json;
 pub(super) use failure::{DiagnosticEmissionFailureJson, DiagnosticEmissionFieldJson, text_field};

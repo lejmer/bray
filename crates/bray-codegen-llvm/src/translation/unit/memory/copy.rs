@@ -30,7 +30,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "memory.copy.bytes",
         ))?;
 
-        let alignment = crate::conversion::target_value(layout.alignment().get(), "memory_copy_alignment")?;
+        let alignment = crate::conversion::target_value(
+            layout.alignment().get(),
+            bray_diagnostics::DiagnosticTargetConstraint::MemoryCopyAlignment,
+        )?;
 
         match kind {
             MemoryCopyKind::NonOverlapping => {
