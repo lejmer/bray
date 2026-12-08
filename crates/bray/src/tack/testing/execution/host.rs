@@ -107,10 +107,20 @@ fn terminal_result(path: &Path, command: &TestHostCommand) -> Result<TestHostRes
             operation: TestHostOperation::ReadResultFile,
             failure: DiagnosticProjectProcessFailure::Io(DiagnosticIoErrorKind::from(kind)),
         }),
-        TestProtocolError::Malformed
-        | TestProtocolError::InvalidUtf8(_)
-        | TestProtocolError::UnsupportedVersion(_)
-        | TestProtocolError::ResourceLimit => protocol(),
+        TestProtocolError::Malformed => {
+            TestInfrastructureFailure::new(TestInfrastructureFailureKind::ResultMalformed, None)
+        }
+        TestProtocolError::InvalidUtf8(error) => TestInfrastructureFailure::new(
+            TestInfrastructureFailureKind::ResultInvalidUtf8,
+            Some(error.valid_up_to() as u64),
+        ),
+        TestProtocolError::UnsupportedVersion(version) => TestInfrastructureFailure::new(
+            TestInfrastructureFailureKind::ResultUnsupportedVersion,
+            Some(u64::from(version)),
+        ),
+        TestProtocolError::ResourceLimit => {
+            TestInfrastructureFailure::new(TestInfrastructureFailureKind::ResultResourceLimit, None)
+        }
     })?;
 
     if result.command_id() != command.id() || result.catalog_digest() != command.catalog_digest() {
@@ -769,7 +779,8 @@ mod tests {
     fn missing_and_malformed_terminal_results_keep_their_specific_failure() {
         for (scenario, kind) in [
             ("missing", TestInfrastructureFailureKind::MissingOutcome),
-            ("malformed", TestInfrastructureFailureKind::Protocol),
+            // The fixture's text reads as an oversized frame length, so the frame budget rejects it first.
+            ("malformed", TestInfrastructureFailureKind::ResultResourceLimit),
         ] {
             let (directory, location) = fixture(scenario);
 

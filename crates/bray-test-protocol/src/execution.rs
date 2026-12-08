@@ -196,6 +196,14 @@ pub enum TestInfrastructureFailureKind {
     HostCommandUnreadable,
     /// The host could not write its result for the runner.
     HostResultUnwritable,
+    /// The host's result file is not a valid result record.
+    ResultMalformed,
+    /// A text field of the host's result is not UTF-8. The detail code is the byte offset in that field.
+    ResultInvalidUtf8,
+    /// The host's result uses a protocol version this runner does not support. The detail code is that version.
+    ResultUnsupportedVersion,
+    /// The host's result exceeds a protocol size limit.
+    ResultResourceLimit,
     /// Execution services for a test timeout could not be formed or retained.
     TimeoutRuntime,
     /// A timeout's native cancellation callback backing could not be admitted.

@@ -460,6 +460,10 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
         TestInfrastructureFailureKind::TimeoutClock(_) => 14,
         TestInfrastructureFailureKind::HostCommandUnreadable => 15,
         TestInfrastructureFailureKind::HostResultUnwritable => 16,
+        TestInfrastructureFailureKind::ResultMalformed => 17,
+        TestInfrastructureFailureKind::ResultInvalidUtf8 => 18,
+        TestInfrastructureFailureKind::ResultUnsupportedVersion => 19,
+        TestInfrastructureFailureKind::ResultResourceLimit => 20,
     });
 
     if let TestInfrastructureFailureKind::TimeoutClock(status) = failure.kind() {
@@ -510,6 +514,10 @@ fn decode_infrastructure_failure(decoder: &mut Decoder<'_>) -> Result<TestInfras
         )),
         15 => TestInfrastructureFailureKind::HostCommandUnreadable,
         16 => TestInfrastructureFailureKind::HostResultUnwritable,
+        17 => TestInfrastructureFailureKind::ResultMalformed,
+        18 => TestInfrastructureFailureKind::ResultInvalidUtf8,
+        19 => TestInfrastructureFailureKind::ResultUnsupportedVersion,
+        20 => TestInfrastructureFailureKind::ResultResourceLimit,
         _ => return Err(TestProtocolError::Malformed),
     };
 
