@@ -536,15 +536,26 @@ fn executable_template_failures_name_their_field_and_values() {
             "executable template has type reference 40, but only 12 entries are available",
         ),
         (
-            malformed(Cause::InvalidReference { field: DiagnosticInterfaceValidationField::Type, index: 4, available: 1 }),
+            malformed(Cause::InvalidReference {
+                field: DiagnosticInterfaceValidationField::Type,
+                index: 4,
+                available: 1,
+            }),
             "executable template has type reference 4, but only 1 entry is available",
         ),
         (
-            malformed(Cause::InvalidReference { field: DiagnosticInterfaceValidationField::Type, index: 0, available: 0 }),
+            malformed(Cause::InvalidReference {
+                field: DiagnosticInterfaceValidationField::Type,
+                index: 0,
+                available: 0,
+            }),
             "executable template has type reference 0, but no entries are available",
         ),
         (
-            malformed(Cause::UndeclaredReference { field: DiagnosticInterfaceValidationField::Type, index: 40 }),
+            malformed(Cause::UndeclaredReference {
+                field: DiagnosticInterfaceValidationField::Type,
+                index: 40,
+            }),
             "executable template has undeclared type reference 40",
         ),
         (
@@ -776,7 +787,13 @@ fn every_interface_validation_field_renders_as_an_english_phrase() {
             .unwrap_or_else(|| panic!("field {field:?} must render in the missing-field sentence: {message}"));
 
         assert!(!phrase.trim().is_empty(), "field {field:?} renders no phrase");
-        assert_eq!(phrases.insert(phrase.to_owned(), field), None, "field {field:?} repeats the phrase {phrase}");
+
+        assert_eq!(
+            phrases.insert(phrase.to_owned(), field),
+            None,
+            "field {field:?} repeats the phrase {phrase}"
+        );
+
         assert_eq!(keys.insert(field.as_str(), field), None, "field {field:?} repeats its JSON key");
         assert!(!phrase.contains('_'), "field {field:?} renders its machine key: {phrase}");
     }

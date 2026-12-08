@@ -94,10 +94,13 @@ impl InterfaceSemantics {
                                 return Err(broken_rule(Rule::OwnedInputOrder, None));
                             }
 
-                            if alternative.owned_inputs.iter().any(|ordinal| {
+                            if let Some(ordinal) = alternative.owned_inputs.iter().find(|ordinal| {
                                 ordinal.to_index().is_none_or(|index| index >= alternative.captures.len())
                             }) {
-                                return Err(broken_rule(Rule::OwnedInputOutOfRange, None));
+                                return Err(broken_rule(
+                                    Rule::OwnedInputOutOfRange,
+                                    Some(Subject::Capture(ordinal.raw())),
+                                ));
                             }
 
                             if let Some(call) = &alternative.call {

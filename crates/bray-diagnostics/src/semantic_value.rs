@@ -99,12 +99,18 @@ define_semantic_value_defects! {
     RetirementNotAddressed => "retirement_not_addressed";
     /// An ordered retirement lists a discharge that is not an addressed discharge of a typed cell.
     RetiredDischargeNotAddressed => "retired_discharge_not_addressed";
-    /// A direct or indirect disposal has no addressed route.
-    UnaddressedDisposal => "unaddressed_disposal";
-    /// A direct or indirect discharge has no addressed route.
-    UnaddressedDischarge => "unaddressed_discharge";
-    /// A direct or indirect disposal of captured values has an addressed route.
-    AddressedCapturedDisposal => "addressed_captured_disposal";
+    /// A direct disposal has no addressed route.
+    UnaddressedDirectDisposal => "unaddressed_direct_disposal";
+    /// An indirect disposal has no addressed route.
+    UnaddressedIndirectDisposal => "unaddressed_indirect_disposal";
+    /// A direct discharge has no addressed route.
+    UnaddressedDirectDischarge => "unaddressed_direct_discharge";
+    /// An indirect discharge has no addressed route.
+    UnaddressedIndirectDischarge => "unaddressed_indirect_discharge";
+    /// A direct disposal of captured values has an addressed route.
+    AddressedDirectCapturedDisposal => "addressed_direct_captured_disposal";
+    /// An indirect disposal of captured values has an addressed route.
+    AddressedIndirectCapturedDisposal => "addressed_indirect_captured_disposal";
     /// An unbounded mutation disposes captured values.
     UnboundedCapturedDisposal => "unbounded_captured_disposal";
     /// An unbounded mutation discharges a typed cell.

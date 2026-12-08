@@ -39,6 +39,11 @@ pub enum DiagnosticInterfaceValidationContext {
         /// Zero-based semantic record index.
         index: u64,
     },
+    /// One dependency contract in the semantic value tables.
+    DependencyContract {
+        /// Zero-based dependency contract table slot.
+        index: u64,
+    },
     /// Payload of one imported executable template.
     ExecutableTemplate,
     /// One component of a length-delimited external symbol key.
@@ -60,6 +65,7 @@ impl DiagnosticInterfaceValidationContext {
             Self::Section(_) => "section",
             Self::Record { .. } => "record",
             Self::SemanticRecord { .. } => "semantic_record",
+            Self::DependencyContract { .. } => "dependency_contract",
             Self::ExecutableTemplate => "executable_template",
             Self::ExternalSymbolKey { .. } => "external_symbol_key",
         }

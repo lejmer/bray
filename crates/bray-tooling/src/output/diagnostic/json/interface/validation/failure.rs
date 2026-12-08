@@ -224,6 +224,7 @@ fn validation_context_fields(
             fields.push(problem_text("record_kind", kind.as_str()));
             fields.push(problem_count_u64("record", *index));
         }
+        Context::DependencyContract { index } => fields.push(problem_count_u64("dependency_contract", *index)),
         Context::ExternalSymbolKey { component } => {
             fields.push(problem_count_u64("component", *component));
         }

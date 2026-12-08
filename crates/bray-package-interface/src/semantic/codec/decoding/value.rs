@@ -195,7 +195,10 @@ mod tests {
             assert_eq!(
                 encode_semantics(&semantics, &surface, InterfaceValidationLimits::default())
                     .expect_err("invalid dependency contract must be rejected"),
-                crate::semantic::codec::broken_rule(rule, None),
+                crate::InterfaceValidationError::Malformed {
+                    context: crate::InterfaceValidationContext::DependencyContract { index: 0 },
+                    cause: crate::InterfaceMalformedCause::SemanticRule { rule, subject: None },
+                },
             );
         }
     }

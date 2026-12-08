@@ -3,8 +3,8 @@ use bray_symbols::{
 };
 
 use crate::{
-    InterfaceIds, InterfaceLimit, InterfaceSemantics, InterfaceTypeId, InterfaceValidationError,
-    InterfaceValidationLimits,
+    InterfaceDependencyContract, InterfaceIds, InterfaceLimit, InterfaceSemantics, InterfaceTypeId,
+    InterfaceValidationContext, InterfaceValidationError, InterfaceValidationLimits,
 };
 
 use bray_diagnostics::DiagnosticInterfaceSemanticRule as Rule;
@@ -57,91 +57,112 @@ impl InterfaceSemantics {
             }
         }
 
-        for contract in &*self.dependency_contracts {
-            for requirement in contract.lifetime_requirements() {
-                validate_dependency_requirement(requirement, 0, limits, &mut Vec::new())?;
-            }
-
-            for requirement in contract.synchronous_cleanup() {
-                validate_cleanup_requirement(requirement)?;
-            }
-
-            self.validate_references(contract, symbol_count, dependency_count)?;
-            self.validate_captured_value_graph(contract, limits)?;
-
-            for outcome in contract.captured_values() {
-                outcome.ownership.check_canonical().map_err(invalid_dependency_value)?;
-
-                validate_owned_result(&outcome.ownership, limits)?;
-            }
-
-            let storage_rows = contract
-                .captured_values()
-                .iter()
-                .map(|outcome| (outcome.references.as_ref(), outcome.stored_values.as_ref()))
-                .chain(
-                    contract
-                        .failure_outcomes()
-                        .into_iter()
-                        .flatten()
-                        .map(|outcome| (outcome.references.as_ref(), outcome.stored_values.as_ref())),
-                );
-
-            // Decoding sorts these sets but does not merge them, so a repeated destination or a
-            // relation repeated with another provenance is a contradiction.
-            for (references, stored_values) in storage_rows.clone() {
-                let origin = |relation: &bray_symbols::DependencyBorrowRelation<_, _>| {
-                    relation
-                        .clone()
-                        .with_provenance(bray_symbols::DependencyReferenceProvenance::Alternatives)
-                };
-
-                if stored_values
-                    .windows(2)
-                    .any(|pair| pair[0].destination() == pair[1].destination())
-                {
-                    return Err(broken_rule(Rule::StoredValueDestinationDuplicate, None));
-                }
-
-                if references.windows(2).any(|pair| origin(&pair[0]) == origin(&pair[1])) {
-                    return Err(broken_rule(Rule::ReferenceRelationDuplicate, None));
-                }
-            }
-
-            for stored in storage_rows.clone().flat_map(|(_, stored)| stored) {
-                for (endpoint, destination) in std::iter::once((stored.destination(), true))
-                    .chain(stored.sources().iter().map(|source| (source, false)))
-                {
-                    let root = endpoint.subject().subject_root();
-
-                    if !(matches!(
-                        root,
-                        DependencySubjectRoot::Receiver
-                            | DependencySubjectRoot::Parameter(_)
-                            | DependencySubjectRoot::ProductStatic(_)
-                            | DependencySubjectRoot::ExactThreadStatic(_)
-                            | DependencySubjectRoot::StaticInstance(..)
-                    ) || destination && matches!(root, DependencySubjectRoot::Result))
-                    {
-                        let rule = if destination {
-                            Rule::StoredValueDestinationRoot
-                        } else {
-                            Rule::StoredValueSourceRoot
-                        };
-
-                        return Err(broken_rule(rule, None));
-                    }
-
-                    limits.check(InterfaceLimit::SemanticTypeDepth, u64::from(endpoint.dereferences()))?;
-
-                    if u64::from(endpoint.dereferences()) > bray_symbols::EXECUTION_CONDITION_WORK_LIMIT as u64 {
-                        return Err(broken_rule(Rule::StoredValueDereferenceLimit, None));
-                    }
-                }
-            }
-
-            contract.check_storage_effects().map_err(invalid_dependency_value)?;
+        for (index, contract) in self.dependency_contracts.iter().enumerate() {
+            self.validate_dependency_contract(contract, symbol_count, dependency_count, limits)
+                .map_err(|error| {
+                    super::surface::with_context(
+                        error,
+                        InterfaceValidationContext::DependencyContract { index: saturating_u64(index) },
+                    )
+                })?;
         }
+
+        Ok(())
+    }
+
+    /// Validates the meaning of one dependency contract.
+    fn validate_dependency_contract(
+        &self,
+        contract: &InterfaceDependencyContract,
+        symbol_count: usize,
+        dependency_count: usize,
+        limits: InterfaceValidationLimits,
+    ) -> Result<(), InterfaceValidationError> {
+        for requirement in contract.lifetime_requirements() {
+            validate_dependency_requirement(requirement, 0, limits, &mut Vec::new())?;
+        }
+
+        for requirement in contract.synchronous_cleanup() {
+            validate_cleanup_requirement(requirement)?;
+        }
+
+        self.validate_references(contract, symbol_count, dependency_count)?;
+        self.validate_captured_value_graph(contract, limits)?;
+
+        for outcome in contract.captured_values() {
+            outcome.ownership.check_canonical().map_err(invalid_dependency_value)?;
+
+            validate_owned_result(&outcome.ownership, limits)?;
+        }
+
+        let storage_rows = contract
+            .captured_values()
+            .iter()
+            .map(|outcome| (outcome.references.as_ref(), outcome.stored_values.as_ref()))
+            .chain(
+                contract
+                    .failure_outcomes()
+                    .into_iter()
+                    .flatten()
+                    .map(|outcome| (outcome.references.as_ref(), outcome.stored_values.as_ref())),
+            );
+
+        // Decoding sorts these sets but does not merge them, so a repeated destination or a
+        // relation repeated with another provenance is a contradiction.
+        for (references, stored_values) in storage_rows.clone() {
+            let origin = |relation: &bray_symbols::DependencyBorrowRelation<_, _>| {
+                relation
+                    .clone()
+                    .with_provenance(bray_symbols::DependencyReferenceProvenance::Alternatives)
+            };
+
+            if stored_values
+                .windows(2)
+                .any(|pair| pair[0].destination() == pair[1].destination())
+            {
+                return Err(broken_rule(Rule::StoredValueDestinationDuplicate, None));
+            }
+
+            if references.windows(2).any(|pair| origin(&pair[0]) == origin(&pair[1])) {
+                return Err(broken_rule(Rule::ReferenceRelationDuplicate, None));
+            }
+        }
+
+        for stored in storage_rows.clone().flat_map(|(_, stored)| stored) {
+            for (endpoint, destination) in std::iter::once((stored.destination(), true))
+                .chain(stored.sources().iter().map(|source| (source, false)))
+            {
+                let root = endpoint.subject().subject_root();
+
+                if !(matches!(
+                    root,
+                    DependencySubjectRoot::Receiver
+                        | DependencySubjectRoot::Parameter(_)
+                        | DependencySubjectRoot::ProductStatic(_)
+                        | DependencySubjectRoot::ExactThreadStatic(_)
+                        | DependencySubjectRoot::StaticInstance(..)
+                ) || destination && matches!(root, DependencySubjectRoot::Result))
+                {
+                    let rule = if destination {
+                        Rule::StoredValueDestinationRoot
+                    } else {
+                        Rule::StoredValueSourceRoot
+                    };
+
+                    return Err(broken_rule(rule, None));
+                }
+
+                limits.check(InterfaceLimit::SemanticTypeDepth, u64::from(endpoint.dereferences()))?;
+
+                if u64::from(endpoint.dereferences()) > bray_symbols::EXECUTION_CONDITION_WORK_LIMIT as u64 {
+                    return Err(broken_rule(Rule::StoredValueDereferenceLimit, None));
+                }
+            }
+        }
+
+        contract
+            .check_storage_effects()
+            .map_err(|(defect, _)| invalid_dependency_value(defect))?;
 
         Ok(())
     }
@@ -506,6 +527,11 @@ mod tests {
     use bray_symbols::{DependencyStoredValue, DependencyStoredValuePath, SymbolOrdinal};
     use bray_symbols::{DependencyWitnessCarrier, IntegerConstant};
 
+    /// Places a failure inside the first dependency contract, as value-graph validation reports it.
+    fn in_first_contract(error: crate::InterfaceValidationError) -> crate::InterfaceValidationError {
+        super::super::surface::with_context(error, crate::InterfaceValidationContext::DependencyContract { index: 0 })
+    }
+
     #[test]
     fn stored_values_require_physical_input_and_output_roots() {
         for (destination, source, broken) in [
@@ -545,7 +571,9 @@ mod tests {
 
             assert_eq!(
                 semantics.validate_value_graph(0, 0, InterfaceValidationLimits::default()),
-                broken.map_or(Ok(()), |rule| Err(crate::semantic::codec::broken_rule(rule, None))),
+                broken.map_or(Ok(()), |rule| Err(in_first_contract(crate::semantic::codec::broken_rule(
+                    rule, None
+                )))),
             );
         }
     }
@@ -616,7 +644,7 @@ mod tests {
 
         ownership.ownership = DependencyOwnedResult::Choice([].into());
 
-        let rule = |rule| Err(crate::semantic::codec::broken_rule(rule, None));
+        let rule = |rule| Err(in_first_contract(crate::semantic::codec::broken_rule(rule, None)));
 
         for (outcome, expected) in [
             (writes, rule(DiagnosticInterfaceSemanticRule::CapturedBindingOrder)),
@@ -628,10 +656,10 @@ mod tests {
             (references, rule(DiagnosticInterfaceSemanticRule::ReferenceRelationDuplicate)),
             (
                 ownership,
-                Err(crate::semantic::codec::invalid_semantic_value(
+                Err(in_first_contract(crate::semantic::codec::invalid_semantic_value(
                     crate::InterfaceValidationField::Dependency,
                     bray_diagnostics::DiagnosticSemanticValueDefect::OwnershipChoiceEmpty,
-                )),
+                ))),
             ),
         ] {
             assert_eq!(validate(outcome), expected);
@@ -643,10 +671,10 @@ mod tests {
         let input = InterfaceConstantTermId::new(0);
 
         let unsupported = || {
-            Err(crate::semantic::codec::broken_rule(
+            Err(in_first_contract(crate::semantic::codec::broken_rule(
                 DiagnosticInterfaceSemanticRule::TransferOutputSelectsElement,
                 None,
-            ))
+            )))
         };
 
         for (projection, expected) in [
@@ -686,10 +714,10 @@ mod tests {
     #[test]
     fn carrier_array_paths_require_fixed_unsigned_ordinals() {
         let rejected = || {
-            Err(crate::semantic::codec::broken_rule(
+            Err(in_first_contract(crate::semantic::codec::broken_rule(
                 DiagnosticInterfaceSemanticRule::CarrierElementOrdinal,
                 Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::ConstantTerm(0)),
-            ))
+            )))
         };
 
         for (kind, dynamic, expected) in [
@@ -760,10 +788,10 @@ mod tests {
             } else {
                 assert_eq!(
                     result,
-                    Err(crate::semantic::codec::broken_rule(
+                    Err(in_first_contract(crate::semantic::codec::broken_rule(
                         DiagnosticInterfaceSemanticRule::DependencyVariableUnbound,
                         None
-                    ))
+                    )))
                 );
             }
         }
@@ -778,10 +806,10 @@ mod tests {
 
         assert_eq!(
             semantics.validate_value_graph(0, 0, InterfaceValidationLimits::default()),
-            Err(crate::semantic::codec::broken_rule(
+            Err(in_first_contract(crate::semantic::codec::broken_rule(
                 DiagnosticInterfaceSemanticRule::DependencyVariableUnbound,
                 None
-            ))
+            )))
         );
     }
 }

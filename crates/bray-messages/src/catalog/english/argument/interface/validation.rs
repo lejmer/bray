@@ -438,6 +438,7 @@ fn format_context(context: &bray_diagnostics::DiagnosticInterfaceValidationConte
                 format_english_semantic_record_kind(*kind)
             )
         }
+        Context::DependencyContract { index } => format!("package-interface dependency contract {index}"),
         Context::ExecutableTemplate => "executable template".to_owned(),
         Context::ExternalSymbolKey { component } => {
             format!("package-interface external symbol key component {component}")

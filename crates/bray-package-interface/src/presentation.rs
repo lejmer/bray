@@ -266,6 +266,9 @@ const fn diagnostic_context(context: InterfaceValidationContext) -> DiagnosticIn
         InterfaceValidationContext::SemanticRecord { kind, index } => {
             DiagnosticInterfaceValidationContext::SemanticRecord { kind: diagnostic_semantic_record_kind(kind), index }
         }
+        InterfaceValidationContext::DependencyContract { index } => {
+            DiagnosticInterfaceValidationContext::DependencyContract { index }
+        }
         InterfaceValidationContext::ExecutableTemplate => DiagnosticInterfaceValidationContext::ExecutableTemplate,
         InterfaceValidationContext::ExternalSymbolKey { component } => {
             DiagnosticInterfaceValidationContext::ExternalSymbolKey { component }

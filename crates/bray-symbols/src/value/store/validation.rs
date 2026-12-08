@@ -262,8 +262,8 @@ pub(super) fn validate_dependency_template_data(
         }
     }
 
-    if let Err(defect) = data.check_storage_effects() {
-        panic!("invalid storage effects: {defect:?}");
+    if let Err((defect, effect)) = data.check_storage_effects() {
+        panic!("invalid storage effect {effect:?}: {defect:?}");
     }
 
     for effect in data.effects().iter().chain(data.cell_changes()) {

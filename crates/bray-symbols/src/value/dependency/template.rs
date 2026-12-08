@@ -529,20 +529,25 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
     }
 
     /// Checks that outcomes record only exact typed cell changes, that possible effects
-    /// establish no definite discharge, and that every effect route is valid.
-    pub fn check_storage_effects(&self) -> Result<(), bray_diagnostics::DiagnosticSemanticValueDefect> {
-        if !self.cell_changes().all(DependencyStorageEffect::is_cell_change) {
-            return Err(bray_diagnostics::DiagnosticSemanticValueDefect::CellChangeKind);
+    /// establish no definite discharge, and that every effect route is valid. A failure names
+    /// the defect and the effect that has it.
+    pub fn check_storage_effects(
+        &self,
+    ) -> Result<(), (bray_diagnostics::DiagnosticSemanticValueDefect, &super::super::StorageEffect<I>)> {
+        use bray_diagnostics::DiagnosticSemanticValueDefect as Defect;
+
+        if let Some(effect) = self.cell_changes().find(|effect| !effect.is_cell_change()) {
+            return Err((Defect::CellChangeKind, effect));
         }
 
-        if self.effects().iter().any(DependencyStorageEffect::is_discharge) {
-            return Err(bray_diagnostics::DiagnosticSemanticValueDefect::PossibleEffectDischarge);
+        if let Some(effect) = self.effects().iter().find(|effect| effect.is_discharge()) {
+            return Err((Defect::PossibleEffectDischarge, effect));
         }
 
         self.effects()
             .iter()
             .chain(self.cell_changes())
-            .try_for_each(DependencyStorageEffect::check_route)
+            .try_for_each(|effect| effect.check_route().map_err(|defect| (defect, effect)))
     }
 
     /// Returns possible mutations. An empty slice proves storage is unchanged.
@@ -602,13 +607,17 @@ mod tests {
         };
 
         assert_eq!(outcome(discharge.clone()).check_storage_effects(), Ok(()));
-        assert_eq!(outcome(write).check_storage_effects(), Err(Defect::CellChangeKind));
+
+        assert_eq!(
+            outcome(write.clone()).check_storage_effects(),
+            Err((Defect::CellChangeKind, &write))
+        );
 
         assert_eq!(
             <DependencyContractTemplateData>::new([])
-                .with_possible_effects([discharge])
+                .with_possible_effects([discharge.clone()])
                 .check_storage_effects(),
-            Err(Defect::PossibleEffectDischarge),
+            Err((Defect::PossibleEffectDischarge, &discharge)),
         );
     }
 

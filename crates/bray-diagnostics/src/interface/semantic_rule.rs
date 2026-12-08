@@ -359,6 +359,8 @@ pub enum DiagnosticInterfaceSemanticSubject {
     Parameter(u32),
     /// Constant value, by table slot.
     ConstantValue(u32),
+    /// Captured value of a deferred alternative, by zero-based position.
+    Capture(u32),
 }
 
 impl DiagnosticInterfaceSemanticSubject {
@@ -370,6 +372,7 @@ impl DiagnosticInterfaceSemanticSubject {
             Self::Type(_) => "type",
             Self::Parameter(_) => "parameter",
             Self::ConstantValue(_) => "constant_value",
+            Self::Capture(_) => "capture",
         }
     }
 
@@ -380,7 +383,8 @@ impl DiagnosticInterfaceSemanticSubject {
             | Self::ConstantTerm(slot)
             | Self::Type(slot)
             | Self::Parameter(slot)
-            | Self::ConstantValue(slot) => slot,
+            | Self::ConstantValue(slot)
+            | Self::Capture(slot) => slot,
         }
     }
 }

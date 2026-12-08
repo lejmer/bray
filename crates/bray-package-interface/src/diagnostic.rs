@@ -46,6 +46,11 @@ pub enum InterfaceValidationContext {
         /// Zero-based semantic record index.
         index: u64,
     },
+    /// One dependency contract in the semantic value tables.
+    DependencyContract {
+        /// Zero-based dependency contract table slot.
+        index: u64,
+    },
     /// Payload of one imported executable template.
     ExecutableTemplate,
     /// One component of a length-delimited external symbol key.

@@ -633,24 +633,28 @@ impl<Subject, Projection, Type, Callable, Requirement>
 
                 Ok(())
             }
-            Self::Direct { addressed: false, kind: Kind::Dispose(_), .. }
-            | Self::Indirect { addressed: false, kind: Kind::Dispose(_), .. } => {
-                Err(DiagnosticSemanticValueDefect::UnaddressedDisposal)
+            Self::Direct { addressed: false, kind: Kind::Dispose(_), .. } => {
+                Err(DiagnosticSemanticValueDefect::UnaddressedDirectDisposal)
             }
-            Self::Direct { addressed: false, kind: Kind::Discharge(_), .. }
-            | Self::Indirect { addressed: false, kind: Kind::Discharge(_), .. } => {
-                Err(DiagnosticSemanticValueDefect::UnaddressedDischarge)
+            Self::Indirect { addressed: false, kind: Kind::Dispose(_), .. } => {
+                Err(DiagnosticSemanticValueDefect::UnaddressedIndirectDisposal)
+            }
+            Self::Direct { addressed: false, kind: Kind::Discharge(_), .. } => {
+                Err(DiagnosticSemanticValueDefect::UnaddressedDirectDischarge)
+            }
+            Self::Indirect { addressed: false, kind: Kind::Discharge(_), .. } => {
+                Err(DiagnosticSemanticValueDefect::UnaddressedIndirectDischarge)
             }
             Self::Direct {
                 addressed: true,
                 kind: Kind::DisposeCaptured { .. },
                 ..
-            }
-            | Self::Indirect {
+            } => Err(DiagnosticSemanticValueDefect::AddressedDirectCapturedDisposal),
+            Self::Indirect {
                 addressed: true,
                 kind: Kind::DisposeCaptured { .. },
                 ..
-            } => Err(DiagnosticSemanticValueDefect::AddressedCapturedDisposal),
+            } => Err(DiagnosticSemanticValueDefect::AddressedIndirectCapturedDisposal),
             Self::UnboundedMutation { kind: Kind::DisposeCaptured { .. }, .. } => {
                 Err(DiagnosticSemanticValueDefect::UnboundedCapturedDisposal)
             }
@@ -930,12 +934,18 @@ mod tests {
                 retirement(direct(true, Kind::Retire), &[direct(true, Kind::Replace(()))]),
                 Err(Defect::RetiredDischargeNotAddressed),
             ),
-            (direct(false, Kind::Dispose(())), Err(Defect::UnaddressedDisposal)),
-            (indirect(false, Kind::Dispose(()), &[], 0), Err(Defect::UnaddressedDisposal)),
-            (direct(false, Kind::Discharge(())), Err(Defect::UnaddressedDischarge)),
-            (indirect(false, Kind::Discharge(()), &[], 0), Err(Defect::UnaddressedDischarge)),
-            (direct(true, captured), Err(Defect::AddressedCapturedDisposal)),
-            (indirect(true, captured, &[], 0), Err(Defect::AddressedCapturedDisposal)),
+            (direct(false, Kind::Dispose(())), Err(Defect::UnaddressedDirectDisposal)),
+            (
+                indirect(false, Kind::Dispose(()), &[], 0),
+                Err(Defect::UnaddressedIndirectDisposal),
+            ),
+            (direct(false, Kind::Discharge(())), Err(Defect::UnaddressedDirectDischarge)),
+            (
+                indirect(false, Kind::Discharge(()), &[], 0),
+                Err(Defect::UnaddressedIndirectDischarge),
+            ),
+            (direct(true, captured), Err(Defect::AddressedDirectCapturedDisposal)),
+            (indirect(true, captured, &[], 0), Err(Defect::AddressedIndirectCapturedDisposal)),
             (unbounded(captured), Err(Defect::UnboundedCapturedDisposal)),
             (unbounded(Kind::Discharge(())), Err(Defect::UnboundedDischarge)),
             (indirect(false, Kind::Write, &[1, 0], 1), Err(Defect::IndirectReadOrder)),
