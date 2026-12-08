@@ -141,10 +141,9 @@ impl DiagnosticRuntimeRoleSourceReason {
 
 /// Exact locale-neutral context retained by one native-product planning failure.
 ///
-/// A failure kind whose message depends on the reason fixes a typed reason. Every other kind keeps a stable key that
-/// only structured output presents.
+/// A failure kind with several causes fixes a typed reason. Every other kind is its own cause and carries no reason.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct DiagnosticNativeProductFailureDetail<Reason = &'static str> {
+pub struct DiagnosticNativeProductFailureDetail<Reason = ()> {
     reason: Reason,
     context: Box<[crate::DiagnosticFailureField]>,
     facts: Box<[crate::DiagnosticFailureFact]>,
@@ -323,22 +322,23 @@ impl DiagnosticNativeProductFailureKind {
             Self::CodegenTargetUnsupportedProfile => "codegen_target_unsupported_profile",
             Self::NativeResolution(detail) => detail.reason().as_str(),
             Self::RuntimeSelectionIncompatible(detail) => detail.reason().as_str(),
-            Self::RuntimeSelectionMissingRoleOwner(detail)
-            | Self::RuntimeSelectionMissingCapabilityOwner(detail) => detail.reason(),
+            Self::RuntimeSelectionMissingRoleOwner(_) => "runtime_selection_missing_role_owner",
+            Self::RuntimeSelectionMissingCapabilityOwner(_) => "runtime_selection_missing_capability_owner",
             Self::CodegenBackendUnsupportedTarget => "codegen_backend_unsupported_target",
             Self::CodegenBackendTargetMachineUnavailable => "codegen_backend_target_machine_unavailable",
-            Self::CodegenBackendUnbuiltTarget(detail)
-            | Self::CodegenBackendTargetLimit(detail)
-            | Self::CodegenBackendUnsupportedArtifact(detail)
-            | Self::CodegenBackendInvalidConfigurationDetail(detail)
-            | Self::CodegenBackendLibraryFailure(detail)
-            | Self::CodegenBackendToolFailure(detail)
-            | Self::CodegenBackendArtifactConstruction(detail)
-            | Self::CodegenBackendArtifactRead(detail) => detail.reason(),
+            Self::CodegenBackendUnbuiltTarget(_) => "codegen_backend_unbuilt_target",
+            Self::CodegenBackendTargetLimit(_) => "codegen_backend_target_limit",
+            Self::CodegenBackendUnsupportedArtifact(_) => "codegen_backend_unsupported_artifact",
+            Self::CodegenBackendInvalidConfigurationDetail(_) => "codegen_backend_invalid_configuration_report",
+            Self::CodegenBackendLibraryFailure(_) => "codegen_backend_library_failure",
+            Self::CodegenBackendToolFailure(_) => "codegen_backend_tool_failure",
+            Self::CodegenBackendArtifactConstruction(_) => "codegen_backend_artifact_construction",
+            Self::CodegenBackendArtifactRead(_) => "codegen_backend_artifact_read",
             Self::CodegenBackendInvalidConfiguration => "codegen_backend_invalid_configuration",
-            Self::CodegenBackendResourceLimit(detail) => detail.reason(),
+            Self::CodegenBackendResourceLimit(_) => "codegen_backend_resource_limit",
             Self::CodegenBackendUnavailable => "codegen_backend_unavailable",
-            Self::CodegenUnsupportedType(detail) | Self::CodegenLayoutOverflow(detail) => detail.reason(),
+            Self::CodegenUnsupportedType(_) => "codegen_unsupported_type",
+            Self::CodegenLayoutOverflow(_) => "codegen_layout_overflow",
             Self::CodegenExactIntegerCapacity { .. } => "codegen_exact_integer_capacity",
             Self::CodegenMirCapacityExceeded => "codegen_mir_capacity_exceeded",
             Self::CodegenInvalidAbiMapping(Some(detail)) => detail.reason().as_str(),

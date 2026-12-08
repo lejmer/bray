@@ -268,7 +268,7 @@ fn generator_reports_render_quoted_in_terminal_and_native_product_text() {
          'x86_64-unknown-linux-gnu' and reported \"bitcode writer failed\""
     );
 
-    let detail = DiagnosticNativeProductFailureDetail::new("codegen_backend_artifact_serialization", [])
+    let detail = DiagnosticNativeProductFailureDetail::new((), [])
         .with_facts([DiagnosticFailureFact::BackendReport(report)]);
 
     let native = Diagnostic::new(
@@ -332,10 +332,10 @@ fn target_causes_render_what_happened_in_terminal_and_native_product_text() {
          reported \"No available targets are compatible with triple\""
     );
 
-    let unbuilt = DiagnosticNativeProductFailureDetail::new("codegen_backend_unbuilt_target", [])
+    let unbuilt = DiagnosticNativeProductFailureDetail::new((), [])
         .with_facts([DiagnosticFailureFact::BackendReport(report)]);
 
-    let limit = DiagnosticNativeProductFailureDetail::new("codegen_backend_target_limit", []).with_facts([
+    let limit = DiagnosticNativeProductFailureDetail::new((), []).with_facts([
         DiagnosticFailureFact::CodegenLimit(DiagnosticCodegenLimit::TargetValue {
             constraint: DiagnosticTargetConstraint::AllocationAlignment,
             actual: 1 << 40,
@@ -476,7 +476,7 @@ fn runtime_capabilities_and_selection_causes_render_as_phrases() {
         ),
         (
             Kind::RuntimeSelectionMissingRoleOwner(
-                DiagnosticNativeProductFailureDetail::new("runtime_selection_missing_role_owner", [])
+                DiagnosticNativeProductFailureDetail::new((), [])
                     .with_facts([DiagnosticFailureFact::RuntimeRole(DiagnosticRuntimeRole::SchedulerAdmission)]),
             ),
             "the selected runtime has no owner for a required role. runtime role: scheduler admission",

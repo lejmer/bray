@@ -34,12 +34,12 @@ pub(super) fn runtime_selection_failure_kind(
             Kind::RuntimeSelectionIncompatible(detail)
         }
         RuntimeArtifactSelectionError::MissingRoleOwner(role) => Kind::RuntimeSelectionMissingRoleOwner(
-            failure_detail("runtime_selection_missing_role_owner", [])
+            failure_detail((), [])
                 .with_facts([DiagnosticFailureFact::RuntimeRole(role.diagnostic_role())]),
         ),
         RuntimeArtifactSelectionError::MissingCapabilityOwner(capability) => {
             Kind::RuntimeSelectionMissingCapabilityOwner(
-                failure_detail("runtime_selection_missing_capability_owner", [])
+                failure_detail((), [])
                     .with_facts([DiagnosticFailureFact::RuntimeCapability((*capability).into())]),
             )
         }

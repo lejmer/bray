@@ -142,23 +142,21 @@ fn native_product_failure_keys_are_unique_and_domain_named() {
             crate::DiagnosticRuntimeSelectionReason::RuntimeIdentityMismatch,
             [],
         )),
-        Kind::RuntimeSelectionMissingRoleOwner(native_product_detail("runtime_selection_missing_role_owner")),
-        Kind::RuntimeSelectionMissingCapabilityOwner(native_product_detail(
-            "runtime_selection_missing_capability_owner",
-        )),
+        Kind::RuntimeSelectionMissingRoleOwner(native_product_detail()),
+        Kind::RuntimeSelectionMissingCapabilityOwner(native_product_detail()),
         Kind::CodegenBackendUnsupportedTarget,
-        Kind::CodegenBackendUnbuiltTarget(native_product_detail("codegen_backend_unbuilt_target")),
+        Kind::CodegenBackendUnbuiltTarget(native_product_detail()),
         Kind::CodegenBackendTargetMachineUnavailable,
-        Kind::CodegenBackendUnsupportedArtifact(native_product_detail("codegen_backend_unsupported_artifact")),
+        Kind::CodegenBackendUnsupportedArtifact(native_product_detail()),
         Kind::CodegenBackendInvalidConfiguration,
-        Kind::CodegenBackendLibraryFailure(native_product_detail("codegen_backend_library_failure")),
-        Kind::CodegenBackendToolFailure(native_product_detail("codegen_backend_tool_failure")),
-        Kind::CodegenBackendArtifactConstruction(native_product_detail("codegen_backend_artifact_construction")),
+        Kind::CodegenBackendLibraryFailure(native_product_detail()),
+        Kind::CodegenBackendToolFailure(native_product_detail()),
+        Kind::CodegenBackendArtifactConstruction(native_product_detail()),
         Kind::CodegenBackendUnavailable,
         Kind::CodegenMirCapacityExceeded,
         Kind::CodegenInvalidAbiMapping(None),
-        Kind::CodegenUnsupportedType(native_product_detail("codegen_unsupported_type")),
-        Kind::CodegenLayoutOverflow(native_product_detail("codegen_layout_overflow")),
+        Kind::CodegenUnsupportedType(native_product_detail()),
+        Kind::CodegenLayoutOverflow(native_product_detail()),
     ];
 
     let keys = failures.each_ref().map(DiagnosticNativeProductFailureKind::as_str);
@@ -176,6 +174,6 @@ fn native_product_failure_keys_are_unique_and_domain_named() {
     }
 }
 
-fn native_product_detail(reason: &'static str) -> DiagnosticNativeProductFailureDetail {
-    DiagnosticNativeProductFailureDetail::new(reason, [])
+fn native_product_detail() -> DiagnosticNativeProductFailureDetail {
+    DiagnosticNativeProductFailureDetail::new((), [])
 }
