@@ -1048,7 +1048,7 @@ mod tests {
         assert_eq!(
             decode_words(&[5], None, |decoder| decoder.ty()),
             Err(template_error(InterfaceMalformedCause::InvalidReference {
-                field: ExecutableTemplateField::Type.into(),
+                field: crate::InterfaceValidationField::Type,
                 index: 5,
                 available: 0,
             }))
@@ -1058,7 +1058,7 @@ mod tests {
         assert_eq!(
             decode_words(&[5], Some(&ExecutableTemplateSlots::default()), |decoder| decoder.ty()),
             Err(template_error(InterfaceMalformedCause::UndeclaredReference {
-                field: ExecutableTemplateField::Type.into(),
+                field: crate::InterfaceValidationField::Type,
                 index: 5,
             }))
         );

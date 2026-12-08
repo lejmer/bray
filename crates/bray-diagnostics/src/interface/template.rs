@@ -44,13 +44,6 @@ define_executable_template_fields! {
     StorageKind => "storage_kind";
     StorageCount => "storage_count";
     StorageParameter => "storage_parameter";
-    Type => "type";
-    ConstantValue => "constant_value";
-    ConstantTerm => "constant_term";
-    Substitution => "substitution";
-    TraitApplication => "trait_application";
-    ImplementationInstance => "implementation_instance";
-    DependencyContract => "dependency_contract";
     SemanticValue => "semantic_value";
     SemanticValueCount => "semantic_value_count";
     TextValue => "text_value";
