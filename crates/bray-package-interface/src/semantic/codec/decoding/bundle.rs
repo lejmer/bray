@@ -262,9 +262,7 @@ pub(super) fn required_section<'bytes>(
 ) -> Result<ValidatedInterfaceSection<'bytes>, InterfaceValidationError> {
     optional_section(sections, tag).ok_or(InterfaceValidationError::Malformed {
         context: crate::InterfaceValidationContext::Section(tag),
-        cause: crate::InterfaceMalformedCause::Missing {
-            field: crate::InterfaceValidationField::RecordPayload,
-        },
+        cause: crate::InterfaceMalformedCause::Missing { field: crate::InterfaceValidationField::SectionTag },
     })
 }
 

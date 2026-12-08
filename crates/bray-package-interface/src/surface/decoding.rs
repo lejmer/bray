@@ -78,8 +78,8 @@ fn required_section(
 ) -> Result<ValidatedInterfaceSection<'_>, InterfaceValidationError> {
     interface.section(tag)?.ok_or_else(|| {
         malformed(
-            InterfaceValidationContext::Artifact,
-            InterfaceMalformedCause::Missing { field: section_field(tag) },
+            InterfaceValidationContext::Section(tag),
+            InterfaceMalformedCause::Missing { field: InterfaceValidationField::SectionTag },
         )
     })
 }
@@ -474,18 +474,6 @@ fn section_context(section: ValidatedInterfaceSection<'_>) -> InterfaceValidatio
 
 fn record_context(section: ValidatedInterfaceSection<'_>, index: usize) -> InterfaceValidationContext {
     InterfaceValidationContext::Record { section: section.tag(), index: index as u64 }
-}
-
-fn section_field(tag: InterfaceSectionTag) -> InterfaceValidationField {
-    match tag {
-        InterfaceSectionTag::Strings => InterfaceValidationField::String,
-        InterfaceSectionTag::PackageMetadata => InterfaceValidationField::Identity,
-        InterfaceSectionTag::Dependencies => InterfaceValidationField::Dependency,
-        InterfaceSectionTag::SymbolIdentities => InterfaceValidationField::SymbolName,
-        InterfaceSectionTag::Relationships => InterfaceValidationField::Reference,
-        InterfaceSectionTag::ExportedLookup => InterfaceValidationField::Reference,
-        _ => InterfaceValidationField::Value,
-    }
 }
 
 fn validate_order<T: Ord>(values: &[T], section: InterfaceSectionTag) -> Result<(), InterfaceValidationError> {
