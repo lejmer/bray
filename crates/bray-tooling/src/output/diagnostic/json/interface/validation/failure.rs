@@ -112,6 +112,12 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
                 problem_text("actual", hex_bytes(actual)),
             ],
         ),
+        Failure::InvalidPackageVersion { context, text } => problem(
+            failure.as_str(),
+            validation_context_fields(context)
+                .into_iter()
+                .chain([problem_text("text", text.as_ref())]),
+        ),
         Failure::ImplementationInterfaceIdentityMismatch { expected, actual } => problem(
             failure.as_str(),
             [

@@ -440,7 +440,8 @@ fn package_version(
     value: &str,
     context: InterfaceValidationContext,
 ) -> Result<PackageVersion, InterfaceValidationError> {
-    PackageVersion::try_new(value).ok_or_else(|| invalid_value(context, InterfaceValidationField::PackageVersion))
+    PackageVersion::try_new(value)
+        .ok_or_else(|| InterfaceValidationError::InvalidPackageVersion { context, text: value.into() })
 }
 
 fn product_identity(

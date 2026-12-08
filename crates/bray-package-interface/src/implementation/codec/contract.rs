@@ -65,9 +65,12 @@ pub(in crate::implementation) fn decode_identity(
         crate::implementation::missing(crate::InterfaceValidationField::PackageName),
     )?;
 
-    let version = PackageVersion::try_new(&read_string(&mut reader, limits)?).ok_or(
-        crate::implementation::invalid_value(crate::InterfaceValidationField::PackageVersion),
-    )?;
+    let version_text = read_string(&mut reader, limits)?;
+
+    let version = PackageVersion::try_new(&version_text).ok_or_else(|| InterfaceValidationError::InvalidPackageVersion {
+        context: crate::InterfaceValidationContext::Artifact,
+        text: version_text.as_ref().into(),
+    })?;
 
     let product = InterfaceProductIdentity::try_new(read_string(&mut reader, limits)?).ok_or(
         crate::implementation::missing(crate::InterfaceValidationField::ProductName),

@@ -698,6 +698,13 @@ pub enum InterfaceValidationError {
         /// Target compatibility digest retained by the executable template.
         actual: [u8; 32],
     },
+    /// A package version is not a valid semantic version.
+    InvalidPackageVersion {
+        /// Region containing the version.
+        context: InterfaceValidationContext,
+        /// Rejected version text.
+        text: Box<str>,
+    },
     /// A package implementation artifact belongs to a different package-interface surface.
     ImplementationInterfaceIdentityMismatch {
         /// Interface identity required by dependency selection.

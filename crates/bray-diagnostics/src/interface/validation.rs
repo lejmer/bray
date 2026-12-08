@@ -663,6 +663,13 @@ pub enum DiagnosticInterfaceValidationFailure {
         /// Target compatibility digest declared by the executable template.
         actual: [u8; 32],
     },
+    /// A package version is not a valid semantic version.
+    InvalidPackageVersion {
+        /// Region containing the version.
+        context: DiagnosticInterfaceValidationContext,
+        /// Rejected version text.
+        text: Box<str>,
+    },
     /// An implementation artifact belongs to a different package interface.
     ImplementationInterfaceIdentityMismatch {
         /// Package-interface identity required by the consumer.
@@ -753,6 +760,7 @@ impl DiagnosticInterfaceValidationFailure {
             Self::SpecializationKeyMismatch { .. } => "specialization_key_mismatch",
             Self::ImplementationConfigurationMismatch { .. } => "implementation_configuration_mismatch",
             Self::ExecutableTemplateTargetMismatch { .. } => "executable_template_target_mismatch",
+            Self::InvalidPackageVersion { .. } => "invalid_package_version",
             Self::ImplementationInterfaceIdentityMismatch { .. } => "implementation_interface_identity_mismatch",
             Self::ImplementationDependencyMismatch { .. } => "implementation_dependency_mismatch",
             Self::SectionChecksumMismatch { .. } => "section_checksum_mismatch",

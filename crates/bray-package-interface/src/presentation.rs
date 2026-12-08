@@ -44,6 +44,7 @@ const fn diagnostic_kind(error: &InterfaceValidationError) -> DiagnosticKind {
         | InterfaceValidationError::TrailingBytes { .. }
         | InterfaceValidationError::Malformed { .. }
         | InterfaceValidationError::InvalidUtf8 { .. }
+        | InterfaceValidationError::InvalidPackageVersion { .. }
         | InterfaceValidationError::Compression { .. }
         | InterfaceValidationError::DigestUnavailable { .. }
         | InterfaceValidationError::AllocationUnavailable { .. }
@@ -221,6 +222,12 @@ pub(crate) fn diagnostic_failure(error: &InterfaceValidationError) -> Diagnostic
             DiagnosticInterfaceValidationFailure::ExecutableTemplateTargetMismatch {
                 expected: *expected,
                 actual: *actual,
+            }
+        }
+        InterfaceValidationError::InvalidPackageVersion { context, text } => {
+            DiagnosticInterfaceValidationFailure::InvalidPackageVersion {
+                context: diagnostic_context(*context),
+                text: text.clone(),
             }
         }
         InterfaceValidationError::ImplementationInterfaceIdentityMismatch { expected, actual } => {
