@@ -288,6 +288,7 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::RequiredFlags => Diagnostic::RequiredFlags,
         Field::DeclaredFileLength => Diagnostic::DeclaredFileLength,
         Field::DirectoryOffset => Diagnostic::DirectoryOffset,
+        Field::DirectoryEnd => Diagnostic::DirectoryEnd,
         Field::DirectoryLength => Diagnostic::DirectoryLength,
         Field::ContentHash => Diagnostic::ContentHash,
         Field::ArtifactHash => Diagnostic::ArtifactHash,
@@ -353,10 +354,11 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::TemplateNode => Diagnostic::TemplateNode,
         Field::SymbolKeyShape => Diagnostic::SymbolKeyShape,
         Field::DeclarationIdentityShape => Diagnostic::DeclarationIdentityShape,
+        Field::SemanticDirectoryEntry => Diagnostic::SemanticDirectoryEntry,
         Field::SemanticRecordKind => Diagnostic::SemanticRecordKind,
         Field::SemanticValueVariant => Diagnostic::SemanticValueVariant,
         Field::RuntimeCapability => Diagnostic::RuntimeCapability,
-        Field::ExecutionLane => Diagnostic::ExecutionLane,
+        Field::ExecutionLaneRequirement => Diagnostic::ExecutionLaneRequirement,
         Field::RelationshipKind => Diagnostic::RelationshipKind,
         Field::RelationshipMutation => Diagnostic::RelationshipMutation,
         Field::ProductKind => Diagnostic::ProductKind,
@@ -426,6 +428,9 @@ const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> Diagnosti
         }
         InterfaceMalformedCause::OrderingViolationAt { field, index } => {
             DiagnosticInterfaceMalformedCause::OrderingViolationAt { field: diagnostic_field(field), index }
+        }
+        InterfaceMalformedCause::DuplicateAt { field, index } => {
+            DiagnosticInterfaceMalformedCause::DuplicateAt { field: diagnostic_field(field), index }
         }
         InterfaceMalformedCause::Duplicate { field, index } => {
             DiagnosticInterfaceMalformedCause::Duplicate { field: diagnostic_field(field), index }

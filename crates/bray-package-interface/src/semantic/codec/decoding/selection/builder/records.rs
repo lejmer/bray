@@ -198,8 +198,9 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
 
         let coherence: InterfaceCoherenceRecord = tables.coherence.decode(index, &mut self.context, decode_value)?;
 
+        // The implementation record named this coherence record, which must list it in return.
         if !coherence.implementations.contains(&self.owner) {
-            return Err(self.directory_rule(Rule::DirectoryRecordOwner));
+            return Err(self.directory_rule(Rule::CoherenceOmitsImplementation));
         }
 
         self.include_value(&coherence);

@@ -77,6 +77,8 @@ pub enum InterfaceValidationField {
     DeclaredFileLength,
     /// Section-directory offset.
     DirectoryOffset,
+    /// End offset of the implementation directory.
+    DirectoryEnd,
     /// Section-directory length.
     DirectoryLength,
     /// Semantic content hash.
@@ -207,6 +209,8 @@ pub enum InterfaceValidationField {
     SymbolKeyShape,
     /// Shape tag of a declaration identity.
     DeclarationIdentityShape,
+    /// Entry of the semantic record directory.
+    SemanticDirectoryEntry,
     /// Kind tag of a semantic record directory entry.
     SemanticRecordKind,
     /// Variant tag of a semantic value outside any named family.
@@ -214,7 +218,7 @@ pub enum InterfaceValidationField {
     /// Runtime capability tag.
     RuntimeCapability,
     /// Execution lane requirement tag.
-    ExecutionLane,
+    ExecutionLaneRequirement,
     /// Kind tag of a symbol relationship.
     RelationshipKind,
     /// Mutation flag of a symbol relationship.
@@ -361,6 +365,11 @@ pub enum InterfaceMalformedCause {
     },
     /// An entry broke the required strict ordering of a value that has no number.
     OrderingViolationAt {
+        field: InterfaceValidationField,
+        index: u64,
+    },
+    /// An entry repeated a unique value that has no number.
+    DuplicateAt {
         field: InterfaceValidationField,
         index: u64,
     },

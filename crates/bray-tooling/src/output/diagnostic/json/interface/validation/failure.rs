@@ -295,6 +295,7 @@ fn malformed_cause_fields(
         Cause::MissingAt { field, index }
         | Cause::InvalidValueAt { field, index }
         | Cause::OrderingViolationAt { field, index }
+        | Cause::DuplicateAt { field, index }
         | Cause::UndeclaredReference { field, index } => {
             fields.push(problem_text("field", field.as_str()));
             fields.push(problem_count_u64("index", index));

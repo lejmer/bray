@@ -196,8 +196,8 @@ fn encode_payloads(
         return Err(PackageImplementationArtifactBuildError::InvalidArtifact(
             InterfaceValidationError::Malformed {
                 context: crate::InterfaceValidationContext::Directory,
-                cause: crate::InterfaceMalformedCause::Duplicate {
-                    field: crate::InterfaceValidationField::EntryKind,
+                cause: crate::InterfaceMalformedCause::DuplicateAt {
+                    field: crate::InterfaceValidationField::PayloadDiscriminator,
                     index: index as u64 + 1,
                 },
             },

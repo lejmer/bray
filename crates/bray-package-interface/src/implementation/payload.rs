@@ -113,10 +113,12 @@ pub(super) fn decode_native_binding(
 
     let symbol = read_nonempty_string(&mut reader, limits)?;
 
-    let lanes = reader.read_u8().map_err(wire_error(InterfaceValidationField::ExecutionLane))?;
+    let lanes = reader
+        .read_u8()
+        .map_err(wire_error(InterfaceValidationField::ExecutionLaneRequirement))?;
 
     if lanes >> ExecutionLaneRequirement::ALL.len() != 0 {
-        return Err(invalid_discriminant(InterfaceValidationField::ExecutionLane, lanes));
+        return Err(invalid_discriminant(InterfaceValidationField::ExecutionLaneRequirement, lanes));
     }
 
     reader.finish().map_err(wire_error(InterfaceValidationField::RecordPayload))?;

@@ -174,8 +174,12 @@ pub(super) fn decode_runtime_record(
     let capabilities =
         read_tags::<RuntimeCapability>(crate::InterfaceValidationField::RuntimeCapability, reader, limits, context)?;
 
-    let lanes =
-        read_tags::<ExecutionLaneRequirement>(crate::InterfaceValidationField::ExecutionLane, reader, limits, context)?;
+    let lanes = read_tags::<ExecutionLaneRequirement>(
+        crate::InterfaceValidationField::ExecutionLaneRequirement,
+        reader,
+        limits,
+        context,
+    )?;
 
     Ok(InterfaceRuntimeRequirement::new(
         owner,
@@ -239,25 +243,33 @@ fn read_tags<T: WireTag + Ord>(
     context: &mut SemanticDecodeContext,
 ) -> Result<Vec<T>, InterfaceValidationError> {
     let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-    let mut values: Vec<(u32, T)> = context.allocate_items(reader, count)?;
+    let mut values: Vec<T> = context.allocate_items(reader, count)?;
 
-    for _ in 0..count {
+    for index in 0..count {
         let raw = read_u32(reader)?;
+        let value = decode_tag(field, raw)?;
 
-        values.push((raw, decode_tag(field, raw)?));
+        // The set is canonical in the order of the tag's meaning, which the encoder sorts by.
+        if let Some(previous) = values.last() {
+            let cause = match previous.cmp(&value) {
+                std::cmp::Ordering::Less => None,
+                std::cmp::Ordering::Equal => {
+                    Some(crate::InterfaceMalformedCause::Duplicate { field, index: u64::from(raw) })
+                }
+                std::cmp::Ordering::Greater => {
+                    Some(crate::InterfaceMalformedCause::OrderingViolationAt { field, index: index as u64 })
+                }
+            };
+
+            if let Some(cause) = cause {
+                return Err(crate::semantic::codec::malformed(cause));
+            }
+        }
+
+        values.push(value);
     }
 
-    if let Some(pair) = values.windows(2).find(|pair| pair[0].1 >= pair[1].1) {
-        return Err(crate::semantic::codec::malformed(
-            crate::InterfaceMalformedCause::OrderingViolation {
-                field,
-                previous: u64::from(pair[0].0),
-                actual: u64::from(pair[1].0),
-            },
-        ));
-    }
-
-    Ok(values.into_iter().map(|(_, value)| value).collect())
+    Ok(values)
 }
 
 pub(super) fn decode_provenance(
@@ -292,4 +304,63 @@ pub(super) fn decode_provenance(
     semantics.provenance = values.into();
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_runtime_interface::RuntimeCapability;
+
+    use crate::semantic::codec::common::SemanticDecodeContext;
+    use crate::wire::{WireEncoder, WireReader};
+    use crate::{
+        InterfaceMalformedCause, InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
+    };
+
+    fn read(tags: &[u32]) -> Result<Vec<RuntimeCapability>, InterfaceValidationError> {
+        let mut encoder = WireEncoder::new();
+
+        encoder.write_u32(u32::try_from(tags.len()).expect("fixture tag count fits"));
+
+        for tag in tags {
+            encoder.write_u32(*tag);
+        }
+
+        let limits = InterfaceValidationLimits::default();
+
+        super::read_tags(
+            InterfaceValidationField::RuntimeCapability,
+            &mut WireReader::new(encoder.bytes()),
+            limits,
+            &mut SemanticDecodeContext::new(limits),
+        )
+    }
+
+    #[test]
+    fn tag_sets_follow_the_order_of_their_meaning() {
+        let field = InterfaceValidationField::RuntimeCapability;
+
+        // Performance observation has wire tag 8 but sorts before cooperative execution, tag 1.
+        assert_eq!(
+            read(&[8, 1]),
+            Ok(vec![
+                RuntimeCapability::PerformanceObservation,
+                RuntimeCapability::CooperativeExecution
+            ])
+        );
+
+        assert_eq!(
+            read(&[1, 8]),
+            Err(crate::semantic::codec::malformed(
+                InterfaceMalformedCause::OrderingViolationAt { field, index: 1 }
+            ))
+        );
+
+        assert_eq!(
+            read(&[2, 2]),
+            Err(crate::semantic::codec::malformed(InterfaceMalformedCause::Duplicate {
+                field,
+                index: 2
+            }))
+        );
+    }
 }

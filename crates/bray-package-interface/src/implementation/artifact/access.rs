@@ -228,7 +228,7 @@ impl PackageImplementationArtifact {
             return Ok(None);
         };
 
-        let payload = nonempty_payload(self.payload(index, entry)?)?;
+        let payload = nonempty_payload(self.payload(index, entry)?, entry)?;
 
         // Loading checked each executable template family's size and member discriminators.
         let template = InterfaceExecutableTemplate::new(owner, identity, entry.family_size, payload)
@@ -286,7 +286,7 @@ impl PackageImplementationArtifact {
             InterfaceSymbolId::new(0),
             MirExecutableTemplateId::ROOT,
             1,
-            nonempty_payload(mir.shared_payload())?,
+            nonempty_payload(mir.shared_payload(), entry)?,
         )
         .expect("the root of a one-member family is a member");
 
@@ -420,11 +420,17 @@ impl PackageImplementationArtifact {
     }
 }
 
-/// Rejects an executable template payload without bytes.
-fn nonempty_payload<P: AsRef<[u8]>>(payload: P) -> Result<P, InterfaceValidationError> {
+/// Rejects an executable template payload without bytes, naming the directory entry that holds it.
+fn nonempty_payload<P: AsRef<[u8]>>(
+    payload: P,
+    entry: &super::model::ImplementationDirectoryEntry,
+) -> Result<P, InterfaceValidationError> {
     if payload.as_ref().is_empty() {
         return Err(InterfaceValidationError::Malformed {
-            context: crate::InterfaceValidationContext::Artifact,
+            context: crate::InterfaceValidationContext::ImplementationEntry {
+                index: entry.index,
+                raw_kind: entry.raw_kind,
+            },
             cause: crate::InterfaceMalformedCause::Missing {
                 field: crate::InterfaceValidationField::RecordPayload,
             },

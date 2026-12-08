@@ -245,3 +245,148 @@ fn artifacts_publish_complete_inspectable_identity_and_reject_configuration_mism
         Err(InterfaceValidationError::ImplementationConfigurationMismatch { .. })
     ));
 }
+
+/// Encodes the fixture's identity and one owner's executable templates without build-time family checks.
+fn encoded_templates(templates: &[InterfaceExecutableTemplate]) -> std::sync::Arc<[u8]> {
+    let fixture = artifact_fixture();
+
+    let identity = super::super::construction::implementation_identity(
+        &fixture.interface,
+        fixture.bundle.surface(),
+        fixture.bundle.semantics(),
+        fixture.bundle.implementation_configuration().clone(),
+    );
+
+    encode_artifact(&identity, &[], templates, &[], &[], None, &[], &[])
+        .unwrap_or_else(|error| panic!("test artifact must encode: {error:?}"))
+}
+
+fn template(identity: u32, family_size: u32, payload: u8) -> InterfaceExecutableTemplate {
+    let owner = generic_callable_owner(&artifact_fixture().bundle);
+
+    InterfaceExecutableTemplate::new(owner, bray_ir::MirExecutableTemplateId::new(identity), family_size, [payload])
+        .unwrap_or_else(|| panic!("non-empty executable payload must be valid"))
+}
+
+#[test]
+fn executable_template_family_failures_name_the_directory_entry() {
+    let service = Some(bray_runtime_interface::PlatformServiceRole::StandardOutputFlush);
+
+    let nested = encoded_templates(&[
+        template(0, 2, 1),
+        template(1, 2, 2).with_platform_service(service),
+    ]);
+
+    assert_eq!(
+        PackageImplementationArtifact::try_from_bytes(nested, InterfaceValidationLimits::default()).map(|_| ()),
+        Err(InterfaceValidationError::Malformed {
+            context: crate::InterfaceValidationContext::Directory,
+            cause: crate::InterfaceMalformedCause::InvalidValueAt {
+                field: crate::InterfaceValidationField::PlatformService,
+                index: 2,
+            },
+        })
+    );
+}
+
+#[test]
+fn duplicate_directory_keys_are_reported_by_the_entry_that_repeats_them() {
+    let fixture = artifact_fixture();
+
+    let identity = super::super::construction::implementation_identity(
+        &fixture.interface,
+        fixture.bundle.surface(),
+        fixture.bundle.semantics(),
+        fixture.bundle.implementation_configuration().clone(),
+    );
+
+    let root = template(0, 1, 1);
+
+    assert_eq!(
+        encode_artifact(&identity, &[], &[root.clone(), root], &[], &[], None, &[], &[]).map(|_| ()),
+        Err(PackageImplementationArtifactBuildError::InvalidArtifact(
+            InterfaceValidationError::Malformed {
+                context: crate::InterfaceValidationContext::Directory,
+                cause: crate::InterfaceMalformedCause::DuplicateAt {
+                    field: crate::InterfaceValidationField::PayloadDiscriminator,
+                    index: 2,
+                },
+            }
+        ))
+    );
+}
+
+#[test]
+fn header_and_identity_revisions_must_agree() {
+    let fixture = artifact_fixture();
+
+    let artifact = PackageImplementationArtifact::try_new(
+        &fixture.interface,
+        fixture.bundle.surface(),
+        fixture.bundle.semantics(),
+        fixture.bundle.implementation_configuration().clone(),
+        [fixture.body],
+        [],
+        [],
+        [],
+        InterfaceValidationLimits::default(),
+    )
+    .unwrap_or_else(|error| panic!("test artifact must build: {error:?}"));
+
+    let identity_revision = artifact.identity().language_revision();
+    let header_revision = crate::InterfaceLanguageRevision::new(identity_revision.raw() + 1);
+
+    let bytes = super::super::encoding::encode_with_native_variants(header_revision, &artifact, &[], &[])
+        .unwrap_or_else(|error| panic!("test artifact must encode: {error:?}"));
+
+    assert_eq!(
+        PackageImplementationArtifact::try_from_bytes(bytes, InterfaceValidationLimits::default()).map(|_| ()),
+        Err(InterfaceValidationError::Malformed {
+            context: crate::InterfaceValidationContext::ImplementationEntry { index: 0, raw_kind: 0 },
+            cause: crate::InterfaceMalformedCause::ValueMismatch {
+                field: crate::InterfaceValidationField::LanguageRevision,
+                expected: u64::from(header_revision.raw()),
+                actual: u64::from(identity_revision.raw()),
+            },
+        })
+    );
+}
+
+#[test]
+fn the_directory_must_end_where_the_file_ends() {
+    let bytes = encoded_templates(&[template(0, 1, 1)]);
+    let file_length = bytes.len() as u64;
+    let directory_length = u64::from_le_bytes(bytes[40..48].try_into().expect("header holds the directory length"));
+
+    let with_directory_length = |length: u64| {
+        let mut bytes = bytes.to_vec();
+
+        bytes[40..48].copy_from_slice(&length.to_le_bytes());
+
+        PackageImplementationArtifact::try_from_bytes(bytes, InterfaceValidationLimits::default()).map(|_| ())
+    };
+
+    let short = directory_length - super::super::model::DIRECTORY_ENTRY_LENGTH as u64;
+
+    assert_eq!(
+        with_directory_length(short),
+        Err(InterfaceValidationError::Malformed {
+            context: crate::InterfaceValidationContext::Header,
+            cause: crate::InterfaceMalformedCause::ValueMismatch {
+                field: crate::InterfaceValidationField::DirectoryEnd,
+                expected: file_length,
+                actual: file_length - super::super::model::DIRECTORY_ENTRY_LENGTH as u64,
+            },
+        })
+    );
+
+    let offset = file_length - directory_length;
+
+    assert_eq!(
+        with_directory_length(u64::MAX),
+        Err(InterfaceValidationError::Malformed {
+            context: crate::InterfaceValidationContext::Header,
+            cause: crate::InterfaceMalformedCause::RangeOverflow { offset, length: u64::MAX },
+        })
+    );
+}

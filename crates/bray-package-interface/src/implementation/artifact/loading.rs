@@ -158,11 +158,19 @@ impl PackageImplementationArtifact {
             }));
         }
 
-        if directory_offset.checked_add(directory_length) != Some(storage.len()) {
-            return Err(header_error(crate::InterfaceMalformedCause::LengthMismatch {
-                field: InterfaceValidationField::DeclaredFileLength,
+        let Some(directory_end) = declared_offset.checked_add(declared_length) else {
+            return Err(header_error(crate::InterfaceMalformedCause::RangeOverflow {
+                offset: declared_offset,
+                length: declared_length,
+            }));
+        };
+
+        // The directory is the last region of the file.
+        if directory_end != actual_file_length {
+            return Err(header_error(crate::InterfaceMalformedCause::ValueMismatch {
+                field: InterfaceValidationField::DirectoryEnd,
                 expected: actual_file_length,
-                actual: declared_offset.saturating_add(declared_length),
+                actual: directory_end,
             }));
         }
 
@@ -284,15 +292,23 @@ fn decode_implementation_identity(
         .filter(|entry| entry.kind == Some(ImplementationPayloadKind::Identity))
         .collect::<Vec<_>>();
 
-    let [identity_entry] = identity_entries.as_slice() else {
-        return Err(InterfaceValidationError::Malformed {
-            context: InterfaceValidationContext::Directory,
-            cause: crate::InterfaceMalformedCause::CountMismatch {
-                field: InterfaceValidationField::IdentityPayload,
-                expected: 1,
-                actual: identity_entries.len() as u64,
-            },
-        });
+    let identity_entry = match identity_entries.as_slice() {
+        [entry] => *entry,
+        [] => {
+            return Err(InterfaceValidationError::Malformed {
+                context: InterfaceValidationContext::Directory,
+                cause: crate::InterfaceMalformedCause::Missing { field: InterfaceValidationField::IdentityPayload },
+            });
+        }
+        [_, repeated, ..] => {
+            return Err(InterfaceValidationError::Malformed {
+                context: InterfaceValidationContext::Directory,
+                cause: crate::InterfaceMalformedCause::DuplicateAt {
+                    field: InterfaceValidationField::IdentityPayload,
+                    index: repeated.index,
+                },
+            });
+        }
     };
 
     budget.charge(usize::try_from(identity_entry.decoded_length).unwrap_or(usize::MAX))?;
@@ -309,10 +325,18 @@ fn decode_implementation_identity(
 
     let identity = decode_identity(&identity_payload, limits)?;
 
+    // The header and the identity payload of one file must agree on the revision.
     if identity.language_revision() != language_revision {
-        return Err(InterfaceValidationError::UnsupportedLanguageRevision {
-            expected: language_revision,
-            actual: identity.language_revision(),
+        return Err(InterfaceValidationError::Malformed {
+            context: InterfaceValidationContext::ImplementationEntry {
+                index: identity_entry.index,
+                raw_kind: identity_entry.raw_kind,
+            },
+            cause: crate::InterfaceMalformedCause::ValueMismatch {
+                field: InterfaceValidationField::LanguageRevision,
+                expected: u64::from(language_revision.raw()),
+                actual: u64::from(identity.language_revision().raw()),
+            },
         });
     }
 
@@ -367,24 +391,30 @@ fn validate_encoded_executable_template_families(
             if entry.discriminator != executable_discriminator(expected) {
                 return Err(directory_error(crate::InterfaceMalformedCause::InvalidValueAt {
                     field: InterfaceValidationField::PayloadDiscriminator,
-                    index: u64::from(expected),
+                    index: entry.index,
                 }));
             }
 
             if expected != 0 && entry.platform_service.is_some() {
                 return Err(directory_error(crate::InterfaceMalformedCause::InvalidValueAt {
                     field: InterfaceValidationField::PlatformService,
-                    index: u64::from(expected),
+                    index: entry.index,
                 }));
             }
 
             if let Some(role) = entry.platform_service
                 && !platform_services.insert(role)
             {
-                return Err(directory_error(crate::InterfaceMalformedCause::Duplicate {
-                    field: InterfaceValidationField::PlatformService,
-                    index: entry.index,
-                }));
+                return Err(InterfaceValidationError::Malformed {
+                    context: InterfaceValidationContext::ImplementationEntry {
+                        index: entry.index,
+                        raw_kind: entry.raw_kind,
+                    },
+                    cause: crate::InterfaceMalformedCause::Duplicate {
+                        field: InterfaceValidationField::PlatformService,
+                        index: u64::from(role.id()),
+                    },
+                });
             }
         }
     }
@@ -410,7 +440,7 @@ fn check_directory_order(
             actual: u64::from(entry.raw_kind),
         })
     } else if previous.discriminator == entry.discriminator {
-        Some(crate::InterfaceMalformedCause::Duplicate {
+        Some(crate::InterfaceMalformedCause::DuplicateAt {
             field: InterfaceValidationField::PayloadDiscriminator,
             index: entry.index,
         })

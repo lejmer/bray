@@ -40,6 +40,7 @@ define_interface_validation_fields! {
     RequiredFlags => "required_flags", "Required compatibility flags.";
     DeclaredFileLength => "declared_file_length", "Declared complete file length.";
     DirectoryOffset => "directory_offset", "Section-directory offset.";
+    DirectoryEnd => "directory_end", "End offset of the implementation directory.";
     DirectoryLength => "directory_length", "Section-directory length.";
     ContentHash => "content_hash", "Semantic content hash.";
     ArtifactHash => "artifact_hash", "Exact artifact hash.";
@@ -105,10 +106,11 @@ define_interface_validation_fields! {
     TemplateNode => "template_node", "Node slot of a declaration template.";
     SymbolKeyShape => "symbol_key_shape", "Shape tag of a symbol key component.";
     DeclarationIdentityShape => "declaration_identity_shape", "Shape tag of a declaration identity.";
+    SemanticDirectoryEntry => "semantic_directory_entry", "Entry of the semantic record directory.";
     SemanticRecordKind => "semantic_record_kind", "Kind tag of a semantic record directory entry.";
     SemanticValueVariant => "semantic_value_variant", "Variant tag of a semantic value outside any named family.";
     RuntimeCapability => "runtime_capability", "Runtime capability tag.";
-    ExecutionLane => "execution_lane", "Execution lane requirement tag.";
+    ExecutionLaneRequirement => "execution_lane_requirement", "Execution lane requirement tag.";
     RelationshipKind => "relationship_kind", "Kind tag of a symbol relationship.";
     RelationshipMutation => "relationship_mutation", "Mutation flag of a symbol relationship.";
     ProductKind => "product_kind", "Kind tag of a product.";
@@ -266,6 +268,13 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Index of the out-of-order entry.
         index: u64,
     },
+    /// An entry repeated a unique value that has no number.
+    DuplicateAt {
+        /// Repeated field.
+        field: DiagnosticInterfaceValidationField,
+        /// Index of the repeating entry.
+        index: u64,
+    },
     /// A unique value or slot appeared more than once.
     Duplicate {
         /// Duplicated field.
@@ -381,6 +390,7 @@ impl DiagnosticInterfaceMalformedCause {
             Self::Unsupported { .. } => "unsupported",
             Self::OrderingViolation { .. } => "ordering_violation",
             Self::OrderingViolationAt { .. } => "ordering_violation_at",
+            Self::DuplicateAt { .. } => "duplicate_at",
             Self::Duplicate { .. } => "duplicate",
             Self::Cycle { .. } => "cycle",
             Self::NumericOverflow { .. } => "numeric_overflow",
