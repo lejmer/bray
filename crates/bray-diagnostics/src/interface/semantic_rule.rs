@@ -565,6 +565,8 @@ define_interface_rules! {
 define_interface_rules! {
     /// Rule of executable template payloads that structural decoding cannot check.
     DiagnosticExecutableTemplateRule {
+        /// A frame descriptor describes another protected frame than its unit.
+        FrameDescriptorOtherFrame => "frame_descriptor_other_frame";
         /// A protected memory operation has a number of operands that its kind does not take.
         ProtectedMemoryOperandCount => "protected_memory_operand_count";
         /// A protected memory operation has an operand whose type its kind does not accept.

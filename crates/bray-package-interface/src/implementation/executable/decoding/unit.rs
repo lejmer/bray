@@ -14,9 +14,10 @@ use crate::{
 };
 
 use super::super::support::{
-    ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, malformed, read_count, read_optional,
-    read_u32, slot_index, unknown_tag, wire_error,
+    ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, broken_rule, malformed, read_count,
+    read_optional, read_u32, slot_index, unknown_tag, wire_error,
 };
+use bray_diagnostics::DiagnosticExecutableTemplateRule as Rule;
 
 /// Failure while reconstructing one imported executable template.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -215,7 +216,7 @@ pub fn decode_executable_template(
     }
 
     if let Some(frame) = frame {
-        validate_frame_descriptor(&kind, &frame, target_abi)?;
+        validate_frame_descriptor(&kind, frame.frame(), frame.abi_version(), target_abi)?;
 
         builder.set_frame_descriptor(frame);
     }
@@ -328,22 +329,25 @@ fn require_format_version(reader: &mut WireReader<'_>) -> Result<(), InterfaceVa
 }
 
 /// Checks that a frame descriptor describes this unit's protected frame under the consumer's runtime ABI.
+///
+/// The unit builder requires a descriptor for the unit's own frame, so this check runs before the descriptor is set.
 fn validate_frame_descriptor(
     kind: &MirUnitKind,
-    frame: &bray_ir::MirFrameDescriptor,
+    frame: bray_runtime_interface::ProtectedAsyncFrameId,
+    actual: bray_runtime_interface::RuntimeAbiVersion,
     target_abi: bray_runtime_interface::RuntimeAbiVersion,
 ) -> Result<(), ExecutableTemplateDecodeError> {
     match kind {
-        // Unit validation reports a descriptor for another protected frame as FrameDescriptorFrame.
-        MirUnitKind::ProtectedAsyncFrame(_) => {}
+        MirUnitKind::ProtectedAsyncFrame(unit_frame) if *unit_frame == frame => {}
+        MirUnitKind::ProtectedAsyncFrame(_) => {
+            return Err(broken_rule(Rule::FrameDescriptorOtherFrame, None));
+        }
         MirUnitKind::Synchronous | MirUnitKind::ExecutableHost(_) => {
             return Err(malformed(InterfaceMalformedCause::Unsupported {
                 field: ExecutableTemplateField::FrameDescriptor.into(),
             }));
         }
     }
-
-    let actual = frame.abi_version();
 
     for (field, expected, actual) in [
         (
@@ -1672,6 +1676,24 @@ mod tests {
         assert_eq!(
             bray_messages::DiagnosticRenderer::english().render(&diagnostic).message(),
             "executable template has an operation that produces a value but declares no result, at operation 0"
+        );
+    }
+
+    #[test]
+    fn frame_descriptor_for_another_protected_frame_is_rejected_before_the_builder() {
+        let unit_frame = bray_runtime_interface::ProtectedAsyncFrameId::new([1; 32]);
+        let other_frame = bray_runtime_interface::ProtectedAsyncFrameId::new([2; 32]);
+        let abi = bray_runtime_interface::RuntimeAbiVersion::new(1, 0);
+        let kind = bray_ir::MirUnitKind::ProtectedAsyncFrame(unit_frame);
+
+        assert_eq!(super::validate_frame_descriptor(&kind, unit_frame, abi, abi), Ok(()));
+
+        assert_eq!(
+            super::validate_frame_descriptor(&kind, other_frame, abi, abi),
+            Err(super::super::super::support::broken_rule(
+                bray_diagnostics::DiagnosticExecutableTemplateRule::FrameDescriptorOtherFrame,
+                None,
+            ))
         );
     }
 }

@@ -6,6 +6,9 @@ use bray_diagnostics::DiagnosticExecutableTemplateRule as Rule;
 /// operands".
 pub(super) const fn format_english_executable_template_rule(rule: Rule) -> &'static str {
     match rule {
+        Rule::FrameDescriptorOtherFrame => {
+            "attaches a protected frame layout that describes another protected frame than its own"
+        }
         Rule::ProtectedMemoryOperandCount => {
             "gives a protected memory operation a number of operands that its kind does not take"
         }
