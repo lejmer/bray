@@ -278,14 +278,7 @@ impl Compilation {
         owner: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Vec<AnonymousAssertedPostcondition>>, FactQueryError> {
-        let binding = self.binding_context(cancellation)?;
         let syntax = self.execution_declaration_node(owner.source().syntax())?;
-
-        let lexical = self
-            .symbol_graph()?
-            .symbol_for_key(owner.declared_owner())
-            .expect("anonymous callable retains its lexical declaration");
-
         let values = self.semantic_value_store()?;
         let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
         let mut diagnostics = DiagnosticBag::new();
@@ -293,18 +286,14 @@ impl Compilation {
         let mut arguments = None;
 
         for source in crate::compilation::binder::callable_postcondition_sources(syntax) {
-            let (clause, errors) =
-                crate::compilation::binder::callable_clause_entries(&binding, lexical, syntax, source.clause)
-                    .map_err(binding_query_error)?
-                    .into_parts();
+            let clause = self.contract_clause_entries(self.callable_clause_key(owner, source.clause)?, cancellation)?;
 
-            diagnostics.add_range(errors);
+            diagnostics.add_range(clause.result().diagnostics().iter().cloned());
 
-            // The guards of the clause's groups come first, then its own entries in order.
-            let asserted = clause.entries.iter().filter(|entry| !entry.guard).zip(&source.expressions);
+            let clause = clause.result().value();
 
-            for (entry, expression) in asserted {
-                let Some(span) = entry.assertion else {
+            for entry in clause.entries.iter().filter(|entry| !entry.guard) {
+                let (Some(expression), Some(span)) = (entry.assertion, entry.assertion_span()) else {
                     continue;
                 };
 
@@ -328,7 +317,7 @@ impl Compilation {
                     span,
                     entry: ConstantContractEntry { origin: Some(span), condition, arguments },
                     clause: source.clause,
-                    expression: *expression,
+                    expression,
                     guards: source.guards.clone(),
                 });
             }
@@ -478,12 +467,7 @@ impl Compilation {
         expression: bray_declarations::SyntaxAnchor,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Option<CheckedTemplate>>, FactQueryError> {
-        let key = BoundUnitKey::callable_type_clause(
-            owner.declared_owner().clone(),
-            owner.source(),
-            self.bound_source(clause)?,
-        );
-
+        let key = self.callable_clause_key(owner, clause)?;
         let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
         if declared.result().diagnostics().has_errors() {

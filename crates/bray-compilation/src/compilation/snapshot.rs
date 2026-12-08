@@ -350,6 +350,10 @@ fn reuse_mapped_cells(
         CompilationFactKey::ConstantBodyTemplate(key.clone())
     });
 
+    reuse!(contract_clause_entries, |key| {
+        CompilationFactKey::ContractClauseEntries(key.clone())
+    });
+
     reuse!(cleanup_completion, |key| { CompilationFactKey::CleanupCompletion(key.clone()) });
 
     reuse!(certified_execution, |key| {

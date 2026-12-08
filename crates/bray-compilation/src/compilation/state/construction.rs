@@ -252,6 +252,7 @@ impl Compilation {
                 unwind_behavior: UnitQueryCache::new(),
                 execution_candidates: UnitQueryCache::new(),
                 constant_body_templates: UnitQueryCache::new(),
+                contract_clause_entries: UnitQueryCache::new(),
                 certified_execution: UnitQueryCache::new(),
                 cleanup_completion: UnitQueryCache::new(),
                 selected_body_behavior: UnitQueryCache::new(),

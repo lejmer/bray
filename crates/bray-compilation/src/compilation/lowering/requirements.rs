@@ -305,26 +305,18 @@ impl Compilation {
             panic!("anonymous callable has a callable type");
         };
 
-        let context = self.binding_context(cancellation)?;
-
-        let owner = self
-            .symbol_graph()?
-            .symbol_for_key(key.declared_owner())
-            .expect("anonymous callable retains its lexical declaration");
-
-        let syntax = self.execution_declaration_node(key.source().syntax())?;
         let mut entries = Vec::new();
 
         for anchor in anchors {
-            let (clause, errors) = crate::compilation::binder::callable_clause_entries(&context, owner, syntax, anchor)
-                .map_err(binding_query_error)?
-                .into_parts();
+            let clause = self.contract_clause_entries(self.callable_clause_key(key, anchor)?, cancellation)?;
 
-            diagnostics.add_range(errors);
+            diagnostics.add_range(clause.result().diagnostics().iter().cloned());
 
             if diagnostics.has_errors() {
                 return Ok(DiagnosticResult::new(None, diagnostics));
             }
+
+            let clause = clause.result().value();
 
             // Each check evaluates the condition over only the parameters it reads, in order,
             // and then the result.
@@ -362,7 +354,7 @@ impl Compilation {
                 .collect::<Result<Arc<[_]>, _>>()?;
 
             for entry in clause.entries.iter().filter(|entry| !entry.guard) {
-                let Some(span) = entry.assertion else {
+                let Some(span) = entry.assertion_span() else {
                     continue;
                 };
 

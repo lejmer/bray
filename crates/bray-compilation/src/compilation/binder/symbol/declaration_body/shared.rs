@@ -176,16 +176,7 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
 ) -> BindingQueryResult<CheckedSourcePredicateSequence> {
     let compilation = context.compilation();
 
-    let bound = compilation
-        .bound_unit_with_cancellation(key.clone(), context.cancellation)
-        .map_err(super::super::binding::binder_error)?;
-
-    let (BoundUnitRoot::ExpressionSequence(_) | BoundUnitRoot::Expression(_)) = bound.result().value().root() else {
-        panic!(
-            "checked predicate unit {key:?} has unexpected root {:?}",
-            bound.result().value().root()
-        );
-    };
+    let (clause, diagnostics) = super::clause::checked_clause_entries(context, key.clone())?;
 
     let semantics = compilation
         .expression_semantics_with_cancellation(key.clone(), context.cancellation)
@@ -199,94 +190,45 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
         .body_semantics_with_cancellation(key.clone(), context.cancellation)
         .map_err(super::super::binding::binder_error)?;
 
-    let dependencies = body.result().value().dependencies();
-
-    let owner = context
-        .symbols()
-        .symbol_for_key(key.declared_owner())
-        .expect("checked predicate clause must retain its declaration owner");
-
-    let inputs = compilation
-        .execution_callable_inputs(owner, context.cancellation)
-        .map_err(super::super::binding::binder_error)?;
-
     let boolean = compilation
         .target_property_type(bray_target::TargetPropertyKind::ScalarBool)
         .map_err(super::super::binding::binder_error)?;
 
-    let mut diagnostics = checked_source_diagnostics(&bound, &semantics, &storage, &body);
-
-    if !diagnostics.has_errors() {
-        let eligibility = compilation
-            .check_predicate_eligibility(&key, context.cancellation)
-            .map_err(super::super::binding::binder_error)?;
-
-        diagnostics.add_range(eligibility);
-    }
-
-    let constants = compilation
-        .execution_constant_inputs(
-            bound.result().value(),
-            semantics.result().value(),
-            context.cancellation,
-            &mut diagnostics,
-        )
-        .map_err(super::super::binding::binder_error)?;
-
-    let patterns = compilation
-        .patterns_with_cancellation(key.clone(), context.cancellation)
-        .map_err(super::super::binding::binder_error)?;
-
-    let predicate_definitions = compilation
-        .execution_predicate_inputs(semantics.result().value(), context.cancellation, &mut diagnostics)
-        .map_err(super::super::binding::binder_error)?;
-
-    let normalized = bray_checker::predicate_conditions_with_inputs(
-        bound.result().value(),
-        semantics.result().value(),
-        patterns.result().value(),
-        context.semantic_values(),
-        compilation.available_compiler_known_symbols(),
-        &constants,
-        Some((storage.result().value(), body.result().value().storage_flow())),
-        Some(&predicate_definitions),
-    )
-    .map_err(|error| BindingQueryError::Binding(bray_binder::BindingError::SemanticValue(error)))?;
-
+    let dependencies = body.result().value().dependencies();
+    let entries = clause.result().value();
     let mut predicates = Vec::new();
     let mut execution_requirements = Vec::new();
 
-    for entry in normalized {
-        let assertion = contract_assertion(
-            context,
-            bound.result().value(),
-            semantics.result().value(),
-            &entry,
-            &mut diagnostics,
-        )?;
-
-        let bray_checker::PredicateEntry { expression, condition, domain, .. } = entry;
-
+    for entry in &entries.entries {
         let contract = dependencies
-            .expression(expression)
+            .expression(entry.expression)
             .and_then(|contract| dependencies.contract(contract));
 
         let Some(contract) = contract else {
-            panic!("checked predicate {expression:?} in {key:?} retains its dependency contract");
+            panic!(
+                "checked predicate {:?} in {key:?} retains its dependency contract",
+                entry.expression
+            );
         };
 
         let dependency = portable_dependency_contract(context, storage.result().value(), contract)?;
 
-        let term = bray_checker::execution_condition_term(context.semantic_values(), &condition, &inputs, boolean)
-            .map_err(|error| BindingQueryError::Binding(bray_binder::BindingError::SemanticValue(error)))?;
+        let term = bray_checker::execution_condition_term(
+            context.semantic_values(),
+            &entry.condition,
+            &entries.inputs,
+            boolean,
+        )
+        .map_err(|error| BindingQueryError::Binding(bray_binder::BindingError::SemanticValue(error)))?;
 
         predicates.push(
             bray_symbols::PredicateSemanticSummary::new(dependency)
-                .with_condition(term, domain)
-                .with_assertion(assertion),
+                .with_condition(term, entry.domain)
+                .with_assertion(entry.message),
         );
 
-        if let Some(requirement) = execution_requirement(semantics.result().value().selections().expression(expression))
+        if let Some(requirement) =
+            execution_requirement(semantics.result().value().selections().expression(entry.expression))
         {
             execution_requirements.push(requirement);
         }
@@ -298,7 +240,7 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
 /// Returns the explicit message of a contract assertion, `Some(None)` for an assertion without
 /// one and `None` for an entry that isn't a valid assertion. Only the report of a failed check
 /// names the condition of an assertion without a message.
-pub(in crate::compilation::binder::symbol) fn contract_assertion(
+pub(super) fn contract_assertion(
     context: &CompilationBindingContext<'_>,
     bound: &BoundUnit,
     semantics: &CheckedExpressionSemantics,

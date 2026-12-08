@@ -225,6 +225,11 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "constant_body_template"
         }
+        Fact::ContractClauseEntries(unit) => {
+            push_bound_unit_key(fields, unit);
+
+            "contract_clause_entries"
+        }
         Fact::CleanupCompletion(unit) => {
             push_bound_unit_key(fields, unit);
 

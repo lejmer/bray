@@ -516,6 +516,8 @@ pub(crate) enum CompilationFactKey {
     /// Body-local execution obligations whose dependencies have not been certified.
     ExecutionCandidates(BoundUnitKey),
     ConstantBodyTemplate(BoundUnitKey),
+    /// The normalized entries of one contract clause, with their assertions.
+    ContractClauseEntries(BoundUnitKey),
     /// Body-local unwind behavior and dependencies, independent of termination.
     UnwindCandidate(BoundUnitKey),
     /// Transitive checked unwind behavior for a callable body.
@@ -680,6 +682,7 @@ impl CompilationFactKey {
             | Self::UnwindBehavior(key)
             | Self::ExecutionCandidates(key)
             | Self::ConstantBodyTemplate(key)
+            | Self::ContractClauseEntries(key)
             | Self::CertifiedExecution(key)
             | Self::CleanupCompletion(key)
             | Self::SelectedBodyBehavior(key)

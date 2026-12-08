@@ -103,6 +103,7 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::UnwindBehavior(_) => "unwind_behavior",
         Value::ExecutionCandidates(_) => "execution_candidates",
         Value::ConstantBodyTemplate(_) => "constant_body_template",
+        Value::ContractClauseEntries(_) => "contract_clause_entries",
         Value::CertifiedExecution(_) => "certified_execution",
         Value::CleanupCompletion(_) => "cleanup_completion",
         Value::SelectedBodyBehavior(_) => "selected_body_behavior",
