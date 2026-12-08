@@ -168,7 +168,7 @@ pub(crate) fn decode_metadata(
     if section.record_count() != 1 {
         return Err(malformed(
             context,
-            InterfaceMalformedCause::CountMismatch {
+            InterfaceMalformedCause::ValueMismatch {
                 field: InterfaceValidationField::RecordCount,
                 expected: 1,
                 actual: section.record_count(),

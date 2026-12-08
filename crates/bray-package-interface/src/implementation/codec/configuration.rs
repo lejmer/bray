@@ -129,8 +129,8 @@ fn read_target_properties(
     let count = usize::from(reader.read_u16().map_err(wire_error(InterfaceValidationField::RecordCount))?);
 
     if count != TargetPropertyKind::ALL.len() {
-        return Err(malformed(crate::InterfaceMalformedCause::CountMismatch {
-            field: InterfaceValidationField::TargetProperty,
+        return Err(malformed(crate::InterfaceMalformedCause::ValueMismatch {
+            field: InterfaceValidationField::RecordCount,
             expected: TargetPropertyKind::ALL.len() as u64,
             actual: count as u64,
         }));
