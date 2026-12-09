@@ -460,8 +460,18 @@ fn borrowed_replacements(
     let observation = source.predicate_observation();
 
     // Predicates observe the same snapshot without its physical capture. The
-    // value rewrite still carries the full snapshot for storage consumers.
-    if observation != source && !observation.contains_unknown() && !stable.contains(&observation) {
+    // value rewrite still carries the full snapshot for storage consumers. A
+    // source without a capture is that predicate observation, so it names the
+    // joined predicate observation however the joined side was reached.
+    if observation == source {
+        if !stable.contains(&source) {
+            insert_replacement(values, &source, &joined.predicate_observation());
+        }
+
+        return;
+    }
+
+    if !observation.contains_unknown() && !stable.contains(&observation) {
         insert_replacement(values, &observation, &joined.predicate_observation());
     }
 
@@ -814,6 +824,46 @@ mod tests {
         );
 
         assert_eq!(input(1).with_joined_values(&values, &identities), input(2));
+    }
+
+    #[test]
+    fn a_reference_reached_with_and_without_a_capture_names_one_joined_reference() {
+        let (unit, expressions) = crate::test_support::integer_expression_unit(bray_bound_tree::BoundUnitId::new(0), 1);
+
+        let mut plan = bray_bound_tree::StoragePlanBuilder::new(unit.unit(), unit.key().kind());
+
+        let slot = plan
+            .push_identity(bray_bound_tree::StorageIdentity::Temporary(expressions[0]))
+            .expect("the captured value has a storage slot");
+
+        let capture = bray_bound_tree::StorageCapturedValue::new(
+            bray_bound_tree::StorageTarget::storage(bray_bound_tree::StoragePath::root(slot)),
+            Default::default(),
+        );
+
+        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(id)));
+        let owned = |owner, contents| ExecutionCondition::observation(owner, contents, super::ObservationKind::Owned);
+
+        let source = owned(input(0), input(1));
+        let joined = owned(input(2), input(3)).captured_value(capture.clone());
+
+        let mut values = BTreeMap::new();
+
+        // A nullable payload reaches the same source once inside its capture and once as plain contents.
+        super::borrowed_replacements(
+            &source.clone().captured_value(capture),
+            &joined,
+            &Default::default(),
+            &mut values,
+        );
+
+        super::borrowed_replacements(&source, &joined, &Default::default(), &mut values);
+
+        assert_eq!(
+            values.get(&source.borrowed()),
+            Some(&joined.borrowed().predicate_observation()),
+            "both routes name the same joined reference"
+        );
     }
 
     #[test]
