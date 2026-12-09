@@ -784,3 +784,34 @@ fn synchronous_scopes_reject_ending_unresolved_tasks() {
         assert!(diagnostics.is_empty(), "{source}: {diagnostics:?}");
     }
 }
+
+#[test]
+fn differing_complete_moves_exclude_cleanup_after_a_statement_join() {
+    let source = r#"module app;
+struct Guard { value: i32; destruct() {} }
+struct Pair { whole: bool; mut left: Guard; mut right: Guard; }
+struct Remaining { destruct() {} }
+func take_pair(pos pair: Pair) {}
+func take_guard(pos guard: Guard) {}
+func finish(pos pair: Pair%remaining%) -> i32
+{
+    if pair.whole
+    {
+        take_pair(pair);
+    }
+    else
+    {
+        take_guard(pair.left);
+        take_guard(pair.right);
+    }
+
+    return 0;
+}
+"#;
+
+    for (remaining, expected) in [("", 0), (", pos remaining: Remaining", 1)] {
+        let compilation = compilation(&source.replace("%remaining%", remaining));
+
+        assert_moved_storage_cleanup(&compilation, expected);
+    }
+}

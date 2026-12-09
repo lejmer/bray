@@ -158,6 +158,47 @@ fn fully_moved_storage_survives_only_when_every_incoming_path_moves_it() {
 }
 
 #[test]
+fn a_part_moved_on_one_path_stays_absent_where_the_other_path_moved_its_whole() {
+    let (identity, expressions) = storage_and_expressions(80);
+
+    let part = bray_bound_tree::StoragePath {
+        root: identity,
+        projections: [bray_bound_tree::StorageProjection::TupleElement(
+            bray_symbols::SymbolOrdinal::new(0),
+        )]
+        .into(),
+    };
+
+    let mut whole = reachable_state();
+    let mut parts = reachable_state();
+
+    whole.initialization.create(identity);
+
+    whole
+        .initialization
+        .record_move(bray_bound_tree::StoragePath::root(identity), expressions[1], error_type(), true);
+
+    parts.initialization.create(identity);
+
+    parts
+        .initialization
+        .record_move(part.clone(), expressions[2], error_type(), true);
+
+    for (mut joined, incoming) in [(whole.clone(), &parts), (parts.clone(), &whole)] {
+        joined.merge(incoming, None);
+
+        assert!(joined.initialization.is_absent(&part));
+        assert!(!joined.initialization.is_fully_moved(identity));
+    }
+
+    // A path that wrote the part again holds it.
+    whole.initialization.initialize(&part);
+    parts.merge(&whole, None);
+
+    assert!(!parts.initialization.is_absent(&part));
+}
+
+#[test]
 fn complete_moves_end_definite_initialization() {
     let (identity, _) = storage_and_expressions(81);
 

@@ -84,6 +84,22 @@ impl StorageInitialization {
             .map(|(_, states)| states)
     }
 
+    /// Returns the states of a place that one path recorded nothing for. A write into an absent place
+    /// makes it hold a value again, so an absent enclosing place still holds none of its parts.
+    fn unrecorded(places: &RootStates, path: &StoragePath) -> PlaceStates {
+        (0..path.projections.len())
+            .rev()
+            .find_map(|length| {
+                places.get(&StoragePath {
+                    root: path.root,
+                    projections: path.projections[..length].into(),
+                })
+            })
+            .filter(|states| states.is_absent())
+            .cloned()
+            .unwrap_or(PlaceStates::HELD)
+    }
+
     fn places(&self, root: Option<StorageIdentityId>) -> impl Iterator<Item = (&StoragePath, &PlaceStates)> + Clone {
         let selected = root.and_then(|root| self.0.get(&root));
         let all = root.is_none().then(|| self.0.values());
@@ -305,11 +321,11 @@ impl StorageInitialization {
             let mut joined = left.as_ref().clone();
 
             for path in right.keys() {
-                joined.entry(path.clone()).or_insert(PlaceStates::HELD);
+                joined.entry(path.clone()).or_insert_with(|| Self::unrecorded(&left, path));
             }
 
             joined.retain(|path, states| {
-                states.join(right.get(path).unwrap_or(&PlaceStates::HELD));
+                states.join(&right.get(path).cloned().unwrap_or_else(|| Self::unrecorded(&right, path)));
 
                 *states != PlaceStates::HELD
             });
