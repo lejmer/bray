@@ -223,6 +223,17 @@ impl ExecutionState {
                     }
                 }
 
+                // The ordinary parts still constrain values. Forgetting the trusted parts keeps what they imply.
+                let ordinary =
+                    condition.boolean_consequence(holds, &mut |atom| (!atom.contains_trusted()).then(|| atom.clone()));
+
+                if !matches!(
+                    ordinary.kind(),
+                    crate::ExecutionConditionKind::Boolean(_) | crate::ExecutionConditionKind::Unknown
+                ) {
+                    ordinary.assume(true, &mut self.assumptions);
+                }
+
                 condition.assume(holds, &mut self.trusted_assumptions);
             } else {
                 self.assumptions.insert((condition, holds));

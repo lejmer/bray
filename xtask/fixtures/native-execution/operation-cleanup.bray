@@ -975,7 +975,12 @@ const func complete_default(
 }
 
 func verify_generator_predicates(pos count: i32)
-    requires(count >= 0, all_generated(count = count), complete_production(count > 0), complete_default(count))
+    requires(
+        assert(count >= 0),
+        assert(all_generated(count = count)),
+        assert(complete_production(count > 0)),
+        assert(complete_default(count)),
+    )
 {
     if count > 1
     {
@@ -989,4 +994,4 @@ func observed_count() -> i32
 }
 
 func verify_positive_generator(pos count: i32)
-    requires(any_generated(count = count)) {}
+    requires(assert(any_generated(count = count))) {}

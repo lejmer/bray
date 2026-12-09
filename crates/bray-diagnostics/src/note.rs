@@ -168,6 +168,10 @@ pub enum DiagnosticNoteKind {
     ResolveFinalization,
     /// Supply or expose a trusted condition at its callable boundary.
     TrustedObligationEvidenceRequired,
+    /// Establish an ordinary requirement before the call or require it in the enclosing declaration.
+    RequirementEvidenceRequired,
+    /// Establish a requirement without a runtime check, because the body is evaluated at compile time.
+    CompileTimeRequirementEvidenceRequired,
     /// Prove the compound execution condition from entry authority or a value branch.
     ExecutionRequirementEvidenceRequired,
     /// Start work that an async execution root lane cannot run so the runtime selects a compatible lane.
@@ -251,6 +255,8 @@ impl DiagnosticNoteKind {
             Self::ReturnRequiredResult => "return_required_result",
             Self::ResolveFinalization => "resolve_finalization",
             Self::TrustedObligationEvidenceRequired => "trusted_obligation_evidence_required",
+            Self::RequirementEvidenceRequired => "requirement_evidence_required",
+            Self::CompileTimeRequirementEvidenceRequired => "compile_time_requirement_evidence_required",
             Self::ExecutionRequirementEvidenceRequired => "execution_requirement_evidence_required",
             Self::StartOnCompatibleLane => "start_on_compatible_lane",
             Self::ConstantCallArgumentsMustSatisfyRequirements => "constant_call_arguments_must_satisfy_requirements",

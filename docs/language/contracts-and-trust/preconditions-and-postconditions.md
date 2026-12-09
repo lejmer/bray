@@ -15,10 +15,10 @@ They must be pure, deterministic, total, terminating, and observational.
 Calls inside ordinary requirements must resolve to predicates, compiler-known predicate-valid operations, or const
 callables valid in predicate-expression context.
 
-An ordinary requirement can be established by the language-defined contract reasoning available at the call site or
-checked at runtime where the declaration permits a runtime check.
-
-A failed runtime check of an ordinary requirement panics.
+An ordinary requirement must hold at each call. The caller establishes it through
+[contract reasoning](contract-reasoning.md) from the conditions available at the call. A call whose ordinary
+requirement isn't established is rejected. Only an [asserted requirement](#asserted-conditions) is checked at
+runtime.
 
 A declaration states postconditions in `ensures(...)`.
 
@@ -91,23 +91,30 @@ func positive(pos value: i32) -> i32
 }
 ```
 
-In a runtime body whose `input: i32` parameter has no established sign, this call is accepted with a runtime requirement
-check:
+In a runtime body whose `input: i32` parameter has no established sign, this call is rejected, because nothing
+establishes `input > 0`:
 
 ```bray
 let checked = positive(input);
 ```
 
-A positive input returns its value. A nonpositive input fails the requirement check and panics.
+The caller can establish the condition first. After a successful assertion, the requirement holds at the call:
 
-Adding a trust boundary rejects the fragment because `positive` has no trusted caller obligation to acknowledge:
+```bray
+assert(input > 0);
+let checked = positive(input);
+```
+
+A nonpositive input fails the assertion and panics before the call.
+
+A trust boundary doesn't help, because `positive` has no trusted caller obligation to acknowledge:
 
 ```bray
 let checked = trusted positive(input);
 ```
 
 [Trust boundaries](trust-boundaries.md) acknowledge trusted caller obligations and reject a redundant boundary.
-They do not replace ordinary requirement checks.
+They don't establish ordinary requirements.
 
 ## Navigation
 

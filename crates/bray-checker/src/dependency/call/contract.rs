@@ -855,12 +855,12 @@ mod tests {
             | ImplementationHook::AddressOf
             | ImplementationHook::UninitPointer
             | ImplementationHook::RawBufferPointer
-            | ImplementationHook::RawBufferInitializedSlice => Some(BorrowKind::Shared),
+            | ImplementationHook::RawBufferInitializedSlice
+            | ImplementationHook::RawBufferSparePointer => Some(BorrowKind::Shared),
             ImplementationHook::BorrowMutFrom
             | ImplementationHook::AddressOfMut
             | ImplementationHook::UninitPointerMut
-            | ImplementationHook::RawBufferInitializedSliceMut
-            | ImplementationHook::RawBufferSparePointer => Some(BorrowKind::Mutable),
+            | ImplementationHook::RawBufferInitializedSliceMut => Some(BorrowKind::Mutable),
             _ => None,
         };
 

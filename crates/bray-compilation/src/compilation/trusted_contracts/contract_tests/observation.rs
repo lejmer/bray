@@ -60,12 +60,12 @@ fn completed_value_requirements_preserve_snapshots_without_restoring_mutated_bor
             }}
 
             func validate(pos start: usize, end: usize)
-                requires(start <= end)
+                requires(assert(start <= end))
             {{
             }}
 
             func change(pos record: &mut Record)
-                requires(record.number > 0)
+                requires(assert(record.number > 0))
             {{
                 record.number = 0;
             }}

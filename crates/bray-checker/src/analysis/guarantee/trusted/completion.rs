@@ -464,8 +464,8 @@ fn assume_normal_entry(
         .map(|(condition, domain)| (entry.bind_condition(condition, &ExecutionCondition::unknown()), domain))
         .collect::<Vec<_>>();
 
-    // A disproven entry cannot complete normally. Unknown ordinary requirements
-    // can pass their runtime checks; capture that entry evidence for completion guards.
+    // A disproven entry cannot complete normally. Unknown asserted requirements
+    // can pass their runtime checks. Capture that entry evidence for completion guards.
     if preconditions
         .iter()
         .any(|(condition, _)| condition.prove_ordinary(&entry.assumptions, Some(cache)) == Some(false))

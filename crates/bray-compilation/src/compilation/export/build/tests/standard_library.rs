@@ -505,7 +505,7 @@ fn copied_raw_buffer_fields_do_not_establish_initialized_ownership() {
         (1, "_ = trusted std.memory.initialized_slice<u8>(&buffer);"),
         (
             0,
-            "let pointer = trusted std.memory.spare_pointer<u8>(&mut buffer); trusted std.memory.write<u8>(pointer, 1);",
+            "let pointer = trusted std.memory.spare_pointer<u8>(&buffer); trusted std.memory.write<u8>(pointer, 1);",
         ),
     ] {
         let source = format!(
@@ -1124,8 +1124,9 @@ fn integer_truncation_certifies_execution_without_certifying_other_calls_or_nume
         compilation.check_diagnostics()
     );
 
-    for source in [
-        r#"
+    for (source, kind) in [
+        (
+            r#"
         module app;
 
         func truncate_to(pos value: u64) -> usize { loop {} }
@@ -1134,7 +1135,10 @@ fn integer_truncation_certifies_execution_without_certifying_other_calls_or_nume
             return truncate_to(value);
         }
         "#,
-        r#"
+            bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+        ),
+        (
+            r#"
         module app;
 
         using std.numeric;
@@ -1143,6 +1147,8 @@ fn integer_truncation_certifies_execution_without_certifying_other_calls_or_nume
             return std.numeric.truncate_to<i32>(value);
         }
         "#,
+            bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven,
+        ),
     ] {
         let compilation = standard_library_compilation([
             include_str!("../../../../../../../standard-library/std/src/std.bray"),
@@ -1151,9 +1157,10 @@ fn integer_truncation_certifies_execution_without_certifying_other_calls_or_nume
         ]);
 
         assert!(
-            compilation.check_diagnostics().iter().any(|diagnostic| {
-                diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven
-            }),
+            compilation
+                .check_diagnostics()
+                .iter()
+                .any(|diagnostic| diagnostic.kind() == kind),
             "{:#?}",
             compilation.check_diagnostics()
         );
@@ -1942,8 +1949,8 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
             requires(
                 trusted core.memory.valid_read<u8>(pointer = source, count = count),
                 trusted core.memory.initialized_range_as<u8>(pointer = source, count = count),
-            ) uses(manual_alloc, unchecked_init) {
-            let mut buffer: RawBuffer<u8> = trusted internal allocate_buffer<u8>(capacity = count, bytes = count, align = 1);
+            ) uses(unchecked_init) {
+            let mut buffer: RawBuffer<u8> = trusted internal allocate_bytes(capacity = count);
             let initialized: usize = trusted internal copy_spare_raw_bytes(&mut buffer, source = source, count = count);
             trusted set_initialized_count(&mut buffer, count = initialized);
             return buffer;
@@ -3883,7 +3890,7 @@ fn layout_queries_in_runtime_requirements_reach_native_predicate_operations() {
             }}
 
             func selected(pos value: usize)
-                requires(value == std.memory.{query}<Record>())
+                requires(assert(value == std.memory.{query}<Record>()))
             {{
             }}
 

@@ -14,6 +14,16 @@ use bray_diagnostics::{
 pub(in crate::analysis) struct CallAdmissionChecks {
     pub(in crate::analysis) requirements: Result<(), crate::UnprovenExecutionCondition>,
     execution_requirements: Result<(), crate::UnprovenExecutionCondition>,
+    value_requirements: Result<(), crate::UnprovenExecutionCondition>,
+    checks_assertions: bool,
+}
+
+impl CallAdmissionChecks {
+    /// Whether the invocation needs no runtime check, because it has no asserted requirement
+    /// and the caller establishes each ordinary one.
+    pub(in crate::analysis) const fn needs_no_runtime_check(&self) -> bool {
+        !self.checks_assertions && self.value_requirements.is_ok()
+    }
 }
 
 type Failures<Key, Cause> = BTreeMap<Key, (Option<AnalysisBlockId>, Cause)>;
@@ -48,6 +58,7 @@ pub(in crate::analysis) struct TrustedChecks {
     pub(in crate::analysis) block: Option<AnalysisBlockId>,
     failed: Failures<bray_bound_tree::BoundExecutionSite, crate::UnprovenExecutionCondition>,
     failed_execution: Failures<bray_bound_tree::BoundExecutionSite, crate::UnprovenExecutionCondition>,
+    failed_value: Failures<bray_bound_tree::BoundExecutionSite, crate::UnprovenExecutionCondition>,
     transfers: Failures<BoundExpressionId, super::transfers::WitnessTransferFailure>,
     transferred: BTreeSet<BoundExpressionId>,
     pending_transfers: Vec<(
@@ -55,7 +66,10 @@ pub(in crate::analysis) struct TrustedChecks {
         Option<ExecutionCondition>,
         super::transfers::WitnessTransferFailure,
     )>,
-    cleanup_failures: Failures<(AnyBoundNodeId, bray_symbols::CallableInstanceData), crate::UnprovenExecutionCondition>,
+    cleanup_failures: Failures<
+        (AnyBoundNodeId, bray_symbols::CallableInstanceData),
+        (DiagnosticKind, crate::UnprovenExecutionCondition),
+    >,
     pub(super) guarantees: Vec<(ExecutionCondition, bray_source::SourceSpan)>,
     guarantee_failures: Vec<Option<crate::UnprovenExecutionCondition>>,
     pub(super) owned_entry_conditions: BTreeSet<(ExecutionCondition, bool)>,
@@ -65,6 +79,7 @@ impl TrustedChecks {
     pub(in crate::analysis) fn merge_block_failures(&mut self, incoming: Self) {
         merge_failures(&mut self.failed, incoming.failed);
         merge_failures(&mut self.failed_execution, incoming.failed_execution);
+        merge_failures(&mut self.failed_value, incoming.failed_value);
         merge_failures(&mut self.transfers, incoming.transfers);
         merge_failures(&mut self.cleanup_failures, incoming.cleanup_failures);
     }
@@ -138,13 +153,21 @@ impl TrustedChecks {
         lifecycle: &super::super::Lifecycle,
         proof: &Result<(), crate::UnprovenExecutionCondition>,
     ) {
-        if !lifecycle.contract.requirements.is_empty()
-            && let Err(failure) = proof
-        {
-            record_failure(&mut self.cleanup_failures, self.block, (node, lifecycle.call.callable), || {
-                failure.clone()
-            });
-        }
+        let Err(failure) = proof else {
+            return;
+        };
+
+        let kind = if lifecycle.contract.value_requirements.contains(failure.required()) {
+            DiagnosticKind::CheckingRequirementNotProven
+        } else if !lifecycle.contract.requirements.is_empty() {
+            DiagnosticKind::CheckingTrustedObligationNotProven
+        } else {
+            return;
+        };
+
+        record_failure(&mut self.cleanup_failures, self.block, (node, lifecycle.call.callable), || {
+            (kind, failure.clone())
+        });
     }
 
     pub(in crate::analysis) fn after_operation<C: CheckerRequestContext + ?Sized>(
@@ -225,6 +248,10 @@ impl TrustedChecks {
             record_failure(&mut self.failed_execution, self.block, invocation, || failure.clone());
         }
 
+        if let Some(Err(failure)) = admission.map(|admission| &admission.value_requirements) {
+            record_failure(&mut self.failed_value, self.block, invocation, || failure.clone());
+        }
+
         if let Some(Err(failure)) = admission.map(|admission| &admission.requirements) {
             // Acknowledgement is local to execution. Certification still checks
             // that the enclosing callable establishes or exposes the obligation.
@@ -299,16 +326,16 @@ impl TrustedChecks {
                     SeverityKind::Error,
                 )
                 .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::TrustedObligationFailure, span))
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnestablishedCondition, span))
                 .with_note(DiagnosticNote::new(DiagnosticNoteKind::TrustedObligationEvidenceRequired)),
             )?);
         }
 
-        for ((node, callable), (_, failure)) in self.cleanup_failures {
+        for ((node, callable), (_, (kind, failure))) in self.cleanup_failures {
             diagnostics.add(super::diagnostic::failed_obligation(
                 domain,
                 node,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
+                kind,
                 bray_diagnostics::DiagnosticContractObligationKind::CleanupRequirement,
                 &failure,
                 Some(callable),
@@ -345,6 +372,17 @@ impl TrustedChecks {
             )?);
         }
 
+        for (invocation, (_, failure)) in self.failed_value {
+            diagnostics.add(super::diagnostic::failed_obligation(
+                domain,
+                invocation.node(),
+                DiagnosticKind::CheckingRequirementNotProven,
+                requirement_obligation(invocation),
+                &failure,
+                domain.semantics.selections().invoked_callable(invocation),
+            )?);
+        }
+
         for (invocation, (_, failure)) in self.failed {
             if let bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(expression)) = invocation
                 && memory_decisions.get(&expression) == Some(&MemoryOperationStatus::UninitializedRawStorage)
@@ -354,17 +392,11 @@ impl TrustedChecks {
                 continue;
             }
 
-            let kind = if matches!(invocation, bray_bound_tree::BoundExecutionSite::ScopedExit(_)) {
-                bray_diagnostics::DiagnosticContractObligationKind::CleanupRequirement
-            } else {
-                bray_diagnostics::DiagnosticContractObligationKind::CallRequirement
-            };
-
             diagnostics.add(super::diagnostic::failed_obligation(
                 domain,
                 invocation.node(),
                 DiagnosticKind::CheckingTrustedObligationNotProven,
-                kind,
+                requirement_obligation(invocation),
                 &failure,
                 domain.semantics.selections().invoked_callable(invocation),
             )?);
@@ -396,6 +428,41 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         })
     }
 
+    /// Assumes the ordinary requirements of `invocation` at its entry. The caller must establish
+    /// them, which the check of its trusted contracts proves.
+    pub(in crate::analysis::guarantee) fn assume_value_requirements(
+        &self,
+        state: &mut ExecutionState,
+        invocation: bray_bound_tree::BoundExecutionSite,
+    ) {
+        let Some(contract) = self
+            .request
+            .trusted_contracts()
+            .and_then(|contracts| contracts.calls.get(&invocation))
+            .filter(|contract| !contract.value_requirements.is_empty())
+        else {
+            return;
+        };
+
+        let Some(evidence) = state.admitted_call_mut(invocation) else {
+            return;
+        };
+
+        let conditions = contract
+            .value_requirements
+            .iter()
+            .map(|condition| evidence.bind_condition(condition, &ExecutionCondition::unknown()))
+            .collect::<Vec<_>>();
+
+        for condition in &conditions {
+            condition.clone().assume(true, &mut evidence.assumptions);
+        }
+
+        for condition in conditions {
+            condition.assume(true, &mut state.assumptions);
+        }
+    }
+
     pub(in crate::analysis) fn capture_entry_check(
         &self,
         state: &mut ExecutionState,
@@ -403,7 +470,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     ) -> Option<bool> {
         let contract = self.request.trusted_contracts()?.calls.get(&invocation)?;
 
-        if !contract.checks_preconditions {
+        if !contract.checks_preconditions() {
             return None;
         }
 
@@ -413,10 +480,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .expect("runtime preconditions retain the captured input evidence");
 
         let conditions = contract
-            .preconditions
+            .asserted_requirements
             .iter()
-            .filter(|(_, domain)| *domain == bray_symbols::PredicateDomain::Value)
-            .map(|(condition, _)| evidence.bind_condition(condition, &ExecutionCondition::unknown()))
+            .map(|condition| evidence.bind_condition(condition, &ExecutionCondition::unknown()))
             .collect();
 
         let guard = ExecutionCondition::operation(bray_bound_tree::BoundOperator::LogicalAnd, conditions);
@@ -440,7 +506,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     .request
                     .trusted_contracts()
                     .and_then(|contracts| contracts.calls.get(&invocation))
-                    .is_none_or(|contract| contract.checks_preconditions);
+                    .is_none_or(crate::TrustedCallContract::checks_preconditions);
         };
 
         assert_eq!(site, invocation, "admission consumes its evaluated check");
@@ -479,12 +545,19 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let execution_requirements =
             evidence.prove_requirements_with_cache(&self.proofs, &contract.execution_requirements);
 
+        let value_requirements = evidence.prove_requirements_with_cache(&self.proofs, &contract.value_requirements);
+
         let requirements = self.prove_trusted_requirements(evidence, &contract.requirements);
 
         if !matches!(invocation, bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(expression))
             if self.memory.operation(expression).is_some())
         {
-            return Some(CallAdmissionChecks { requirements, execution_requirements });
+            return Some(CallAdmissionChecks {
+                requirements,
+                execution_requirements,
+                value_requirements,
+                checks_assertions: contract.checks_preconditions(),
+            });
         }
 
         let empty_copy = self.empty_memory_copy(state, invocation);
@@ -523,7 +596,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .memory_access = memory_access;
         }
 
-        Some(CallAdmissionChecks { requirements, execution_requirements })
+        Some(CallAdmissionChecks {
+            requirements,
+            execution_requirements,
+            value_requirements,
+            checks_assertions: contract.checks_preconditions(),
+        })
     }
 
     pub(super) fn initialization_requirement<const N: usize>(
@@ -554,6 +632,17 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 }
 
+/// The boundary that owns a requirement of the invocation at `site`.
+fn requirement_obligation(
+    site: bray_bound_tree::BoundExecutionSite,
+) -> bray_diagnostics::DiagnosticContractObligationKind {
+    if matches!(site, bray_bound_tree::BoundExecutionSite::ScopedExit(_)) {
+        bray_diagnostics::DiagnosticContractObligationKind::CleanupRequirement
+    } else {
+        bray_diagnostics::DiagnosticContractObligationKind::CallRequirement
+    }
+}
+
 pub(super) fn contract_diagnostic<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     expressions: &CheckedExpressionSemantics,
@@ -578,12 +667,35 @@ pub(super) fn contract_diagnostic<C: CheckerRequestContext + ?Sized>(
         DiagnosticExpressionCategory::ControlFlow
     };
 
-    let note = if kind == DiagnosticKind::CheckingExecutionRequirementNotProven {
-        DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
-    } else if kind == DiagnosticKind::CheckingTrustedWitnessTransferNotProven {
-        DiagnosticNoteKind::TrustedWitnessTransferRequired
-    } else {
-        DiagnosticNoteKind::TrustedObligationEvidenceRequired
+    let (label, note, callable_label) = match kind {
+        DiagnosticKind::CheckingExecutionRequirementNotProven => (
+            DiagnosticLabelKind::ExecutionRequirementFailure,
+            DiagnosticNoteKind::ExecutionRequirementEvidenceRequired,
+            None,
+        ),
+        DiagnosticKind::CheckingTrustedWitnessTransferNotProven => (
+            DiagnosticLabelKind::UnestablishedCondition,
+            DiagnosticNoteKind::TrustedWitnessTransferRequired,
+            Some(DiagnosticLabelKind::TrustedCallable),
+        ),
+        DiagnosticKind::CheckingRequirementNotProven => (
+            DiagnosticLabelKind::UnestablishedCondition,
+            if request
+                .trusted_contracts()
+                .is_some_and(crate::TrustedContractInputs::evaluated_at_compile_time)
+            {
+                DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
+            } else {
+                DiagnosticNoteKind::RequirementEvidenceRequired
+            },
+            Some(DiagnosticLabelKind::RequiringCallable),
+        ),
+        DiagnosticKind::CheckingTrustedObligationNotProven => (
+            DiagnosticLabelKind::UnestablishedCondition,
+            DiagnosticNoteKind::TrustedObligationEvidenceRequired,
+            Some(DiagnosticLabelKind::TrustedCallable),
+        ),
+        _ => panic!("contract failure diagnostic has no contract proof kind: {kind:?}"),
     };
 
     let mut diagnostic = Diagnostic::new(
@@ -593,24 +705,17 @@ pub(super) fn contract_diagnostic<C: CheckerRequestContext + ?Sized>(
     )
     .with_primary_span(span)
     .with_arg(DiagnosticArg::expression_category(category))
-    .with_label(DiagnosticLabel::primary(
-        if kind == DiagnosticKind::CheckingExecutionRequirementNotProven {
-            DiagnosticLabelKind::ExecutionRequirementFailure
-        } else {
-            DiagnosticLabelKind::TrustedObligationFailure
-        },
-        span,
-    ))
+    .with_label(DiagnosticLabel::primary(label, span))
     .with_note(DiagnosticNote::new(note));
 
-    if kind != DiagnosticKind::CheckingExecutionRequirementNotProven
+    if let Some(callable_label) = callable_label
         && let AnyBoundNodeId::Expression(expression) = node
         && let Some(bray_bound_tree::SemanticSelection::Call(call)) = expressions.selections().expression(expression)
         && let bray_bound_tree::BoundCallableTarget::Declaration(callable) = call.target()
         && let Some(name) = request.member_name(callable.definition().symbol())?
     {
         diagnostic = diagnostic.with_label(
-            DiagnosticLabel::secondary(DiagnosticLabelKind::TrustedCallable, span)
+            DiagnosticLabel::secondary(callable_label, span)
                 .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::of(&name))),
         );
     }

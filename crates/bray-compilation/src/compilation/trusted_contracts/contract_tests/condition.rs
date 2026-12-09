@@ -492,7 +492,7 @@ fn ordinary_conditions_do_not_create_trusted_authority() {
 }
 
 #[test]
-fn runtime_checked_ordinary_requirements_establish_completion_guards() {
+fn asserted_requirements_establish_completion_guards() {
     let compilation = compilation(
         r#"
         trusted module app;
@@ -502,7 +502,7 @@ fn runtime_checked_ordinary_requirements_establish_completion_guards() {
         }
         trusted predicate live(value: &Owner);
         trusted func owner(pos epoch: u64) -> Owner
-            requires(epoch == 1)
+            requires(assert(epoch == 1))
             when(epoch == 1) { ensures(trusted live(&result)) }
         {
             return

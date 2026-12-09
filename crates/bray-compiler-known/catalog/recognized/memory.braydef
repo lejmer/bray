@@ -568,7 +568,7 @@ scope StandardMemory at std.memory {
 
         surface {
             trusted internal func raw_buffer_push<T>(pos buffer: &mut RawBuffer<T>, pos value: T) -> unit
-                requires(buffer.initialized < buffer.capacity)
+                requires(assert(buffer.initialized < buffer.capacity))
                 uses(raw_memory, unchecked_init);
         }
     }
@@ -671,7 +671,7 @@ scope StandardMemory at std.memory {
 
         surface {
             trusted func spare_pointer<T>(
-                pos buffer: &mut RawBuffer<T>,
+                pos buffer: &RawBuffer<T>,
             ) -> DataPointer<T>
                 ensures(
                     trusted core.memory.valid_write(

@@ -361,13 +361,9 @@ trusted internal func directory_entry_path(
         trusted core.memory.valid_read<u8>(pointer = source, count = bytes),
         trusted core.memory.initialized_range_as<u8>(pointer = source, count = bytes),
     )
-    uses(manual_alloc, unchecked_init)
+    uses(unchecked_init)
 {
-    let mut storage: std.memory.RawBuffer<u8> = trusted internal std.memory.allocate_buffer<u8>(
-        capacity = bytes,
-        bytes = bytes,
-        align = 1,
-    );
+    let mut storage: std.memory.RawBuffer<u8> = trusted internal std.memory.allocate_bytes(capacity = bytes);
 
     let initialized: usize = trusted internal std.memory.copy_spare_raw_bytes(
         &mut storage,
@@ -469,7 +465,7 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
         trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
         trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
     )
-    uses(manual_alloc, raw_memory, unchecked_init)
+    uses(raw_memory, unchecked_init)
 {
     let width: usize = if target.identity.SYSTEM == "windows"
     {
@@ -524,11 +520,7 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
 
     let capacity: usize = count + extra;
 
-    let mut buffer: std.memory.RawBuffer<u8> = trusted internal std.memory.allocate_buffer<u8>(
-        capacity = capacity,
-        bytes = capacity,
-        align = 1,
-    );
+    let mut buffer: std.memory.RawBuffer<u8> = trusted internal std.memory.allocate_bytes(capacity = capacity);
 
     if count > 0
     {

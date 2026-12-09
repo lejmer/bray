@@ -58,7 +58,7 @@ impl Compilation {
         Ok(DiagnosticResult::new(conditions, diagnostics))
     }
 
-    pub(in super::super) fn clause_entry_conditions(
+    pub(in crate::compilation) fn clause_entry_conditions(
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,

@@ -547,6 +547,17 @@ where
             None
         };
 
+        // A body evaluated at compile time establishes even asserted requirements as ordinary
+        // ones. Once the caller proves them, lowering must not check them at runtime.
+        if self.publish
+            && self
+                .call_admission
+                .as_ref()
+                .is_some_and(crate::analysis::guarantee::CallAdmissionChecks::needs_no_runtime_check)
+        {
+            self.preconditions.entry(kind.occurrence()).or_insert(true);
+        }
+
         (attempt, intrinsic)
     }
 

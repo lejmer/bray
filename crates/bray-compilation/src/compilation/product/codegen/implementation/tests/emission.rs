@@ -766,7 +766,7 @@ fn predicate_complement_preserves_the_declared_integer_width() {
             const INVERTED_ONE: {ty} = ~1;
 
             func check(pos value: {ty}) -> bool
-                requires(~value == INVERTED_ZERO, ~(value | 1) == INVERTED_ONE)
+                requires(assert(~value == INVERTED_ZERO), assert(~(value | 1) == INVERTED_ONE))
             {{
                 return true;
             }}
@@ -794,7 +794,7 @@ fn predicate_power_handles_zero_and_one_bit_counts_without_full_width_shifts() {
             module app;
 
             func check(pos base: u8, pos count: u8) -> bool
-                requires(count <= {maximum} && base ** count == base)
+                requires(assert(count <= {maximum} && base ** count == base))
             {{
                 return true;
             }}
@@ -830,7 +830,7 @@ fn predicate_signed_complement_preserves_exact_intermediates() {
             module app;
 
             const func check(pos value: {ty}) -> bool
-                requires(~(value + {maximum}) < 0, ~(-value) == value - 1)
+                requires(assert(~(value + {maximum}) < 0), assert(~(-value) == value - 1))
             {{
                 return true;
             }}

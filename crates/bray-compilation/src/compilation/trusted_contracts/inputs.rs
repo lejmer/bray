@@ -63,6 +63,12 @@ impl Compilation {
             inputs.inputs = self.execution_unit_inputs(key, cancellation)?;
         }
 
+        // A clause may rely on the entries of its declaration that precede it. The execution
+        // query of the clause reports the diagnostics of those entries.
+        if key.kind() == bray_bound_tree::BoundUnitKind::ContractClause {
+            inputs.preconditions = self.clause_entry_conditions(key, cancellation)?.into_parts().0;
+        }
+
         for (expression, node) in bound.tree().expressions() {
             if let Some(selection @ (SemanticSelection::ScopedUse(_) | SemanticSelection::Iteration(_))) =
                 semantics.selections().expression(expression)
@@ -173,6 +179,11 @@ impl Compilation {
 
         diagnostics.add_range(witnesses.diagnostics().iter().cloned());
         inputs.required_witnesses = witnesses.into_parts().0;
+
+        // A static initializer still checks asserted requirements while it evaluates each instance.
+        if !key.is_static_initializer() && self.unit_requires_constant_evaluation(key, cancellation)? {
+            inputs.evaluate_at_compile_time();
+        }
 
         Ok(DiagnosticResult::new(inputs, diagnostics))
     }

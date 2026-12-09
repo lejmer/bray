@@ -502,6 +502,26 @@ fn production_windows_environment_storage_retains_its_cleanup_evidence() {
 }
 
 #[test]
+fn production_unix_text_storage_establishes_its_buffer_bounds() {
+    let compilation = crate::test_support::production_standard_library_compilation(
+        crate::SelectedTarget::for_native(bray_target::NativeTarget::X86_64LinuxGnu),
+        "module app;",
+    );
+
+    for name in [
+        "fill_working_directory",
+        "working_directory_storage",
+        "read_context_buffer",
+        "read_descriptor_to_end",
+        "copy_native_text_entry",
+        "copy_native_text",
+        "copy_environment_entry",
+    ] {
+        assert_certified_and_lowered_without_errors(&compilation, source_function_body_key(&compilation, name));
+    }
+}
+
+#[test]
 #[ignore = "tier:proof"]
 fn cleanup_backing_requires_the_live_allocation_and_its_exact_layout() {
     for (body, valid) in [

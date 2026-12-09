@@ -30,7 +30,7 @@ trusted internal func working_directory_storage() -> std.memory.RawBuffer<u8>
     {
         let mut buffer: std.memory.RawBuffer<u8> = trusted internal context_buffer(capacity);
 
-        let observed: (bool, usize) = trusted internal fill_working_directory(&mut buffer);
+        let observed: (bool, usize) = trusted internal fill_working_directory(&buffer);
 
         if observed.0
         {
@@ -196,10 +196,17 @@ trusted internal func copy_native_text_entry(pos cursor: &NativeTextCursor, pos 
         panic("the platform process context changed while being copied");
     }
 
+    let count: usize = observed.1 + 1;
+
+    if count > buffer.capacity - std.memory.initialized_count<u8>(&buffer)
+    {
+        panic("the platform process context changed while being copied");
+    }
+
     let initialized: usize = trusted internal std.memory.copy_spare_raw_bytes(
         buffer,
         source = observed.0,
-        count = observed.1 + 1,
+        count = count
     );
 
     trusted std.memory.set_initialized_count<u8>(buffer, count = initialized);
@@ -326,8 +333,11 @@ trusted internal func read_descriptor_to_end(pos descriptor: i32) -> std.memory.
     return buffer;
 }
 
-trusted internal func fill_working_directory(pos buffer: &mut std.memory.RawBuffer<u8>) -> (bool, usize)
-    ensures(trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer, count = result.1))
+trusted internal func fill_working_directory(pos buffer: &std.memory.RawBuffer<u8>) -> (bool, usize)
+    ensures(
+        result.1 <= buffer.capacity,
+        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer, count = result.1),
+    )
     uses(raw_memory)
 {
     let initialized: usize = buffer.initialized;
@@ -357,7 +367,10 @@ trusted internal func read_context_buffer(
     pos descriptor: i32,
     pos buffer: &mut std.memory.RawBuffer<u8>
 ) -> (isize, usize)
-    ensures(trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer, count = result.1))
+    ensures(
+        result.1 <= buffer.capacity,
+        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer, count = result.1),
+    )
     uses(raw_memory)
 {
     let initialized: usize = buffer.initialized;
@@ -365,7 +378,7 @@ trusted internal func read_context_buffer(
 
     let result: isize = trusted std.os.unix.read(
         descriptor,
-        destination = trusted std.memory.spare_pointer<u8>(buffer),
+        destination = trusted std.memory.spare_pointer<u8>(&buffer),
         length = available,
     );
 

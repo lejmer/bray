@@ -45,7 +45,8 @@ pub struct ClauseCheck {
     /// parameters of its callable. The helper takes no other input, so a check never borrows
     /// an input that the entry doesn't read.
     pub inputs: Arc<[usize]>,
-    /// The string that a failed check reports, when the entry is asserted with one.
+    /// The string that a failed check reports: the assertion's message, or otherwise the
+    /// condition. A condition without a portable form has none.
     pub message: Option<ConstantValueId>,
 }
 
@@ -61,8 +62,9 @@ pub struct EntryCheck {
     pub inputs: Arc<[usize]>,
     /// Whether the helper reads the result after them.
     pub reads_result: bool,
-    /// The string that a failed check reports, when the entry is asserted with one. A guard is
-    /// never checked, so it has none.
+    /// The string that a failed check reports: the assertion's message, or otherwise the
+    /// condition. A guard is never checked, and a condition without a portable form has no
+    /// string, so neither has one.
     pub message: Option<ConstantValueId>,
 }
 

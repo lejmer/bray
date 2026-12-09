@@ -35,7 +35,7 @@ func abandon_inactive<T>(pos value: T)
 }
 
 func verify_inactive<T>(pos value: T, pos allowed: bool)
-    requires(allowed, allowed == true)
+    requires(assert(allowed), assert(allowed == true))
 {
     discard_inactive<T>(value, false);
 }

@@ -144,6 +144,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             if let AnalysisOperationKind::Call { invocation, phase: AnalysisCallPhase::Input } = operation {
                 let _ = self.capture_entry_check(state, invocation);
+
+                self.assume_value_requirements(state, invocation);
             }
 
             self.replay_storage_moves(state, point, rows);

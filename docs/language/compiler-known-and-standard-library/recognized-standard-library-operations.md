@@ -13,8 +13,8 @@ The recognized numeric-policy operations are `std.numeric.round_to`, `std.numeri
 `std.numeric.truncate_to` exposes `const`. Integer-to-integer truncation retains the low target bits under the integer
 truncation policy. Real-to-integer truncation discards the fractional part toward zero. Its ordinary requirement accepts
 exactly finite inputs whose truncated result is representable in the target integer type. This includes negative
-fractions that truncate to unsigned zero and fractions that truncate to the minimum signed integer. NaN, infinity and
-other out-of-domain inputs fail the requirement before conversion.
+fractions that truncate to unsigned zero and fractions that truncate to the minimum signed integer. A call must
+establish this requirement, so NaN, infinity and other out-of-domain inputs never reach the conversion.
 
 Conversions targeting a real type require a lossless source-to-target type conversion. Precision-losing real conversions
 belong to an explicitly named rounding policy. Boolean, character, complex and aggregate types do not participate.

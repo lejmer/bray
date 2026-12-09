@@ -160,10 +160,12 @@ pub enum DiagnosticLabelKind {
     MemoryOperationFailure,
     /// Label for the source part of a target-control call that breaks the operation's contract.
     TargetControlContractBreak,
-    /// The selected call whose trusted obligation lacks live evidence.
-    TrustedObligationFailure,
+    /// The source construct whose required condition isn't established.
+    UnestablishedCondition,
     /// Name of the callable whose trusted requirement cannot be established.
     TrustedCallable,
+    /// Name of the callable whose ordinary requirement isn't established.
+    RequiringCallable,
     /// Label for the declaration that repeats an existing name.
     DuplicateDeclaration,
     /// Label for a declaration whose form violates its owning context.
@@ -291,8 +293,9 @@ impl DiagnosticLabelKind {
             Self::CleanupRecursionLimitExceeded => "cleanup_recursion_limit_exceeded",
             Self::MemoryOperationFailure => "memory_operation_failure",
             Self::TargetControlContractBreak => "target_control_contract_break",
-            Self::TrustedObligationFailure => "trusted_obligation_failure",
+            Self::UnestablishedCondition => "unestablished_condition",
             Self::TrustedCallable => "trusted_callable",
+            Self::RequiringCallable => "requiring_callable",
             Self::DuplicateDeclaration => "duplicate_declaration",
             Self::InvalidDeclaration => "invalid_declaration",
             Self::BoxStoragePolicy => "box_storage_policy",

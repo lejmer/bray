@@ -259,11 +259,11 @@ fn fresh_native_plans_ignore_unrelated_semantic_interning() {
     let predicate_source = r#"
         module app;
 
-        callable Action = func(pos value: i32) requires(value + 1 > 0);
+        callable Action = func(pos value: i32) requires(assert(value + 1 > 0));
 
         predicate above(value: i32) = value + 1 > 0;
 
-        func selected(pos value: i32) requires(above(value))
+        func selected(pos value: i32) requires(assert(above(value)))
         {
         }
 

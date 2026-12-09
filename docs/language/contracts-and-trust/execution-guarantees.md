@@ -37,7 +37,7 @@ A group's postconditions describe normal-exit state and the returned value. Its 
 guarantees apply throughout execution, including when the body mutates a value observed by the guard.
 
 A caller can use a guarded guarantee when available conditions prove its entry predicate. This is a compile-time
-decision. Ordinary requirement checks follow the [precondition rules](preconditions-and-postconditions.md).
+decision. Ordinary requirements follow the [precondition rules](preconditions-and-postconditions.md).
 
 ## Pure execution
 

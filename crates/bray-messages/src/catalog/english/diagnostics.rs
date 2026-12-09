@@ -2158,6 +2158,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ConstructArrayElementsIndividually
         | DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper
         | DiagnosticNoteKind::TrustedObligationEvidenceRequired
+        | DiagnosticNoteKind::RequirementEvidenceRequired
+        | DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
         | DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
         | DiagnosticNoteKind::StartOnCompatibleLane
         | DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements
@@ -2716,10 +2718,12 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text("cannot verify this contract: "),
             MessageTemplatePart::Arg(DiagnosticArgName::ExecutionProofFailure),
         ]),
-        DiagnosticKind::CheckingTrustedObligationNotProven => MessageTemplate::new(&[
-            MessageTemplatePart::Text("cannot establish "),
-            MessageTemplatePart::Arg(DiagnosticArgName::ContractObligation),
-        ]),
+        DiagnosticKind::CheckingTrustedObligationNotProven | DiagnosticKind::CheckingRequirementNotProven => {
+            MessageTemplate::new(&[
+                MessageTemplatePart::Text("cannot establish "),
+                MessageTemplatePart::Arg(DiagnosticArgName::ContractObligation),
+            ])
+        }
         DiagnosticKind::CheckingMemoryOperationAfterDeallocation => {
             MessageTemplate::new(CHECKING_MEMORY_OPERATION_AFTER_DEALLOCATION)
         }
@@ -3006,6 +3010,14 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::TrustedObligationEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
             "establish the condition with a live trusted producer, or expose the matching requirement in the enclosing declaration",
         )]),
+        DiagnosticNoteKind::RequirementEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "establish the condition first, for example with a branch or an assertion, or require it in the enclosing declaration",
+        )]),
+        DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired => {
+            MessageTemplate::new(&[MessageTemplatePart::Text(
+                "this body is evaluated at compile time, so it can't check a requirement, even an asserted one. Establish the condition first, for example with a branch, or require it in the enclosing declaration",
+            )])
+        }
         DiagnosticNoteKind::TrustedWitnessTransferRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
             "borrow the value, or move its complete owner together with its dependencies",
         )]),

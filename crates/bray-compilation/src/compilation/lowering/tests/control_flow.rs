@@ -1208,7 +1208,7 @@ fn predicate_generator_runtime_checks_preserve_private_loop_state() {
         predicate generated(count: i32) = all({ each item in 0..count {
             yield if item == 0 { yield true; } else { yield item < count; };
         } });
-        func demand(pos count: i32) requires(count >= 0, generated(count = count)) {}
+        func demand(pos count: i32) requires(assert(count >= 0), assert(generated(count = count))) {}
         func main(pos count: i32) { demand(count); }
     "#,
     );

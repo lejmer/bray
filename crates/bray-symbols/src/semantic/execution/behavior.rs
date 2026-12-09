@@ -132,7 +132,7 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
         &self.predicate_requirements
     }
 
-    /// Whether invocation may need ordinary caller-side predicate evaluation.
+    /// Whether invocation may check an asserted requirement at runtime.
     pub fn has_runtime_requirements(&self) -> bool {
         self.predicate_requirements
             .iter()

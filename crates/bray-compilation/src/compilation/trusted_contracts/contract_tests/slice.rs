@@ -173,7 +173,7 @@ fn slice_contents_calls_are_not_reused_after_element_mutation() {
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
                 checked.diagnostics(),
-                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+                DiagnosticKind::CheckingRequirementNotProven,
             );
         }
     }
@@ -295,7 +295,7 @@ fn array_and_slice_projection_lengths_discharge_extent_requirements() {
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
                 checked.diagnostics(),
-                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+                DiagnosticKind::CheckingRequirementNotProven,
             );
         }
     }

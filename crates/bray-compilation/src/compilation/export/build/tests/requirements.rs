@@ -482,7 +482,7 @@ fn imported_unproved_requirements_reach_concrete_predicate_helpers() {
         predicate above(value: i32, limit: i32) = value > limit;
 
         func selected<T>(pos value: i32, pos limit: i32, marker: &T)
-            requires(above(value, limit), limit >= 0)
+            requires(assert(above(value, limit)), assert(limit >= 0))
         {
             marker;
         }
@@ -590,7 +590,7 @@ fn requirement_templates_preserve_named_argument_mapping() {
         }
 
         func selected(pos value: i32, pos limit: i32)
-            requires(order(second = limit, first = value))
+            requires(assert(order(second = limit, first = value)))
             executes(total)
         {}
     "#,
@@ -798,7 +798,7 @@ fn assert_composed_requirement_helpers(requirement: &str) {
             predicate above(value: i128, limit: i128) = value > limit;
 
             func selected(pos value: i128, divisor: i128, limit: i128)
-                requires({requirement})
+                requires(assert({requirement}))
             {{
             }}
         "#
@@ -850,7 +850,7 @@ fn sequence_requirement_helpers_keep_the_checked_receiver() {
         module api;
 
         func selected(pos values: &[u8], pos limit: usize)
-            requires(values.length() > limit) {}
+            requires(assert(values.length() > limit)) {}
     "#,
     );
 
@@ -863,7 +863,7 @@ fn sequence_requirement_helpers_keep_the_checked_receiver() {
         using example.package.api;
 
         callable Action = func(pos values: &[u8], pos limit: usize)
-            requires(values.length() > limit);
+            requires(assert(values.length() > limit));
 
         func direct(pos values: &[u8], pos limit: usize)
         {
@@ -897,7 +897,7 @@ fn imported_generic_requirements_preserve_all_checking_domains() {
         trusted predicate live();
 
         func selected<T>(pos value: i32, marker: &T)
-            requires(value > 0, trusted live(), blocking_execution())
+            requires(assert(value > 0), trusted live(), blocking_execution())
         {
             marker;
         }
@@ -964,7 +964,7 @@ fn string_requirement_lowering_preserves_imported_and_erased_checks() {
         module api;
 
         func selected(pos value: &string)
-            requires(value == "ok", value != "bad") {}
+            requires(assert(value == "ok"), assert(value != "bad")) {}
     "#,
     );
 
@@ -974,7 +974,7 @@ fn string_requirement_lowering_preserves_imported_and_erased_checks() {
         using example.package.api;
 
         callable Action = func(pos value: &string)
-            requires(value == "ok", value != "bad");
+            requires(assert(value == "ok"), assert(value != "bad"));
 
         func direct(pos value: &string)
         {
@@ -1181,7 +1181,7 @@ fn imported_predicate_helpers_share_const_body_defaults_and_internal_dependencie
         }
 
         func require_selected(pos value: u8)
-            requires(selected(value)) {}
+            requires(assert(selected(value), "selected")) {}
     "#,
     );
 
@@ -1318,7 +1318,7 @@ fn floating_self_comparisons_do_not_satisfy_unconditional_call_requirements() {
 
         bray_testing::assert_goal_state_diagnostic_kind(
             consumer.check_diagnostics(),
-            bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+            bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven,
         );
     }
 }
@@ -1540,7 +1540,7 @@ fn checked_body_sequences_keep_discarded_calls_reachable_after_export() {
                 return snapshot == value;
             }
 
-            func selected(pos value: u8) requires(observed(value))
+            func selected(pos value: u8) requires(assert(observed(value)))
             {
             }
         "#,
@@ -1734,7 +1734,7 @@ fn imported_nested_array_and_nullable_conversions_evaluate_and_realize() {
             }
 
             func selected(pos value: ([u8; 2], u8?))
-                requires(widened(value))
+                requires(assert(widened(value)))
             {
             }
         "#,
@@ -1878,7 +1878,7 @@ fn imported_const_local_updates_preserve_branch_values_and_snapshots() {
             }
 
             func require_selected(pos first: bool, pos second: bool)
-                requires(selected(first, second) == 125)
+                requires(assert(selected(first, second) == 125))
             {
             }
         "#,
@@ -1970,7 +1970,7 @@ fn imported_const_machine_updates_wrap_before_later_contract_arithmetic() {
             }
 
             func selected(pos value: u8)
-                requires(advance(value) == 0)
+                requires(assert(advance(value) == 0))
             {
             }
         "#,
@@ -2348,7 +2348,7 @@ fn protected_initializers_in_runtime_requirements_reach_native_operations() {
             }}
 
             func selected(pos value: u32)
-                requires(observed({initializer}, value))
+                requires(assert(observed({initializer}, value)))
             {{
             }}
         "#
@@ -2450,7 +2450,7 @@ fn wrapping_power_uses_its_machine_domain_and_preserves_exact_predicate_limits()
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             consumer.check_diagnostics(),
-            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven),
             &source,
         );
     }
@@ -2488,7 +2488,7 @@ fn closed_callable_requirements_share_one_helper_across_caller_contexts() {
         module api;
 
         callable Required = func(pos value: bool)
-            requires(value);
+            requires(assert(value));
 
         public func first(pos operation: Required, pos value: bool)
         {
@@ -2649,7 +2649,7 @@ fn generic_execution_conditions_preserve_instantiated_proofs() {
 
             bray_testing::assert_goal_state_diagnostic_outcome(
                 diagnostics,
-                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven),
                 format_args!("{origin}, {argument}"),
             );
         }

@@ -897,7 +897,9 @@ impl DiagnosticKind {
             Self::CheckingMissingTrustedMemoryGuarantees => {
                 Self::quality_source(&[MemoryOperation], primary_components!(&[MemoryOperation]))
             }
-            Self::CheckingExecutionRequirementNotProven | Self::CheckingTrustedObligationNotProven => {
+            Self::CheckingExecutionRequirementNotProven
+            | Self::CheckingTrustedObligationNotProven
+            | Self::CheckingRequirementNotProven => {
                 Self::quality_source(&[ContractObligation], primary_components!(&[ContractObligation]))
             }
             Self::CheckingTrustedWitnessTransferNotProven => Self::quality_source(

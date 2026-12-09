@@ -1947,7 +1947,7 @@ fn generic_static_preconditions_remain_deferred_until_the_demanded_instance() {
         module api;
 
         const func positive(pos value: i32) -> i32
-            requires(value > 0)
+            requires(assert(value > 0))
         {
             return value;
         }

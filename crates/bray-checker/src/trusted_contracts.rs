@@ -56,6 +56,8 @@ pub struct TrustedContractInputs {
     pub guarantee_witness_subjects: Vec<TrustedWitnessSubject>,
     /// Predicate contracts on selected calls, retaining declaration identity.
     pub calls: BTreeMap<BoundExecutionSite, TrustedCallContract>,
+    /// Whether the body is evaluated at compile time, where no requirement can be checked.
+    compile_time: bool,
 }
 
 impl TrustedContractInputs {
@@ -68,9 +70,26 @@ impl TrustedContractInputs {
         }
     }
 
+    /// Marks the body as evaluated at compile time. It can't check a requirement, so each call
+    /// in it must establish its asserted requirements like its ordinary ones.
+    pub fn evaluate_at_compile_time(&mut self) {
+        self.compile_time = true;
+
+        for contract in self.calls.values_mut() {
+            contract.value_requirements.append(&mut contract.asserted_requirements);
+        }
+    }
+
+    /// Whether the body is evaluated at compile time.
+    pub(crate) const fn evaluated_at_compile_time(&self) -> bool {
+        self.compile_time
+    }
+
     /// Whether the selected invocation can fail its runtime entry check.
     pub(crate) fn checks_preconditions(&self, invocation: &BoundExecutionSite) -> bool {
-        self.calls.get(invocation).is_some_and(|contract| contract.checks_preconditions)
+        self.calls
+            .get(invocation)
+            .is_some_and(TrustedCallContract::checks_preconditions)
     }
 }
 
@@ -116,8 +135,6 @@ pub struct TrustedCallContract {
     pub transferred_inputs: Vec<bray_bound_tree::BoundReferenceTarget>,
     /// Whether this operation establishes guarantees at its normal completion.
     pub completes: bool,
-    /// Whether ordinary value preconditions can fail before callee ownership transfer.
-    pub checks_preconditions: bool,
     /// Whether declared purity preserves inputs after the caller establishes its requirements.
     pub preserves_inputs: bool,
     /// Checked witness carriers paired with their conditional completion guarantee.
@@ -128,6 +145,10 @@ pub struct TrustedCallContract {
     pub requirements: Vec<ExecutionCondition>,
     /// Compiler-only compound execution conditions that require ordinary caller evidence.
     pub execution_requirements: Vec<ExecutionCondition>,
+    /// Ordinary value conditions that the caller must establish before invocation.
+    pub value_requirements: Vec<ExecutionCondition>,
+    /// Asserted value conditions that the invocation checks at runtime where they aren't proven.
+    pub asserted_requirements: Vec<ExecutionCondition>,
     /// Checked value and execution entry conditions that guard completion guarantees.
     pub preconditions: Vec<(ExecutionCondition, bray_symbols::PredicateDomain)>,
     /// Conditions established on normal completion.
@@ -137,6 +158,11 @@ pub struct TrustedCallContract {
 }
 
 impl TrustedCallContract {
+    /// Whether an asserted requirement can fail entry before callee ownership transfer.
+    pub fn checks_preconditions(&self) -> bool {
+        !self.asserted_requirements.is_empty()
+    }
+
     /// Decodes the checked predicates at one invocation boundary and its selected completion phase.
     pub fn try_from_phases<E>(
         values: &bray_symbols::SemanticValueStore,
@@ -146,11 +172,7 @@ impl TrustedCallContract {
         completes: bool,
         mut decode: impl FnMut(&bray_symbols::PredicateSemanticSummary) -> Result<ExecutionCondition, E>,
     ) -> Result<Self, E> {
-        let mut contract = Self {
-            completes,
-            checks_preconditions: invocation.has_runtime_requirements(),
-            ..Self::default()
-        };
+        let mut contract = Self { completes, ..Self::default() };
 
         for predicate in invocation.predicate_requirements() {
             let condition = decode(predicate)?;
@@ -163,9 +185,17 @@ impl TrustedCallContract {
 
             if predicate.is_trusted() {
                 contract.requirements.push(condition);
-            } else {
-                contract.preconditions.push((condition, predicate.domain()));
+
+                continue;
             }
+
+            if predicate.requires_runtime_check() {
+                contract.asserted_requirements.push(condition.clone());
+            } else if predicate.domain() == bray_symbols::PredicateDomain::Value {
+                contract.value_requirements.push(condition.clone());
+            }
+
+            contract.preconditions.push((condition, predicate.domain()));
         }
 
         for predicate in completion.predicate_guarantees() {

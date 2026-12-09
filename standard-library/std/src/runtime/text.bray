@@ -157,6 +157,7 @@ trusted internal func scalar_range(
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
     )
     ensures(
+        assert(result.1 <= result.2 && result.2 <= length),
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
     )

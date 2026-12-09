@@ -613,7 +613,7 @@ fn guarded_borrowed_fields_compose_through_construction_and_calls() {
         predicate access(owner: &Anchor) = owner.lease.active && live(owner = &owner.lease.marker);
 
         trusted func anchor(pos lease: &Lease) -> Anchor
-            requires(lease.active, trusted live(owner = &lease.marker))
+            requires(assert(lease.active), trusted live(owner = &lease.marker))
             ensures(trusted live(owner = &lease.marker), trusted access(owner = &result))
             executes(pure, total)
         {
@@ -4149,7 +4149,7 @@ fn imported_calls_distinguish_normal_preservation_from_caught_failure_effects() 
             _ = catch { example.package.api.stop_many(code, left, right); };
         }
 
-        func require_true(pos value: bool) requires(value) {}
+        func require_true(pos value: bool) requires(assert(value)) {}
 
         func check_untouched(pos left: &mut example.package.api.Cell, pos right: &mut example.package.api.Cell)
             requires(right.value)
@@ -4294,7 +4294,7 @@ fn rejected_invocation_has_no_callee_effects_or_completion() {
         struct Cell { mut value: bool; }
 
         func write(pos allowed: bool, pos cell: &mut Cell)
-            requires(allowed)
+            requires(assert(allowed))
         {
             cell.value = true;
         }
@@ -6002,7 +6002,7 @@ fn disjunctive_variant_requirements_exclude_incompatible_match_arms() {
 
             bray_testing::assert_goal_state_diagnostic_outcome(
                 diagnostics,
-                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven),
                 format_args!("{variant}, imported={imported}"),
             );
         }

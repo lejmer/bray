@@ -455,7 +455,7 @@ mod tests {
 
             bray_testing::assert_goal_state_diagnostic_outcome(
                 compilation(&source).check_diagnostics(),
-                (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                (!valid).then_some(DiagnosticKind::CheckingRequirementNotProven),
                 &source,
             );
         }
@@ -653,7 +653,7 @@ mod tests {
 
             bray_testing::assert_goal_state_diagnostic_outcome(
                 compilation(&source).check_diagnostics(),
-                (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                (!valid).then_some(DiagnosticKind::CheckingRequirementNotProven),
                 &source,
             );
         }
@@ -1353,7 +1353,7 @@ mod tests {
                     {execution}
                 {{
                     let check = lambda(pos record: &Record, pos count: usize)
-                        requires(count <= record.limit)
+                        requires(assert(count <= record.limit))
                         executes(pure, total)
                     {{
                     }};
