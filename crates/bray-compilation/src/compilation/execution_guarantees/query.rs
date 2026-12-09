@@ -515,7 +515,10 @@ fn total_covers_termination(
         });
 
     // Runtime checks make admission and normal-completion evidence distinct.
-    let same_entry = !trusted.calls.values().any(|contract| contract.checks_preconditions);
+    let same_entry = !trusted
+        .calls
+        .values()
+        .any(bray_checker::TrustedCallContract::checks_preconditions);
 
     // A total call never fails, but a call that only terminates can fail into the catch.
     same_entry && !catches && (predicate || total.failure().is_none() && (!optional_step || total.finite_iteration()))
@@ -535,19 +538,17 @@ mod tests {
         executes(magic) {}
     "#;
 
-    /// Asserts that a source checks without errors exactly when `valid`, and otherwise reports an unproven guarantee.
+    /// Asserts that a source checks without errors exactly when `error` is absent, and otherwise reports `error`.
     #[track_caller]
-    fn assert_execution_guarantee_outcome(source: &str, valid: bool) {
+    fn assert_execution_outcome(source: &str, error: Option<DiagnosticKind>) {
         let application = compilation(source);
         let diagnostics = application.check_diagnostics();
 
-        bray_testing::assert_error_free(diagnostics, valid, source);
+        bray_testing::assert_error_free(diagnostics, error.is_none(), source);
 
-        if !valid {
+        if let Some(error) = error {
             assert!(
-                diagnostics
-                    .iter()
-                    .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                diagnostics.iter().any(|diagnostic| diagnostic.kind() == error),
                 "{diagnostics:#?}"
             );
         }
@@ -1318,7 +1319,7 @@ mod tests {
 
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),
-            DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+            DiagnosticKind::CheckingRequirementNotProven,
         );
 
         let proof = compilation
@@ -1450,7 +1451,7 @@ mod tests {
                 "#
                 );
 
-                assert_execution_guarantee_outcome(&source, valid);
+                assert_execution_outcome(&source, (!valid).then_some(DiagnosticKind::CheckingRequirementNotProven));
             }
         }
     }
@@ -1495,7 +1496,10 @@ mod tests {
                 "#
                 );
 
-                assert_execution_guarantee_outcome(&source, valid);
+                assert_execution_outcome(
+                    &source,
+                    (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                );
             }
         }
     }
@@ -1549,7 +1553,7 @@ mod tests {
                 }}
             "#);
 
-            assert_execution_guarantee_outcome(&source, valid);
+            assert_execution_outcome(&source, (!valid).then_some(DiagnosticKind::CheckingRequirementNotProven));
         }
     }
 
@@ -1643,7 +1647,7 @@ mod tests {
 
             assert!(
                 diagnostics.iter().any(|diagnostic| {
-                    diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven
+                    diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven
                 }),
                 "{body}: {diagnostics:#?}"
             );
@@ -1786,7 +1790,10 @@ mod tests {
                 "#
                 );
 
-                assert_execution_guarantee_outcome(&source, valid);
+                assert_execution_outcome(
+                    &source,
+                    (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                );
             }
         }
     }

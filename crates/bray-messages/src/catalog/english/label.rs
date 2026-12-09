@@ -289,11 +289,15 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::RefinementCapacityExceeded => MessageTemplate::new(REFINEMENT_CAPACITY_EXCEEDED),
         DiagnosticLabelKind::MemoryOperationFailure => MessageTemplate::new(MEMORY_OPERATION_FAILURE),
         DiagnosticLabelKind::TargetControlContractBreak => MessageTemplate::new(TARGET_CONTROL_CONTRACT_BREAK),
-        DiagnosticLabelKind::TrustedObligationFailure => MessageTemplate::new(&[MessageTemplatePart::Text(
+        DiagnosticLabelKind::UnestablishedCondition => MessageTemplate::new(&[MessageTemplatePart::Text(
             "the required condition is not established here",
         )]),
         DiagnosticLabelKind::TrustedCallable => MessageTemplate::new(&[
             MessageTemplatePart::Text("trusted requirement of "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+        ]),
+        DiagnosticLabelKind::RequiringCallable => MessageTemplate::new(&[
+            MessageTemplatePart::Text("requirement of "),
             MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
         ]),
         DiagnosticLabelKind::DuplicateDeclaration => MessageTemplate::new(DUPLICATE_DECLARATION),

@@ -686,7 +686,7 @@ impl Lowerer<'_> {
                 predicate: MirPredicateReference::Clause { callable, ordinal: clause.ordinal },
                 inputs: std::sync::Arc::clone(&clause.inputs),
                 reads_result: false,
-                message: clause.message,
+                message: Some(clause.message),
             })
             .collect()
     }
@@ -732,11 +732,14 @@ impl Lowerer<'_> {
                     predicate: MirPredicateReference::condition(condition, inputs.iter().map(|(_, ty)| *ty)),
                     inputs: std::sync::Arc::clone(&positions),
                     reads_result: false,
-                    message: requirement.assertion().map(|message| {
-                        message.unwrap_or_else(|| {
-                            self.input.erased_requirement_report(selection.callable_type(), condition)
-                        })
-                    }),
+                    message: Some(
+                        requirement
+                            .assertion()
+                            .expect("a checked requirement is asserted")
+                            .unwrap_or_else(|| {
+                                self.input.erased_requirement_report(selection.callable_type(), condition)
+                            }),
+                    ),
                 }
             })
             .collect()

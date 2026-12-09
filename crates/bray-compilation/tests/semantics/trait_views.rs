@@ -664,7 +664,7 @@ fn borrowed_trait_view_preserves_parameter_preconditions() {
         trait Value
         {
             func read(pos value: i32) -> i32
-                requires(value > 0)
+                requires(assert(value > 0))
                 executes(pure, total);
         }
 
@@ -676,7 +676,7 @@ fn borrowed_trait_view_preserves_parameter_preconditions() {
         impl cell_value = Cell(Value)
         {
             func read(pos value: i32) -> i32
-                requires(value > 0)
+                requires(assert(value > 0))
                 executes(pure, total)
             {
                 return value;

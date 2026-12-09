@@ -727,7 +727,7 @@ fn integer_precondition_proofs_use_current_entry_values() {
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+                bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven,
             );
         }
     }
@@ -1505,7 +1505,7 @@ fn total_scope_cleanup_certifies_the_reached_owners() {
 fn successful_admission_keeps_guarded_completion_evidence() {
     let definition = r#"
         func observe(pos flag: bool)
-            requires(flag)
+            requires(assert(flag))
             when(flag) { executes(pure, total) }
         {}
     "#;

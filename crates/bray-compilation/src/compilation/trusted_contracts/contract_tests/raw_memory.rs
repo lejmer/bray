@@ -1263,7 +1263,7 @@ fn slice_lengths_and_trusted_extents_stay_within_the_size_limit() {
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
                 checked.diagnostics(),
-                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+                DiagnosticKind::CheckingRequirementNotProven,
             );
         }
     }

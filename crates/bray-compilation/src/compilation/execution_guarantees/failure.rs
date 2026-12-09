@@ -399,7 +399,7 @@ mod diagnostic_tests {
             module app;
 
             func checked(pos value: u32)
-                requires(value > 3)
+                requires(assert(value > 3))
                 executes(total)
             {
             }

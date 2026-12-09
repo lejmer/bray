@@ -45,8 +45,9 @@ pub struct ClauseCheck {
     /// parameters of its callable. The helper takes no other input, so a check never borrows
     /// an input that the entry doesn't read.
     pub inputs: Arc<[usize]>,
-    /// The string that a failed check reports, when the entry is asserted with one.
-    pub message: Option<ConstantValueId>,
+    /// The string that a failed check reports: the assertion's message, or otherwise the
+    /// condition.
+    pub message: ConstantValueId,
 }
 
 /// A contract entry that a runtime check evaluates through a predicate helper, either at a call
@@ -61,8 +62,8 @@ pub struct EntryCheck {
     pub inputs: Arc<[usize]>,
     /// Whether the helper reads the result after them.
     pub reads_result: bool,
-    /// The string that a failed check reports, when the entry is asserted with one. A guard is
-    /// never checked, so it has none.
+    /// The string that a failed check reports: the assertion's message, or otherwise the
+    /// condition. A guard is never checked, so it has none.
     pub message: Option<ConstantValueId>,
 }
 

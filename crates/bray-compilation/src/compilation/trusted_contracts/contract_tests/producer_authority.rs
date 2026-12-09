@@ -426,7 +426,7 @@ fn safe_forwarders_preserve_existing_witnesses() {
 }
 
 #[test]
-fn ordinary_producer_requirements_guard_trusted_guarantees() {
+fn asserted_producer_requirements_guard_trusted_guarantees() {
     for (value, completes) in [("1", true), ("0", false), ("epoch", true)] {
         let compilation = compilation(&format!(
             r#"
@@ -437,7 +437,7 @@ fn ordinary_producer_requirements_guard_trusted_guarantees() {
             }}
             trusted predicate live(value: &Owner);
             trusted func owner(pos epoch: u64) -> Owner
-                requires(epoch == 1)
+                requires(assert(epoch == 1))
                 ensures(trusted live(&result))
             {{
                 return

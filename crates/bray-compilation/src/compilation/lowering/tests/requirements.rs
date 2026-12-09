@@ -5,12 +5,12 @@ use crate::test_support::{compilation, source_function_body_key};
 use super::support::lowered_mir;
 
 #[test]
-fn unproved_requirements_execute_before_declared_calls() {
+fn unproved_asserted_requirements_execute_before_declared_calls() {
     for (callee, invocation, capabilities) in [
         (
             r#"
             func selected(pos value: i32)
-                requires(value > 0, value < 100)
+                requires(assert(value > 0), assert(value < 100))
                 executes(total)
             {
             }
@@ -24,7 +24,7 @@ fn unproved_requirements_execute_before_declared_calls() {
             @symbol(name = "selected")
             @abi(c)
             extern trusted func selected(pos value: i32)
-                requires(value > 0, value < 100)
+                requires(assert(value > 0), assert(value < 100))
                 uses(foreign_call);
         "#,
             "selected(input);",
@@ -81,6 +81,122 @@ fn unproved_requirements_execute_before_declared_calls() {
 }
 
 #[test]
+fn unproven_ordinary_requirements_are_rejected() {
+    let source = r#"
+        module app;
+
+        func positive(pos value: i32) -> i32
+            requires(value > 0)
+        {
+            return value;
+        }
+
+        func caller(pos input: i32) -> i32
+        {
+            let checked = positive(input);
+
+            return checked;
+        }
+    "#;
+
+    let compilation = compilation(source);
+    let diagnostics = compilation.check_diagnostics();
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        diagnostics,
+        bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven,
+    );
+
+    let [failure] = diagnostics
+        .by_kind(bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven)
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("only the call is rejected: {diagnostics:#?}");
+    };
+
+    let span = failure.primary_span().expect("the failure names the call");
+
+    assert!(
+        crate::test_support::diagnostic_at_call(failure, span.source_id(), source, "positive(input)"),
+        "{failure:#?}"
+    );
+
+    let rendered = bray_messages::DiagnosticRenderer::english().render(failure);
+
+    let labels = rendered.labels().iter().map(|label| label.message()).collect::<Vec<_>>();
+
+    let notes = rendered.notes().iter().map(|note| note.message()).collect::<Vec<_>>();
+
+    let [origin] = rendered.related_locations() else {
+        panic!("the failure points at the declaration of the requirement: {failure:#?}");
+    };
+
+    let declaration = source.find("func positive").expect("the fixture declares the callee");
+
+    assert_eq!(rendered.message(), "cannot establish call requirement `(input > 0)`");
+
+    assert_eq!(
+        labels,
+        [
+            "the required condition is not established here",
+            "requirement of 'positive'"
+        ]
+    );
+
+    assert_eq!(
+        notes,
+        [
+            "establish the condition first, for example with a branch or an assertion, or require it in the enclosing declaration"
+        ]
+    );
+
+    assert_eq!(origin.message(), "requirement introduced here");
+
+    assert_eq!(
+        u32::from(origin.span().range().start()),
+        u32::try_from(declaration).expect("the fixture is small"),
+        "{failure:#?}"
+    );
+}
+
+#[test]
+fn an_assertion_establishes_an_ordinary_requirement() {
+    for (statement, accepted) in [("", false), ("assert(input > 0);", true)] {
+        let source = format!(
+            r#"
+            module app;
+
+            func positive(pos value: i32) -> i32
+                requires(value > 0)
+            {{
+                return value;
+            }}
+
+            func caller(pos input: i32) -> i32
+            {{
+                {statement}
+                let checked = positive(input);
+
+                return checked;
+            }}
+        "#
+        );
+
+        let compilation = compilation(&source);
+
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation.check_diagnostics(),
+            (!accepted).then_some(bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven),
+            &source,
+        );
+
+        if accepted {
+            assert!(!caller_emits_runtime_predicates(&compilation));
+        }
+    }
+}
+
+#[test]
 fn established_requirements_do_not_emit_runtime_predicates() {
     let compilation = compilation(
         r#"
@@ -98,6 +214,46 @@ fn established_requirements_do_not_emit_runtime_predicates() {
     );
 
     assert!(!caller_emits_runtime_predicates(&compilation));
+}
+
+#[test]
+fn constant_bodies_do_not_check_established_assertions() {
+    // A constant body must establish even an asserted requirement, so it never checks one.
+    for (modifier, established, checked) in [
+        ("const ", "input > 0", false),
+        ("", "input > 0", false),
+        ("", "input >= 0", true),
+    ] {
+        let compilation = compilation(&format!(
+            r#"
+            module app;
+
+            const func selected(pos value: i32) -> i32
+                requires(assert(value > 0))
+            {{
+                return value;
+            }}
+
+            {modifier}func caller(pos input: i32) -> i32
+                requires({established})
+            {{
+                return selected(input);
+            }}
+        "#
+        ));
+
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
+
+        assert_eq!(
+            caller_emits_runtime_predicates(&compilation),
+            checked,
+            "{modifier}{established}"
+        );
+    }
 }
 
 #[test]
@@ -190,7 +346,7 @@ fn represented_indirect_requirements_execute_before_invocation() {
         module app;
 
         callable Action = func(pos value: i32)
-            requires(value > 0);
+            requires(assert(value > 0));
 
         func caller(pos action: Action, pos input: i32)
         {
@@ -261,6 +417,7 @@ fn calls_follow_the_assertions_of_their_callable_type() {
             requires(assert(value > 0, "declared")) {}
 
         func caller(pos first_input: i32, pos second_input: i32, pos third_input: i32)
+            requires(second_input > 0)
         {
             let first: Asserted = plain;
             let second: Plain = asserted;
@@ -276,7 +433,7 @@ fn calls_follow_the_assertions_of_their_callable_type() {
     let result = lowered_function(&compilation, "caller");
     let mir = lowered_mir(&result);
 
-    assert_runtime_requirements_guard_invocation(mir, 3..=3, |target| matches!(target, MirCallTarget::Indirect { .. }));
+    assert_runtime_requirements_guard_invocation(mir, 2..=2, |target| matches!(target, MirCallTarget::Indirect { .. }));
     assert_eq!(reported_messages(&compilation, mir), ["typed", "(value > 0)"]);
 }
 
@@ -918,7 +1075,7 @@ fn constructors_and_receivers_check_requirements() {
             struct Value
             {
                 construct(pos input: i32) -> Self
-                    requires(input > 0)
+                    requires(assert(input > 0))
                 {
                     return Value {};
                 }
@@ -937,7 +1094,7 @@ fn constructors_and_receivers_check_requirements() {
             impl Value
             {
                 func selected()
-                    requires(self.ready)
+                    requires(assert(self.ready))
                 {
                 }
             }
@@ -955,7 +1112,7 @@ fn constructors_and_receivers_check_requirements() {
             impl Value
             {
                 mut func selected()
-                    requires(self.ready)
+                    requires(assert(self.ready))
                 {
                 }
             }
@@ -973,7 +1130,7 @@ fn constructors_and_receivers_check_requirements() {
             impl Value
             {
                 consume func selected()
-                    requires(self.ready)
+                    requires(assert(self.ready))
                 {
                 }
             }
@@ -1007,7 +1164,10 @@ fn constructors_and_receivers_check_requirements() {
 
 #[test]
 fn scoped_requirements_check_entry_and_exit() {
-    for requirements in [("requires(self.ready)", ""), ("", "requires(lease)")] {
+    for requirements in [
+        ("requires(assert(self.ready))", ""),
+        ("", "requires(assert(lease))"),
+    ] {
         let (entry, exit) = requirements;
 
         let compilation = compilation(&format!(
@@ -1090,7 +1250,7 @@ fn asynchronous_requirements_fail_before_frame_creation() {
         module app;
 
         async func selected(pos input: i32)
-            requires(input > 0) {}
+            requires(assert(input > 0)) {}
 
         async func baseline(pos input: i32) {}
 
@@ -1166,7 +1326,7 @@ fn nested_argument_calls_keep_the_declared_requirement_type() {
         @symbol(name = "selected")
         @abi(c)
         extern trusted func selected(pos value: i32) -> i32
-            requires(value > 0)
+            requires(assert(value > 0))
             uses(foreign_call);
 
         func identity(pos value: i32) -> i32
@@ -1175,7 +1335,7 @@ fn nested_argument_calls_keep_the_declared_requirement_type() {
         }
 
         internal callable Action = @abi(c) trusted func(pos value: i32) -> i32
-            requires(value > 0)
+            requires(assert(value > 0))
             uses(foreign_call);
 
         trusted func caller()
@@ -1231,7 +1391,7 @@ fn caught_scope_exit_requirements_preserve_lifecycle_control_flow() {
             }
 
             exit(pos lease: bool)
-                requires(lease) {}
+                requires(assert(lease)) {}
         }
 
         func caller(pos resource: Resource) -> Result<bool, PanicReport>

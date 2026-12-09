@@ -190,6 +190,7 @@ fn numeric_truncation_preserves_callable_value_and_predicate_contracts() {
         const CORRECT: bool = VALUE == std.numeric.I8_MIN && queried_convert(-128.75) == VALUE;
 
         public func runtime(pos value: r64) -> i8
+            requires(value > -129.0 && value < 128.0)
         {
             let selected: Narrow = std.numeric.truncate_to<i8, r64>;
 
@@ -294,12 +295,14 @@ fn numeric_truncation_composes_with_open_generic_contracts() {
 
         func checked_convert<Target, Source>(pos source: Source) -> Target
             with(Target: Copyable, Source: Copyable, std.numeric.supports_truncation<Target, Source>())
+            requires(std.numeric.in_truncation_domain<Target, Source>(source))
         {
             return std.numeric.truncate_to<Target>(source);
         }
 
         func indirect<Target, Source>(pos source: Source) -> Target
             with(Source: Copyable, std.numeric.supports_truncation<Target, Source>())
+            requires(std.numeric.in_truncation_domain<Target, Source>(source))
         {
             let selected: const func(pos source: Source) -> Target
                 requires(std.numeric.in_truncation_domain<Target, Source>(source)) =
@@ -309,11 +312,13 @@ fn numeric_truncation_composes_with_open_generic_contracts() {
         }
 
         public func indirect_real(pos value: r64) -> i8
+            requires(value > -129.0 && value < 128.0)
         {
             return indirect<i8, r64>(value);
         }
 
         public func checked_real(pos value: r64) -> i8
+            requires(value > -129.0 && value < 128.0)
         {
             return checked_convert<i8, r64>(value);
         }
@@ -324,6 +329,7 @@ fn numeric_truncation_composes_with_open_generic_contracts() {
         }
 
         public func runtime_real(pos value: r64) -> i8
+            requires(value > -129.0 && value < 128.0)
         {
             return convert<i8, r64>(value);
         }
@@ -578,6 +584,7 @@ fn numeric_truncation_inherits_predicates_through_type_equalities() {
         {
             consume func convert() -> usize
                 with (T == U)
+                requires(std.numeric.in_truncation_domain<usize, U>(self.value))
             {
                 return std.numeric.truncate_to<usize>(self.value);
             }

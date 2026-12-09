@@ -668,13 +668,9 @@ fn replacing_a_borrowed_nullable_invalidates_total_call_evidence() {
 
     let compilation = compilation(source);
 
-    assert!(
-        compilation
-            .check_diagnostics()
-            .iter()
-            .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingExecutionGuaranteeNotProven),
-        "{:#?}",
-        compilation.check_diagnostics()
+    bray_testing::assert_goal_state_diagnostic_kind(
+        compilation.check_diagnostics(),
+        DiagnosticKind::CheckingRequirementNotProven,
     );
 }
 
@@ -811,6 +807,6 @@ fn inexact_nullable_replacement_invalidates_possibly_aliased_presence() {
 
     bray_testing::assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
-        DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+        DiagnosticKind::CheckingRequirementNotProven,
     );
 }

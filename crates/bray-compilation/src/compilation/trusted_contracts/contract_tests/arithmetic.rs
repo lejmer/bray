@@ -132,10 +132,12 @@ fn machine_products_retain_proven_bounds_across_boolean_joins() {
 
         bray_testing::assert_error_free(diagnostics, valid, format_args!("source={source_value}, guard={guard}"));
 
+        // The unguarded product also leaves its ordinary bound unestablished.
         assert!(
-            diagnostics
-                .iter()
-                .all(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven),
+            diagnostics.iter().all(|diagnostic| matches!(
+                diagnostic.kind(),
+                DiagnosticKind::CheckingTrustedObligationNotProven | DiagnosticKind::CheckingRequirementNotProven
+            )),
             "the negative must reach its ownership requirement: {diagnostics:#?}"
         );
     }

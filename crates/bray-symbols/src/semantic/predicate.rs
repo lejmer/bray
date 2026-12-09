@@ -61,7 +61,7 @@ impl GenericConstraintObligationKey {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 #[semantic(family = Declaration)]
 pub enum PredicateDomain {
-    /// An ordinary value condition that can require a runtime check.
+    /// An ordinary value condition, which an assertion can check at runtime.
     #[semantic(tag = 1)]
     Value,
     /// A trusted obligation requiring caller evidence.
@@ -134,9 +134,9 @@ impl<I: SemanticIds> PredicateSemanticSummary<I> {
         matches!(self.domain, PredicateDomain::Trusted)
     }
 
-    /// Whether an unproved requirement needs runtime evaluation.
+    /// Whether an unproved requirement needs runtime evaluation. Only an asserted entry does.
     pub const fn requires_runtime_check(self) -> bool {
-        matches!(self.domain, PredicateDomain::Value)
+        self.assertion.is_some()
     }
 
     /// Returns the portable dependencies of the predicate expression.
@@ -680,20 +680,22 @@ mod tests {
         );
     }
     #[test]
-    fn predicate_domains_control_invocation_failure_without_changing_deferred_execution() {
+    fn asserted_requirements_control_invocation_failure_without_changing_deferred_execution() {
         let store = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
         let dependencies = store
             .empty_dependency_contract_template()
             .expect("fixture `empty_dependency_contract_template` call must succeed");
 
-        for domain in [
-            super::PredicateDomain::Value,
-            super::PredicateDomain::Trusted,
-            super::PredicateDomain::Execution,
+        for (domain, asserted) in [
+            (super::PredicateDomain::Value, false),
+            (super::PredicateDomain::Value, true),
+            (super::PredicateDomain::Trusted, false),
+            (super::PredicateDomain::Execution, false),
         ] {
-            let predicate: PredicateSemanticSummary =
-                PredicateSemanticSummary::new(dependencies).with_condition(None, domain);
+            let predicate: PredicateSemanticSummary = PredicateSemanticSummary::new(dependencies)
+                .with_condition(None, domain)
+                .with_assertion(asserted.then_some(None));
 
             for asynchronous in [false, true] {
                 let phase = CallablePhaseBehavior::empty(dependencies).with_may_unwind(false);
@@ -705,10 +707,7 @@ mod tests {
                 }
                 .with_predicates([predicate], []);
 
-                assert_eq!(
-                    phases.invocation().has_runtime_requirements(),
-                    domain == super::PredicateDomain::Value
-                );
+                assert_eq!(phases.invocation().has_runtime_requirements(), asserted);
 
                 assert!(!phases.invocation().may_unwind());
 

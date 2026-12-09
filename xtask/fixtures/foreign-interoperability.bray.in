@@ -534,7 +534,7 @@ trusted func main() -> i32
 @symbol(name = "bray_foreign_requirement_entry")
 @abi(c)
 extern trusted func native_requirement_entry(pos value: i32) -> i32
-    requires(value > 0)
+    requires(assert(value > 0))
     uses(foreign_call);
 
 @symbol(name = "bray_foreign_requirement_entries")
@@ -548,7 +548,7 @@ func runtime_integer(pos value: i32) -> i32
 }
 
 func require_sum(pos value: u64, pos limit: u64) -> unit
-    requires(value + 1 > limit)
+    requires(assert(value + 1 > limit))
 {
 }
 
@@ -558,7 +558,7 @@ func runtime_unsigned(pos value: u64) -> u64
 }
 
 trusted func consume_with_requirement(pos mut owner: NativeResource, pos value: i32)
-    requires(value > 0)
+    requires(assert(value > 0))
 {
     std.testing.assert_ok<unit, NativeResourceError>(trusted owner.close(fail = false));
 }
@@ -660,7 +660,7 @@ trusted func audit_requirements()
 }
 
 internal callable RequiredNative = @abi(c) trusted func(pos value: i32) -> i32
-    requires(value > 0)
+    requires(assert(value > 0))
     uses(foreign_call);
 
 const func ordered(pos first: i32, second: i32) -> bool
@@ -670,12 +670,12 @@ const func ordered(pos first: i32, second: i32) -> bool
 }
 
 func require_order(pos left: i32, pos right: i32)
-    requires(ordered(second = right, first = left))
+    requires(assert(ordered(second = right, first = left)))
 {
 }
 
 func require_quotient(pos value: u64, pos divisor: u64, pos limit: u64)
-    requires(divisor > 0 && (value + 1) / divisor > limit)
+    requires(assert(divisor > 0 && (value + 1) / divisor > limit))
 {
 }
 
@@ -686,7 +686,7 @@ struct RequirementEntry
     ready: bool;
 
     enter() -> bool
-        requires(self.ready)
+        requires(assert(self.ready))
     {
         core.atomic.fetch_add<usize, 0>(&REQUIREMENT_CALLS, value = 1);
 
@@ -708,7 +708,7 @@ struct RequirementExit
     }
 
     exit(pos lease: bool)
-        requires(lease)
+        requires(assert(lease))
     {
         core.atomic.fetch_add<usize, 0>(&REQUIREMENT_CALLS, value = 1);
     }
@@ -719,7 +719,7 @@ struct RequirementReceiver
     ready: bool;
 
     func selected()
-        requires(self.ready)
+        requires(assert(self.ready))
     {
         core.atomic.fetch_add<usize, 0>(&REQUIREMENT_CALLS, value = 1);
     }
@@ -778,10 +778,10 @@ trusted func audit_requirement_scopes()
 }
 
 internal callable IncrementAction = func(pos value: i32)
-    requires(value < std.numeric.I32_MAX && ordered(first = value + 1, second = 1));
+    requires(assert(value < std.numeric.I32_MAX && ordered(first = value + 1, second = 1)));
 
 func require_increment(pos value: i32)
-    requires(value < std.numeric.I32_MAX && ordered(first = value + 1, second = 1))
+    requires(assert(value < std.numeric.I32_MAX && ordered(first = value + 1, second = 1)))
 {
 }
 
@@ -797,22 +797,22 @@ func runtime_wide_signed(pos value: i128) -> i128
 }
 
 func require_wide_quotient(pos value: u128, pos divisor: u128, pos limit: u128)
-    requires(divisor > 0 && (value + 1) / divisor > limit)
+    requires(assert(divisor > 0 && (value + 1) / divisor > limit))
 {
 }
 
 func require_signed_quotient(pos value: i128, pos divisor: i128, pos limit: i128)
-    requires(divisor != 0 && value / divisor > limit)
+    requires(assert(divisor != 0 && value / divisor > limit))
 {
 }
 
 func require_power(pos value: i128)
-    requires((value + 1) ** 3 > value)
+    requires(assert((value + 1) ** 3 > value))
 {
 }
 
 func require_large_shift(pos value: i128)
-    requires(value << 130 >> 330 == -1)
+    requires(assert(value << 130 >> 330 == -1))
 {
 }
 
@@ -822,12 +822,12 @@ func runtime_text(pos value: string) -> string
 }
 
 func require_text(pos value: string)
-    requires(value == "ok", value != "bad")
+    requires(assert(value == "ok"), assert(value != "bad"))
 {
 }
 
 internal callable TextAction = func(pos value: string)
-    requires(value == "ok", value != "bad");
+    requires(assert(value == "ok"), assert(value != "bad"));
 
 func audit_operator_requirements()
 {
@@ -874,7 +874,7 @@ const func wrapped_power(pos value: i32, pos exponent: i32) -> i32
 }
 
 func require_count(pos limit: u32, pos expected: u32)
-    requires(bounded_count(limit) == expected)
+    requires(assert(bounded_count(limit) == expected))
 {
 }
 
@@ -919,7 +919,7 @@ impl FlagCursorIterator = FlagCursor(Iterator)
 }
 
 func require_flags(pos value: Flags)
-    requires(all(value))
+    requires(assert(all(value)))
 {
 }
 
@@ -970,10 +970,10 @@ const WIDE_INTEGER: i128 = 1_267_650_600_228_229_401_496_703_205_376;
 const WIDE_UNSIGNED: u128 = std.numeric.truncate_to<u128>(WIDE_INTEGER);
 
 callable Narrow = const func(pos source: r64) -> i8
-    requires(source > -129.0 && source < 128.0);
+    requires(assert(source > -129.0 && source < 128.0));
 
 callable QueriedNarrow = const func(pos source: r64) -> i8
-    requires(std.numeric.in_truncation_domain<i8>(source));
+    requires(assert(std.numeric.in_truncation_domain<i8>(source)));
 
 trusted func reject_numeric_domain(pos bits: u64)
     uses(foreign_call)
@@ -983,13 +983,6 @@ trusted func reject_numeric_domain(pos bits: u64)
 
     assert(!std.numeric.in_truncation_domain<i8>(value));
     assert(!std.numeric.in_truncation_domain<u8>(value));
-
-    let direct: Result<i8, PanicReport> = catch
-    {
-        yield std.numeric.truncate_to<i8>(value);
-    };
-
-    _ = std.testing.assert_error<i8, PanicReport>(direct);
 
     let indirect: Result<i8, PanicReport> = catch
     {
@@ -1014,7 +1007,7 @@ trusted func reject_numeric_domain(pos bits: u64)
 
     let unsigned: Result<u8, PanicReport> = catch
     {
-        yield std.numeric.truncate_to<u8>(value);
+        yield truncate<u8, r64>(value);
     };
 
     _ = std.testing.assert_error<u8, PanicReport>(unsigned);
@@ -1027,6 +1020,7 @@ func runtime_single(pos value: r32) -> r32
 
 func truncate<Target, Source>(pos source: Source) -> Target
     with(Source: Copyable, std.numeric.supports_truncation<Target, Source>())
+    requires(assert(std.numeric.in_truncation_domain<Target, Source>(source)))
 {
     return std.numeric.truncate_to<Target>(source);
 }
@@ -1035,7 +1029,7 @@ func truncate_indirect<Target, Source>(pos source: Source) -> Target
     with(Source: Copyable, std.numeric.supports_truncation<Target, Source>())
 {
     let selected: const func(pos source: Source) -> Target
-        requires(std.numeric.in_truncation_domain<Target, Source>(source)) = std.numeric.truncate_to<Target, Source>;
+        requires(assert(std.numeric.in_truncation_domain<Target, Source>(source))) = std.numeric.truncate_to<Target, Source>;
 
     return selected(source);
 }
@@ -1057,6 +1051,11 @@ trusted func audit_numeric_truncation()
 
     assert(!unsupported());
     assert(domain(minimum));
+    assert(minimum > -129.0 && minimum < 128.0);
+    assert(negative > -1.0 && negative < 256.0);
+    assert(wide >= -170141183460469231731687303715884105728.0 && wide < 170141183460469231731687303715884105728.0);
+    assert(wide > -1.0 && wide < 340282366920938463463374607431768211456.0);
+
     let selected: Narrow = std.numeric.truncate_to<i8, r64>;
     let queried: QueriedNarrow = std.numeric.truncate_to<i8, r64>;
 

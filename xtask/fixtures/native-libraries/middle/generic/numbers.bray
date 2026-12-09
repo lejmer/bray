@@ -14,9 +14,9 @@ func generated_count<T>(pos create: func() -> T) -> usize
 
 func verify_generated(pos count: i32)
     requires(
-        count >= 0,
-        fixture.base.numbers.all_generated(count = count),
-        fixture.base.numbers.observe_generated(count > 0),
+        assert(count >= 0),
+        assert(fixture.base.numbers.all_generated(count = count)),
+        assert(fixture.base.numbers.observe_generated(count > 0)),
     )
 {
     if count > 1
@@ -26,4 +26,4 @@ func verify_generated(pos count: i32)
 }
 
 func verify_positive_generated(pos count: i32)
-    requires(fixture.base.numbers.any_generated(count = count)) {}
+    requires(assert(fixture.base.numbers.any_generated(count = count))) {}

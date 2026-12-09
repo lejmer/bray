@@ -308,7 +308,7 @@ fn anonymous_total_proof_uses_its_own_field_requirements() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             compilation(&source).check_diagnostics(),
-            (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            (!valid).then_some(DiagnosticKind::CheckingRequirementNotProven),
             &source,
         );
     }
@@ -2365,14 +2365,12 @@ fn failed_constant_requirements_without_a_message_name_their_condition() {
 #[test]
 fn constant_callable_bodies_prove_asserted_lambda_requirements() {
     // A constant callable can't check a requirement at runtime, so even an asserted one
-    // must hold at each call in its body.
-    let unproven = Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven);
-
-    for (requirement, error) in [
-        ("v > 0", None),
-        ("assert(v > 0)", None),
-        ("v > 5", unproven),
-        ("assert(v > 5)", unproven),
+    // must hold at each call in its body. Both kinds of requirement fail the same way.
+    for (requirement, valid) in [
+        ("v > 0", true),
+        ("assert(v > 0)", true),
+        ("v > 5", false),
+        ("assert(v > 5)", false),
     ] {
         let source = format!(
             r#"
@@ -2390,7 +2388,45 @@ fn constant_callable_bodies_prove_asserted_lambda_requirements() {
             "#
         );
 
-        bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+        let compilation = compilation(&source);
+        let diagnostics = compilation.check_diagnostics();
+
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(DiagnosticKind::CheckingRequirementNotProven),
+            &source,
+        );
+
+        if valid {
+            continue;
+        }
+
+        let [failure] = diagnostics
+            .by_kind(DiagnosticKind::CheckingRequirementNotProven)
+            .collect::<Vec<_>>()[..]
+        else {
+            panic!("only the call is rejected: {diagnostics:#?}");
+        };
+
+        let rendered = bray_messages::DiagnosticRenderer::english().render(failure);
+        let labels = rendered.labels().iter().map(|label| label.message()).collect::<Vec<_>>();
+        let notes = rendered.notes().iter().map(|note| note.message()).collect::<Vec<_>>();
+
+        assert_eq!(
+            rendered.message(),
+            "cannot establish call requirement `(value > 5)`",
+            "{requirement}"
+        );
+
+        assert_eq!(labels, ["the required condition is not established here"], "{requirement}");
+
+        assert_eq!(
+            notes,
+            [
+                "this body is evaluated at compile time, so it can't check a requirement, even an asserted one. Establish the condition first, for example with a branch, or require it in the enclosing declaration"
+            ],
+            "{requirement}"
+        );
     }
 }
 

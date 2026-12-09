@@ -389,7 +389,7 @@ fn nested_nullable_absence_does_not_satisfy_outer_absence() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             compilation(&source).check_diagnostics(),
-            (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            (!valid).then_some(DiagnosticKind::CheckingRequirementNotProven),
             &source,
         );
     }
@@ -417,7 +417,7 @@ fn nullable_call_coercions_preserve_presence() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             compilation(&source).check_diagnostics(),
-            (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            (!valid).then_some(DiagnosticKind::CheckingRequirementNotProven),
             &source,
         );
     }

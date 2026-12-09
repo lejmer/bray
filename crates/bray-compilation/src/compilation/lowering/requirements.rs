@@ -233,7 +233,7 @@ impl Compilation {
             let message = self.declared_assertion_report(callable, asserted.predicate, cancellation)?;
 
             entries.push(AssertedPostcondition {
-                entry: EntryCheck { message, ..entry },
+                entry: EntryCheck { message: Some(message), ..entry },
                 guards: guards.into(),
             });
         }
@@ -447,20 +447,16 @@ impl Compilation {
         Ok(reports)
     }
 
-    /// Returns the string that a failed check of the contract entry `predicate` of `callable`
-    /// reports when the entry is asserted: its explicit message, or otherwise its condition.
+    /// Returns the string that a failed check of the asserted contract entry `predicate` of
+    /// `callable` reports: its explicit message, or otherwise its condition.
     fn declared_assertion_report(
         &self,
         callable: CallableSymbolId,
         predicate: PredicateSemanticSummary,
         cancellation: &CancellationToken,
-    ) -> Result<Option<ConstantValueId>, FactQueryError> {
-        let Some(assertion) = predicate.assertion() else {
-            return Ok(None);
-        };
-
-        if let Some(message) = assertion {
-            return Ok(Some(message));
+    ) -> Result<ConstantValueId, FactQueryError> {
+        if let Some(message) = predicate.assertion().expect("a checked contract entry is asserted") {
+            return Ok(message);
         }
 
         let (receiver, parameters) = self.declared_condition_parameters(callable, cancellation)?;
@@ -471,7 +467,7 @@ impl Compilation {
             .condition()
             .expect("asserted contract entry retains its checked condition");
 
-        self.condition_report(condition, &arguments, cancellation).map(Some)
+        self.condition_report(condition, &arguments, cancellation)
     }
 
     /// Interns the report of a failed contract assertion without a message, which names its

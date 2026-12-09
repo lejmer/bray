@@ -97,7 +97,7 @@ fn repeated_scoped_exit_operations_capture_the_actual_borrow_separately() {
             }
 
             exit(pos lease: Lease)
-                requires(lease.current.ready == lease.expected)
+                requires(assert(lease.current.ready == lease.expected))
                 executes(total)
             {
             }
