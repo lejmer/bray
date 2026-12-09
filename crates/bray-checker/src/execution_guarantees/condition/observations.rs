@@ -507,9 +507,11 @@ impl ExecutionCondition {
                 crate::ExecutionConditionKind::ValueAlias(left, right) => {
                     pending.extend([left.as_ref(), right.as_ref()])
                 }
+                // A path name says how execution reached a join, which no later write changes.
                 crate::ExecutionConditionKind::Boolean(_)
                 | crate::ExecutionConditionKind::Literal(_)
                 | crate::ExecutionConditionKind::Variant(_)
+                | crate::ExecutionConditionKind::JoinPath(_)
                 | crate::ExecutionConditionKind::InitializedSnapshot(_, _, _)
                 | crate::ExecutionConditionKind::Entry { captured: true, .. }
                 | crate::ExecutionConditionKind::Descriptor(..) => {}
