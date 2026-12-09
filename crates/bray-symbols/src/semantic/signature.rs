@@ -446,8 +446,9 @@ impl CallableSignature {
 
             let dependency = values.substitute_dependency_contract(predicate.dependency_contract(), substitution)?;
 
-            let predicate =
-                crate::PredicateSemanticSummary::new(dependency).with_condition(condition, predicate.domain());
+            let predicate = crate::PredicateSemanticSummary::new(dependency)
+                .with_condition(condition, predicate.domain())
+                .with_assertion(predicate.assertion());
 
             match clause.kind() {
                 crate::CallableContractClauseKind::Requires => requirements.push(predicate),
