@@ -76,6 +76,20 @@ impl<'result> ExecutionJoin<'result> {
         }
     }
 
+    /// The name of the joined result at a place inside the storage that the join publishes it into.
+    pub(super) fn published_identity(self, place: &crate::ExecutionPlace) -> Option<ExecutionCondition> {
+        let Self::Result { root, published: Some(published), .. } = self else {
+            return None;
+        };
+
+        published.contains(place).then(|| {
+            place.projections[published.projections.len()..]
+                .iter()
+                .copied()
+                .fold(root.clone(), ExecutionCondition::project)
+        })
+    }
+
     fn explicit_result(self) -> Option<bray_bound_tree::BoundExpressionId> {
         match self {
             Self::Result { expression, .. } => Some(expression),
@@ -476,7 +490,7 @@ fn join_observations<'a>(
         assume_availability(incoming_joined.to_mut(), &guard, right);
     }
 
-    let mut owned_results = joined_current_owners(target, incoming, published, &joined_values);
+    let mut owned_results = joined_current_owners(target, incoming, join, &joined_values);
 
     if rewrite {
         for (state, values, identities) in [

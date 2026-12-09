@@ -14,10 +14,11 @@ use super::replacements::joined_proof_value;
 pub(super) fn joined_current_owners(
     target: &ExecutionState,
     incoming: &ExecutionState,
-    published: Option<&crate::ExecutionPlace>,
+    join: ExecutionJoin,
     joined_values: &BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
 ) -> super::super::super::ownership::OwnedResults {
     let mut owners = super::super::super::ownership::OwnedResults::default();
+    let published = join.published();
 
     for (place, joined) in joined_values {
         if *joined == ExecutionCondition::unknown() {
@@ -57,6 +58,12 @@ pub(super) fn joined_current_owners(
         } else {
             super::super::witnesses::owned_alternatives((target, &left), (incoming, &right), joined)
         };
+
+        // The name of a published result also names the joined value. Its fresh components are projections of
+        // that name, so they read this layout and not one the name had before the join.
+        if let Some(identity) = join.published_identity(place) {
+            owners.insert(identity, ownership.clone());
+        }
 
         owners.insert(joined.clone(), ownership);
     }
@@ -396,13 +403,8 @@ fn join_current_value<'contents>(
 
     let result = || {
         site.map(|site| {
-            if let ExecutionJoin::Result { root, published: Some(published), .. } = join
-                && published.contains(place)
-            {
-                return place.projections[published.projections.len()..]
-                    .iter()
-                    .copied()
-                    .fold(root.clone(), ExecutionCondition::project);
+            if let Some(identity) = join.published_identity(place) {
+                return identity;
             }
 
             if let Some((_, owner)) = super::super::joins::common_current_owner(left.1, right.1) {
