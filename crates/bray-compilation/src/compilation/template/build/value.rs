@@ -92,11 +92,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                         .as_ref()
                         .expect("checked default construction retains its template");
 
-                    (
-                        *input,
-                        self.apply_template(template, &[], None, Some(substitution), None)?,
-                        *ordinal,
-                    )
+                    (*input, self.apply_template(template, &[], None, Some(substitution))?, *ordinal)
                 }
             };
 

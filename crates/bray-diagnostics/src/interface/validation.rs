@@ -105,6 +105,7 @@ define_interface_validation_fields! {
     ImplementationInstance => "implementation_instance", "Implementation instance table slot.";
     TemplateInput => "template_input", "Input slot of a declaration template.";
     TemplateTemporary => "template_temporary", "Temporary slot of a declaration template.";
+    TemplatePostcondition => "template_postcondition", "Postcondition slot of a declaration template.";
     TemplateNode => "template_node", "Node slot of a declaration template.";
     SymbolKeyShape => "symbol_key_shape", "Shape tag of a symbol key component.";
     DeclarationIdentityShape => "declaration_identity_shape", "Shape tag of a declaration identity.";

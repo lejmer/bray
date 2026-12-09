@@ -1,11 +1,8 @@
-use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey, BoundUnitRoot};
-use bray_checker::ExecutionCondition;
 use bray_declarations::SyntaxAnchor;
-use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 
-use crate::compilation::{Compilation, binder};
+use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -78,13 +75,11 @@ impl Compilation {
         anchor: SyntaxAnchor,
         cancellation: &CancellationToken,
     ) -> Result<Vec<bray_checker::PostconditionInputReference>, FactQueryError> {
-        let source = self.bound_source(anchor)?;
-
         // An anonymous callable binds its clauses over the parameters of its own header.
         let clause = if owner.kind() == bray_bound_tree::BoundUnitKind::AnonymousCallable {
-            BoundUnitKey::callable_type_clause(owner.declared_owner().clone(), owner.source(), source)
+            self.callable_clause_key(owner, anchor)?
         } else {
-            BoundUnitKey::contract_clause(owner.declared_owner().clone(), source)
+            BoundUnitKey::contract_clause(owner.declared_owner().clone(), self.bound_source(anchor)?)
                 .expect("a declared postcondition entry has a contract clause unit")
         };
 
@@ -133,66 +128,5 @@ impl Compilation {
         });
 
         Ok(references.collect())
-    }
-
-    /// Normalizes the selected clauses of an anonymous callable or callable type like those of a
-    /// declaration. Each guard is its own entry, and each asserted entry carries its own span.
-    pub(super) fn callable_predicate_condition_inputs(
-        &self,
-        owner: &BoundUnitKey,
-        anchors: &[SyntaxAnchor],
-        cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Vec<super::condition::DomainPostcondition>>, FactQueryError> {
-        let references = self.execution_unit_inputs(owner, cancellation)?;
-        let context = self.binding_context(cancellation)?;
-        let values = self.semantic_value_store()?;
-        let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
-
-        let lexical_owner = context
-            .symbols()
-            .symbol_for_key(owner.declared_owner())
-            .expect("callable clause retains its lexical declaration");
-
-        let header = owner
-            .callable_type_header()
-            .map_or_else(|| owner.source().syntax(), |header| header.syntax());
-
-        let syntax = self.execution_declaration_node(header)?;
-
-        let mut conditions = Vec::new();
-        let mut diagnostics = DiagnosticBag::new();
-
-        for anchor in anchors {
-            let (clause, clause_diagnostics) =
-                binder::callable_clause_entries(&context, lexical_owner, syntax, *anchor)
-                    .map_err(binder::binding_query_error)?
-                    .into_parts();
-
-            let span = SourceSpan::new(anchor.source_id(), anchor.range());
-
-            if clause_diagnostics.has_errors() {
-                conditions.push((ExecutionCondition::unknown(), bray_symbols::PredicateDomain::Value, span));
-
-                diagnostics.add_range(clause_diagnostics);
-
-                continue;
-            }
-
-            // The guards of the clause's groups are conditions of its domain.
-            for entry in clause.entries.iter().filter(|entry| !entry.guard) {
-                // The clause unit's inputs are the callable's parameters in the same order.
-                let condition =
-                    bray_checker::execution_condition_term(values, &entry.condition, &clause.inputs, boolean)?
-                        .map(|term| bray_checker::execution_condition_from_term(values, term, &references))
-                        .transpose()?
-                        .unwrap_or_else(ExecutionCondition::unknown);
-
-                conditions.push((condition, entry.domain, entry.assertion.unwrap_or(span)));
-            }
-
-            diagnostics.add_range(clause_diagnostics);
-        }
-
-        Ok(DiagnosticResult::new(conditions, diagnostics))
     }
 }

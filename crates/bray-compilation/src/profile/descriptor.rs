@@ -12,6 +12,7 @@ pub(crate) const fn profile_query_kind(key: &CompilationFactKey) -> ProfileQuery
         CompilationFactKey::ConstantInstance(_) => ProfileQueryKind::ConstantInstance,
         CompilationFactKey::ConstantCall(_) => ProfileQueryKind::ConstantCall,
         CompilationFactKey::ConstantBodyTemplate(_) => ProfileQueryKind::ConstantBodyTemplate,
+        CompilationFactKey::ContractClauseEntries(_) => ProfileQueryKind::ContractClauseEntries,
         CompilationFactKey::ConstantCallCycle(_) => ProfileQueryKind::ConstantCallCycle,
         CompilationFactKey::CheckedControlFlow(_) => ProfileQueryKind::CheckedControlFlow,
         CompilationFactKey::CheckedPatterns(_) => ProfileQueryKind::CheckedPatterns,

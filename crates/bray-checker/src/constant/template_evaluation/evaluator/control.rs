@@ -487,7 +487,7 @@ where
         &mut self,
         value: CheckedTemplateNodeId,
         condition: CheckedTemplateNodeId,
-        entry: Option<u32>,
+        entry: u32,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
         let value = self.evaluate_node(value)?;
         let condition = self.evaluate_node(condition)?;
@@ -497,7 +497,7 @@ where
         }
 
         Err(TemplateEvaluationFailure::Diagnostic(
-            crate::constant::diagnostic::ConstantDiagnostic::Postcondition { entry },
+            crate::constant::diagnostic::ConstantDiagnostic::Postcondition { requirement: None, entry },
         ))
     }
 

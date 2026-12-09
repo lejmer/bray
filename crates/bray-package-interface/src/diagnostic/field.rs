@@ -143,6 +143,8 @@ pub enum InterfaceValidationField {
     TemplateInput,
     /// Temporary slot of a declaration template.
     TemplateTemporary,
+    /// Postcondition slot of a declaration template.
+    TemplatePostcondition,
     /// Node slot of a declaration template.
     TemplateNode,
     /// Shape tag of a symbol key component.

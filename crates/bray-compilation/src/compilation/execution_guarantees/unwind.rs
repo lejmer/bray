@@ -224,7 +224,7 @@ impl Compilation {
                     .as_ref()
                     .filter(|_| !imported.diagnostics().has_errors())
                     .map_or(UnwindBehavior::ANY, |template| {
-                        let execution = template.behavior().execution();
+                        let execution = template.template.behavior().execution();
 
                         UnwindBehavior::new(execution.may_unwind(), execution.current_run_cancellation())
                     }));

@@ -78,6 +78,7 @@ pub(super) const fn format_english_interface_field(field: DiagnosticInterfaceVal
         Field::ImplementationInstance => "implementation instance",
         Field::TemplateInput => "template input",
         Field::TemplateTemporary => "template temporary",
+        Field::TemplatePostcondition => "template postcondition",
         Field::TemplateNode => "template node",
         Field::SymbolKeyShape => "symbol key shape",
         Field::DeclarationIdentityShape => "declaration identity shape",

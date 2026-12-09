@@ -677,6 +677,7 @@ const fn query_phrase(query: ProfileQueryKind) -> &'static str {
         ProfileQueryKind::CleanupCompletion => "cleanup completion",
         ProfileQueryKind::DestructionBody => "destruction body",
         ProfileQueryKind::ConstantBodyTemplate => "constant body template",
+        ProfileQueryKind::ContractClauseEntries => "contract clause entries",
     }
 }
 

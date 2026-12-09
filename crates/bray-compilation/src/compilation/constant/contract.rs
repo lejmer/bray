@@ -1,12 +1,12 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_checker::{ConstantCallContract, ConstantCallTarget, ConstantContractEntry};
+use bray_checker::{ConstantCallContract, ConstantCallTarget, ConstantContractEntry, contract_argument_names};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     CallableContractClauseKind, CallablePredicateContractsQuery, PredicateSignatureTemplateQuery, SymbolQueryRequest,
     TypeData,
 };
 
-use crate::compilation::template::{argument_names, contract_entry, parameter_names};
+use crate::compilation::template::{contract_entry, parameter_names};
 use crate::compilation::{Compilation, binder::binding_query_error};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -122,10 +122,11 @@ impl Compilation {
                 if diagnostics.has_errors() {
                     None
                 } else {
-                    let template = checked
+                    let template = &checked
                         .value()
                         .as_ref()
-                        .expect("checked default retains its expression template");
+                        .expect("checked default retains its expression template")
+                        .template;
 
                     let result = values.substitute_type(
                         template.nodes()
@@ -314,9 +315,13 @@ impl Compilation {
                     _ => None,
                 };
 
-                let arguments = self.declared_condition_arguments(callable, cancellation)?;
+                let (receiver, parameters) = self.declared_condition_parameters(callable, cancellation)?;
 
-                Ok(contract_entry(origin, predicate, &arguments))
+                Ok(contract_entry(
+                    origin,
+                    predicate,
+                    contract_argument_names(receiver, &parameters),
+                ))
             }
             ConstantCallTarget::Anonymous(key, _) => {
                 let declaration = self.execution_declaration(key.source().syntax())?;
@@ -336,12 +341,10 @@ impl Compilation {
 
                 let predicate = callable.phase_behaviors().invocation().predicate_requirements()[index];
 
-                let names = parameter_names(values, ty);
-
                 Ok(contract_entry(
                     Some(span(anchor)),
                     predicate,
-                    &argument_names(&names, false, names.len()),
+                    contract_argument_names(false, &parameter_names(values, ty)),
                 ))
             }
             ConstantCallTarget::Default(_, _) | ConstantCallTarget::Predicate(_) => {

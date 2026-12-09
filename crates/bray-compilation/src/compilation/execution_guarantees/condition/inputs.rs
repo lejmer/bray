@@ -216,84 +216,64 @@ impl Compilation {
         anchors: &[SyntaxAnchor],
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Vec<super::super::condition::DomainPostcondition>>, FactQueryError> {
-        if owner.kind() == bray_bound_tree::BoundUnitKind::AnonymousCallable || owner.callable_type_header().is_some() {
-            return self.callable_predicate_condition_inputs(owner, anchors, cancellation);
-        }
+        // A callable clause reads the parameters of its own callable type, which the owner names
+        // as its own inputs in the same order.
+        let callable =
+            owner.kind() == bray_bound_tree::BoundUnitKind::AnonymousCallable || owner.callable_type_header().is_some();
 
+        let references = if callable {
+            self.execution_unit_inputs(owner, cancellation)?
+        } else {
+            Vec::new()
+        };
+
+        let values = self.semantic_value_store()?;
+        let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
         let mut conditions = Vec::new();
         let mut diagnostics = DiagnosticBag::new();
 
         for anchor in anchors {
-            let source = self.bound_source(*anchor)?;
-
             // A clause query owns the shared declaration identity independently of its caller.
-            let key = BoundUnitKey::contract_clause(owner.declared_owner().clone(), source).ok_or_else(|| {
-                SemanticQueryFailure::contract(
-                    SemanticQueryContext::Source(anchor.source_id()),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
-                )
-            })?;
+            let key = if callable {
+                self.callable_clause_key(owner, *anchor)?
+            } else {
+                BoundUnitKey::contract_clause(owner.declared_owner().clone(), self.bound_source(*anchor)?).ok_or_else(
+                    || {
+                        SemanticQueryFailure::contract(
+                            SemanticQueryContext::Source(anchor.source_id()),
+                            SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
+                        )
+                    },
+                )?
+            };
 
-            let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-
-            let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
-
-            let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
-            let body = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
-
-            let clause_diagnostics = DiagnosticBag::merged_all([
-                bound.result().diagnostics(),
-                semantics.result().diagnostics(),
-                storage.result().diagnostics(),
-                body.result().diagnostics(),
-            ]);
-
-            let span = SourceSpan::new(anchor.source_id(), anchor.range());
-
-            let constants = self.execution_constant_inputs(
-                bound.result().value(),
-                semantics.result().value(),
-                cancellation,
-                &mut diagnostics,
-            )?;
-
-            let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
-
-            let predicates =
-                self.execution_predicate_inputs(semantics.result().value(), cancellation, &mut diagnostics)?;
-
-            let normalized = bray_checker::predicate_conditions_with_inputs(
-                bound.result().value(),
-                semantics.result().value(),
-                patterns.result().value(),
-                self.semantic_value_store()?,
-                self.available_compiler_known_symbols(),
-                &constants,
-                Some((storage.result().value(), body.result().value().storage_flow())),
-                Some(&predicates),
-            )?;
+            let clause = self.contract_clause_entries(key, cancellation)?;
+            let clause_diagnostics = clause.result().diagnostics();
+            let span = super::super::failure::source_span(*anchor);
 
             if clause_diagnostics.has_errors() {
                 conditions.push((ExecutionCondition::unknown(), bray_symbols::PredicateDomain::Value, span));
             } else {
-                // An asserted entry is certified on its own, so it carries the span of its entry.
-                conditions.extend(normalized.into_iter().map(|entry| {
-                    let span = entry.assertion.map_or(span, |assertion| {
-                        let expression = bound
-                            .result()
-                            .value()
-                            .view()
-                            .expression(assertion)
-                            .expect("normalized contract assertion retains its expression");
+                let clause = clause.result().value();
 
-                        super::super::failure::source_span(expression.origin().source_anchor().syntax())
-                    });
+                // The guards of a callable clause's groups are conditions of its domain. An asserted
+                // entry is certified on its own, so it carries the span of its entry.
+                for entry in clause.entries.iter().filter(|entry| !entry.guard) {
+                    let condition = if callable {
+                        bray_checker::execution_condition_term(values, &entry.condition, &clause.inputs, boolean)?
+                            .map(|term| bray_checker::execution_condition_from_term(values, term, &references))
+                            .transpose()?
+                            .unwrap_or_else(ExecutionCondition::unknown)
+                    } else {
+                        // The copy shares the immutable structure of the cached condition.
+                        entry.condition.clone()
+                    };
 
-                    (entry.condition, entry.domain, span)
-                }));
+                    conditions.push((condition, entry.domain, entry.assertion_span().unwrap_or(span)));
+                }
             }
 
-            diagnostics.add_range(clause_diagnostics);
+            diagnostics.add_range(clause_diagnostics.iter().cloned());
         }
 
         Ok(DiagnosticResult::new(conditions, diagnostics))

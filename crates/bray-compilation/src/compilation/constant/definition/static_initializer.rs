@@ -9,7 +9,7 @@ use crate::compilation::Compilation;
 use crate::compilation::binder::{binding_query_error, imported_declaration_template, visible_generic_parameters};
 use crate::compilation::checker::checker_result;
 use crate::compilation::constant::call::CompilationConstantTemplateResolver;
-use crate::compilation::template::generic_template_inputs;
+use crate::compilation::template::{LocatedTemplate, generic_template_inputs};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -52,7 +52,6 @@ impl Compilation {
                     declared.value().dependency_contract(),
                     cancellation,
                 )?
-                .map(|template| template.map(|template| template.template))
             };
 
             (template, Some(span))
@@ -64,7 +63,7 @@ impl Compilation {
 
             let template = imported_declaration_template(&binding, address, kind)
                 .map_err(binding_query_error)?
-                .map(|template| template.map(|template| template.template().clone()));
+                .map(|template| template.map(|template| LocatedTemplate::imported(template.template().clone())));
 
             let span = self
                 .dependency_interface_input(address.interface())
@@ -88,7 +87,8 @@ impl Compilation {
 
             let evaluated = checker_result(evaluate_static_initializer_template(
                 &context,
-                template,
+                &template.template,
+                &template.origins,
                 kind,
                 instance.substitution(),
                 result_type,

@@ -285,7 +285,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         // Whether each chain of enclosing guards held at entry. An inner guard may be defined only
         // where its enclosing guards hold, so it is evaluated only there.
-        let mut entered = Vec::<(&[bray_bound_tree::CheckedTemplate], CheckedTemplateNodeId)>::new();
+        let mut entered = Vec::<(&[super::LocatedTemplate], CheckedTemplateNodeId)>::new();
         let mut guards = Vec::with_capacity(postconditions.len());
 
         for check in postconditions {
@@ -297,7 +297,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 let node = match entered.iter().find(|(applied, _)| *applied == chain) {
                     Some((_, node)) => *node,
                     None => {
-                        let guard = self.apply_template(&chain[depth - 1], &arguments, None, None, None)?;
+                        let guard = self.apply_template(&chain[depth - 1], &arguments, None, None)?;
 
                         let node = match held {
                             Some(left) => self.push_node(
@@ -327,10 +327,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let mut value = body;
 
         for (check, guard) in postconditions.iter().zip(guards) {
-            let condition = self.apply_template(&check.condition, &arguments, Some(body), None, None)?;
+            let condition = self.apply_template(&check.condition, &arguments, Some(body), None)?;
 
             let checked = self.push_node(
-                CheckedTemplateOperation::PostconditionCheck { value, condition, entry: Some(check.entry) },
+                CheckedTemplateOperation::PostconditionCheck { value, condition, entry: check.entry },
                 result,
             );
 

@@ -191,6 +191,122 @@ fn failed_imported_constant_postconditions_name_their_condition() {
 }
 
 #[test]
+fn failed_lambda_postconditions_in_imported_constant_bodies_name_their_condition() {
+    let provider = compilation(
+        r#"
+        module api;
+
+        const func outer(pos value: i32) -> i32
+        {
+            return (const lambda(pos v: i32) -> i32
+                ensures(assert(result > 0))
+            {
+                return v;
+            })(value);
+        }
+    "#,
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    let source = r#"
+        module app;
+
+        using example.package.api;
+
+        const VALUE: i32 = example.package.api.outer(0);
+    "#;
+
+    let consumer =
+        crate::test_support::compilation_with_dependencies(source, [implementation_dependency(export(&provider))]);
+
+    let failed = bray_diagnostics::DiagnosticKind::CheckingConstantCallPostconditionFailed;
+
+    bray_testing::assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), Some(failed), source);
+
+    let failure = consumer
+        .check_diagnostics()
+        .iter()
+        .find(|diagnostic| diagnostic.kind() == failed)
+        .expect("the failed postcondition is reported");
+
+    let rendered = bray_messages::DiagnosticRenderer::english().render(failure);
+    let notes = rendered.notes().iter().map(|note| note.message()).collect::<Vec<_>>();
+
+    // The lambda has no source in this package.
+    assert!(failure.related_locations().is_empty(), "{failure:#?}");
+    assert_eq!(notes, ["the asserted condition `(result > 0)` is false"]);
+}
+
+#[test]
+fn failed_lambda_postconditions_in_static_initializers_name_their_entry() {
+    let lambda = "(const lambda(pos v: i32) -> i32 ensures(assert(result > 0)) { return v; })";
+
+    let provider = compilation(&format!(
+        r#"
+        module api;
+
+        static IMPORTED: i32 = {lambda}(0);
+    "#
+    ));
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    let source = format!(
+        r#"
+        module app;
+
+        using example.package.api;
+
+        static LOCAL: i32 = {lambda}(0);
+
+        func local() -> &i32
+        {{
+            return &LOCAL;
+        }}
+
+        func imported() -> &i32
+        {{
+            return &example.package.api.IMPORTED;
+        }}
+    "#
+    );
+
+    let consumer = execution_consumer(&provider, &source);
+
+    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
+
+    // The imported lambda has no source in this package.
+    for (function, origins) in [
+        ("local", ["assert(result > 0)"].as_slice()),
+        ("imported", [].as_slice()),
+    ] {
+        let evaluated = super::lifecycle::static_initializer_evaluation(&consumer, function);
+
+        let failure = evaluated
+            .diagnostics()
+            .iter()
+            .find(|diagnostic| {
+                diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingConstantCallPostconditionFailed
+            })
+            .unwrap_or_else(|| panic!("{function}: {:#?}", evaluated.diagnostics()));
+
+        let actual = failure
+            .related_locations()
+            .iter()
+            .filter(|location| location.kind() == bray_diagnostics::DiagnosticRelatedLocationKind::PostconditionOrigin)
+            .map(|location| &source[location.span().range().to_usize_range().expect("source range fits host")])
+            .collect::<Vec<_>>();
+
+        let rendered = bray_messages::DiagnosticRenderer::english().render(failure);
+        let notes = rendered.notes().iter().map(|note| note.message()).collect::<Vec<_>>();
+
+        assert_eq!(actual, origins, "{function}");
+        assert_eq!(notes, ["the asserted condition `(result > 0)` is false"], "{function}");
+    }
+}
+
+#[test]
 fn callers_rely_on_imported_asserted_postconditions() {
     // The body of `checked` doesn't prove its entry, so the entry is checked before it returns.
     // The body of `proven` proves it.

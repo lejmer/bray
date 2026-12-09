@@ -44,12 +44,11 @@ pub(in crate::compilation) struct SourceTemplateRequest<'a> {
     pub(in crate::compilation) postconditions: super::super::contract::ConstantPostconditions,
 }
 
-/// Builds the template that `request` describes, with the asserted postconditions that its
-/// checks name by position.
+/// Builds the template that `request` describes.
 pub(in crate::compilation) fn build_source_template(
     context: &CompilationBindingContext<'_>,
     mut request: SourceTemplateRequest,
-) -> Result<(CheckedTemplate, Vec<bray_checker::ConstantContractEntry>), FactQueryError> {
+) -> Result<super::super::LocatedTemplate, FactQueryError> {
     let checker_context = context
         .compilation()
         .checker_context_for(request.unit.key(), context.cancellation())?;
@@ -60,7 +59,10 @@ pub(in crate::compilation) fn build_source_template(
 
     let mut builder = SourceTemplateBuilder::new(context, &request, checker)?;
 
-    builder.postconditions = std::mem::take(&mut request.postconditions.entries);
+    (builder.postconditions, builder.origins) = std::mem::take(&mut request.postconditions.entries)
+        .into_iter()
+        .map(|(postcondition, origin)| (postcondition, Some(origin)))
+        .unzip();
 
     let result = if let bray_bound_tree::BoundUnitRoot::CallableBody { body, .. }
     | bray_bound_tree::BoundUnitRoot::AnonymousCallable { body, .. } = request.unit.root()
@@ -145,9 +147,10 @@ pub(in crate::compilation) fn build_source_template(
         builder.temporaries,
         result,
         request.behavior,
-    );
+    )
+    .with_postconditions(builder.postconditions);
 
-    Ok((template, builder.postconditions))
+    Ok(super::super::LocatedTemplate { template, origins: builder.origins.into() })
 }
 
 pub(in crate::compilation) struct SourceTemplateBuilder<'context, 'compilation, 'unit> {
@@ -184,8 +187,10 @@ pub(in crate::compilation) struct SourceTemplateBuilder<'context, 'compilation, 
     pub(in crate::compilation::template) generator_targets: BTreeMap<SyntaxAnchor, bray_bound_tree::StorageIdentityId>,
     pub(in crate::compilation::template) pattern_values:
         BTreeMap<bray_bound_tree::BoundPatternId, CheckedTemplateNodeId>,
-    /// The asserted postconditions that the checks of a constant callable body name by position.
-    pub(in crate::compilation::template) postconditions: Vec<bray_checker::ConstantContractEntry>,
+    /// The postconditions that the checks of the template name by position.
+    pub(in crate::compilation::template) postconditions: Vec<bray_bound_tree::CheckedTemplatePostcondition>,
+    /// Where the source states each of `postconditions`, if it has source here.
+    pub(in crate::compilation::template) origins: Vec<Option<bray_source::SourceSpan>>,
 }
 
 impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation, 'unit> {
@@ -285,6 +290,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             return_type: None,
             pattern_values: BTreeMap::new(),
             postconditions: Vec::new(),
+            origins: Vec::new(),
         })
     }
 }

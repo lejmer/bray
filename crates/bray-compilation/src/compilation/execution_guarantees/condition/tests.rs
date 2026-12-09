@@ -2271,6 +2271,67 @@ fn failed_lambda_postconditions_in_constant_callable_bodies_point_at_their_entry
 }
 
 #[test]
+fn constant_calls_evaluate_predicates_in_their_requirements() {
+    let unproven = Some(DiagnosticKind::CheckingConstantCallRequirementNotProven);
+
+    for (argument, error) in [("1", None), ("0", unproven)] {
+        let source = format!(
+            r#"
+                module app;
+
+                predicate positive(value: i32) = value > 0;
+
+                const func check(pos value: i32) -> i32
+                    requires(positive(value = value))
+                {{
+                    return value;
+                }}
+
+                const VALUE: i32 = check({argument});
+            "#
+        );
+
+        bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+    }
+}
+
+#[test]
+fn failed_lambda_postconditions_in_contracts_defaults_and_predicates_point_at_their_entry() {
+    let lambda = "(const lambda(pos v: i32) -> i32 ensures(assert(result > 0)) { return v; })";
+
+    for declarations in [
+        // The requirement applies the lambda.
+        format!("const func check(pos value: i32) -> i32 requires({lambda}(value) > 0) {{ return value; }}"),
+        // The default applies it.
+        format!("const func check(pos value: i32, extra: i32 = {lambda}(0)) -> i32 {{ return value + extra; }}"),
+        // The predicate applies it.
+        format!(
+            "predicate positive(value: i32) = {lambda}(value) > 0;
+            const func check(pos value: i32) -> i32 requires(positive(value = value)) {{ return value; }}"
+        ),
+    ] {
+        let source = format!(
+            r#"
+                module app;
+
+                {declarations}
+
+                const VALUE: i32 = check(0);
+            "#
+        );
+
+        let (origins, notes) = contract_failure(
+            &source,
+            DiagnosticKind::CheckingConstantCallPostconditionFailed,
+            bray_diagnostics::DiagnosticRelatedLocationKind::PostconditionOrigin,
+        );
+
+        assert_eq!(origins, ["assert(result > 0)"], "{source}");
+        assert_eq!(notes, ["the asserted condition `(result > 0)` is false"], "{source}");
+    }
+}
+
+#[test]
 fn failed_constant_requirements_without_a_message_name_their_condition() {
     let source = r#"
             module app;

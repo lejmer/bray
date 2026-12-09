@@ -50,7 +50,7 @@ impl Compilation {
                         template
                             .value()
                             .as_ref()
-                            .is_some_and(|template| template.behavior().execution().constant_eligible())
+                            .is_some_and(|template| template.template.behavior().execution().constant_eligible())
                     }
                     _ => match target.callable().expect("non-default invocation retains its callable") {
                         bray_bound_tree::BoundCallableTarget::Declaration(callable) => {

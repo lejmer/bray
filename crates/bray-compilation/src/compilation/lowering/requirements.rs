@@ -7,6 +7,7 @@ use bray_bound_tree::{
     ConversionTarget, SelectedArgument, SelectedConstructionInput, SelectedConversion, SelectedOperation,
     SemanticSelection, StorageFlow,
 };
+use bray_checker::contract_argument_names;
 use bray_diagnostics::DiagnosticName;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_ir::MirPredicateReference;
@@ -19,7 +20,7 @@ use bray_symbols::{
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
-use crate::compilation::template::{argument_names, parameter_names};
+use crate::compilation::template::{explicit_parameters, parameter_names};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -129,6 +130,8 @@ impl Compilation {
         diagnostics.add_range(errors);
 
         Ok(template.map(|template| {
+            let template = template.template;
+
             let helper = crate::compilation::template::clause_helper_inputs(&template)
                 .map(|input| input.kind().clone())
                 .collect::<Vec<_>>();
@@ -305,26 +308,18 @@ impl Compilation {
             panic!("anonymous callable has a callable type");
         };
 
-        let context = self.binding_context(cancellation)?;
-
-        let owner = self
-            .symbol_graph()?
-            .symbol_for_key(key.declared_owner())
-            .expect("anonymous callable retains its lexical declaration");
-
-        let syntax = self.execution_declaration_node(key.source().syntax())?;
         let mut entries = Vec::new();
 
         for anchor in anchors {
-            let (clause, errors) = crate::compilation::binder::callable_clause_entries(&context, owner, syntax, anchor)
-                .map_err(binding_query_error)?
-                .into_parts();
+            let clause = self.contract_clause_entries(self.callable_clause_key(key, anchor)?, cancellation)?;
 
-            diagnostics.add_range(errors);
+            diagnostics.add_range(clause.result().diagnostics().iter().cloned());
 
             if diagnostics.has_errors() {
                 return Ok(DiagnosticResult::new(None, diagnostics));
             }
+
+            let clause = clause.result().value();
 
             // Each check evaluates the condition over only the parameters it reads, in order,
             // and then the result.
@@ -362,7 +357,7 @@ impl Compilation {
                 .collect::<Result<Arc<[_]>, _>>()?;
 
             for entry in clause.entries.iter().filter(|entry| !entry.guard) {
-                let Some(span) = entry.assertion else {
+                let Some(span) = entry.assertion_span() else {
                     continue;
                 };
 
@@ -380,7 +375,7 @@ impl Compilation {
 
                         self.condition_report(
                             term,
-                            &argument_names(&parameter_names(values, ty), false, callable.parameters().len()),
+                            &contract_argument_names(false, &parameter_names(values, ty)),
                             cancellation,
                         )?
                     }
@@ -437,10 +432,11 @@ impl Compilation {
                 if let std::collections::btree_map::Entry::Vacant(report) =
                     reports.entry((call.callable_type(), condition))
                 {
-                    let arguments = argument_names(
-                        &parameter_names(values, call.callable_type()),
+                    let parameters = parameter_names(values, call.callable_type());
+
+                    let arguments = contract_argument_names(
                         call.receiver().is_some(),
-                        call.arguments().len(),
+                        explicit_parameters(&parameters, call.arguments().len()),
                     );
 
                     report.insert(self.condition_report(condition, &arguments, cancellation)?);
@@ -467,7 +463,9 @@ impl Compilation {
             return Ok(Some(message));
         }
 
-        let arguments = self.declared_condition_arguments(callable, cancellation)?;
+        let (receiver, parameters) = self.declared_condition_parameters(callable, cancellation)?;
+
+        let arguments = contract_argument_names(receiver, &parameters);
 
         let condition = predicate
             .condition()

@@ -450,6 +450,46 @@ impl<I: SemanticIds> CheckedTemplateTemporary<I> {
     }
 }
 
+/// An asserted postcondition that a check of a template names, as a failed check shows it.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct CheckedTemplatePostcondition<I: SemanticIds = SymbolIds> {
+    condition: Option<I::ConstantTerm>,
+    receiver: bool,
+    parameters: Arc<[bray_symbols::CallableParameterName]>,
+}
+
+impl<I: SemanticIds> CheckedTemplatePostcondition<I> {
+    /// Describes a postcondition of a callable with `parameters`, after its receiver if it has
+    /// one. Only a postcondition asserted without a message has its `condition`, which reads
+    /// the receiver first and then the parameters.
+    pub fn new(
+        condition: Option<I::ConstantTerm>,
+        receiver: bool,
+        parameters: impl IntoIterator<Item = bray_symbols::CallableParameterName>,
+    ) -> Self {
+        Self {
+            condition,
+            receiver,
+            parameters: shared_slice(parameters),
+        }
+    }
+
+    /// Returns the condition of a postcondition asserted without a message.
+    pub const fn condition(&self) -> Option<I::ConstantTerm> {
+        self.condition
+    }
+
+    /// Returns whether the condition reads a receiver before the parameters.
+    pub const fn receiver(&self) -> bool {
+        self.receiver
+    }
+
+    /// Returns the names of the parameters that the condition reads, in order.
+    pub fn parameters(&self) -> &[bray_symbols::CallableParameterName] {
+        &self.parameters
+    }
+}
+
 /// An immutable source-independent checked declaration-owned template.
 ///
 /// Operation identities are template-local. Types, constants and declarations belong to the ID
@@ -463,6 +503,9 @@ pub struct CheckedTemplate<I: SemanticIds = SymbolIds> {
     temporaries: Arc<[CheckedTemplateTemporary<I>]>,
     result: CheckedTemplateNodeId,
     behavior: CheckedTemplateBehavior<I>,
+    /// The postconditions that its checks name by position: those of a callable body's own
+    /// callable, and then those of each template that it applies.
+    postconditions: Arc<[CheckedTemplatePostcondition<I>]>,
 }
 
 impl<I: SemanticIds> CheckedTemplate<I> {
@@ -483,7 +526,19 @@ impl<I: SemanticIds> CheckedTemplate<I> {
             temporaries: shared_slice(temporaries),
             result,
             behavior,
+            postconditions: Arc::from([]),
         }
+    }
+
+    /// Names the postconditions that the checks of the template name by position.
+    #[must_use]
+    pub fn with_postconditions(
+        mut self,
+        postconditions: impl IntoIterator<Item = CheckedTemplatePostcondition<I>>,
+    ) -> Self {
+        self.postconditions = shared_slice(postconditions);
+
+        self
     }
 
     /// Returns the declaration-owned semantic category.
@@ -549,6 +604,11 @@ impl<I: SemanticIds> CheckedTemplate<I> {
     /// Returns effects, capabilities, dependencies, and implementation witnesses.
     pub const fn behavior(&self) -> &CheckedTemplateBehavior<I> {
         &self.behavior
+    }
+
+    /// Returns the postconditions that the checks of the template name by position.
+    pub fn postconditions(&self) -> &[CheckedTemplatePostcondition<I>] {
+        &self.postconditions
     }
 }
 

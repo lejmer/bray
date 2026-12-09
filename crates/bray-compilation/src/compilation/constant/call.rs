@@ -286,6 +286,7 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
         self.calls
             .compilation
             .constant_requirement_template(target, index, self.calls.cancellation)
+            .map(|template| template.map(|template| template.map(|template| template.template)))
             .map_err(checker_call_query_error)
     }
 
@@ -431,12 +432,25 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
     fn postcondition_entry(
         &self,
         target: &bray_checker::ConstantCallTarget,
+        requirement: Option<usize>,
         entry: u32,
     ) -> CheckerQueryResult<bray_checker::ConstantContractEntry> {
-        self.calls
-            .compilation
-            .constant_postcondition_entry(target, entry, self.calls.cancellation)
-            .map_err(checker_call_query_error)
+        let compilation = self.calls.compilation;
+        let cancellation = self.calls.cancellation;
+
+        let template = match requirement {
+            Some(index) => compilation.constant_requirement_template(target, index, cancellation),
+            None => compilation
+                .constant_invocation_template(target, cancellation)
+                .map(|(template, _)| template),
+        }
+        .map_err(checker_call_query_error)?;
+
+        Ok(template
+            .value()
+            .as_ref()
+            .expect("failed postcondition check retains its checked template")
+            .contract_entry(entry))
     }
 }
 
@@ -527,7 +541,7 @@ impl Compilation {
 
         let (template, span) = self.constant_invocation_template(target, cancellation)?;
 
-        let body = template.value().as_ref();
+        let body = template.value().as_ref().map(|body| &body.template);
 
         if matches!(target, bray_checker::ConstantCallTarget::Default(_, _))
             && body.is_some_and(|body| !body.behavior().execution().constant_eligible())
@@ -590,13 +604,15 @@ impl Compilation {
         ))
     }
 
+    /// Returns the template that a constant call of `target` evaluates, with the span that its
+    /// evaluation diagnostics fall back to.
     fn constant_invocation_template(
         &self,
         target: &bray_checker::ConstantCallTarget,
         cancellation: &CancellationToken,
     ) -> Result<
         (
-            DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>,
+            DiagnosticResult<Option<crate::compilation::template::LocatedTemplate>>,
             Option<bray_source::SourceSpan>,
         ),
         FactQueryError,
@@ -609,7 +625,7 @@ impl Compilation {
                     let body = self.constant_body_template(key.clone(), cancellation)?;
 
                     return Ok((
-                        body.result().as_ref().clone().map(|body| body.map(|body| body.template)),
+                        body.result().as_ref().clone(),
                         Some(bray_source::SourceSpan::new(
                             key.source().syntax().source_id(),
                             key.source().syntax().range(),
@@ -645,14 +661,17 @@ impl Compilation {
                     .dependency_interface_input(address.interface())
                     .and_then(crate::request::DependencyInterfaceInput::dependency_span);
 
-                return Ok((body.as_ref().clone().map(|body| body.map(|body| body.as_ref().clone())), span));
+                let body = body.as_ref().clone().map(|body| {
+                    body.map(|body| crate::compilation::template::LocatedTemplate::imported(body.as_ref().clone()))
+                });
+
+                return Ok((body, span));
             }
             bray_checker::ConstantCallTarget::Anonymous(key, _) => self
                 .constant_body_template(key.clone(), cancellation)?
                 .result()
                 .as_ref()
-                .clone()
-                .map(|body| body.map(|body| body.template)),
+                .clone(),
             bray_checker::ConstantCallTarget::Default(provider, _) => {
                 self.checked_default_template(*provider, cancellation)?
             }

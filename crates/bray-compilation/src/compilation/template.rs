@@ -19,5 +19,5 @@ pub(in crate::compilation) use inputs::{
     resolved_input_type,
 };
 
-pub(in crate::compilation) use contract::{argument_names, contract_entry, parameter_names};
-pub(in crate::compilation) use query::SourceTemplate;
+pub(in crate::compilation) use contract::{contract_entry, explicit_parameters, parameter_names};
+pub(in crate::compilation) use query::LocatedTemplate;
