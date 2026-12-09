@@ -342,8 +342,11 @@ trusted internal func execute(
 ) -> u32
     requires(
         trusted owned(pointer = pointer),
-        (operation < 4 || (operation == 4 && trusted completion_destination(pointer = pointer, address = argument)) ||
-            operation == 5 && trusted retiring(pointer = pointer) && trusted observed(pointer = pointer)),
+        // The entry rejects an unknown operation before dispatch, so it needs no evidence.
+        (operation >= 6 || operation < 4 || (operation == 4 && trusted completion_destination(
+            pointer = pointer,
+            address = argument
+        )) || operation == 5 && trusted retiring(pointer = pointer) && trusted observed(pointer = pointer)),
         trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Invoke>(
             pointer = callback
         ),

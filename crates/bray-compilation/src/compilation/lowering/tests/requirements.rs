@@ -101,6 +101,34 @@ fn established_requirements_do_not_emit_runtime_predicates() {
 }
 
 #[test]
+fn ordinary_parts_of_trusted_requirements_establish_requirements() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        trusted predicate marked(value: u32);
+
+        func small(pos value: u32)
+            requires(value < 6) {}
+
+        trusted func caller(pos input: u32)
+            requires(input < 4 || input == 4 && trusted marked(value = input))
+        {
+            small(input);
+        }
+    "#,
+    );
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+
+    assert!(!caller_emits_runtime_predicates(&compilation));
+}
+
+#[test]
 fn execution_requirements_remain_compile_time_obligations() {
     let compilation = compilation(
         r#"
