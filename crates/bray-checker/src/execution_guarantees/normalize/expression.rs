@@ -174,7 +174,12 @@ where
                 return ExecutionCondition::unknown();
             };
 
+            // The sign of a literal folds exactly. Its checked literal already fits the negated value.
+            let literal_sign = operator == bray_bound_tree::BoundOperator::Subtract
+                && matches!(operands, [operand] if literals.contains_key(operand));
+
             if unit.key().kind().uses_machine_arithmetic()
+                && !literal_sign
                 && !matches!(operator,
                     bray_bound_tree::BoundOperator::Add if operands.len() == 1)
                 // Division and remainder do not wrap on normal completion. Retain their

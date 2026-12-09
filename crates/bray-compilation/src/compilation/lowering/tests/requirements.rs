@@ -197,6 +197,30 @@ fn an_assertion_establishes_an_ordinary_requirement() {
 }
 
 #[test]
+fn an_assertion_with_a_negative_literal_establishes_an_ordinary_requirement() {
+    for (ty, bound) in [("i8", "-128"), ("i32", "-5"), ("r64", "-1.5")] {
+        let source = format!(
+            r#"
+            module app;
+
+            func above(pos value: {ty})
+                requires(value > {bound}) {{}}
+
+            func caller(pos input: {ty})
+            {{
+                assert(input > {bound});
+                above(input);
+            }}
+        "#
+        );
+
+        let compilation = compilation(&source);
+
+        bray_testing::assert_goal_state_diagnostic_outcome(compilation.check_diagnostics(), None, &source);
+    }
+}
+
+#[test]
 fn established_requirements_do_not_emit_runtime_predicates() {
     let compilation = compilation(
         r#"
