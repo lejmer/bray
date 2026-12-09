@@ -67,8 +67,10 @@ The merged state preserves the following information:
 - An operation requires the access and capability authority it needs on every reaching path. A merge does not grant
   authority missing from one path. [Effects and capabilities](../callables/effects-and-capabilities.md) govern the effects
   of reachable operations and the contracts of any selected call or retained computation.
-- Only guarantees supported by every reaching alternative and still-valid dependencies remain available under
-  [contract reasoning](../contracts-and-trust/contract-reasoning.md#guarantees-at-a-merge).
+- Guarantees supported by every reaching alternative with still-valid dependencies remain available under
+  [contract reasoning](../contracts-and-trust/contract-reasoning.md#guarantees-at-a-merge). A guarantee that only some
+  alternatives support remains available as the
+  [merge rule](../contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits) describes.
 
 Different incoming states do not by themselves reject a merge. A later use or exit is rejected when its required state,
 proof, or obligation cannot be established for every relevant alternative. A merge cannot hide an invalid operation
