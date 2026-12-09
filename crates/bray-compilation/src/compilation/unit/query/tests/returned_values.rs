@@ -1305,6 +1305,7 @@ fn known_layouts_leave_only_possible_outcomes_in_a_callers_contract() {
             .has_errors()
     };
 
-    assert_eq!(["pick", "bytes", "wide", "target_sized"].map(outcomes), [2, 1, 1, 2]);
+    // A caller keeps one state, so both possible picks of `target_sized` share one returned row.
+    assert_eq!(["pick", "bytes", "wide", "target_sized"].map(outcomes), [2, 1, 1, 1]);
     assert_eq!(["selected", "rejected", "unknown"].map(accepted), [true, false, false]);
 }

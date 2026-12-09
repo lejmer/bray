@@ -175,6 +175,7 @@ pub(super) fn path_facts(
                 matches!(
                     value.kind(),
                     crate::ExecutionConditionKind::Literal(_)
+                        | crate::ExecutionConditionKind::Boolean(_)
                         | crate::ExecutionConditionKind::Operation(..)
                         | crate::ExecutionConditionKind::Input(_)
                 ) || read(value)

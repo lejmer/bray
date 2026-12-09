@@ -103,14 +103,14 @@ pub enum ValueOrigin {
     Initial(PlaceRoot),
     /// A call's argument, by position with the receiver first.
     Argument(bray_symbols::SymbolOrdinal),
-    /// An input that an async frame captured.
+    /// An input that an async frame captured. The frame's entry keeps the caller's values that it can hold.
     FrameInput {
         /// The value that contains the frame.
         holder: Arc<ValueName>,
         /// The position of the captured argument.
         argument: bray_symbols::SymbolOrdinal,
-        /// The captured value.
-        source: Arc<super::ExecutionCondition>,
+        /// The type of the captured value, when the caller knows it.
+        ty: Option<bray_symbols::TypeId>,
     },
 }
 

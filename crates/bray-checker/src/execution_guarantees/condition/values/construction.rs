@@ -241,28 +241,32 @@ impl ExecutionCondition {
     }
 
     pub(crate) fn present(self) -> Self {
-        match self.kind() {
-            K::Unknown => ExecutionCondition::unknown(),
-            K::Projection(bray_bound_tree::StorageProjection::NullableValue, value) => {
-                if let Some(snapshot) = self.nullable_payload_snapshot()
-                    && (matches!(
-                        snapshot.kind(),
-                        K::Projection(bray_bound_tree::StorageProjection::NullableValue, _)
-                    ) || matches!(snapshot.kind(), K::Input(name) if name.projections.last() == Some(&bray_bound_tree::StorageProjection::NullableValue)))
-                {
-                    return snapshot.clone().present();
-                }
+        if matches!(self.kind(), K::Unknown) {
+            return ExecutionCondition::unknown();
+        }
 
-                value.as_ref().clone()
-            }
+        if let Some(snapshot) = self.nullable_payload_snapshot()
+            && snapshot.nullable_payload_owner().is_some()
+        {
+            return snapshot.clone().present();
+        }
+
+        self.nullable_payload_owner()
+            .unwrap_or_else(|| ExecutionCondition::new(K::Present(Arc::new(self))))
+    }
+
+    /// The nullable whose payload this value names.
+    pub(crate) fn nullable_payload_owner(&self) -> Option<Self> {
+        match self.kind() {
+            K::Projection(bray_bound_tree::StorageProjection::NullableValue, value) => Some(value.as_ref().clone()),
             K::Input(name) if name.projections.last() == Some(&bray_bound_tree::StorageProjection::NullableValue) => {
                 let mut name = name.clone();
 
                 name.projections = name.projections[..name.projections.len() - 1].into();
 
-                ExecutionCondition::new(K::Input(name))
+                Some(ExecutionCondition::new(K::Input(name)))
             }
-            _ => ExecutionCondition::new(K::Present(Arc::new(self))),
+            _ => None,
         }
     }
 }

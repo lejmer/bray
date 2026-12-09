@@ -195,6 +195,22 @@ impl State {
         bray_bound_tree::StorageCapturedValue::new(source.clone(), self.capture_value(source, source))
     }
 
+    /// The value at one of several possible locations. It joins what each location holds.
+    pub(in crate::analysis::storage_flow) fn capture_reached_alternatives(
+        &self,
+        sources: &[Target],
+    ) -> bray_bound_tree::StorageCapturedValue {
+        let (root, others) = sources.split_first().expect("a reached value has a location");
+
+        let mut captured = self.capture_value(root, root);
+
+        for source in others {
+            captured.merge(&self.capture_value(source, root));
+        }
+
+        bray_bound_tree::StorageCapturedValue::new(root.clone(), captured)
+    }
+
     pub(in crate::analysis::storage_flow) fn capture_observed_referent<'path>(
         &self,
         source: &Target,

@@ -9,7 +9,6 @@ use bray_compiler_known::RepresentationRole;
 use bray_symbols::TypeId;
 
 use super::build::{ControlFlowGraphBuildOutcome, build_storage_control_flow_graph};
-use super::id::AnalysisEdgeId;
 use super::model::ControlFlowGraph;
 use crate::asynchronous::{CleanupShape, CleanupShapeResolver};
 use crate::execution_guarantees::ValueTypes;
@@ -19,7 +18,6 @@ use crate::{CheckerOutcome, CheckerRequestContext, CheckerUnitView};
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct PreparedBodyAnalysis {
     pub(crate) graph: ControlFlowGraph,
-    pub(in crate::analysis) result_edges: BTreeSet<AnalysisEdgeId>,
     pub(crate) invocation_failures:
         BTreeSet<(bray_bound_tree::BoundExecutionSite, bray_symbols::DependencyFailureKind)>,
     pub(crate) generator_observations: bray_bound_tree::GeneratorObservations,
@@ -203,7 +201,6 @@ pub fn prepare_body_analysis<C: CheckerRequestContext + ?Sized>(
     let mut prepared = PreparedBodyAnalysis {
         generator_observations: super::generator::collect_generator_observations(request, expressions),
         values,
-        result_edges: super::outcomes::result_production_edges(&graph, storage),
         invocation_failures: graph
             .edges()
             .iter()

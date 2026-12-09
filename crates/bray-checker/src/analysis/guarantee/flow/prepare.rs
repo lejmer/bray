@@ -486,7 +486,6 @@ pub(crate) fn prepare_execution_flow<'a, 'view, C: CheckerRequestContext + ?Size
         graph: &prepared.graph,
         completion_blocks: prepared.graph.completion_exits().map(|exit| exit.block()).collect(),
         excluded_edges: BTreeSet::new(),
-        result_edges: &prepared.result_edges,
         invocation_failures: &prepared.invocation_failures,
         request,
         semantics,

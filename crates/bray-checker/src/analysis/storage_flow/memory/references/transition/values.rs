@@ -106,19 +106,16 @@ impl State {
             .addressed_type()
             .expect("address formation retains its checked target type");
 
-        if relation.kind() == bray_symbols::DependencyReferenceKind::Borrow
+        // Each forwarded origin is an actual address alternative of the output.
+        let choices = (relation.kind() == bray_symbols::DependencyReferenceKind::Borrow
             && relation.provenance() == bray_symbols::DependencyReferenceProvenance::Alternatives
-            && let Some(logical) = destination.storage_path().filter(|path| path.is_inline()).cloned()
-            && let Some(choices) = self.actual_borrow_choices(&source, None)
-        {
-            let choices = self.register_borrow_choices(choices, ty);
+            && destination.storage_path().is_some_and(|path| path.is_inline()))
+        .then(|| self.actual_borrow_choices(&source, None))
+        .flatten();
 
-            self.stage_bounded_reference(call, destination, logical, ty, choices);
-
-            return;
-        }
-
-        let mut references = if relation.is_exact() {
+        let references = if let Some(choices) = choices {
+            self.register_borrow_choices(choices, ty)
+        } else if relation.is_exact() {
             self.addressed_target(source, ty, relation.kind())
         } else {
             // A widened target bounds an allocation, not one declared cell.
@@ -126,12 +123,12 @@ impl State {
             self.contents.entry(source.clone()).or_default().exposed |=
                 relation.kind() == bray_symbols::DependencyReferenceKind::Address;
 
-            AddressValue::one(source)
-        };
+            let mut bounds = AddressValue::one(source);
 
-        if !relation.is_exact() {
-            references.bound();
-        }
+            bounds.bound();
+
+            bounds
+        };
 
         self.pending
             .entry(call)
@@ -154,8 +151,7 @@ impl State {
 
         if let Some(binding) = captured.values.get_mut(&destination) {
             let borrow = (|| {
-                let ty = borrow_target?;
-                let logical = destination.storage_path().filter(|path| path.is_inline())?;
+                let ty = borrow_target.filter(|_| destination.storage_path().is_some_and(|path| path.is_inline()))?;
 
                 let address = binding
                     .address
@@ -168,14 +164,11 @@ impl State {
                     Some(choices)
                 })?;
 
-                Some((logical, ty, choices))
+                Some((ty, choices))
             })();
 
-            if let Some((logical, ty, choices)) = borrow {
-                let choices = self.register_borrow_choices(choices, ty);
-                let forwarded = self.stage_returned_origin(call, logical.clone(), ty, choices);
-
-                binding.address = Some(AddressValue::one(forwarded));
+            if let Some((ty, choices)) = borrow {
+                binding.address = Some(self.register_borrow_choices(choices, ty));
             } else if let Some(address) = binding.address.as_mut() {
                 address.bound();
             }

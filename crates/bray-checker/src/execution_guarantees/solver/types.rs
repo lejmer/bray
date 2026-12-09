@@ -338,7 +338,7 @@ impl ValueTypes {
                     .try_fold(self.named(&root)?, |owner, part| self.part(owner, *part))
             }
             ValueOrigin::Initial(PlaceRoot::Pointee { ty, .. }) => Some(*ty),
-            ValueOrigin::FrameInput { source, .. } => self.type_of(source),
+            ValueOrigin::FrameInput { ty, .. } => *ty,
             _ => None,
         })
     }

@@ -110,10 +110,9 @@ where
         BTreeMap<bray_bound_tree::BoundExecutionSite, BTreeSet<bray_bound_tree::BodyBehaviorCall>>,
     pub(in crate::analysis::storage_flow::check::analysis) exits: CleanupSnapshots,
     pub(in crate::analysis::storage_flow) cleanup_continuations: Vec<StorageFlowState>,
-    /// Suffixes captured by the operation in progress, with the outcome path of their state. They run
-    /// together once every outcome lane has applied the operation.
-    pub(in crate::analysis::storage_flow) captured_cleanup:
-        Vec<(Option<crate::analysis::outcomes::OutcomePath>, StorageFlowState)>,
+    /// Suffixes captured by the operation in progress. They run together once every state has applied
+    /// the operation.
+    pub(in crate::analysis::storage_flow) captured_cleanup: Vec<StorageFlowState>,
     pub(in crate::analysis::storage_flow::check::analysis) cleanup_remainders:
         BTreeMap<bray_bound_tree::StorageMutation, BTreeSet<bray_bound_tree::StorageCleanupRemainder>>,
     replacements: BTreeMap<StorageAccessPlan, ReplacementState>,
@@ -230,8 +229,7 @@ where
         }
     }
 
-    /// Combines the records of another block, or of another outcome lane of the
-    /// operation in progress, as if they had been recorded after this collector's own.
+    /// Combines the records of another block as if they had been recorded after this collector's own.
     pub(in crate::analysis::storage_flow) fn merge(&mut self, incoming: Self) {
         self.diagnostics.append(incoming.diagnostics);
         self.trusted.merge_block_failures(incoming.trusted);
@@ -287,39 +285,6 @@ where
         merge_records(&mut self.memory_decisions, incoming.memory_decisions, |known, reached| {
             *known = super::super::memory::conservative_memory_status(*known, reached);
         });
-    }
-
-    /// Runs independent outcome lanes, possibly concurrently.
-    pub(in crate::analysis::storage_flow) fn for_each_lane(&mut self, count: usize, work: &(dyn Fn(usize) + Sync)) {
-        if let Err(error) = self.request.context().for_each_index(count, work) {
-            self.fail_query(error);
-        }
-    }
-
-    /// A collector for one outcome lane of the operation in progress. It shares
-    /// this collector's block context and starts without records of its own.
-    pub(in crate::analysis::storage_flow) fn lane(&self) -> Self {
-        let mut lane = Self::new(
-            self.request,
-            self.storage,
-            self.liveness,
-            self.refinements,
-            self.memory,
-            self.input,
-            self.execution,
-            self.dependencies,
-            self.values,
-            self.patterns,
-            self.publish,
-        );
-
-        lane.report_boundary = self.report_boundary;
-        lane.block = self.block;
-        lane.diagnostics.block = self.block;
-        lane.trusted.block = self.block;
-        lane.query_failed = self.query_failed;
-
-        lane
     }
 
     pub(super) fn enter_block(&mut self, block: &AnalysisBlock) {

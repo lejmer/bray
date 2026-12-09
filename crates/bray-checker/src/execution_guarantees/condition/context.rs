@@ -306,6 +306,11 @@ impl<'a> ExecutionProof<'a> {
             .filter(|(condition, _)| !condition.contains_trusted())
     }
 
+    /// Every condition that the facts mention and prove, including those that follow from conditional facts.
+    pub(crate) fn established(&self) -> impl Iterator<Item = &ExecutionCondition> {
+        self.known().iter().filter(|(_, holds)| *holds).map(|(condition, _)| condition)
+    }
+
     pub(in crate::execution_guarantees) fn ordinary_premises(&self) -> &Conditions {
         self.ordinary
     }

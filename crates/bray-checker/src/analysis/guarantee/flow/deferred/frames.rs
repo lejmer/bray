@@ -140,10 +140,66 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         let task = self.value(state, expression);
+        let mut carriers = std::collections::BTreeSet::new();
+        let mut selected = Vec::new();
 
-        let carriers = state.owned_witnesses([task]).map(|(carrier, _)| carrier.clone()).collect();
+        // A joined future keeps each producer's owned inputs only where that producer formed it.
+        if let Some(frame) = task.deferred_value() {
+            let proof = state.ordinary_proof();
+
+            for producer in frame
+                .producers
+                .values()
+                .filter(|producer| deferred::possible(&producer.selection, &proof))
+            {
+                let inputs = producer
+                    .entry
+                    .owned_arguments()
+                    .flat_map(|argument| {
+                        producer
+                            .entry
+                            .frame_input_sources(argument.owner_identity())
+                            .cloned()
+                            .collect::<Vec<_>>()
+                    })
+                    .collect::<Vec<_>>();
+
+                let owners = state
+                    .owned_witnesses(inputs)
+                    .map(|(carrier, _)| carrier.clone())
+                    .collect::<Vec<_>>();
+
+                let open = producer
+                    .selection
+                    .iter()
+                    .filter(|(condition, holds)| proof.decide(condition) != Some(*holds))
+                    .map(|(condition, holds)| {
+                        if *holds {
+                            condition.clone()
+                        } else {
+                            ExecutionCondition::operation(
+                                bray_bound_tree::BoundOperator::LogicalNot,
+                                vec![condition.clone()],
+                            )
+                        }
+                    })
+                    .collect::<Vec<_>>();
+
+                if open.is_empty() {
+                    carriers.extend(owners);
+                } else {
+                    let selection = ExecutionCondition::operation(bray_bound_tree::BoundOperator::LogicalAnd, open);
+
+                    selected.extend(owners.into_iter().map(|owner| (owner, selection.clone())));
+                }
+            }
+        }
+
+        carriers.extend(state.owned_witnesses([task]).map(|(carrier, _)| carrier.clone()));
+        selected.retain(|(owner, _)| !carriers.contains(owner));
 
         state.suspend_owned_witnesses(&carriers);
+        state.suspend_selected_witnesses(selected);
     }
 
     pub(in crate::analysis) fn frame_execution_value(

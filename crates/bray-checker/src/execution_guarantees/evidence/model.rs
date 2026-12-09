@@ -80,6 +80,9 @@ pub struct ExecutionCallEvidence {
     pub(crate) witness_inputs: std::collections::BTreeMap<Condition, Arc<super::super::ExecutionWitness>>,
     /// Allocations supported by those same admitted carriers.
     pub(crate) witness_allocations: std::collections::BTreeMap<Condition, Condition>,
+    /// The caller's values that each frame input in this entry can hold, by the input's root.
+    pub(crate) input_sources:
+        std::collections::BTreeMap<super::super::ValueName, std::collections::BTreeSet<Condition>>,
     /// Existing complete values selected by checked moves out of borrowed slots.
     /// The transfer's input term identifies the original admission at completion.
     pub(crate) extracted_values: std::collections::BTreeMap<bray_symbols::ConstantTermId, Condition>,

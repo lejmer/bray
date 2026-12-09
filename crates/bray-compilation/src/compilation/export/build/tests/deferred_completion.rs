@@ -2037,7 +2037,7 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
 }
 
 #[test]
-fn task_observation_keeps_both_failure_kinds_when_panic_rows_fill_the_budget() {
+fn task_observation_keeps_both_failure_kinds_with_many_panic_rows() {
     use std::fmt::Write;
 
     let mut fields = String::new();
@@ -2111,13 +2111,20 @@ fn task_observation_keeps_both_failure_kinds_when_panic_rows_fill_the_budget() {
             .map(|(outcome, _)| outcome)
             .collect::<Vec<_>>();
 
-        assert!(
-            outcomes.contains(&StorageTaskOutcome::Abnormal {
-                depth: 0,
-                kind: DependencyFailureKind::Panic,
-                row: None,
-            }),
-            "panic rows share one group, imported={imported}: {outcomes:?}"
+        let panic_rows = outcomes
+            .iter()
+            .filter_map(|outcome| match outcome {
+                StorageTaskOutcome::Abnormal { depth: 0, kind: DependencyFailureKind::Panic, row } => {
+                    Some(row.expect("each panic keeps its body row"))
+                }
+                _ => None,
+            })
+            .collect::<std::collections::BTreeSet<_>>();
+
+        assert_eq!(
+            panic_rows.len(),
+            8,
+            "each panic row stays apart, imported={imported}: {outcomes:?}"
         );
 
         assert!(

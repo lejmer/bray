@@ -8,7 +8,7 @@ use super::super::super::model::{
     AnalysisBlock, AnalysisCallPhase, AnalysisEdge, AnalysisEdgeKind, AnalysisOperation, AnalysisOperationKind,
     AnalysisRefinement, ControlFlowGraph,
 };
-use super::super::super::outcomes::{CleanupStates, MAX_ALTERNATIVES, continue_cleanup};
+use super::super::super::outcomes::{CleanupStates, continue_cleanup};
 use super::super::state::ExecutionState;
 use super::merge::{ExecutionJoin, join_states};
 use super::model::{BlockExecutionEvidence, ExecutionFlow, ExecutionFlowDomain, OperationDomainEvidence};
@@ -185,10 +185,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         continue_cleanup(
             point.id(),
-            captured.into_iter().map(|state| ((), state)).collect(),
+            captured,
             |continued, next| self.replay_with_cleanup_continuations(continued, point, next, &mut observe),
             |current, incoming| join_states(current, incoming, ExecutionJoin::Boundary),
-            |(), continued| {
+            |continued| {
                 outcomes.merge(Cow::Owned(continued), |state, next| {
                     join_states(state, next, ExecutionJoin::Block(block))
                 });
@@ -243,15 +243,29 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return;
         }
 
-        if let Some(alternatives) = self.split_task_completion(&state, operation, 1) {
+        if let Some(alternatives) = self.split_task_completion(&state, operation) {
+            let expression = invocation
+                .expression()
+                .expect("a task observation retains its await expression");
+
+            let mut completed: Option<ExecutionState> = None;
+
             for (task, mut branch) in alternatives {
                 if self.replay_operation(&mut branch, point, None, Some(task)) {
                     evidence.record_call(&branch, point);
 
-                    outcomes.merge(Cow::Owned(branch), |state, next| {
-                        join_states(state, next, ExecutionJoin::Block(block))
-                    });
+                    // Each result tag publishes the awaited value on its own path.
+                    match &mut completed {
+                        Some(completed) => self.merge_completion(completed, &branch, expression),
+                        None => completed = Some(branch),
+                    }
                 }
+            }
+
+            if let Some(completed) = completed {
+                outcomes.merge(Cow::Owned(completed), |state, next| {
+                    join_states(state, next, ExecutionJoin::Block(block))
+                });
             }
 
             return;
@@ -435,8 +449,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let entry = state.admitted_call(occurrence);
 
-        let limit = MAX_ALTERNATIVES;
-
         let calls = rows.into_iter().flatten().enumerate().filter_map(move |(index, row)| {
             (row.covers(kind) && entry.is_none_or(|entry| entry.admits_failure(index))).then_some(Some(index))
         });
@@ -450,20 +462,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .then_some(Some(row.index))
         });
 
-        let admitted = calls.chain(frames);
-
-        let widen = rows.is_some_and(|rows| rows.iter().filter(|row| row.covers(kind)).nth(limit).is_some())
-            || deferred.is_some() && admitted.clone().nth(limit).is_some();
-
-        let opaque = rows.is_none() || (widen && admitted.clone().next().is_some());
-
-        admitted
-            .take(if widen {
-                0
-            } else {
-                limit
-            })
-            .chain(opaque.then_some(None))
+        // A call without recorded failure rows fails opaquely.
+        calls.chain(frames).chain(rows.is_none().then_some(None))
     }
 
     pub(in crate::analysis) fn assume_failure_row(

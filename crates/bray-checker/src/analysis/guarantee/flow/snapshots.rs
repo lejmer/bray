@@ -428,21 +428,22 @@ fn insert_snapshot(
         return;
     }
 
+    // Predicates already observe the logical value. Physical capture coordinates
+    // belong to storage transport and cannot make two proof operands disagree.
+    let name = joined.without_captured_storage();
+
     // The name of a changed value still stands for what the value held before the change.
-    if source.owner_identity() == joined && !describes(source, joined) {
+    if source.owner_identity() == &name && !describes(source, &name) {
         return;
     }
 
-    // Predicates already observe the logical value. Physical capture coordinates
-    // belong to storage transport and cannot make two proof operands disagree.
     let source = if source == joined {
-        None
+        name.clone()
     } else {
-        Some(source.without_captured_storage())
+        source.without_captured_storage()
     };
 
-    let joined = joined.without_captured_storage();
-    let source = source.unwrap_or_else(|| joined.clone());
+    let joined = name;
 
     inputs
         .entry(joined.clone())

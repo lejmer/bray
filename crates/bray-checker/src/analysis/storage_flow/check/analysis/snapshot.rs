@@ -134,7 +134,7 @@ fn is_subsequence(selection: &[StorageAccessId], ordered: &[StorageAccessId]) ->
 }
 
 impl CleanupSnapshots {
-    /// Combines records of disjoint blocks, or of outcome lanes of one operation.
+    /// Combines records of disjoint blocks.
     pub(super) fn merge(&mut self, incoming: Self) {
         super::core::merge_records(&mut self.entries, incoming.entries, |known, reached| {
             match (&mut known.orders, reached.orders) {
@@ -503,7 +503,7 @@ mod tests {
 
         assert!(matches!(&selection, ReachedLifecycle::Multiple(orders) if orders.len() == 2));
 
-        // Lane records merge in any grouping, so the maximal orders cannot depend on arrival.
+        // Block records merge in any grouping, so the maximal orders cannot depend on arrival.
         let orders: [std::sync::Arc<[_]>; 3] = [
             [first, second].into(),
             [third].into(),

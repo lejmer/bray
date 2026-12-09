@@ -277,10 +277,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 let evidence = body.map(|(_, (source, frame, _))| frame.producers[source].entry.as_ref());
 
-                let row = task_failure_rows(evidence, kind, &proof, 1)
-                    .next()
-                    .flatten()
-                    .map(|row| row.index);
+                // Only a single admitted row identifies the failure.
+                let mut rows = task_failure_rows(evidence, kind, &proof);
+                let row = rows.next().flatten().filter(|_| rows.next().is_none()).map(|row| row.index);
 
                 return Some(TaskSelection {
                     outcome: StorageTaskOutcome::Abnormal { depth, kind, row },
@@ -343,12 +342,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         reports
     }
 
-    /// Refine concrete task result tags within the same alternatives budget as call rows.
+    /// Refine concrete task result tags, one alternative for each feasible result row.
     pub(in crate::analysis) fn split_task_completion(
         &self,
         state: &ExecutionState,
         operation: crate::analysis::AnalysisOperationKind,
-        maximum: usize,
     ) -> Option<Vec<(TaskSelection, ExecutionState)>> {
         let expression = self.task_observation_expression(state, operation)?;
 
@@ -360,21 +358,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             if !self.is_task_observation(source.clone()) {
                 let entry = &frame.producers[&source].entry;
                 let rows = self.feasible_entry_outputs(&completed, entry);
-                let remaining = maximum.checked_sub(alternatives.len())?;
-
-                if remaining == 0 {
-                    return None;
-                }
 
                 let portable = rows
                     .iter()
                     .map(|index| single_task_output_row(&entry.outputs.0[*index]))
                     .collect::<Option<std::collections::BTreeSet<_>>>();
 
-                if !rows.is_empty()
-                    && rows.len() <= remaining
-                    && portable.is_some_and(|portable| portable.len() == rows.len())
-                {
+                if !rows.is_empty() && portable.is_some_and(|portable| portable.len() == rows.len()) {
                     for index in rows {
                         let row = single_task_output_row(&entry.outputs.0[index]);
                         let mut branch = completed.clone();
@@ -431,26 +421,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let evidence = body.map(|(_, (source, frame, _))| frame.producers[source].entry.as_ref());
 
-            let failures = DependencyFailureKind::ALL.map(|kind| {
+            for kind in DependencyFailureKind::ALL {
                 let selected = root.clone().matches_variant(self.task_result_variant(Some(kind)));
 
-                (proof.can_assume(&normal, false)
-                    && proof.can_assume(&selected, true)
-                    && task_failure_rows(evidence, kind, &proof, 0).next().is_some())
-                .then_some((kind, selected))
-            });
+                if !proof.can_assume(&normal, false) || !proof.can_assume(&selected, true) {
+                    continue;
+                }
 
-            // Keep each feasible result tag representable before retaining extra rows within a tag.
-            let mut reserved = failures.iter().flatten().count() + usize::from(normal_assumptions.is_some());
-
-            maximum.checked_sub(alternatives.len() + reserved)?;
-
-            for (kind, selected) in failures.into_iter().flatten() {
-                reserved -= 1;
-
-                let limit = maximum - alternatives.len() - reserved;
-
-                for row in task_failure_rows(evidence, kind, &proof, limit) {
+                for row in task_failure_rows(evidence, kind, &proof) {
                     let mut branch = completed.clone();
 
                     normal.clone().assume(false, &mut branch.assumptions);
@@ -480,10 +458,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         // An opaque or merged child can still produce an enclosing Completed tag.
-        if alternatives.len() == maximum {
-            return None;
-        }
-
         alternatives.push((
             TaskSelection {
                 outcome: StorageTaskOutcome::Widened,
@@ -613,7 +587,6 @@ fn task_failure_rows<'row>(
     body: Option<&'row crate::ExecutionCallEvidence>,
     kind: DependencyFailureKind,
     proof: &'row crate::execution_guarantees::ExecutionProof<'_>,
-    limit: usize,
 ) -> impl Iterator<Item = Option<&'row crate::execution_guarantees::ExecutionFailureRow>> + 'row {
     let rows = body.and_then(|entry| entry.failure_rows.as_deref());
 
@@ -622,14 +595,6 @@ fn task_failure_rows<'row>(
         .flatten()
         .filter(move |row| row.covers(kind) && row.guard.as_ref().is_none_or(|guard| proof.can_assume(guard, true)));
 
-    let widen = rows.is_none() || admitted.clone().nth(limit).is_some();
-
-    admitted
-        .take(if widen {
-            0
-        } else {
-            limit
-        })
-        .map(Some)
-        .chain(widen.then_some(None))
+    // A body without recorded failure rows fails opaquely.
+    admitted.map(Some).chain(rows.is_none().then_some(None))
 }

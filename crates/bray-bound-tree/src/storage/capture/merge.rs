@@ -72,7 +72,7 @@ pub fn merge_storage_bindings(
             None if !incoming_absent(slot) => {
                 let previous = value.clone();
 
-                value.lose_information();
+                *value = join_unrecorded(std::mem::take(value));
                 changed |= *value != previous;
             }
             None => {}
@@ -81,11 +81,11 @@ pub fn merge_storage_bindings(
 
     for (slot, value) in incoming {
         if !target.contains_key(slot) {
-            let mut value = value.clone();
-
-            if !target_absent(slot) {
-                value.lose_information();
-            }
+            let value = if target_absent(slot) {
+                value.clone()
+            } else {
+                join_unrecorded(value.clone())
+            };
 
             target.insert(slot.clone(), value);
             changed = true;
@@ -93,4 +93,41 @@ pub fn merge_storage_bindings(
     }
 
     changed
+}
+
+/// Joins a binding with a present alternative that recorded no binding for the slot. An inactive
+/// payload contributes nothing, so the join is the other alternative's unrecorded binding.
+fn join_unrecorded(mut value: StorageValueBinding) -> StorageValueBinding {
+    if value.is_no_payload() {
+        return StorageValueBinding::default();
+    }
+
+    value.lose_information();
+
+    value
+}
+
+#[cfg(test)]
+mod tests {
+    use super::merge_storage_bindings;
+    use crate::{BoundUnitId, StorageIdentityId, StoragePath, StorageProjection, StorageTarget, StorageValueBinding};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn an_inactive_payload_adds_no_unknown_dependencies_to_a_present_alternative() {
+        let owner = StorageTarget::storage(StoragePath::root(StorageIdentityId::from_slot(BoundUnitId::new(1), 0)));
+        let payload = owner.project(&[StorageProjection::NullableValue]);
+        let absent = BTreeMap::from([(payload.clone(), StorageValueBinding::no_payload())]);
+
+        // The present alternative recorded no binding for its payload slot.
+        for (mut target, incoming) in [(absent.clone(), BTreeMap::new()), (BTreeMap::new(), absent)] {
+            merge_storage_bindings(&mut target, &incoming, |_| false, |_| false);
+
+            let joined = &target[&payload];
+
+            assert!(!joined.is_no_payload());
+            assert!(!joined.unknown_dependencies(), "{joined:?}");
+            assert_eq!(*joined, StorageValueBinding::default());
+        }
+    }
 }

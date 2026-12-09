@@ -8,6 +8,20 @@ impl ExecutionCondition {
             return payload.clone().borrowed();
         }
 
+        // A reference to the present wrapper of a nullable's payload is a reference to that nullable.
+        if let K::Present(payload) = self.kind()
+            && let Some(nullable) = payload.nullable_payload_owner()
+        {
+            return nullable.borrowed();
+        }
+
+        // Owned data that already carries its owner's identity is borrowed as that data.
+        if let K::Observation { owner, contents, kind: ObservationKind::Owned } = self.kind()
+            && contents.owner_identity() == owner.as_ref()
+        {
+            return contents.as_ref().clone().borrowed();
+        }
+
         if self == ExecutionCondition::unknown() || self.copied_value().is_reference() {
             // Copying a loan does not create a loan to its private copy context.
             return self.copied_value().clone();

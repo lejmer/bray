@@ -4,9 +4,7 @@ use std::sync::Arc;
 use crate::analysis::guarantee::ExecutionJoin;
 use crate::analysis::id::AnalysisBlockId;
 use crate::analysis::model::{AnalysisCallPhase, AnalysisOperation, AnalysisOperationKind};
-use crate::analysis::outcomes::{
-    FlowOutcomes, OutcomePath, OutcomeStep, apply_call_rows, continue_cleanup, extend_path,
-};
+use crate::analysis::outcomes::{CleanupStates, continue_cleanup};
 use crate::analysis::storage_flow::check::StorageFlowCollector;
 use crate::{CheckerRequestContext, ExecutionDeferredValue};
 
@@ -14,48 +12,20 @@ use super::StorageFlowState;
 
 type FrameAlternatives = (Arc<ExecutionDeferredValue>, Vec<ExecutionDeferredValue>);
 
-type LaneInput = (Option<OutcomePath>, StorageFlowState);
-
-/// One outcome lane's collector and reached states for the operation in progress.
-struct LaneRun<'analysis, C: CheckerRequestContext + ?Sized> {
-    spent: usize,
-    collector: StorageFlowCollector<'analysis, C>,
-    outputs: Vec<LaneInput>,
-}
-
-#[expect(
-    clippy::large_enum_variant,
-    reason = "a slot holds a pending lane (3428 bytes) or a finished one (2404 bytes) for its whole life, so boxing the pending lane would add an allocation per lane and still leave the slot at 2404 bytes"
-)]
-enum LaneSlot<'analysis, C: CheckerRequestContext + ?Sized> {
-    Pending(
-        StorageFlowCollector<'analysis, C>,
-        Option<OutcomePath>,
-        StorageFlowState,
-        Option<LaneInput>,
-    ),
-    Running,
-    Finished(LaneRun<'analysis, C>, Option<LaneInput>),
-}
-
-/// Storage states kept distinct by the edges that delivered actual result values.
+/// One storage state for ordinary flow and one for each saved cleanup position.
 #[derive(Clone, Default, Eq, PartialEq)]
-pub(in crate::analysis::storage_flow) struct StorageFlowOutcomes(FlowOutcomes<StorageFlowState>);
+pub(in crate::analysis::storage_flow) struct StorageFlowOutcomes(CleanupStates<StorageFlowState>);
 
 impl StorageFlowOutcomes {
     pub(super) fn entry(state: StorageFlowState) -> Self {
-        Self(FlowOutcomes::entry(state))
+        Self(CleanupStates::entry(state))
     }
 
     pub(in crate::analysis::storage_flow) fn states(&self) -> impl Iterator<Item = &StorageFlowState> {
         self.0.states()
     }
 
-    pub(super) fn iter(&self) -> impl Iterator<Item = (Option<&OutcomePath>, &StorageFlowState)> {
-        self.0.iter()
-    }
-
-    pub(super) fn into_states(self) -> impl Iterator<Item = (Option<OutcomePath>, StorageFlowState)> {
+    pub(super) fn into_states(self) -> impl Iterator<Item = StorageFlowState> {
         self.0.into_states()
     }
 
@@ -65,10 +35,14 @@ impl StorageFlowOutcomes {
         block: AnalysisBlockId,
         operation: &AnalysisOperation,
     ) {
-        for (budget, incoming) in self.0.take() {
-            for (path, state) in Self::apply_lanes(collector, operation, budget, incoming) {
-                self.merge(Some(block), path, Cow::Owned(state));
-            }
+        let mut outputs = Vec::new();
+
+        for state in self.0.take() {
+            Self::apply_state(collector, operation, state, &mut outputs);
+        }
+
+        for state in outputs {
+            self.merge(Some(block), Cow::Owned(state));
         }
 
         let captured = std::mem::take(&mut collector.captured_cleanup);
@@ -83,149 +57,52 @@ impl StorageFlowOutcomes {
                 true
             },
             |current, incoming| current.merge(incoming, None),
-            |path, continued| {
-                self.merge(Some(block), path, Cow::Owned(continued));
+            |continued| {
+                self.merge(Some(block), Cow::Owned(continued));
             },
         );
     }
 
-    /// Applies one operation to each lane of an outcome group and returns the
-    /// reached states in sequential order.
-    ///
-    /// Lanes share only the budget for new alternatives. Each lane runs with its
-    /// own collector and the whole remaining budget. A lane that selects no new
-    /// alternative makes the same decisions under any smaller budget, so only a
-    /// lane that spends budget after an earlier lane did runs again with the
-    /// remainder. Lane records then merge in lane order.
-    fn apply_lanes<'analysis, C: CheckerRequestContext + ?Sized>(
-        collector: &mut StorageFlowCollector<'analysis, C>,
-        operation: &AnalysisOperation,
-        budget: usize,
-        incoming: Vec<(Option<OutcomePath>, StorageFlowState)>,
-    ) -> Vec<(Option<OutcomePath>, StorageFlowState)> {
-        let mut outputs = Vec::new();
-
-        if incoming.len() < 2 {
-            let mut budget = budget;
-
-            for (path, state) in incoming {
-                Self::apply_path(collector, operation, &mut budget, path, state, &mut outputs);
-            }
-
-            return outputs;
-        }
-
-        let run = |mut lane: StorageFlowCollector<'analysis, C>, path, state, budget| -> LaneRun<'analysis, C> {
-            let mut remaining = budget;
-            let mut outputs = Vec::new();
-
-            Self::apply_path(&mut lane, operation, &mut remaining, path, state, &mut outputs);
-
-            LaneRun {
-                spent: budget - remaining,
-                collector: lane,
-                outputs,
-            }
-        };
-
-        // A retained input lets a lane run again when an earlier lane spends budget first.
-        let lanes = incoming
-            .into_iter()
-            .map(|(path, state)| {
-                let retained = (budget > 0).then(|| (path.clone(), state.clone()));
-
-                std::sync::Mutex::new(LaneSlot::Pending(collector.lane(), path, state, retained))
-            })
-            .collect::<Vec<_>>();
-
-        let start = |index: usize| {
-            let mut slot = lanes[index].lock().expect("outcome lane lock is not poisoned");
-
-            if let LaneSlot::Pending(lane, path, state, retained) = std::mem::replace(&mut *slot, LaneSlot::Running) {
-                drop(slot);
-
-                let result = run(lane, path, state, budget);
-
-                *lanes[index].lock().expect("outcome lane lock is not poisoned") = LaneSlot::Finished(result, retained);
-            }
-        };
-
-        collector.for_each_lane(lanes.len(), &start);
-
-        let mut remaining = budget;
-
-        for slot in lanes {
-            let slot = slot.into_inner().expect("outcome lane lock is not poisoned");
-
-            let result = match slot {
-                LaneSlot::Finished(result, _) if result.spent == 0 || remaining == budget => result,
-                LaneSlot::Finished(_, retained) => {
-                    let (path, state) = retained.expect("a lane that spends budget retains its input");
-
-                    run(collector.lane(), path, state, remaining)
-                }
-                LaneSlot::Pending(lane, path, state, _) => run(lane, path, state, remaining),
-                LaneSlot::Running => unreachable!("every started outcome lane publishes its result"),
-            };
-
-            remaining -= result.spent;
-            collector.merge(result.collector);
-            outputs.extend(result.outputs);
-        }
-
-        outputs
-    }
-
-    fn apply_path<C: CheckerRequestContext + ?Sized>(
+    /// Applies one operation to one state. A call keeps one state: its feasible outputs and the
+    /// alternatives of a deferred frame or task are joined where the operation completes, and a
+    /// single one is selected.
+    fn apply_state<C: CheckerRequestContext + ?Sized>(
         collector: &mut StorageFlowCollector<'_, C>,
         operation: &AnalysisOperation,
-        budget: &mut usize,
-        path: Option<OutcomePath>,
         mut state: StorageFlowState,
-        outputs: &mut Vec<(Option<OutcomePath>, StorageFlowState)>,
+        outputs: &mut Vec<StorageFlowState>,
     ) {
         let rows = collector.prepare_operation_outcomes(&mut state, operation);
         let invocation = operation.kind().occurrence();
 
-        apply_call_rows(state, path, invocation, &rows, budget, |mut branch, path, row, budget| {
-            if let Some(row) = row {
-                branch
-                    .execution
-                    .as_mut()
-                    .expect("a bound output has an execution state")
-                    .select_call_output(invocation, row);
-            }
+        if let [row] = rows[..] {
+            state
+                .execution
+                .as_mut()
+                .expect("a bound output has an execution state")
+                .select_call_output(invocation, row);
+        }
 
-            Self::apply_selected(collector, operation, path, branch, budget, outputs);
-        });
+        Self::apply_selected(collector, operation, state, outputs);
     }
 
     fn apply_selected<C: CheckerRequestContext + ?Sized>(
         collector: &mut StorageFlowCollector<'_, C>,
         operation: &AnalysisOperation,
-        path: Option<OutcomePath>,
         mut state: StorageFlowState,
-        budget: &mut usize,
-        outputs: &mut Vec<(Option<OutcomePath>, StorageFlowState)>,
+        outputs: &mut Vec<StorageFlowState>,
     ) {
         let kind = operation.kind();
-        let site = kind.occurrence();
         let execution = state.execution.as_ref().expect("reached operation retains execution facts");
 
         let frames = match collector.execution.deferred_alternatives(execution, kind) {
-            Some((frame, alternatives)) if alternatives.len() - 1 <= *budget => {
-                *budget -= alternatives.len() - 1;
-
+            Some((frame, alternatives)) if alternatives.len() == 1 => {
                 collector.execution.visit_deferred_alternatives(
                     state,
                     kind,
                     (frame, alternatives),
                     operation_execution,
-                    |producer, branch| {
-                        let path = Some(extend_path(path.as_ref(), OutcomeStep::Frame(site, producer)));
-
-                        Self::apply_selected(collector, operation, path, branch, budget, outputs);
-                    },
+                    |_, branch| Self::apply_selected(collector, operation, branch, outputs),
                 );
 
                 return;
@@ -234,60 +111,54 @@ impl StorageFlowOutcomes {
         };
 
         if let Some((frame, producer, rows)) = collector.execution.direct_await_outputs(execution, kind) {
-            apply_call_rows(state, path, site, &rows, budget, |mut branch, path, row, _| {
-                if let Some(row) = row {
-                    branch
-                        .execution
-                        .as_mut()
-                        .expect("selected await retains execution facts")
-                        .select_frame_output(&frame, &producer, row);
-                }
+            if let [row] = rows[..] {
+                state
+                    .execution
+                    .as_mut()
+                    .expect("selected await retains execution facts")
+                    .select_frame_output(&frame, &producer, row);
+            }
 
-                collector.apply_operation(&mut branch, operation, None);
-                outputs.push((path, branch));
-            });
+            collector.apply_operation(&mut state, operation, None);
+            outputs.push(state);
 
             return;
         }
 
-        if let Some(mut alternatives) = collector.execution.split_task_completion(execution, kind, *budget + 1) {
-            let Some(last) = alternatives.pop() else {
-                return;
-            };
+        if let Some(alternatives) = collector.execution.split_task_completion(execution, kind) {
+            let expression = kind
+                .occurrence()
+                .expression()
+                .expect("a task observation retains its await expression");
 
-            *budget -= alternatives.len();
+            let mut completed = StorageFlowState::default();
+
             state.execution = None;
 
-            let mut apply =
-                |mut branch: StorageFlowState,
-                 (selected, execution): (crate::analysis::guarantee::TaskSelection, _)| {
-                    branch.execution = Some(execution);
+            for (selected, execution) in alternatives {
+                let mut branch = state.clone();
 
-                    let path = Some(extend_path(path.as_ref(), OutcomeStep::TaskCompletion(site, selected.outcome)));
-                    let branch = Self::apply_refined(collector, operation, branch, Some(selected));
+                branch.execution = Some(execution);
 
-                    outputs.push((path, branch));
-                };
+                let mut branch = Self::apply_refined(collector, operation, branch, Some(selected));
 
-            for alternative in alternatives {
-                // Task result siblings each own their physical transition.
-                apply(state.clone(), alternative);
+                // Each result tag publishes the awaited value on its own path.
+                if !completed.reachable {
+                    completed = branch;
+                } else if branch.reachable {
+                    collector.merge_completed(&mut completed, &mut branch, expression);
+                }
             }
 
-            apply(state, last);
+            outputs.push(completed);
 
             return;
         }
 
         let branch = Self::apply_widened(collector, operation, state, frames, None);
 
-        let continuations = collector
-            .cleanup_continuations
-            .drain(..)
-            .map(|continued| (path.clone(), continued));
-
-        collector.captured_cleanup.extend(continuations);
-        outputs.push((path, branch));
+        collector.captured_cleanup.append(&mut collector.cleanup_continuations);
+        outputs.push(branch);
     }
 
     fn apply_refined<C: CheckerRequestContext + ?Sized>(
@@ -359,7 +230,6 @@ impl StorageFlowOutcomes {
     pub(super) fn merge<'join>(
         &mut self,
         join: impl Into<ExecutionJoin<'join>>,
-        path: Option<OutcomePath>,
         incoming: Cow<'_, StorageFlowState>,
     ) -> bool {
         if !incoming.reachable {
@@ -368,7 +238,7 @@ impl StorageFlowOutcomes {
 
         let join = join.into();
 
-        self.0.merge(path, incoming, |state, incoming| state.merge(incoming, join))
+        self.0.merge(incoming, |state, incoming| state.merge(incoming, join))
     }
 }
 

@@ -164,6 +164,18 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 actual
             };
 
+            // The transfer returns the input's preserved components unchanged, even where the
+            // callee's result names them only by a value joined from several inputs.
+            let actual = if borrowed || actual.is_reference() || source.is_reference() {
+                actual
+            } else {
+                preserved_components(
+                    actual,
+                    &source,
+                    &crate::storage::owned_storage_preservation(transfer.preservation()),
+                )
+            };
+
             let value =
                 if actual.is_reference() || source.is_reference() || source.owner_identity() == actual.owner_identity()
                 {
@@ -572,4 +584,29 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         result
     }
+}
+
+/// The returned value with each component that a transfer preserves taken from its input.
+fn preserved_components(
+    returned: ExecutionCondition,
+    input: &ExecutionCondition,
+    preservation: &bray_symbols::DependencyValuePreservation<StorageProjection>,
+) -> ExecutionCondition {
+    let mut value = if preservation.preserves_value() && !input.observes_live(None) {
+        input.clone()
+    } else {
+        returned.clone()
+    };
+
+    for (projection, child) in preservation.children() {
+        let component = preserved_components(
+            returned.clone().project(*projection),
+            &input.clone().project(*projection),
+            child,
+        );
+
+        value = value.with_component(&[*projection], component);
+    }
+
+    value
 }

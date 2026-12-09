@@ -87,7 +87,6 @@ pub(crate) struct ExecutionFlowDomain<'a, 'view, C: CheckerRequestContext + ?Siz
     pub(in crate::analysis::guarantee) graph: &'a ControlFlowGraph,
     pub(super) completion_blocks: BTreeSet<AnalysisBlockId>,
     pub(super) excluded_edges: BTreeSet<AnalysisEdgeId>,
-    pub(in crate::analysis) result_edges: &'a BTreeSet<AnalysisEdgeId>,
     pub(super) invocation_failures:
         &'a BTreeSet<(bray_bound_tree::BoundExecutionSite, bray_symbols::DependencyFailureKind)>,
     pub(in crate::analysis::guarantee) request: CheckerUnitView<'view, C>,

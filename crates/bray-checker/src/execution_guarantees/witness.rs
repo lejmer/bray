@@ -451,6 +451,7 @@ impl super::ExecutionCallEvidence {
             arguments,
             witness_inputs,
             witness_allocations,
+            input_sources: self.input_sources.clone(),
             extracted_values,
             assumptions,
             trusted_assumptions,

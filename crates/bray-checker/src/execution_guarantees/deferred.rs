@@ -168,9 +168,10 @@ fn rebased_frame_entry(
     holder: &Arc<ValueName>,
     proof: Option<&ExecutionProof<'_>>,
 ) -> Option<ExecutionCallEvidence> {
+    let mut sources = entry.input_sources.clone();
     let mut nested_copies = BTreeMap::new();
-    let owners = frame_input_identities(entry, holder, &mut nested_copies, proof.is_some());
-    let copies = frame_input_copies(entry, holder, proof.is_some());
+    let owners = frame_input_identities(entry, holder, &mut nested_copies, &mut sources, proof.is_some());
+    let copies = frame_input_copies(entry, holder, &mut sources, proof.is_some());
 
     let values = owners
         .iter()
@@ -181,6 +182,8 @@ fn rebased_frame_entry(
 
     let substitution = super::ExecutionSubstitution::frame_inputs(&values, &owners);
     let mut rebased = entry.joined_values(&substitution)?;
+
+    rebased.input_sources = sources;
 
     if let Some(proof) = proof
         && !copies.is_empty()
@@ -202,10 +205,13 @@ fn rebased_frame_entry(
     Some(rebased)
 }
 
+type InputSources = BTreeMap<ValueName, BTreeSet<ExecutionCondition>>;
+
 fn frame_input_identities(
     entry: &ExecutionCallEvidence,
     holder: &Arc<ValueName>,
     copies: &mut BTreeMap<ExecutionCondition, ExecutionCondition>,
+    sources: &mut InputSources,
     reached: bool,
 ) -> BTreeMap<ExecutionCondition, ExecutionCondition> {
     let mut owners = BTreeMap::new();
@@ -217,10 +223,10 @@ fn frame_input_identities(
             continue;
         }
 
-        bind_frame_input_scope(scope, &holder, &mut owners, &mut scopes);
+        bind_frame_input_scope(scope, &holder, &mut owners, &mut scopes, sources);
 
         if !std::ptr::eq(scope, entry) {
-            copies.extend(frame_input_copies(scope, &holder, reached));
+            copies.extend(frame_input_copies(scope, &holder, sources, reached));
         }
     }
 
@@ -232,6 +238,7 @@ fn bind_frame_input_scope<'a>(
     holder: &Arc<ValueName>,
     owners: &mut BTreeMap<ExecutionCondition, ExecutionCondition>,
     scopes: &mut Vec<(&'a ExecutionCallEvidence, Arc<ValueName>)>,
+    sources: &mut InputSources,
 ) {
     let mut bind_owner = |source, reached| {
         owners
@@ -249,17 +256,16 @@ fn bind_frame_input_scope<'a>(
             continue;
         };
 
-        let source = frame_input_source(observation).map(Arc::clone).or_else(|| {
-            matches!(observation.kind(), Kind::PostState(_, _) | Kind::Expression(_))
-                .then(|| Arc::new(observation.clone()))
-        });
-
-        let Some(source) = source else {
+        if frame_input_root(observation).is_none()
+            && !matches!(observation.kind(), Kind::PostState(_, _) | Kind::Expression(_) | Kind::Joined(_, _))
+        {
             continue;
-        };
+        }
+
+        let input = frame_input(entry, holder, argument, observation, sources);
 
         // A captured copy no longer observes the staging slot for the next invocation.
-        bind_owner(observation.clone(), frame_input(holder, argument, source));
+        bind_owner(observation.clone(), ExecutionCondition::new(Kind::Input(input)));
     }
 
     for argument in entry.owned_inputs.iter().copied() {
@@ -295,15 +301,13 @@ fn bind_frame_input_scope<'a>(
                 continue;
             };
 
-            let source = frame_input_source(&root)
-                .map(Arc::clone)
-                .or_else(|| matches!(root.kind(), Kind::Expression(_)).then(|| Arc::new(root.clone())));
+            let captured =
+                frame_input_root(&root).is_some() || matches!(root.kind(), Kind::Expression(_) | Kind::Joined(_, _));
+
+            let input = frame_input(entry, holder, argument, if captured { &root } else { owner }, sources);
 
             if let Kind::DeferredValue { frame, .. } = value.kind() {
-                let nested =
-                    frame_input_place(holder, argument, source.clone().unwrap_or_else(|| Arc::new(owner.clone())));
-
-                let nested = Arc::new(path.into_iter().fold(nested, ValueName::component));
+                let nested = Arc::new(path.into_iter().fold(input.clone(), ValueName::component));
 
                 scopes.extend(
                     frame
@@ -313,8 +317,8 @@ fn bind_frame_input_scope<'a>(
                 );
             }
 
-            if let Some(source) = source {
-                bind_owner(root, frame_input(holder, argument, source));
+            if captured {
+                bind_owner(root, ExecutionCondition::new(Kind::Input(input)));
             }
         }
     }
@@ -323,6 +327,7 @@ fn bind_frame_input_scope<'a>(
 fn frame_input_copies(
     entry: &ExecutionCallEvidence,
     holder: &Arc<ValueName>,
+    sources: &mut InputSources,
     reached: bool,
 ) -> BTreeMap<ExecutionCondition, ExecutionCondition> {
     let mut copies = BTreeMap::new();
@@ -333,17 +338,15 @@ fn frame_input_copies(
                 continue;
             };
 
-            let source = frame_input_source(origin)
-                .map(Arc::clone)
-                .or_else(|| (reached && origin.selector_name().is_some()).then(|| Arc::clone(origin)));
-
-            let Some(source) = source else {
+            if frame_input_root(origin).is_none() && !(reached && origin.selector_name().is_some()) {
                 continue;
-            };
+            }
 
+            let input = frame_input(entry, holder, argument, origin, sources);
+
+            // Rebind the datum itself. It can already sit inside a scalar observation.
             copies.entry(observed.clone()).or_insert_with(|| {
-                // Rebind the datum itself. It can already sit inside a scalar observation.
-                ExecutionCondition::new(Kind::ScalarValue(Arc::new(frame_input(holder, argument, source))))
+                ExecutionCondition::new(Kind::ScalarValue(Arc::new(ExecutionCondition::new(Kind::Input(input)))))
             });
         }
     }
@@ -351,29 +354,68 @@ fn frame_input_copies(
     copies
 }
 
+/// Names argument `argument` of the frame in `holder`, which captured `value`, and records the caller's values that
+/// it can hold.
 fn frame_input(
+    entry: &ExecutionCallEvidence,
     holder: &Arc<ValueName>,
     argument: bray_symbols::SymbolOrdinal,
-    source: Arc<ExecutionCondition>,
-) -> ExecutionCondition {
-    ExecutionCondition::new(Kind::Input(frame_input_place(holder, argument, source)))
+    value: &ExecutionCondition,
+    sources: &mut InputSources,
+) -> ValueName {
+    let input = ValueName {
+        root: ValueOrigin::FrameInput {
+            holder: Arc::clone(holder),
+            argument,
+            ty: entry.types.type_of(value),
+        },
+        projections: Arc::new([]),
+    };
+
+    let held = match frame_input_root(value) {
+        Some(root) => sources.get(&root).cloned().unwrap_or_default(),
+        None => [value.clone()].into(),
+    };
+
+    sources.entry(input.clone()).or_default().extend(held);
+
+    input
 }
 
-fn frame_input_place(
-    holder: &Arc<ValueName>,
-    argument: bray_symbols::SymbolOrdinal,
-    source: Arc<ExecutionCondition>,
-) -> ValueName {
-    ValueName {
-        root: ValueOrigin::FrameInput { holder: Arc::clone(holder), argument, source },
-        projections: Arc::new([]),
+/// The frame input that `value` is part of.
+fn frame_input_root(value: &ExecutionCondition) -> Option<ValueName> {
+    match value.kind() {
+        Kind::Input(ValueName {
+            root: root @ ValueOrigin::FrameInput { .. },
+            ..
+        }) => Some(root.clone().into()),
+        _ => None,
     }
 }
 
-fn frame_input_source(value: &ExecutionCondition) -> Option<&Arc<ExecutionCondition>> {
-    match value.kind() {
-        Kind::Input(ValueName { root: ValueOrigin::FrameInput { source, .. }, .. }) => Some(source),
-        _ => None,
+impl ExecutionCallEvidence {
+    /// The caller's values that the frame input that `value` is part of can hold.
+    pub(crate) fn frame_input_sources(&self, value: &ExecutionCondition) -> impl Iterator<Item = &ExecutionCondition> {
+        frame_input_root(value)
+            .and_then(|root| self.input_sources.get(&root))
+            .into_iter()
+            .flatten()
+    }
+
+    /// Names each frame input that can hold only one of the caller's values after that value.
+    pub(crate) fn named_after_sources(&self, value: &ExecutionCondition) -> ExecutionCondition {
+        let values = self
+            .input_sources
+            .iter()
+            .filter_map(|(input, sources)| {
+                let mut sources = sources.iter();
+                let source = sources.next().filter(|_| sources.next().is_none())?;
+
+                Some((ExecutionCondition::new(Kind::Input(input.clone())), source.clone()))
+            })
+            .collect();
+
+        super::ExecutionSubstitution::new(&values, &BTreeMap::new()).value(value)
     }
 }
 

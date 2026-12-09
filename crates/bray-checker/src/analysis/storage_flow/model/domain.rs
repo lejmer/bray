@@ -4,7 +4,7 @@ use crate::analysis::fixed_point::{FixedPointDomain, FlowDirection};
 use crate::analysis::guarantee::ExecutionJoin;
 use crate::analysis::id::{AnalysisBlockId, AnalysisEdgeId};
 use crate::analysis::model::{AnalysisBlock, AnalysisEdge, AnalysisEdgeKind, AnalysisRefinement, ControlFlowGraph};
-use crate::analysis::outcomes::{cleanup_successor, edge_path};
+use crate::analysis::outcomes::cleanup_successor;
 use crate::analysis::reachability::ReachabilityResult;
 use crate::analysis::storage_flow::check::{BlockPublication, FailureEdgeEffects, StorageFlowCollector};
 use crate::{CheckerRequestContext, CheckerUnitView};
@@ -26,8 +26,8 @@ where
     failure_effects: Mutex<BTreeMap<AnalysisEdgeId, Vec<FailureEdgeEffects>>>,
     reached_cleanup_edges: Mutex<BTreeSet<AnalysisEdgeId>>,
     cyclic_publications: Mutex<BTreeMap<AnalysisBlockId, (StorageFlowCollector<'analysis, C>, BlockPublication)>>,
-    // The first failure to schedule lane propagation, reported with the edge outcomes.
-    lane_failure: Mutex<Option<crate::CheckerQueryError<C::UpstreamError>>>,
+    // The first failure to schedule propagation, reported with the edge outcomes.
+    propagation_failure: Mutex<Option<crate::CheckerQueryError<C::UpstreamError>>>,
     edge_lifetime_ends: &'analysis BTreeMap<AnalysisEdgeId, Vec<BoundDependencySubject>>,
     edge_future_accesses: &'analysis BTreeMap<AnalysisEdgeId, Vec<StorageAccessId>>,
     reachability: &'analysis ReachabilityResult,
@@ -75,7 +75,7 @@ where
             failure_effects: Mutex::default(),
             reached_cleanup_edges: Mutex::default(),
             cyclic_publications: Mutex::default(),
-            lane_failure: Mutex::new(None),
+            propagation_failure: Mutex::new(None),
             edge_lifetime_ends,
             edge_future_accesses,
             reachability,
@@ -124,7 +124,9 @@ where
             self.reached_cleanup_edges
                 .into_inner()
                 .expect("reached cleanup edge lock is not poisoned"),
-            self.lane_failure.into_inner().expect("lane failure lock is not poisoned"),
+            self.propagation_failure
+                .into_inner()
+                .expect("propagation failure lock is not poisoned"),
         )
     }
 
@@ -306,9 +308,9 @@ where
         state.memory.refine_nullness(&target, value);
     }
 
-    fn propagate_states<'state, Path: std::borrow::Borrow<crate::analysis::outcomes::OutcomePath>>(
+    fn propagate_states<'state>(
         &self,
-        source: impl IntoIterator<Item = (Option<Path>, Cow<'state, StorageFlowState>)>,
+        source: impl IntoIterator<Item = Cow<'state, StorageFlowState>>,
         edge: &AnalysisEdge,
         target: &mut StorageFlowOutcomes,
     ) -> bool {
@@ -321,10 +323,10 @@ where
         let mut failure_effects = Vec::new();
         let join = ExecutionJoin::incoming_block(self.graph, edge.target());
 
-        // Each lane and failure row propagates independently. Targets join in lane order.
+        // Each state and failure row propagates independently. Targets join in source order.
         let mut propagations = Vec::new();
 
-        for (path, state) in source {
+        for state in source {
             if let Some(crate::analysis::model::AnalysisRefinement::InvocationFailure(occurrence, kind)) =
                 edge.refinement()
             {
@@ -342,7 +344,6 @@ where
 
                 for row in rows {
                     propagations.push(Propagation {
-                        path: path.as_ref().map(|path| std::borrow::Borrow::borrow(path).clone()),
                         source: Some(PropagationSource::Shared(std::sync::Arc::clone(&state))),
                         row,
                         reached: None,
@@ -350,7 +351,6 @@ where
                 }
             } else {
                 propagations.push(Propagation {
-                    path: path.as_ref().map(|path| std::borrow::Borrow::borrow(path).clone()),
                     source: Some(PropagationSource::Owned(state)),
                     row: None,
                     reached: None,
@@ -373,9 +373,9 @@ where
             };
 
             if let Err(error) = self.request.context().for_each_index(slots.len(), &propagate) {
-                self.lane_failure
+                self.propagation_failure
                     .lock()
-                    .expect("lane failure lock is not poisoned")
+                    .expect("propagation failure lock is not poisoned")
                     .get_or_insert(error);
             }
 
@@ -384,7 +384,7 @@ where
                 .map(|slot| slot.into_inner().expect("propagation lock is not poisoned"))
                 .collect();
 
-            // A failed lane schedule leaves unstarted propagations for this thread.
+            // A failed schedule leaves unstarted propagations for this thread.
             for propagation in &mut propagations {
                 propagation.propagate(self, edge);
             }
@@ -398,15 +398,7 @@ where
             reached_edge = true;
             failure_effects.extend(performed);
 
-            let path = edge_path(
-                self.graph,
-                edge,
-                propagation.path.as_ref(),
-                self.execution.result_edges.contains(&edge.id()),
-                propagation.row,
-            );
-
-            changed |= target.merge(join, path, Cow::Owned(incoming));
+            changed |= target.merge(join, Cow::Owned(incoming));
         }
 
         if matches!(
@@ -453,26 +445,25 @@ where
     }
 }
 
-/// Failure effects and reached cleanup edges, with any failure to schedule lane propagation.
+/// Failure effects and reached cleanup edges, with any failure to schedule their propagation.
 pub(in crate::analysis::storage_flow) type EdgeOutcomes<Upstream> = (
     BTreeMap<AnalysisEdgeId, Vec<FailureEdgeEffects>>,
     BTreeSet<AnalysisEdgeId>,
     Option<crate::CheckerQueryError<Upstream>>,
 );
 
-/// A source lane's state, shared by the failure rows of one invocation.
+/// A source state, shared by the failure rows of one invocation.
 #[expect(
     clippy::large_enum_variant,
-    reason = "the owned state (1040 bytes, against 8 for a shared one) moves once through this short-lived vector per lane, and boxing it would add an allocation per lane to the fixed-point loop"
+    reason = "the owned state (1040 bytes, against 8 for a shared one) moves once through this short-lived vector per state, and boxing it would add an allocation per state to the fixed-point loop"
 )]
 enum PropagationSource<'state> {
     Owned(Cow<'state, StorageFlowState>),
     Shared(std::sync::Arc<Cow<'state, StorageFlowState>>),
 }
 
-/// One lane and failure row crossing an edge, and the state it reaches.
+/// One state and failure row crossing an edge, and the state it reaches.
 struct Propagation<'state> {
-    path: Option<crate::analysis::outcomes::OutcomePath>,
     source: Option<PropagationSource<'state>>,
     row: Option<usize>,
     reached: Option<Option<(StorageFlowState, Option<FailureEdgeEffects>)>>,
@@ -522,8 +513,8 @@ where
             ExecutionJoin::incoming_block(self.graph, block)
         });
 
-        for (path, state) in boundary.iter() {
-            changed |= target.merge(join, path.cloned(), Cow::Borrowed(state));
+        for state in boundary.states() {
+            changed |= target.merge(join, Cow::Borrowed(state));
         }
 
         changed
@@ -552,7 +543,7 @@ where
     }
 
     fn propagate(&self, source: &Self::State, edge: &AnalysisEdge, target: &mut Self::State) -> bool {
-        self.propagate_states(source.iter().map(|(path, state)| (path, Cow::Borrowed(state))), edge, target)
+        self.propagate_states(source.states().map(Cow::Borrowed), edge, target)
     }
 
     fn can_consume_settled_output(&self, source: &AnalysisBlock, edge: &AnalysisEdge) -> bool {
@@ -571,11 +562,7 @@ where
     ) -> bool {
         let source = source.take().expect("settled predecessor has an output");
 
-        self.propagate_states(
-            source.into_states().map(|(path, state)| (path, Cow::Owned(state))),
-            edge,
-            target,
-        )
+        self.propagate_states(source.into_states().map(Cow::Owned), edge, target)
     }
 
     fn convergence_bound(&self, graph: &ControlFlowGraph) -> usize {

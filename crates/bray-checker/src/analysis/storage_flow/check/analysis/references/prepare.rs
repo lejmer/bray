@@ -89,13 +89,25 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
         storage: &bray_bound_tree::StoragePlan,
         access: bray_bound_tree::StorageAccessId,
     ) -> Option<crate::analysis::storage_flow::memory::Target> {
-        if let Some(target) = self.direct_reference_target(storage, access) {
-            return Some(target);
-        }
-
-        let mut targets = self.reference_targets(values, memory, storage, access)?;
+        let mut targets = self.reference_sources(values, memory, storage, access)?;
 
         (targets.len() == 1).then(|| targets.pop()).flatten()
+    }
+
+    /// Every location that an access can reach. A reference with several address alternatives reaches one
+    /// location for each.
+    pub(in crate::analysis::storage_flow) fn reference_sources(
+        &self,
+        values: &bray_symbols::SemanticValueStore,
+        memory: &crate::analysis::storage_flow::memory::State,
+        storage: &bray_bound_tree::StoragePlan,
+        access: bray_bound_tree::StorageAccessId,
+    ) -> Option<Vec<crate::analysis::storage_flow::memory::Target>> {
+        if let Some(target) = self.direct_reference_target(storage, access) {
+            return Some(vec![target]);
+        }
+
+        self.reference_targets(values, memory, storage, access)
     }
 
     pub(in crate::analysis::storage_flow) fn direct_reference_target(

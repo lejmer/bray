@@ -222,7 +222,7 @@ mod tests {
         let captured = ValueName::from(crate::ValueOrigin::FrameInput {
             holder: Arc::new(ValueName::slot(0)),
             argument: SymbolOrdinal::new(0),
-            source: Arc::new(ExecutionCondition::result()),
+            ty: None,
         });
 
         for name in [argument, captured] {

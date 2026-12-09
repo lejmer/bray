@@ -391,7 +391,8 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
             }
         }
         ValueOrigin::Argument(ordinal) => scope.argument(ordinal.raw()),
-        ValueOrigin::FrameInput { source, .. } => condition(scope, source, budget)?,
+        // A frame input that can hold one caller value is named after it before this.
+        ValueOrigin::FrameInput { .. } => Condition::Unknown,
         ValueOrigin::Initial(PlaceRoot::Constant(term)) => term_value(scope, *term, budget)?,
         ValueOrigin::Initial(PlaceRoot::Static(selection)) => {
             Condition::Named(declaration_path(scope.context(), selection.template().declaration().into())?)

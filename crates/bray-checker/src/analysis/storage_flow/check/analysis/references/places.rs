@@ -131,17 +131,22 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return Some(Source::Borrow(capability));
         }
 
-        if let Some(target) = self.storage.node_plans(expression.into()).find_map(|plan| {
-            let target = self.input.reference_target(
+        if let Some(mut targets) = self.storage.node_plans(expression.into()).find_map(|plan| {
+            let targets = self.input.reference_sources(
                 self.request.semantic_values(),
                 &state.memory,
                 self.storage,
                 plan.access(),
             )?;
 
-            state.memory.has_value(&target).then_some(target)
+            (!targets.is_empty() && targets.iter().all(|target| state.memory.has_value(target))).then_some(targets)
         }) {
-            return Some(Source::Value(target));
+            // A reference with several address alternatives reads the join of their values.
+            return Some(if targets.len() == 1 {
+                Source::Value(targets.pop().expect("one reached location"))
+            } else {
+                Source::Captured(state.memory.capture_reached_alternatives(&targets))
+            });
         }
 
         if let Some(slot) = self

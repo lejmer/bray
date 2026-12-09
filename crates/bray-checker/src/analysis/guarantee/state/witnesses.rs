@@ -32,6 +32,49 @@ impl ExecutionState {
         }
     }
 
+    /// Takes each carrier's support out of the public ledger where its selection holds.
+    /// Elsewhere the carrier keeps its claims.
+    pub(in crate::analysis::guarantee) fn suspend_selected_witnesses(
+        &mut self,
+        selected: Vec<(ExecutionCondition, ExecutionCondition)>,
+    ) {
+        if selected.is_empty() {
+            return;
+        }
+
+        let mut retired = BTreeSet::new();
+        let mut guarded = BTreeSet::new();
+
+        for (carrier, selection) in selected {
+            let Some(witness) = self.witnesses.get(&carrier) else {
+                continue;
+            };
+
+            let unless_selected = |condition: &ExecutionCondition| {
+                ExecutionCondition::operation(
+                    bray_bound_tree::BoundOperator::LogicalOr,
+                    vec![selection.clone(), condition.clone()],
+                )
+            };
+
+            for condition in witness.conditions.keys() {
+                condition.clone().assume(true, &mut retired);
+                unless_selected(condition).assume(true, &mut guarded);
+            }
+
+            let witness = witness
+                .try_map_conditions(|condition| Ok::<_, std::convert::Infallible>(unless_selected(condition)))
+                .unwrap_or_else(|never| match never {});
+
+            self.witnesses.insert(carrier, witness);
+        }
+
+        self.exclude_live_witnesses(&mut retired);
+
+        self.trusted_assumptions.retain(|fact| !retired.contains(fact));
+        self.trusted_assumptions.extend(guarded);
+    }
+
     pub(in crate::analysis::guarantee) fn resume_owned_witnesses(
         &mut self,
         entry: &crate::ExecutionCallEvidence,

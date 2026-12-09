@@ -157,8 +157,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 return false;
             }
 
-            // Evidence about a range also covers a shorter range.
-            known.iter().filter(|(_, holds)| *holds).any(|(known, _)| {
+            // Evidence about a range also covers a shorter range. The evidence can follow from conditional facts.
+            proof.established().any(|known| {
                 let crate::ExecutionConditionKind::Trusted(known) = known.kind() else {
                     return false;
                 };

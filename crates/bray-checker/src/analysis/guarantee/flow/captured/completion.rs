@@ -33,6 +33,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let first = feasible.next()?;
         let computation = result.owner_identity();
 
+        // A const computation describes the data of its result. Every completed row supplies that same data.
+        let computes = matches!(computation.kind(), crate::ExecutionConditionKind::Call(_, _, _, _, returned)
+            if returned.is_none_or(|returned| !returned.is_reference))
+            && (result == computation
+                || result.observation_kind() == Some(crate::execution_guarantees::ExecutionObservationKind::Scalar));
+
         // Completed rows replace a returned reference with its actual referent.
         // The invocation's own term still describes that referent's data.
         let referent = publication
@@ -56,14 +62,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     guard,
                 );
 
-                // A const computation describes the data of its result, or of the referent
-                // of its returned reference. The completed row supplies that same data.
-                let computed = if matches!(computation.kind(), crate::ExecutionConditionKind::Call(_, _, _, _, returned)
-                if returned.is_none_or(|returned| !returned.is_reference))
-                    && (result == computation
-                        || result.observation_kind()
-                            == Some(crate::execution_guarantees::ExecutionObservationKind::Scalar))
-                {
+                // The completed row supplies the data that a const computation describes, as its result
+                // or as the referent of its returned reference.
+                let computed = if computes {
                     Some((computation, value.computed_value()))
                 } else {
                     referent
@@ -132,6 +133,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         value = super::super::merge_returned(&mut completed, state, &value, &incoming, result, expression, None);
 
         *state = completed;
+
+        // Each row's data equals the computation on that row's path, so the joined data is the computation.
+        // Each row's reached referent is the const call's referent on that row's path, so the joined
+        // reference reaches that referent.
+        if computes || referent.is_some() && result.current_referent() == referent.as_ref() {
+            value = result.clone();
+        }
 
         Some(value)
     }

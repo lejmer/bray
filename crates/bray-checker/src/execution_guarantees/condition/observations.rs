@@ -172,9 +172,17 @@ impl ExecutionCondition {
                 {
                     value = base
                 }
-                crate::ExecutionConditionKind::Tagged(_, base) | crate::ExecutionConditionKind::Present(base) => {
-                    value = base
+                // The present wrapper of a nullable's own payload is that nullable.
+                crate::ExecutionConditionKind::Present(base) => {
+                    value = match base.kind() {
+                        crate::ExecutionConditionKind::Projection(
+                            bray_bound_tree::StorageProjection::NullableValue,
+                            nullable,
+                        ) => nullable,
+                        _ => base,
+                    }
                 }
+                crate::ExecutionConditionKind::Tagged(_, base) => value = base,
                 _ => {
                     if let Some(payload) = value.nullable_payload_snapshot() {
                         value = payload;

@@ -113,9 +113,9 @@ where
         publication.merge(records);
     }
 
-    let (failure_effects, reached_cleanup_edges, lane_failure) = domain.into_edge_outcomes();
+    let (failure_effects, reached_cleanup_edges, propagation_failure) = domain.into_edge_outcomes();
 
-    if let Some(error) = lane_failure {
+    if let Some(error) = propagation_failure {
         collector.fail_query(error);
     }
 

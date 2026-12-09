@@ -302,18 +302,29 @@ pub(in crate::analysis::guarantee::flow) fn result_replacements(
             borrowed_replacements(contents, joined_contents, stable_values, values);
         }
 
-        // Presence wraps the payload's existing owner. Move that owner to the
+        // The present wrapper of a nullable's own payload is that nullable, so its owner moves to the
+        // joined nullable. Other presence wraps the payload's existing owner. Move that owner to the
         // selected payload, never to both the nullable root and its child.
-        result_replacements(
-            payload,
-            &joined_contents
-                .clone()
-                .project(bray_bound_tree::StorageProjection::NullableValue),
-            stable_values,
-            stable_identities,
-            values,
-            identities,
-        );
+        match payload.nullable_payload_owner() {
+            Some(nullable) => result_replacements(
+                &nullable,
+                joined_contents,
+                stable_values,
+                stable_identities,
+                values,
+                identities,
+            ),
+            None => result_replacements(
+                payload,
+                &joined_contents
+                    .clone()
+                    .project(bray_bound_tree::StorageProjection::NullableValue),
+                stable_values,
+                stable_identities,
+                values,
+                identities,
+            ),
+        }
 
         return;
     }

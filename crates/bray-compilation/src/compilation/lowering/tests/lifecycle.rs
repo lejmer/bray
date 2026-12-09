@@ -3596,7 +3596,7 @@ fn destructor_receiver_tail_retains_normal_completion() {
 
 #[test]
 fn scoped_exit_replacement_keeps_a_caught_success_reachable() {
-    // The conditional body splits outcome lanes. Their join at the catch must not
+    // The conditional body joins two paths. Their join at the catch must not
     // mix the displaced Ok facts with the replacing Error facts of the same region.
     for body in [
         "yield if choose { yield work().start(); } else { yield work().start(); };",

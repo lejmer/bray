@@ -5894,7 +5894,7 @@ fn observed_pointer_fields_keep_scope_without_initialization_authority() {
 }
 
 #[test]
-fn forwarded_borrow_choices_read_current_descriptors_without_claiming_one_address() {
+fn forwarded_borrow_choices_read_current_descriptors_as_address_alternatives() {
     let ([owner, backing, result, forwarded], origins) = places();
 
     let call = origins[0].into();
@@ -5933,7 +5933,7 @@ fn forwarded_borrow_choices_read_current_descriptors_without_claiming_one_addres
             state.stage_forwarded_reference(call, destination.clone(), &source, Some(error_type()));
         }
 
-        regions.push(bray_bound_tree::StorageMutationTarget::bounded(pointer));
+        regions.push(bray_bound_tree::StorageMutationTarget::location(pointer));
         descriptors.push(descriptor);
     }
 
@@ -5947,40 +5947,20 @@ fn forwarded_borrow_choices_read_current_descriptors_without_claiming_one_addres
         .into(),
     );
 
-    let old_field = Target {
-        previous: false,
-        origin: Origin::Returned {
-            reference: result.clone(),
-            projections: [field].into(),
-            staged: false,
-        },
+    let choices = |state: &State| {
+        let address = state.pending[&call].values[&destination]
+            .address
+            .clone()
+            .expect("forwarded borrows stage their address choices");
+
+        assert!(address.has_values(), "each choice is an actual address alternative");
+
+        address.targets
     };
 
-    let old_parent = old_field.prefix(0);
-    let descriptor = bray_bound_tree::StorageReferencePath::new([].into(), [].into());
+    let earlier = choices(&state);
 
-    let continuation = bray_bound_tree::StorageReferencePath::new(
-        [field].into(),
-        [bray_bound_tree::StorageReferenceStep::ReadBorrow {
-            index: 1,
-            target: error_type(),
-            mode: BorrowKind::Shared,
-        }]
-        .into(),
-    );
-
-    Arc::make_mut(&mut state.values).insert(old_field.clone(), AddressValue::one(Target::storage(forwarded)).into());
-    state.contents.entry(old_parent.clone()).or_default().retire(call);
-
-    assert_eq!(
-        state.staged_effect_targets(call, semantic_values(), &destination, (&descriptor, Some(&continuation)), true),
-        Some(regions.clone())
-    );
-
-    Arc::make_mut(&mut state.values).remove(&old_field);
-    state.contents.remove(&old_parent);
-
-    let earlier = state.pending[&call].returned_inputs[&result].targets.clone();
+    assert_eq!(earlier.len(), 2, "both forwarded origins remain address alternatives");
 
     state.stage_returned_references(call, [(result.clone(), error_type())], |_| -> [Target; 0] {
         panic!("forwarded borrows have established address choices")
@@ -6003,12 +5983,9 @@ fn forwarded_borrow_choices_read_current_descriptors_without_claiming_one_addres
 
     state.stage_address(call, next.clone(), destination.clone(), &reference);
 
-    state.stage_forwarded_reference(call, destination, &super::Source::Captured(capture), Some(error_type()));
+    state.stage_forwarded_reference(call, destination.clone(), &super::Source::Captured(capture), Some(error_type()));
 
-    let pending = &state.pending[&call].returned_inputs[&result];
-
-    assert!(pending.has_values());
-    assert_eq!(pending.targets, earlier.into_iter().chain([next]).collect::<BTreeSet<_>>());
+    assert_eq!(choices(&state), earlier.into_iter().chain([next]).collect::<BTreeSet<_>>());
 }
 
 #[test]

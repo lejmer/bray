@@ -210,8 +210,8 @@ fn collect_entry_transfers<C: CheckerRequestContext + ?Sized>(
                         condition,
                         WitnessTransferFailure {
                             kind: bray_diagnostics::DiagnosticWitnessTransferKind::Separation,
-                            carrier: container,
-                            guarantee: guarantee.clone(),
+                            carrier: entry.named_after_sources(&container),
+                            guarantee: entry.named_after_sources(guarantee),
                         },
                     ));
 

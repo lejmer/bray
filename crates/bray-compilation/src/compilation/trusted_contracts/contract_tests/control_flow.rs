@@ -249,6 +249,83 @@ fn terminating_branches_do_not_invalidate_authority_on_returning_paths() {
 }
 
 #[test]
+fn a_status_selects_the_return_path_that_established_its_trusted_postcondition() {
+    for (check, valid) in [
+        (
+            "if status != 0
+            {
+                core.target.abort();
+            }",
+            true,
+        ),
+        ("", false),
+    ] {
+        let source = format!(
+            r#"
+            trusted module app;
+
+            using core.memory;
+            using core.target;
+
+            struct Outcome
+            {{
+                state: u32;
+            }}
+
+            trusted predicate terminal(pointer: DataPointer<Outcome>);
+
+            trusted func publish(pos output: DataPointer<Outcome>)
+                ensures(trusted terminal(pointer = output))
+            {{
+            }}
+
+            trusted func observe_into(pos code: u32, pos output: DataPointer<Outcome>) -> u32
+                ensures(result != 0 || trusted terminal(pointer = output))
+            {{
+                if code == 0
+                {{
+                    trusted publish(output);
+
+                    return 0;
+                }}
+
+                return code;
+            }}
+
+            trusted func stage(pos source: DataPointer<Outcome>)
+                requires(trusted terminal(pointer = source))
+            {{
+            }}
+
+            trusted func observe(pos code: u32) -> bool
+                uses(intrinsic)
+            {{
+                let mut outcome: Outcome = {{ state = 4 }};
+                let output = core.memory.address_of_mut<Outcome>(&mut outcome);
+                let status = trusted observe_into(code, output);
+
+                if status == 6
+                {{
+                    return false;
+                }}
+
+                {check}
+                trusted stage(output);
+
+                return true;
+            }}
+            "#
+        );
+
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
+        );
+    }
+}
+
+#[test]
 fn yielded_owners_preserve_only_common_witnesses() {
     for (expression, intervening, valid) in [
         ("if flag { yield produce(1); } else { yield produce(2); }", "", true),

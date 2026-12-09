@@ -79,7 +79,7 @@ pub(super) fn conditional_facts<'value>(
 
     let source_proofs = [left.0, right.0].map(|state| state.proof());
 
-    for (owner, conditions) in candidates {
+    for (owner, (conditions, sources)) in candidates {
         if owner == ExecutionCondition::unknown() {
             continue;
         }
@@ -88,7 +88,7 @@ pub(super) fn conditional_facts<'value>(
         // variant needs no trusted evidence, but another carrier cannot lend it.
         let predecessors = [(0, left.0, &left_inputs), (1, right.0, &right_inputs)].map(|(index, state, inputs)| {
             let (evidence, owning, available) =
-                predecessor_evidence(state, inputs.apply(&owner), &source_proofs[index]);
+                predecessor_evidence(state, (inputs.apply(&owner), &sources[index]), &source_proofs[index]);
 
             (state, inputs, evidence, owning, available)
         });
@@ -192,14 +192,15 @@ pub(super) fn conditional_facts<'value>(
     retained
 }
 
-/// The claims of each predecessor's witnesses, keyed by their joined owner. A claim also proposes
-/// its joined fallback and the trusted claims it contains.
+/// The claims of each predecessor's witnesses, keyed by their joined owner, with the ledger owners that
+/// each predecessor names them by. A claim also proposes its joined fallback and the trusted claims it contains.
 fn witness_candidates(
     sources: [((&ExecutionState, &ExecutionSubstitution<'_>), &ExecutionSubstitution<'_>); 2],
-) -> BTreeMap<ExecutionCondition, BTreeSet<ExecutionCondition>> {
+) -> BTreeMap<ExecutionCondition, (BTreeSet<ExecutionCondition>, [BTreeSet<ExecutionCondition>; 2])> {
     sources
         .into_iter()
-        .flat_map(|((state, substitution), proposals)| {
+        .enumerate()
+        .flat_map(|(side, ((state, substitution), proposals))| {
             state.witnesses.iter().flat_map(move |(owner, witness)| {
                 let mut witness = std::sync::Arc::clone(witness);
                 let mut trusted = std::borrow::Cow::Borrowed(&state.trusted_assumptions);
@@ -236,22 +237,30 @@ fn witness_candidates(
 
                                 std::iter::once(condition).chain(claims)
                             })
-                            .map(|condition| (substitution.owner(owner), condition))
+                            .map(|condition| (substitution.owner(owner), side, owner, condition))
                             .collect::<Vec<_>>()
                     })
                     .collect::<Vec<_>>()
             })
         })
-        .fold(BTreeMap::<_, BTreeSet<_>>::new(), |mut owners, (owner, condition)| {
-            owners.entry(owner).or_default().insert(condition);
+        .fold(
+            BTreeMap::<_, (BTreeSet<_>, [BTreeSet<_>; 2])>::new(),
+            |mut owners, (owner, side, source, condition)| {
+                let (conditions, sources) = owners.entry(owner).or_default();
 
-            owners
-        })
+                conditions.insert(condition);
+                sources[side].insert(source.clone());
+
+                owners
+            },
+        )
 }
 
+/// The predecessor's evidence for a joined owner: the ledger entries that the predecessor names it by and
+/// the entries of the owned values that the joined owner had on that path.
 fn predecessor_evidence(
     state: &ExecutionState,
-    source: ExecutionCondition,
+    (source, owners): (ExecutionCondition, &BTreeSet<ExecutionCondition>),
     proof: &ExecutionProof<'_>,
 ) -> (ExecutionAssumptions, ExecutionAssumptions, bool) {
     let mut evidence = ExecutionAssumptions::default();
@@ -265,7 +274,9 @@ fn predecessor_evidence(
         .then(|| state.witnesses.get_key_value(source.owner_identity()))
         .flatten();
 
-    for (_, witness) in descriptor.into_iter().chain(state.owned_witnesses([source])) {
+    let named = owners.iter().filter_map(|owner| state.witnesses.get_key_value(owner));
+
+    for (_, witness) in descriptor.into_iter().chain(named).chain(state.owned_witnesses([source])) {
         available &= witness.available;
 
         for (condition, guarantee) in witness
