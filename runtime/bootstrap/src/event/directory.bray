@@ -233,7 +233,7 @@ trusted internal func retain_entry(
     pos lease: &bray.runtime.bootstrap.host.HostLease
 ) -> Reference
     requires(
-        entry.owner matches ?_,
+        assert(entry.owner matches ?_),
         lease.active,
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
@@ -337,7 +337,7 @@ trusted internal func destruction(pos runtime: u64, pos identity: usize) -> u32
 
 @abi(c)
 trusted internal func clear(pos runtime: u64)
-    requires(runtime != 0, trusted bray.runtime.bootstrap.host.product.native_host())
+    requires(assert(runtime != 0), trusted bray.runtime.bootstrap.host.product.native_host())
 {
     let mut cursor: usize = 0;
 

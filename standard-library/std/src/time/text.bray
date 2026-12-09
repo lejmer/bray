@@ -82,7 +82,7 @@ trusted internal func fill_temporal_value(
     let status: std.platform.PlatformStatus = trusted platform_time_format(
         kind,
         value,
-        destination = trusted std.memory.spare_pointer<u8>(buffer),
+        destination = trusted std.memory.spare_pointer<u8>(&buffer),
         capacity = capacity as u64,
         written_or_required = std.memory.address_of_mut<u64>(&mut written),
         outcome = std.memory.address_of_mut<u32>(&mut outcome),

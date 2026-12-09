@@ -452,9 +452,8 @@ trusted internal func prepare_native_arguments_buffer(
 ) -> std.memory.RawBuffer<u8>
     requires(trusted native_arguments_live(owner = &owner.identity))
     ensures(trusted native_arguments_live(owner = &owner.identity))
-    uses(manual_alloc)
 {
-    return trusted internal std.memory.allocate_buffer<u8>(capacity = capacity, bytes = capacity, align = 1);
+    return trusted internal std.memory.allocate_bytes(capacity = capacity);
 }
 
 trusted internal func native_environment() -> EnvironmentBlock
@@ -621,9 +620,8 @@ trusted internal func prepare_native_environment_buffer(
 ) -> std.memory.RawBuffer<u8>
     requires(trusted native_environment_live(owner = &owner.identity))
     ensures(trusted native_environment_live(owner = &owner.identity))
-    uses(manual_alloc)
 {
-    return trusted internal std.memory.allocate_buffer<u8>(capacity = capacity, bytes = capacity, align = 1);
+    return trusted internal std.memory.allocate_bytes(capacity = capacity);
 }
 
 trusted internal func windows_error_status() -> PlatformStatus

@@ -89,7 +89,7 @@ internal struct ChannelState<T>
         }
 
         let authorize_prefix = trusted lambda(pos buffer: &std.memory.RawBuffer<Uninit<T>>, pos count: usize)
-            requires(count <= buffer.capacity)
+            requires(assert(count <= buffer.capacity))
             ensures(trusted core.memory.initialized_range_as<Uninit<T>>(pointer = buffer.pointer, count = count))
             executes(pure, total) {};
 

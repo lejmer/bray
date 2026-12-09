@@ -505,7 +505,7 @@ fn copied_raw_buffer_fields_do_not_establish_initialized_ownership() {
         (1, "_ = trusted std.memory.initialized_slice<u8>(&buffer);"),
         (
             0,
-            "let pointer = trusted std.memory.spare_pointer<u8>(&mut buffer); trusted std.memory.write<u8>(pointer, 1);",
+            "let pointer = trusted std.memory.spare_pointer<u8>(&buffer); trusted std.memory.write<u8>(pointer, 1);",
         ),
     ] {
         let source = format!(

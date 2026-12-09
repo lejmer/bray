@@ -157,7 +157,7 @@ trusted internal func pin_provider(pos provider: &LoadedProvider) -> RootCallbac
 }
 
 trusted internal func activation_value(pos descriptor: &Descriptor) -> &core.atomic.Atomic<usize>
-    requires(trusted native_host(), !core.memory.is_null<core.atomic.Atomic<usize>>(descriptor.activation))
+    requires(trusted native_host(), assert(!core.memory.is_null<core.atomic.Atomic<usize>>(descriptor.activation)))
     executes(pure, total)
     uses(raw_memory, unchecked_alias)
 {

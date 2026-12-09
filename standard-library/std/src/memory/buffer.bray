@@ -87,7 +87,7 @@ trusted internal func take_last<T>(pos buffer: &mut RawBuffer<T>) -> T
 }
 
 extern trusted internal func raw_buffer_push<T>(pos buffer: &mut RawBuffer<T>, pos value: T) -> unit
-    requires(buffer.initialized < buffer.capacity)
+    requires(assert(buffer.initialized < buffer.capacity))
     executes(total)
     uses(raw_memory, unchecked_init);
 
@@ -99,6 +99,16 @@ extern trusted internal func allocate_buffer<T>(capacity: usize, bytes: usize, a
     requires(bytes == stride_of<T>() * capacity, align == align_of<T>())
     ensures(result.capacity == capacity, result.initialized == 0)
     uses(manual_alloc);
+
+trusted internal func allocate_bytes(capacity: usize) -> RawBuffer<u8>
+    ensures(result.capacity == capacity, result.initialized == 0)
+    uses(manual_alloc)
+{
+    // Contract reasoning doesn't evaluate the layout of `u8`.
+    assert(stride_of<u8>() == 1);
+
+    return trusted internal allocate_buffer<u8>(capacity = capacity, bytes = capacity, align = align_of<u8>());
+}
 
 extern func capacity<T>(pos buffer: &RawBuffer<T>) -> usize
     ensures(result == buffer.capacity);
@@ -122,7 +132,7 @@ extern trusted func initialized_slice_mut<T>(pos buffer: &mut RawBuffer<T>) -> &
     executes(pure, total)
     uses(raw_memory);
 
-extern trusted func spare_pointer<T>(pos buffer: &mut RawBuffer<T>) -> DataPointer<T>
+extern trusted func spare_pointer<T>(pos buffer: &RawBuffer<T>) -> DataPointer<T>
     ensures(
         trusted core.memory.valid_write<T>(pointer = result, count = buffer.capacity - buffer.initialized),
         trusted core.memory.aligned_for<T>(pointer = result),
@@ -264,7 +274,7 @@ trusted internal func fill_spare_bytes(pos buffer: &mut RawBuffer<u8>, value: u8
 {
     let initialized: usize = buffer.initialized;
 
-    let destination: DataPointer<u8> = trusted spare_pointer<u8>(buffer);
+    let destination: DataPointer<u8> = trusted spare_pointer<u8>(&buffer);
 
     if count > buffer.capacity - buffer.initialized
     {
@@ -312,7 +322,7 @@ trusted internal func copy_spare_raw_bytes(
     uses(raw_memory, unchecked_init)
 {
     let initialized: usize = initialized_count<u8>(&buffer);
-    let destination: DataPointer<u8> = trusted spare_pointer<u8>(buffer);
+    let destination: DataPointer<u8> = trusted spare_pointer<u8>(&buffer);
 
     trusted copy_overlapping<u8>(source = source, destination = destination, count = count);
 

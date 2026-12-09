@@ -198,7 +198,7 @@ trusted internal func ensure(pos reference: &Reference, pos workload: u32) -> Fa
                                 pos state: &mut State,
                                 pos node: std.memory.RawBuffer<Worker>
                             ) -> Descriptor
-                                requires(trusted retained(owner = &owner.marker), node.initialized == 1)
+                                requires(trusted retained(owner = &owner.marker), assert(node.initialized == 1))
                                 ensures(
                                     trusted retained(owner = &owner.marker),
                                     trusted forming(owner = &result.marker),

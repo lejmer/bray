@@ -310,7 +310,7 @@ trusted internal func fill_zone_name(
 
     let status: std.platform.PlatformStatus = trusted platform_time_zone_name(
         handle,
-        destination = trusted std.memory.spare_pointer<u8>(buffer),
+        destination = trusted std.memory.spare_pointer<u8>(&buffer),
         capacity = capacity as u64,
         written_or_required = std.memory.address_of_mut<u64>(&mut written),
         outcome = std.memory.address_of_mut<u32>(&mut outcome),
@@ -444,7 +444,7 @@ trusted internal func fill_temporal_observation(
         seconds,
         nanoseconds,
         observation = std.memory.address_of_mut<PlatformTemporalObservation>(observation),
-        abbreviation = trusted std.memory.spare_pointer<u8>(buffer),
+        abbreviation = trusted std.memory.spare_pointer<u8>(&buffer),
         capacity = capacity as u64,
         written_or_required = std.memory.address_of_mut<u64>(&mut written),
         outcome = std.memory.address_of_mut<u32>(&mut outcome),

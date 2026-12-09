@@ -104,7 +104,7 @@ trusted func initialized_slice_mut<T>(pos buffer: &mut RawBuffer<T>) -> &mut [T]
     ensures(trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer, count = buffer.initialized))
     uses(raw_memory);
 
-trusted func spare_pointer<T>(pos buffer: &mut RawBuffer<T>) -> DataPointer<T>
+trusted func spare_pointer<T>(pos buffer: &RawBuffer<T>) -> DataPointer<T>
     ensures(
         trusted core.memory.valid_write(pointer = result, count = buffer.capacity - buffer.initialized),
         trusted core.memory.aligned_for<T>(pointer = result),
@@ -144,7 +144,8 @@ Safe buffer operations can observe, borrow, mutate, move, destroy, and initializ
 contract. Safe slice-producing helpers expose only the initialized prefix.
 
 `spare_pointer` exposes the beginning of the spare storage and preserves the trusted caller obligations needed to write
-into that storage.
+into that storage. It borrows the buffer shared, because writing through the result changes the spare storage and not the
+buffer's fields.
 
 `set_initialized_count` is trusted because the caller must prove that the new initialized prefix truly contains
 initialized `T` values and that every removed initialized value has had its destruction and finalization obligations
