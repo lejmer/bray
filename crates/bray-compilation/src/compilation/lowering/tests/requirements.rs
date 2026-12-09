@@ -396,6 +396,58 @@ fn asserted_requirements_check_with_their_message() {
 }
 
 #[test]
+fn asserted_requirements_without_a_portable_condition_report_a_plain_assertion() {
+    // The default argument iterates a generator, so the second condition has no portable form.
+    let compilation = checked(
+        r#"
+        module app;
+
+        const func complete(
+            pos count: i32,
+            complete: bool = all(
+                {
+                    each item in 0..count
+                    {
+                        yield item < count;
+                    }
+                }
+            )
+        ) -> bool
+        {
+            return complete;
+        }
+
+        func selected(pos count: i32)
+            requires(assert(count > 0), assert(complete(count))) {}
+
+        func caller(pos input: i32)
+        {
+            selected(input);
+        }
+    "#,
+    );
+
+    let result = lowered_function(&compilation, "caller");
+    let mir = lowered_mir(&result);
+
+    assert_runtime_requirements_guard_invocation(mir, 2..=2, |target| matches!(target, MirCallTarget::Direct(_)));
+    assert_eq!(reported_messages(&compilation, mir), ["(count > 0)"]);
+
+    let plain = mir
+        .operations()
+        .iter()
+        .filter(|operation| {
+            matches!(
+                operation.kind(),
+                MirOperationKind::PanicReport(bray_ir::MirPanicCause::Assertion(None))
+            )
+        })
+        .count();
+
+    assert_eq!(plain, 1);
+}
+
+#[test]
 fn calls_follow_the_assertions_of_their_callable_type() {
     let compilation = checked(
         r#"

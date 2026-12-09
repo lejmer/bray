@@ -46,8 +46,8 @@ pub struct ClauseCheck {
     /// an input that the entry doesn't read.
     pub inputs: Arc<[usize]>,
     /// The string that a failed check reports: the assertion's message, or otherwise the
-    /// condition.
-    pub message: ConstantValueId,
+    /// condition. A condition without a portable form has none.
+    pub message: Option<ConstantValueId>,
 }
 
 /// A contract entry that a runtime check evaluates through a predicate helper, either at a call
@@ -63,7 +63,8 @@ pub struct EntryCheck {
     /// Whether the helper reads the result after them.
     pub reads_result: bool,
     /// The string that a failed check reports: the assertion's message, or otherwise the
-    /// condition. A guard is never checked, so it has none.
+    /// condition. A guard is never checked, and a condition without a portable form has no
+    /// string, so neither has one.
     pub message: Option<ConstantValueId>,
 }
 

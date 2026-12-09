@@ -686,7 +686,7 @@ impl Lowerer<'_> {
                 predicate: MirPredicateReference::Clause { callable, ordinal: clause.ordinal },
                 inputs: std::sync::Arc::clone(&clause.inputs),
                 reads_result: false,
-                message: Some(clause.message),
+                message: clause.message,
             })
             .collect()
     }
