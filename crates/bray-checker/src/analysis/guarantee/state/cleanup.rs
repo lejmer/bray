@@ -50,6 +50,62 @@ impl ExecutionState {
         }
     }
 
+    /// Forgets every fact that names a join path after `last`, so that the joins after it can take their numbers
+    /// again. Reports whether any fact was forgotten.
+    pub(in crate::analysis::guarantee) fn retire_join_paths(&mut self, last: u32) -> bool {
+        let stale = |condition: &ExecutionCondition| condition.last_join_path() > last;
+
+        let before = (
+            self.assumptions.clone(),
+            self.trusted_assumptions.clone(),
+            self.witnesses.clone(),
+        );
+
+        self.join_paths = last;
+
+        self.assumptions.retain(|(condition, _)| !stale(condition));
+
+        self.trusted_assumptions.retain(|(condition, _)| !stale(condition));
+
+        self.witnesses.retain(|_, witness| {
+            witness.retain_conditions(|condition, _| !stale(condition));
+
+            !witness.conditions.is_empty() || !witness.dependencies.is_empty()
+        });
+
+        let mut changed = before
+            != (
+                self.assumptions.clone(),
+                self.trusted_assumptions.clone(),
+                self.witnesses.clone(),
+            );
+
+        self.entries.update_values(|_, entry| {
+            let previous = std::sync::Arc::clone(entry);
+
+            entry.retire_join_paths(last);
+
+            changed |= !std::sync::Arc::ptr_eq(&previous, entry);
+        });
+
+        self.update_stored_values(ExecutionCondition::mapping_frames(
+            |_| true,
+            |_, frame| {
+                let retired = frame.retire_join_paths(last);
+
+                changed |= !std::sync::Arc::ptr_eq(frame, &retired);
+
+                Some(retired)
+            },
+        ));
+
+        if let Some((_, failure)) = &mut self.admitted_failure {
+            changed |= std::sync::Arc::make_mut(failure).retire_join_paths(last);
+        }
+
+        changed
+    }
+
     pub(in crate::analysis::guarantee) fn invalidate_cleanup(
         &mut self,
         stable_values: &crate::execution_guarantees::ObservationSet,

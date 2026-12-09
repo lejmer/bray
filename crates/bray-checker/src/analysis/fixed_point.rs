@@ -586,6 +586,139 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_join_inside_a_loop_folds_each_predecessor_once_however_often_it_runs_again() {
+        use std::cell::Cell;
+
+        // Like the execution domain, the join merge keeps every merged state as one more
+        // alternative. Only a fresh fold per evaluation keeps their number at two.
+        struct Alternatives {
+            join: AnalysisBlockId,
+            header: AnalysisBlockId,
+            joins: Cell<usize>,
+        }
+
+        impl FixedPointDomain for Alternatives {
+            type State = Vec<u8>;
+
+            fn direction(&self) -> FlowDirection {
+                FlowDirection::Forward
+            }
+
+            fn bottom(&self) -> Self::State {
+                Vec::new()
+            }
+
+            fn boundary(&self) -> Self::State {
+                vec![0]
+            }
+
+            fn merge(&self, block: Option<AnalysisBlockId>, target: &mut Self::State, source: &Self::State) -> bool {
+                let before = target.clone();
+
+                target.extend(source);
+
+                if block != Some(self.join) {
+                    target.sort_unstable();
+                    target.dedup();
+                }
+
+                *target != before
+            }
+
+            fn transfer(&self, block: &AnalysisBlock, source: &Self::State) -> Self::State {
+                if block.id() == self.header {
+                    return source.iter().max().copied().into_iter().collect();
+                }
+
+                if block.id() == self.join {
+                    self.joins.set(self.joins.get() + 1);
+                }
+
+                source.iter().map(|value| (value + 1).min(6)).collect()
+            }
+
+            fn propagate(&self, source: &Self::State, edge: &AnalysisEdge, target: &mut Self::State) -> bool {
+                self.merge(Some(edge.target()), target, source)
+            }
+
+            fn convergence_bound(&self, _: &ControlFlowGraph) -> usize {
+                16
+            }
+        }
+
+        let unit = BoundUnitId::new(23);
+        let block = |slot| AnalysisBlockId::from_slot(unit, slot);
+        let pairs = [(0, 1), (1, 2), (1, 3), (2, 4), (3, 4), (4, 1), (1, 5)];
+
+        let edges = pairs
+            .iter()
+            .enumerate()
+            .map(|(index, (source, target))| {
+                AnalysisEdge::new(
+                    AnalysisEdgeId::from_slot(
+                        unit,
+                        u32::try_from(index).expect("fixture value must fit the requested representation"),
+                    ),
+                    block(*source),
+                    block(*target),
+                    if (*source, *target) == (4, 1) {
+                        AnalysisEdgeKind::LoopBack
+                    } else {
+                        AnalysisEdgeKind::Sequential
+                    },
+                    None,
+                )
+            })
+            .collect::<Vec<_>>();
+
+        let blocks = (0..6)
+            .map(|slot| {
+                AnalysisBlock::new(
+                    block(slot),
+                    [],
+                    edges
+                        .iter()
+                        .filter(|edge| edge.target() == block(slot))
+                        .map(|edge| edge.id())
+                        .collect::<Vec<_>>(),
+                    edges
+                        .iter()
+                        .filter(|edge| edge.source() == block(slot))
+                        .map(|edge| edge.id())
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect::<Vec<_>>();
+
+        let graph = ControlFlowGraph::new(
+            unit,
+            block(0),
+            blocks,
+            edges,
+            [],
+            [AnalysisExit::new(
+                block(5),
+                AnalysisExitKind::NormalFallthrough,
+                exit_source(unit).into(),
+            )],
+            [(block(1), exit_source(unit))].into(),
+        );
+
+        let domain = Alternatives {
+            join: block(4),
+            header: block(1),
+            joins: Cell::new(0),
+        };
+
+        let FixedPointOutcome::Complete(result) = solve_fixed_point(&graph, &domain, &|| false) else {
+            panic!("a bounded loop must converge");
+        };
+
+        assert!(domain.joins.get() > 2, "the join runs again on every iteration");
+        assert_eq!(result.state(block(4)), Some(&vec![6, 6]));
+    }
+
     struct CounterDomain(FlowDirection);
 
     impl FixedPointDomain for CounterDomain {

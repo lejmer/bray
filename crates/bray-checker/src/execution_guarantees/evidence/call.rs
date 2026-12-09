@@ -53,6 +53,33 @@ impl ExecutionCallEvidence {
         self.extracted_values.retain(|_, value| !stale(value));
     }
 
+    /// Forgets every fact that names a join path after `last`.
+    pub(crate) fn retire_join_paths(self: &mut Arc<Self>, last: u32) {
+        let stale = |condition: &Condition| condition.last_join_path() > last;
+        let owner_revoked = |owner: &Condition, _: &super::super::ExecutionWitness| stale(owner);
+
+        let clause_revoked =
+            |_: &Condition, condition: &Condition, _: &super::super::ExecutionGuarantee, _| stale(condition);
+
+        if !self
+            .assumptions
+            .iter()
+            .chain(self.trusted_assumptions.iter())
+            .any(|(condition, _)| stale(condition))
+            && !self.witness_support_revoked(&owner_revoked, &clause_revoked)
+        {
+            return;
+        }
+
+        let evidence = Arc::make_mut(self);
+
+        evidence.revoke_witness_support(&owner_revoked, &clause_revoked);
+
+        evidence.assumptions.retain(|(condition, _)| !stale(condition));
+
+        evidence.trusted_assumptions.retain(|(condition, _)| !stale(condition));
+    }
+
     pub(crate) fn witness_support_revoked(
         &self,
         owner_revoked: &impl Fn(&Condition, &super::super::ExecutionWitness) -> bool,
@@ -610,5 +637,34 @@ mod tests {
         entry.arguments.insert(input, ExecutionCondition::boolean(true));
 
         assert!(entry.prove_requirements([&required]).is_ok());
+    }
+
+    #[test]
+    fn retiring_join_paths_forgets_only_facts_that_name_a_later_path() {
+        use bray_bound_tree::BoundOperator;
+
+        let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
+        let path = |number| ExecutionCondition::new(crate::ExecutionConditionKind::JoinPath(number));
+
+        let clause =
+            |number| ExecutionCondition::operation(BoundOperator::LogicalOr, vec![path(number), input.clone()]);
+
+        let mut entry = std::sync::Arc::new(ExecutionCallEvidence {
+            assumptions: [(input.clone(), true), (clause(1), true), (clause(2), true)].into(),
+            trusted_assumptions: [(clause(2), true)].into(),
+            ..Default::default()
+        });
+
+        let unchanged = std::sync::Arc::clone(&entry);
+
+        entry.retire_join_paths(2);
+
+        assert!(std::sync::Arc::ptr_eq(&entry, &unchanged));
+
+        entry.retire_join_paths(1);
+
+        assert_eq!(&*entry.assumptions, &[(input.clone(), true), (clause(1), true)].into());
+
+        assert!(entry.trusted_assumptions.is_empty());
     }
 }

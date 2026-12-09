@@ -178,6 +178,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         for (mut budget, incoming) in outcomes.take() {
             for (path, mut state) in incoming {
+                // An operation ends the join that built the state. A join can move its path names
+                // only while no operation has copied them into other records.
+                state.open_join = None;
+
                 if let Some(expression) = expression
                     && let Some(proof) = self.operation_domain(&state, expression)
                 {

@@ -227,6 +227,7 @@ fn encode_part(
         | K::PostState(_, _)
         | K::InitializedSnapshot(_, _, _)
         | K::Joined(..)
+        | K::JoinPath(_)
         | K::Discriminant(_)
         | K::ScalarValue(_) => return Ok(None),
     };

@@ -60,6 +60,18 @@ pub(super) fn visit_once<K: Eq + Hash>(visited: &mut HashSet<K>, node: K, has_pe
 }
 
 impl ExecutionCondition {
+    /// Renumbers every join path from `first` on by `by`.
+    pub(crate) fn shift_join_paths(&self, first: u32, by: u32) -> Self {
+        if self.last_join_path() < first {
+            return self.clone();
+        }
+
+        match self.kind() {
+            K::JoinPath(path) => Self::new(K::JoinPath(path + by)),
+            _ => self.map_children(|child| child.shift_join_paths(first, by)),
+        }
+    }
+
     /// Rebuild one node from its mapped children, retaining the established constructors.
     pub(in crate::execution_guarantees) fn map_children(&self, mut map: impl FnMut(&Self) -> Self) -> Self {
         match self.kind() {
@@ -112,6 +124,7 @@ impl ExecutionCondition {
             | K::Expression(_)
             | K::ScopedCapability(_)
             | K::Joined(..)
+            | K::JoinPath(_)
             | K::Unknown => self.clone(),
         }
     }
@@ -238,6 +251,7 @@ impl super::ExecutionConditionKind {
             | K::ScopedCapability(_)
             | K::PostState(_, _)
             | K::Joined(..)
+            | K::JoinPath(_)
             | K::Unknown => (None, None, &[][..], &[][..]),
         };
 
@@ -265,6 +279,7 @@ impl super::ExecutionConditionKind {
             K::ScopedCapability(expression) => (3_u8, expression).hash(&mut hash),
             K::PostState(mutation, _) => (4_u8, mutation).hash(&mut hash),
             K::Result => 5_u8.hash(&mut hash),
+            K::JoinPath(path) => (6_u8, path).hash(&mut hash),
             _ => return None,
         }
 

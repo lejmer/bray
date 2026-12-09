@@ -97,6 +97,7 @@ impl ConditionNode {
             (C::Joined(site, place), C::Joined(other_site, other_place)) => {
                 (site, place).cmp(&(other_site, other_place))
             }
+            (C::JoinPath(a), C::JoinPath(b)) => a.cmp(b),
             (C::ValueAlias(left, right), C::ValueAlias(other_left, other_right)) => {
                 child(left, other_left).then_with(|| child(right, other_right))
             }
@@ -155,6 +156,7 @@ impl ConditionNode {
                 | C::Observation { .. }
                 | C::PostState(..)
                 | C::Joined(..)
+                | C::JoinPath(_)
                 | C::ValueAlias(..)
                 | C::InitializedSnapshot(..)
                 | C::Operation(..)

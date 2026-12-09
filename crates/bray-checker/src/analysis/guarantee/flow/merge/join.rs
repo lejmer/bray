@@ -165,23 +165,38 @@ pub(in crate::analysis::guarantee::flow) fn join_states(
     }
 
     let before = target.assumptions.clone();
+    let paths = target.join_paths;
+    let latest = paths.max(incoming.join_paths);
 
+    // Joining the same incoming state again takes a new path name and reports a change. The
+    // analysis still terminates because every cycle passes a loop header, which takes no new
+    // name and restarts the numbers. The graph asserts that each cycle has one.
+    //
     // A loop header widens incoming path history. The shared and independently
     // proved join facts above still describe the current iteration's values.
-    let alternatives = (!matches!(join, ExecutionJoin::LoopHeader(_)))
-        .then(|| super::super::joins::ordinary_alternatives(&target.assumptions, &incoming.assumptions));
+    let block = match join {
+        ExecutionJoin::Block(block) => Some(block),
+        _ => None,
+    };
+
+    let clauses = (!matches!(join, ExecutionJoin::LoopHeader(_)))
+        .then(|| super::super::joins::path_clauses(target, incoming, block))
+        .flatten();
 
     changed |= target.trust_boundaries.intersect_with(&incoming.trust_boundaries);
 
     target.assumptions.intersect_with(&incoming.assumptions);
 
-    if let Some(alternatives) = alternatives
-        && !matches!(
-            alternatives.kind(),
-            crate::ExecutionConditionKind::Boolean(_) | crate::ExecutionConditionKind::Unknown
-        )
-    {
-        alternatives.assume(true, &mut target.assumptions);
+    target.join_paths = latest;
+    target.open_join = None;
+
+    if let Some((clauses, names)) = clauses {
+        target.join_paths = names.end - 1;
+        target.open_join = block.map(|block| (block, names));
+
+        for clause in clauses {
+            clause.assume(true, &mut target.assumptions);
+        }
     }
 
     changed |= before != target.assumptions;
@@ -232,6 +247,27 @@ pub(in crate::analysis::guarantee::flow) fn join_states(
             changed = true;
         }
     }
+
+    // The joins inside a loop take the same numbers again on the next iteration. Each
+    // iteration starts from the numbers before the loop, so no fact may name a later one.
+    if let ExecutionJoin::LoopHeader(_) = join {
+        let first = paths.min(incoming.join_paths);
+
+        if first < latest {
+            changed |= target.retire_join_paths(first);
+        }
+    }
+
+    changed |= target.join_paths != paths;
+
+    debug_assert!(
+        (&target.assumptions)
+            .into_iter()
+            .chain(&target.trusted_assumptions)
+            .all(|(condition, _)| condition.last_join_path() <= target.join_paths),
+        "a joined state names a path after its latest join {}",
+        target.join_paths
+    );
 
     changed
 }
@@ -1037,7 +1073,13 @@ mod tests {
             Some(false)
         );
 
-        assert!(!super::merge(&mut joined, &incoming, super::ExecutionJoin::Boundary));
+        // Joining a path that already reached the join again names it once more and proves the same.
+        super::merge(&mut joined, &incoming, super::ExecutionJoin::Boundary);
+
+        assert_eq!(
+            joined.as_ref().expect("reachable join").ordinary_proof().decide(&rejected),
+            Some(false)
+        );
 
         assert!(super::merge(
             &mut joined,
@@ -1050,6 +1092,159 @@ mod tests {
             None
         );
 
-        assert!(!super::merge(&mut joined, &incoming, super::ExecutionJoin::Boundary));
+        super::merge(&mut joined, &incoming, super::ExecutionJoin::Boundary);
+
+        assert_eq!(
+            joined.as_ref().expect("reachable join").ordinary_proof().decide(&rejected),
+            None
+        );
+    }
+
+    #[test]
+    fn each_folded_predecessor_gets_its_own_path_name() {
+        use bray_bound_tree::BoundOperator;
+
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        let [x, y, z] = [0, 1, 2].map(input);
+
+        let predecessor = |facts: &[(&ExecutionCondition, bool)]| {
+            let mut state = ExecutionState::default();
+
+            for (condition, holds) in facts {
+                (*condition).clone().assume(*holds, &mut state.assumptions);
+            }
+
+            Some(state)
+        };
+
+        let block = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1);
+        let mut joined = predecessor(&[(&x, true)]);
+
+        for incoming in [
+            predecessor(&[(&x, false), (&y, true)]),
+            predecessor(&[(&x, false), (&y, false), (&z, true)]),
+        ] {
+            super::merge(&mut joined, &incoming, super::ExecutionJoin::Block(block));
+        }
+
+        let joined = joined.expect("reachable join");
+        let proof = joined.ordinary_proof();
+        let any = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![x.clone(), y.clone(), z.clone()]);
+
+        // The three predecessors of one block are three alternatives of one join, each with its own name.
+        assert_eq!(joined.join_paths, 3);
+        assert_eq!(proof.decide(&any), Some(true));
+
+        for fact in [&x, &y, &z] {
+            assert_eq!(proof.decide(fact), None);
+        }
+    }
+
+    #[test]
+    fn a_later_alternative_with_the_same_path_names_moves_the_earlier_names() {
+        use bray_bound_tree::BoundOperator;
+
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        let [p, q, r, s, u, v] = [0, 1, 2, 3, 4, 5].map(input);
+
+        let block = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1);
+
+        let fold = |alternatives: [&[(&ExecutionCondition, bool)]; 2]| {
+            let mut joined = None;
+
+            for facts in alternatives {
+                let mut state = ExecutionState::default();
+
+                for (condition, holds) in facts {
+                    (*condition).clone().assume(*holds, &mut state.assumptions);
+                }
+
+                super::merge(&mut joined, &Some(state), super::ExecutionJoin::Block(block));
+            }
+
+            joined.expect("reachable join")
+        };
+
+        // Both merges name their alternatives 1 and 2.
+        let mut joined = fold([&[(&p, true), (&q, true)], &[(&p, false), (&r, true)]]);
+        let incoming = fold([&[(&s, true), (&u, true)], &[(&s, false), (&v, true)]]);
+        let own = joined.assumptions.clone();
+
+        assert_eq!(joined.open_join, Some((block, 1..3)));
+        assert_eq!(incoming.open_join, Some((block, 1..3)));
+
+        super::join_states(&mut joined, &incoming, super::ExecutionJoin::Block(block));
+
+        assert_eq!(joined.join_paths, 5);
+        assert_eq!(joined.open_join, Some((block, 3..6)));
+
+        let or = |a: &ExecutionCondition, b: &ExecutionCondition| {
+            ExecutionCondition::operation(BoundOperator::LogicalOr, vec![a.clone(), b.clone()])
+        };
+
+        let path = |path| ExecutionCondition::new(crate::ExecutionConditionKind::JoinPath(path));
+
+        // The earlier alternatives keep their own clauses under the names 3 and 4. Only the clause
+        // that one of them holds gives way to one that covers the new alternative too.
+        let mut stale = std::collections::BTreeSet::new();
+        let mut shifted = std::collections::BTreeSet::new();
+
+        or(&path(1), &path(2)).assume(true, &mut stale);
+
+        for (condition, holds) in own.iter().filter(|fact| fact.0.last_join_path() > 0 && !stale.contains(*fact)) {
+            condition.shift_join_paths(1, 2).assume(*holds, &mut shifted);
+        }
+
+        assert!(!shifted.is_empty());
+        assert!(shifted.iter().all(|fact| joined.assumptions.contains(fact)));
+
+        let decide = |assumed: &[&ExecutionCondition], goal: ExecutionCondition| {
+            let mut state = joined.clone();
+
+            for condition in assumed {
+                (*condition).clone().assume(true, &mut state.assumptions);
+            }
+
+            state.ordinary_proof().decide(&goal)
+        };
+
+        // `p` rules out the second earlier alternative and `s` the second later one. One of the first two remains.
+        assert_eq!(decide(&[&p, &s], or(&q, &u)), Some(true));
+        assert_eq!(decide(&[&p, &s], q.clone()), None);
+        assert_eq!(decide(&[&p, &s], u.clone()), None);
+        assert_eq!(decide(&[&p, &s], or(&q, &v)), None);
+        assert_eq!(decide(&[&p, &s], or(&r, &u)), None);
+    }
+
+    #[test]
+    fn loop_headers_number_paths_again_from_the_loop_entry() {
+        let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(0)));
+        let block = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1);
+        let mut entry = ExecutionState::default();
+        let mut body = ExecutionState::default();
+
+        input.clone().assume(true, &mut entry.assumptions);
+        input.assume(false, &mut body.assumptions);
+
+        let mut back = entry.clone();
+
+        assert!(super::join_states(&mut back, &body, super::ExecutionJoin::Block(block)));
+        assert_eq!(back.join_paths, 2);
+
+        // The fold order of the entry and the back edge doesn't matter.
+        for (mut header, incoming) in [(entry.clone(), &back), (back.clone(), &entry)] {
+            assert!(super::join_states(
+                &mut header,
+                incoming,
+                super::ExecutionJoin::LoopHeader(block)
+            ));
+
+            assert_eq!(header.join_paths, 0);
+            assert!(header.assumptions.iter().all(|(condition, _)| condition.last_join_path() == 0));
+        }
     }
 }

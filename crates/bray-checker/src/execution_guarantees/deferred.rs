@@ -689,6 +689,36 @@ impl ExecutionDeferredValue {
             .is_some_and(|candidate| deferred_possible(&candidate.selection, proof))
     }
 
+    /// Forgets every fact that names a join path after `last`.
+    pub(crate) fn retire_join_paths(self: &Arc<Self>, last: u32) -> Arc<Self> {
+        let mut updated = self.retire_selection(|condition| condition.last_join_path() > last);
+
+        let retired = updated
+            .producers
+            .values()
+            .map(|producer| {
+                let mut entry = Arc::clone(&producer.entry);
+
+                entry.retire_join_paths(last);
+
+                entry
+            })
+            .collect::<Vec<_>>();
+
+        if updated
+            .producers
+            .values()
+            .zip(&retired)
+            .any(|(producer, entry)| !Arc::ptr_eq(&producer.entry, entry))
+        {
+            for (producer, entry) in Arc::make_mut(&mut updated).producers.values_mut().zip(retired) {
+                producer.entry = entry;
+            }
+        }
+
+        updated
+    }
+
     pub(crate) fn retire_selection(self: &Arc<Self>, stale: impl Fn(&ExecutionCondition) -> bool) -> Arc<Self> {
         let affected = self
             .unknown
