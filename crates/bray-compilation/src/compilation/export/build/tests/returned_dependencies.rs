@@ -4287,6 +4287,43 @@ fn requirement_proven(consumer: &crate::Compilation, name: &str) -> bool {
 }
 
 #[test]
+fn callers_keep_the_values_a_call_writes_through_distinct_exclusive_borrows() {
+    let api = r#"
+        module api;
+
+        struct Cell { mut value: bool; }
+
+        func set_both(pos left: &mut Cell, pos right: &mut Cell)
+        {
+            left.value = true;
+            right.value = false;
+        }
+    "#;
+
+    let source = r#"
+        module app;
+        using example.package.api;
+
+        func require_true(pos value: bool) requires(value) {}
+
+        func both(pos left: &mut example.package.api.Cell, pos right: &mut example.package.api.Cell)
+        {
+            example.package.api.set_both(left, right);
+            require_true(left.value && !right.value);
+        }
+    "#;
+
+    let provider = compilation(api);
+
+    for imported in [false, true] {
+        let consumer = imported_or_source_consumer(&provider, api, source, imported);
+
+        assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
+        assert!(requirement_proven(&consumer, "both"), "imported={imported}");
+    }
+}
+
+#[test]
 fn callers_rely_on_a_write_only_where_its_path_condition_holds() {
     let api = r#"
         module api;
