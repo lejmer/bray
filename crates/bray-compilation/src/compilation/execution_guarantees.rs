@@ -8,6 +8,8 @@ mod export;
 mod failure;
 mod imported;
 mod instantiation;
+#[cfg(test)]
+mod outcome_tests;
 mod predicate;
 mod projection;
 mod proof;

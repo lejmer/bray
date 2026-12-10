@@ -10,8 +10,7 @@ use bray_symbols::DependencyFailureKind;
 
 use super::id::AnalysisEdgeId;
 use super::model::{
-    AnalysisCaughtResult, AnalysisEdge, AnalysisEdgeKind, AnalysisOperationKind, AnalysisRefinement,
-    AnalysisResultPhase, ControlFlowGraph,
+    AnalysisEdge, AnalysisEdgeKind, AnalysisOperationKind, AnalysisRefinement, AnalysisResultPhase, ControlFlowGraph,
 };
 use bray_bound_tree::StorageDeferredProducer;
 
@@ -213,16 +212,16 @@ pub(super) trait OutcomeState: Clone {
 
 /// Runs the cleanup suffixes captured while one operation was applied to every outcome lane.
 ///
-/// Suffixes of one outcome path at the same cursor join before they run, whichever lane captured them. Each
+/// Suffixes of one outcome key at the same cursor join before they run, whichever lane captured them. Each
 /// fault in an expanded array resumes the later elements, and each run defers after one element. Joining at
 /// every element keeps the work linear in the number of elements. Earlier positions run first, so they can
 /// contribute to later suffixes.
-pub(super) fn continue_cleanup<S: OutcomeState + Eq>(
+pub(super) fn continue_cleanup<K: Clone + Ord, S: OutcomeState + Eq>(
     operation: AnalysisOperationId,
-    mut incoming: Vec<(Option<OutcomePath>, S)>,
+    mut incoming: Vec<(K, S)>,
     mut apply: impl FnMut(&mut S, &mut Vec<S>) -> bool,
     mut merge: impl FnMut(&mut S, &S) -> bool,
-    mut reached: impl FnMut(Option<OutcomePath>, S),
+    mut reached: impl FnMut(K, S),
 ) {
     use std::collections::btree_map::Entry;
 
@@ -263,9 +262,7 @@ pub(super) fn continue_cleanup<S: OutcomeState + Eq>(
             break;
         };
 
-        if reach_cleanup_iteration(&mut iterations, path.as_ref(), &mut state, &mut merge)
-            && apply(&mut state, &mut captured)
-        {
+        if reach_cleanup_iteration(&mut iterations, &path, &mut state, &mut merge) && apply(&mut state, &mut captured) {
             reached(path.clone(), state);
         }
 
@@ -273,9 +270,9 @@ pub(super) fn continue_cleanup<S: OutcomeState + Eq>(
     }
 }
 
-fn reach_cleanup_iteration<S: OutcomeState>(
-    iterations: &mut BTreeMap<(Option<OutcomePath>, CleanupProgress), S>,
-    path: Option<&OutcomePath>,
+fn reach_cleanup_iteration<K: Clone + Ord, S: OutcomeState>(
+    iterations: &mut BTreeMap<(K, CleanupProgress), S>,
+    path: &K,
     state: &mut S,
     merge: impl FnOnce(&mut S, &S) -> bool,
 ) -> bool {
@@ -285,7 +282,7 @@ fn reach_cleanup_iteration<S: OutcomeState>(
         return true;
     };
 
-    match iterations.entry((path.cloned(), progress.clone())) {
+    match iterations.entry((path.clone(), progress.clone())) {
         Entry::Vacant(entry) => {
             entry.insert(state.clone());
         }
@@ -306,8 +303,6 @@ pub(super) enum OutcomeStep {
     Production(AnalysisEdgeId),
     NormalCall(BoundExecutionSite, usize),
     InvocationFailure(AnalysisEdgeId, usize),
-    /// Holds whether the catch caught a panic.
-    Catch(BoundExpressionId, bool),
     Frame(BoundExecutionSite, Option<StorageDeferredProducer>),
     TaskCompletion(BoundExecutionSite, bray_bound_tree::StorageTaskOutcome),
 }
@@ -352,26 +347,6 @@ pub(super) fn edge_path(
     }
 
     path.cloned()
-}
-
-/// Returns the path that keeps the result of a catch apart from the panic it caught.
-pub(super) fn catch_path(edge: &AnalysisEdge, path: Option<&OutcomePath>) -> Option<OutcomePath> {
-    let Some(AnalysisRefinement::CaughtResult { expression, outcome }) = edge.refinement() else {
-        return None;
-    };
-
-    // Code after a caught panic does not depend on which operation failed.
-    let steps = path.map(|path| path.as_ref()).unwrap_or_default();
-
-    let failure = steps
-        .iter()
-        .position(|step| matches!(step, OutcomeStep::InvocationFailure(..)))
-        .unwrap_or(steps.len());
-
-    Some(extend_path(
-        Some(&Arc::from(&steps[..failure])),
-        OutcomeStep::Catch(expression, outcome == AnalysisCaughtResult::Panicked),
-    ))
 }
 
 pub(super) fn result_production_edges(
@@ -432,9 +407,10 @@ impl<State> Default for FlowOutcomes<State> {
     }
 }
 
-impl<State: OutcomeState> FlowOutcomes<State> {
-    pub(super) const MAX_ALTERNATIVES: usize = 8;
+/// The most outcome lanes that the storage checks keep apart.
+pub(super) const MAX_ALTERNATIVES: usize = 8;
 
+impl<State: OutcomeState> FlowOutcomes<State> {
     pub(super) fn entry(state: State) -> Self {
         Self {
             entries: vec![(Some(Arc::default()), state)],
@@ -457,33 +433,13 @@ impl<State: OutcomeState> FlowOutcomes<State> {
         self.take().flat_map(|(_, states)| states)
     }
 
-    pub(super) fn joined(&self, mut join: impl FnMut(&mut State, &State)) -> Option<Cow<'_, State>> {
-        let mut states = self.states();
-        let first = states.next()?;
-
-        let Some(second) = states.next() else {
-            return Some(Cow::Borrowed(first));
-        };
-
-        // The joined view cannot mutate the selected states retained by the solver.
-        let mut joined = first.clone();
-
-        join(&mut joined, second);
-
-        for state in states {
-            join(&mut joined, state);
-        }
-
-        Some(Cow::Owned(joined))
-    }
-
     pub(super) fn take(&mut self) -> impl Iterator<Item = (usize, OutcomeLane<State>)> + use<State> {
         let ordinary = std::mem::take(&mut self.entries);
         let cleanup = std::mem::take(&mut self.cleanup);
 
         std::iter::once(ordinary)
             .chain(cleanup.into_values())
-            .map(|lane| (Self::MAX_ALTERNATIVES - lane.len(), lane))
+            .map(|lane| (MAX_ALTERNATIVES - lane.len(), lane))
     }
 
     pub(super) fn merge(
@@ -511,7 +467,7 @@ impl<State: OutcomeState> FlowOutcomes<State> {
             return join(state, &incoming);
         }
 
-        if path.is_none() || lane.len() == Self::MAX_ALTERNATIVES {
+        if path.is_none() || lane.len() == MAX_ALTERNATIVES {
             let mut outcomes = std::mem::take(lane).into_iter();
 
             let (_, mut combined) = outcomes.next().expect("widening has a reached outcome");
@@ -525,6 +481,78 @@ impl<State: OutcomeState> FlowOutcomes<State> {
         } else {
             lane.push((path, incoming.into_owned()));
             lane.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+        }
+
+        true
+    }
+}
+
+/// One reached state for ordinary flow and one for each saved cleanup position.
+#[derive(Clone, Eq, PartialEq)]
+pub(crate) struct CleanupStates<State> {
+    ordinary: Option<State>,
+    // Widening can combine facts at one saved position. It cannot combine positions.
+    cleanup: BTreeMap<CleanupProgress, State>,
+}
+
+impl<State> Default for CleanupStates<State> {
+    fn default() -> Self {
+        Self { ordinary: None, cleanup: BTreeMap::new() }
+    }
+}
+
+impl<State: OutcomeState> CleanupStates<State> {
+    pub(super) fn entry(state: State) -> Self {
+        Self { ordinary: Some(state), cleanup: BTreeMap::new() }
+    }
+
+    pub(super) fn states(&self) -> impl Iterator<Item = &State> {
+        self.ordinary.iter().chain(self.cleanup.values())
+    }
+
+    pub(super) fn into_states(self) -> impl Iterator<Item = State> {
+        self.ordinary.into_iter().chain(self.cleanup.into_values())
+    }
+
+    pub(super) fn take(&mut self) -> impl Iterator<Item = State> + use<State> {
+        std::mem::take(self).into_states()
+    }
+
+    pub(super) fn joined(&self, mut join: impl FnMut(&mut State, &State)) -> Option<Cow<'_, State>> {
+        let mut states = self.states();
+        let first = states.next()?;
+
+        let Some(second) = states.next() else {
+            return Some(Cow::Borrowed(first));
+        };
+
+        // The joined view cannot mutate the states retained by the solver.
+        let mut joined = first.clone();
+
+        join(&mut joined, second);
+
+        for state in states {
+            join(&mut joined, state);
+        }
+
+        Some(Cow::Owned(joined))
+    }
+
+    pub(super) fn merge(&mut self, incoming: Cow<'_, State>, join: impl FnOnce(&mut State, &State) -> bool) -> bool {
+        let current = match incoming.cleanup_progress() {
+            Some(progress) => self.cleanup.get_mut(progress),
+            None => self.ordinary.as_mut(),
+        };
+
+        if let Some(current) = current {
+            return join(current, &incoming);
+        }
+
+        match incoming.cleanup_progress().cloned() {
+            Some(progress) => {
+                self.cleanup.insert(progress, incoming.into_owned());
+            }
+            None => self.ordinary = Some(incoming.into_owned()),
         }
 
         true

@@ -123,6 +123,59 @@ pub(super) fn path_clauses(
     Some((own.chain(shared).chain([added, any(paths.clone())]).collect(), paths))
 }
 
+/// Facts that tie a joined value to the value it had on one path. Each tag and scalar component that the join
+/// gave a new name equals that path's component.
+pub(super) fn path_facts(
+    joined: &ExecutionCondition,
+    source: &ExecutionCondition,
+    facts: &mut Vec<ExecutionCondition>,
+) {
+    // A deferred value's frame carries its own selection guards.
+    if joined == source
+        || joined.deferred_value().is_some()
+        || source.deferred_value().is_some()
+        || source.contains_unknown() && source.component_projections().is_empty()
+    {
+        return;
+    }
+
+    if joined.known_variant().is_none()
+        && let Some(variant) = source.known_variant()
+    {
+        facts.push(joined.clone().matches_variant(variant));
+    }
+
+    let mut projections = joined.component_projections();
+
+    projections.extend(source.component_projections());
+
+    if projections.is_empty() {
+        let data = |value: &ExecutionCondition| {
+            !value.is_reference()
+                && !value.contains_unknown()
+                && !value.contains_trusted()
+                && !value.observes_live(None)
+        };
+
+        if data(joined) && data(source) {
+            let alias = ExecutionCondition::value_alias(joined.clone(), source.clone());
+
+            if !matches!(
+                alias.kind(),
+                crate::ExecutionConditionKind::Boolean(_) | crate::ExecutionConditionKind::Unknown
+            ) {
+                facts.push(alias);
+            }
+        }
+
+        return;
+    }
+
+    for projection in projections {
+        path_facts(&joined.clone().project(projection), &source.clone().project(projection), facts);
+    }
+}
+
 pub(super) fn common_current_owner(
     left: &ExecutionCondition,
     right: &ExecutionCondition,

@@ -308,6 +308,17 @@ fn join_observations<'a>(
 
     joins |= current_changed;
 
+    // Each joined value equals its predecessor's value on that predecessor's path.
+    let mut paths = [Vec::new(), Vec::new()];
+
+    for (place, joined) in &joined_values {
+        for (state, facts) in [&*target, incoming].into_iter().zip(&mut paths) {
+            if let Some(source) = place.value_in(&state.current) {
+                super::super::joins::path_facts(joined, &source, facts);
+            }
+        }
+    }
+
     let pending_results = target
         .pending_results
         .keys()
@@ -376,6 +387,10 @@ fn join_observations<'a>(
         );
 
         joins |= value != &joined || other != &joined;
+
+        for (source, facts) in [value, other].into_iter().zip(&mut paths) {
+            super::super::joins::path_facts(&joined, source, facts);
+        }
 
         result_replacements(
             value,
@@ -464,6 +479,14 @@ fn join_observations<'a>(
         incoming.join_values(&right_substitution, false);
 
         super::super::witnesses::retain_conditional_guarantees(target, incoming, &conditional);
+
+        let [left_paths, right_paths] = paths;
+
+        for (state, facts) in [(&mut *target, left_paths), (&mut *incoming, right_paths)] {
+            for fact in facts {
+                fact.assume(true, &mut state.assumptions);
+            }
+        }
 
         for (condition, holds) in joined_facts {
             condition.clone().assume(holds, &mut target.assumptions);

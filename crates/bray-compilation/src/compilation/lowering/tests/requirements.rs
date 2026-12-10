@@ -439,6 +439,36 @@ fn an_arm_with_its_own_merge_can_be_ruled_out_in_any_arm_order() {
     }
 }
 
+#[test]
+fn a_merged_variable_equals_its_value_on_each_alternative() {
+    // `picked` holds `limit` on one alternative and `0` on the other, so a later `limit < 10` establishes
+    // `picked < 10`.
+    for (call, accepted) in [
+        ("if limit < 10 { bounded(picked); }", true),
+        ("bounded(picked);", false),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            func bounded(pos picked: u32)
+                requires(picked < 10) {{}}
+
+            func caller(pos flag: bool, pos limit: u32)
+            {{
+                let mut picked: u32 = 0;
+
+                if flag {{ picked = limit; }}
+
+                {call}
+            }}
+        "#
+        );
+
+        expect_proof(&source, accepted);
+    }
+}
+
 /// Checks that the requirement of the call in `source` is proven without a runtime check, or reported as unproven.
 fn expect_proof(source: &str, accepted: bool) {
     let compilation = compilation(source);
