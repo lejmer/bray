@@ -1,5 +1,5 @@
 use crate::execution_guarantees::ExecutionObservationKind;
-use bray_bound_tree::BoundOperator;
+use bray_bound_tree::{BoundOperator, StorageProjection};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
@@ -130,13 +130,15 @@ pub(super) fn path_clauses(
 /// that component: a constant, a computation, an input, a value that the joined storage still holds, or a fact
 /// on that path that reads a part of it. The last three stay readable after the join, so a later test can
 /// still constrain them. An alias to a value that nothing can constrain says nothing. A component that the
-/// path's `proof` shows inactive, such as the payload of an absent nullable, holds no value on that path. The
-/// join took that component from the other path, so it gets no fact.
+/// path's `proof` shows inactive, such as the payload of an absent nullable, holds no value on that path. So does a
+/// component at an `unheld` path below the value, such as one that was moved out. The join took that component from
+/// the other path, so it gets no fact.
 pub(super) fn path_facts(
     joined: &ExecutionCondition,
     source: &ExecutionCondition,
     proof: &crate::execution_guarantees::ExecutionProof<'_>,
     read: &mut impl FnMut(&ExecutionCondition) -> bool,
+    unheld: &[&[StorageProjection]],
     facts: &mut Vec<ExecutionCondition>,
 ) {
     // A deferred value's frame carries its own selection guards.
@@ -198,11 +200,25 @@ pub(super) fn path_facts(
             continue;
         }
 
+        let below = unheld
+            .iter()
+            .filter_map(|path| {
+                path.split_first()
+                    .filter(|(first, _)| **first == projection)
+                    .map(|(_, rest)| rest)
+            })
+            .collect::<Vec<_>>();
+
+        if below.iter().any(|path| path.is_empty()) {
+            continue;
+        }
+
         path_facts(
             &joined.clone().project(projection),
             &source.clone().project(projection),
             proof,
             read,
+            &below,
             facts,
         );
     }

@@ -305,8 +305,8 @@ pub(in crate::analysis::guarantee::flow) fn join_states(
 }
 
 /// Add to each predecessor's facts that every joined current value equals that predecessor's value on its path.
-/// A predecessor that holds no value at a place says nothing about the joined value there.
-/// Returns, for each predecessor, each place with facts and where its facts end.
+/// A predecessor that holds no value at a place, or at a component below it, says nothing about the joined value
+/// there. Returns, for each predecessor, each place with facts and where its facts end.
 fn current_path_facts<'a>(
     predecessors: [&ExecutionState; 2],
     joined_values: &'a BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
@@ -327,11 +327,19 @@ fn current_path_facts<'a>(
             if !unheld.contains(place)
                 && let Some(source) = place.value_in(&state.current)
             {
+                // The places below an owner sort right after it.
+                let below = unheld
+                    .range::<crate::ExecutionPlace, _>((std::ops::Bound::Excluded(place), std::ops::Bound::Unbounded))
+                    .take_while(|other| other.root == place.root && other.projections.starts_with(&place.projections))
+                    .map(|other| &other.projections[place.projections.len()..])
+                    .collect::<Vec<_>>();
+
                 super::super::joins::path_facts(
                     joined,
                     &source,
                     &state.ordinary_proof(),
                     &mut fact_reads(state, joined_values, read),
+                    &below,
                     facts,
                 );
 
@@ -523,6 +531,7 @@ fn join_observations<'a>(
                 source,
                 &state.ordinary_proof(),
                 &mut fact_reads(state, &joined_values, read),
+                &[],
                 facts,
             );
         }
@@ -1759,6 +1768,63 @@ mod tests {
             None,
             "the join keeps both paths"
         );
+    }
+
+    #[test]
+    fn a_moved_component_ties_no_value_to_its_owners_path() {
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        let integer = |value: i64| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
+                bray_symbols::ConstantValueData::new(
+                    crate::test_support::error_type(),
+                    bray_symbols::ConstantValueKind::Integer(crate::constant::from_big_integer(
+                        num_bigint::BigInt::from(value),
+                    )),
+                ),
+            )))
+        };
+
+        let selector = input(0);
+        let owner = crate::ExecutionPlace::slot(1);
+
+        let component = owner.clone().component(bray_bound_tree::StorageProjection::TupleElement(
+            bray_symbols::SymbolOrdinal::new(0),
+        ));
+
+        // Each path moved the component out of the owner, which still records its last value. The joined
+        // component holds one path's value, which says nothing about the other path.
+        let predecessor = |selected: bool, contents: i64| {
+            let mut state = ExecutionState::default();
+
+            selector.clone().assume(selected, &mut state.assumptions);
+
+            state.assign(
+                component.clone(),
+                ExecutionCondition::scalar_observation(input(2), integer(contents)),
+            );
+
+            state.current.retire(&component);
+
+            state
+        };
+
+        let block = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1);
+
+        for (first, second) in [(1, 0), (0, 1)] {
+            let mut joined = Some(predecessor(true, first));
+
+            super::merge(
+                &mut joined,
+                &Some(predecessor(false, second)),
+                super::ExecutionJoin::Block(block),
+            );
+
+            let joined = joined.expect("reachable join");
+
+            assert_eq!(joined.ordinary_proof().decide(&selector), None, "the join keeps both paths");
+        }
     }
 
     #[test]
