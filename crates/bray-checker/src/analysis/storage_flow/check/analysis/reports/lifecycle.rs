@@ -24,7 +24,7 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
         let mut on_row = |row, report: &[bray_symbols::ReportRequirement]| {
             report
                 .iter()
-                .filter(|item| item.guard.is_none_or(|term| guard(row, term).is_some()))
+                .filter(|item| item.guard.is_none_or(|term| guard(row, None, term).is_some()))
                 .map(|item| item.requirement.clone())
                 .collect::<Vec<_>>()
         };

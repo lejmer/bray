@@ -2039,7 +2039,8 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
 }
 
 /// A task's panic report forwarded through an observing function keeps only the dependency of the cleanup that the
-/// caller's arguments select.
+/// caller's arguments select. A report stored in a union payload holds only where the union has that variant, also
+/// through nested payloads, but the caller doesn't learn the variant from it.
 #[test]
 fn forwarded_task_panic_reports_reject_only_the_selected_escaping_dependency() {
     let provider = super::matrix::provider(
@@ -2068,12 +2069,83 @@ fn forwarded_task_panic_reports_reject_only_the_selected_escaping_dependency() {
         {
             return await stop(choose, left, right).start().join();
         }
+
+        union Either
+        {
+            First(pos run: RunResult<unit>);
+            Second(pos run: RunResult<unit>);
+        }
+
+        async func observe_nested(pos choose: bool, pos left: &bool, pos right: &bool) -> Either
+        {
+            return Either.First(await stop(choose, left, right).start().join());
+        }
+
+        async func observe_either(pos choose: bool, pos left: &bool, pos right: &bool) -> Either
+        {
+            let run = await stop(choose, left, right).start().join();
+            if choose
+            {
+                return Either.First(run);
+            }
+            return Either.Second(run);
+        }
     "#,
     );
 
     let source = r"
         module app;
         using api;
+        async func escaping_nested(pos choose: bool, pos right: &bool) -> Result<unit, PanicReport>
+        {
+            let local = choose;
+            let observed = await api.observe_nested(true, &local, right);
+            return match observed
+            {
+                case api.Either.First(run) { yield catch { try run; }; }
+                case api.Either.Second(run) { yield catch { try run; }; }
+            };
+        }
+        async func independent_nested(pos choose: bool, pos right: &bool) -> Result<unit, PanicReport>
+        {
+            let local = choose;
+            let observed = await api.observe_nested(false, &local, right);
+            return match observed
+            {
+                case api.Either.First(run) { yield catch { try run; }; }
+                case api.Either.Second(run) { yield catch { try run; }; }
+            };
+        }
+        async func escaping_first(pos choose: bool, pos right: &bool) -> Result<unit, PanicReport>
+        {
+            let local = choose;
+            let observed = await api.observe_either(choose, &local, right);
+            return match observed
+            {
+                case api.Either.First(run) { yield catch { try run; }; }
+                case api.Either.Second(run) { yield catch { try run; }; }
+            };
+        }
+        async func escaping_second(pos choose: bool, pos left: &bool) -> Result<unit, PanicReport>
+        {
+            let local = choose;
+            let observed = await api.observe_either(choose, left, &local);
+            return match observed
+            {
+                case api.Either.First(run) { yield catch { try run; }; }
+                case api.Either.Second(run) { yield catch { try run; }; }
+            };
+        }
+        func panicked(pos run: &RunResult<unit>)
+            requires(run matches RunResult.Panicked(_))
+        {
+        }
+        async func unestablished(pos choose: bool, pos right: &bool)
+        {
+            let local = choose;
+            let observed = await api.observe(false, &local, right);
+            panicked(&observed);
+        }
         async func escaping_forwarded(pos choose: bool, pos right: &bool) -> Result<unit, PanicReport>
         {
             let local = choose;
@@ -2100,9 +2172,42 @@ fn forwarded_task_panic_reports_reject_only_the_selected_escaping_dependency() {
             crate::test_support::with_fixture_caller(&provider, source)
         };
 
+        for name in ["escaping_nested", "escaping_first", "escaping_second", "escaping_forwarded"] {
+            let escaping = crate::test_support::source_function_storage_flow(&consumer, name);
+
+            bray_testing::assert_goal_state_diagnostic_kind(
+                escaping.diagnostics(),
+                bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
+            );
+        }
+
+        for name in ["independent_nested", "independent_forwarded"] {
+            let independent = crate::test_support::source_function_lowering(&consumer, name);
+
+            assert!(
+                independent.value().is_some() && !independent.diagnostics().has_errors(),
+                "{name}, imported={imported}: {independent:#?}"
+            );
+        }
+
+        // The variant that a stored report assumes doesn't become a fact of the caller.
         let rendered = super::fixtures::rendered_diagnostics(consumer.check_diagnostics());
 
-        eprintln!("\nRENDERED task-forwarded imported={imported}\n{rendered}\nEND");
+        let unproven = rendered
+            .lines()
+            .filter(|line| line.starts_with("DiagnosticCode(7149)"))
+            .collect::<Vec<_>>();
+
+        assert!(
+            matches!(&unproven[..], [line] if line.ends_with("observe(false, &local, right) matches Panicked`")),
+            "imported={imported}: {rendered}"
+        );
+
+        assert_eq!(
+            rendered.lines().filter(|line| line.starts_with("DiagnosticCode")).count(),
+            5,
+            "imported={imported}: {rendered}"
+        );
     }
 }
 

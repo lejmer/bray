@@ -170,11 +170,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         // A report keeps only the dependencies whose path condition can hold on the row that produced it.
         let mut guard = self.call_guard(Some(entry), summary.captured_values());
 
-        let mut bind_report = |report: &[bray_symbols::ReportRequirement], row| {
+        let mut bind_report = |report: &[bray_symbols::ReportRequirement], row, destination| {
             let mut groups = std::collections::BTreeMap::<_, Vec<_>>::new();
 
             for item in report {
-                if let Some(guard) = item.guard.map_or(Some(None), |term| guard(row, term)) {
+                if let Some(guard) = item.guard.map_or(Some(None), |term| guard(row, destination, term)) {
                     groups.entry(guard).or_default().push(item.requirement.clone());
                 }
             }
@@ -198,7 +198,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     .reports
                     .entry(FrameReportOwner::Boundary(CallReportOutput::DeferredCompleted))
                     .or_default()
-                    .insert(Some(index), bind_report(report, normal));
+                    .insert(Some(index), bind_report(report, normal, None));
             }
 
             for payload in row.report_payloads.iter() {
@@ -206,7 +206,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     .reports
                     .entry(FrameReportOwner::Payload(payload.destination.clone()))
                     .or_default()
-                    .insert(Some(index), bind_report(&payload.requirements, normal));
+                    .insert(
+                        Some(index),
+                        bind_report(&payload.requirements, normal, Some(&payload.destination)),
+                    );
             }
         }
 
@@ -219,7 +222,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     .reports
                     .entry(FrameReportOwner::Boundary(CallReportOutput::DeferredAbnormal(row.kind)))
                     .or_default()
-                    .insert(Some(index), bind_report(report, bray_bound_tree::StorageEffectRow::Abnormal(kind, index)));
+                    .insert(
+                        Some(index),
+                        bind_report(report, bray_bound_tree::StorageEffectRow::Abnormal(kind, index), None),
+                    );
             }
         }
     }

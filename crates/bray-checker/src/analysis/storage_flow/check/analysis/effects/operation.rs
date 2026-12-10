@@ -217,7 +217,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let entry = execution.admitted_call(occurrence);
         let mut guard = self.execution.call_guard(entry, contracts.captured_values());
-        let mut possible = |row, term| guard(row, term).is_some();
+        let mut possible = |row, term| guard(row, None, term).is_some();
 
         for &(index, row) in admitted {
             selection.select_normal(index, row, false, &mut possible);

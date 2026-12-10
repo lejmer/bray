@@ -468,27 +468,31 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
     /// Where a callee item under a path condition holds on a row that the admitted call can take: `None` where the
     /// condition cannot hold, otherwise the caller's guard for it. The call names the callee's paths, so a guard on
-    /// path names alone keeps them. The guard of the row holds too, from `normal` for a normal row.
+    /// path names alone keeps them. The guard of the row holds too, from `normal` for a normal row. An item stored in
+    /// the result at `destination` holds only where the result has every variant whose payload holds it.
     pub(in crate::analysis) fn call_guard<'a>(
         &'a self,
         entry: Option<&'a crate::ExecutionCallEvidence>,
         normal: &'a [bray_symbols::CapturedValueOutcome],
-    ) -> impl FnMut(bray_bound_tree::StorageEffectRow, bray_symbols::ConstantTermId) -> Option<Option<bray_bound_tree::PathGuard>> + 'a
-    {
-        use crate::ExecutionCondition;
+    ) -> impl FnMut(
+        bray_bound_tree::StorageEffectRow,
+        Option<&bray_symbols::DependencySubject>,
+        bray_symbols::ConstantTermId,
+    ) -> Option<Option<bray_bound_tree::PathGuard>>
+    + 'a {
         use bray_bound_tree::StorageEffectRow;
-
-        let result = ExecutionCondition::unknown();
 
         let values = self.request.semantic_values();
         let mut rows = std::collections::BTreeMap::new();
 
-        move |row, guard| {
+        move |row, destination, guard| {
             let Some(entry) = entry else {
                 return Some(None);
             };
 
-            let assumptions = rows.entry(row).or_insert_with(|| {
+            let result = stored_result(values, destination);
+
+            let assumptions = rows.entry((row, result.clone())).or_insert_with(|| {
                 let mut assumptions = entry.assumptions.clone();
 
                 let guard = match row {
@@ -512,7 +516,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let proof = self.proofs.ordinary_proof(assumptions);
 
             // A guard that the call's facts imply leaves the item on every path.
-            proof.can_assume(&guard, true).then(|| guard.path_guard().filter(|_| proof.can_assume(&guard, false)))
+            proof
+                .can_assume(&guard, true)
+                .then(|| guard.path_guard().filter(|_| proof.can_assume(&guard, false)))
         }
     }
 
@@ -646,4 +652,48 @@ impl<C: CheckerRequestContext + ?Sized> FixedPointDomain for ExecutionFlowDomain
             .saturating_mul(graph.operations().len().saturating_add(graph.edges().len()).saturating_add(1))
             .saturating_mul(16)
     }
+}
+
+/// The result of a call as far as an item stored at `destination` knows it. A value stored in a union variant's payload
+/// field exists only where the union has that variant, so each payload field on the path fixes the tag of its union.
+fn stored_result(
+    values: &bray_symbols::SemanticValueStore,
+    destination: Option<&bray_symbols::DependencySubject>,
+) -> crate::ExecutionCondition {
+    use crate::{ExecutionCondition, ExecutionConditionKind};
+    use bray_symbols::{DependencyProjection, DependencySubjectRoot};
+
+    let mut result = ExecutionCondition::unknown();
+
+    let Some(destination) =
+        destination.filter(|destination| destination.subject_root() == DependencySubjectRoot::Result)
+    else {
+        return result;
+    };
+
+    for projection in destination.projections().iter().rev() {
+        let variant = match projection {
+            DependencyProjection::UnionPayloadField { variant, .. } => Some(*variant),
+            _ => None,
+        };
+
+        if variant.is_none() && result.is_unknown() {
+            continue;
+        }
+
+        let Some(projection) = crate::storage::storage_projection(values, *projection) else {
+            result = ExecutionCondition::unknown();
+            continue;
+        };
+
+        if !result.is_unknown() {
+            result = ExecutionCondition::constructed(ExecutionCondition::unknown(), [(projection, result)].into());
+        }
+
+        if let Some(variant) = variant {
+            result = ExecutionCondition::new(ExecutionConditionKind::Tagged(variant, result.into()));
+        }
+    }
+
+    result
 }

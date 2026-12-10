@@ -374,7 +374,7 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
         {
             let row = bray_bound_tree::StorageEffectRow::Normal(index);
 
-            match self.report_snapshot(&transfer, occurrence, report, |term| guard(row, term)) {
+            match self.report_snapshot(&transfer, occurrence, report, |term| guard(row, Some(destination), term)) {
                 Ok(snapshot) => {
                     supports
                         .entry(destination)
@@ -448,7 +448,7 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
                 (_, row) => bray_bound_tree::StorageEffectRow::Normal(row.unwrap_or_default()),
             };
 
-            match self.report_snapshot(&transfer, occurrence, report, |term| guard(effect_row, term)) {
+            match self.report_snapshot(&transfer, occurrence, report, |term| guard(effect_row, None, term)) {
                 Ok(snapshot) => {
                     state
                         .result_dependencies

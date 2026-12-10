@@ -489,7 +489,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) -> Option<(EffectOutcomes, Option<EffectRows>)> {
         let entry = &candidate.entry;
         let mut guard = self.execution.call_guard(Some(entry), &[]);
-        let mut possible = |row, term| guard(row, term).is_some();
+        let mut possible = |row, term| guard(row, None, term).is_some();
         let mut selection;
 
         let (templates, routes, rows, count) = if let Some(site) = source.local() {

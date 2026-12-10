@@ -78,7 +78,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     _ => bray_bound_tree::StorageEffectRow::Normal(row),
                 };
 
-                let dependencies = report(Some((source, contract, &mut |term| guard(effect_row, term))))?;
+                let dependencies = report(Some((source, contract, &mut |term| guard(effect_row, None, term))))?;
 
                 producer
                     .reports
@@ -89,7 +89,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             for (row, destination, contract) in reports.payloads() {
                 let effect_row = bray_bound_tree::StorageEffectRow::Normal(row);
-                let dependencies = report(Some((source, contract, &mut |term| guard(effect_row, term))))?;
+                let dependencies =
+                    report(Some((source, contract, &mut |term| guard(effect_row, Some(destination), term))))?;
 
                 producer
                     .reports
