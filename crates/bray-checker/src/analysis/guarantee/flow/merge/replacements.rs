@@ -373,14 +373,19 @@ pub(in crate::analysis::guarantee::flow) fn result_replacements(
         } => {
             let source = value.current_referent().unwrap_or(contents);
 
-            let joined = joined.current_referent().unwrap_or_else(|| match joined.kind() {
-                crate::ExecutionConditionKind::Observation {
-                    contents,
-                    kind: ObservationKind::Owned | ObservationKind::Reference,
-                    ..
-                } => contents.as_ref(),
-                _ => joined,
-            });
+            // The joined value can keep a capture that this predecessor lacks.
+            // Its contents still pair with the source contents, never with the
+            // whole observation, whose owner names the storage and not a value.
+            let joined = joined
+                .current_referent()
+                .unwrap_or_else(|| match joined.value_inside_capture().kind() {
+                    crate::ExecutionConditionKind::Observation {
+                        contents,
+                        kind: ObservationKind::Owned | ObservationKind::Reference,
+                        ..
+                    } => contents.as_ref(),
+                    _ => joined,
+                });
 
             result_replacements(source, joined, stable_values, stable_identities, values, identities);
         }
@@ -669,6 +674,56 @@ mod tests {
             input(2).with_joined_values(&values, &identities),
             input(3),
             "the overwritten observation still moves to its new contents"
+        );
+    }
+
+    #[test]
+    fn a_captured_joined_owner_keeps_the_returned_value_apart_from_its_storage() {
+        let (unit, expressions) = crate::test_support::integer_expression_unit(bray_bound_tree::BoundUnitId::new(0), 1);
+
+        let mut plan = bray_bound_tree::StoragePlanBuilder::new(unit.unit(), unit.key().kind());
+
+        let slot = plan
+            .push_identity(bray_bound_tree::StorageIdentity::Temporary(expressions[0]))
+            .expect("the captured call result has a storage slot");
+
+        let capture = bray_bound_tree::StorageCapturedValue::new(
+            bray_bound_tree::StorageTarget::storage(bray_bound_tree::StoragePath::root(slot)),
+            Default::default(),
+        );
+
+        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(id)));
+        let field = |id| bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(id));
+
+        // A call returns a moved argument. Its storage is still the caller's input.
+        let returned =
+            ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[0])).project(field(0));
+
+        let contents = |value| ExecutionCondition::constructed(returned.clone(), [(field(0), value)].into());
+        let owned = |value| ExecutionCondition::observation(input(0), contents(value), super::ObservationKind::Owned);
+
+        let mut values = BTreeMap::new();
+        let mut identities = BTreeMap::new();
+
+        super::result_replacements(
+            &owned(input(1)),
+            &owned(input(2)).captured_value(capture),
+            &Default::default(),
+            &Default::default(),
+            &mut values,
+            &mut identities,
+        );
+
+        assert_eq!(
+            returned.with_joined_values(&values, &identities),
+            returned,
+            "the returned value does not become the initial value of the storage it moved back into"
+        );
+
+        assert_eq!(
+            input(1).with_joined_values(&values, &identities),
+            input(2),
+            "the returned contents still move to the joined contents"
         );
     }
 
