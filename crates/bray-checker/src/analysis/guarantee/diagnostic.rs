@@ -159,6 +159,7 @@ fn condition<C: CheckerRequestContext + ?Sized>(
         crate::ExecutionConditionKind::Input(value) => named_value(scope, value, budget)?,
         crate::ExecutionConditionKind::Joined(_, value) => named_value(scope, &ValueName::initial(value), budget)?,
         crate::ExecutionConditionKind::Result => Condition::Result,
+        crate::ExecutionConditionKind::JoinPath(_) => Condition::Unknown,
         crate::ExecutionConditionKind::Expression(value) | crate::ExecutionConditionKind::ScopedCapability(value) => {
             expression(scope, *value, budget)?
         }

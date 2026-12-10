@@ -281,6 +281,32 @@ fn constant_bodies_do_not_check_established_assertions() {
 }
 
 #[test]
+fn a_fact_from_one_branch_establishes_requirements_where_a_later_condition_selects_that_branch() {
+    for (call, accepted) in [
+        ("if flag { bounded(limit); }", true),
+        ("bounded(limit);", false),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            func bounded(pos limit: i32)
+                requires(limit < 10) {{}}
+
+            func caller(pos flag: bool, pos limit: i32)
+            {{
+                if flag {{ assert(limit < 10); }}
+
+                {call}
+            }}
+        "#
+        );
+
+        expect_proof(&source, accepted);
+    }
+}
+
+#[test]
 fn ordinary_parts_of_trusted_requirements_establish_requirements() {
     let compilation = compilation(
         r#"
@@ -306,6 +332,126 @@ fn ordinary_parts_of_trusted_requirements_establish_requirements() {
     );
 
     assert!(!caller_emits_runtime_predicates(&compilation));
+}
+
+#[test]
+fn a_fact_from_one_arm_of_three_needs_both_other_arms_ruled_out_in_any_arm_order() {
+    let orders = [
+        ["A", "B", "C"],
+        ["A", "C", "B"],
+        ["B", "A", "C"],
+        ["B", "C", "A"],
+        ["C", "A", "B"],
+        ["C", "B", "A"],
+    ];
+
+    for order in orders {
+        for asserted in ["A", "B", "C"] {
+            let arms = order
+                .map(|arm| {
+                    if arm == asserted {
+                        format!("case .{arm} {{ assert(limit < 10); }}")
+                    } else {
+                        format!("case .{arm} {{}}")
+                    }
+                })
+                .join(" ");
+
+            let other = order
+                .into_iter()
+                .find(|arm| *arm != asserted)
+                .expect("three arms have another arm");
+
+            // Ruling out both other arms establishes the fact. Ruling out only one of them doesn't.
+            for (condition, accepted) in [
+                (format!("pick matches .{asserted}"), true),
+                (format!("!(pick matches .{other})"), false),
+            ] {
+                let source = format!(
+                    r#"
+                    module app;
+
+                    union Pick {{ A; B; C; }}
+
+                    func bounded(pos limit: i32)
+                        requires(limit < 10) {{}}
+
+                    func caller(pos pick: &Pick, pos limit: i32)
+                    {{
+                        match pick {{ {arms} }}
+
+                        if {condition} {{ bounded(limit); }}
+                    }}
+                "#
+                );
+
+                expect_proof(&source, accepted);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_arm_with_its_own_merge_can_be_ruled_out_in_any_arm_order() {
+    let orders = [
+        ["A", "B", "C"],
+        ["A", "C", "B"],
+        ["B", "A", "C"],
+        ["B", "C", "A"],
+        ["C", "A", "B"],
+        ["C", "B", "A"],
+    ];
+
+    for order in orders {
+        let arms = order
+            .map(|arm| match arm {
+                "A" => "case .A { assert(limit < 10); }",
+                "B" => "case .B {}",
+                _ => "case .C { if flag { assert(first < 0); } else { assert(second < 0); } }",
+            })
+            .join(" ");
+
+        // The third arm is ruled out only when neither of its own branches can have run.
+        for (condition, accepted) in [
+            ("!(pick matches .B) && first >= 0 && second >= 0", true),
+            ("!(pick matches .B) && first >= 0", false),
+        ] {
+            let source = format!(
+                r#"
+                module app;
+
+                union Pick {{ A; B; C; }}
+
+                func bounded(pos limit: i32)
+                    requires(limit < 10) {{}}
+
+                func caller(pos pick: &Pick, pos flag: bool, pos first: i32, pos second: i32, pos limit: i32)
+                {{
+                    match pick {{ {arms} }}
+
+                    if {condition} {{ bounded(limit); }}
+                }}
+            "#
+            );
+
+            expect_proof(&source, accepted);
+        }
+    }
+}
+
+/// Checks that the requirement of the call in `source` is proven without a runtime check, or reported as unproven.
+fn expect_proof(source: &str, accepted: bool) {
+    let compilation = compilation(source);
+
+    bray_testing::assert_goal_state_diagnostic_outcome(
+        compilation.check_diagnostics(),
+        (!accepted).then_some(bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven),
+        source,
+    );
+
+    if accepted {
+        assert!(!caller_emits_runtime_predicates(&compilation), "{source}");
+    }
 }
 
 #[test]

@@ -80,10 +80,12 @@ supplies a valid complete carrier and matching dependencies. An absent nullable 
 
 ## Guarantees at a merge
 
-A [flow-state merge](../expressions/expression-results.md#flow-state-merge) retains a condition only when it can be
-established for every reaching alternative. A fact established on only one branch is unavailable after the merge.
-A common consequence can survive even when the incoming facts have different expressions, if the
-[rules below](#required-evidence-and-proof-limits) establish that consequence on each alternative.
+A [flow-state merge](../expressions/expression-results.md#flow-state-merge) keeps every condition that can be
+established for every reaching alternative. A common consequence can survive even when the incoming facts have different
+expressions, if the [rules below](#required-evidence-and-proof-limits) establish that consequence on each alternative.
+A condition established on only some alternatives stays available under the condition that one of those alternatives
+was taken, as the merge rule below describes. It can be established again once later conditions rule out the other
+alternatives.
 
 Retained witness carriers and dependency sets describe possible incoming values. Their presence alone does not prove a
 condition. A witness-backed guarantee requires a complete valid carrier and matching dependencies on every relevant
@@ -100,8 +102,10 @@ A condition satisfies a requirement when the rules below establish it. Every imp
 and no others, so the same program is accepted everywhere.
 
 1. **Known conditions.** An available condition satisfies an equal requirement.
-2. **And, or, not.** When `a && b` holds, both sides hold. When `a || b` holds and one side does not, the other side
-   holds.
+2. **And, or, not.** `!a` holds when `a` does not hold, and does not hold when `a` holds. When `a && b` holds, both
+   sides hold. When both sides hold, `a && b` holds. When one side does not hold, `a && b` does not hold. When `a && b`
+   does not hold and one side holds, the other side does not hold. `a || b` means `!(!a && !b)`, so when `a || b` holds
+   and one side does not, the other side holds.
 3. **Equal values.** Equal integers, `bool`, `char` and string values can replace each other in any condition, and so
    can a value and its copy. A pure call or predicate gives equal results for arguments that can replace each other.
    Different literals of these types are different values. A union value has exactly one of its variants.
@@ -157,9 +161,23 @@ and no others, so the same program is accepted everywhere.
    apply to it like to any other value.
 9. **Predicates.** A call to a predicate with a visible body means the same as that body. A predicate or contract can't
    depend on itself, neither directly nor through other predicates and functions.
-10. **Contradiction.** A requirement holds when it can't be false under rules 1 to 9 and the available conditions. For
+10. **Merges.** A merge gives each of its alternatives a path condition that no expression can name. A path condition
+    holds where its alternative was taken, and at least one of them holds. When conditions `c` hold on some alternatives
+    and not on the others, `!(p1 || ... || pk) || c` is available after the merge, where `p1` to `pk` stand for the path
+    conditions of the alternatives on which `c` holds. The path conditions are otherwise unknown. Reasoning uses these
+    conditions only through rule 2, and never considers the alternatives separately. The order of the alternatives
+    doesn't change what can be established. A condition about a variable describes the value it holds at the merge.
+    After a later assignment, the condition no longer describes the variable. Conditions about storage that can change
+    without an assignment to the variable, and conditions that need trusted evidence, don't take part. The start of a
+    loop is not such a merge. It keeps only the conditions that hold on entry and on every path back to the start, and
+    no path condition of a merge inside the loop is available there.
+
+    For example, after `if flag { assert(limit < 10); }`, the conditions `!p1 || (flag && limit < 10)`, `!p2 || !flag`
+    and `p1 || p2` are available. Inside a later `if flag`, `!flag` doesn't hold, so `!p2` holds by rule 2. Then `p1`
+    holds, so `flag && limit < 10` holds.
+11. **Contradiction.** A requirement holds when it can't be false under rules 1 to 10 and the available conditions. For
     real numbers, `a < b` being false says no more than that, as in rule 4.
-11. **Trusted conditions.** Only trusted evidence establishes a trusted condition. The opposite assumed in rule 10 is
+12. **Trusted conditions.** Only trusted evidence establishes a trusted condition. The opposite assumed in rule 11 is
     not evidence. Two owners with equal contents are still different owners, so evidence about one says nothing about
     the other.
 

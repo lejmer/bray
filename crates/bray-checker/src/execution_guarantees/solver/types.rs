@@ -396,7 +396,12 @@ impl ValueTypes {
 
     pub(super) fn is_boolean(&self, value: &ExecutionCondition) -> bool {
         match value.computed_value().kind() {
-            K::Boolean(_) | K::Predicate(..) | K::VariantTest(..) | K::Trusted(_) | K::Entry { .. } => true,
+            K::Boolean(_)
+            | K::Predicate(..)
+            | K::VariantTest(..)
+            | K::Trusted(_)
+            | K::Entry { .. }
+            | K::JoinPath(_) => true,
             K::Operation(operator, _) => !is_arithmetic(*operator),
             _ => matches!(self.scalar(value), Some(ScalarType::Boolean)),
         }

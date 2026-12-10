@@ -199,6 +199,23 @@ impl ControlFlowGraph {
         let mut order = vec![0; graph.blocks.len()];
 
         for (rank, component) in components.into_iter().enumerate() {
+            let cyclic = component.len() > 1
+                || component.iter().any(|block| {
+                    graph
+                        .block(*block)
+                        .expect("graph member exists")
+                        .successors()
+                        .iter()
+                        .any(|edge| graph.edge(*edge).expect("successor exists").target() == *block)
+                });
+
+            // The execution flow's joins take a new path name at every join that is not a loop
+            // header. They converge only because every cycle passes a loop header.
+            assert!(
+                !cyclic || component.iter().any(|block| graph.is_loop_header(*block)),
+                "cyclic component {component:?} of {unit:?} has no loop header"
+            );
+
             for block in component {
                 order[block.to_index().expect("component block has an index")] = rank;
             }

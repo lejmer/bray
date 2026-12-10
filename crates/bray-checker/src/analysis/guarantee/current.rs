@@ -1213,11 +1213,14 @@ mod tests {
 
             let mut cleanup = state.assumptions.clone();
 
-            guard.assume(true, &mut cleanup);
+            guard.clone().assume(true, &mut cleanup);
             assert_eq!(claim.prove_trusted(&state.trusted_assumptions, &cleanup), Some(true));
 
-            assert!(
-                !merge_execution(&mut joined, &Some(right), None.into()),
+            merge_execution(&mut joined, &Some(right), None.into());
+
+            assert_eq!(
+                joined.expect("reachable join").current.availability(&place),
+                ValueAvailability::Guarded(guard),
                 "availability joins must converge"
             );
         }

@@ -28,6 +28,15 @@ pub(crate) struct ExecutionState {
     pub(in crate::analysis::guarantee) admitted_failure:
         Option<(bray_bound_tree::BoundExecutionSite, std::sync::Arc<Self>)>,
     pub(in crate::analysis::guarantee) completion_dependencies: PersistentSet<crate::ExecutionCompletionDependency>,
+    // The number of the latest join whose path facts can still be named on this execution.
+    // Every path that a fact in this state names, records included, is at most this number.
+    // A join takes the next number as a fresh name. So a state built from `Default` must
+    // not receive facts copied from another state, or two unrelated joins share one name.
+    pub(in crate::analysis::guarantee) join_paths: u32,
+    // The block and path names of the join that built this state, while it still gathers the
+    // predecessors of that block. A later predecessor of the same block joins it as one more
+    // alternative with its own name instead of nesting the earlier ones.
+    pub(in crate::analysis::guarantee) open_join: Option<(crate::analysis::id::AnalysisBlockId, std::ops::Range<u32>)>,
 }
 
 impl Default for ExecutionState {
@@ -48,6 +57,8 @@ impl Default for ExecutionState {
             cleanup: None,
             admitted_failure: None,
             completion_dependencies: PersistentSet::new(),
+            join_paths: 0,
+            open_join: None,
         }
     }
 }

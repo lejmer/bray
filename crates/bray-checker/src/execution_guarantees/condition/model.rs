@@ -123,6 +123,10 @@ pub enum ExecutionConditionKind {
     PostState(bray_bound_tree::StorageMutation, Arc<ExecutionCondition>),
     /// The current value of storage where control-flow predecessors meet.
     Joined(ExecutionJoinSite, crate::execution_guarantees::ExecutionPlace),
+    /// Whether the numbered join was reached from its incoming side rather than from the side it already held.
+    /// Each join along one execution takes a new number, so a fact that holds on only one side survives the join
+    /// as "this side implies the fact".
+    JoinPath(u32),
     /// A produced opaque scalar datum with an immutable execution identity and no owner authority.
     ScalarValue(Arc<ExecutionCondition>),
     /// A proof-only correspondence between the same immutable data observations.
@@ -184,6 +188,8 @@ pub(in crate::execution_guarantees) struct ConditionNode {
     // Each storage mutation that can invalidate a subterm sets one bit. A
     // mutation whose bit is absent cannot invalidate this condition.
     mutations: u64,
+    // The highest join path number that this condition names, or zero.
+    join_path: u32,
     depth: u32,
     // The two caches below are memos of the fields above. Hashing, equality and
     // ordering must never read them, because conditions are map and set keys and
@@ -235,6 +241,12 @@ impl ConditionNode {
 
         let mut roots = kind.root_bit();
         let mut mutations = kind.mutation_bits();
+
+        let mut join_path = match &kind {
+            ExecutionConditionKind::JoinPath(path) => *path,
+            _ => 0,
+        };
+
         let mut depth = 1;
 
         // One pass keeps node construction to a single child iterator.
@@ -244,6 +256,7 @@ impl ConditionNode {
             contains_redundant_reference_context |= child.contains_redundant_reference_context();
             roots |= child.0.roots;
             mutations |= child.0.mutations;
+            join_path = join_path.max(child.0.join_path);
             depth = depth.max(child.0.depth + 1);
 
             std::ops::ControlFlow::Continue(())
@@ -267,6 +280,7 @@ impl ConditionNode {
             prefix_starts_empty,
             roots,
             mutations,
+            join_path,
             depth,
             without_storage: OnceLock::new(),
             values: OnceLock::new(),
@@ -363,6 +377,11 @@ impl ExecutionCondition {
 
     pub(super) fn contains_deferred(&self) -> bool {
         self.0.contains_deferred
+    }
+
+    /// The highest join path number that this condition names, or zero when it names none.
+    pub(crate) fn last_join_path(&self) -> u32 {
+        self.0.join_path
     }
 
     /// The root bits of every identified value or storage root in this condition.
@@ -534,6 +553,7 @@ impl ExecutionCondition {
             | ExecutionConditionKind::ScopedCapability(_)
             | ExecutionConditionKind::PostState(_, _)
             | ExecutionConditionKind::Joined(..)
+            | ExecutionConditionKind::JoinPath(_)
             | ExecutionConditionKind::ScalarValue(_)
             | ExecutionConditionKind::InitializedSnapshot(_, _, _)
             | ExecutionConditionKind::Unknown => false,
