@@ -88,9 +88,10 @@ was taken, as the merge rule below describes. It can be established again once l
 alternatives.
 
 Retained witness carriers and dependency sets describe possible incoming values. Their presence alone does not prove a
-condition. A witness-backed guarantee requires a complete valid carrier and matching dependencies on every relevant
-alternative. Deferred computations retain only the completion guarantees common to every possible producer, while
-preserving all possible dependencies and obligations.
+condition. A witness-backed guarantee holds after the merge when every relevant alternative supplies a complete valid
+carrier and matching dependencies. A carrier that only some alternatives supply establishes its guarantee under the
+merge rule, once later conditions rule out the alternatives without it. Deferred computations retain only the completion
+guarantees common to every possible producer, while preserving all possible dependencies and obligations.
 
 ## Required evidence and proof limits
 
@@ -164,17 +165,25 @@ and no others, so the same program is accepted everywhere.
 10. **Merges.** A merge gives each of its alternatives a path condition that no expression can name. A path condition
     holds where its alternative was taken, and at least one of them holds. When conditions `c` hold on some alternatives
     and not on the others, `!(p1 || ... || pk) || c` is available after the merge, where `p1` to `pk` stand for the path
-    conditions of the alternatives on which `c` holds. The path conditions are otherwise unknown. Reasoning uses these
-    conditions only through rule 2, and never considers the alternatives separately. The order of the alternatives
-    doesn't change what can be established. A condition about a variable describes the value it holds at the merge.
-    After a later assignment, the condition no longer describes the variable. Conditions about storage that can change
-    without an assignment to the variable, and conditions that need trusted evidence, don't take part. The start of a
-    loop is not such a merge. It keeps only the conditions that hold on entry and on every path back to the start, and
-    no path condition of a merge inside the loop is available there.
+    conditions of the alternatives on which `c` holds. A value that the merge combines, such as a variable assigned on
+    only some alternatives, equals the value it had on each alternative under the same conditions. The path conditions
+    are otherwise unknown. Reasoning uses these conditions only through rule 2, and never considers the alternatives
+    separately. The order of the alternatives doesn't change what can be established. A condition about a variable
+    describes the value it holds at the merge. After a later assignment, the condition no longer describes the variable.
+    Conditions about storage that can change without an assignment to the variable don't take part. Trusted evidence
+    takes part only through a witness carrier. The start of a loop is not such a merge. It keeps only the conditions
+    that hold on entry and on every path back to the start, and no path condition of a merge inside the loop is
+    available there.
 
     For example, after `if flag { assert(limit < 10); }`, the conditions `!p1 || (flag && limit < 10)`, `!p2 || !flag`
     and `p1 || p2` are available. Inside a later `if flag`, `!flag` doesn't hold, so `!p2` holds by rule 2. Then `p1`
     holds, so `flag && limit < 10` holds.
+
+    With `picked` set to `0` before `if flag { picked = limit; }`, the conditions `!p1 || picked == limit`,
+    `!p2 || picked == 0` and `p1 || p2` are available after the merge. They describe the value `picked` holds there. A
+    later `limit < 10` establishes `picked < 10` by rule 11. If `picked >= 10` held, the chains of rule 4 would show
+    that neither `picked == limit` nor `picked == 0` holds. By rule 2, the first two conditions would then give `!p1`
+    and `!p2`, which contradicts `p1 || p2`.
 11. **Contradiction.** A requirement holds when it can't be false under rules 1 to 10 and the available conditions. For
     real numbers, `a < b` being false says no more than that, as in rule 4.
 12. **Trusted conditions.** Only trusted evidence establishes a trusted condition. The opposite assumed in rule 11 is
