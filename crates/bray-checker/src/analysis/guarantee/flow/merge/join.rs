@@ -330,6 +330,15 @@ fn current_path_facts(
     }
 }
 
+/// Assume each predecessor's path facts into that predecessor.
+fn assume_path_facts(predecessors: [&mut ExecutionState; 2], paths: [Vec<ExecutionCondition>; 2]) {
+    for (state, facts) in predecessors.into_iter().zip(paths) {
+        for fact in facts {
+            fact.assume(true, &mut state.assumptions);
+        }
+    }
+}
+
 /// Whether something can constrain the value after the join: a fact of the state reads it, or the joined
 /// storage still holds it. The values are collected once per join.
 fn fact_reads<'a>(
@@ -394,7 +403,11 @@ fn join_observations<'a>(
     let mut paths = [Vec::new(), Vec::new()];
     let mut read = [None, None];
 
-    current_path_facts([&*target, incoming], &joined_values, &unheld, &mut paths, &mut read);
+    // A loop header names no path, so path facts would tie nothing there. Its back edge also still reads the
+    // header's names from the previous iteration, so a fact there would equate two iterations' values.
+    if names.is_some() {
+        current_path_facts([&*target, incoming], &joined_values, &unheld, &mut paths, &mut read);
+    }
 
     let pending_results = target
         .pending_results
@@ -469,6 +482,7 @@ fn join_observations<'a>(
             .into_iter()
             .zip(&mut paths)
             .zip(&mut read)
+            .filter(|_| names.is_some())
         {
             super::super::joins::path_facts(
                 &joined,
@@ -576,13 +590,7 @@ fn join_observations<'a>(
 
         super::super::witnesses::retain_conditional_guarantees(target, incoming, &conditional);
 
-        let [left_paths, right_paths] = paths;
-
-        for (state, facts) in [(&mut *target, left_paths), (&mut *incoming, right_paths)] {
-            for fact in facts {
-                fact.assume(true, &mut state.assumptions);
-            }
-        }
+        assume_path_facts([&mut *target, &mut *incoming], paths);
 
         for (condition, holds) in joined_facts {
             condition.clone().assume(holds, &mut target.assumptions);
@@ -1604,6 +1612,69 @@ mod tests {
             None,
             "the join keeps both paths"
         );
+    }
+
+    #[test]
+    fn a_loop_header_ties_no_fact_that_its_back_edge_refutes() {
+        use bray_symbols::ConstantValueKind;
+
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        let integer = |value| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
+                bray_symbols::ConstantValueData::new(
+                    crate::test_support::error_type(),
+                    ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(value)),
+                ),
+            )))
+        };
+
+        let place = crate::ExecutionPlace::slot(0);
+
+        let header = super::ExecutionJoin::LoopHeader(super::AnalysisBlockId::from_slot(
+            bray_bound_tree::BoundUnitId::new(0),
+            1,
+        ));
+
+        let mut entry = ExecutionState::default();
+
+        entry.assign(place.clone(), ExecutionCondition::scalar_observation(input(1), integer(0)));
+
+        // The back edge reads the header's counter and adds one.
+        let advance = |state: &ExecutionState| {
+            let mut back = state.clone();
+            let counter = state.current.live_value(&place).expect("the counter is initialized");
+
+            back.assign(
+                place.clone(),
+                ExecutionCondition::scalar_observation(
+                    input(1),
+                    ExecutionCondition::operation(
+                        bray_bound_tree::BoundOperator::Add,
+                        vec![counter.computed_value().clone(), integer(1)],
+                    ),
+                ),
+            );
+
+            back
+        };
+
+        let mut first = entry.clone();
+
+        super::join_states(&mut first, &advance(&entry), header);
+
+        // From the second iteration on, the back edge's counter is the header's joined counter plus one. A fact
+        // that the joined counter equals it would refute the back edge.
+        let back = advance(&first);
+
+        let (joined, ..) = super::join_observations(&mut entry.clone(), &back, header, None);
+
+        let proof = back.ordinary_proof();
+
+        for (fact, holds) in joined.assumptions.iter() {
+            assert_ne!(proof.decide(fact), Some(!holds), "the back edge refutes {fact:?}");
+        }
     }
 
     #[test]
