@@ -283,14 +283,19 @@ pub(in crate::analysis::guarantee::flow) fn result_replacements(
         borrowed_replacements(value, joined, stable_values, values);
     }
 
-    let contents = value.value_inside_capture();
+    // An extracted nullable payload keeps the snapshot that its owner constructed.
+    fn snapshot(value: &ExecutionCondition) -> &ExecutionCondition {
+        value.nullable_payload_snapshot().unwrap_or(value).value_inside_capture()
+    }
+
+    let contents = snapshot(value);
 
     if let crate::ExecutionConditionKind::Present(payload) = contents.kind() {
         if !stable_values.contains(value) {
             insert_replacement(values, value, joined);
         }
 
-        let joined_contents = joined.value_inside_capture();
+        let joined_contents = snapshot(joined);
 
         if contents != value && !stable_values.contains(contents) {
             insert_replacement(values, contents, joined_contents);
@@ -348,9 +353,11 @@ pub(in crate::analysis::guarantee::flow) fn result_replacements(
 
     // A complete owned snapshot also names its tag through the base observation.
     // Move that observation with its payload, preserving any independently live alias.
+    // Presence wraps its payload's existing owner, which moves with the payload below.
     if let (Some((role, owner)), Some((joined_role, joined_owner))) =
         (value.ownership_identity(), joined.ownership_identity())
         && role == joined_role
+        && !wraps_payload_owner(value, owner)
     {
         if owner != value
             && owner != joined_owner
@@ -460,8 +467,18 @@ fn borrowed_replacements(
     let observation = source.predicate_observation();
 
     // Predicates observe the same snapshot without its physical capture. The
-    // value rewrite still carries the full snapshot for storage consumers.
-    if observation != source && !observation.contains_unknown() && !stable.contains(&observation) {
+    // value rewrite still carries the full snapshot for storage consumers. A
+    // source without a capture is that predicate observation, so it names the
+    // joined predicate observation however the joined side was reached.
+    if observation == source {
+        if !stable.contains(&source) {
+            insert_replacement(values, &source, &joined.predicate_observation());
+        }
+
+        return;
+    }
+
+    if !observation.contains_unknown() && !stable.contains(&observation) {
         insert_replacement(values, &observation, &joined.predicate_observation());
     }
 
@@ -565,6 +582,22 @@ fn forget_replaced_data(
     for field in projections {
         forget_replaced_data(&source.clone().project(field), &joined.clone().project(field), values);
     }
+}
+
+/// Whether this nullable's payload has the nullable's own owner, so the nullable only wraps it.
+fn wraps_payload_owner(value: &ExecutionCondition, owner: &ExecutionCondition) -> bool {
+    let crate::ExecutionConditionKind::Observation { contents, .. } = value.value_inside_capture().kind() else {
+        return false;
+    };
+
+    let crate::ExecutionConditionKind::Constructed(_, fields) = contents.value_inside_capture().kind() else {
+        return false;
+    };
+
+    fields.iter().any(|(field, payload)| {
+        *field == bray_bound_tree::StorageProjection::NullableValue
+            && payload.ownership_identity().is_some_and(|(_, payload)| payload == owner)
+    })
 }
 
 fn insert_replacement(
@@ -814,6 +847,133 @@ mod tests {
         );
 
         assert_eq!(input(1).with_joined_values(&values, &identities), input(2));
+    }
+
+    #[test]
+    fn a_reference_reached_with_and_without_a_capture_names_one_joined_reference() {
+        let (unit, expressions) = crate::test_support::integer_expression_unit(bray_bound_tree::BoundUnitId::new(0), 1);
+
+        let mut plan = bray_bound_tree::StoragePlanBuilder::new(unit.unit(), unit.key().kind());
+
+        let slot = plan
+            .push_identity(bray_bound_tree::StorageIdentity::Temporary(expressions[0]))
+            .expect("the captured value has a storage slot");
+
+        let capture = bray_bound_tree::StorageCapturedValue::new(
+            bray_bound_tree::StorageTarget::storage(bray_bound_tree::StoragePath::root(slot)),
+            Default::default(),
+        );
+
+        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(id)));
+        let owned = |owner, contents| ExecutionCondition::observation(owner, contents, super::ObservationKind::Owned);
+
+        let source = owned(input(0), input(1));
+        let joined = owned(input(2), input(3)).captured_value(capture.clone());
+
+        let mut values = BTreeMap::new();
+
+        // A nullable payload reaches the same source once inside its capture and once as plain contents.
+        super::borrowed_replacements(
+            &source.clone().captured_value(capture),
+            &joined,
+            &Default::default(),
+            &mut values,
+        );
+
+        super::borrowed_replacements(&source, &joined, &Default::default(), &mut values);
+
+        assert_eq!(
+            values.get(&source.borrowed()),
+            Some(&joined.borrowed().predicate_observation()),
+            "both routes name the same joined reference"
+        );
+    }
+
+    #[test]
+    fn an_extracted_present_payload_moves_its_owner_only_to_the_joined_payload() {
+        use bray_bound_tree::StorageProjection::NullableValue;
+
+        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(id)));
+        let owned = |owner, contents| ExecutionCondition::observation(owner, contents, super::ObservationKind::Owned);
+
+        // A nested nullable result holds a present input in its payload. Each payload's owner still holds its own
+        // contents, so the join renames it.
+        let payload = owned(input(0), input(0));
+        let value = ExecutionCondition::constructed(input(2), [(NullableValue, payload.clone().present())].into());
+
+        let joined = ExecutionCondition::constructed(
+            input(3),
+            [(
+                NullableValue,
+                ExecutionCondition::constructed(input(4), [(NullableValue, owned(input(5), input(5)))].into()),
+            )]
+            .into(),
+        );
+
+        let mut values = BTreeMap::new();
+        let mut identities = BTreeMap::new();
+
+        super::result_replacements(
+            &value.project(NullableValue),
+            &joined.clone().project(NullableValue),
+            &Default::default(),
+            &Default::default(),
+            &mut values,
+            &mut identities,
+        );
+
+        assert_eq!(
+            input(0).with_joined_values(&values, &identities),
+            joined.project(NullableValue).project(NullableValue),
+            "the payload's owner moves to the joined payload, not to the nullable that contains it"
+        );
+    }
+
+    #[test]
+    fn a_nullable_that_wraps_its_payloads_owner_moves_that_owner_only_to_the_joined_payload() {
+        use bray_bound_tree::StorageProjection::NullableValue;
+
+        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(id)));
+        let owned = |owner, contents| ExecutionCondition::observation(owner, contents, super::ObservationKind::Owned);
+
+        // An adapted input wraps its owner in a nullable without changing that owner, which still holds its own
+        // contents.
+        let wrapped = |owner: ExecutionCondition, payload_owner: ExecutionCondition, base| {
+            owned(
+                owner,
+                ExecutionCondition::constructed(
+                    base,
+                    [(NullableValue, owned(payload_owner.clone(), payload_owner))].into(),
+                ),
+            )
+        };
+
+        let joined = wrapped(input(3), input(4), input(5));
+
+        // The first nullable shares its payload's owner. The second has an owner of its own.
+        for container in [input(0), input(6)] {
+            let mut values = BTreeMap::new();
+            let mut identities = BTreeMap::new();
+
+            super::result_replacements(
+                &wrapped(container.clone(), input(0), input(2)),
+                &joined,
+                &Default::default(),
+                &Default::default(),
+                &mut values,
+                &mut identities,
+            );
+
+            assert_eq!(
+                input(0).with_joined_values(&values, &identities),
+                input(4),
+                "the payload's owner moves to the joined payload, not to the nullable that wraps it"
+            );
+
+            if container != input(0) {
+                assert_eq!(container.with_joined_values(&values, &identities), input(3));
+            }
+        }
     }
 
     #[test]

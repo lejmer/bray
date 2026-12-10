@@ -4286,6 +4286,74 @@ fn imported_calls_distinguish_normal_preservation_from_caught_failure_effects() 
     }
 }
 
+/// Whether the caller proves the precondition of its one `require_true` call.
+fn requirement_proven(consumer: &crate::Compilation, name: &str) -> bool {
+    let requirement = crate::test_support::source_function(consumer, "require_true");
+    let key = source_function_body_key(consumer, name);
+
+    let selections = consumer
+        .semantic_selections(key.clone())
+        .expect("caller has checked selections");
+
+    let flow = consumer.storage_flow(key).expect("caller publishes its checked storage flow");
+
+    let invocation = selections
+        .value()
+        .entries()
+        .iter()
+        .find_map(|entry| match entry.selection() {
+            bray_bound_tree::SemanticSelection::Call(call) => match call.target() {
+                bray_bound_tree::BoundCallableTarget::Declaration(target)
+                    if target.definition().callable_symbol() == requirement.into() =>
+                {
+                    Some(entry.expression().into())
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .expect("caller reaches the chosen requirement check");
+
+    flow.value().preconditions_proven(invocation)
+}
+
+#[test]
+fn callers_keep_the_values_a_call_writes_through_distinct_exclusive_borrows() {
+    let api = r#"
+        module api;
+
+        struct Cell { mut value: bool; }
+
+        func set_both(pos left: &mut Cell, pos right: &mut Cell)
+        {
+            left.value = true;
+            right.value = false;
+        }
+    "#;
+
+    let source = r#"
+        module app;
+        using example.package.api;
+
+        func require_true(pos value: bool) requires(value) {}
+
+        func both(pos left: &mut example.package.api.Cell, pos right: &mut example.package.api.Cell)
+        {
+            example.package.api.set_both(left, right);
+            require_true(left.value && !right.value);
+        }
+    "#;
+
+    let provider = compilation(api);
+
+    for imported in [false, true] {
+        let consumer = imported_or_source_consumer(&provider, api, source, imported);
+
+        assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
+        assert!(requirement_proven(&consumer, "both"), "imported={imported}");
+    }
+}
+
 #[test]
 fn rejected_invocation_has_no_callee_effects_or_completion() {
     let api = r#"
@@ -6498,4 +6566,103 @@ fn escape_summaries_preserve_input_roots_before_alias_expansion() {
     }
 
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn callers_rely_on_a_write_only_where_its_path_condition_holds() {
+    let api = r#"
+        module api;
+
+        struct Cell { mut value: bool; }
+
+        func set_or_fail(pos cell: &mut Cell, pos fail: bool)
+        {
+            if fail
+            {
+                panic("failed");
+            }
+
+            cell.value = true;
+        }
+
+        // The write and the caught failure leave through one exit.
+        func attempt(pos cell: &mut Cell, pos fail: bool) -> bool
+        {
+            let caught: Result<unit, PanicReport> = catch set_or_fail(cell, fail);
+
+            return caught matches Ok(_);
+        }
+    "#;
+
+    let source = r#"
+        module app;
+        using example.package.api;
+
+        func require_true(pos value: bool) requires(assert(value)) {}
+
+        func caught_on_success(pos cell: &mut example.package.api.Cell, pos fail: bool)
+        {
+            let caught: Result<unit, PanicReport> = catch example.package.api.set_or_fail(cell, fail);
+
+            if caught matches Ok(_)
+            {
+                require_true(cell.value);
+            }
+        }
+
+        func caught_anywhere(pos cell: &mut example.package.api.Cell, pos fail: bool)
+        {
+            _ = catch example.package.api.set_or_fail(cell, fail);
+            require_true(cell.value);
+        }
+
+        func attempted_known(pos cell: &mut example.package.api.Cell)
+        {
+            _ = example.package.api.attempt(cell, false);
+            require_true(cell.value);
+        }
+
+        func attempted_checked(pos cell: &mut example.package.api.Cell, pos fail: bool)
+        {
+            if example.package.api.attempt(cell, fail)
+            {
+                require_true(cell.value);
+            }
+        }
+
+        func attempted_condition(pos cell: &mut example.package.api.Cell, pos fail: bool)
+        {
+            _ = example.package.api.attempt(cell, fail);
+
+            if !fail
+            {
+                require_true(cell.value);
+            }
+        }
+
+        func attempted_anywhere(pos cell: &mut example.package.api.Cell, pos fail: bool)
+        {
+            _ = example.package.api.attempt(cell, fail);
+            require_true(cell.value);
+        }
+    "#;
+
+    let provider = compilation(api);
+
+    for imported in [false, true] {
+        let consumer = imported_or_source_consumer(&provider, api, source, imported);
+
+        assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
+
+        for (name, proven) in [
+            ("caught_on_success", true),
+            ("caught_anywhere", false),
+            ("attempted_known", true),
+            ("attempted_checked", true),
+            ("attempted_condition", true),
+            ("attempted_anywhere", false),
+        ] {
+            assert_eq!(requirement_proven(&consumer, name), proven, "{name}, imported={imported}");
+        }
+    }
 }
