@@ -17,7 +17,8 @@ pub(super) struct JoinedWitness {
     pub(super) clauses: Vec<(ExecutionCondition, ExecutionCondition, bool)>,
 }
 
-/// Propose value-contract facts and prove each against both original predecessors.
+/// Propose value-contract facts and prove each against both original predecessors. A fact that only one
+/// predecessor proves holds under the path names of that predecessor's alternatives.
 pub(super) fn conditional_facts<'value>(
     left: (&ExecutionState, &ExecutionSubstitution<'_>),
     right: (&ExecutionState, &ExecutionSubstitution<'_>),
@@ -26,7 +27,7 @@ pub(super) fn conditional_facts<'value>(
         impl IntoIterator<Item = ([Option<&'value ExecutionCondition>; 2], &'value ExecutionCondition)>,
     >,
     availability: &BTreeSet<(ExecutionCondition, ExecutionCondition)>,
-    selector: Option<&ExecutionCondition>,
+    names: Option<std::ops::Range<u32>>,
     facts: &mut Vec<(ExecutionCondition, bool)>,
 ) -> Vec<JoinedWitness> {
     let mut guards = availability.clone();
@@ -41,21 +42,19 @@ pub(super) fn conditional_facts<'value>(
 
     let [left_inputs, right_inputs] = inputs.each_ref().map(SnapshotSubstitution::new);
 
-    let (selected_guards, path_guards) = join_path_guards(left, right, selector);
+    // Each predecessor's clauses hold unless none of its names holds. The last name is the right predecessor's.
+    // A loop header names no path.
+    let sides = names.map(|names| {
+        [names.start..names.end - 1, names.end - 1..names.end]
+            .map(|names| ExecutionCondition::operation(BoundOperator::LogicalNot, vec![super::joins::any_path(names)]))
+    });
 
     let ordinary_proofs = [left.0, right.0].map(|state| state.ordinary_proof());
 
-    let all_guards = guards
-        .iter()
-        .map(|(_, guard)| guard)
-        .chain(&path_guards)
-        .collect::<BTreeSet<_>>();
+    let all_guards = guards.iter().map(|(_, guard)| guard).collect::<BTreeSet<_>>();
 
     let inactive = inactive_guards(
-        all_guards
-            .iter()
-            .copied()
-            .filter(|guard| selected_guards.as_ref().is_none_or(|selection| !selection.contains(guard))),
+        all_guards.iter().copied(),
         [&left_inputs, &right_inputs],
         &ordinary_proofs,
         facts,
@@ -64,7 +63,7 @@ pub(super) fn conditional_facts<'value>(
     conditional_aliases(
         [left, right],
         [&left_inputs, &right_inputs],
-        &all_guards,
+        (&all_guards, sides.as_ref()),
         &inactive,
         &ordinary_proofs,
         facts,
@@ -142,17 +141,10 @@ pub(super) fn conditional_facts<'value>(
                 .iter()
                 .filter(|(parent, _)| owner.is_owned_projection_of(parent) || parent.is_owned_projection_of(&owner))
                 .map(|(_, guard)| guard)
-                .chain(&path_guards)
             {
                 if inactive.contains(guard) {
                     continue;
                 }
-
-                // A structured fork already chose its input snapshot. Its
-                // selector does not need to be recovered from changed storage.
-                let selected = selected_guards
-                    .as_ref()
-                    .and_then(|selection| selection.iter().position(|chosen| chosen == guard));
 
                 let clause = ExecutionCondition::operation(
                     BoundOperator::LogicalOr,
@@ -168,16 +160,24 @@ pub(super) fn conditional_facts<'value>(
                     continue;
                 }
 
-                if let Some(index) = selected {
-                    let actual = predecessors[index].1.apply(&condition);
-
-                    if proofs[index].decide(&actual) == Some(true) {
-                        let owning = owning_proofs[index].decide(&actual) == Some(true);
-
-                        clauses.push((condition.clone(), clause, owning));
-                    }
-                } else if proved(&clause) {
+                if proved(&clause) {
                     let owning = owned(&clause);
+
+                    clauses.push((condition.clone(), clause, owning));
+                }
+            }
+
+            // A claim that one predecessor proves holds on that predecessor's path. A claim that an
+            // earlier join already qualified by its path is kept only where both predecessors prove it,
+            // so repeated joins don't nest the same claim.
+            for (index, side) in sides.iter().flatten().enumerate().filter(|_| condition.last_join_path() == 0) {
+                let actual = predecessors[index].1.apply(&condition);
+
+                if proofs[index].decide(&actual) == Some(true) {
+                    let owning = owning_proofs[index].decide(&actual) == Some(true);
+
+                    let clause =
+                        ExecutionCondition::operation(BoundOperator::LogicalOr, vec![side.clone(), condition.clone()]);
 
                     clauses.push((condition.clone(), clause, owning));
                 }
@@ -190,47 +190,6 @@ pub(super) fn conditional_facts<'value>(
     }
 
     retained
-}
-
-/// The guards that distinguish the two paths of a join, and the selection of a retained selector.
-/// A clause under a selected guard is proved only on the path that chose it.
-fn join_path_guards(
-    left: (&ExecutionState, &ExecutionSubstitution<'_>),
-    right: (&ExecutionState, &ExecutionSubstitution<'_>),
-    selector: Option<&ExecutionCondition>,
-) -> (Option<[ExecutionCondition; 2]>, BTreeSet<ExecutionCondition>) {
-    // Immutable branch selectors can qualify a moved carrier even when the selector
-    // is stored outside it. Each proposed clause still needs both predecessor proofs.
-    let selected_guards = selector
-        .and_then(|selector| super::merge::ExecutionJoin::Selection(selector).retained_selector())
-        .map(|selector| {
-            [
-                selector.clone(),
-                ExecutionCondition::operation(BoundOperator::LogicalNot, vec![selector.clone()]),
-            ]
-        });
-
-    let path_guards = if let Some(guards) = &selected_guards {
-        guards.iter().cloned().collect::<BTreeSet<_>>()
-    } else if let Some(selector) = selector {
-        // A structured join owns its selector. Derived consequences are facts, not
-        // additional execution choices to multiply against every carrier clause.
-        [left, right]
-            .into_iter()
-            .flat_map(|(_, substitution)| {
-                let selector = substitution.value(selector);
-
-                [
-                    selector.clone(),
-                    ExecutionCondition::operation(BoundOperator::LogicalNot, vec![selector]),
-                ]
-            })
-            .collect::<BTreeSet<_>>()
-    } else {
-        opposed_path_guards(left, right)
-    };
-
-    (selected_guards, path_guards)
 }
 
 /// The claims of each predecessor's witnesses, keyed by their joined owner. A claim also proposes
@@ -414,7 +373,7 @@ fn inactive_guards<'guard>(
 fn conditional_aliases(
     sources: [(&ExecutionState, &ExecutionSubstitution<'_>); 2],
     inputs: [&SnapshotSubstitution<'_>; 2],
-    guards: &BTreeSet<&ExecutionCondition>,
+    (guards, sides): (&BTreeSet<&ExecutionCondition>, Option<&[ExecutionCondition; 2]>),
     inactive: &BTreeSet<ExecutionCondition>,
     proofs: &[ExecutionProof<'_>; 2],
     facts: &mut Vec<(ExecutionCondition, bool)>,
@@ -477,53 +436,20 @@ fn conditional_aliases(
                     aliases.insert(clause);
                 }
             }
+
+            // An alias that one predecessor proves holds on that predecessor's path.
+            for ((proof, inputs), side) in proofs.iter().zip(inputs).zip(sides.into_iter().flatten()) {
+                if proof.decide(&inputs.apply(&alias)) == Some(true) {
+                    aliases.insert(ExecutionCondition::operation(
+                        BoundOperator::LogicalOr,
+                        vec![side.clone(), alias.clone()],
+                    ));
+                }
+            }
         }
     }
 
     facts.extend(aliases.into_iter().map(|condition| (condition, true)));
-}
-
-/// Guards on ordinary facts that one predecessor holds and the other refutes,
-/// compared after renaming each predecessor's facts into the joined state.
-fn opposed_path_guards(
-    (left, left_substitution): (&ExecutionState, &ExecutionSubstitution<'_>),
-    (right, right_substitution): (&ExecutionState, &ExecutionSubstitution<'_>),
-) -> BTreeSet<ExecutionCondition> {
-    let ordinary = |condition: &ExecutionCondition| !condition.contains_trusted() && !condition.observes_live(None);
-
-    // Facts that keep their condition are read from the predecessor itself.
-    let renamed_right = right
-        .assumptions
-        .iter()
-        .filter(|(condition, _)| ordinary(condition))
-        .filter_map(|(condition, holds)| {
-            let renamed = right_substitution.value(condition);
-
-            (renamed != *condition).then_some((renamed, *holds))
-        })
-        .collect::<BTreeSet<_>>();
-
-    let opposed = |condition: &ExecutionCondition, holds: bool| {
-        let fact = (condition.clone(), !holds);
-
-        renamed_right.contains(&fact)
-            || right.assumptions.contains(&fact)
-                && ordinary(condition)
-                && right_substitution.value(condition) == *condition
-    };
-
-    left.assumptions
-        .iter()
-        .filter(|(condition, _)| ordinary(condition))
-        .map(|(condition, holds)| (left_substitution.value(condition), *holds))
-        .filter(|(condition, holds)| opposed(condition, *holds))
-        .flat_map(|(condition, _)| {
-            [
-                condition.clone(),
-                ExecutionCondition::operation(BoundOperator::LogicalNot, vec![condition]),
-            ]
-        })
-        .collect()
 }
 
 /// Keep the same proven clause on its complete carrier after identity renaming.

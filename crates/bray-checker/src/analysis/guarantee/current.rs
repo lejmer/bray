@@ -1382,13 +1382,39 @@ mod tests {
 
                 assert!(!crate::execution_guarantees::RetainedSnapshots::from(&[current].into()).retains_owner(&owner));
 
+                // Joining the same predecessor again names a new path, but proves the same claims.
                 for _ in 0..4 {
                     merge_execution(&mut joined, &Some(right.clone()), Some(block).into());
+
+                    let state = joined.as_ref().expect("reachable alias join");
+                    let current = root.value_in(&state.current).expect("loan survives the join");
+
+                    assert_eq!(
+                        held(current.project(marker)).prove_trusted(&state.trusted_assumptions, &state.assumptions)
+                            == Some(true),
+                        both_proven,
+                        "alias joins keep their claims"
+                    );
                 }
 
+                // A loop header numbers its paths again, so the same predecessor changes nothing there.
+                let header = crate::analysis::guarantee::flow::ExecutionJoin::LoopHeader(block);
+
+                merge_execution(&mut joined, &Some(right.clone()), header);
+
                 assert!(
-                    !merge_execution(&mut joined, &Some(right), Some(block).into()),
-                    "alias joins must stabilize"
+                    !merge_execution(&mut joined, &Some(right), header),
+                    "alias joins stabilize at a loop header"
+                );
+
+                let state = joined.as_ref().expect("reachable alias join");
+                let current = root.value_in(&state.current).expect("loan survives the join");
+
+                assert_eq!(
+                    held(current.project(marker)).prove_trusted(&state.trusted_assumptions, &state.assumptions)
+                        == Some(true),
+                    both_proven,
+                    "a loop header keeps the alias claims"
                 );
             }
         }

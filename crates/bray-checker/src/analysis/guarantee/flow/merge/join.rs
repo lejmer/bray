@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_base::{Difference, PersistentMap};
 
@@ -136,7 +136,18 @@ pub(in crate::analysis::guarantee::flow) fn join_states(
     incoming: &ExecutionState,
     join: ExecutionJoin,
 ) -> bool {
-    let (incoming_joined, mut changed) = join_observations(target, incoming, join);
+    let paths = target.join_paths;
+
+    let block = match join {
+        ExecutionJoin::Block(block) => Some(block),
+        _ => None,
+    };
+
+    // A loop header names no path. Every other join names its alternatives.
+    let names = (!matches!(join, ExecutionJoin::LoopHeader(_)))
+        .then(|| super::super::joins::join_names(target, incoming.join_paths, block));
+
+    let (incoming_joined, mut changed, claimed) = join_observations(target, incoming, join, names.clone());
 
     let incoming = &incoming_joined;
 
@@ -165,32 +176,44 @@ pub(in crate::analysis::guarantee::flow) fn join_states(
     }
 
     let before = target.assumptions.clone();
-    let paths = target.join_paths;
-    let latest = paths.max(incoming.join_paths);
 
-    // Joining the same incoming state again takes a new path name and reports a change. The
+    // The clauses of the target's alternatives that only witnesses prove stay, as its ordinary clauses do.
+    let own_claims = names
+        .as_ref()
+        .map(|names| {
+            target
+                .trusted_assumptions
+                .iter()
+                .filter(|(condition, _)| condition.last_join_path() >= names.start)
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+
+    // Joining the same incoming state again takes new path names and reports a change. The
     // analysis still terminates because every cycle passes a loop header, which takes no new
     // name and restarts the numbers. The graph asserts that each cycle has one.
     //
     // A loop header widens incoming path history. The shared and independently
     // proved join facts above still describe the current iteration's values.
-    let block = match join {
-        ExecutionJoin::Block(block) => Some(block),
-        _ => None,
-    };
+    //
+    // A witness claim of this join or of the target's alternatives keeps the names.
+    let clauses = names.clone().and_then(|names| {
+        super::super::joins::path_clauses(target, incoming, names, claimed || !own_claims.is_empty())
+    });
 
-    let clauses = (!matches!(join, ExecutionJoin::LoopHeader(_)))
-        .then(|| super::super::joins::path_clauses(target, incoming, block))
-        .flatten();
+    let named = clauses.is_some();
 
     changed |= target.trust_boundaries.intersect_with(&incoming.trust_boundaries);
 
     target.assumptions.intersect_with(&incoming.assumptions);
 
-    target.join_paths = latest;
+    target.join_paths = target.join_paths.max(incoming.join_paths);
     target.open_join = None;
 
-    if let Some((clauses, names)) = clauses {
+    if let Some(clauses) = clauses {
+        let names = names.expect("only a join with names has clauses");
+
         target.join_paths = names.end - 1;
         target.open_join = block.map(|block| (block, names));
 
@@ -220,7 +243,15 @@ pub(in crate::analysis::guarantee::flow) fn join_states(
     changed |= !witnesses.is_empty();
     target.witnesses.extend(witnesses);
 
-    changed |= target.trusted_assumptions.intersect_with(&incoming.trusted_assumptions);
+    let before = target.trusted_assumptions.clone();
+
+    target.trusted_assumptions.intersect_with(&incoming.trusted_assumptions);
+
+    for (condition, holds) in own_claims.into_iter().filter(|_| named) {
+        condition.assume(holds, &mut target.trusted_assumptions);
+    }
+
+    changed |= before != target.trusted_assumptions;
 
     changed |= target.merge_allocation_owners(incoming);
 
@@ -252,6 +283,7 @@ pub(in crate::analysis::guarantee::flow) fn join_states(
     // iteration starts from the numbers before the loop, so no fact may name a later one.
     if let ExecutionJoin::LoopHeader(_) = join {
         let first = paths.min(incoming.join_paths);
+        let latest = paths.max(incoming.join_paths);
 
         if first < latest {
             changed |= target.retire_join_paths(first);
@@ -272,12 +304,111 @@ pub(in crate::analysis::guarantee::flow) fn join_states(
     changed
 }
 
+/// Add to each predecessor's facts that every joined current value equals that predecessor's value on its path.
+/// A predecessor that holds no value at a place, or at a component below it, says nothing about the joined value
+/// there. Returns, for each predecessor, each place with facts and where its facts end.
+fn current_path_facts<'a>(
+    predecessors: [&ExecutionState; 2],
+    joined_values: &'a BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+    unheld: &[BTreeSet<crate::ExecutionPlace>; 2],
+    paths: &mut [Vec<ExecutionCondition>; 2],
+    read: &mut [Option<std::collections::HashSet<ExecutionCondition>>; 2],
+) -> [Vec<(usize, &'a crate::ExecutionPlace)>; 2] {
+    let mut places = [Vec::new(), Vec::new()];
+
+    for (place, joined) in joined_values {
+        for ((((state, unheld), facts), read), places) in predecessors
+            .into_iter()
+            .zip(unheld)
+            .zip(&mut *paths)
+            .zip(&mut *read)
+            .zip(&mut places)
+        {
+            if !unheld.contains(place)
+                && let Some(source) = place.value_in(&state.current)
+            {
+                // The places below an owner sort right after it.
+                let below = unheld
+                    .range::<crate::ExecutionPlace, _>((std::ops::Bound::Excluded(place), std::ops::Bound::Unbounded))
+                    .take_while(|other| other.root == place.root && other.projections.starts_with(&place.projections))
+                    .map(|other| &other.projections[place.projections.len()..])
+                    .collect::<Vec<_>>();
+
+                super::super::joins::path_facts(
+                    joined,
+                    &source,
+                    &state.ordinary_proof(),
+                    &mut fact_reads(state, joined_values, read),
+                    &below,
+                    facts,
+                );
+
+                if facts.len() > places.last().map_or(0, |(end, _)| *end) {
+                    places.push((facts.len(), place));
+                }
+            }
+        }
+    }
+
+    places
+}
+
+/// Assume each predecessor's path facts. `places` names the place of each fact that ties a current value.
+fn assume_path_facts(
+    predecessors: [&mut ExecutionState; 2],
+    paths: [Vec<ExecutionCondition>; 2],
+    places: &[Vec<(usize, &crate::ExecutionPlace)>; 2],
+) {
+    for ((state, facts), places) in predecessors.into_iter().zip(paths).zip(places) {
+        for (index, fact) in facts.into_iter().enumerate() {
+            // A fact that its own predecessor refutes forces the join's path, so the other predecessor's facts
+            // would hold unconditionally after the join. The fact relates the joined value to the predecessor's
+            // value.
+            debug_assert_ne!(
+                state.ordinary_proof().decide(&fact),
+                Some(false),
+                "a predecessor refutes the path fact {fact:?} at {}",
+                places
+                    .iter()
+                    .find(|(end, _)| index < *end)
+                    .map_or_else(|| "a joined result".to_owned(), |(_, place)| format!("{place:?}"))
+            );
+
+            fact.assume(true, &mut state.assumptions);
+        }
+    }
+}
+
+/// Whether something can constrain the value after the join: a fact of the state reads it, or the joined
+/// storage still holds it. The values are collected once per join.
+fn fact_reads<'a>(
+    state: &'a ExecutionState,
+    joined: &'a BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+    read: &'a mut Option<std::collections::HashSet<ExecutionCondition>>,
+) -> impl FnMut(&ExecutionCondition) -> bool + 'a {
+    |value| {
+        read.get_or_insert_with(|| {
+            (&state.assumptions)
+                .into_iter()
+                .chain(&state.trusted_assumptions)
+                .map(|(condition, _)| condition)
+                .chain(joined.values())
+                .flat_map(ExecutionCondition::observations)
+                .cloned()
+                .collect()
+        })
+        .contains(value)
+    }
+}
+
 fn join_observations<'a>(
     target: &mut ExecutionState,
     incoming: &'a ExecutionState,
     join: ExecutionJoin,
-) -> (std::borrow::Cow<'a, ExecutionState>, bool) {
+    names: Option<std::ops::Range<u32>>,
+) -> (std::borrow::Cow<'a, ExecutionState>, bool, bool) {
     let mut changed = false;
+    let mut claimed = false;
     let mut incoming_joined = std::borrow::Cow::Borrowed(incoming);
 
     let mut left = BTreeMap::new();
@@ -303,10 +434,22 @@ fn join_observations<'a>(
         availability_guards,
         availability_facts,
         collected_places,
+        unheld,
         changed: current_changed,
     } = join_current(target, incoming, join, &mut joined_facts);
 
     joins |= current_changed;
+
+    let mut paths = [Vec::new(), Vec::new()];
+    let mut read = [None, None];
+
+    // A loop header names no path, so path facts would tie nothing there. Its back edge also still reads the
+    // header's names from the previous iteration, so a fact there would equate two iterations' values.
+    let path_places = if names.is_some() {
+        current_path_facts([&*target, incoming], &joined_values, &unheld, &mut paths, &mut read)
+    } else {
+        Default::default()
+    };
 
     let pending_results = target
         .pending_results
@@ -315,7 +458,7 @@ fn join_observations<'a>(
         .copied()
         .filter(|expression| join.joins_private_result(*expression))
         .chain(join.explicit_result())
-        .collect::<std::collections::BTreeSet<_>>();
+        .collect::<BTreeSet<_>>();
 
     // A join that leaves current and private values in place has no rewrite to prepare.
     let rewrite = joins || !pending_results.is_empty();
@@ -376,6 +519,22 @@ fn join_observations<'a>(
         );
 
         joins |= value != &joined || other != &joined;
+
+        for (((state, source), facts), read) in [(&*target, value), (incoming, other)]
+            .into_iter()
+            .zip(&mut paths)
+            .zip(&mut read)
+            .filter(|_| names.is_some())
+        {
+            super::super::joins::path_facts(
+                &joined,
+                source,
+                &state.ordinary_proof(),
+                &mut fact_reads(state, &joined_values, read),
+                &[],
+                facts,
+            );
+        }
 
         result_replacements(
             value,
@@ -448,10 +607,7 @@ fn join_observations<'a>(
                 collected: collected_places.as_ref(),
             },
             &availability_guards,
-            match join {
-                ExecutionJoin::Selection(condition) => Some(condition),
-                _ => None,
-            },
+            names.clone(),
             &mut joined_facts,
         );
 
@@ -463,7 +619,21 @@ fn join_observations<'a>(
         // predecessor's surviving evidence and evaluated values are read below.
         incoming.join_values(&right_substitution, false);
 
+        claimed = names.is_some_and(|names| {
+            joined_facts
+                .iter()
+                .map(|(condition, _)| condition)
+                .chain(
+                    conditional
+                        .iter()
+                        .flat_map(|witness| witness.clauses.iter().map(|(_, clause, _)| clause)),
+                )
+                .any(|condition| condition.last_join_path() >= names.start)
+        });
+
         super::super::witnesses::retain_conditional_guarantees(target, incoming, &conditional);
+
+        assume_path_facts([&mut *target, &mut *incoming], paths, &path_places);
 
         for (condition, holds) in joined_facts {
             condition.clone().assume(holds, &mut target.assumptions);
@@ -477,7 +647,7 @@ fn join_observations<'a>(
         changed |= target.owned_results.insert(value, ownership);
     }
 
-    (incoming_joined, changed)
+    (incoming_joined, changed, claimed)
 }
 
 /// Values that differ between predecessors become unknown, as do values only one predecessor has.
@@ -923,9 +1093,38 @@ mod tests {
                 "a loan cannot acquire its pointee's ownership"
             );
 
+            // Joining the same predecessor again names a new path, but proves the same claim.
+            super::merge(&mut joined, &incoming, boundary);
+
+            let state = joined.as_ref().expect("reachable joined loan");
+            let value = place.value_in(&state.current).expect("initialized joined reference");
+
+            assert_eq!(
+                held(value).prove_trusted(&state.trusted_assumptions, &state.assumptions) == Some(true),
+                valid,
+                "the same predecessor keeps the joined claim"
+            );
+
+            // A loop header numbers its paths again, so the same predecessor changes nothing there.
+            let header = super::ExecutionJoin::LoopHeader(crate::analysis::id::AnalysisBlockId::from_slot(
+                BoundUnitId::new(0),
+                1,
+            ));
+
+            super::merge(&mut joined, &incoming, header);
+
             assert!(
-                !super::merge(&mut joined, &incoming, boundary),
-                "the same predecessor must stabilize"
+                !super::merge(&mut joined, &incoming, header),
+                "joining the same predecessor at a loop header stabilizes"
+            );
+
+            let state = joined.as_ref().expect("reachable joined loan");
+            let value = place.value_in(&state.current).expect("initialized joined reference");
+
+            assert_eq!(
+                held(value).prove_trusted(&state.trusted_assumptions, &state.assumptions) == Some(true),
+                valid,
+                "the loop header keeps the joined claim"
             );
         }
 
@@ -1218,6 +1417,414 @@ mod tests {
         assert_eq!(decide(&[&p, &s], u.clone()), None);
         assert_eq!(decide(&[&p, &s], or(&q, &v)), None);
         assert_eq!(decide(&[&p, &s], or(&r, &u)), None);
+    }
+
+    #[test]
+    fn a_witness_claim_of_one_alternative_names_the_paths() {
+        use bray_bound_tree::BoundOperator;
+
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        let [carrier, place] = [0, 1].map(crate::ExecutionPlace::slot);
+
+        let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidRead");
+        let substitution = crate::test_support::empty_substitution(predicate.into());
+
+        let claim = |value: &ExecutionCondition| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(
+                ExecutionCondition::predicate(predicate.into(), substitution, vec![value.clone().borrowed()]),
+            )))
+        };
+
+        // Every alternative holds the same carrier, but only one carries the claim. The others alone hold a value at
+        // `place` that a later condition can test. No ordinary fact of the claimed one tells it apart.
+        let alternative = |claimed: bool| {
+            let mut state = ExecutionState::default();
+
+            state.assign(carrier.clone(), ExecutionCondition::scalar_observation(input(2), input(3)));
+
+            let contents = if claimed {
+                input(6).borrowed()
+            } else {
+                input(5)
+            };
+
+            state.assign(place.clone(), ExecutionCondition::scalar_observation(input(4), contents));
+
+            if claimed {
+                let value = state.current.live_value(&carrier).expect("the carrier is initialized");
+
+                state.carry_guarantee(value.clone(), claim(&value));
+                state.assume_contract_condition(claim(&value));
+            }
+
+            state
+        };
+
+        let block = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1);
+
+        // The claimed alternative joins first or last.
+        for (count, claimed_at) in [(2, 0), (2, 1), (3, 0), (3, 2)] {
+            let mut joined = None;
+
+            for index in 0..count {
+                super::merge(
+                    &mut joined,
+                    &Some(alternative(index == claimed_at)),
+                    super::ExecutionJoin::Block(block),
+                );
+            }
+
+            let joined = joined.expect("reachable join");
+
+            let value = joined
+                .current
+                .live_value(&carrier)
+                .expect("every alternative initializes the carrier");
+
+            let tested = joined
+                .current
+                .live_value(&place)
+                .expect("every alternative initializes the place");
+
+            let any = ExecutionCondition::operation(
+                BoundOperator::LogicalOr,
+                (1..=joined.join_paths)
+                    .map(|path| ExecutionCondition::new(crate::ExecutionConditionKind::JoinPath(path)))
+                    .collect(),
+            );
+
+            // The claim keeps the names, and one of them holds. The claim itself doesn't hold where another
+            // alternative was taken.
+            assert!(joined.join_paths >= 2, "{count} {claimed_at}");
+            assert_eq!(joined.ordinary_proof().decide(&any), Some(true), "{count} {claimed_at}");
+            assert_ne!(joined.proof().decide(&claim(&value)), Some(true), "{count} {claimed_at}");
+
+            // A later condition that rules out the other alternatives leaves the claimed one.
+            let mut ruled_out = joined.clone();
+
+            ExecutionCondition::value_alias(tested.computed_value().clone(), input(5))
+                .assume(false, &mut ruled_out.assumptions);
+
+            assert_eq!(ruled_out.proof().decide(&claim(&value)), Some(true), "{count} {claimed_at}");
+        }
+    }
+
+    #[test]
+    fn moving_the_earlier_names_moves_their_witness_claims() {
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        let integer = |value| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
+                bray_symbols::ConstantValueData::new(
+                    crate::test_support::error_type(),
+                    bray_symbols::ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(value)),
+                ),
+            )))
+        };
+
+        let [carrier, place] = [0, 1].map(crate::ExecutionPlace::slot);
+
+        let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidRead");
+        let substitution = crate::test_support::empty_substitution(predicate.into());
+
+        let claim = |value: &ExecutionCondition| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(
+                ExecutionCondition::predicate(predicate.into(), substitution, vec![value.clone().borrowed()]),
+            )))
+        };
+
+        // Every alternative holds the same carrier, but only one carries the claim. Each holds its own number at
+        // `place`.
+        let alternative = |number: u64, claimed: bool| {
+            let mut state = ExecutionState::default();
+
+            state.assign(carrier.clone(), ExecutionCondition::scalar_observation(input(1), input(2)));
+
+            state.assign(place.clone(), ExecutionCondition::scalar_observation(input(3), integer(number)));
+
+            if claimed {
+                let value = state.current.live_value(&carrier).expect("the carrier is initialized");
+
+                state.carry_guarantee(value.clone(), claim(&value));
+                state.assume_contract_condition(claim(&value));
+            }
+
+            state
+        };
+
+        let block = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1);
+        let inner = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 2);
+
+        // The claimed alternative and one other build the open join with the names 1 and 2.
+        let mut joined = Some(alternative(2, true));
+
+        super::merge(&mut joined, &Some(alternative(3, false)), super::ExecutionJoin::Block(block));
+
+        // The last alternative comes from a join of its own, which also names 1 and 2.
+        let mut last = Some(alternative(4, false));
+
+        super::merge(&mut last, &Some(alternative(5, false)), super::ExecutionJoin::Block(inner));
+        super::merge(&mut joined, &last, super::ExecutionJoin::Block(block));
+
+        let joined = joined.expect("reachable join");
+
+        let value = joined
+            .current
+            .live_value(&carrier)
+            .expect("every alternative initializes the carrier");
+
+        let number = joined
+            .current
+            .live_value(&place)
+            .expect("every alternative initializes the place");
+
+        // The name 1 now belongs to the last alternative's own join, so the claim doesn't hold under it.
+        let mut first = joined.clone();
+
+        ExecutionCondition::new(crate::ExecutionConditionKind::JoinPath(1)).assume(true, &mut first.assumptions);
+
+        assert_eq!(joined.join_paths, 5);
+        assert_ne!(first.proof().decide(&claim(&value)), Some(true));
+
+        // The claimed alternative is the only one that holds 2.
+        let mut claimed = joined.clone();
+
+        ExecutionCondition::value_alias(number.computed_value().clone(), integer(2))
+            .assume(true, &mut claimed.assumptions);
+
+        assert_eq!(claimed.proof().decide(&claim(&value)), Some(true));
+    }
+
+    #[test]
+    fn an_absent_nullable_ties_no_payload_to_its_path() {
+        use bray_bound_tree::StorageProjection;
+        use bray_symbols::ConstantValueKind;
+
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        let literal = |kind| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
+                bray_symbols::ConstantValueData::new(crate::test_support::error_type(), kind),
+            )))
+        };
+
+        let integer = |value| literal(ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(value)));
+
+        let selector = input(0);
+        let place = crate::ExecutionPlace::slot(1);
+        let field = StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0));
+
+        let nullable = |count| {
+            let payload = ExecutionCondition::constructed(
+                input(3),
+                [(field, ExecutionCondition::scalar_observation(input(4), integer(count)))].into(),
+            );
+
+            ExecutionCondition::constructed(input(2), [(StorageProjection::NullableValue, payload)].into())
+        };
+
+        // The first path proved the nullable absent, but its last payload is still recorded. The joined payload
+        // is the second path's, which says nothing about the first path.
+        let mut absent = ExecutionState::default();
+
+        selector.clone().assume(true, &mut absent.assumptions);
+        absent.assign(place.clone(), nullable(2));
+
+        ExecutionCondition::operation(
+            bray_bound_tree::BoundOperator::Equal,
+            vec![input(2), literal(ConstantValueKind::NullableAbsent)],
+        )
+        .assume(true, &mut absent.assumptions);
+
+        let mut present = ExecutionState::default();
+
+        selector.clone().assume(false, &mut present.assumptions);
+        present.assign(place.clone(), nullable(0));
+
+        let mut joined = Some(absent);
+        let block = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1);
+
+        super::merge(&mut joined, &Some(present), super::ExecutionJoin::Block(block));
+
+        assert_eq!(
+            joined.expect("reachable join").ordinary_proof().decide(&selector),
+            None,
+            "the join keeps both paths"
+        );
+    }
+
+    #[test]
+    fn a_loop_header_ties_no_fact_that_its_back_edge_refutes() {
+        use bray_symbols::ConstantValueKind;
+
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        let integer = |value| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
+                bray_symbols::ConstantValueData::new(
+                    crate::test_support::error_type(),
+                    ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(value)),
+                ),
+            )))
+        };
+
+        let place = crate::ExecutionPlace::slot(0);
+
+        let header = super::ExecutionJoin::LoopHeader(super::AnalysisBlockId::from_slot(
+            bray_bound_tree::BoundUnitId::new(0),
+            1,
+        ));
+
+        let mut entry = ExecutionState::default();
+
+        entry.assign(place.clone(), ExecutionCondition::scalar_observation(input(1), integer(0)));
+
+        // The back edge reads the header's counter and adds one.
+        let advance = |state: &ExecutionState| {
+            let mut back = state.clone();
+            let counter = state.current.live_value(&place).expect("the counter is initialized");
+
+            back.assign(
+                place.clone(),
+                ExecutionCondition::scalar_observation(
+                    input(1),
+                    ExecutionCondition::operation(
+                        bray_bound_tree::BoundOperator::Add,
+                        vec![counter.computed_value().clone(), integer(1)],
+                    ),
+                ),
+            );
+
+            back
+        };
+
+        let mut first = entry.clone();
+
+        super::join_states(&mut first, &advance(&entry), header);
+
+        // From the second iteration on, the back edge's counter is the header's joined counter plus one. A fact
+        // that the joined counter equals it would refute the back edge.
+        let back = advance(&first);
+
+        let (joined, ..) = super::join_observations(&mut entry.clone(), &back, header, None);
+
+        let proof = back.ordinary_proof();
+
+        for (fact, holds) in joined.assumptions.iter() {
+            assert_ne!(proof.decide(fact), Some(!holds), "the back edge refutes {fact:?}");
+        }
+    }
+
+    #[test]
+    fn a_released_slot_ties_no_value_to_its_path() {
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        let integer = |value: i64| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
+                bray_symbols::ConstantValueData::new(
+                    crate::test_support::error_type(),
+                    bray_symbols::ConstantValueKind::Integer(crate::constant::from_big_integer(
+                        num_bigint::BigInt::from(value),
+                    )),
+                ),
+            )))
+        };
+
+        let selector = input(0);
+        let place = crate::ExecutionPlace::slot(1);
+
+        let predecessor = |selected: bool, contents: i64| {
+            let mut state = ExecutionState::default();
+
+            selector.clone().assume(selected, &mut state.assumptions);
+
+            state.assign(
+                place.clone(),
+                ExecutionCondition::scalar_observation(input(2), integer(contents)),
+            );
+
+            state
+        };
+
+        // The first path released the slot, but its last value is still recorded there. The joined slot holds the
+        // second path's value, which says nothing about the first path.
+        let mut released = predecessor(true, 2);
+
+        released.current.retire(&place);
+
+        let mut joined = Some(released);
+        let block = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1);
+
+        super::merge(&mut joined, &Some(predecessor(false, 0)), super::ExecutionJoin::Block(block));
+
+        assert_eq!(
+            joined.expect("reachable join").ordinary_proof().decide(&selector),
+            None,
+            "the join keeps both paths"
+        );
+    }
+
+    #[test]
+    fn a_moved_component_ties_no_value_to_its_owners_path() {
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        let integer = |value: i64| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
+                bray_symbols::ConstantValueData::new(
+                    crate::test_support::error_type(),
+                    bray_symbols::ConstantValueKind::Integer(crate::constant::from_big_integer(
+                        num_bigint::BigInt::from(value),
+                    )),
+                ),
+            )))
+        };
+
+        let selector = input(0);
+        let owner = crate::ExecutionPlace::slot(1);
+
+        let component = owner.clone().component(bray_bound_tree::StorageProjection::TupleElement(
+            bray_symbols::SymbolOrdinal::new(0),
+        ));
+
+        // Each path moved the component out of the owner, which still records its last value. The joined
+        // component holds one path's value, which says nothing about the other path.
+        let predecessor = |selected: bool, contents: i64| {
+            let mut state = ExecutionState::default();
+
+            selector.clone().assume(selected, &mut state.assumptions);
+
+            state.assign(
+                component.clone(),
+                ExecutionCondition::scalar_observation(input(2), integer(contents)),
+            );
+
+            state.current.retire(&component);
+
+            state
+        };
+
+        let block = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1);
+
+        for (first, second) in [(1, 0), (0, 1)] {
+            let mut joined = Some(predecessor(true, first));
+
+            super::merge(
+                &mut joined,
+                &Some(predecessor(false, second)),
+                super::ExecutionJoin::Block(block),
+            );
+
+            let joined = joined.expect("reachable join");
+
+            assert_eq!(joined.ordinary_proof().decide(&selector), None, "the join keeps both paths");
+        }
     }
 
     #[test]

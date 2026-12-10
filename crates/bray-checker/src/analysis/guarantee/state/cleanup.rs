@@ -50,6 +50,32 @@ impl ExecutionState {
         }
     }
 
+    /// Renumbers every join path from `first` on by `by` in the facts, the trusted facts and the witnesses, the
+    /// records that [`Self::retire_join_paths`] reaches before an operation copies the names elsewhere.
+    pub(in crate::analysis::guarantee) fn shift_join_paths(&mut self, first: u32, by: u32) {
+        let shift = |condition: &ExecutionCondition| condition.shift_join_paths(first, by);
+
+        self.assumptions.rename(shift);
+        self.trusted_assumptions.rename(shift);
+
+        self.witnesses.update_values(|_, witness| {
+            if witness.conditions.keys().any(|condition| condition.last_join_path() >= first) {
+                let witness = std::sync::Arc::make_mut(witness);
+
+                witness.conditions = std::mem::take(&mut witness.conditions)
+                    .into_iter()
+                    .map(|(condition, guarantee)| (shift(&condition), guarantee))
+                    .collect();
+            }
+        });
+
+        self.join_paths += by;
+
+        if let Some((_, names)) = &mut self.open_join {
+            *names = names.start + by..names.end + by;
+        }
+    }
+
     /// Forgets every fact that names a join path after `last`, so that the joins after it can take their numbers
     /// again. Reports whether any fact was forgotten.
     pub(in crate::analysis::guarantee) fn retire_join_paths(&mut self, last: u32) -> bool {

@@ -10,7 +10,7 @@ use crate::{CheckerRequestContext, CheckerUnitView};
 
 use super::super::super::fixed_point::{FixedPointOutcome, solve_fixed_point_with};
 use super::super::super::model::AnalysisBlock;
-use super::super::super::outcomes::FlowOutcomes;
+use super::super::super::outcomes::CleanupStates;
 use super::super::state::ExecutionState;
 
 impl<'a, 'view, C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'a, 'view, C> {
@@ -37,7 +37,7 @@ impl<'a, 'view, C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'a, 'view
 
         let mut reached_acyclic = BTreeSet::new();
 
-        let transfer = |block: &AnalysisBlock, input: FlowOutcomes<ExecutionState>| {
+        let transfer = |block: &AnalysisBlock, input: CleanupStates<ExecutionState>| {
             if input.states().next().is_some() {
                 reached_acyclic.insert(block.id());
             }

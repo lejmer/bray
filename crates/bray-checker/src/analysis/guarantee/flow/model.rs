@@ -10,12 +10,12 @@ use crate::{CheckerRequestContext, CheckerUnitView};
 use super::super::super::fixed_point::FixedPointResult;
 use super::super::super::id::{AnalysisBlockId, AnalysisEdgeId, AnalysisOperationId};
 use super::super::super::model::{AnalysisOperation, ControlFlowGraph};
-use super::super::super::outcomes::FlowOutcomes;
+use super::super::super::outcomes::CleanupStates;
 use super::super::state::ExecutionState;
 
 pub(in crate::analysis::guarantee) struct ExecutionFlow<'a, 'view, C: CheckerRequestContext + ?Sized> {
     pub(in crate::analysis::guarantee) domain: ExecutionFlowDomain<'a, 'view, C>,
-    pub(super) states: FixedPointResult<FlowOutcomes<ExecutionState>>,
+    pub(super) states: FixedPointResult<CleanupStates<ExecutionState>>,
     pub(super) reached_acyclic: BTreeSet<AnalysisBlockId>,
 }
 

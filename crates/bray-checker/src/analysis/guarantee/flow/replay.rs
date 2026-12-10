@@ -8,16 +8,11 @@ use super::super::super::model::{
     AnalysisBlock, AnalysisCallPhase, AnalysisEdge, AnalysisEdgeKind, AnalysisOperation, AnalysisOperationKind,
     AnalysisRefinement, ControlFlowGraph,
 };
-use super::super::super::outcomes::{
-    FlowOutcomes, OutcomePath, OutcomeStep, apply_call_rows, catch_path, continue_cleanup, edge_path, extend_path,
-};
+use super::super::super::outcomes::{CleanupStates, MAX_ALTERNATIVES, continue_cleanup};
 use super::super::state::ExecutionState;
 use super::merge::{ExecutionJoin, join_states};
 use super::model::{BlockExecutionEvidence, ExecutionFlow, ExecutionFlowDomain, OperationDomainEvidence};
 use crate::CheckerRequestContext;
-
-/// Cleanup suffixes captured while one operation replays, with the outcome path of their state.
-type CapturedCleanup = Vec<(Option<OutcomePath>, ExecutionState)>;
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlow<'_, '_, C> {
     pub(in crate::analysis::guarantee) fn is_block_reachable(&self, block: AnalysisBlockId) -> bool {
@@ -40,7 +35,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlow<'_, '_, C> {
         &self,
         block: AnalysisBlockId,
     ) -> impl Iterator<Item = &ExecutionState> {
-        self.states.output(block).into_iter().flat_map(FlowOutcomes::states)
+        self.states.output(block).into_iter().flat_map(CleanupStates::states)
     }
 
     pub(in crate::analysis::guarantee) fn output(&self, block: AnalysisBlockId) -> Option<Cow<'_, ExecutionState>> {
@@ -65,8 +60,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(super) fn transfer_owned(
         &self,
         block: &AnalysisBlock,
-        mut outcomes: FlowOutcomes<ExecutionState>,
-    ) -> FlowOutcomes<ExecutionState> {
+        mut outcomes: CleanupStates<ExecutionState>,
+    ) -> CleanupStates<ExecutionState> {
         let mut evidence = BlockExecutionEvidence::default();
 
         for operation in block.operations().iter().filter_map(|id| self.graph.operation(*id)) {
@@ -88,22 +83,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         outcomes
-    }
-
-    fn merge_reached_edge(
-        &self,
-        target: &mut FlowOutcomes<ExecutionState>,
-        (edge, join): (&AnalysisEdge, ExecutionJoin<'_>),
-        path: Option<&OutcomePath>,
-        row: Option<usize>,
-        state: ExecutionState,
-    ) -> bool {
-        let path = catch_path(edge, path)
-            .or_else(|| edge_path(self.graph, edge, path, self.result_edges.contains(&edge.id()), row));
-
-        target.merge(path, Cow::Owned(state), |current, incoming| {
-            join_states(current, incoming, join)
-        })
     }
 
     pub(super) fn replay_admission(
@@ -163,7 +142,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
     fn replay_outcomes(
         &self,
-        outcomes: &mut FlowOutcomes<ExecutionState>,
+        outcomes: &mut CleanupStates<ExecutionState>,
         block: AnalysisBlockId,
         point: &AnalysisOperation,
         evidence: &mut BlockExecutionEvidence,
@@ -176,28 +155,26 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let mut captured = Vec::new();
 
-        for (mut budget, incoming) in outcomes.take() {
-            for (path, mut state) in incoming {
-                // An operation ends the join that built the state. A join can move its path names
-                // only while no operation has copied them into other records.
-                state.open_join = None;
+        for mut state in outcomes.take() {
+            // An operation ends the join that built the state. A join can move its path names
+            // only while no operation has copied them into other records.
+            state.open_join = None;
 
-                if let Some(expression) = expression
-                    && let Some(proof) = self.operation_domain(&state, expression)
-                {
-                    evidence
-                        .operation_domains
-                        .entry(expression)
-                        .and_modify(|current| current.merge(proof))
-                        .or_insert(proof);
-                }
-
-                if operation.awaited_expression().is_some() {
-                    self.prepare_frame_execution(&mut state, point, None, |_, _, _| {});
-                }
-
-                self.replay_outcome(outcomes, block, point, (&mut budget, evidence, &mut captured), path, state);
+            if let Some(expression) = expression
+                && let Some(proof) = self.operation_domain(&state, expression)
+            {
+                evidence
+                    .operation_domains
+                    .entry(expression)
+                    .and_modify(|current| current.merge(proof))
+                    .or_insert(proof);
             }
+
+            if operation.awaited_expression().is_some() {
+                self.prepare_frame_execution(&mut state, point, None, |_, _, _| {});
+            }
+
+            self.replay_outcome(outcomes, block, point, (evidence, &mut captured), state);
         }
 
         let mut observe = |observation: super::super::cleanup::CleanupObservation<'_>| {
@@ -208,11 +185,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         continue_cleanup(
             point.id(),
-            captured,
+            captured.into_iter().map(|state| ((), state)).collect(),
             |continued, next| self.replay_with_cleanup_continuations(continued, point, next, &mut observe),
             |current, incoming| join_states(current, incoming, ExecutionJoin::Boundary),
-            |path, continued| {
-                outcomes.merge(path, Cow::Owned(continued), |state, next| {
+            |(), continued| {
+                outcomes.merge(Cow::Owned(continued), |state, next| {
                     join_states(state, next, ExecutionJoin::Block(block))
                 });
             },
@@ -238,50 +215,40 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         Some(OperationDomainEvidence { proven, integer_maximum })
     }
 
+    /// Replays one operation on the state. A call keeps one state: its feasible outputs
+    /// and the alternatives of a deferred frame or task are joined where the operation
+    /// completes, and a single one is selected.
     fn replay_outcome(
         &self,
-        outcomes: &mut FlowOutcomes<ExecutionState>,
+        outcomes: &mut CleanupStates<ExecutionState>,
         block: AnalysisBlockId,
         point: &AnalysisOperation,
-        (budget, evidence, captured): (&mut usize, &mut BlockExecutionEvidence, &mut CapturedCleanup),
-        path: Option<OutcomePath>,
+        (evidence, captured): (&mut BlockExecutionEvidence, &mut Vec<ExecutionState>),
         mut state: ExecutionState,
     ) {
         let operation = point.kind();
         let invocation = operation.occurrence();
 
         if let Some((frame, alternatives)) = self.deferred_alternatives(&state, operation)
-            && alternatives.len() - 1 <= *budget
+            && alternatives.len() == 1
         {
-            *budget -= alternatives.len() - 1;
-
             self.visit_deferred_alternatives(
                 state,
                 operation,
                 (frame, alternatives),
                 |branch| branch,
-                |producer, branch| {
-                    let path = Some(extend_path(path.as_ref(), OutcomeStep::Frame(invocation, producer)));
-
-                    self.replay_outcome(outcomes, block, point, (budget, evidence, captured), path, branch);
-                },
+                |_, branch| self.replay_outcome(outcomes, block, point, (evidence, captured), branch),
             );
 
             return;
         }
 
-        if let Some(alternatives) = self.split_task_completion(&state, operation, *budget + 1) {
-            *budget -= alternatives.len().saturating_sub(1);
-
+        if let Some(alternatives) = self.split_task_completion(&state, operation, 1) {
             for (task, mut branch) in alternatives {
-                let outcome = task.outcome;
-
                 if self.replay_operation(&mut branch, point, None, Some(task)) {
                     evidence.record_call(&branch, point);
 
-                    let path = Some(extend_path(path.as_ref(), OutcomeStep::TaskCompletion(invocation, outcome)));
-
-                    outcomes.merge(path, Cow::Owned(branch), |state, next| {
+                    outcomes.merge(Cow::Owned(branch), |state, next| {
                         join_states(state, next, ExecutionJoin::Block(block))
                     });
                 }
@@ -308,36 +275,31 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             frame.as_ref().map_or(&[][..], |(_, _, rows)| rows.as_slice())
         };
 
-        apply_call_rows(state, path, invocation, rows, budget, |mut state, path, selected, _| {
-            if let Some(row) = selected {
-                if let Some((frame, producer, _)) = &frame {
-                    state.select_frame_output(frame, producer, row);
-                } else {
-                    state.select_call_output(invocation, row);
-                }
+        if let [row] = rows {
+            if let Some((frame, producer, _)) = &frame {
+                state.select_frame_output(frame, producer, *row);
+            } else {
+                state.select_call_output(invocation, *row);
+            }
+        }
+
+        let mut observe = |observation: super::super::cleanup::CleanupObservation<'_>| {
+            if let Some(observation) = self.reached_cleanup(observation) {
+                evidence.cleanup.push((point.id(), observation));
+            }
+        };
+
+        let completes = self.replay_with_cleanup_continuations(&mut state, point, captured, &mut observe);
+
+        if completes {
+            if !matches!(operation, AnalysisOperationKind::Call { .. }) {
+                evidence.record_call(&state, point);
             }
 
-            let mut observe = |observation: super::super::cleanup::CleanupObservation<'_>| {
-                if let Some(observation) = self.reached_cleanup(observation) {
-                    evidence.cleanup.push((point.id(), observation));
-                }
-            };
-
-            let mut continuations = Vec::new();
-            let completes = self.replay_with_cleanup_continuations(&mut state, point, &mut continuations, &mut observe);
-
-            captured.extend(continuations.into_iter().map(|continued| (path.clone(), continued)));
-
-            if completes {
-                if !matches!(operation, AnalysisOperationKind::Call { .. }) {
-                    evidence.record_call(&state, point);
-                }
-
-                outcomes.merge(path, Cow::Owned(state), |state, next| {
-                    join_states(state, next, ExecutionJoin::Block(block))
-                });
-            }
-        });
+            outcomes.merge(Cow::Owned(state), |state, next| {
+                join_states(state, next, ExecutionJoin::Block(block))
+            });
+        }
     }
 
     fn replay_with_cleanup_continuations(
@@ -473,7 +435,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let entry = state.admitted_call(occurrence);
 
-        let limit = FlowOutcomes::<ExecutionState>::MAX_ALTERNATIVES;
+        let limit = MAX_ALTERNATIVES;
 
         let calls = rows.into_iter().flatten().enumerate().filter_map(move |(index, row)| {
             (row.covers(kind) && entry.is_none_or(|entry| entry.admits_failure(index))).then_some(Some(index))
@@ -542,14 +504,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 }
 
 impl<C: CheckerRequestContext + ?Sized> FixedPointDomain for ExecutionFlowDomain<'_, '_, C> {
-    type State = FlowOutcomes<ExecutionState>;
+    type State = CleanupStates<ExecutionState>;
 
     fn direction(&self) -> FlowDirection {
         FlowDirection::Forward
     }
 
     fn bottom(&self) -> Self::State {
-        FlowOutcomes::default()
+        CleanupStates::default()
     }
 
     fn boundary(&self) -> Self::State {
@@ -558,7 +520,7 @@ impl<C: CheckerRequestContext + ?Sized> FixedPointDomain for ExecutionFlowDomain
             .expect("execution certification reuses the checked storage flow");
 
         self.entry_state(body.storage_flow().entry_observations())
-            .map_or_else(FlowOutcomes::default, FlowOutcomes::entry)
+            .map_or_else(CleanupStates::default, CleanupStates::entry)
     }
 
     fn merge(&self, block: Option<AnalysisBlockId>, target: &mut Self::State, boundary: &Self::State) -> bool {
@@ -568,10 +530,8 @@ impl<C: CheckerRequestContext + ?Sized> FixedPointDomain for ExecutionFlowDomain
             ExecutionJoin::incoming_block(self.graph, block)
         });
 
-        for (path, state) in boundary.iter() {
-            changed |= target.merge(path.cloned(), Cow::Borrowed(state), |state, next| {
-                join_states(state, next, join)
-            });
+        for state in boundary.states() {
+            changed |= target.merge(Cow::Borrowed(state), |state, next| join_states(state, next, join));
         }
 
         changed
@@ -586,9 +546,9 @@ impl<C: CheckerRequestContext + ?Sized> FixedPointDomain for ExecutionFlowDomain
         let mut changed = false;
         let join = ExecutionJoin::incoming_block(self.graph, edge.target());
 
-        for (path, state) in source.iter() {
-            self.replay_edge(state, edge, |row, incoming| {
-                changed |= self.merge_reached_edge(target, (edge, join), path, row, incoming);
+        for state in source.states() {
+            self.replay_edge(state, edge, |_, incoming| {
+                changed |= target.merge(Cow::Owned(incoming), |state, next| join_states(state, next, join));
             });
         }
 
@@ -613,7 +573,7 @@ impl<C: CheckerRequestContext + ?Sized> FixedPointDomain for ExecutionFlowDomain
         let join = ExecutionJoin::incoming_block(self.graph, edge.target());
         let mut changed = false;
 
-        for (path, state) in source.into_states() {
+        for state in source.into_states() {
             if !state.completion_dependencies.is_empty() {
                 self.consumed_completion_dependencies
                     .lock()
@@ -622,7 +582,7 @@ impl<C: CheckerRequestContext + ?Sized> FixedPointDomain for ExecutionFlowDomain
             }
 
             if let Some(incoming) = self.finish_edge(state, edge) {
-                changed |= self.merge_reached_edge(target, (edge, join), path.as_ref(), None, incoming);
+                changed |= target.merge(Cow::Owned(incoming), |state, next| join_states(state, next, join));
             }
         }
 
