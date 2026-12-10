@@ -6567,3 +6567,102 @@ fn escape_summaries_preserve_input_roots_before_alias_expansion() {
 
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn callers_rely_on_a_write_only_where_its_path_condition_holds() {
+    let api = r#"
+        module api;
+
+        struct Cell { mut value: bool; }
+
+        func set_or_fail(pos cell: &mut Cell, pos fail: bool)
+        {
+            if fail
+            {
+                panic("failed");
+            }
+
+            cell.value = true;
+        }
+
+        // The write and the caught failure leave through one exit.
+        func attempt(pos cell: &mut Cell, pos fail: bool) -> bool
+        {
+            let caught: Result<unit, PanicReport> = catch set_or_fail(cell, fail);
+
+            return caught matches Ok(_);
+        }
+    "#;
+
+    let source = r#"
+        module app;
+        using example.package.api;
+
+        func require_true(pos value: bool) requires(assert(value)) {}
+
+        func caught_on_success(pos cell: &mut example.package.api.Cell, pos fail: bool)
+        {
+            let caught: Result<unit, PanicReport> = catch example.package.api.set_or_fail(cell, fail);
+
+            if caught matches Ok(_)
+            {
+                require_true(cell.value);
+            }
+        }
+
+        func caught_anywhere(pos cell: &mut example.package.api.Cell, pos fail: bool)
+        {
+            _ = catch example.package.api.set_or_fail(cell, fail);
+            require_true(cell.value);
+        }
+
+        func attempted_known(pos cell: &mut example.package.api.Cell)
+        {
+            _ = example.package.api.attempt(cell, false);
+            require_true(cell.value);
+        }
+
+        func attempted_checked(pos cell: &mut example.package.api.Cell, pos fail: bool)
+        {
+            if example.package.api.attempt(cell, fail)
+            {
+                require_true(cell.value);
+            }
+        }
+
+        func attempted_condition(pos cell: &mut example.package.api.Cell, pos fail: bool)
+        {
+            _ = example.package.api.attempt(cell, fail);
+
+            if !fail
+            {
+                require_true(cell.value);
+            }
+        }
+
+        func attempted_anywhere(pos cell: &mut example.package.api.Cell, pos fail: bool)
+        {
+            _ = example.package.api.attempt(cell, fail);
+            require_true(cell.value);
+        }
+    "#;
+
+    let provider = compilation(api);
+
+    for imported in [false, true] {
+        let consumer = imported_or_source_consumer(&provider, api, source, imported);
+
+        assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
+
+        for (name, proven) in [
+            ("caught_on_success", true),
+            ("caught_anywhere", false),
+            ("attempted_known", true),
+            ("attempted_checked", true),
+            ("attempted_condition", true),
+            ("attempted_anywhere", false),
+        ] {
+            assert_eq!(requirement_proven(&consumer, name), proven, "{name}, imported={imported}");
+        }
+    }
+}

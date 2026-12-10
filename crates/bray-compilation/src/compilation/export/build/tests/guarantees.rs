@@ -3585,3 +3585,71 @@ fn imported_mutated_address_sources_preserve_their_entry_bounds() {
         }
     }
 }
+
+#[test]
+fn callers_keep_the_facts_of_a_joined_result_that_a_wrapper_returns() {
+    let api = r#"
+        module api;
+
+        struct Raw { capacity: usize; initialized: usize; }
+        struct Holder { storage: Raw; }
+
+        func make_raw(capacity: usize) -> Raw
+            ensures(result.capacity == capacity, result.initialized == 0)
+        {
+            let made: Raw = { capacity = capacity, initialized = 0 };
+
+            return made;
+        }
+
+        func raw(capacity: usize, fail: bool) -> Result<Raw, u32>
+        {
+            if capacity == 0
+            {
+                return Ok(make_raw(capacity = 0));
+            }
+            if fail
+            {
+                return Error(1);
+            }
+            let made: Raw = make_raw(capacity = capacity);
+            return Ok(made);
+        }
+
+        func holder(capacity: usize, fail: bool) -> Result<Holder, u32>
+        {
+            let storage: Raw = try raw(capacity = capacity, fail = fail);
+            let made: Holder = { storage = storage };
+            return Ok(made);
+        }
+
+        func need(pos raw: &Raw, count: usize) requires(raw.initialized <= raw.capacity, count <= raw.capacity - raw.initialized) {}
+    "#;
+
+    // The wrapper joins the callee's rows. Its own `Ok` row keeps the capacity of each joined path.
+    let user = |path: &str| {
+        format!(
+            r#"
+            func user(count: usize, fail: bool) -> Result<u32, u32>
+            {{
+                if count == 0
+                {{
+                    return Ok(0);
+                }}
+                let made: {path}Holder = try {path}holder(capacity = count, fail = fail);
+                {path}need(&made.storage, count = count);
+                return Ok(1);
+            }}
+        "#
+        )
+    };
+
+    let source = compilation(&format!("{api}{}", user("")));
+
+    assert!(!source.check_diagnostics().has_errors(), "{:?}", source.check_diagnostics());
+
+    assert_execution_consumer_checks(
+        api,
+        &format!("module app;\nusing example.package.api;\n{}", user("example.package.api.")),
+    );
+}
