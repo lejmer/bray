@@ -71,7 +71,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let value = self.storage_value_expression(template);
 
             if subject.subject_root() == bray_symbols::DependencySubjectRoot::Result {
-                writes.push((subject, StorageValueDestination::Result, value, None));
+                writes.push((subject, StorageValueDestination::Result, value, None, None));
 
                 continue;
             }
@@ -112,7 +112,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     address: expected.clone(),
                 };
 
-                writes.push((subject, destination, value, Some(write)));
+                let exclusive = matches!(
+                    first,
+                    bray_bound_tree::StorageReferenceStep::ReadBorrow { mode: bray_symbols::BorrowKind::Mutable, .. }
+                )
+                .then_some(input);
+
+                writes.push((subject, destination, value, Some(write), exclusive));
 
                 continue;
             }
@@ -123,6 +129,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     StorageValueDestination::Region { target: target.footprint, via: subject.clone() },
                     value.clone(),
                     None,
+                    None,
                 )
             }));
         }
@@ -132,14 +139,19 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let conflicted = writes
             .iter()
             .enumerate()
-            .filter_map(|(index, (_, destination, value, _))| {
+            .filter_map(|(index, (_, destination, value, _, exclusive))| {
                 let StorageValueDestination::Current { target, .. } = destination else {
                     return None;
                 };
 
                 writes
                     .iter()
-                    .any(|(_, other, incoming, _)| {
+                    .any(|(_, other, incoming, _, other_exclusive)| {
+                        // Exclusive borrows admitted as different inputs never share storage.
+                        if exclusive.zip(*other_exclusive).is_some_and(|(left, right)| left != right) {
+                            return false;
+                        }
+
                         let reached = match other {
                             StorageValueDestination::Result => return false,
                             StorageValueDestination::Current { target, .. }
@@ -163,7 +175,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let writes = writes
             .into_iter()
             .enumerate()
-            .map(|(index, (subject, destination, value, input))| {
+            .map(|(index, (subject, destination, value, input, _))| {
                 let destination = match destination {
                     StorageValueDestination::Current { target, .. } if conflicted.contains(&index) => {
                         StorageValueDestination::Region { target, via: subject.clone() }

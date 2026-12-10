@@ -4286,6 +4286,74 @@ fn imported_calls_distinguish_normal_preservation_from_caught_failure_effects() 
     }
 }
 
+/// Whether the caller proves the precondition of its one `require_true` call.
+fn requirement_proven(consumer: &crate::Compilation, name: &str) -> bool {
+    let requirement = crate::test_support::source_function(consumer, "require_true");
+    let key = source_function_body_key(consumer, name);
+
+    let selections = consumer
+        .semantic_selections(key.clone())
+        .expect("caller has checked selections");
+
+    let flow = consumer.storage_flow(key).expect("caller publishes its checked storage flow");
+
+    let invocation = selections
+        .value()
+        .entries()
+        .iter()
+        .find_map(|entry| match entry.selection() {
+            bray_bound_tree::SemanticSelection::Call(call) => match call.target() {
+                bray_bound_tree::BoundCallableTarget::Declaration(target)
+                    if target.definition().callable_symbol() == requirement.into() =>
+                {
+                    Some(entry.expression().into())
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .expect("caller reaches the chosen requirement check");
+
+    flow.value().preconditions_proven(invocation)
+}
+
+#[test]
+fn callers_keep_the_values_a_call_writes_through_distinct_exclusive_borrows() {
+    let api = r#"
+        module api;
+
+        struct Cell { mut value: bool; }
+
+        func set_both(pos left: &mut Cell, pos right: &mut Cell)
+        {
+            left.value = true;
+            right.value = false;
+        }
+    "#;
+
+    let source = r#"
+        module app;
+        using example.package.api;
+
+        func require_true(pos value: bool) requires(value) {}
+
+        func both(pos left: &mut example.package.api.Cell, pos right: &mut example.package.api.Cell)
+        {
+            example.package.api.set_both(left, right);
+            require_true(left.value && !right.value);
+        }
+    "#;
+
+    let provider = compilation(api);
+
+    for imported in [false, true] {
+        let consumer = imported_or_source_consumer(&provider, api, source, imported);
+
+        assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
+        assert!(requirement_proven(&consumer, "both"), "imported={imported}");
+    }
+}
+
 #[test]
 fn rejected_invocation_has_no_callee_effects_or_completion() {
     let api = r#"
