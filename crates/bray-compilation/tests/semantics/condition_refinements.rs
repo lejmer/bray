@@ -810,3 +810,64 @@ fn inexact_nullable_replacement_invalidates_possibly_aliased_presence() {
         DiagnosticKind::CheckingRequirementNotProven,
     );
 }
+
+#[test]
+fn an_empty_nullable_does_not_decide_a_later_presence_test() {
+    // Only the present path updates the payload. The empty path still records the payload it was built with, which
+    // says nothing about the joined payload, so the later presence test stays open.
+    let source = r#"
+        module app;
+
+        struct Counter
+        {
+            mut count: usize;
+        }
+
+        func run(pos present: bool) -> usize
+        {
+            let mut prepared: Counter? = none;
+
+            if present
+            {
+                prepared = Counter { count = 0 };
+            }
+
+            if let ?counter = prepared
+            {
+                counter.count += 1;
+            }
+
+            if prepared matches none
+            {
+                return 11;
+            }
+
+            return 0;
+        }
+    "#;
+
+    let compilation = compilation(source);
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+
+    let key = source_function_body_key(&compilation, "run");
+
+    let unit = compilation
+        .bound_unit(key.clone())
+        .expect("fixture callable must bind successfully");
+
+    let flow = compilation.storage_flow(key).expect("fixture callable checks storage");
+
+    let decided = unit
+        .value()
+        .tree()
+        .expressions()
+        .filter_map(|(id, expression)| flow.value().condition_value(id).map(|value| (expression.clone(), value)))
+        .collect::<Vec<_>>();
+
+    assert!(decided.is_empty(), "{decided:#?}");
+}

@@ -145,6 +145,9 @@ pub(super) struct JoinedCurrent {
     pub(super) availability_facts: Vec<(ExecutionCondition, ValueAvailability, ValueAvailability)>,
     /// The roots whose observations the join collects for conditional facts. None selects every root.
     pub(super) collected_places: JoinedRoots,
+    /// For each predecessor, the places that it holds no value for, because an owner holds another variant. What
+    /// it last recorded there says nothing about the joined value.
+    pub(super) unheld: [BTreeSet<crate::ExecutionPlace>; 2],
     /// Whether a joined value or availability differs from one of the predecessors.
     pub(super) changed: bool,
 }
@@ -179,6 +182,7 @@ pub(super) fn join_current(
         availability_guards: BTreeSet::new(),
         availability_facts: Vec::new(),
         collected_places,
+        unheld: Default::default(),
         changed: false,
     };
 
@@ -190,7 +194,7 @@ pub(super) fn join_current(
         let value = left_value.as_ref().unwrap_or(&unknown);
         let other = right_value.as_ref().unwrap_or(&unknown);
 
-        let slot = join_current_value(
+        let (slot, held) = join_current_value(
             (target, value, &left_available),
             (incoming, other, &right_available),
             place,
@@ -207,6 +211,12 @@ pub(super) fn join_current(
             },
             facts,
         );
+
+        for (unheld, held) in current.unheld.iter_mut().zip(held) {
+            if !held {
+                unheld.insert(place.clone());
+            }
+        }
 
         let joined = match join.observation_site() {
             // The next iteration reuses the names of a loop header. A copy that keeps its value needs its own name.
@@ -373,6 +383,7 @@ fn proportional_places(
 
 /// Join possible contents over the initialized predecessors. Missing storage
 /// contributes no value, whereas unknown data remains a conservative value.
+/// Also returns whether each predecessor holds a value at the place.
 fn join_current_value<'contents>(
     left: (&ExecutionState, &ExecutionCondition, &ValueAvailability),
     right: (&ExecutionState, &ExecutionCondition, &ValueAvailability),
@@ -380,7 +391,7 @@ fn join_current_value<'contents>(
     join: ExecutionJoin,
     contents: impl FnOnce() -> &'contents BTreeMap<ExecutionCondition, ExecutionCondition>,
     facts: &mut Vec<(ExecutionCondition, bool)>,
-) -> CurrentValue {
+) -> (CurrentValue, [bool; 2]) {
     let site = join.observation_site();
 
     let result = || {
@@ -406,24 +417,29 @@ fn join_current_value<'contents>(
         })
     };
 
-    let value = if *left.2 == ValueAvailability::Absent {
-        right.1.clone()
+    // A predecessor whose owner holds another variant holds no value here. The other predecessor's value is the
+    // joined value.
+    let (value, held) = if *left.2 == ValueAvailability::Absent {
+        (right.1.clone(), [true, true])
     } else if *right.2 == ValueAvailability::Absent || left.1 == right.1 {
-        left.1.clone()
+        (left.1.clone(), [true, true])
     } else {
         match (inactive_place(left.0, place), inactive_place(right.0, place)) {
-            (true, false) => right.1.clone(),
-            (false, true) => left.1.clone(),
-            _ => common_components(
-                left.1,
-                right.1,
-                result(),
-                (
-                    &left.0.proofs.ordinary_proof(&left.0.assumptions),
-                    &right.0.proofs.ordinary_proof(&right.0.assumptions),
+            (true, false) => (right.1.clone(), [false, true]),
+            (false, true) => (left.1.clone(), [true, false]),
+            _ => (
+                common_components(
+                    left.1,
+                    right.1,
+                    result(),
+                    (
+                        &left.0.proofs.ordinary_proof(&left.0.assumptions),
+                        &right.0.proofs.ordinary_proof(&right.0.assumptions),
+                    ),
+                    facts,
+                    &mut { ExecutionCondition::WORK_LIMIT },
                 ),
-                facts,
-                &mut { ExecutionCondition::WORK_LIMIT },
+                [true, true],
             ),
         }
     };
@@ -472,7 +488,7 @@ fn join_current_value<'contents>(
         )))
     };
 
-    CurrentValue { value, availability }
+    (CurrentValue { value, availability }, held)
 }
 
 /// A loop header keeps data that only one path has. An earlier iteration can have stored that data, and it would

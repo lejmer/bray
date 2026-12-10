@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_base::{Difference, PersistentMap};
 
@@ -304,6 +304,32 @@ pub(in crate::analysis::guarantee::flow) fn join_states(
     changed
 }
 
+/// Add to each predecessor's facts that every joined current value equals that predecessor's value on its path.
+/// A predecessor that holds no value at a place says nothing about the joined value there.
+fn current_path_facts(
+    predecessors: [&ExecutionState; 2],
+    joined_values: &BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+    unheld: &[BTreeSet<crate::ExecutionPlace>; 2],
+    paths: &mut [Vec<ExecutionCondition>; 2],
+    read: &mut [Option<std::collections::HashSet<ExecutionCondition>>; 2],
+) {
+    for (place, joined) in joined_values {
+        for (((state, unheld), facts), read) in predecessors.into_iter().zip(unheld).zip(&mut *paths).zip(&mut *read) {
+            if !unheld.contains(place)
+                && let Some(source) = place.value_in(&state.current)
+            {
+                super::super::joins::path_facts(
+                    joined,
+                    &source,
+                    &state.ordinary_proof(),
+                    &mut fact_reads(state, joined_values, read),
+                    facts,
+                );
+            }
+        }
+    }
+}
+
 /// Whether something can constrain the value after the join: a fact of the state reads it, or the joined
 /// storage still holds it. The values are collected once per join.
 fn fact_reads<'a>(
@@ -359,22 +385,16 @@ fn join_observations<'a>(
         availability_guards,
         availability_facts,
         collected_places,
+        unheld,
         changed: current_changed,
     } = join_current(target, incoming, join, &mut joined_facts);
 
     joins |= current_changed;
 
-    // Each joined value equals its predecessor's value on that predecessor's path.
     let mut paths = [Vec::new(), Vec::new()];
     let mut read = [None, None];
 
-    for (place, joined) in &joined_values {
-        for ((state, facts), read) in [&*target, incoming].into_iter().zip(&mut paths).zip(&mut read) {
-            if let Some(source) = place.value_in(&state.current) {
-                super::super::joins::path_facts(joined, &source, &mut fact_reads(state, &joined_values, read), facts);
-            }
-        }
-    }
+    current_path_facts([&*target, incoming], &joined_values, &unheld, &mut paths, &mut read);
 
     let pending_results = target
         .pending_results
@@ -450,7 +470,13 @@ fn join_observations<'a>(
             .zip(&mut paths)
             .zip(&mut read)
         {
-            super::super::joins::path_facts(&joined, source, &mut fact_reads(state, &joined_values, read), facts);
+            super::super::joins::path_facts(
+                &joined,
+                source,
+                &state.ordinary_proof(),
+                &mut fact_reads(state, &joined_values, read),
+                facts,
+            );
         }
 
         result_replacements(
@@ -1519,6 +1545,65 @@ mod tests {
             .assume(true, &mut claimed.assumptions);
 
         assert_eq!(claimed.proof().decide(&claim(&value)), Some(true));
+    }
+
+    #[test]
+    fn an_absent_nullable_ties_no_payload_to_its_path() {
+        use bray_bound_tree::StorageProjection;
+        use bray_symbols::ConstantValueKind;
+
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        let literal = |kind| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
+                bray_symbols::ConstantValueData::new(crate::test_support::error_type(), kind),
+            )))
+        };
+
+        let integer = |value| literal(ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(value)));
+
+        let selector = input(0);
+        let place = crate::ExecutionPlace::slot(1);
+        let field = StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0));
+
+        let nullable = |count| {
+            let payload = ExecutionCondition::constructed(
+                input(3),
+                [(field, ExecutionCondition::scalar_observation(input(4), integer(count)))].into(),
+            );
+
+            ExecutionCondition::constructed(input(2), [(StorageProjection::NullableValue, payload)].into())
+        };
+
+        // The first path proved the nullable absent, but its last payload is still recorded. The joined payload
+        // is the second path's, which says nothing about the first path.
+        let mut absent = ExecutionState::default();
+
+        selector.clone().assume(true, &mut absent.assumptions);
+        absent.assign(place.clone(), nullable(2));
+
+        ExecutionCondition::operation(
+            bray_bound_tree::BoundOperator::Equal,
+            vec![input(2), literal(ConstantValueKind::NullableAbsent)],
+        )
+        .assume(true, &mut absent.assumptions);
+
+        let mut present = ExecutionState::default();
+
+        selector.clone().assume(false, &mut present.assumptions);
+        present.assign(place.clone(), nullable(0));
+
+        let mut joined = Some(absent);
+        let block = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1);
+
+        super::merge(&mut joined, &Some(present), super::ExecutionJoin::Block(block));
+
+        assert_eq!(
+            joined.expect("reachable join").ordinary_proof().decide(&selector),
+            None,
+            "the join keeps both paths"
+        );
     }
 
     #[test]

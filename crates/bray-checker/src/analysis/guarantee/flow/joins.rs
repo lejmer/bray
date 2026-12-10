@@ -129,10 +129,13 @@ pub(super) fn path_clauses(
 /// matches that path's tag. Each scalar component equals that path's component when something can constrain
 /// that component: a constant, a computation, an input, a value that the joined storage still holds, or a fact
 /// on that path that reads a part of it. The last three stay readable after the join, so a later test can
-/// still constrain them. An alias to a value that nothing can constrain says nothing.
+/// still constrain them. An alias to a value that nothing can constrain says nothing. A component that the
+/// path's `proof` shows inactive, such as the payload of an absent nullable, holds no value on that path. The
+/// join took that component from the other path, so it gets no fact.
 pub(super) fn path_facts(
     joined: &ExecutionCondition,
     source: &ExecutionCondition,
+    proof: &crate::execution_guarantees::ExecutionProof<'_>,
     read: &mut impl FnMut(&ExecutionCondition) -> bool,
     facts: &mut Vec<ExecutionCondition>,
 ) {
@@ -191,9 +194,14 @@ pub(super) fn path_facts(
     }
 
     for projection in projections {
+        if crate::execution_guarantees::inactive_component(source, projection, proof) {
+            continue;
+        }
+
         path_facts(
             &joined.clone().project(projection),
             &source.clone().project(projection),
+            proof,
             read,
             facts,
         );
