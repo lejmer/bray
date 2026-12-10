@@ -499,9 +499,11 @@ impl ExecutionCondition {
                 crate::ExecutionConditionKind::ValueAlias(left, right) => {
                     pending.extend([left.as_ref(), right.as_ref()])
                 }
+                // A path name says how execution reached a join, which no later write changes.
                 crate::ExecutionConditionKind::Boolean(_)
                 | crate::ExecutionConditionKind::Literal(_)
                 | crate::ExecutionConditionKind::Variant(_)
+                | crate::ExecutionConditionKind::JoinPath(_)
                 | crate::ExecutionConditionKind::InitializedSnapshot(_, _, _)
                 | crate::ExecutionConditionKind::Entry { captured: true, .. }
                 | crate::ExecutionConditionKind::Descriptor(..) => {}
@@ -747,5 +749,24 @@ pub(crate) fn memoize_observations(
 
             return result;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ExecutionCondition;
+
+    #[test]
+    fn a_path_named_clause_observes_only_the_storage_of_its_claim() {
+        let claimed = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(0)));
+        let path = ExecutionCondition::new(crate::ExecutionConditionKind::JoinPath(1));
+
+        let claim =
+            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(claimed.clone())));
+
+        let clause = ExecutionCondition::operation(bray_bound_tree::BoundOperator::LogicalOr, vec![path, claim]);
+
+        // A call that keeps the claimed value keeps the clause, because no write changes how a join was reached.
+        assert!(clause.observes_only(|value| *value == claimed));
     }
 }
