@@ -8,21 +8,58 @@ use super::merge::result_replacements;
 use crate::ExecutionCondition;
 use crate::analysis::id::AnalysisBlockId;
 
-/// The facts that hold on only some alternatives of a join, as clauses on path names, and the names that the clauses
-/// use. Each alternative gets its own name, which holds where that alternative reached the join, and one of the names
-/// holds. A fact that holds on only some alternatives becomes "none of their names holds, or the fact holds".
+/// The path names of a join's alternatives. The last one is the incoming side's, and the ones before it are the
+/// target's.
 ///
 /// A join at the block whose predecessors built the target adds the incoming side as one more alternative instead of
 /// nesting the earlier ones. So the order in which the predecessors join doesn't change what follows. The names stay
-/// fresh in both states: the earlier names move above every name of the incoming side when it could name them.
+/// fresh in both states: the earlier names move above every name of the incoming side when it could name them. That
+/// move renumbers every record of the target before the join reads it.
+pub(super) fn join_names(target: &mut ExecutionState, incoming: u32, block: Option<AnalysisBlockId>) -> Range<u32> {
+    let latest = target.join_paths.max(incoming);
+
+    let Some(open) = block
+        .and_then(|block| target.open_join.as_ref().filter(|(open, _)| *open == block))
+        .map(|(_, names)| names.clone())
+    else {
+        return latest + 1..latest + 3;
+    };
+
+    debug_assert_eq!(target.join_paths + 1, open.end, "an open join holds the latest path names");
+
+    if incoming >= open.start {
+        target.shift_join_paths(open.start, latest + 1 - open.start);
+    }
+
+    let (_, earlier) = target.open_join.as_ref().expect("the open join keeps its names");
+
+    earlier.start..earlier.end + 1
+}
+
+/// The condition that one of `names` holds.
+pub(super) fn any_path(names: Range<u32>) -> ExecutionCondition {
+    ExecutionCondition::operation(
+        BoundOperator::LogicalOr,
+        names
+            .map(|path| ExecutionCondition::new(crate::ExecutionConditionKind::JoinPath(path)))
+            .collect(),
+    )
+}
+
+/// The facts that hold on only some alternatives of a join, as clauses on the join's path names. Each alternative's
+/// name holds where that alternative reached the join, and one of the names holds. A fact that holds on only some
+/// alternatives becomes "none of their names holds, or the fact holds". The clauses of the target's earlier
+/// alternatives stay.
 ///
 /// Only immutable observations take part, so a later write can't make a clause name a value that the path never had.
-/// A side without such facts can't be told apart from the others, so the join keeps no names.
+/// A side without such facts can't be told apart from the others, so the join keeps no names unless a witness claim
+/// uses them.
 pub(super) fn path_clauses(
     target: &ExecutionState,
     incoming: &ExecutionState,
-    block: Option<AnalysisBlockId>,
-) -> Option<(Vec<ExecutionCondition>, Range<u32>)> {
+    names: Range<u32>,
+    claimed: bool,
+) -> Option<Vec<ExecutionCondition>> {
     let fact = |condition: ExecutionCondition, holds: bool| {
         if holds {
             condition
@@ -42,20 +79,11 @@ pub(super) fn path_clauses(
             .collect::<Vec<_>>()
     };
 
-    let any = |paths: Range<u32>| {
-        ExecutionCondition::operation(
-            BoundOperator::LogicalOr,
-            paths
-                .map(|path| ExecutionCondition::new(crate::ExecutionConditionKind::JoinPath(path)))
-                .collect(),
-        )
-    };
-
     let clause = |paths: Range<u32>, facts: Vec<ExecutionCondition>| {
         let clause = ExecutionCondition::operation(
             BoundOperator::LogicalOr,
             vec![
-                ExecutionCondition::operation(BoundOperator::LogicalNot, vec![any(paths)]),
+                ExecutionCondition::operation(BoundOperator::LogicalNot, vec![any_path(paths)]),
                 ExecutionCondition::operation(BoundOperator::LogicalAnd, facts),
             ],
         );
@@ -67,60 +95,34 @@ pub(super) fn path_clauses(
         .then_some(clause)
     };
 
-    let latest = target.join_paths.max(incoming.join_paths);
-
-    let open = block
-        .and_then(|block| target.open_join.as_ref().filter(|(open, _)| *open == block))
-        .map(|(_, paths)| paths.clone());
-
-    let Some(open) = open else {
-        let paths = latest + 1..latest + 3;
-
-        return Some((
-            vec![
-                clause(
-                    latest + 1..latest + 2,
-                    facts(&target.assumptions, &incoming.assumptions, u32::MAX),
-                )?,
-                clause(
-                    latest + 2..latest + 3,
-                    facts(&incoming.assumptions, &target.assumptions, u32::MAX),
-                )?,
-                any(paths.clone()),
-            ],
-            paths,
-        ));
-    };
-
-    debug_assert_eq!(target.join_paths + 1, open.end, "an open join holds the latest path names");
-
-    let by = if incoming.join_paths >= open.start {
-        latest + 1 - open.start
-    } else {
-        0
-    };
-
-    let earlier = open.start + by..open.end + by;
-    let paths = earlier.start..earlier.end + 1;
+    let earlier = names.start..names.end - 1;
 
     let added = clause(
-        earlier.end..paths.end,
+        earlier.end..names.end,
         facts(&incoming.assumptions, &target.assumptions, u32::MAX),
-    )?;
+    );
 
     let mut stale = BTreeSet::new();
 
-    any(open.clone()).assume(true, &mut stale);
+    any_path(earlier.clone()).assume(true, &mut stale);
 
     let own = target
         .assumptions
         .iter()
-        .filter(|fact| fact.0.last_join_path() >= open.start && !stale.contains(*fact))
-        .map(|(condition, holds)| fact(condition.shift_join_paths(open.start, by), *holds));
+        .filter(|fact| fact.0.last_join_path() >= earlier.start && !stale.contains(*fact))
+        .map(|(condition, holds)| fact(condition.clone(), *holds))
+        .collect::<Vec<_>>();
 
-    let shared = clause(earlier, facts(&target.assumptions, &incoming.assumptions, open.start));
+    let shared = clause(
+        earlier.clone(),
+        facts(&target.assumptions, &incoming.assumptions, earlier.start),
+    );
 
-    Some((own.chain(shared).chain([added, any(paths.clone())]).collect(), paths))
+    if !claimed && (added.is_none() || shared.is_none() && own.is_empty()) {
+        return None;
+    }
+
+    Some(own.into_iter().chain(shared).chain(added).chain([any_path(names)]).collect())
 }
 
 /// Facts that tie a joined value to the value it had on one path. Each tag and scalar component that the join
@@ -1085,7 +1087,7 @@ mod tests {
                 ),
                 super::super::snapshots::JoinedValues { current: &snapshots, results: [], collected: None },
                 &Default::default(),
-                None,
+                Some(1..3),
                 &mut Vec::new(),
             );
 
@@ -1104,7 +1106,7 @@ mod tests {
                 ),
                 super::super::snapshots::JoinedValues { current: &snapshots, results: [], collected: None },
                 &Default::default(),
-                None,
+                Some(1..3),
                 &mut Vec::new(),
             );
 

@@ -136,7 +136,18 @@ pub(in crate::analysis::guarantee::flow) fn join_states(
     incoming: &ExecutionState,
     join: ExecutionJoin,
 ) -> bool {
-    let (incoming_joined, mut changed) = join_observations(target, incoming, join);
+    let paths = target.join_paths;
+
+    let block = match join {
+        ExecutionJoin::Block(block) => Some(block),
+        _ => None,
+    };
+
+    // A loop header names no path. Every other join names its alternatives.
+    let names = (!matches!(join, ExecutionJoin::LoopHeader(_)))
+        .then(|| super::super::joins::join_names(target, incoming.join_paths, block));
+
+    let (incoming_joined, mut changed, claimed) = join_observations(target, incoming, join, names.clone());
 
     let incoming = &incoming_joined;
 
@@ -165,32 +176,44 @@ pub(in crate::analysis::guarantee::flow) fn join_states(
     }
 
     let before = target.assumptions.clone();
-    let paths = target.join_paths;
-    let latest = paths.max(incoming.join_paths);
 
-    // Joining the same incoming state again takes a new path name and reports a change. The
+    // The clauses of the target's alternatives that only witnesses prove stay, as its ordinary clauses do.
+    let own_claims = names
+        .as_ref()
+        .map(|names| {
+            target
+                .trusted_assumptions
+                .iter()
+                .filter(|(condition, _)| condition.last_join_path() >= names.start)
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+
+    // Joining the same incoming state again takes new path names and reports a change. The
     // analysis still terminates because every cycle passes a loop header, which takes no new
     // name and restarts the numbers. The graph asserts that each cycle has one.
     //
     // A loop header widens incoming path history. The shared and independently
     // proved join facts above still describe the current iteration's values.
-    let block = match join {
-        ExecutionJoin::Block(block) => Some(block),
-        _ => None,
-    };
+    //
+    // A witness claim of this join or of the target's alternatives keeps the names.
+    let clauses = names.clone().and_then(|names| {
+        super::super::joins::path_clauses(target, incoming, names, claimed || !own_claims.is_empty())
+    });
 
-    let clauses = (!matches!(join, ExecutionJoin::LoopHeader(_)))
-        .then(|| super::super::joins::path_clauses(target, incoming, block))
-        .flatten();
+    let named = clauses.is_some();
 
     changed |= target.trust_boundaries.intersect_with(&incoming.trust_boundaries);
 
     target.assumptions.intersect_with(&incoming.assumptions);
 
-    target.join_paths = latest;
+    target.join_paths = target.join_paths.max(incoming.join_paths);
     target.open_join = None;
 
-    if let Some((clauses, names)) = clauses {
+    if let Some(clauses) = clauses {
+        let names = names.expect("only a join with names has clauses");
+
         target.join_paths = names.end - 1;
         target.open_join = block.map(|block| (block, names));
 
@@ -220,7 +243,15 @@ pub(in crate::analysis::guarantee::flow) fn join_states(
     changed |= !witnesses.is_empty();
     target.witnesses.extend(witnesses);
 
-    changed |= target.trusted_assumptions.intersect_with(&incoming.trusted_assumptions);
+    let before = target.trusted_assumptions.clone();
+
+    target.trusted_assumptions.intersect_with(&incoming.trusted_assumptions);
+
+    for (condition, holds) in own_claims.into_iter().filter(|_| named) {
+        condition.assume(holds, &mut target.trusted_assumptions);
+    }
+
+    changed |= before != target.trusted_assumptions;
 
     changed |= target.merge_allocation_owners(incoming);
 
@@ -252,6 +283,7 @@ pub(in crate::analysis::guarantee::flow) fn join_states(
     // iteration starts from the numbers before the loop, so no fact may name a later one.
     if let ExecutionJoin::LoopHeader(_) = join {
         let first = paths.min(incoming.join_paths);
+        let latest = paths.max(incoming.join_paths);
 
         if first < latest {
             changed |= target.retire_join_paths(first);
@@ -276,8 +308,10 @@ fn join_observations<'a>(
     target: &mut ExecutionState,
     incoming: &'a ExecutionState,
     join: ExecutionJoin,
-) -> (std::borrow::Cow<'a, ExecutionState>, bool) {
+    names: Option<std::ops::Range<u32>>,
+) -> (std::borrow::Cow<'a, ExecutionState>, bool, bool) {
     let mut changed = false;
+    let mut claimed = false;
     let mut incoming_joined = std::borrow::Cow::Borrowed(incoming);
 
     let mut left = BTreeMap::new();
@@ -463,10 +497,7 @@ fn join_observations<'a>(
                 collected: collected_places.as_ref(),
             },
             &availability_guards,
-            match join {
-                ExecutionJoin::Selection(condition) => Some(condition),
-                _ => None,
-            },
+            names.clone(),
             &mut joined_facts,
         );
 
@@ -477,6 +508,18 @@ fn join_observations<'a>(
         // The joined storage is assembled separately. Only the incoming
         // predecessor's surviving evidence and evaluated values are read below.
         incoming.join_values(&right_substitution, false);
+
+        claimed = names.is_some_and(|names| {
+            joined_facts
+                .iter()
+                .map(|(condition, _)| condition)
+                .chain(
+                    conditional
+                        .iter()
+                        .flat_map(|witness| witness.clauses.iter().map(|(_, clause, _)| clause)),
+                )
+                .any(|condition| condition.last_join_path() >= names.start)
+        });
 
         super::super::witnesses::retain_conditional_guarantees(target, incoming, &conditional);
 
@@ -500,7 +543,7 @@ fn join_observations<'a>(
         changed |= target.owned_results.insert(value, ownership);
     }
 
-    (incoming_joined, changed)
+    (incoming_joined, changed, claimed)
 }
 
 /// Values that differ between predecessors become unknown, as do values only one predecessor has.
@@ -946,9 +989,38 @@ mod tests {
                 "a loan cannot acquire its pointee's ownership"
             );
 
+            // Joining the same predecessor again names a new path, but proves the same claim.
+            super::merge(&mut joined, &incoming, boundary);
+
+            let state = joined.as_ref().expect("reachable joined loan");
+            let value = place.value_in(&state.current).expect("initialized joined reference");
+
+            assert_eq!(
+                held(value).prove_trusted(&state.trusted_assumptions, &state.assumptions) == Some(true),
+                valid,
+                "the same predecessor keeps the joined claim"
+            );
+
+            // A loop header numbers its paths again, so the same predecessor changes nothing there.
+            let header = super::ExecutionJoin::LoopHeader(crate::analysis::id::AnalysisBlockId::from_slot(
+                BoundUnitId::new(0),
+                1,
+            ));
+
+            super::merge(&mut joined, &incoming, header);
+
             assert!(
-                !super::merge(&mut joined, &incoming, boundary),
-                "the same predecessor must stabilize"
+                !super::merge(&mut joined, &incoming, header),
+                "joining the same predecessor at a loop header stabilizes"
+            );
+
+            let state = joined.as_ref().expect("reachable joined loan");
+            let value = place.value_in(&state.current).expect("initialized joined reference");
+
+            assert_eq!(
+                held(value).prove_trusted(&state.trusted_assumptions, &state.assumptions) == Some(true),
+                valid,
+                "the loop header keeps the joined claim"
             );
         }
 
@@ -1241,6 +1313,185 @@ mod tests {
         assert_eq!(decide(&[&p, &s], u.clone()), None);
         assert_eq!(decide(&[&p, &s], or(&q, &v)), None);
         assert_eq!(decide(&[&p, &s], or(&r, &u)), None);
+    }
+
+    #[test]
+    fn a_witness_claim_of_one_alternative_names_the_paths() {
+        use bray_bound_tree::BoundOperator;
+
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        let [carrier, place] = [0, 1].map(crate::ExecutionPlace::slot);
+
+        let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidRead");
+        let substitution = crate::test_support::empty_substitution(predicate.into());
+
+        let claim = |value: &ExecutionCondition| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(
+                ExecutionCondition::predicate(predicate.into(), substitution, vec![value.clone().borrowed()]),
+            )))
+        };
+
+        // Every alternative holds the same carrier, but only one carries the claim. The others alone hold a value at
+        // `place` that a later condition can test. No ordinary fact of the claimed one tells it apart.
+        let alternative = |claimed: bool| {
+            let mut state = ExecutionState::default();
+
+            state.assign(carrier.clone(), ExecutionCondition::scalar_observation(input(2), input(3)));
+
+            let contents = if claimed {
+                input(6).borrowed()
+            } else {
+                input(5)
+            };
+
+            state.assign(place.clone(), ExecutionCondition::scalar_observation(input(4), contents));
+
+            if claimed {
+                let value = state.current.live_value(&carrier).expect("the carrier is initialized");
+
+                state.carry_guarantee(value.clone(), claim(&value));
+                state.assume_contract_condition(claim(&value));
+            }
+
+            state
+        };
+
+        let block = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1);
+
+        // The claimed alternative joins first or last.
+        for (count, claimed_at) in [(2, 0), (2, 1), (3, 0), (3, 2)] {
+            let mut joined = None;
+
+            for index in 0..count {
+                super::merge(
+                    &mut joined,
+                    &Some(alternative(index == claimed_at)),
+                    super::ExecutionJoin::Block(block),
+                );
+            }
+
+            let joined = joined.expect("reachable join");
+
+            let value = joined
+                .current
+                .live_value(&carrier)
+                .expect("every alternative initializes the carrier");
+
+            let tested = joined
+                .current
+                .live_value(&place)
+                .expect("every alternative initializes the place");
+
+            let any = ExecutionCondition::operation(
+                BoundOperator::LogicalOr,
+                (1..=joined.join_paths)
+                    .map(|path| ExecutionCondition::new(crate::ExecutionConditionKind::JoinPath(path)))
+                    .collect(),
+            );
+
+            // The claim keeps the names, and one of them holds. The claim itself doesn't hold where another
+            // alternative was taken.
+            assert!(joined.join_paths >= 2, "{count} {claimed_at}");
+            assert_eq!(joined.ordinary_proof().decide(&any), Some(true), "{count} {claimed_at}");
+            assert_ne!(joined.proof().decide(&claim(&value)), Some(true), "{count} {claimed_at}");
+
+            // A later condition that rules out the other alternatives leaves the claimed one.
+            let mut ruled_out = joined.clone();
+
+            ExecutionCondition::value_alias(tested.computed_value().clone(), input(5))
+                .assume(false, &mut ruled_out.assumptions);
+
+            assert_eq!(ruled_out.proof().decide(&claim(&value)), Some(true), "{count} {claimed_at}");
+        }
+    }
+
+    #[test]
+    fn moving_the_earlier_names_moves_their_witness_claims() {
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        let integer = |value| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
+                bray_symbols::ConstantValueData::new(
+                    crate::test_support::error_type(),
+                    bray_symbols::ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(value)),
+                ),
+            )))
+        };
+
+        let [carrier, place] = [0, 1].map(crate::ExecutionPlace::slot);
+
+        let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidRead");
+        let substitution = crate::test_support::empty_substitution(predicate.into());
+
+        let claim = |value: &ExecutionCondition| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(
+                ExecutionCondition::predicate(predicate.into(), substitution, vec![value.clone().borrowed()]),
+            )))
+        };
+
+        // Every alternative holds the same carrier, but only one carries the claim. Each holds its own number at
+        // `place`.
+        let alternative = |number: u64, claimed: bool| {
+            let mut state = ExecutionState::default();
+
+            state.assign(carrier.clone(), ExecutionCondition::scalar_observation(input(1), input(2)));
+
+            state.assign(place.clone(), ExecutionCondition::scalar_observation(input(3), integer(number)));
+
+            if claimed {
+                let value = state.current.live_value(&carrier).expect("the carrier is initialized");
+
+                state.carry_guarantee(value.clone(), claim(&value));
+                state.assume_contract_condition(claim(&value));
+            }
+
+            state
+        };
+
+        let block = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1);
+        let inner = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 2);
+
+        // The claimed alternative and one other build the open join with the names 1 and 2.
+        let mut joined = Some(alternative(2, true));
+
+        super::merge(&mut joined, &Some(alternative(3, false)), super::ExecutionJoin::Block(block));
+
+        // The last alternative comes from a join of its own, which also names 1 and 2.
+        let mut last = Some(alternative(4, false));
+
+        super::merge(&mut last, &Some(alternative(5, false)), super::ExecutionJoin::Block(inner));
+        super::merge(&mut joined, &last, super::ExecutionJoin::Block(block));
+
+        let joined = joined.expect("reachable join");
+
+        let value = joined
+            .current
+            .live_value(&carrier)
+            .expect("every alternative initializes the carrier");
+
+        let number = joined
+            .current
+            .live_value(&place)
+            .expect("every alternative initializes the place");
+
+        // The name 1 now belongs to the last alternative's own join, so the claim doesn't hold under it.
+        let mut first = joined.clone();
+
+        ExecutionCondition::new(crate::ExecutionConditionKind::JoinPath(1)).assume(true, &mut first.assumptions);
+
+        assert_eq!(joined.join_paths, 5);
+        assert_ne!(first.proof().decide(&claim(&value)), Some(true));
+
+        // The claimed alternative is the only one that holds 2.
+        let mut claimed = joined.clone();
+
+        ExecutionCondition::value_alias(number.computed_value().clone(), integer(2))
+            .assume(true, &mut claimed.assumptions);
+
+        assert_eq!(claimed.proof().decide(&claim(&value)), Some(true));
     }
 
     #[test]
