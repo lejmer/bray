@@ -125,11 +125,15 @@ pub(super) fn path_clauses(
     Some(own.into_iter().chain(shared).chain(added).chain([any_path(names)]).collect())
 }
 
-/// Facts that tie a joined value to the value it had on one path. Each tag and scalar component that the join
-/// gave a new name equals that path's component.
+/// Facts that tie a joined value to the value it had on one path. Each tag that the join gave a new name
+/// matches that path's tag. Each scalar component equals that path's component when something can constrain
+/// that component: a constant, a computation, an input, a value that the joined storage still holds, or a fact
+/// on that path that reads a part of it. The last three stay readable after the join, so a later test can
+/// still constrain them. An alias to a value that nothing can constrain says nothing.
 pub(super) fn path_facts(
     joined: &ExecutionCondition,
     source: &ExecutionCondition,
+    read: &mut impl FnMut(&ExecutionCondition) -> bool,
     facts: &mut Vec<ExecutionCondition>,
 ) {
     // A deferred value's frame carries its own selection guards.
@@ -159,7 +163,20 @@ pub(super) fn path_facts(
                 && !value.observes_live(None)
         };
 
-        if data(joined) && data(source) {
+        // A constant or a computed value constrains the joined value by itself. An input keeps its value
+        // for the whole body.
+        let mut constrained = || {
+            source.observations().any(|value| {
+                matches!(
+                    value.kind(),
+                    crate::ExecutionConditionKind::Literal(_)
+                        | crate::ExecutionConditionKind::Operation(..)
+                        | crate::ExecutionConditionKind::Input(_)
+                ) || read(value)
+            })
+        };
+
+        if data(joined) && data(source) && constrained() {
             let alias = ExecutionCondition::value_alias(joined.clone(), source.clone());
 
             if !matches!(
@@ -174,7 +191,12 @@ pub(super) fn path_facts(
     }
 
     for projection in projections {
-        path_facts(&joined.clone().project(projection), &source.clone().project(projection), facts);
+        path_facts(
+            &joined.clone().project(projection),
+            &source.clone().project(projection),
+            read,
+            facts,
+        );
     }
 }
 

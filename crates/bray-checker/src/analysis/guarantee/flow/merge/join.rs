@@ -304,6 +304,28 @@ pub(in crate::analysis::guarantee::flow) fn join_states(
     changed
 }
 
+/// Whether something can constrain the value after the join: a fact of the state reads it, or the joined
+/// storage still holds it. The values are collected once per join.
+fn fact_reads<'a>(
+    state: &'a ExecutionState,
+    joined: &'a BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+    read: &'a mut Option<std::collections::HashSet<ExecutionCondition>>,
+) -> impl FnMut(&ExecutionCondition) -> bool + 'a {
+    |value| {
+        read.get_or_insert_with(|| {
+            (&state.assumptions)
+                .into_iter()
+                .chain(&state.trusted_assumptions)
+                .map(|(condition, _)| condition)
+                .chain(joined.values())
+                .flat_map(ExecutionCondition::observations)
+                .cloned()
+                .collect()
+        })
+        .contains(value)
+    }
+}
+
 fn join_observations<'a>(
     target: &mut ExecutionState,
     incoming: &'a ExecutionState,
@@ -344,11 +366,12 @@ fn join_observations<'a>(
 
     // Each joined value equals its predecessor's value on that predecessor's path.
     let mut paths = [Vec::new(), Vec::new()];
+    let mut read = [None, None];
 
     for (place, joined) in &joined_values {
-        for (state, facts) in [&*target, incoming].into_iter().zip(&mut paths) {
+        for ((state, facts), read) in [&*target, incoming].into_iter().zip(&mut paths).zip(&mut read) {
             if let Some(source) = place.value_in(&state.current) {
-                super::super::joins::path_facts(joined, &source, facts);
+                super::super::joins::path_facts(joined, &source, &mut fact_reads(state, &joined_values, read), facts);
             }
         }
     }
@@ -422,8 +445,12 @@ fn join_observations<'a>(
 
         joins |= value != &joined || other != &joined;
 
-        for (source, facts) in [value, other].into_iter().zip(&mut paths) {
-            super::super::joins::path_facts(&joined, source, facts);
+        for (((state, source), facts), read) in [(&*target, value), (incoming, other)]
+            .into_iter()
+            .zip(&mut paths)
+            .zip(&mut read)
+        {
+            super::super::joins::path_facts(&joined, source, &mut fact_reads(state, &joined_values, read), facts);
         }
 
         result_replacements(
