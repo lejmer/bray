@@ -306,15 +306,24 @@ pub(in crate::analysis::guarantee::flow) fn join_states(
 
 /// Add to each predecessor's facts that every joined current value equals that predecessor's value on its path.
 /// A predecessor that holds no value at a place says nothing about the joined value there.
-fn current_path_facts(
+/// Returns, for each predecessor, each place with facts and where its facts end.
+fn current_path_facts<'a>(
     predecessors: [&ExecutionState; 2],
-    joined_values: &BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+    joined_values: &'a BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
     unheld: &[BTreeSet<crate::ExecutionPlace>; 2],
     paths: &mut [Vec<ExecutionCondition>; 2],
     read: &mut [Option<std::collections::HashSet<ExecutionCondition>>; 2],
-) {
+) -> [Vec<(usize, &'a crate::ExecutionPlace)>; 2] {
+    let mut places = [Vec::new(), Vec::new()];
+
     for (place, joined) in joined_values {
-        for (((state, unheld), facts), read) in predecessors.into_iter().zip(unheld).zip(&mut *paths).zip(&mut *read) {
+        for ((((state, unheld), facts), read), places) in predecessors
+            .into_iter()
+            .zip(unheld)
+            .zip(&mut *paths)
+            .zip(&mut *read)
+            .zip(&mut places)
+        {
             if !unheld.contains(place)
                 && let Some(source) = place.value_in(&state.current)
             {
@@ -325,15 +334,38 @@ fn current_path_facts(
                     &mut fact_reads(state, joined_values, read),
                     facts,
                 );
+
+                if facts.len() > places.last().map_or(0, |(end, _)| *end) {
+                    places.push((facts.len(), place));
+                }
             }
         }
     }
+
+    places
 }
 
-/// Assume each predecessor's path facts into that predecessor.
-fn assume_path_facts(predecessors: [&mut ExecutionState; 2], paths: [Vec<ExecutionCondition>; 2]) {
-    for (state, facts) in predecessors.into_iter().zip(paths) {
-        for fact in facts {
+/// Assume each predecessor's path facts. `places` names the place of each fact that ties a current value.
+fn assume_path_facts(
+    predecessors: [&mut ExecutionState; 2],
+    paths: [Vec<ExecutionCondition>; 2],
+    places: &[Vec<(usize, &crate::ExecutionPlace)>; 2],
+) {
+    for ((state, facts), places) in predecessors.into_iter().zip(paths).zip(places) {
+        for (index, fact) in facts.into_iter().enumerate() {
+            // A fact that its own predecessor refutes forces the join's path, so the other predecessor's facts
+            // would hold unconditionally after the join. The fact relates the joined value to the predecessor's
+            // value.
+            debug_assert_ne!(
+                state.ordinary_proof().decide(&fact),
+                Some(false),
+                "a predecessor refutes the path fact {fact:?} at {}",
+                places
+                    .iter()
+                    .find(|(end, _)| index < *end)
+                    .map_or_else(|| "a joined result".to_owned(), |(_, place)| format!("{place:?}"))
+            );
+
             fact.assume(true, &mut state.assumptions);
         }
     }
@@ -405,9 +437,11 @@ fn join_observations<'a>(
 
     // A loop header names no path, so path facts would tie nothing there. Its back edge also still reads the
     // header's names from the previous iteration, so a fact there would equate two iterations' values.
-    if names.is_some() {
-        current_path_facts([&*target, incoming], &joined_values, &unheld, &mut paths, &mut read);
-    }
+    let path_places = if names.is_some() {
+        current_path_facts([&*target, incoming], &joined_values, &unheld, &mut paths, &mut read)
+    } else {
+        Default::default()
+    };
 
     let pending_results = target
         .pending_results
@@ -416,7 +450,7 @@ fn join_observations<'a>(
         .copied()
         .filter(|expression| join.joins_private_result(*expression))
         .chain(join.explicit_result())
-        .collect::<std::collections::BTreeSet<_>>();
+        .collect::<BTreeSet<_>>();
 
     // A join that leaves current and private values in place has no rewrite to prepare.
     let rewrite = joins || !pending_results.is_empty();
@@ -590,7 +624,7 @@ fn join_observations<'a>(
 
         super::super::witnesses::retain_conditional_guarantees(target, incoming, &conditional);
 
-        assume_path_facts([&mut *target, &mut *incoming], paths);
+        assume_path_facts([&mut *target, &mut *incoming], paths, &path_places);
 
         for (condition, holds) in joined_facts {
             condition.clone().assume(holds, &mut target.assumptions);
@@ -1675,6 +1709,56 @@ mod tests {
         for (fact, holds) in joined.assumptions.iter() {
             assert_ne!(proof.decide(fact), Some(!holds), "the back edge refutes {fact:?}");
         }
+    }
+
+    #[test]
+    fn a_released_slot_ties_no_value_to_its_path() {
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        let integer = |value: i64| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
+                bray_symbols::ConstantValueData::new(
+                    crate::test_support::error_type(),
+                    bray_symbols::ConstantValueKind::Integer(crate::constant::from_big_integer(
+                        num_bigint::BigInt::from(value),
+                    )),
+                ),
+            )))
+        };
+
+        let selector = input(0);
+        let place = crate::ExecutionPlace::slot(1);
+
+        let predecessor = |selected: bool, contents: i64| {
+            let mut state = ExecutionState::default();
+
+            selector.clone().assume(selected, &mut state.assumptions);
+
+            state.assign(
+                place.clone(),
+                ExecutionCondition::scalar_observation(input(2), integer(contents)),
+            );
+
+            state
+        };
+
+        // The first path released the slot, but its last value is still recorded there. The joined slot holds the
+        // second path's value, which says nothing about the first path.
+        let mut released = predecessor(true, 2);
+
+        released.current.retire(&place);
+
+        let mut joined = Some(released);
+        let block = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1);
+
+        super::merge(&mut joined, &Some(predecessor(false, 0)), super::ExecutionJoin::Block(block));
+
+        assert_eq!(
+            joined.expect("reachable join").ordinary_proof().decide(&selector),
+            None,
+            "the join keeps both paths"
+        );
     }
 
     #[test]

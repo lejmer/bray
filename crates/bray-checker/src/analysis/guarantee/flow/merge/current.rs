@@ -145,8 +145,8 @@ pub(super) struct JoinedCurrent {
     pub(super) availability_facts: Vec<(ExecutionCondition, ValueAvailability, ValueAvailability)>,
     /// The roots whose observations the join collects for conditional facts. None selects every root.
     pub(super) collected_places: JoinedRoots,
-    /// For each predecessor, the places that it holds no value for, because an owner holds another variant. What
-    /// it last recorded there says nothing about the joined value.
+    /// For each predecessor, the places that it holds no value for. Its storage there is absent, or an owner holds
+    /// another variant. What it last recorded there says nothing about the joined value.
     pub(super) unheld: [BTreeSet<crate::ExecutionPlace>; 2],
     /// Whether a joined value or availability differs from one of the predecessors.
     pub(super) changed: bool,
@@ -417,11 +417,13 @@ fn join_current_value<'contents>(
         })
     };
 
-    // A predecessor whose owner holds another variant holds no value here. The other predecessor's value is the
-    // joined value.
+    // A predecessor whose storage is absent, or whose owner holds another variant, holds no value here. The other
+    // predecessor's value is the joined value.
     let (value, held) = if *left.2 == ValueAvailability::Absent {
-        (right.1.clone(), [true, true])
-    } else if *right.2 == ValueAvailability::Absent || left.1 == right.1 {
+        (right.1.clone(), [false, *right.2 != ValueAvailability::Absent])
+    } else if *right.2 == ValueAvailability::Absent {
+        (left.1.clone(), [true, false])
+    } else if left.1 == right.1 {
         (left.1.clone(), [true, true])
     } else {
         match (inactive_place(left.0, place), inactive_place(right.0, place)) {

@@ -71,3 +71,16 @@ func ordinary_complex_64_operators_and_compound_assignments_execute()
     assigned **= exponent;
     assert(assigned == -7.0 + 24.0i);
 }
+
+// A negative real part swaps the roles of the two parts of the root.
+@test
+trusted func complex_64_square_root_of_a_negative_real_part_executes()
+{
+    let base: c64 = -1.0 + 0.5i;
+    let half: c64 = 0.5 + 0.0i;
+    let root = power_64(base, half);
+    let (real, imaginary): (u128, u128) = internal std.format.complex64_bits(&root);
+
+    assert(real == 0x3e78c3ba);
+    assert(imaginary == 0x3f83b913);
+}
