@@ -390,20 +390,17 @@ pub(super) fn apply_call_rows<State: Clone>(
     }
 }
 
-/// Reached states distinguished by the stable operations that produced actual values.
+/// Reached states distinguished by the stable operations that produced actual values. Each cleanup
+/// position keeps its own lane.
 #[derive(Clone, Eq, PartialEq)]
-pub(crate) struct FlowOutcomes<State> {
-    // An empty path is ordinary flow. None is the conservative union.
-    entries: OutcomeLane<State>,
-    // Widening can combine facts at one saved position. It cannot combine positions.
-    cleanup: BTreeMap<CleanupProgress, OutcomeLane<State>>,
-}
+pub(crate) struct FlowOutcomes<State>(CleanupStates<OutcomeLane<State>>);
 
+// An empty path is ordinary flow. None is the conservative union.
 type OutcomeLane<State> = Vec<(Option<OutcomePath>, State)>;
 
 impl<State> Default for FlowOutcomes<State> {
     fn default() -> Self {
-        Self { entries: Vec::new(), cleanup: BTreeMap::new() }
+        Self(CleanupStates::default())
     }
 }
 
@@ -412,10 +409,7 @@ pub(super) const MAX_ALTERNATIVES: usize = 8;
 
 impl<State: OutcomeState> FlowOutcomes<State> {
     pub(super) fn entry(state: State) -> Self {
-        Self {
-            entries: vec![(Some(Arc::default()), state)],
-            cleanup: BTreeMap::new(),
-        }
+        Self(CleanupStates::entry(vec![(Some(Arc::default()), state)]))
     }
 
     pub(super) fn states(&self) -> impl Iterator<Item = &State> {
@@ -423,10 +417,7 @@ impl<State: OutcomeState> FlowOutcomes<State> {
     }
 
     pub(super) fn iter(&self) -> impl Iterator<Item = (Option<&OutcomePath>, &State)> {
-        std::iter::once(&self.entries)
-            .chain(self.cleanup.values())
-            .flatten()
-            .map(|(path, state)| (path.as_ref(), state))
+        self.0.states().flatten().map(|(path, state)| (path.as_ref(), state))
     }
 
     pub(super) fn into_states(mut self) -> impl Iterator<Item = (Option<OutcomePath>, State)> {
@@ -434,12 +425,7 @@ impl<State: OutcomeState> FlowOutcomes<State> {
     }
 
     pub(super) fn take(&mut self) -> impl Iterator<Item = (usize, OutcomeLane<State>)> + use<State> {
-        let ordinary = std::mem::take(&mut self.entries);
-        let cleanup = std::mem::take(&mut self.cleanup);
-
-        std::iter::once(ordinary)
-            .chain(cleanup.into_values())
-            .map(|lane| (MAX_ALTERNATIVES - lane.len(), lane))
+        self.0.take().map(|lane| (MAX_ALTERNATIVES - lane.len(), lane))
     }
 
     pub(super) fn merge(
@@ -448,10 +434,7 @@ impl<State: OutcomeState> FlowOutcomes<State> {
         incoming: Cow<'_, State>,
         mut join: impl FnMut(&mut State, &State) -> bool,
     ) -> bool {
-        let lane = match incoming.cleanup_progress() {
-            Some(progress) => self.cleanup.entry(progress.clone()).or_default(),
-            None => &mut self.entries,
-        };
+        let lane = self.0.position(incoming.cleanup_progress());
 
         if lane.is_empty() {
             lane.push((path, incoming.into_owned()));
@@ -501,7 +484,7 @@ impl<State> Default for CleanupStates<State> {
     }
 }
 
-impl<State: OutcomeState> CleanupStates<State> {
+impl<State> CleanupStates<State> {
     pub(super) fn entry(state: State) -> Self {
         Self { ordinary: Some(state), cleanup: BTreeMap::new() }
     }
@@ -518,6 +501,19 @@ impl<State: OutcomeState> CleanupStates<State> {
         std::mem::take(self).into_states()
     }
 
+    /// The state at a cleanup position, or at ordinary flow, starting from the default.
+    fn position(&mut self, progress: Option<&CleanupProgress>) -> &mut State
+    where
+        State: Default,
+    {
+        match progress {
+            Some(progress) => self.cleanup.entry(progress.clone()).or_default(),
+            None => self.ordinary.get_or_insert_default(),
+        }
+    }
+}
+
+impl<State: OutcomeState> CleanupStates<State> {
     pub(super) fn joined(&self, mut join: impl FnMut(&mut State, &State)) -> Option<Cow<'_, State>> {
         let mut states = self.states();
         let first = states.next()?;
