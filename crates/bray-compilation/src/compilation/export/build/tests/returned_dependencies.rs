@@ -4783,7 +4783,8 @@ fn cleanup_failure_retains_the_abandoned_return_report() {
             assert!(
                 failures.iter().all(|row| row.kind == Some(DependencyFailureKind::Panic)
                     && row.report.as_deref().is_none_or(|report| {
-                        !bray_symbols::ReportRequirement::requirements(report).any(|requirement| *requirement == expected)
+                        !bray_symbols::ReportRequirement::requirements(report)
+                            .any(|requirement| *requirement == expected)
                     })),
                 "{name}: {failures:#?}"
             );
@@ -4806,7 +4807,8 @@ fn cleanup_failure_retains_the_abandoned_return_report() {
                 failures.iter().any(|row| {
                     row.kind == Some(DependencyFailureKind::Panic)
                         && row.report.as_deref().is_some_and(|report| {
-                            bray_symbols::ReportRequirement::requirements(report).any(|requirement| *requirement == expected)
+                            bray_symbols::ReportRequirement::requirements(report)
+                                .any(|requirement| *requirement == expected)
                         })
                 }),
                 "{name}: {failures:#?}"
@@ -4884,10 +4886,14 @@ fn forwarded_panics_keep_only_the_selected_cleanup_report_dependencies() {
 
             assert!(!diagnostics.has_errors(), "{execution}imported={imported}: {diagnostics:?}");
 
+            let values = consumer
+                .semantic_value_store()
+                .expect("report guards belong to the consumer's semantic store");
+
             for (name, ordinal) in [("choose_left", 0), ("choose_right", 1)] {
                 let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, name);
 
-                let expected = DependencyRequirement::direct(
+                let expected: DependencyRequirement = DependencyRequirement::direct(
                     DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(ordinal))),
                     DependencyRequirementKind::ValueDependencies,
                 );
@@ -4901,18 +4907,49 @@ fn forwarded_panics_keep_only_the_selected_cleanup_report_dependencies() {
                 let panics = failures.iter().filter(|row| row.kind == Some(DependencyFailureKind::Panic));
 
                 if execution.is_empty() {
-                    assert_eq!(failures.len(), 2);
+                    assert_eq!(failures.len(), 1);
                     assert_eq!(panics.clone().count(), failures.len());
                     assert!(panics.clone().all(|row| row.effects.as_deref() == Some(&[][..])));
                 }
 
-                let reports = panics
-                    .map(|row| row.report.as_deref())
-                    .collect::<std::collections::BTreeSet<_>>();
+                // The panic paths of `produce` join into one row whose report guards each dependency by its path.
+                // The call's constant choice leaves only the selected dependency. The left one is reported on
+                // every path of the row. The right one is reported only where `exit` fails, so it keeps that path,
+                // and the row's other path, where `exit` succeeds, reports nothing. The async form also keeps the
+                // panic row of `forward` that reports nothing.
+                let reported = panics
+                    .clone()
+                    .filter_map(|row| Some((row.guard, row.report.as_deref().filter(|report| !report.is_empty())?)))
+                    .collect::<Vec<_>>();
 
-                assert_eq!(
-                    reports,
-                    [Some(&[][..]), Some(&[expected][..])].into(),
+                let [(row, [report])] = reported[..] else {
+                    panic!("{name}, {execution}imported={imported}: {failures:?}");
+                };
+
+                assert_eq!(report.requirement, expected, "{name}, {execution}imported={imported}");
+
+                if name == "choose_left" {
+                    assert_eq!(report.guard, None, "{name}, {execution}imported={imported}: {failures:?}");
+                } else {
+                    let guard = report.guard.expect("the right dependency keeps the path where `exit` fails");
+
+                    assert!(
+                        matches!(
+                            values.constant_term_data(guard),
+                            bray_symbols::ConstantTermData::PathCondition(_)
+                        ),
+                        "{name}, {execution}imported={imported}: {failures:?}"
+                    );
+
+                    assert_ne!(row, Some(guard), "{name}, {execution}imported={imported}: {failures:?}");
+                }
+
+                assert!(
+                    panics
+                        .filter(|row| row.report.as_deref().is_some_and(|report| !report.is_empty()))
+                        .count()
+                        == 1
+                        && (execution.is_empty() || failures.iter().any(|row| row.report.as_deref() == Some(&[][..]))),
                     "{name}, {execution}imported={imported}: {failures:?}"
                 );
             }
