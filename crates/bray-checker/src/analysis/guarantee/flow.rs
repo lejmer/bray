@@ -18,6 +18,7 @@ mod value;
 mod witnesses;
 
 pub(in crate::analysis) use completion::TaskSelection;
+pub(in crate::analysis) use deferred::FormedReport;
 pub(in crate::analysis) use joins::join_shift;
 pub(super) use joins::{merge_returned, return_substitution};
 pub(in crate::analysis) use merge::{ExecutionJoin, merge as merge_execution};

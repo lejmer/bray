@@ -316,11 +316,7 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
         &self,
         transfer: &crate::dependency::ResultTransfer<'_, '_, C>,
         expression: bray_bound_tree::BoundExpressionId,
-        source: Option<(
-            BoundExecutionSite,
-            &bray_bound_tree::BoundCallReport,
-            &mut dyn FnMut(bray_symbols::ConstantTermId) -> Option<Option<bray_bound_tree::PathGuard>>,
-        )>,
+        source: crate::analysis::guarantee::FormedReport<'_>,
     ) -> Result<bray_bound_tree::ReportDependencies, crate::CheckerQueryError<C::UpstreamError>> {
         let Some((source, report, guard)) = source else {
             return Ok(bray_bound_tree::ReportDependencies {
@@ -426,7 +422,9 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
                     .map(|(row, kind, report)| (CallReportOutput::Abnormal(kind), Some(row), report)),
             );
 
-        let mut guard = self.execution.call_guard(execution.admitted_call(occurrence), call.captured_values());
+        let mut guard = self
+            .execution
+            .call_guard(execution.admitted_call(occurrence), call.captured_values());
 
         for (output, row, report) in candidates {
             let transfer = crate::dependency::ResultTransfer::new(

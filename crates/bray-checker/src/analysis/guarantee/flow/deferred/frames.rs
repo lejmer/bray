@@ -313,6 +313,18 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let mut reached = std::collections::HashMap::new();
 
         for (source, producer) in &frame.producers {
+            // The body runs from here, so the caller's facts here hold for it, as a synchronous call's entry holds the
+            // caller's facts at the call.
+            if !state.assumptions.iter().all(|fact| producer.entry.assumptions.contains(fact)) {
+                let entry = &mut Arc::make_mut(&mut started)
+                    .producers
+                    .get_mut(source)
+                    .expect("activation retains its selected producer")
+                    .entry;
+
+                Arc::make_mut(entry).assumptions.extend(state.assumptions.iter().cloned());
+            }
+
             let inputs: Cow<'_, [bray_bound_tree::StorageValueCapture]> = if !producer.entry.pending_execution {
                 Cow::Borrowed(&[])
             } else if let Some(body) = self.checked_body {

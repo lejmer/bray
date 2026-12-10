@@ -7,19 +7,21 @@ use crate::analysis::guarantee::{deferred, state::ExecutionState};
 use crate::execution_guarantees::{ExecutionDeferredInvocation, ExecutionOutput};
 use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace};
 
+/// A report of a call that a body formed, with the guard under which each of its items holds for the caller. None
+/// stands for the report of an opaque producer.
+pub(in crate::analysis) type FormedReport<'a> = Option<(
+    BoundExecutionSite,
+    &'a bray_bound_tree::BoundCallReport,
+    &'a mut dyn FnMut(bray_symbols::ConstantTermId) -> Option<Option<bray_bound_tree::PathGuard>>,
+)>;
+
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(in crate::analysis) fn capture_deferred_outputs<E>(
         &self,
         state: &mut ExecutionState,
         expression: BoundExpressionId,
         completed: impl FnOnce() -> Result<std::collections::BTreeSet<bray_symbols::DependencyRequirement>, E>,
-        mut report: impl FnMut(
-            Option<(
-                BoundExecutionSite,
-                &bray_bound_tree::BoundCallReport,
-                &mut dyn FnMut(bray_symbols::ConstantTermId) -> Option<Option<bray_bound_tree::PathGuard>>,
-            )>,
-        ) -> Result<bray_bound_tree::ReportDependencies, E>,
+        mut report: impl FnMut(FormedReport<'_>) -> Result<bray_bound_tree::ReportDependencies, E>,
     ) -> Result<(), E> {
         let value = self.invocation_value(state, expression.into());
 
@@ -45,59 +47,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         {
             producer.completed = Some(Arc::new(completed()?));
 
-            use crate::execution_guarantees::FrameReportOwner;
-            use bray_bound_tree::CallReportOutput;
-
-            let reports = self.dependencies.calls()[&source]
-                .deferred_reports()
-                .expect("formed frame retains its checked execution phase");
-
-            let entry = Arc::make_mut(&mut producer.entry);
-
-            entry.failure_rows =
-                entry.select_failure_rows(self.request.semantic_values(), &self.proofs, reports.failures());
-
-            // A report keeps only the dependencies whose path condition can hold on the row that produced it.
-            let mut guard = self.call_guard(Some(entry), self.dependencies.calls()[&source].captured_values());
-
-            let candidates = reports
-                .completed()
-                .map(|(row, report)| (CallReportOutput::DeferredCompleted, row, report))
-                .chain(
-                    reports
-                        .abnormal()
-                        .map(|(row, kind, report)| (CallReportOutput::DeferredAbnormal(kind), row, report)),
-                );
-
-            for (output, row, contract) in candidates {
-                let effect_row = match output {
-                    CallReportOutput::DeferredAbnormal(kind) => bray_bound_tree::StorageEffectRow::Abnormal(
-                        kind.unwrap_or(bray_symbols::DependencyFailureKind::Panic),
-                        row,
-                    ),
-                    _ => bray_bound_tree::StorageEffectRow::Normal(row),
-                };
-
-                let dependencies = report(Some((source, contract, &mut |term| guard(effect_row, None, term))))?;
-
-                producer
-                    .reports
-                    .entry(FrameReportOwner::Boundary(output))
-                    .or_default()
-                    .insert(Some(row), Arc::new(dependencies));
-            }
-
-            for (row, destination, contract) in reports.payloads() {
-                let effect_row = bray_bound_tree::StorageEffectRow::Normal(row);
-                let dependencies =
-                    report(Some((source, contract, &mut |term| guard(effect_row, Some(destination), term))))?;
-
-                producer
-                    .reports
-                    .entry(FrameReportOwner::Payload(destination.clone()))
-                    .or_default()
-                    .insert(Some(row), Arc::new(dependencies));
-            }
+            self.bind_formed_reports(source, producer, &mut report)?;
         }
 
         if opaque {
@@ -116,6 +66,74 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         state.replace_deferred_value(&frame, Some(Arc::new(deferred)));
+
+        Ok(())
+    }
+
+    /// Binds the reports of a producer that this body formed, for the rows that its entry admits. An await binds them
+    /// again once its facts have selected the entry's rows again.
+    pub(in crate::analysis) fn bind_formed_reports<E>(
+        &self,
+        source: BoundExecutionSite,
+        producer: &mut ExecutionDeferredInvocation,
+        report: &mut impl FnMut(FormedReport<'_>) -> Result<bray_bound_tree::ReportDependencies, E>,
+    ) -> Result<(), E> {
+        use crate::execution_guarantees::FrameReportOwner;
+        use bray_bound_tree::CallReportOutput;
+
+        let call = &self.dependencies.calls()[&source];
+
+        let reports = call
+            .deferred_reports()
+            .expect("formed frame retains its checked execution phase");
+
+        let entry = Arc::make_mut(&mut producer.entry);
+
+        entry.failure_rows =
+            entry.select_failure_rows(self.request.semantic_values(), &self.proofs, reports.failures());
+
+        // A report keeps only the dependencies whose path condition can hold on the row that produced it.
+        let mut guard = self.call_guard(Some(entry), call.captured_values());
+
+        let candidates = reports
+            .completed()
+            .map(|(row, report)| (CallReportOutput::DeferredCompleted, row, report))
+            .chain(
+                reports
+                    .abnormal()
+                    .map(|(row, kind, report)| (CallReportOutput::DeferredAbnormal(kind), row, report)),
+            );
+
+        for (output, row, contract) in candidates {
+            let effect_row = match output {
+                CallReportOutput::DeferredAbnormal(kind) => bray_bound_tree::StorageEffectRow::Abnormal(
+                    kind.unwrap_or(bray_symbols::DependencyFailureKind::Panic),
+                    row,
+                ),
+                _ => bray_bound_tree::StorageEffectRow::Normal(row),
+            };
+
+            let dependencies = report(Some((source, contract, &mut |term| guard(effect_row, None, term))))?;
+
+            producer
+                .reports
+                .entry(FrameReportOwner::Boundary(output))
+                .or_default()
+                .insert(Some(row), Arc::new(dependencies));
+        }
+
+        for (row, destination, contract) in reports.payloads() {
+            let effect_row = bray_bound_tree::StorageEffectRow::Normal(row);
+
+            let dependencies =
+                report(Some((source, contract, &mut |term| guard(effect_row, Some(destination), term))))?;
+
+            producer
+                .reports
+                .entry(FrameReportOwner::Payload(destination.clone()))
+                .or_default()
+                .insert(Some(row), Arc::new(dependencies));
+        }
 
         Ok(())
     }

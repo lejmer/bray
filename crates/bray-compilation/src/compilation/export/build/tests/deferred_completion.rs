@@ -1869,6 +1869,32 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
             }
             return catch {};
         }
+        async func escaping_reassigned_late(pos choose: bool, pos right: &bool) -> Result<unit, PanicReport>
+        {
+            let local = choose;
+            let mut selected = choose;
+            let pending = api.observe(selected, &local, right);
+            selected = !selected;
+            if !selected
+            {
+                let observed = await pending;
+                return catch { try observed; };
+            }
+            return catch {};
+        }
+        async func independent_unchanged_late(pos choose: bool, pos right: &bool) -> Result<unit, PanicReport>
+        {
+            let local = choose;
+            let mut selected = choose;
+            let pending = api.observe(selected, &local, right);
+            if !selected
+            {
+                let observed = await pending;
+                return catch { try observed; };
+            }
+            selected = !selected;
+            return catch {};
+        }
         async func independent_selected_late(pos choose: bool, pos right: &bool) -> Result<unit, PanicReport>
         {
             let local = choose;
@@ -1929,6 +1955,7 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
             "escaping_wrapped",
             "escaping_forwarded",
             "escaping_selected_late",
+            "escaping_reassigned_late",
         ] {
             let escaping = crate::test_support::source_function_storage_flow(&consumer, name);
 
@@ -1945,6 +1972,7 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
             "independent_wrapped",
             "independent_forwarded",
             "independent_selected_late",
+            "independent_unchanged_late",
             "discarded",
         ] {
             let independent = crate::test_support::source_function_lowering(&consumer, name);
@@ -2172,7 +2200,12 @@ fn forwarded_task_panic_reports_reject_only_the_selected_escaping_dependency() {
             crate::test_support::with_fixture_caller(&provider, source)
         };
 
-        for name in ["escaping_nested", "escaping_first", "escaping_second", "escaping_forwarded"] {
+        for name in [
+            "escaping_nested",
+            "escaping_first",
+            "escaping_second",
+            "escaping_forwarded",
+        ] {
             let escaping = crate::test_support::source_function_storage_flow(&consumer, name);
 
             bray_testing::assert_goal_state_diagnostic_kind(

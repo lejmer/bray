@@ -323,10 +323,44 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let mut payloads = BTreeMap::<_, (Target, Arc<ReportDependencies>)>::new();
         let root = Target::storage(result);
 
+        // An await applies a formed producer under the caller's facts there, so it binds the reports again, as it
+        // selects the rows again.
+        let rebound = producers
+            .clone()
+            .filter_map(|(source, producer)| {
+                let site = source.local().filter(|_| producer.completed.is_some())?;
+                let expression = site.expression().expect("a formed producer is an invocation expression");
+
+                let transfer = crate::dependency::ResultTransfer::new(
+                    self.request,
+                    self.execution.semantics.types(),
+                    self.execution.semantics.selections(),
+                    self.patterns,
+                    self.values,
+                    self.storage,
+                    &mut state.result_dependencies,
+                );
+
+                let mut producer = producer.clone();
+
+                self.execution
+                    .bind_formed_reports(site, &mut producer, &mut |report| {
+                        self.deferred_report_dependencies(&transfer, expression, report)
+                    })
+                    .unwrap_or_else(|_| {
+                        panic!("an await binds the reports that the producer's formation already bound")
+                    });
+
+                Some((source, producer))
+            })
+            .collect::<BTreeMap<_, _>>();
+
         for (source, producer) in producers.clone() {
             let Some((storage, _)) = self.execution.frame_storage_outcomes(source, producer) else {
                 continue;
             };
+
+            let producer = rebound.get(source).unwrap_or(producer);
 
             for (owner, reports) in &producer.reports {
                 let FrameReportOwner::Payload(destination) = owner else {
