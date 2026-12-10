@@ -57,17 +57,21 @@ pub(crate) fn resolve_contract_effects<C: CheckerRequestContext + ?Sized>(
     for row in template.captured_values() {
         let mut effects = Vec::new();
 
-        for effect in row.effects.iter() {
-            let resolved = match normal.entry(effect) {
+        for guarded in row.effects.iter() {
+            let resolved = match normal.entry(&guarded.effect) {
                 std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::btree_map::Entry::Vacant(entry) => entry.insert(resolve_effects_using(
                     request,
-                    std::slice::from_ref(effect),
+                    std::slice::from_ref(&guarded.effect),
                     bray_symbols::DependencyContractTemplateData::normal_effects,
                 )?),
             };
 
-            effects.extend(resolved.iter().cloned());
+            effects.extend(
+                resolved
+                    .iter()
+                    .map(|effect| bray_symbols::GuardedEffect { effect: effect.clone(), guard: guarded.guard }),
+            );
         }
 
         // Layout, reports and value bindings belong to the same specialized exit.
@@ -82,39 +86,50 @@ pub(crate) fn resolve_contract_effects<C: CheckerRequestContext + ?Sized>(
         )?;
 
         if effects != possible {
-            outcomes.push(bray_symbols::CapturedValueOutcome::new(None, []).with_effects(effects));
+            outcomes.push(
+                bray_symbols::CapturedValueOutcome::new(None, [])
+                    .with_effects(effects.into_iter().map(bray_symbols::GuardedEffect::unconditional)),
+            );
         }
     }
-
-    let possible = bray_base::sorted_unique_shared_slice(possible);
 
     let failures = template
         .failure_outcomes()
         .map(|rows| {
-            let mut prefixes =
-                std::collections::BTreeMap::from([(template.effects(), std::sync::Arc::clone(&possible))]);
+            let mut resolved = std::collections::BTreeMap::<&Effect, Vec<Effect>>::new();
 
             rows.iter()
                 .map(|row| {
-                    let effects = row
-                        .effects
-                        .as_deref()
-                        .map(|prefix| {
-                            let expanded = match prefixes.entry(prefix) {
-                                std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
-                                std::collections::btree_map::Entry::Vacant(entry) => entry
-                                    .insert(bray_base::sorted_unique_shared_slice(resolve_effects(request, prefix)?)),
-                            };
+                    let effects =
+                        row.effects
+                            .as_deref()
+                            .map(|prefix| {
+                                let mut expanded = Vec::new();
 
-                            Ok::<_, CheckerQueryError<C::UpstreamError>>(std::sync::Arc::clone(expanded))
-                        })
-                        .transpose()?;
+                                for guarded in prefix {
+                                    let effects = match resolved.entry(&guarded.effect) {
+                                        std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                                        std::collections::btree_map::Entry::Vacant(entry) => entry
+                                            .insert(resolve_effects(request, std::slice::from_ref(&guarded.effect))?),
+                                    };
+
+                                    expanded.extend(effects.iter().map(|effect| bray_symbols::GuardedEffect {
+                                        effect: effect.clone(),
+                                        guard: guarded.guard,
+                                    }));
+                                }
+
+                                Ok::<_, CheckerQueryError<C::UpstreamError>>(bray_symbols::guarded_effects(expanded))
+                            })
+                            .transpose()?;
 
                     Ok(bray_symbols::CapturedFailureOutcome { effects, ..row.clone() })
                 })
                 .collect::<Result<Vec<_>, _>>()
         })
         .transpose()?;
+
+    let possible = bray_base::sorted_unique_shared_slice(possible);
 
     Ok(template
         .with_captured_values(outcomes)

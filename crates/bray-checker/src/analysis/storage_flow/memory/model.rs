@@ -117,11 +117,13 @@ pub(in crate::analysis::storage_flow) struct State {
 }
 
 impl State {
+    /// Joins the memory of two paths. When the join names a path, carried dependencies keep the guard of their side.
     pub(in crate::analysis::storage_flow) fn merge(
         &mut self,
         incoming: &Self,
         initialization: &StorageInitialization,
         incoming_initialization: &StorageInitialization,
+        path: Option<u32>,
     ) -> bool {
         assert!(
             self.evaluated.is_empty() && incoming.evaluated.is_empty(),
@@ -145,7 +147,13 @@ impl State {
         let right_absent = |slot: &Target| no_payload(incoming_initialization, slot);
 
         let mut changed = !Arc::ptr_eq(&self.values, &incoming.values)
-            && merge_stored(Arc::make_mut(&mut self.values), &incoming.values, left_absent, right_absent);
+            && merge_stored(
+                Arc::make_mut(&mut self.values),
+                &incoming.values,
+                left_absent,
+                right_absent,
+                path,
+            );
 
         let destination_count = self.assignment_destinations.len();
 
@@ -177,19 +185,43 @@ impl State {
         let empty = Transfer::default();
 
         for (call, transfer) in &mut self.pending {
-            changed |= transfer.merge(incoming.pending.get(call).unwrap_or(&empty));
+            changed |= transfer.merge(incoming.pending.get(call).unwrap_or(&empty), path);
         }
 
         for (call, transfer) in &incoming.pending {
             if !self.pending.contains_key(call) {
                 let mut joined = Transfer::default();
 
-                changed |= joined.merge(transfer);
+                changed |= joined.merge(transfer, path);
                 self.pending.insert(*call, joined);
             }
         }
 
         changed |= merge_contents(&mut self.contents, &incoming.contents);
+
+        changed
+    }
+
+    /// Applies `edit` to the guards of the dependencies that values carry, where a guard names a path after `after`.
+    pub(in crate::analysis::storage_flow) fn edit_report_guards(
+        &mut self,
+        after: u32,
+        edit: impl Fn(&mut bray_bound_tree::PathGuarded<bray_symbols::DependencyRequirement>) -> bool,
+    ) -> bool {
+        let named = |value: &ValueBinding| value.last_report_path() > after;
+        let mut changed = false;
+
+        if self.values.values().any(named) {
+            for value in Arc::make_mut(&mut self.values).values_mut().filter(|value| named(value)) {
+                changed |= value.edit_report_guards(&edit);
+            }
+        }
+
+        for value in self.pending.values_mut().flat_map(|transfer| transfer.values.values_mut()) {
+            if named(value) {
+                changed |= value.edit_report_guards(&edit);
+            }
+        }
 
         changed
     }

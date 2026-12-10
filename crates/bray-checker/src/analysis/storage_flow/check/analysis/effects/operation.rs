@@ -215,11 +215,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         selection.apply_pure_normal_bound(pure);
 
+        let entry = execution.admitted_call(occurrence);
+        let mut guard = self.execution.call_guard(entry, contracts.captured_values());
+        let mut possible = |row, term| guard(row, term).is_some();
+
         for &(index, row) in admitted {
-            selection.select_normal(index, row, false);
+            selection.select_normal(index, row, false, &mut possible);
         }
 
-        let entry = execution.admitted_call(occurrence);
         let failures = contracts.reports().failures();
 
         if failures.is_some() {
@@ -237,6 +240,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 failures,
                 |row| entry.is_none_or(|entry| entry.admits_failure(row)),
                 |row| retained.contains(&row),
+                &mut possible,
             );
         }
 

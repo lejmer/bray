@@ -132,6 +132,7 @@ pub(super) const fn format_english_interface_semantic_rule(rule: Rule) -> &'stat
         Rule::TermVariantKind => "tests an execution condition variant through a symbol that is not a union variant",
         Rule::TermPredicateKind => "calls an execution condition predicate through a symbol that is not a predicate",
         Rule::TermKindUnsupported => "uses a term kind that an execution condition cannot hold",
+        Rule::TermPathNumber => "numbers an execution path condition zero, but path numbers start at one",
         Rule::TermCycle => "contains a cycle among execution condition terms",
         Rule::ProjectionFieldKind => "projects a product field through a symbol that is not a struct field",
         Rule::ProjectionPayloadFieldKind => {

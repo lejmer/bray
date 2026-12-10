@@ -445,6 +445,7 @@ impl super::ExecutionCallEvidence {
 
         // Reuse each mapped field once, without copying the original historical context first.
         Some(Self {
+            callee_paths: self.callee_paths,
             failure_rows,
             outputs,
             implementation_witnesses: Arc::clone(&self.implementation_witnesses),

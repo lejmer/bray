@@ -417,7 +417,7 @@ where
             .and_then(|index| evaluator.arguments.get(index))
             .copied()
             .unwrap_or_else(|| panic!("constant callable argument {ordinal:?} must exist in the application"))),
-        ConstantTermData::Parameter(_) | ConstantTermData::TargetProperty(_) => {
+        ConstantTermData::Parameter(_) | ConstantTermData::TargetProperty(_) | ConstantTermData::PathCondition(_) => {
             panic!("constant term must be closed before evaluation, term: {term:?}, type: {ty:?}")
         }
     }

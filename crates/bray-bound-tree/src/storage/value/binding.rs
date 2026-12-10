@@ -68,18 +68,23 @@ pub struct ReportDependencies {
     pub subjects: BTreeSet<crate::BoundDependencySubject>,
     /// Reached storage that the report itself needs to remain available.
     pub storage: BTreeSet<crate::StorageAccessId>,
-    /// Portable dependencies retained by the same report.
-    pub requirements: BTreeSet<bray_symbols::DependencyRequirement>,
+    /// Portable dependencies retained by the same report, each with the path guard where the report retains it.
+    pub requirements: crate::PathGuarded<bray_symbols::DependencyRequirement>,
 }
 
 impl ReportDependencies {
-    /// Combines the possible supports of two reached reports.
-    pub fn merge(self: &mut Arc<Self>, incoming: &Self) -> bool {
-        if std::ptr::eq(self.as_ref(), incoming)
-            || (incoming.subjects.is_subset(&self.subjects)
-                && incoming.storage.is_subset(&self.storage)
-                && incoming.requirements.is_subset(&self.requirements))
-        {
+    /// Combines the possible supports of two reached reports. When the join names a path, each requirement keeps
+    /// the guard of the side that retained it.
+    pub fn merge(self: &mut Arc<Self>, incoming: &Self, path: Option<u32>) -> bool {
+        if std::ptr::eq(self.as_ref(), incoming) {
+            return false;
+        }
+
+        let mut requirements = self.requirements.clone();
+
+        let changed = requirements.join(&incoming.requirements, path);
+
+        if !changed && incoming.subjects.is_subset(&self.subjects) && incoming.storage.is_subset(&self.storage) {
             return false;
         }
 
@@ -87,9 +92,40 @@ impl ReportDependencies {
 
         retained.subjects.extend(incoming.subjects.iter().copied());
         retained.storage.extend(incoming.storage.iter().copied());
-        retained.requirements.extend(incoming.requirements.iter().cloned());
+        retained.requirements = requirements;
 
         true
+    }
+
+    /// Applies `edit` to the requirement guards, cloning the dependencies only when they change.
+    pub fn edit_guards(
+        self: &mut Arc<Self>,
+        edit: impl FnOnce(&mut crate::PathGuarded<bray_symbols::DependencyRequirement>) -> bool,
+    ) -> bool {
+        let mut requirements = self.requirements.clone();
+
+        if !edit(&mut requirements) {
+            return false;
+        }
+
+        Arc::make_mut(self).requirements = requirements;
+
+        true
+    }
+
+    /// Adds the support of a report part that a caller retains where `guard` holds.
+    pub fn include_guarded(&mut self, part: Self, guard: Option<&crate::PathGuard>) {
+        self.subjects.extend(part.subjects);
+        self.storage.extend(part.storage);
+
+        for (requirement, inner) in part.requirements.iter() {
+            let guard = match (guard, inner) {
+                (Some(outer), Some(inner)) => crate::PathGuard::combine(true, [outer.clone(), inner.clone()]),
+                (outer, inner) => outer.or(inner).cloned(),
+            };
+
+            self.requirements.insert_guarded(requirement.clone(), guard);
+        }
     }
 }
 
@@ -169,7 +205,7 @@ impl StorageValueBinding {
     /// Retains checked support with the current value and its storage transfers.
     pub fn include_dependency_support(&mut self, incoming: &Arc<ReportDependencies>) {
         if let Some(support) = &mut self.dependency_support {
-            support.merge(incoming);
+            support.merge(incoming, None);
         } else {
             self.dependency_support = Some(Arc::clone(incoming));
         }
@@ -190,17 +226,42 @@ impl StorageValueBinding {
         self.make_present();
 
         if let Some(report) = &mut self.report {
-            report.dependencies.merge(&dependencies);
+            report.dependencies.merge(&dependencies, None);
             report.complete &= complete;
         } else {
             self.report = Some(CapturedReport { dependencies, complete });
         }
     }
 
-    fn merge_report_dependencies(&mut self, incoming: &Self, alternative: bool) {
+    /// The latest path name that the guards of the carried dependencies use, or zero without one.
+    pub fn last_report_path(&self) -> u32 {
+        let report = self.report.as_ref().map(|report| &report.dependencies);
+
+        report
+            .into_iter()
+            .chain(&self.dependency_support)
+            .map(|dependencies| dependencies.requirements.last_path())
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Applies `edit` to the guards of the carried dependencies.
+    pub fn edit_report_guards(
+        &mut self,
+        edit: impl Fn(&mut crate::PathGuarded<bray_symbols::DependencyRequirement>) -> bool,
+    ) -> bool {
+        let report = self.report.as_mut().map(|report| &mut report.dependencies);
+
+        report
+            .into_iter()
+            .chain(&mut self.dependency_support)
+            .fold(false, |changed, dependencies| dependencies.edit_guards(&edit) | changed)
+    }
+
+    fn merge_report_dependencies(&mut self, incoming: &Self, alternative: bool, path: Option<u32>) {
         match (&mut self.report, &incoming.report) {
             (Some(report), Some(incoming)) => {
-                report.dependencies.merge(&incoming.dependencies);
+                report.dependencies.merge(&incoming.dependencies, path);
 
                 report.complete = if alternative {
                     report.complete && incoming.complete
@@ -208,10 +269,21 @@ impl StorageValueBinding {
                     report.complete || incoming.complete
                 };
             }
-            (Some(report), None) if alternative => report.complete = false,
+            (Some(report), None) if alternative => {
+                // The dependencies were carried only where the named path does not hold.
+                report.dependencies.merge(&ReportDependencies::default(), path);
+                report.complete = false;
+            }
             (None, Some(incoming)) => {
+                let mut dependencies = Arc::clone(&incoming.dependencies);
+
+                if alternative && path.is_some() {
+                    dependencies = Arc::default();
+                    dependencies.merge(&incoming.dependencies, path);
+                }
+
                 self.report = Some(CapturedReport {
-                    dependencies: Arc::clone(&incoming.dependencies),
+                    dependencies,
                     complete: !alternative && incoming.complete,
                 });
             }
@@ -489,13 +561,14 @@ impl StorageValueBinding {
         bounds.bound();
     }
 
-    /// A feasible predecessor without address information contributes an unknown alternative.
-    pub fn join(&mut self, incoming: &Self) {
+    /// A feasible predecessor without address information contributes an unknown alternative. When the join names
+    /// a path, each carried dependency keeps the guard of the side that carried it.
+    pub fn join(&mut self, incoming: &Self, path: Option<u32>) {
         if !self.merge_presence(incoming) {
             return;
         }
 
-        self.merge_report_dependencies(incoming, true);
+        self.merge_report_dependencies(incoming, true, path);
 
         if self.borrow_capability != incoming.borrow_capability {
             self.borrow_capability = None;
@@ -531,7 +604,7 @@ impl StorageValueBinding {
         }
 
         self.sources.extend(incoming.sources.iter().cloned());
-        self.merge_report_dependencies(incoming, true);
+        self.merge_report_dependencies(incoming, true, None);
 
         if let Some(support) = incoming.dependency_support() {
             self.include_dependency_support(support);
@@ -551,7 +624,7 @@ impl StorageValueBinding {
     /// Join alternative evaluated values, including missing generic information.
     pub fn merge(&mut self, incoming: &Self) {
         if self.merge_presence(incoming) {
-            self.merge_report_dependencies(incoming, true);
+            self.merge_report_dependencies(incoming, true, None);
 
             if self.borrow_capability != incoming.borrow_capability {
                 self.borrow_capability = None;
@@ -581,7 +654,7 @@ impl StorageValueBinding {
     }
 
     fn include_present_value(&mut self, incoming: &Self, published: bool) {
-        self.merge_report_dependencies(incoming, false);
+        self.merge_report_dependencies(incoming, false, None);
 
         // Physical staging already selected the result's descriptor and backing alternatives.
         if !published || self.address.as_ref().is_none_or(StorageAddressValue::is_unknown) {

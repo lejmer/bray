@@ -442,7 +442,13 @@ fn keep_replaced_components(
     // A nullable payload view names the payload that its owner holds, and a capture only records where it lives.
     let contents = contents.clone().into_component_data();
 
-    if owner == contents.value_inside_capture() {
+    // An observation of the component that still holds the component's own contents has not replaced it.
+    let held = match contents.value_inside_capture().kind() {
+        crate::ExecutionConditionKind::Observation { contents, .. } => contents.as_ref(),
+        _ => contents.value_inside_capture(),
+    };
+
+    if owner == held {
         return;
     }
 

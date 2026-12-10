@@ -54,6 +54,31 @@ impl<Guard, Report, Effect, Write, Subject, Projection> CapturedStorageRow<Subje
     }
 }
 
+/// Each possible effect once. An effect that happened under different path conditions keeps no condition.
+pub fn guarded_effects<Effect: Ord, Guard: Ord>(
+    effects: impl IntoIterator<Item = super::outcome::GuardedEffect<Effect, Guard>>,
+) -> Arc<[super::outcome::GuardedEffect<Effect, Guard>]> {
+    let mut merged = std::collections::BTreeMap::new();
+
+    for super::outcome::GuardedEffect { effect, guard } in effects {
+        match merged.entry(effect) {
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                entry.insert(guard);
+            }
+            std::collections::btree_map::Entry::Occupied(mut entry) => {
+                if *entry.get() != guard {
+                    entry.insert(None);
+                }
+            }
+        }
+    }
+
+    merged
+        .into_iter()
+        .map(|(effect, guard)| super::outcome::GuardedEffect { effect, guard })
+        .collect()
+}
+
 pub(super) fn normalize_references<Subject: Ord, Projection: Ord>(
     references: impl IntoIterator<Item = super::super::DependencyBorrowRelation<Subject, Projection>>,
 ) -> Arc<[super::super::DependencyBorrowRelation<Subject, Projection>]> {

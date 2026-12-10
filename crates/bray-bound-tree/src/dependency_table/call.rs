@@ -37,30 +37,38 @@ impl CallReportOutput {
     }
 }
 
-/// The portable equations and checked storage obligations of one produced report.
+/// The portable equations and checked storage obligations of one produced report, in parts that each hold on the
+/// callee paths where their guard does.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct BoundCallReport {
-    requirements: Arc<[bray_symbols::DependencyRequirement]>,
-    storage: BoundDependencyContract,
+    parts: Arc<[BoundCallReportPart]>,
+}
+
+/// The dependencies a callee report retains where one path condition holds.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct BoundCallReportPart {
+    /// The callee's path condition. A part without one is retained on every path.
+    pub guard: Option<bray_symbols::ConstantTermId>,
+    /// The producer's portable report lifetime requirements.
+    pub requirements: Arc<[bray_symbols::DependencyRequirement]>,
+    /// The checked obligations in the invocation's storage plan.
+    pub storage: BoundDependencyContract,
 }
 
 impl BoundCallReport {
-    /// Retains the producer's equations alongside their instantiated storage obligations.
-    pub const fn new(
-        requirements: Arc<[bray_symbols::DependencyRequirement]>,
-        storage: BoundDependencyContract,
-    ) -> Self {
-        Self { requirements, storage }
+    /// Retains each part of the producer's report with its instantiated storage obligations.
+    pub fn new(parts: impl IntoIterator<Item = BoundCallReportPart>) -> Self {
+        Self { parts: parts.into_iter().collect() }
     }
 
-    /// The producer's portable report lifetime requirements.
-    pub fn requirements(&self) -> &[bray_symbols::DependencyRequirement] {
-        &self.requirements
+    /// The parts of the report with their guards.
+    pub fn parts(&self) -> &[BoundCallReportPart] {
+        &self.parts
     }
 
-    /// The checked obligations in the invocation's storage plan.
-    pub const fn storage(&self) -> &BoundDependencyContract {
-        &self.storage
+    /// The checked obligations of every part, whatever its guard.
+    pub fn storage(&self) -> impl Iterator<Item = &BoundDependencyContract> {
+        self.parts.iter().map(|part| &part.storage)
     }
 }
 
@@ -119,9 +127,9 @@ impl BoundCallReports {
     /// Enumerates all possible report obligations at this phase.
     fn contracts(&self) -> impl Iterator<Item = &BoundDependencyContract> {
         self.completed()
-            .map(|(_, report)| report.storage())
-            .chain(self.payloads().map(|(_, _, report)| report.storage()))
-            .chain(self.abnormal().map(|(_, _, report)| report.storage()))
+            .flat_map(|(_, report)| report.storage())
+            .chain(self.payloads().flat_map(|(_, _, report)| report.storage()))
+            .chain(self.abnormal().flat_map(|(_, _, report)| report.storage()))
     }
 }
 

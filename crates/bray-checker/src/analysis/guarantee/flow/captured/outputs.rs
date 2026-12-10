@@ -229,9 +229,28 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         producer: ExecutionCondition,
         transitions: impl IntoIterator<Item = &'values bray_bound_tree::StorageValueTransition>,
     ) -> crate::execution_guarantees::ExecutionOutputs {
+        // Each input that the call writes takes a fresh value. The callee's facts describe it through its output.
+        let outputs = (0..input_count)
+            .filter_map(|input| {
+                let ordinal = bray_symbols::SymbolOrdinal::new(u32::try_from(input).expect("checked inputs fit"));
+                let actual = ValueName::argument(ordinal).value_in(&entry.arguments)?;
+                let output = crate::execution_guarantees::output_ordinal(input, input_count);
+
+                Some((ValueName::argument(output), ExecutionCondition::post_state(mutation, actual)))
+            })
+            .collect::<std::collections::BTreeMap<_, _>>();
+
         let decode = |term| {
-            crate::execution_condition_from_type_term(self.request.semantic_values(), term, input_count)
-                .expect("checked captured term belongs to its call environment")
+            entry
+                .formal_condition_in(self.request.semantic_values(), term, input_count)
+                .substitute(
+                    &|name| {
+                        name.value_in(&outputs).unwrap_or_else(|| {
+                            ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone()))
+                        })
+                    },
+                    &ExecutionCondition::result(),
+                )
         };
 
         let term = |term| entry.bind_condition(&decode(term), &producer);

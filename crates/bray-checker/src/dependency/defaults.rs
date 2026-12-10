@@ -30,20 +30,11 @@ pub(crate) fn expand_result_defaults<C: CheckerRequestContext + ?Sized>(
     let mut outcomes = expanded.template.captured_values().to_vec();
 
     for outcome in &mut outcomes {
-        let Some(requirements) = &outcome.report else {
+        let Some(report) = &outcome.report else {
             continue;
         };
 
-        let reports = expand(
-            request,
-            selection,
-            &DependencyContractTemplateData::new(requirements.iter().cloned()),
-            &defaults,
-            false,
-        )?;
-
-        expanded.escaping_evaluation_inputs.extend(reports.escaping_evaluation_inputs);
-        outcome.report = Some(reports.template.requirements().into());
+        outcome.report = Some(expand_report(request, selection, report, &defaults, &mut expanded)?);
     }
 
     expanded.template = expanded.template.with_captured_values(outcomes);
@@ -52,20 +43,11 @@ pub(crate) fn expand_result_defaults<C: CheckerRequestContext + ?Sized>(
         let mut failures = rows.to_vec();
 
         for row in &mut failures {
-            let Some(requirements) = &row.report else {
+            let Some(report) = &row.report else {
                 continue;
             };
 
-            let reports = expand(
-                request,
-                selection,
-                &DependencyContractTemplateData::new(requirements.iter().cloned()),
-                &defaults,
-                false,
-            )?;
-
-            expanded.escaping_evaluation_inputs.extend(reports.escaping_evaluation_inputs);
-            row.report = Some(reports.template.requirements().into());
+            row.report = Some(expand_report(request, selection, report, &defaults, &mut expanded)?);
         }
 
         expanded.template = expanded.template.with_failure_outcomes(Some(failures));
@@ -78,6 +60,45 @@ pub(crate) fn expand_result_defaults<C: CheckerRequestContext + ?Sized>(
 }
 
 type Defaults = std::collections::BTreeMap<DependencySubjectRoot, DependencyContractTemplateData>;
+
+/// Expands a report's dependencies, keeping each under the guard of those it came from.
+fn expand_report<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    selection: &SemanticSelection,
+    report: &[bray_symbols::ReportRequirement],
+    defaults: &Defaults,
+    expanded: &mut CallResultDependencies,
+) -> Result<std::sync::Arc<[bray_symbols::ReportRequirement]>, CheckerQueryError<C::UpstreamError>> {
+    let mut groups = std::collections::BTreeMap::<_, Vec<_>>::new();
+
+    for item in report {
+        groups.entry(item.guard).or_default().push(item.requirement.clone());
+    }
+
+    let mut items = Vec::new();
+
+    for (guard, requirements) in groups {
+        let reports = expand(
+            request,
+            selection,
+            &DependencyContractTemplateData::new(requirements),
+            defaults,
+            false,
+        )?;
+
+        expanded.escaping_evaluation_inputs.extend(reports.escaping_evaluation_inputs);
+
+        items.extend(
+            reports
+                .template
+                .requirements()
+                .iter()
+                .map(|requirement| bray_symbols::ReportRequirement { requirement: requirement.clone(), guard }),
+        );
+    }
+
+    Ok(bray_base::sorted_unique_shared_slice(items))
+}
 
 fn expand<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,

@@ -97,7 +97,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 Some(returned_referents),
             );
 
-            self.stage_call_report_payloads(state, invocation, contracts, &admitted);
+            self.stage_call_report_payloads(state, invocation, contracts, entry, &admitted);
         } else {
             state.memory.begin_transition(invocation);
         }
@@ -415,7 +415,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     );
 
                     if let Some(previous) = &mut panic_report {
-                        previous.merge(&report);
+                        previous.merge(&report, None);
                     } else {
                         panic_report = Some(report);
                     }

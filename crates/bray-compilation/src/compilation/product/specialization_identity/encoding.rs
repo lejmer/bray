@@ -501,7 +501,10 @@ mod tests {
                     .intern_dependency_contract_template(
                         bray_symbols::DependencyContractTemplateData::new([]).with_captured_values([
                             bray_symbols::CapturedValueOutcome::new(None, [])
-                                .with_effects(bray_symbols::DependencyStorageEffect::opaque_call())
+                                .with_effects(
+                                    bray_symbols::DependencyStorageEffect::opaque_call()
+                                        .map(bray_symbols::GuardedEffect::unconditional),
+                                )
                                 .with_storage([relation], []),
                         ]),
                     )

@@ -466,6 +466,56 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         calls.chain(frames).chain(rows.is_none().then_some(None))
     }
 
+    /// Where a callee item under a path condition holds on a row that the admitted call can take: `None` where the
+    /// condition cannot hold, otherwise the caller's guard for it. The call names the callee's paths, so a guard on
+    /// path names alone keeps them. The guard of the row holds too, from `normal` for a normal row.
+    pub(in crate::analysis) fn call_guard<'a>(
+        &'a self,
+        entry: Option<&'a crate::ExecutionCallEvidence>,
+        normal: &'a [bray_symbols::CapturedValueOutcome],
+    ) -> impl FnMut(bray_bound_tree::StorageEffectRow, bray_symbols::ConstantTermId) -> Option<Option<bray_bound_tree::PathGuard>> + 'a
+    {
+        use crate::ExecutionCondition;
+        use bray_bound_tree::StorageEffectRow;
+
+        let result = ExecutionCondition::unknown();
+
+        let values = self.request.semantic_values();
+        let mut rows = std::collections::BTreeMap::new();
+
+        move |row, guard| {
+            let Some(entry) = entry else {
+                return Some(None);
+            };
+
+            let assumptions = rows.entry(row).or_insert_with(|| {
+                let mut assumptions = entry.assumptions.clone();
+
+                let guard = match row {
+                    StorageEffectRow::Normal(index) | StorageEffectRow::NormalCells(index) => normal
+                        .get(index)
+                        .and_then(|row| row.guard)
+                        .map(|guard| entry.bind_term(values, guard, &result)),
+                    StorageEffectRow::Abnormal(_, index) | StorageEffectRow::AbnormalCells(_, index) => {
+                        entry.failure_guard(index).cloned()
+                    }
+                };
+
+                if let Some(guard) = guard {
+                    guard.assume(true, &mut assumptions);
+                }
+
+                assumptions
+            });
+
+            let guard = entry.bind_term(values, guard, &result);
+            let proof = self.proofs.ordinary_proof(assumptions);
+
+            // A guard that the call's facts imply leaves the item on every path.
+            proof.can_assume(&guard, true).then(|| guard.path_guard().filter(|_| proof.can_assume(&guard, false)))
+        }
+    }
+
     pub(in crate::analysis) fn assume_failure_row(
         &self,
         state: &mut ExecutionState,

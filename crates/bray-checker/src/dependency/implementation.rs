@@ -127,7 +127,7 @@ pub fn generator_result_dependencies(
 
         bray_symbols::CapturedValueOutcome::new(None, [])
             .with_storage([relation], [])
-            .with_effects(effects)
+            .with_effects(effects.map(bray_symbols::GuardedEffect::unconditional))
     });
 
     Some(template.with_captured_values(rows))

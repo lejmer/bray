@@ -9,7 +9,7 @@ use bray_base::sorted_unique_shared_slice;
 use crate::{SemanticIds, SymbolIds};
 
 use super::reference::DependencyBorrowRelation;
-use super::requirement::{DependencyCallOutput, DependencyRequirement};
+use super::requirement::{DependencyCallOutput, DependencyRequirement, ReportRequirement};
 use super::stored::{DependencyStoredValue, DependencyStoredValuePath};
 use super::subject::{DependencyProjection, DependencySubject};
 
@@ -70,11 +70,16 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
     /// Attaches dependencies of reports that can accompany normal completion.
     /// An empty set still records that an independently owned report can be produced.
     pub fn with_completion_reports(mut self, requirements: impl IntoIterator<Item = DependencyRequirement<I>>) -> Self {
-        let report = sorted_unique_shared_slice(requirements);
+        let report = sorted_unique_shared_slice(requirements.into_iter().map(ReportRequirement::unconditional));
 
         if self.captured_values.is_empty() {
             self.captured_values = [super::super::CapturedValueOutcome::new(None, [])
-                .with_effects(self.normal_effects().iter().cloned())
+                .with_effects(
+                    self.normal_effects()
+                        .iter()
+                        .cloned()
+                        .map(super::super::GuardedEffect::unconditional),
+                )
                 .with_report(Some(report))]
             .into();
         } else {
@@ -89,9 +94,10 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
         self
     }
 
-    /// Returns report dependencies for normal completion, absent when no report is produced.
+    /// Returns report dependencies for normal completion on any path, absent when no report is produced.
     pub fn completion_reports(&self) -> Option<Arc<[DependencyRequirement<I>]>> {
         super::super::CapturedValueOutcome::possible_report(self.captured_values.iter())
+            .map(|report| sorted_unique_shared_slice(ReportRequirement::requirements(&report).cloned()))
     }
 
     /// Describes a possible report from a callable whose failure prefix is opaque.
@@ -99,7 +105,9 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
         self.with_failure_outcomes(Some([super::super::CapturedFailureOutcome {
             kind: None,
             guard: None,
-            report: Some(sorted_unique_shared_slice(requirements)),
+            report: Some(sorted_unique_shared_slice(
+                requirements.into_iter().map(ReportRequirement::unconditional),
+            )),
             effects: None,
             cell_changes: None,
             writes: Arc::new([]),
@@ -123,13 +131,16 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
         self.failure_outcomes.as_deref()
     }
 
-    /// Derives possible report dependencies across failure outcomes.
+    /// Derives possible report dependencies across failure outcomes, on any path.
     pub fn abnormal_reports(&self) -> Option<Arc<[DependencyRequirement<I>]>> {
         let mut reports = self.failure_outcomes.as_deref()?.iter().filter_map(|row| row.report.as_ref());
         let first = reports.next()?;
 
         Some(sorted_unique_shared_slice(
-            first.iter().chain(reports.flat_map(|report| report.iter())).cloned(),
+            first
+                .iter()
+                .chain(reports.flat_map(|report| report.iter()))
+                .map(|item| item.requirement.clone()),
         ))
     }
 
@@ -171,9 +182,7 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
                     let report = row
                         .report
                         .as_deref()
-                        .map(|requirements| {
-                            map(DependencyCallOutput::CompletionReport, requirements).map(sorted_unique_shared_slice)
-                        })
+                        .map(|report| map_report(report, |items| map(DependencyCallOutput::CompletionReport, items)))
                         .transpose()?;
 
                     let payloads = row
@@ -182,10 +191,9 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
                         .map(|payload| {
                             Ok(super::super::CapturedReportPayload {
                                 destination: payload.destination.clone(),
-                                requirements: sorted_unique_shared_slice(map(
-                                    DependencyCallOutput::Value,
-                                    &payload.requirements,
-                                )?),
+                                requirements: map_report(&payload.requirements, |items| {
+                                    map(DependencyCallOutput::Value, items)
+                                })?,
                                 complete: payload.complete,
                             })
                         })
@@ -206,9 +214,7 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
                     let report = row
                         .report
                         .as_deref()
-                        .map(|requirements| {
-                            map(DependencyCallOutput::AbnormalReport, requirements).map(sorted_unique_shared_slice)
-                        })
+                        .map(|report| map_report(report, |items| map(DependencyCallOutput::AbnormalReport, items)))
                         .transpose()?;
 
                     Ok(super::super::CapturedFailureOutcome { report, ..row })
@@ -229,11 +235,21 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
         &self,
         mut map: impl FnMut(&super::super::StorageEffect<I>) -> Result<Vec<super::super::StorageEffect<I>>, E>,
     ) -> Result<Self, E> {
-        let mut flat_map = |effects: &[super::super::StorageEffect<I>]| -> Result<Vec<_>, E> {
+        let mut flat_map = |effects: &[super::super::GuardedEffect<
+            super::super::StorageEffect<I>,
+            I::ConstantTerm,
+        >]|
+         -> Result<Vec<_>, E> {
             let mut mapped = Vec::with_capacity(effects.len());
 
-            for effect in effects {
-                mapped.extend(map(effect)?);
+            for guarded in effects {
+                let guard = guarded.guard;
+
+                mapped.extend(
+                    map(&guarded.effect)?
+                        .into_iter()
+                        .map(|effect| super::super::GuardedEffect { effect, guard }),
+                );
             }
 
             Ok(mapped)
@@ -257,7 +273,7 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
                                 .as_deref()
                                 .map(&mut flat_map)
                                 .transpose()?
-                                .map(sorted_unique_shared_slice),
+                                .map(super::super::guarded_effects),
                             ..row.clone()
                         })
                     })
@@ -265,7 +281,7 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
             })
             .transpose()?;
 
-        let effects = self.effects.try_flat_map(|effect| flat_map(std::slice::from_ref(effect)))?;
+        let effects = self.effects.try_flat_map(|effect| map(effect))?;
 
         Ok(Self {
             requirements: Arc::clone(&self.requirements),
@@ -284,20 +300,20 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
             .chain(
                 self.captured_values
                     .iter()
-                    .flat_map(|row| row.report.iter().flat_map(|requirements| requirements.iter())),
+                    .flat_map(|row| row.report.iter().flat_map(|report| ReportRequirement::requirements(report))),
             )
             .chain(
                 self.captured_values
                     .iter()
                     .flat_map(|row| row.report_payloads.iter())
-                    .flat_map(|payload| payload.requirements.iter()),
+                    .flat_map(|payload| ReportRequirement::requirements(&payload.requirements)),
             )
             .chain(
                 self.failure_outcomes()
                     .into_iter()
                     .flatten()
                     .filter_map(|row| row.report.as_deref())
-                    .flatten(),
+                    .flat_map(ReportRequirement::requirements),
             )
     }
 
@@ -480,13 +496,22 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
         if !self.normal_completion {
             effects = effects.with_normal([]);
         } else if !self.captured_values.is_empty() {
-            effects = effects.with_normal(self.captured_values.iter().flat_map(|row| row.effects.iter().cloned()));
+            effects = effects.with_normal(
+                self.captured_values
+                    .iter()
+                    .flat_map(|row| row.effects.iter().map(|guarded| guarded.effect.clone())),
+            );
         }
 
         if let Some(rows) = self.failure_outcomes()
             && rows.iter().all(|row| row.effects.is_some())
         {
-            effects = effects.with_abnormal(rows.iter().filter_map(|row| row.effects.as_deref()).flatten().cloned());
+            effects = effects.with_abnormal(
+                rows.iter()
+                    .filter_map(|row| row.effects.as_deref())
+                    .flatten()
+                    .map(|guarded| guarded.effect.clone()),
+            );
         }
 
         self.effects = effects;
@@ -569,6 +594,34 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
     pub fn requirements(&self) -> &[DependencyRequirement<I>] {
         &self.requirements
     }
+}
+
+/// Maps the dependencies of one report, keeping each mapped dependency under the guard of those it came from.
+fn map_report<I: SemanticIds, E>(
+    report: &[ReportRequirement<I>],
+    mut map: impl FnMut(&[DependencyRequirement<I>]) -> Result<Vec<DependencyRequirement<I>>, E>,
+) -> Result<Arc<[ReportRequirement<I>]>, E> {
+    let mut groups = std::collections::BTreeMap::<_, Vec<_>>::new();
+
+    for item in report {
+        groups.entry(item.guard).or_default().push(item.requirement.clone());
+    }
+
+    if groups.is_empty() {
+        groups.insert(None, Vec::new());
+    }
+
+    let mut mapped = Vec::new();
+
+    for (guard, requirements) in groups {
+        mapped.extend(
+            map(&requirements)?
+                .into_iter()
+                .map(|requirement| ReportRequirement { requirement, guard }),
+        );
+    }
+
+    Ok(sorted_unique_shared_slice(mapped))
 }
 
 #[cfg(test)]
@@ -686,7 +739,7 @@ mod tests {
         let template = DependencyContractTemplateData::new([])
             .with_possible_effects([write.clone()])
             .with_captured_values([crate::CapturedValueOutcome::new(None, [])
-                .with_effects([write])
+                .with_effects([crate::GuardedEffect::unconditional(write)])
                 .with_storage([relation], [])])
             .with_completion_reports([])
             .with_abnormal_reports([DependencyRequirement::direct(

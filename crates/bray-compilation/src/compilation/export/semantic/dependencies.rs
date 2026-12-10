@@ -340,7 +340,9 @@ mod tests {
                     }
                     "borrows" => DependencyContractTemplateData::new([]).with_captured_values([
                         bray_symbols::CapturedValueOutcome::new(None, [])
-                            .with_effects(DependencyStorageEffect::opaque_call())
+                            .with_effects(
+                                DependencyStorageEffect::opaque_call().map(bray_symbols::GuardedEffect::unconditional),
+                            )
                             .with_storage(borrows, []),
                     ]),
                     "carriers" => DependencyContractTemplateData::new([]).with_captured_values([

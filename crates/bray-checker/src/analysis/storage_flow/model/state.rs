@@ -7,7 +7,9 @@ use std::sync::Arc;
 use crate::analysis::outcomes::{CleanupProgress, OutcomeState};
 use bray_bound_tree::{ReportDependencies, StorageInitialization};
 
-pub(in crate::analysis::storage_flow) type EffectPrefix = Arc<BTreeSet<bray_symbols::DependencyStorageEffect>>;
+/// The effects performed on the paths to a state, each with the path guard that holds wherever it happened.
+pub(in crate::analysis::storage_flow) type EffectPrefix =
+    bray_bound_tree::PathGuarded<bray_symbols::DependencyStorageEffect>;
 
 pub(in crate::analysis) type ReachedInputWrites =
     BTreeMap<bray_symbols::DependencySubject, bray_bound_tree::StorageObservedTarget>;
@@ -23,6 +25,9 @@ pub(in crate::analysis) struct StorageFlowState {
     pub(in crate::analysis::storage_flow) definitely_active_borrows: BTreeSet<BorrowCapabilityId>,
     // Committed writes into entry referents along every path to this state.
     pub(in crate::analysis::storage_flow) written_inputs: ReachedInputWrites,
+    // Committed writes into entry referents along some paths to this state but not every path. The exit facts can
+    // still describe the value on each path.
+    pub(in crate::analysis::storage_flow) partial_writes: ReachedInputWrites,
     pub(in crate::analysis::storage_flow) effect_prefix: EffectPrefix,
     // Admitted inputs shared by both successors before applying the normal outcome.
     pub(in crate::analysis::storage_flow) failure_entry: Option<AdmittedFailure>,
@@ -39,7 +44,7 @@ pub(in crate::analysis::storage_flow) struct AdmittedFailure {
     pub(in crate::analysis::storage_flow) state: Arc<StorageFlowState>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct RetainedReports {
     dependencies: Arc<ReportDependencies>,
     pending: bool,
@@ -52,14 +57,30 @@ impl OutcomeState for StorageFlowState {
 }
 
 impl RetainedReports {
-    fn merge(&mut self, incoming: &Self) -> bool {
-        let changed = self.dependencies.merge(&incoming.dependencies);
+    fn merge(&mut self, incoming: &Self, path: Option<u32>) -> bool {
+        let changed = self.dependencies.merge(&incoming.dependencies, path);
 
         let pending = self.pending;
 
         self.pending |= incoming.pending;
 
         changed || self.pending != pending
+    }
+
+    /// Edits the requirements' guards, copying the shared dependencies only when the edit changes them.
+    fn edit_guards(
+        &mut self,
+        edit: impl FnOnce(&mut bray_bound_tree::PathGuarded<bray_symbols::DependencyRequirement>) -> bool,
+    ) -> bool {
+        let mut requirements = self.dependencies.requirements.clone();
+
+        let changed = edit(&mut requirements);
+
+        if changed {
+            Arc::make_mut(&mut self.dependencies).requirements = requirements;
+        }
+
+        changed
     }
 }
 
@@ -152,24 +173,25 @@ impl StorageFlowState {
 
                 true
             }
-            Entry::Occupied(mut entry) => entry.get_mut().merge(&reports),
+            Entry::Occupied(mut entry) => entry.get_mut().merge(&reports, None),
         }
     }
 
+    /// The dependencies of the reports retained at this exit, each with the path guard where a report retains it.
     pub(in crate::analysis::storage_flow) fn completed_report(
         &self,
-    ) -> Option<Arc<[bray_symbols::DependencyRequirement]>> {
+    ) -> Option<bray_bound_tree::PathGuarded<bray_symbols::DependencyRequirement>> {
         if self.reports.is_empty() {
             return None;
         }
 
-        let requirements = self
-            .reports
-            .values()
-            .flat_map(|report| report.dependencies.requirements.iter().cloned())
-            .collect();
+        let mut requirements = bray_bound_tree::PathGuarded::default();
 
-        Some(self.result_dependencies.closed_requirements(requirements).into())
+        for report in self.reports.values() {
+            requirements.include(&report.dependencies.requirements);
+        }
+
+        Some(requirements)
     }
 
     pub(in crate::analysis::storage_flow) fn pending_report_boundaries(
@@ -464,6 +486,7 @@ impl StorageFlowState {
             active_borrows,
             memory,
             written_inputs: BTreeMap::new(),
+            partial_writes: BTreeMap::new(),
             effect_prefix: EffectPrefix::default(),
             failure_entry: None,
             cleanup: None,
@@ -491,8 +514,31 @@ impl StorageFlowState {
 
         let join = join.into();
 
+        let latest = self.join_paths().max(incoming.join_paths());
+
+        // The execution join can rename the target's earlier path names. Its effects and reports name them too.
+        let shift = match (&self.execution, &incoming.execution, join) {
+            (Some(target), Some(incoming), crate::analysis::guarantee::ExecutionJoin::Block(block)) => {
+                crate::analysis::guarantee::join_shift(target, incoming.join_paths(), Some(block))
+            }
+            _ => None,
+        };
+
+        if let Some((first, by)) = shift {
+            self.effect_prefix.shift_join_paths(first, by);
+
+            for reports in self.reports.values_mut() {
+                reports.edit_guards(|requirements| requirements.shift_join_paths(first, by));
+            }
+
+            self.memory
+                .edit_report_guards(first - 1, |requirements| requirements.shift_join_paths(first, by));
+        }
+
         let execution_changed =
             crate::analysis::guarantee::merge_execution(&mut self.execution, &incoming.execution, join);
+
+        let paths = self.join_paths();
 
         let failure_changed = if let Some(branch) = &incoming.failure_entry {
             if let Some(previous) = &mut self.failure_entry {
@@ -512,42 +558,76 @@ impl StorageFlowState {
             false
         };
 
-        let effects_changed = !Arc::ptr_eq(&self.effect_prefix, &incoming.effect_prefix)
-            && !incoming.effect_prefix.is_subset(&self.effect_prefix);
+        // The effects and retained reports of each side keep the condition of the path that the execution join
+        // named.
+        let path = (paths > latest).then_some(paths);
 
-        if effects_changed {
-            // Both predecessor effect sets retain the immutable portable descriptions.
-            Arc::make_mut(&mut self.effect_prefix).extend(incoming.effect_prefix.iter().cloned());
-        }
+        let effects_changed =
+            self.effect_prefix.join(&incoming.effect_prefix, path) | self.effect_prefix.retire_join_paths(paths);
 
-        let writes_changed = if self.written_inputs == incoming.written_inputs {
-            false
-        } else {
-            let mut writes = ReachedInputWrites::new();
+        let writes_changed =
+            if self.written_inputs == incoming.written_inputs && self.partial_writes == incoming.partial_writes {
+                false
+            } else {
+                let mut writes = ReachedInputWrites::new();
 
-            for (subject, target) in &self.written_inputs {
-                for (other_subject, other_target) in &incoming.written_inputs {
-                    if subject.contains(other_subject) {
-                        record_written_input(&mut writes, other_subject.clone(), other_target.clone());
-                    } else if other_subject.contains(subject) {
-                        record_written_input(&mut writes, subject.clone(), target.clone());
+                for (subject, target) in &self.written_inputs {
+                    for (other_subject, other_target) in &incoming.written_inputs {
+                        if subject.contains(other_subject) {
+                            record_written_input(&mut writes, other_subject.clone(), other_target.clone());
+                        } else if other_subject.contains(subject) {
+                            record_written_input(&mut writes, subject.clone(), target.clone());
+                        }
                     }
                 }
-            }
 
-            let changed = self.written_inputs != writes;
+                let mut partial = ReachedInputWrites::new();
 
-            self.written_inputs = writes;
+                for (subject, target) in [
+                    &self.written_inputs,
+                    &self.partial_writes,
+                    &incoming.written_inputs,
+                ]
+                .into_iter()
+                .chain([&incoming.partial_writes])
+                .flatten()
+                {
+                    record_written_input(&mut partial, subject.clone(), target.clone());
+                }
 
-            changed
-        };
+                partial.retain(|subject, _| {
+                    !writes
+                        .keys()
+                        .any(|written| written.contains(subject) || subject.contains(written))
+                });
+
+                let changed = self.written_inputs != writes || self.partial_writes != partial;
+
+                self.written_inputs = writes;
+                self.partial_writes = partial;
+
+                changed
+            };
 
         let dependencies_changed = self.result_dependencies.merge(&incoming.result_dependencies);
 
         let mut reports_changed = false;
 
-        for (boundary, reports) in &incoming.reports {
-            reports_changed |= self.merge_retained_reports(*boundary, Cow::Borrowed(reports));
+        let boundaries = self
+            .reports
+            .keys()
+            .chain(incoming.reports.keys())
+            .copied()
+            .collect::<BTreeSet<_>>();
+
+        let absent = RetainedReports::default();
+
+        for boundary in boundaries {
+            let incoming = incoming.reports.get(&boundary).unwrap_or(&absent);
+            let reports = self.reports.entry(boundary).or_default();
+
+            reports_changed |= reports.merge(incoming, path)
+                | reports.edit_guards(|requirements| requirements.retire_join_paths(paths));
         }
 
         let refinements_changed = self.refinements.intersect(&incoming.refinements);
@@ -561,7 +641,10 @@ impl StorageFlowState {
 
         let memory_changed = self
             .memory
-            .merge(&incoming.memory, &self.initialization, &incoming.initialization);
+            .merge(&incoming.memory, &self.initialization, &incoming.initialization, path)
+            | self
+                .memory
+                .edit_report_guards(paths, |requirements| requirements.retire_join_paths(paths));
 
         let initialization_changed = self.initialization.join(&incoming.initialization);
 
@@ -585,6 +668,19 @@ impl StorageFlowState {
             || self.definitely_active_borrows.len() != definite_borrow_count
             || memory_changed
             || self.recovered != was_recovered
+    }
+
+    pub(in crate::analysis::storage_flow) const fn exit_writes(&self) -> crate::analysis::guarantee::ExitWrites<'_> {
+        crate::analysis::guarantee::ExitWrites {
+            every_path: &self.written_inputs,
+            some_paths: &self.partial_writes,
+        }
+    }
+
+    fn join_paths(&self) -> u32 {
+        self.execution
+            .as_ref()
+            .map_or(0, crate::analysis::guarantee::ExecutionState::join_paths)
     }
 
     /// Loans carried by the value currently in one owner. A moved-out part carries its

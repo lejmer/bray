@@ -127,7 +127,7 @@ fn infer_reachable_results(
     let rows = allocation.map(|relation| {
         bray_symbols::CapturedValueOutcome::new(None, [])
             .with_storage([relation], [])
-            .with_effects(effects.clone())
+            .with_effects(effects.clone().map(bray_symbols::GuardedEffect::unconditional))
     });
 
     // A declaration without a body has explicit arguments and an explicit receiver.

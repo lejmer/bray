@@ -22,6 +22,23 @@ impl ExecutionCondition {
         )
     }
 
+    /// Gives each path name the one that `rename` returns. A path without a new name becomes unknown.
+    pub(crate) fn rename_join_paths(&self, rename: &impl Fn(u32) -> Option<u32>) -> Self {
+        if self.last_join_path() == 0 {
+            return self.clone();
+        }
+
+        self.substitute_values(
+            &|condition| match condition.kind() {
+                K::JoinPath(path) => {
+                    Some(rename(*path).map_or_else(Self::unknown, |path| Self::new(K::JoinPath(path))))
+                }
+                _ => None,
+            },
+            &ConditionMemo::default(),
+        )
+    }
+
     /// Inserts predecessor snapshots once. A snapshot can contain the same
     /// surviving owner, so recursively resolving it as an equality would cycle.
     pub(crate) fn with_snapshots(&self, snapshots: &BTreeMap<Self, Self>) -> Self {

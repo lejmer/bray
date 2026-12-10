@@ -57,6 +57,9 @@ pub(crate) use place::ExecutionStorageSelection;
 pub(crate) use place::ExecutionValues;
 pub use place::{ComponentPath, ExecutionPlace, PlaceRoot, ValueName, ValueOrigin};
 
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use portable::execution_condition_from_call_term;
+pub(crate) use portable::output_ordinal;
 pub use portable::{execution_condition_from_term, execution_condition_from_type_term, execution_condition_term};
 
 pub use clause::ExecutionClauseId;

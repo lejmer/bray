@@ -139,6 +139,7 @@ where
             ConstantTermData::Value(value) => Some(*value),
             ConstantTermData::IntegerLiteral { .. }
             | ConstantTermData::CallableArgument(_)
+            | ConstantTermData::PathCondition(_)
             | ConstantTermData::Parameter(_)
             | ConstantTermData::TargetProperty(_)
             | ConstantTermData::Unary { .. }

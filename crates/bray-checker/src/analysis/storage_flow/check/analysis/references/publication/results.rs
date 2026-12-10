@@ -88,11 +88,21 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let failure_outcomes = self.failure_outcomes(failures)?;
 
-        Ok(summary
+        let summary = summary
             .with_requirements(requirements)
             .with_normal_completion(normal)
             .with_captured_values(captured_values)
-            .with_failure_outcomes(Some(failure_outcomes)))
+            .with_failure_outcomes(Some(failure_outcomes));
+
+        // Path names follow the order of the analysis. Numbering them in order of appearance makes equal
+        // interfaces encode equally.
+        let (summary, _) = self
+            .request
+            .semantic_values()
+            .number_path_conditions(&summary)
+            .expect("the published contract belongs to this semantic store");
+
+        Ok(summary)
     }
 
     /// The captured value outcome that one completed exit publishes for the body result.
@@ -115,23 +125,23 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         self.results.merge_returns(&state.result_dependencies);
 
-        let returned = self.trusted.exit(self.execution, execution, &value, &state.written_inputs);
-        let report = state.completed_report();
+        let returned = self.trusted.exit(self.execution, execution, &value, state.exit_writes());
+        let report = state.completed_report().map(|report| self.portable_report(state, &report));
         let cell_changes = self.outcome_cell_changes(state);
-        let effects = state.effect_prefix.iter().cloned();
+        let effects = self.exit_effects(state).collect::<Vec<_>>();
 
-        let report_payloads = physical.report_payloads(result).filter_map(|(slot, report, complete)| {
-            let path = dependency_projections(request, &slot.projections)?;
+        let report_payloads = physical
+            .report_payloads(result)
+            .filter_map(|(slot, report, complete)| {
+                let path = dependency_projections(request, &slot.projections)?;
 
-            Some(bray_symbols::CapturedReportPayload {
-                destination: DependencySubject::new(DependencySubjectRoot::Result, path),
-                requirements: state
-                    .result_dependencies
-                    .closed_requirements(report.requirements.clone())
-                    .into(),
-                complete,
+                Some(bray_symbols::CapturedReportPayload {
+                    destination: DependencySubject::new(DependencySubjectRoot::Result, path),
+                    requirements: self.portable_report(state, &report.requirements),
+                    complete,
+                })
             })
-        });
+            .collect::<Vec<_>>();
 
         let (stored_values, embedded) = self.stored_values(physical)?;
 
@@ -277,14 +287,16 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                 let mut outcome = self
                     .trusted
-                    .failure_outcome(self.execution, execution, *kind, &state.written_inputs);
+                    .failure_outcome(self.execution, execution, *kind, state.exit_writes());
 
-                outcome.effects = Some(state.effect_prefix.iter().cloned().collect());
+                outcome.effects = Some(self.exit_effects(state).collect());
                 outcome.cell_changes = self.outcome_cell_changes(state);
 
+                let report = state.completed_report().map(|report| self.portable_report(state, &report));
+
                 outcome.report = match kind {
-                    bray_symbols::DependencyFailureKind::Panic => Some(state.completed_report().unwrap_or_default()),
-                    bray_symbols::DependencyFailureKind::Cancellation => state.completed_report(),
+                    bray_symbols::DependencyFailureKind::Panic => Some(report.unwrap_or_default()),
+                    bray_symbols::DependencyFailureKind::Cancellation => report,
                 };
 
                 let Some(bray_bound_tree::StorageBinding::Identity(result)) =
@@ -300,6 +312,46 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 Ok(outcome.with_storage(references, stored_values))
             })
             .collect()
+    }
+
+    /// The effects performed on the paths to an exit, each with its portable path condition.
+    fn exit_effects<'a>(
+        &'a self,
+        state: &'a StorageFlowState,
+    ) -> impl Iterator<Item = bray_symbols::GuardedEffect> + 'a {
+        state.effect_prefix.iter().map(|(effect, guard)| bray_symbols::GuardedEffect {
+            effect: effect.clone(),
+            guard: guard.and_then(|guard| self.portable_path_guard(guard)),
+        })
+    }
+
+    /// A report's portable dependencies under their portable path conditions, each group closed over the result's
+    /// equations.
+    fn portable_report(
+        &self,
+        state: &StorageFlowState,
+        requirements: &bray_bound_tree::PathGuarded<bray_symbols::DependencyRequirement>,
+    ) -> std::sync::Arc<[bray_symbols::ReportRequirement]> {
+        let mut groups = std::collections::BTreeMap::<_, std::collections::BTreeSet<_>>::new();
+
+        for (requirement, guard) in requirements.iter() {
+            groups.entry(guard).or_default().insert(requirement.clone());
+        }
+
+        bray_base::sorted_unique_shared_slice(groups.into_iter().flat_map(|(guard, requirements)| {
+            let guard = guard.and_then(|guard| self.portable_path_guard(guard));
+
+            state
+                .result_dependencies
+                .closed_requirements(requirements)
+                .into_iter()
+                .map(move |requirement| bray_symbols::ReportRequirement { requirement, guard })
+        }))
+    }
+
+    /// The interface term of a path guard. Its path names are the ones the exit's facts use.
+    fn portable_path_guard(&self, guard: &bray_bound_tree::PathGuard) -> Option<bray_symbols::ConstantTermId> {
+        crate::analysis::guarantee::portable_term(self.request, &crate::ExecutionCondition::from_path_guard(guard))
     }
 
     fn witness_owner_subject(&self, place: &crate::ExecutionPlace) -> Option<DependencySubject> {

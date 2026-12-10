@@ -16,6 +16,18 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
         failure: Option<(bray_symbols::DependencyFailureKind, Option<usize>)>,
     ) {
         let request = self.request;
+        let execution = self.execution;
+
+        // A report keeps only the dependencies whose path condition can hold on the row that produced it.
+        let mut guard = execution.call_guard(Some(call.entry), call.contract.captured_values());
+
+        let mut on_row = |row, report: &[bray_symbols::ReportRequirement]| {
+            report
+                .iter()
+                .filter(|item| item.guard.is_none_or(|term| guard(row, term).is_some()))
+                .map(|item| item.requirement.clone())
+                .collect::<Vec<_>>()
+        };
 
         let mut emit = |requirements: &[bray_symbols::DependencyRequirement], pending| {
             if let Some(report) = self.cleanup_report_snapshot(state, call.access, call.path, requirements) {
@@ -34,18 +46,36 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
                     outcome.covers(kind)
                         && row.map_or_else(|| call.entry.admits_failure(*index), |selected| selected == *index)
                 })
-                .filter_map(|(_, outcome)| outcome.report.as_deref());
+                .filter_map(|(index, outcome)| Some((index, outcome.report.as_deref()?)))
+                .collect::<Vec<_>>();
 
-            let mut reports = reports.peekable();
+            if !reports.is_empty() {
+                let requirements = reports
+                    .into_iter()
+                    .flat_map(|(index, report)| {
+                        on_row(bray_bound_tree::StorageEffectRow::Abnormal(kind, index), report)
+                    })
+                    .collect::<Vec<_>>();
 
-            if reports.peek().is_some() {
-                emit(&reports.flatten().cloned().collect::<Vec<_>>(), false);
+                emit(&requirements, false);
             }
 
             return;
         }
 
-        if let Some(requirements) = bray_symbols::CapturedValueOutcome::possible_report(call.normal_outcomes(normal)) {
+        let reports = call
+            .outcomes
+            .iter()
+            .filter(|(index, _, _)| normal.is_none_or(|selected| *index == selected))
+            .filter_map(|(index, row, _)| Some((*index, row.report.as_deref()?)))
+            .collect::<Vec<_>>();
+
+        if !reports.is_empty() {
+            let requirements = reports
+                .into_iter()
+                .flat_map(|(index, report)| on_row(bray_bound_tree::StorageEffectRow::Normal(index), report))
+                .collect::<Vec<_>>();
+
             emit(&requirements, operation.is_normal_cleanup());
         }
 

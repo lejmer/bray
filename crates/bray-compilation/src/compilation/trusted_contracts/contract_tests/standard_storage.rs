@@ -142,7 +142,7 @@ fn production_awaited_writer_does_not_return_its_completed_receiver_loan() {
                 .filter_map(|row| row.report.as_deref()),
         )
     {
-        assert!(!reports.iter().any(|requirement| matches!(requirement,
+        assert!(!bray_symbols::ReportRequirement::requirements(reports).any(|requirement| matches!(requirement,
             bray_symbols::DependencyRequirement::Direct { subject, kind: bray_symbols::DependencyRequirementKind::StorageAlive }
                 if subject.subject_root() == bray_symbols::DependencySubjectRoot::Receiver)),
             "a completed writer must not export its invocation receiver loan: {reports:?}");

@@ -16,14 +16,30 @@ pub type NormalOutcome<I> = <CapturedValueOutcome as crate::SemanticValue<crate:
 /// The effects and report of one abnormal exit, in one ID space.
 pub type FailureOutcome<I> = <CapturedFailureOutcome as crate::SemanticValue<crate::SymbolIds>>::Mapped<I>;
 
+/// A possible effect of one exit with the path condition that holds wherever it happened. An effect without one can
+/// happen on every path to the exit.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Effect = crate::DependencyStorageEffect<crate::DependencySubject<I>, crate::DependencyProjection<I>, I::Ty, I::CallableInstance, I::ImplementationRequirement>, Guard = I::ConstantTerm))]
+#[semantic(family = Dependency)]
+pub struct GuardedEffect<Effect = super::super::DependencyStorageEffect, Guard = ConstantTermId> {
+    /// The effect.
+    pub effect: Effect,
+    /// Its path condition.
+    pub guard: Option<Guard>,
+}
+
+impl<Effect, Guard> GuardedEffect<Effect, Guard> {
+    /// An effect that can happen on every path.
+    pub const fn unconditional(effect: Effect) -> Self {
+        Self { effect, guard: None }
+    }
+}
+
 /// The dependencies of a report held in the produced value at a normal exit.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
-#[semantic(instance(Subject = crate::DependencySubject<I>, Report = crate::DependencyRequirement<I>))]
+#[semantic(instance(Subject = crate::DependencySubject<I>, Report = crate::ReportRequirement<I>))]
 #[semantic(family = Dependency)]
-pub struct CapturedReportPayload<
-    Subject = super::super::DependencySubject,
-    Report = super::super::DependencyRequirement,
-> {
+pub struct CapturedReportPayload<Subject = super::super::DependencySubject, Report = super::super::ReportRequirement> {
     /// Checked storage path of the report in the produced value.
     pub destination: Subject,
     /// Portable requirements retained by that payload.
@@ -35,7 +51,7 @@ pub struct CapturedReportPayload<
 
 /// Values produced together on one feasible normal exit.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
-#[semantic(instance(Subject = crate::DependencySubject<I>, Input = I::ConstantTerm, Projection = crate::DependencyProjection<I>, Static = crate::StaticReferenceSelection<I>, Guard = I::ConstantTerm, OwnedProjection = crate::ConstantProjectionKind<I>, Callee = crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, Variant = I::Symbol<crate::UnionVariantSymbolId>, Report = crate::DependencyRequirement<I>, Effect = crate::DependencyStorageEffect<crate::DependencySubject<I>, crate::DependencyProjection<I>, I::Ty, I::CallableInstance, I::ImplementationRequirement>, WitnessSubject = crate::DependencySubject<I>))]
+#[semantic(instance(Subject = crate::DependencySubject<I>, Input = I::ConstantTerm, Projection = crate::DependencyProjection<I>, Static = crate::StaticReferenceSelection<I>, Guard = I::ConstantTerm, OwnedProjection = crate::ConstantProjectionKind<I>, Callee = crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, Variant = I::Symbol<crate::UnionVariantSymbolId>, Report = crate::ReportRequirement<I>, Effect = crate::DependencyStorageEffect<crate::DependencySubject<I>, crate::DependencyProjection<I>, I::Ty, I::CallableInstance, I::ImplementationRequirement>, WitnessSubject = crate::DependencySubject<I>))]
 #[semantic(family = Dependency)]
 pub struct CapturedValueOutcome<
     Subject = super::super::DependencySubject,
@@ -46,7 +62,7 @@ pub struct CapturedValueOutcome<
     OwnedProjection = super::super::ConstantProjectionKind,
     Callee = CapturedCallable,
     Variant = crate::UnionVariantSymbolId,
-    Report = super::super::DependencyRequirement,
+    Report = super::super::ReportRequirement,
     Effect = super::super::DependencyStorageEffect,
     WitnessSubject = super::super::DependencySubject,
 > {
@@ -56,9 +72,10 @@ pub struct CapturedValueOutcome<
     /// Explicit report payloads held in this exit's produced values.
     #[semantic(set)]
     pub report_payloads: Arc<[CapturedReportPayload<Subject, Report>]>,
-    /// Possible transitions on paths reaching this exit.
+    /// Possible transitions on paths reaching this exit, each with the path condition that holds wherever it
+    /// happened. A transition without one can happen on every path.
     #[semantic(set)]
-    pub effects: Arc<[Effect]>,
+    pub effects: Arc<[GuardedEffect<Effect, Guard>]>,
     /// Exact typed cell updates established on this exit.
     #[semantic(set)]
     pub cell_changes: Option<Arc<[Effect]>>,
@@ -193,11 +210,12 @@ where
     }
 
     /// Records the possible transition prefix of this exit.
-    pub fn with_effects(mut self, effects: impl IntoIterator<Item = Effect>) -> Self
+    pub fn with_effects(mut self, effects: impl IntoIterator<Item = GuardedEffect<Effect, Guard>>) -> Self
     where
         Effect: Ord,
+        Guard: Ord,
     {
-        self.effects = bray_base::sorted_unique_shared_slice(effects);
+        self.effects = super::rows::guarded_effects(effects);
 
         self
     }
@@ -506,8 +524,7 @@ impl<
                 let report = Self::possible_report(&old);
                 let report_payloads = Self::joined_report_payloads(&old, &contains);
 
-                let effects =
-                    bray_base::sorted_unique_shared_slice(old.iter().flat_map(|row| row.effects.iter().cloned()));
+                let effects = super::rows::guarded_effects(old.iter().flat_map(|row| row.effects.iter().cloned()));
 
                 let cell_changes = common_cell_changes(old.iter().map(|row| row.cell_changes.as_ref()));
                 let ownership = super::super::DependencyOwnedResult::choice(old.into_iter().map(|row| row.ownership));

@@ -51,9 +51,9 @@ pub use dependency::{
     DependencyContractInstantiationError, GuardedBoundDependencyRequirement, LifecycleObligationId, ScopedCapabilityId,
 };
 pub use dependency_table::{
-    BoundCallDependencyContracts, BoundCallFailure, BoundCallReference, BoundCallReport, BoundCallReports,
-    BoundCallStorage, BoundDeferredCallable, BoundReturnedValue, CallReportOutput, CheckedDependencyContracts,
-    ConditionCallReferences, DependencyContractsBuildError,
+    BoundCallDependencyContracts, BoundCallFailure, BoundCallReference, BoundCallReport, BoundCallReportPart,
+    BoundCallReports, BoundCallStorage, BoundDeferredCallable, BoundReturnedValue, CallReportOutput,
+    CheckedDependencyContracts, ConditionCallReferences, DependencyContractsBuildError,
 };
 pub use lifecycle::{CompletedFinalizer, LifecycleAction, LifecycleCallable, LifecyclePhase};
 pub use literal::{CheckedLiteralValueEntry, CheckedLiteralValueTableBuildError, CheckedLiteralValues};
@@ -110,13 +110,14 @@ pub use semantic::{
 };
 pub use storage::{
     AnalysisEdgeId, AnalysisOperationId, BorrowCapabilityId, BorrowCapabilityOrigin, LastUse, LiveAcrossScope,
-    LiveAcrossSuspension, Liveness, LivenessBuildError, OwnerRetention, PlannedBorrowCapability, ReportDependencies,
-    SnapshotObservations, StablePointeeObservations, StorageAccess, StorageAccessId, StorageAccessPlan,
-    StorageAccessPlanRole, StorageAccessPurpose, StorageAccessRoot, StorageAddressValue, StorageAlternative,
-    StorageAlternativeId, StorageBinding, StorageBindingTarget, StorageCapturedEffects, StorageCapturedTransition,
-    StorageCapturedValue, StorageCleanupAction, StorageCleanupActionKind, StorageCleanupEntry, StorageCleanupPart,
-    StorageCleanupProjection, StorageCleanupProjectionKind, StorageCleanupRemainder, StorageCleanupSchedule,
-    StorageCleanupType, StorageCompletion, StorageContents, StorageDeferredProducer, StorageDeferredTransition,
+    LiveAcrossSuspension, Liveness, LivenessBuildError, OwnerRetention, PathGuard, PathGuarded,
+    PlannedBorrowCapability, ReportDependencies, SnapshotObservations, StablePointeeObservations, StorageAccess,
+    StorageAccessId, StorageAccessPlan, StorageAccessPlanRole, StorageAccessPurpose, StorageAccessRoot,
+    StorageAddressValue, StorageAlternative, StorageAlternativeId, StorageBinding, StorageBindingTarget,
+    StorageCapturedEffects, StorageCapturedTransition, StorageCapturedValue, StorageCleanupAction,
+    StorageCleanupActionKind, StorageCleanupEntry, StorageCleanupPart, StorageCleanupProjection,
+    StorageCleanupProjectionKind, StorageCleanupRemainder, StorageCleanupSchedule, StorageCleanupType,
+    StorageCompletion, StorageContents, StorageDeferredProducer, StorageDeferredTransition,
     StorageDependencyCompleteness, StorageDischarge, StorageEffect, StorageEffectRow, StorageExitDecision,
     StorageExitPoint, StorageFailureWrites, StorageFlow, StorageFlowBuildError, StorageIdentity, StorageIdentityId,
     StorageInitialization, StorageMoves, StorageMutation, StorageMutationTarget, StorageObservationKind,

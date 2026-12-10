@@ -59,6 +59,7 @@ fn encode_part(
             ConstantTermData::Value(values.intern_constant_value(value.as_ref().clone())?)
         }
         K::Input(name) => return encode_input(values, name, inputs),
+        K::JoinPath(path) => ConstantTermData::PathCondition(*path),
         K::Result => {
             let Ok(ordinal) = u32::try_from(inputs.len()) else {
                 return Ok(None);
@@ -215,9 +216,22 @@ fn encode_part(
                 .intern_constant_term(ConstantTermData::Projection(ConstantProjection::new(value, field)))
                 .map(Some);
         }
+        // The solver reads an alias of two values as their equality.
+        K::ValueAlias(left, right) => {
+            let (Some(left), Some(right)) = (
+                encode(values, left, inputs, boolean_type, parts)?,
+                encode(values, right, inputs, boolean_type, parts)?,
+            ) else {
+                return Ok(None);
+            };
+
+            let operation =
+                binary_term_operation(bray_bound_tree::BoundOperator::Equal).expect("equality has a portable form");
+
+            ConstantTermData::Binary { operation, left, right }
+        }
         K::Unknown
         | K::StorageValue(_, _)
-        | K::ValueAlias(_, _)
         | K::Tagged(_, _)
         | K::Variant(_)
         | K::Constructed(_, _)
@@ -227,7 +241,6 @@ fn encode_part(
         | K::PostState(_, _)
         | K::InitializedSnapshot(_, _, _)
         | K::Joined(..)
-        | K::JoinPath(_)
         | K::Discriminant(_)
         | K::ScalarValue(_) => return Ok(None),
     };
@@ -246,6 +259,10 @@ fn encode_input(
         name.reference()
     {
         values.intern_constant_term(ConstantTermData::Parameter(parameter))?
+    } else if let super::ValueOrigin::Argument(ordinal) = name.root
+        && usize::try_from(ordinal.raw()).is_ok_and(|index| is_output(index, inputs.len()))
+    {
+        values.intern_constant_term(ConstantTermData::CallableArgument(ordinal))?
     } else {
         let Some(ordinal) = inputs
             .iter()
@@ -270,7 +287,7 @@ fn encode_input(
 }
 
 /// Restores a portable condition using the supplied callable's semantic input identities.
-/// Unknown forms retain no proof meaning.
+/// Unknown forms retain no proof meaning, and neither do the callee's path conditions.
 pub fn execution_condition_from_term(
     values: &SemanticValueStore,
     term: ConstantTermId,
@@ -282,11 +299,47 @@ pub fn execution_condition_from_term(
         .map(|input| ExecutionCondition::new(crate::ExecutionConditionKind::Input(super::ValueName::from(input))))
         .collect::<Vec<_>>();
 
-    decode(values, term, &inputs)
+    Ok(decode(values, term, &inputs)?.without_callee_names(inputs.len()))
 }
 
-/// Restores predicates carried by an opaque callable type using positional input identities.
+/// Restores predicates carried by an opaque callable type using positional input identities. The callee's path
+/// conditions retain no proof meaning.
 pub fn execution_condition_from_type_term(
+    values: &SemanticValueStore,
+    term: ConstantTermId,
+    parameter_count: usize,
+) -> Result<ExecutionCondition, SemanticValueStoreError> {
+    Ok(execution_condition_from_call_term(values, term, parameter_count)?.without_callee_names(parameter_count))
+}
+
+/// The receiver-first ordinal that names the exit value of an input. Outputs follow the result.
+pub(crate) fn output_ordinal(input: usize, input_count: usize) -> SymbolOrdinal {
+    SymbolOrdinal::new(u32::try_from(input_count + 1 + input).expect("checked callable outputs fit ordinals"))
+}
+
+fn is_output(index: usize, input_count: usize) -> bool {
+    index > input_count && index <= 2 * input_count
+}
+
+impl ExecutionCondition {
+    /// Forgets the callee's path conditions and outputs, which only a call can name.
+    fn without_callee_names(&self, input_count: usize) -> Self {
+        self.rename_join_paths(&|_| None).substitute(
+            &|name| match name.root {
+                super::ValueOrigin::Argument(ordinal)
+                    if usize::try_from(ordinal.raw()).is_ok_and(|index| is_output(index, input_count)) =>
+                {
+                    Self::unknown()
+                }
+                _ => Self::new(K::Input(name.clone())),
+            },
+            &Self::result(),
+        )
+    }
+}
+
+/// Restores a callee's condition with positional input identities and the callee's own path names.
+pub(crate) fn execution_condition_from_call_term(
     values: &SemanticValueStore,
     term: ConstantTermId,
     parameter_count: usize,
@@ -373,13 +426,18 @@ fn decode_term(
         ConstantTermData::NullablePresent(value) => ExecutionCondition::new(crate::ExecutionConditionKind::Present(
             std::sync::Arc::new(decode_part(values, *value, inputs, parts)?),
         )),
+        ConstantTermData::PathCondition(path) => ExecutionCondition::new(K::JoinPath(*path)),
         ConstantTermData::CallableArgument(ordinal) => {
             let index = usize::try_from(ordinal.raw()).ok();
 
             match index {
                 Some(index) if index == inputs.len() => ExecutionCondition::result(),
-                Some(index) => inputs.get(index).cloned().unwrap_or_else(ExecutionCondition::unknown),
-                None => ExecutionCondition::unknown(),
+                Some(index) if index < inputs.len() => inputs[index].clone(),
+                // The exit value of an input stays an output of the call until a call binds it.
+                Some(index) if is_output(index, inputs.len()) => {
+                    ExecutionCondition::new(K::Input(super::ValueName::argument(*ordinal)))
+                }
+                _ => ExecutionCondition::unknown(),
             }
         }
         ConstantTermData::Unary {

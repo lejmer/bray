@@ -205,7 +205,7 @@ impl State {
         let mut captured = self.capture_value(root, root);
 
         for source in others {
-            captured.merge(&self.capture_value(source, root));
+            captured.merge(&self.capture_value(source, root), None);
         }
 
         bray_bound_tree::StorageCapturedValue::new(root.clone(), captured)
@@ -421,7 +421,7 @@ impl State {
                 ..Default::default()
             };
 
-            previous.merge(&staged);
+            previous.merge(&staged, None);
             staged = previous;
         }
 
@@ -634,8 +634,8 @@ impl State {
             let indexed =
                 self.capture_value(&root.project(&[bray_bound_tree::StorageProjection::AnyElement]), coordinate);
 
-            transfer.merge(&direct);
-            transfer.merge(&indexed);
+            transfer.merge(&direct, None);
+            transfer.merge(&indexed, None);
         }
 
         bray_bound_tree::StorageCapturedValue::new(coordinate.clone(), transfer).bounded()

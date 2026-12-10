@@ -120,7 +120,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         for captured in formed.chain(opaque) {
             if let Some(previous) = &mut reports {
-                bray_bound_tree::ReportDependencies::merge(previous, &captured);
+                bray_bound_tree::ReportDependencies::merge(previous, &captured, None);
             } else {
                 reports = Some(captured);
             }
@@ -167,15 +167,38 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             self.bind_frame_support(entry, &body.storage, has_receiver, requirements)
         };
 
-        candidate.completed = Some(Arc::new(bind(summary.requirements()).requirements));
+        // A report keeps only the dependencies whose path condition can hold on the row that produced it.
+        let mut guard = self.call_guard(Some(entry), summary.captured_values());
+
+        let mut bind_report = |report: &[bray_symbols::ReportRequirement], row| {
+            let mut groups = std::collections::BTreeMap::<_, Vec<_>>::new();
+
+            for item in report {
+                if let Some(guard) = item.guard.map_or(Some(None), |term| guard(row, term)) {
+                    groups.entry(guard).or_default().push(item.requirement.clone());
+                }
+            }
+
+            let mut support = ReportDependencies::default();
+
+            for (guard, requirements) in groups {
+                support.include_guarded(bind(&requirements), guard.as_ref());
+            }
+
+            Arc::new(support)
+        };
+
+        candidate.completed = Some(Arc::new(bind(summary.requirements()).requirements.items().cloned().collect()));
 
         for (index, row) in summary.captured_values().iter().enumerate() {
+            let normal = bray_bound_tree::StorageEffectRow::Normal(index);
+
             if let Some(report) = &row.report {
                 candidate
                     .reports
                     .entry(FrameReportOwner::Boundary(CallReportOutput::DeferredCompleted))
                     .or_default()
-                    .insert(Some(index), Arc::new(bind(report)));
+                    .insert(Some(index), bind_report(report, normal));
             }
 
             for payload in row.report_payloads.iter() {
@@ -183,17 +206,20 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     .reports
                     .entry(FrameReportOwner::Payload(payload.destination.clone()))
                     .or_default()
-                    .insert(Some(index), Arc::new(bind(&payload.requirements)));
+                    .insert(Some(index), bind_report(&payload.requirements, normal));
             }
         }
 
         for (index, row) in summary.failure_outcomes().into_iter().flatten().enumerate() {
             if let Some(report) = &row.report {
+                // The guard of an abnormal row depends only on its index.
+                let kind = row.kind.unwrap_or(bray_symbols::DependencyFailureKind::Panic);
+
                 candidate
                     .reports
                     .entry(FrameReportOwner::Boundary(CallReportOutput::DeferredAbnormal(row.kind)))
                     .or_default()
-                    .insert(Some(index), Arc::new(bind(report)));
+                    .insert(Some(index), bind_report(report, bray_bound_tree::StorageEffectRow::Abnormal(kind, index)));
             }
         }
     }
@@ -375,7 +401,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     for dependencies in capture.dependency_support() {
                         support.subjects.extend(dependencies.subjects.iter().copied());
                         support.storage.extend(dependencies.storage.iter().copied());
-                        portable.extend(dependencies.requirements.iter().cloned());
+                        portable.extend(dependencies.requirements.items().cloned());
                         known = true;
                     }
 

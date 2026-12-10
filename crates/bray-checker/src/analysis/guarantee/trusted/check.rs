@@ -265,7 +265,7 @@ impl TrustedChecks {
         domain: &ExecutionFlowDomain<'_, '_, C>,
         state: &ExecutionState,
         result: &ExecutionCondition,
-        writes: &crate::analysis::storage_flow::ReachedInputWrites,
+        writes: super::captured::ExitWrites<'_>,
     ) -> Option<super::owned::NormalReturn> {
         super::super::postcondition::check_postconditions(
             domain,
@@ -282,20 +282,29 @@ impl TrustedChecks {
         domain: &ExecutionFlowDomain<'_, '_, C>,
         state: &ExecutionState,
         kind: bray_symbols::DependencyFailureKind,
-        writes: &crate::analysis::storage_flow::ReachedInputWrites,
+        writes: super::captured::ExitWrites<'_>,
     ) -> bray_symbols::CapturedFailureOutcome {
         let result = ExecutionCondition::unknown();
         let return_substitution = super::super::flow::return_substitution(&result);
 
-        let guards =
-            super::captured::exit_guards(domain, state, &result, &self.owned_entry_conditions, &return_substitution);
+        let guards = super::captured::exit_guards(
+            domain,
+            state,
+            &result,
+            &self.owned_entry_conditions,
+            &return_substitution,
+            writes,
+        );
 
         bray_symbols::CapturedFailureOutcome {
             kind: Some(kind),
-            guard: domain.request.semantic_values().intern_conjunction(guards),
+            guard: domain
+                .request
+                .semantic_values()
+                .intern_conjunction(guards.guards.iter().copied()),
             effects: None,
             cell_changes: None,
-            writes: super::captured::captured_bindings(domain, state, None, writes)
+            writes: super::captured::captured_bindings(domain, state, None, writes, &guards)
                 .into_iter()
                 .collect(),
             references: Default::default(),

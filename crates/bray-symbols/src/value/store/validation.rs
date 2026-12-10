@@ -290,16 +290,20 @@ pub(super) fn validate_dependency_template_data(
     let failures = data.failure_outcomes().into_iter().flatten();
     let abnormal_reports = failures.clone().filter_map(|row| row.report.as_deref());
 
-    for requirements in reports.clone().chain(abnormal_reports.clone()) {
-        validate_dependency_variables(requirements, &mut Vec::new());
+    for item in reports.clone().chain(abnormal_reports.clone()).flatten() {
+        validate_dependency_variables(std::slice::from_ref(&item.requirement), &mut Vec::new());
     }
 
     let pending = data
         .requirements()
         .iter()
         .map(|item| (Output::Value, item))
-        .chain(reports.flatten().map(|item| (Output::CompletionReport, item)))
-        .chain(abnormal_reports.flatten().map(|item| (Output::AbnormalReport, item)))
+        .chain(reports.flatten().map(|item| (Output::CompletionReport, &item.requirement)))
+        .chain(
+            abnormal_reports
+                .flatten()
+                .map(|item| (Output::AbnormalReport, &item.requirement)),
+        )
         .chain(data.synchronous_cleanup().iter().map(|item| (Output::SynchronousCleanup, item)))
         .collect::<Vec<_>>();
 

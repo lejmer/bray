@@ -265,7 +265,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             }
 
             let Some((storage, rows)) = self.execution.frame_storage_outcomes(source, producer) else {
-                completed.get_or_insert_with(Default::default).merge(&Default::default());
+                completed.get_or_insert_with(Default::default).merge(&Default::default(), None);
                 continue;
             };
 
@@ -296,7 +296,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 .expect("a selected frame has a prepared output transition");
 
             if let Some(previous) = &mut completed {
-                previous.merge(&prepared);
+                previous.merge(&prepared, None);
             } else {
                 completed = Some(prepared);
             }
@@ -344,7 +344,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 payloads
                     .entry(destination)
                     .and_modify(|(_, support)| {
-                        support.merge(&report);
+                        support.merge(&report, None);
                     })
                     .or_insert_with(|| (root.project(path.projections()), report));
             }
@@ -488,6 +488,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         candidate: &crate::execution_guarantees::ExecutionDeferredInvocation,
     ) -> Option<(EffectOutcomes, Option<EffectRows>)> {
         let entry = &candidate.entry;
+        let mut guard = self.execution.call_guard(Some(entry), &[]);
+        let mut possible = |row, term| guard(row, term).is_some();
         let mut selection;
 
         let (templates, routes, rows, count) = if let Some(site) = source.local() {
@@ -500,6 +502,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 call.deferred_reports()?.failures(),
                 |row| entry.admits_failure(row),
                 |_| entry.failure_rows.is_some(),
+                &mut possible,
             );
 
             (call.deferred_effect_outcomes()?, call.storage(), rows, call.input_count())
@@ -515,13 +518,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 summary.failure_outcomes(),
                 |row| entry.admits_failure(row),
                 |_| entry.failure_rows.is_some(),
+                &mut possible,
             );
 
             (summary.effect_outcomes(), &body.storage, rows, body.capture_types.len())
         };
 
         for (index, row) in rows.iter().enumerate().filter(|(index, _)| entry.outputs.is_admitted(*index)) {
-            selection.select_normal(index, row, true);
+            selection.select_normal(index, row, true, &mut possible);
         }
 
         let (effects, rows) = selection.bind(templates, |effect| {

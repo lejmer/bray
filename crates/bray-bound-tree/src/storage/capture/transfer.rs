@@ -64,8 +64,10 @@ impl StorageCapturedTransition {
         }
     }
 
-    pub fn merge(&mut self, incoming: &Self) -> bool {
-        let changed = merge_storage_bindings(&mut self.values, &incoming.values, |_| false, |_| false);
+    /// Joins the transfers of two paths. When the join names a path, carried dependencies keep the guard of their
+    /// side.
+    pub fn merge(&mut self, incoming: &Self, path: Option<u32>) -> bool {
+        let changed = merge_storage_bindings(&mut self.values, &incoming.values, |_| false, |_| false, path);
 
         let mut changed = merge_storage_contents(&mut self.payloads, &incoming.payloads) || changed;
         let changes = self.cell_changes.len();

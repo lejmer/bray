@@ -298,9 +298,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         state.retire_evaluation(bray_bound_tree::StorageMutation::Operation(invocation));
                     }
 
-                    if let Some(entry) = self.call_entry(state, invocation, captures) {
-                        state.entries.insert(invocation, entry.into());
-                    }
+                    self.admit_call_entry(state, invocation, captures);
                 }
                 AnalysisCallPhase::Attempt => {
                     let admitted = self.admit_call_inputs(state, invocation);

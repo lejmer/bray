@@ -405,7 +405,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let mutation = bray_bound_tree::StorageMutation::InvocationFailure { occurrence, kind, edge, row: record.row };
 
         if let Some(attempt) = record.attempt {
-            self.effects.extend(std::sync::Arc::unwrap_or_clone(attempt.performed));
+            self.effects.extend(attempt.performed.items().cloned());
 
             self.record_outcome_mutation(mutation, std::borrow::Cow::Borrowed(&attempt.captured.invalidation));
 
@@ -484,7 +484,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             cell_changes,
             escaped: escaped.published.into_iter().collect(),
             borrowed: escaped.borrowed.into_iter().collect(),
-            escape_prefix: escape_prefix.iter().cloned().collect(),
+            escape_prefix: escape_prefix.items().cloned().collect(),
             invalidation: invalidation.expect("resolved call effects have storage observations"),
         })
     }
@@ -510,11 +510,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         self.record_resolved_effects(&state.memory, &effects.mutations, Some(&mut performed));
 
-        for effect in effects.escape_prefix.iter().chain(performed.iter()) {
-            if !state.effect_prefix.contains(effect) {
-                // The normal proof continuation and the failure edge can both reference the performed paths.
-                std::sync::Arc::make_mut(&mut state.effect_prefix).insert(effect.clone());
-            }
+        for effect in effects.escape_prefix.iter().chain(performed.items()) {
+            state.effect_prefix.insert(effect.clone());
         }
 
         state

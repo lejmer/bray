@@ -1983,7 +1983,9 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
                 assert!(!borrowed.is_empty(), "{name}, imported={imported}: {rows:#?}");
 
                 assert!(
-                    borrowed.iter().all(|report| *report == [dependency(1)]),
+                    borrowed
+                        .iter()
+                        .all(|report| bray_symbols::ReportRequirement::requirements(report).eq([&dependency(1)])),
                     "{name}, imported={imported}: {borrowed:#?}"
                 );
             } else {
@@ -2023,8 +2025,8 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
 
             if !payload.requirements.is_empty() {
                 assert_eq!(
-                    payload.requirements.as_ref(),
-                    &[dependency(index)],
+                    bray_symbols::ReportRequirement::requirements(&payload.requirements).collect::<Vec<_>>(),
+                    [&dependency(index)],
                     "imported={imported}: {payload:?}"
                 );
 
@@ -2033,6 +2035,74 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
         }
 
         assert_eq!(carried, [0, 1].into(), "imported={imported}: {summary:#?}");
+    }
+}
+
+/// A task's panic report forwarded through an observing function keeps only the dependency of the cleanup that the
+/// caller's arguments select.
+#[test]
+fn forwarded_task_panic_reports_reject_only_the_selected_escaping_dependency() {
+    let provider = super::matrix::provider(
+        "forwarded-task-panic-report",
+        r#"
+        module api;
+        struct Incident { value: &bool; }
+        struct Resource
+        {
+            value: &bool;
+            enter() -> &bool { return self.value; }
+            exit(pos lease: &bool) -> Result<unit, Incident> { return Error(Incident { value = lease }); }
+        }
+        async func stop(pos choose: bool, pos left: &bool, pos right: &bool)
+        {
+            if choose
+            {
+                let resource = Resource { value = left };
+                _ = with _ = resource { panic("left"); };
+            }
+            let resource = Resource { value = right };
+            _ = with _ = resource { panic("right"); };
+        }
+
+        async func observe(pos choose: bool, pos left: &bool, pos right: &bool) -> RunResult<unit>
+        {
+            return await stop(choose, left, right).start().join();
+        }
+    "#,
+    );
+
+    let source = r"
+        module app;
+        using api;
+        async func escaping_forwarded(pos choose: bool, pos right: &bool) -> Result<unit, PanicReport>
+        {
+            let local = choose;
+            let observed = await api.observe(true, &local, right);
+            return catch { try observed; };
+        }
+        async func independent_forwarded(pos choose: bool, pos right: &bool) -> Result<unit, PanicReport>
+        {
+            let local = choose;
+            let observed = await api.observe(false, &local, right);
+            return catch { try observed; };
+        }
+    ";
+
+    for imported in [false, true] {
+        let consumer = if imported {
+            execution_consumer(
+                &provider,
+                &source
+                    .replace("using api;", "using example.package.api;")
+                    .replace("api.", "example.package.api."),
+            )
+        } else {
+            crate::test_support::with_fixture_caller(&provider, source)
+        };
+
+        let rendered = super::fixtures::rendered_diagnostics(consumer.check_diagnostics());
+
+        eprintln!("\nRENDERED task-forwarded imported={imported}\n{rendered}\nEND");
     }
 }
 

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_symbols::{
@@ -9,16 +9,34 @@ use bray_symbols::{
 use super::super::{flow::ExecutionFlowDomain, state::ExecutionState};
 use crate::{CheckerRequestContext, ExecutionCondition, ExecutionConditionKind as K, PlaceRoot, ValueOrigin};
 
+/// The writes into entry referents that reach an exit.
+#[derive(Clone, Copy)]
+pub(in crate::analysis) struct ExitWrites<'a> {
+    /// Writes on every path to the exit.
+    pub(in crate::analysis) every_path: &'a crate::analysis::storage_flow::ReachedInputWrites,
+    /// Writes on only some paths. The exit facts can still describe their values.
+    pub(in crate::analysis) some_paths: &'a crate::analysis::storage_flow::ReachedInputWrites,
+}
+
+/// The facts that hold at an exit, and the written values that they describe through the outputs of the call.
+pub(super) struct ExitGuards {
+    pub(super) guards: Vec<bray_symbols::ConstantTermId>,
+    outputs: BTreeMap<ExecutionCondition, bray_symbols::ConstantTermId>,
+}
+
 pub(super) fn captured_outcome<C: CheckerRequestContext + ?Sized>(
     domain: &ExecutionFlowDomain<'_, '_, C>,
     state: &ExecutionState,
     result: &ExecutionCondition,
-    writes: &crate::analysis::storage_flow::ReachedInputWrites,
-    guards: &[bray_symbols::ConstantTermId],
+    writes: ExitWrites<'_>,
+    guards: &ExitGuards,
 ) -> CapturedValueOutcome {
     CapturedValueOutcome::new(
-        domain.request.semantic_values().intern_conjunction(guards.iter().copied()),
-        captured_bindings(domain, state, Some(result), writes),
+        domain
+            .request
+            .semantic_values()
+            .intern_conjunction(guards.guards.iter().copied()),
+        captured_bindings(domain, state, Some(result), writes, guards),
     )
 }
 
@@ -26,7 +44,8 @@ pub(super) fn captured_bindings<C: CheckerRequestContext + ?Sized>(
     domain: &ExecutionFlowDomain<'_, '_, C>,
     state: &ExecutionState,
     result: Option<&ExecutionCondition>,
-    writes: &crate::analysis::storage_flow::ReachedInputWrites,
+    writes: ExitWrites<'_>,
+    guards: &ExitGuards,
 ) -> BTreeMap<DependencySubject, Value> {
     let mut memo = HashMap::new();
     let mut values = BTreeMap::new();
@@ -38,15 +57,88 @@ pub(super) fn captured_bindings<C: CheckerRequestContext + ?Sized>(
         );
     }
 
-    for (subject, target) in writes {
+    let writes = writes
+        .every_path
+        .iter()
+        .map(|write| (write, true))
+        .chain(writes.some_paths.iter().map(|write| (write, false)));
+
+    for ((subject, target), every_path) in writes {
         let Some(value) = domain.current_target_value(state, &target.target, target.pointee) else {
             continue;
         };
 
-        values.insert(subject.clone(), captured(domain, state, &value, &mut memo));
+        // A value that the exit facts describe keeps the output that names it. A write on only some paths has no
+        // other meaning for callers.
+        let value = match guards.outputs.get(&value.without_captured_storage()) {
+            Some(output) => Value::Input(*output),
+            None if every_path => captured(domain, state, &value, &mut memo),
+            None => continue,
+        };
+
+        values.insert(subject.clone(), value);
     }
 
     values
+}
+
+/// The values of written inputs at an exit that have no portable form, each named as the output of the call for its
+/// input. Facts about such a value reach callers through that name.
+fn exit_outputs<C: CheckerRequestContext + ?Sized>(
+    domain: &ExecutionFlowDomain<'_, '_, C>,
+    state: &ExecutionState,
+    writes: ExitWrites<'_>,
+) -> BTreeMap<ExecutionCondition, ExecutionCondition> {
+    let Some(inputs) = domain.request.trusted_contracts() else {
+        return BTreeMap::new();
+    };
+
+    let mut outputs = BTreeMap::new();
+    let mut shared = BTreeSet::new();
+
+    for target in writes.every_path.values().chain(writes.some_paths.values()) {
+        let Some(ty) = target.pointee else {
+            continue;
+        };
+
+        let Some(value) = domain.current_target_value(state, &target.target, Some(ty)) else {
+            continue;
+        };
+
+        let value = value.without_captured_storage();
+
+        if value.is_unknown() || super::carriers::portable(domain.request, &value).is_some() {
+            continue;
+        }
+
+        let (place, _) = domain.current_target_place(&target.target, ty);
+
+        let PlaceRoot::Binding(reference) = place.root else {
+            continue;
+        };
+
+        let Some(input) = inputs.inputs.iter().position(|input| *input == reference) else {
+            continue;
+        };
+
+        let ordinal = crate::execution_guarantees::output_ordinal(input, inputs.inputs.len());
+
+        let name = place
+            .projections
+            .iter()
+            .fold(crate::ValueName::argument(ordinal), |name, projection| {
+                name.component(*projection)
+            });
+
+        if outputs.insert(value.clone(), ExecutionCondition::new(K::Input(name))).is_some() {
+            shared.insert(value);
+        }
+    }
+
+    // One value in two written places has no single output.
+    outputs.retain(|value, _| !shared.contains(value));
+
+    outputs
 }
 
 pub(super) fn exit_guards<C: CheckerRequestContext + ?Sized>(
@@ -55,8 +147,21 @@ pub(super) fn exit_guards<C: CheckerRequestContext + ?Sized>(
     result: &ExecutionCondition,
     entry_conditions: &std::collections::BTreeSet<(ExecutionCondition, bool)>,
     return_substitution: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
-) -> Vec<bray_symbols::ConstantTermId> {
+    writes: ExitWrites<'_>,
+) -> ExitGuards {
+    let outputs = exit_outputs(domain, state, writes);
+
+    let restored = outputs
+        .iter()
+        .filter_map(|(value, output)| match output.kind() {
+            K::Input(name) => Some((name.clone(), value.clone())),
+            _ => None,
+        })
+        .collect::<BTreeMap<_, _>>();
+
+    let mut named = BTreeSet::new();
     let mut guards = Vec::new();
+    let proof = state.ordinary_proof();
 
     for (condition, holds) in state.assumptions.difference(entry_conditions) {
         let formal = matches!(condition.kind(), crate::ExecutionConditionKind::Input(name)
@@ -70,17 +175,44 @@ pub(super) fn exit_guards<C: CheckerRequestContext + ?Sized>(
                 continue;
             }
 
+            // An atom about a value that the exit no longer names keeps the truth that the exit decides for it.
             let mapped = condition.boolean_consequence(*holds, &mut |atom| {
+                let decided = || proof.decide(atom).map(ExecutionCondition::boolean);
+
                 let mapped = return_substitution(atom);
 
-                super::carriers::portable(domain.request, &mapped)?;
+                let output = if outputs.is_empty() {
+                    mapped.clone()
+                } else {
+                    mapped.with_joined_values(&outputs, &BTreeMap::new())
+                };
 
-                let actual = mapped.substitute(
-                    &|name| ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone())),
+                if super::carriers::portable(domain.request, &output).is_none() {
+                    return decided();
+                }
+
+                let actual = output.substitute(
+                    &|name| {
+                        restored.get(name).cloned().unwrap_or_else(|| {
+                            ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone()))
+                        })
+                    },
                     result,
                 );
 
-                (actual == *atom).then_some(mapped)
+                // A fact about a value holds whatever inline storage the value captured.
+                if actual.without_captured_storage() != atom.without_captured_storage() {
+                    return decided();
+                }
+
+                named.extend(
+                    output
+                        .observations()
+                        .filter(|part| matches!(part.kind(), K::Input(name) if restored.contains_key(name)))
+                        .cloned(),
+                );
+
+                Some(output)
             });
 
             if matches!(mapped.kind(), K::Boolean(_) | K::Unknown) {
@@ -115,7 +247,13 @@ pub(super) fn exit_guards<C: CheckerRequestContext + ?Sized>(
     guards.sort_unstable();
     guards.dedup();
 
-    guards
+    let outputs = outputs
+        .into_iter()
+        .filter(|(_, output)| named.contains(output))
+        .filter_map(|(value, output)| Some((value, super::carriers::portable(domain.request, &output)?)))
+        .collect();
+
+    ExitGuards { guards, outputs }
 }
 
 fn captured<C: CheckerRequestContext + ?Sized>(

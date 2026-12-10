@@ -147,9 +147,19 @@ impl ExecutionAssumptions {
             facts
                 .iter()
                 .filter_map(|(condition, holds)| {
-                    let renamed = rename(condition);
+                    let mut renamed = (rename(condition), *holds);
 
-                    (renamed != *condition || !condition.assumes_only_itself(*holds))
+                    // A fact keeps what its other parts say when the rename forgets one of them.
+                    if renamed.0.contains_unknown() && !condition.contains_unknown() {
+                        renamed = (
+                            condition.boolean_consequence(*holds, &mut |atom| {
+                                Some(rename(atom)).filter(|atom| !atom.contains_unknown())
+                            }),
+                            true,
+                        );
+                    }
+
+                    (renamed.0 != *condition || !condition.assumes_only_itself(*holds))
                         .then(|| ((condition.clone(), *holds), renamed))
                 })
                 .collect::<Vec<_>>()
@@ -166,7 +176,7 @@ impl ExecutionAssumptions {
                 facts.remove(fact);
             }
 
-            for ((_, holds), renamed) in moved {
+            for (_, (renamed, holds)) in moved {
                 renamed.assume(holds, facts);
             }
         }

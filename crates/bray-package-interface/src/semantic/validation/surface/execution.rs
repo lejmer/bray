@@ -333,7 +333,7 @@ impl InterfaceSemantics {
         inputs: usize,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
-        self.validate_returned_input(transfer.input(), inputs, surface)?;
+        self.validate_returned_input(transfer.input(), inputs, false, surface)?;
 
         if transfer.output().len() > bray_symbols::EXECUTION_CONDITION_WORK_LIMIT {
             return Err(broken_rule(Rule::ExecutionConditionWorkExceeded, None));
@@ -346,16 +346,21 @@ impl InterfaceSemantics {
         Ok(())
     }
 
+    /// Validates a term that names an input, or with `outputs` also the value of an input when the callable exits.
     pub(in crate::semantic::validation) fn validate_returned_input(
         &self,
         mut term: InterfaceConstantTermId,
         inputs: usize,
+        outputs: bool,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
         for _ in 0..bray_symbols::EXECUTION_CONDITION_WORK_LIMIT {
             match self.constant_term_at(term)? {
                 InterfaceConstantTerm::CallableArgument(ordinal) => {
-                    return if usize::try_from(ordinal.raw()).is_ok_and(|index| index < inputs) {
+                    let admitted = usize::try_from(ordinal.raw())
+                        .is_ok_and(|index| index < inputs || (outputs && is_output(index, inputs)));
+
+                    return if admitted {
                         Ok(())
                     } else {
                         Err(broken_rule(
@@ -384,6 +389,30 @@ impl InterfaceSemantics {
         result: bool,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
+        self.validate_term(term, |index| index < inputs || (result && index == inputs), surface)
+    }
+
+    /// Validates a term at an exit, which may also name the value of each input when the callable exits.
+    pub(in crate::semantic::validation) fn validate_exit_term(
+        &self,
+        term: InterfaceConstantTermId,
+        inputs: usize,
+        result: bool,
+        surface: &PackageInterfaceSurface,
+    ) -> Result<(), InterfaceValidationError> {
+        self.validate_term(
+            term,
+            |index| index < inputs || (result && index == inputs) || is_output(index, inputs),
+            surface,
+        )
+    }
+
+    fn validate_term(
+        &self,
+        term: InterfaceConstantTermId,
+        admits_argument: impl Fn(usize) -> bool,
+        surface: &PackageInterfaceSurface,
+    ) -> Result<(), InterfaceValidationError> {
         self.visit_constant_term_graph([term], |term, _| {
             match term {
                 InterfaceConstantTerm::Typed { .. }
@@ -399,10 +428,7 @@ impl InterfaceSemantics {
                     }
                 }
                 InterfaceConstantTerm::CallableArgument(ordinal) => {
-                    let in_range =
-                        usize::try_from(ordinal.raw()).is_ok_and(|index| index < inputs || (result && index == inputs));
-
-                    if !in_range {
+                    if !usize::try_from(ordinal.raw()).is_ok_and(&admits_argument) {
                         return Err(broken_rule(
                             Rule::TermArgumentOutOfRange,
                             Some(Subject::Parameter(ordinal.raw())),
@@ -433,6 +459,11 @@ impl InterfaceSemantics {
                     }
                 }
                 InterfaceConstantTerm::Projection(projection) => validate_projection(&projection.kind(), surface)?,
+                InterfaceConstantTerm::PathCondition(path) => {
+                    if *path == 0 {
+                        return Err(broken_rule(Rule::TermPathNumber, None));
+                    }
+                }
                 _ => return Err(broken_rule(Rule::TermKindUnsupported, None)),
             }
 
@@ -486,6 +517,11 @@ impl InterfaceSemantics {
 }
 
 /// Returns the terms a caller establishes before every invocation.
+/// Output ordinals follow the result, one for each input in order.
+fn is_output(index: usize, inputs: usize) -> bool {
+    index > inputs && index <= 2 * inputs
+}
+
 pub(super) fn precondition_terms(contract: &InterfaceCallableContract) -> BTreeSet<InterfaceConstantTermId> {
     contract
         .contract
@@ -557,6 +593,17 @@ mod tests {
             Err(broken_rule(Rule::TermArgumentOutOfRange, Some(Subject::Parameter(0)))),
         );
 
+        for (path, expected) in [
+            (1, Ok(())),
+            (0, Err(broken_rule(Rule::TermPathNumber, None))),
+        ] {
+            terms[0] = InterfaceConstantTerm::PathCondition(path);
+
+            let guarded = InterfaceSemantics::new().with_values([], [], [], terms.clone());
+
+            assert_eq!(guarded.validate_execution_term(root, 0, false, bundle.surface()), expected);
+        }
+
         terms[0] = InterfaceConstantTerm::NullablePresent(root);
 
         let cyclic = InterfaceSemantics::new().with_values([], [], [], terms);
@@ -605,7 +652,7 @@ mod tests {
         ] {
             let semantics = InterfaceSemantics::new().with_values([], [], [], [input.clone(), term]);
 
-            assert_eq!(semantics.validate_returned_input(second, 1, bundle.surface()), expected);
+            assert_eq!(semantics.validate_returned_input(second, 1, false, bundle.surface()), expected);
         }
     }
     #[test]

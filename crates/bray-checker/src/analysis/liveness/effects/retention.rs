@@ -134,9 +134,7 @@ impl OperationEffects {
                 }
 
                 if phase == AnalysisCallPhase::Attempt {
-                    for (_, _, report) in call.reports().abnormal() {
-                        let contract = report.storage();
-
+                    for contract in call.reports().abnormal().flat_map(|(_, _, report)| report.storage()) {
                         self.value_requirements
                             .entry(boundary.into())
                             .or_default()
@@ -159,7 +157,7 @@ impl OperationEffects {
                 let mut reports = call
                     .reports()
                     .completed()
-                    .map(|(_, report)| report.storage())
+                    .flat_map(|(_, report)| report.storage())
                     .collect::<Vec<_>>();
 
                 if let (BoundExecutionSite::ScopedExit(expression), Some(exit)) = (invocation, operation.scoped_exit())

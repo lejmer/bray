@@ -4,6 +4,33 @@ use super::super::ExecutionCondition as Condition;
 use super::model::{ArgumentRegions, ExecutionCallEvidence, ExecutionFailureRow, UnprovenExecutionCondition};
 
 impl ExecutionCallEvidence {
+    /// The caller's values that the frame input that `value` is part of can hold.
+    pub(crate) fn frame_input_sources(&self, value: &Condition) -> impl Iterator<Item = &Condition> {
+        super::super::deferred::frame_input_root(value)
+            .and_then(|root| self.input_sources.get(&root))
+            .into_iter()
+            .flatten()
+    }
+
+    /// Names each frame input that can hold only one of the caller's values after that value.
+    pub(crate) fn named_after_sources(&self, value: &Condition) -> Condition {
+        let values = self
+            .input_sources
+            .iter()
+            .filter_map(|(input, sources)| {
+                let mut sources = sources.iter();
+                let source = sources.next().filter(|_| sources.next().is_none())?;
+
+                Some((
+                    Condition::new(crate::ExecutionConditionKind::Input(input.clone())),
+                    source.clone(),
+                ))
+            })
+            .collect();
+
+        super::super::ExecutionSubstitution::new(&values, &std::collections::BTreeMap::new()).value(value)
+    }
+
     /// Whether reusing an evaluation can change this reached admission.
     pub(crate) fn observes_retiring_evaluation(&self, stale: &impl Fn(&Condition) -> bool) -> bool {
         (self.pending_execution
@@ -56,6 +83,12 @@ impl ExecutionCallEvidence {
     /// Forgets every fact that names a join path after `last`.
     pub(crate) fn retire_join_paths(self: &mut Arc<Self>, last: u32) {
         let stale = |condition: &Condition| condition.last_join_path() > last;
+
+        // Later joins reuse the retired names, so the callee's path conditions can no longer take them.
+        if self.callee_paths.is_some_and(|(first, count)| first + count > last + 1) {
+            Arc::make_mut(self).callee_paths = None;
+        }
+
         let owner_revoked = |owner: &Condition, _: &super::super::ExecutionWitness| stale(owner);
 
         let clause_revoked =
@@ -218,8 +251,23 @@ impl ExecutionCallEvidence {
         values: &bray_symbols::SemanticValueStore,
         term: bray_symbols::ConstantTermId,
     ) -> Condition {
-        crate::execution_condition_from_type_term(values, term, self.positional_arguments().count())
+        self.formal_condition_in(values, term, self.positional_arguments().count())
+    }
+
+    /// Decodes a callee's condition over this many inputs, with the callee's path conditions renamed for this call.
+    pub(crate) fn formal_condition_in(
+        &self,
+        values: &bray_symbols::SemanticValueStore,
+        term: bray_symbols::ConstantTermId,
+        input_count: usize,
+    ) -> Condition {
+        super::super::portable::execution_condition_from_call_term(values, term, input_count)
             .expect("checked condition decodes in the admitted call environment")
+            .rename_join_paths(&|path| {
+                let (first, count) = self.callee_paths?;
+
+                (1..=count).contains(&path).then(|| first + (path - 1))
+            })
     }
 
     pub(crate) fn bind_term(
@@ -666,5 +714,63 @@ mod tests {
         assert_eq!(&*entry.assumptions, &[(input.clone(), true), (clause(1), true)].into());
 
         assert!(entry.trusted_assumptions.is_empty());
+
+        // The retired names may be reused, so the callee's path conditions lose theirs.
+        let mut entry = std::sync::Arc::new(ExecutionCallEvidence { callee_paths: Some((2, 2)), ..Default::default() });
+
+        entry.retire_join_paths(3);
+
+        assert_eq!(entry.callee_paths, Some((2, 2)));
+
+        entry.retire_join_paths(2);
+
+        assert_eq!(entry.callee_paths, None);
+    }
+
+    #[test]
+    fn calls_give_callee_path_conditions_names_of_their_own() {
+        use bray_bound_tree::BoundOperator;
+        use bray_symbols::{ConstantBinaryOperation, ConstantTermData};
+
+        let values = crate::test_support::semantic_values();
+
+        let callee_path = |number| {
+            values
+                .intern_constant_term(ConstantTermData::PathCondition(number))
+                .expect("a path condition interns")
+        };
+
+        let term = values
+            .intern_constant_term(ConstantTermData::Binary {
+                operation: ConstantBinaryOperation::LogicalOr,
+                left: callee_path(1),
+                right: callee_path(2),
+            })
+            .expect("a disjunction interns");
+
+        let path = |number| ExecutionCondition::new(crate::ExecutionConditionKind::JoinPath(number));
+        let either = |left, right| ExecutionCondition::operation(BoundOperator::LogicalOr, vec![left, right]);
+
+        let mut entry = ExecutionCallEvidence { callee_paths: Some((5, 2)), ..Default::default() };
+
+        assert_eq!(entry.formal_condition(values, term), either(path(5), path(6)));
+
+        entry.callee_paths = Some((5, 1));
+
+        assert_eq!(
+            entry.formal_condition(values, term),
+            either(path(5), ExecutionCondition::unknown())
+        );
+
+        entry.callee_paths = None;
+
+        assert_eq!(entry.formal_condition(values, term).last_join_path(), 0);
+
+        assert_eq!(
+            crate::execution_condition_from_type_term(values, term, 0)
+                .expect("the disjunction decodes")
+                .last_join_path(),
+            0
+        );
     }
 }

@@ -27,13 +27,33 @@ pub(super) fn join_names(target: &mut ExecutionState, incoming: u32, block: Opti
 
     debug_assert_eq!(target.join_paths + 1, open.end, "an open join holds the latest path names");
 
-    if incoming >= open.start {
-        target.shift_join_paths(open.start, latest + 1 - open.start);
+    if let Some((first, by)) = open_join_shift(target, incoming, Some(open.start)) {
+        target.shift_join_paths(first, by);
     }
 
     let (_, earlier) = target.open_join.as_ref().expect("the open join keeps its names");
 
     earlier.start..earlier.end + 1
+}
+
+/// How a join at `block` renames the target's path names: from which name on, and by how much. The earlier names
+/// of an open join move above every name of the incoming side when it could name them.
+pub(in crate::analysis) fn join_shift(
+    target: &ExecutionState,
+    incoming: u32,
+    block: Option<AnalysisBlockId>,
+) -> Option<(u32, u32)> {
+    let open = block
+        .and_then(|block| target.open_join.as_ref().filter(|(open, _)| *open == block))
+        .map(|(_, names)| names.start);
+
+    open_join_shift(target, incoming, open)
+}
+
+fn open_join_shift(target: &ExecutionState, incoming: u32, open: Option<u32>) -> Option<(u32, u32)> {
+    let start = open.filter(|start| incoming >= *start)?;
+
+    Some((start, target.join_paths.max(incoming) + 1 - start))
 }
 
 /// The condition that one of `names` holds.

@@ -653,6 +653,10 @@ pub enum ConstantTermData<I: SemanticIds = SymbolIds> {
     /// A checked projection from another term.
     #[semantic(tag = 21)]
     Projection(ConstantProjection<I>),
+    /// The path condition of one alternative of a merge in a callable's body, numbered from one in order of first
+    /// appearance in the callable's interface. Each call gives it a new name of its own.
+    #[semantic(tag = 22)]
+    PathCondition(u32),
 }
 
 impl From<crate::ConstantInstanceKey> for ConstantTermData {

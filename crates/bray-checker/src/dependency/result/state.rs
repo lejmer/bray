@@ -18,7 +18,7 @@ impl ReportCandidates {
 
         for (row, report) in &incoming.0 {
             if let Some(prior) = self.0.get_mut(row) {
-                changed |= prior.merge(report);
+                changed |= prior.merge(report, None);
             } else {
                 self.0.insert(*row, Arc::clone(report));
                 changed = true;
@@ -37,7 +37,7 @@ impl ReportCandidates {
         let mut report = Arc::clone(selected.next()?);
 
         for other in selected {
-            report.merge(other);
+            report.merge(other, None);
         }
 
         Some(report)

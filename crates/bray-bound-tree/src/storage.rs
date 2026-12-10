@@ -2,6 +2,8 @@ mod builder;
 mod capture;
 mod cleanup;
 mod flow;
+mod guard;
+pub use guard::{PathGuard, PathGuarded};
 mod initialization;
 pub use initialization::{StorageInitialization, StorageMoves};
 mod liveness;

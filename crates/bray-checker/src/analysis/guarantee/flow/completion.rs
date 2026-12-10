@@ -477,19 +477,37 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     ) {
         let root = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression));
 
-        let (published, left, right) = self
-            .invocation_result_place(expression.into())
+        let (published, left, right) = self.completion_sources([target, incoming], expression);
+
+        let value = super::merge_returned(target, incoming, &left, &right, &root, expression, published.as_ref());
+
+        self.publish_expression(target, expression, value);
+    }
+
+    /// The awaited values of two completed alternatives, and the storage that their join publishes into.
+    pub(in crate::analysis) fn completion_sources(
+        &self,
+        [target, incoming]: [&ExecutionState; 2],
+        expression: BoundExpressionId,
+    ) -> (Option<crate::ExecutionPlace>, ExecutionCondition, ExecutionCondition) {
+        self.invocation_result_place(expression.into())
             .and_then(|place| {
                 let left = target.current.live_value(&place)?;
                 let right = incoming.current.live_value(&place)?;
 
                 Some((Some(place), left, right))
             })
-            .unwrap_or_else(|| (None, self.value(target, expression), self.value(incoming, expression)));
+            .unwrap_or_else(|| (None, self.value(target, expression), self.value(incoming, expression)))
+    }
 
-        let value = super::merge_returned(target, incoming, &left, &right, &root, expression, published.as_ref());
+    /// Publishes the awaited value that a join of completed alternatives produced.
+    pub(in crate::analysis) fn publish_completion(&self, state: &mut ExecutionState, expression: BoundExpressionId) {
+        let value = state
+            .pending_results
+            .remove(&expression)
+            .expect("a reached outcome join publishes its result");
 
-        self.publish_expression(target, expression, value);
+        self.publish_expression(state, expression, value);
     }
 
     pub(in crate::analysis) fn normal_completion(

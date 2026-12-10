@@ -217,12 +217,13 @@ mod tests {
 
         let contract = InterfaceDependencyContract::new([])
             .with_captured_values([crate::InterfaceNormalOutcome::new(None, [])
-                .with_effects(crate::InterfaceStorageEffect::opaque_call())
+                .with_effects(
+                    crate::InterfaceStorageEffect::opaque_call().map(bray_symbols::GuardedEffect::unconditional),
+                )
                 .with_report_payloads([bray_symbols::CapturedReportPayload {
                     destination: DependencySubject::new(DependencySubjectRoot::Result, []),
-                    requirements: [DependencyRequirement::direct(
-                        parameter(4),
-                        DependencyRequirementKind::ValueDependencies,
+                    requirements: [bray_symbols::ReportRequirement::unconditional(
+                        DependencyRequirement::direct(parameter(4), DependencyRequirementKind::ValueDependencies),
                     )]
                     .into(),
                     complete: true,
@@ -233,7 +234,7 @@ mod tests {
                 guard: None,
                 effects: None,
                 cell_changes: Some([].into()),
-                report: Some([report].into()),
+                report: Some([bray_symbols::ReportRequirement::unconditional(report)].into()),
                 writes: [(
                     parameter(3),
                     bray_symbols::CapturedValueTemplate::Input(crate::InterfaceConstantTermId::new(7)),
@@ -260,8 +261,9 @@ mod tests {
     fn possible_effects_must_cover_every_outcome() {
         let contract =
             InterfaceDependencyContract::new([])
-                .with_captured_values([crate::InterfaceNormalOutcome::new(None, [])
-                    .with_effects(crate::InterfaceStorageEffect::opaque_call())]);
+                .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_effects(
+                    crate::InterfaceStorageEffect::opaque_call().map(bray_symbols::GuardedEffect::unconditional),
+                )]);
 
         let mut bytes = encode(&contract);
 
@@ -284,8 +286,8 @@ mod tests {
         let effects = crate::InterfaceStorageEffect::opaque_call();
 
         let contract =
-            InterfaceDependencyContract::new([])
-                .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_effects(effects)]);
+            InterfaceDependencyContract::new([]).with_captured_values([crate::InterfaceNormalOutcome::new(None, [])
+                .with_effects(effects.map(bray_symbols::GuardedEffect::unconditional))]);
 
         let mut bytes = encode(&contract);
 

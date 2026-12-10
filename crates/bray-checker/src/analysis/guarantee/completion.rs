@@ -302,7 +302,23 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         })
     }
 
-    pub(super) fn call_entry(
+    /// Admits a call with fresh path names for the path conditions of its callee.
+    pub(super) fn admit_call_entry(
+        &self,
+        state: &mut ExecutionState,
+        invocation: bray_bound_tree::BoundExecutionSite,
+        captures: &[bray_bound_tree::StorageValueCapture],
+    ) {
+        if let Some(entry) = self.call_entry(state, invocation, captures) {
+            if let Some((first, count)) = entry.callee_paths {
+                state.join_paths = first + count - 1;
+            }
+
+            state.entries.insert(invocation, entry.into());
+        }
+    }
+
+    fn call_entry(
         &self,
         state: &ExecutionState,
         invocation: bray_bound_tree::BoundExecutionSite,
@@ -311,6 +327,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let mut entry = self
             .awaited_entry(state, invocation)
             .or_else(|| self.invocation_entry(state, invocation))?;
+
+        let paths = self
+            .dependencies
+            .calls()
+            .get(&invocation)
+            .map_or(0, |call| callee_paths(self.request.semantic_values(), call));
+
+        entry.callee_paths = (paths != 0).then_some((state.join_paths + 1, paths));
 
         self.bind_entry_values(state, invocation, &mut entry, captures);
         entry.borrow_owners = self.admitted_borrow_owners(invocation, &entry);
@@ -616,4 +640,36 @@ pub(super) fn conversion_transports_value(conversion: &bray_bound_tree::Selected
             | bray_bound_tree::ConversionTarget::CallableContract
             | bray_bound_tree::ConversionTarget::NullablePresent
     )
+}
+
+/// How many path conditions the rows of a call's callee name.
+fn callee_paths(
+    values: &bray_symbols::SemanticValueStore,
+    call: &bray_bound_tree::BoundCallDependencyContracts,
+) -> u32 {
+    let failures = std::iter::once(call.reports())
+        .chain(call.deferred_reports())
+        .flat_map(|reports| reports.failures().into_iter().flatten())
+        .flat_map(|row| {
+            row.guard
+                .into_iter()
+                .chain(
+                    row.effects
+                        .iter()
+                        .flat_map(|effects| effects.iter())
+                        .filter_map(|guarded| guarded.guard),
+                )
+                .chain(
+                    row.report
+                        .iter()
+                        .flat_map(bray_bound_tree::BoundCallReport::parts)
+                        .filter_map(|part| part.guard),
+                )
+        });
+
+    call.captured_values()
+        .iter()
+        .map(|row| values.last_path_condition(row))
+        .chain(call.deferred_template().map(|template| values.last_path_condition(template)))
+        .fold(values.last_path_condition_in(failures), u32::max)
 }

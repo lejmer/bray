@@ -97,7 +97,7 @@ fn report_payload_dependencies_survive_publication_move_and_join() {
     assert!(complete);
 
     state.take_retirements();
-    state.merge(&State::default(), &Default::default(), &Default::default());
+    state.merge(&State::default(), &Default::default(), &Default::default(), None);
 
     let (possible, complete) = state
         .report_dependencies(&moved_payload)
@@ -749,7 +749,7 @@ fn consuming_and_deallocating_through_an_alias_updates_the_original_target() {
 
     let mut conditional = state.clone();
 
-    conditional.merge(&caller, &Default::default(), &Default::default());
+    conditional.merge(&caller, &Default::default(), &Default::default(), None);
 
     let maybe_discharged = conditional.retirement_discharges(&allocation, None).collect::<Vec<_>>();
 
@@ -972,8 +972,8 @@ fn join_intersects_initialization_but_preserves_possible_obligations_and_origins
 
     left.write(&Target::storage(source.clone()), error_type(), origins[1], None);
 
-    assert!(left.merge(&right, &Default::default(), &Default::default()));
-    assert!(!left.merge(&right, &Default::default(), &Default::default()));
+    assert!(left.merge(&right, &Default::default(), &Default::default(), None));
+    assert!(!left.merge(&right, &Default::default(), &Default::default(), None));
 
     assert_eq!(
         left.read(&Target::storage(source.clone()), error_type(), MemoryReadKind::Copy, None, None),
@@ -988,7 +988,7 @@ fn join_intersects_initialization_but_preserves_possible_obligations_and_origins
     right.deallocate_slot(&Target::storage(source.clone()), origins[2]);
     left.take_retirements();
     right.take_retirements();
-    assert!(left.merge(&right, &Default::default(), &Default::default()));
+    assert!(left.merge(&right, &Default::default(), &Default::default(), None));
 
     assert_eq!(
         left.read(&Target::storage(source.clone()), error_type(), MemoryReadKind::Copy, None, None),
@@ -1016,7 +1016,7 @@ fn joined_targets_require_all_possible_contents_and_weak_writes_do_not_initializ
     let mut right = left.clone();
 
     right.transfer_value(&Target::storage(second.clone()), alias.clone());
-    assert!(left.merge(&right, &Default::default(), &Default::default()));
+    assert!(left.merge(&right, &Default::default(), &Default::default(), None));
 
     let targets = left
         .value_targets(&Target::storage(alias.clone()))
@@ -1220,7 +1220,7 @@ fn origin_join_unions_and_deduplicates_diagnostic_causes() {
 
     right.write(&Target::storage(source.clone()), error_type(), origins[2], None);
 
-    left.merge(&right, &Default::default(), &Default::default());
+    left.merge(&right, &Default::default(), &Default::default(), None);
 
     assert_eq!(
         left.initialization_origins(&Target::storage(source.clone()))
@@ -1233,7 +1233,7 @@ fn origin_join_unions_and_deduplicates_diagnostic_causes() {
         MemoryOperationStatus::Valid
     );
 
-    assert!(!left.merge(&right, &Default::default(), &Default::default()));
+    assert!(!left.merge(&right, &Default::default(), &Default::default(), None));
 }
 
 #[test]
@@ -1604,8 +1604,8 @@ fn joined_borrow_capabilities_require_one_current_target_on_every_path() {
 
         let mut joined = state.clone();
 
-        joined.merge(&incoming_state, &Default::default(), &Default::default());
-        assert!(!joined.merge(&incoming_state, &Default::default(), &Default::default()));
+        joined.merge(&incoming_state, &Default::default(), &Default::default(), None);
+        assert!(!joined.merge(&incoming_state, &Default::default(), &Default::default(), None));
         joined.retain_borrow(capability, alias.clone());
 
         assert_eq!(
@@ -1697,8 +1697,8 @@ fn a_call_snapshot_present_on_only_one_path_has_no_must_target() {
 
     let mut missing = State::default();
 
-    missing.merge(&state, &Default::default(), &Default::default());
-    state.merge(&State::default(), &Default::default(), &Default::default());
+    missing.merge(&state, &Default::default(), &Default::default(), None);
+    state.merge(&State::default(), &Default::default(), &Default::default(), None);
 
     for mut joined in [state, missing] {
         joined.complete_transition(call);
@@ -1817,9 +1817,9 @@ fn absent_payload_is_ignored_but_unknown_or_moved_payload_blocks_exact_identity(
             };
 
             if present_first {
-                joined.merge(&absent, &empty, &absence);
+                joined.merge(&absent, &empty, &absence, None);
             } else {
-                joined.merge(&present, &absence, &empty);
+                joined.merge(&present, &absence, &empty, None);
             }
 
             assert_eq!(joined.exact_references(&payload).count(), exact);
@@ -1870,7 +1870,7 @@ fn joined_parent_absence_preserves_a_present_child_reference() {
                 &present
             };
 
-            joined.merge(other, &Default::default(), &Default::default());
+            joined.merge(other, &Default::default(), &Default::default(), None);
 
             if staged {
                 joined.complete_transition(call);
@@ -1886,7 +1886,7 @@ fn joined_parent_absence_preserves_a_present_child_reference() {
     unknown.entry_reference(source.clone());
     unknown.transfer_value(&Target::storage(source), pointer.clone());
 
-    unknown.merge(&State::default(), &Default::default(), &Default::default());
+    unknown.merge(&State::default(), &Default::default(), &Default::default(), None);
 
     assert_eq!(
         unknown.exact_references(&pointer).count(),
@@ -1929,11 +1929,11 @@ fn pending_payload_absence_survives_source_retirement_without_proving_unknown_or
             }
 
             let mut joined = if present_first {
-                present.merge(&other, &empty, &empty);
+                present.merge(&other, &empty, &empty, None);
 
                 present
             } else {
-                other.merge(&present, &empty, &empty);
+                other.merge(&present, &empty, &empty, None);
 
                 other
             };
@@ -3407,7 +3407,7 @@ fn slice_projection_retains_the_element_allocation_without_retyping_it() {
 
     let mut merged = state.clone();
 
-    merged.merge(&alternate, &Default::default(), &Default::default());
+    merged.merge(&alternate, &Default::default(), &Default::default(), None);
 
     assert_eq!(merged.declared_type(&backing), Some(element));
 
@@ -3576,7 +3576,7 @@ fn bounded_returned_regions_do_not_declare_or_initialize_a_cell() {
 
     actual.declare_owned_buffer(owner.clone(), owner.project(&[BUFFER_POINTER]), element);
     actual.owned_region(&[owner], Target::storage(view), element, BUFFER_POINTER, false);
-    state.merge(&actual, &Default::default(), &Default::default());
+    state.merge(&actual, &Default::default(), &Default::default(), None);
 
     assert_eq!(state.declared_type(&backing), Some(element));
 }
@@ -5049,7 +5049,7 @@ fn generic_cleanup_retains_original_and_transferred_sources_after_join() {
 
     transferred.transfer_value(&source, owner.storage_path().expect("owned slot").clone());
     transferred.take_retirements();
-    original.merge(&transferred, &Default::default(), &Default::default());
+    original.merge(&transferred, &Default::default(), &Default::default(), None);
 
     let effects = original.cleanup_effects(values, Some(&owner), ty);
 
@@ -5641,7 +5641,7 @@ fn null_join_retains_bounds_without_exact_identity_or_initialization() {
     let mut absent = state.clone();
 
     absent.null(slot.clone());
-    state.merge(&absent, &Default::default(), &Default::default());
+    state.merge(&absent, &Default::default(), &Default::default(), None);
 
     assert_eq!(state.value_targets(&Target::storage(slot.clone())), None);
 

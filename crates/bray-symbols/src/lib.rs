@@ -199,13 +199,13 @@ pub use value::{
     DependencyStorageEffect, DependencyStoredValue, DependencyStoredValuePath, DependencySubject,
     DependencySubjectRoot, DependencyValuePreservation, DependencyWitnessCarrier, DependencyWitnessSupport,
     FailureOutcome, GenericArgument, GenericArgumentKind, GenericBinding, GenericOwnerId, GenericSubstitutionData,
-    GenericSubstitutionId, GenericSubstitutionShapeError, GuardedDependencyRequirement, IdMap,
+    GenericSubstitutionId, GenericSubstitutionShapeError, GuardedDependencyRequirement, GuardedEffect, IdMap,
     ImplementationInstanceData, ImplementationInstanceId, IntegerConstant, IntegerSign, LifecycleObligationKind,
-    NormalOutcome, NumericTruncation, PredicateInstanceData, RealConstantBits, SelfTypeContext, SemanticDecoder,
-    SemanticFamily, SemanticId, SemanticIds, SemanticReference, SemanticValue, SemanticValueKind, SemanticValueStore,
-    SemanticValueStoreCreateError, SemanticValueStoreError, SemanticValueStoreId, SemanticVisitor, StaticReferenceId,
-    StorageEffect, SymbolIds, TargetSizedIntegerType, TraitApplicationData, TraitApplicationId, TypeData, TypeId,
-    UncheckedIds, common_cell_changes,
+    NormalOutcome, NumericTruncation, PredicateInstanceData, RealConstantBits, ReportRequirement, SelfTypeContext,
+    SemanticDecoder, SemanticFamily, SemanticId, SemanticIds, SemanticReference, SemanticValue, SemanticValueKind,
+    SemanticValueStore, SemanticValueStoreCreateError, SemanticValueStoreError, SemanticValueStoreId, SemanticVisitor,
+    StaticReferenceId, StorageEffect, SymbolIds, TargetSizedIntegerType, TraitApplicationData, TraitApplicationId,
+    TypeData, TypeId, UncheckedIds, common_cell_changes, guarded_effects,
 };
 pub use version::PackageVersion;
 

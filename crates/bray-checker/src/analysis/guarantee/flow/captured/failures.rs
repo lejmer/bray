@@ -136,8 +136,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let values = rows
             .iter()
             .map(|(index, row)| {
+                // The row's facts describe the values that it writes.
                 let mut transition =
-                    self.entry_value_transition(Some(entry), None, &row.writes, Some(storage), &ordinal, resolve);
+                    self.entry_value_transition(Some(entry), row.guard, &row.writes, Some(storage), &ordinal, resolve);
 
                 transition.source_row = Some(*index);
 
@@ -257,6 +258,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .captured_value(snapshot.clone());
 
             self.publish_current_value(state, target, *ty, value);
+        }
+
+        // The facts of the failure describe the values that it wrote.
+        if let Some(guard) = writes.only_guard().cloned() {
+            guard.assume(true, &mut state.assumptions);
         }
     }
 

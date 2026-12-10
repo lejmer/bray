@@ -27,7 +27,7 @@ impl super::check::TrustedChecks {
         domain: &ExecutionFlowDomain<'_, '_, C>,
         state: &ExecutionState,
         result: &ExecutionCondition,
-        writes: &crate::analysis::storage_flow::ReachedInputWrites,
+        writes: super::captured::ExitWrites<'_>,
     ) -> Option<NormalReturn> {
         let inputs = domain.request.trusted_contracts()?;
 
@@ -55,8 +55,14 @@ impl super::check::TrustedChecks {
         let result = &result;
         let return_substitution = super::super::flow::return_substitution(result);
 
-        let guards =
-            super::captured::exit_guards(domain, state, result, &self.owned_entry_conditions, &return_substitution);
+        let guards = super::captured::exit_guards(
+            domain,
+            state,
+            result,
+            &self.owned_entry_conditions,
+            &return_substitution,
+            writes,
+        );
 
         Some(NormalReturn {
             carriers: self.exit_carriers(domain, state, result, &return_substitution),

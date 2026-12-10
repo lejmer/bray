@@ -119,10 +119,18 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let mut selection = SelectedEffectRows::new(!call.contract.captured_values().is_empty());
 
-        selection.select_failures(call.contract.failure_outcomes(), |row| call.entry.admits_failure(row), |_| true);
+        let mut guard = self.execution.call_guard(Some(call.entry), call.contract.captured_values());
+        let mut possible = |row, term| guard(row, term).is_some();
+
+        selection.select_failures(
+            call.contract.failure_outcomes(),
+            |row| call.entry.admits_failure(row),
+            |_| true,
+            &mut possible,
+        );
 
         for (index, row, _) in &call.outcomes {
-            selection.select_normal(*index, row, true);
+            selection.select_normal(*index, row, true, &mut possible);
         }
 
         selection.bind(call.contract.effect_outcomes(), |effect| {

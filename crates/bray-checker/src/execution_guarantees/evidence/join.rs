@@ -45,12 +45,18 @@ impl ExecutionCallEvidence {
             self.witness_inputs.len(),
             self.witness_allocations.len(),
             self.extracted_values.len(),
+            self.callee_paths.is_some(),
         );
 
         let mut addresses_changed = false;
         let mut borrow_support_changed = false;
 
         self.storage_unchanged &= other.storage_unchanged;
+
+        // Each path admitted the callee under its own names, and neither set is fresh on the other path.
+        if self.callee_paths != other.callee_paths {
+            self.callee_paths = None;
+        }
 
         self.memory_access = self.memory_access.zip(other.memory_access).map(|(left, right)| {
             if left == right {
@@ -162,39 +168,7 @@ impl ExecutionCallEvidence {
         self.trusted_assumptions
             .retain(|condition| other.trusted_assumptions.contains(condition));
 
-        // Each path admitted the same input, so the join keeps what the evidence of both paths says.
-        let mut witnesses_changed = false;
-
-        self.witness_inputs.retain(|owner, witness| {
-            let Some(incoming) = other.witness_inputs.get(owner) else {
-                return false;
-            };
-
-            if incoming != witness {
-                let joined = Arc::make_mut(witness);
-
-                joined.available &= incoming.available;
-                joined.dependencies.extend(incoming.dependencies.iter().cloned());
-                joined.conditions.retain(|condition, guarantee| incoming.conditions.get(condition) == Some(guarantee));
-                witnesses_changed = true;
-            }
-
-            true
-        });
-
-        let mut sources_changed = false;
-
-        for (input, incoming) in &other.input_sources {
-            let sources = self.input_sources.entry(input.clone()).or_default();
-            let count = sources.len();
-
-            sources.extend(incoming.iter().cloned());
-            sources_changed |= sources.len() != count;
-        }
-
-        self.witness_allocations.retain(|condition, owner| {
-            other.witness_allocations.get(condition) == Some(&*owner) && self.witness_inputs.contains_key(owner)
-        });
+        let witnesses_changed = self.intersect_witness_inputs(other);
 
         self.extracted_values
             .retain(|term, value| other.extracted_values.get(term) == Some(value));
@@ -227,7 +201,6 @@ impl ExecutionCallEvidence {
 
         addresses_changed
             || witnesses_changed
-            || sources_changed
             || borrow_support_changed
             || failures_changed
             || outputs_changed
@@ -246,7 +219,49 @@ impl ExecutionCallEvidence {
                     self.witness_inputs.len(),
                     self.witness_allocations.len(),
                     self.extracted_values.len(),
+                    self.callee_paths.is_some(),
                 )
+    }
+
+    /// Keeps the witnesses that both paths admitted with what the evidence of both paths says, and the caller's values
+    /// that either path captured. Returns whether a witness or a source changed.
+    fn intersect_witness_inputs(&mut self, other: &Self) -> bool {
+        let mut changed = false;
+
+        self.witness_inputs.retain(|owner, witness| {
+            let Some(incoming) = other.witness_inputs.get(owner) else {
+                return false;
+            };
+
+            if incoming != witness {
+                let joined = Arc::make_mut(witness);
+
+                joined.available &= incoming.available;
+                joined.dependencies.extend(incoming.dependencies.iter().cloned());
+
+                joined
+                    .conditions
+                    .retain(|condition, guarantee| incoming.conditions.get(condition) == Some(guarantee));
+
+                changed = true;
+            }
+
+            true
+        });
+
+        self.witness_allocations.retain(|condition, owner| {
+            other.witness_allocations.get(condition) == Some(&*owner) && self.witness_inputs.contains_key(owner)
+        });
+
+        for (input, incoming) in &other.input_sources {
+            let sources = self.input_sources.entry(input.clone()).or_default();
+            let count = sources.len();
+
+            sources.extend(incoming.iter().cloned());
+            changed |= sources.len() != count;
+        }
+
+        changed
     }
 }
 

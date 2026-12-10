@@ -182,6 +182,11 @@ impl ValueName {
     pub(crate) fn is_callable_input(&self) -> bool {
         self.initial_root().is_some_and(PlaceRoot::is_callable_input)
     }
+
+    /// Returns the whole frame input that this value is part of, when it is part of one.
+    pub(crate) fn frame_input(&self) -> Option<Self> {
+        matches!(self.root, ValueOrigin::FrameInput { .. }).then(|| self.root.clone().into())
+    }
 }
 
 #[cfg(test)]

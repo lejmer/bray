@@ -126,7 +126,14 @@ fn composite_conversion_dependencies<C: CheckerRequestContext + ?Sized>(
                         )
                     }));
 
-                let effects = outcome.effects.iter().map(project_effect).collect::<Vec<_>>();
+                let effects = outcome
+                    .effects
+                    .iter()
+                    .map(|guarded| bray_symbols::GuardedEffect {
+                        effect: project_effect(&guarded.effect),
+                        guard: guarded.guard,
+                    })
+                    .collect::<Vec<_>>();
 
                 outcome.cell_changes = project_cell_changes(outcome.cell_changes.as_deref());
 
@@ -139,13 +146,16 @@ fn composite_conversion_dependencies<C: CheckerRequestContext + ?Sized>(
                 .cloned()
                 .map(|mut row| {
                     // A child guard names the child's receiver. Composition loses its
-                    // condition when the outer conversion cannot name that receiver.
+                    // condition when the outer conversion cannot name that receiver,
+                    // and with it the facts that the effect path conditions name.
                     row.guard = None;
 
-                    row.effects = row
-                        .effects
-                        .as_deref()
-                        .map(|effects| bray_base::sorted_unique_shared_slice(effects.iter().map(project_effect)));
+                    row.effects =
+                        row.effects.as_deref().map(|effects| {
+                            bray_symbols::guarded_effects(effects.iter().map(|guarded| {
+                                bray_symbols::GuardedEffect::unconditional(project_effect(&guarded.effect))
+                            }))
+                        });
 
                     row.cell_changes = project_cell_changes(row.cell_changes.as_deref());
 
@@ -349,11 +359,17 @@ pub(super) fn sequence_dependencies(
         let stored = [first.stored_values(), next.stored_values()];
 
         let report = reports.iter().any(Option::is_some).then(|| {
-            bray_base::sorted_unique_shared_slice(reports.iter().flatten().flat_map(|report| report.iter().cloned()))
+            bray_base::sorted_unique_shared_slice(
+                reports
+                    .iter()
+                    .flatten()
+                    .flat_map(|report| report.iter().cloned())
+                    .map(bray_symbols::ReportRequirement::unconditional),
+            )
         });
 
         result = result.with_captured_values([bray_symbols::CapturedValueOutcome::new(None, [])
-            .with_effects(effects)
+            .with_effects(effects.map(bray_symbols::GuardedEffect::unconditional))
             .with_cell_changes(cell_changes)
             .with_storage([], stored.iter().flat_map(|values| values.iter().cloned()))
             .with_report(report)]);
@@ -365,7 +381,14 @@ pub(super) fn sequence_dependencies(
                 kind: None,
                 guard: None,
                 report: None,
-                effects: Some(contract.effects().into()),
+                effects: Some(
+                    contract
+                        .effects()
+                        .iter()
+                        .cloned()
+                        .map(bray_symbols::GuardedEffect::unconditional)
+                        .collect(),
+                ),
                 cell_changes: None,
                 writes: std::sync::Arc::new([]),
                 references: std::sync::Arc::new([]),
@@ -378,15 +401,33 @@ pub(super) fn sequence_dependencies(
 
     if first.normal_completion() {
         outcomes.extend(failures(&next).into_iter().map(|mut row| {
-            let effects = row.effects.as_deref().unwrap_or(next.effects());
+            let effects = row.effects.as_deref().map_or_else(
+                || {
+                    next.effects()
+                        .iter()
+                        .cloned()
+                        .map(bray_symbols::GuardedEffect::unconditional)
+                        .collect()
+                },
+                <[_]>::to_vec,
+            );
 
-            row.effects = Some(bray_base::sorted_unique_shared_slice(
-                first.normal_effects().iter().chain(effects).cloned(),
+            row.effects = Some(bray_symbols::guarded_effects(
+                first
+                    .normal_effects()
+                    .iter()
+                    .cloned()
+                    .map(bray_symbols::GuardedEffect::unconditional)
+                    .chain(effects),
             ));
 
             if let Some(completed) = &reports[0] {
                 row.report = Some(bray_base::sorted_unique_shared_slice(
-                    completed.iter().chain(row.report.as_deref().into_iter().flatten()).cloned(),
+                    completed
+                        .iter()
+                        .cloned()
+                        .map(bray_symbols::ReportRequirement::unconditional)
+                        .chain(row.report.as_deref().into_iter().flatten().cloned()),
                 ));
             }
 

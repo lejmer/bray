@@ -108,4 +108,7 @@ pub struct ExecutionCallEvidence {
     pub(crate) trusted_assumptions: super::super::ExecutionAssumptions,
     /// The types of all these values.
     pub(crate) types: Arc<super::super::solver::ValueTypes>,
+    /// The caller's first path name for the callee's path conditions and how many there are. The callee numbers
+    /// them from one. Without these names, the callee's path conditions say nothing.
+    pub(crate) callee_paths: Option<(u32, u32)>,
 }

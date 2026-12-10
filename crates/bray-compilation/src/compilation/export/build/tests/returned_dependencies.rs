@@ -4245,45 +4245,193 @@ fn imported_calls_distinguish_normal_preservation_from_caught_failure_effects() 
             assert_eq!(replaced_inputs, expected, "{name}, imported={imported}: {dependencies:?}");
         }
 
-        let requirement = crate::test_support::source_function(&consumer, "require_true");
-
         for (name, proven) in [
             ("check_untouched", true),
             ("check_replaced", false),
             ("check_written", true),
         ] {
-            let key = source_function_body_key(&consumer, name);
-
-            let selections = consumer
-                .semantic_selections(key.clone())
-                .expect("caller has checked selections");
-
-            let flow = consumer.storage_flow(key).expect("caller publishes its checked storage flow");
-
-            let invocation = selections
-                .value()
-                .entries()
-                .iter()
-                .find_map(|entry| match entry.selection() {
-                    bray_bound_tree::SemanticSelection::Call(call) => match call.target() {
-                        bray_bound_tree::BoundCallableTarget::Declaration(target)
-                            if target.definition().callable_symbol() == requirement.into() =>
-                        {
-                            Some(entry.expression().into())
-                        }
-                        _ => None,
-                    },
-                    _ => None,
-                })
-                .expect("caller reaches the chosen requirement check");
-
-            assert_eq!(
-                flow.value().preconditions_proven(invocation),
-                proven,
-                "{name}, imported={imported}"
-            );
+            assert_eq!(requirement_proven(&consumer, name), proven, "{name}, imported={imported}");
         }
     }
+}
+
+/// Whether the caller proves the precondition of its one `require_true` call.
+fn requirement_proven(consumer: &crate::Compilation, name: &str) -> bool {
+    let requirement = crate::test_support::source_function(consumer, "require_true");
+    let key = source_function_body_key(consumer, name);
+
+    let selections = consumer
+        .semantic_selections(key.clone())
+        .expect("caller has checked selections");
+
+    let flow = consumer.storage_flow(key).expect("caller publishes its checked storage flow");
+
+    let invocation = selections
+        .value()
+        .entries()
+        .iter()
+        .find_map(|entry| match entry.selection() {
+            bray_bound_tree::SemanticSelection::Call(call) => match call.target() {
+                bray_bound_tree::BoundCallableTarget::Declaration(target)
+                    if target.definition().callable_symbol() == requirement.into() =>
+                {
+                    Some(entry.expression().into())
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .expect("caller reaches the chosen requirement check");
+
+    flow.value().preconditions_proven(invocation)
+}
+
+#[test]
+fn callers_rely_on_a_write_only_where_its_path_condition_holds() {
+    let api = r#"
+        module api;
+
+        struct Cell { mut value: bool; }
+
+        func set_or_fail(pos cell: &mut Cell, pos fail: bool)
+        {
+            if fail
+            {
+                panic("failed");
+            }
+
+            cell.value = true;
+        }
+
+        // The write and the caught failure leave through one exit.
+        func attempt(pos cell: &mut Cell, pos fail: bool) -> bool
+        {
+            let caught: Result<unit, PanicReport> = catch set_or_fail(cell, fail);
+
+            return caught matches Ok(_);
+        }
+    "#;
+
+    let source = r#"
+        module app;
+        using example.package.api;
+
+        func require_true(pos value: bool) requires(assert(value)) {}
+
+        func caught_on_success(pos cell: &mut example.package.api.Cell, pos fail: bool)
+        {
+            let caught: Result<unit, PanicReport> = catch example.package.api.set_or_fail(cell, fail);
+
+            if caught matches Ok(_)
+            {
+                require_true(cell.value);
+            }
+        }
+
+        func caught_anywhere(pos cell: &mut example.package.api.Cell, pos fail: bool)
+        {
+            _ = catch example.package.api.set_or_fail(cell, fail);
+            require_true(cell.value);
+        }
+
+        func attempted_known(pos cell: &mut example.package.api.Cell)
+        {
+            _ = example.package.api.attempt(cell, false);
+            require_true(cell.value);
+        }
+
+        func attempted_checked(pos cell: &mut example.package.api.Cell, pos fail: bool)
+        {
+            if example.package.api.attempt(cell, fail)
+            {
+                require_true(cell.value);
+            }
+        }
+
+        func attempted_condition(pos cell: &mut example.package.api.Cell, pos fail: bool)
+        {
+            _ = example.package.api.attempt(cell, fail);
+
+            if !fail
+            {
+                require_true(cell.value);
+            }
+        }
+
+        func attempted_anywhere(pos cell: &mut example.package.api.Cell, pos fail: bool)
+        {
+            _ = example.package.api.attempt(cell, fail);
+            require_true(cell.value);
+        }
+    "#;
+
+    let provider = compilation(api);
+
+    for imported in [false, true] {
+        let consumer = imported_or_source_consumer(&provider, api, source, imported);
+
+        assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
+
+        for (name, proven) in [
+            ("caught_on_success", true),
+            ("caught_anywhere", false),
+            ("attempted_known", true),
+            ("attempted_checked", true),
+            ("attempted_condition", true),
+            ("attempted_anywhere", false),
+        ] {
+            assert_eq!(requirement_proven(&consumer, name), proven, "{name}, imported={imported}");
+        }
+    }
+}
+
+#[test]
+fn path_conditions_encode_equally_in_every_build() {
+    let api = r#"
+        module api;
+
+        struct Cell { mut value: bool; }
+
+        func stop(pos choose: bool, pos left: &mut Cell, pos right: &mut Cell)
+        {
+            if choose
+            {
+                left.value = false;
+                panic("left");
+            }
+
+            right.value = false;
+            panic("right");
+        }
+
+        func forward_stop(pos choose: bool, pos left: &mut Cell, pos right: &mut Cell)
+        {
+            stop(choose, left, right);
+        }
+    "#;
+
+    let [first, second] = [compilation(api), compilation(api)];
+
+    let forward = crate::compilation::result_dependencies::source_function_dependencies(&first, "forward_stop");
+
+    // Both failures of the call leave through one exit, so each write keeps the path condition of its branch.
+    let guarded = forward
+        .failure_outcomes()
+        .expect("the callable publishes its failure rows")
+        .iter()
+        .flat_map(|row| row.effects.iter().flat_map(|effects| effects.iter()))
+        .filter(|effect| effect.guard.is_some())
+        .count();
+
+    assert_eq!(guarded, 2, "{forward:?}");
+
+    let [first, second] = [&first, &second].map(|compilation| {
+        bray_package_interface::encode_package_interface(super::fixtures::export(compilation))
+            .expect("the interface encodes")
+            .shared_bytes()
+    });
+
+    assert_eq!(first, second);
 }
 
 #[test]
@@ -4597,7 +4745,9 @@ fn cleanup_failure_retains_the_abandoned_return_report() {
 
             assert!(
                 failures.iter().all(|row| row.kind == Some(DependencyFailureKind::Panic)
-                    && row.report.as_deref().is_none_or(|report| !report.contains(&expected))),
+                    && row.report.as_deref().is_none_or(|report| {
+                        !bray_symbols::ReportRequirement::requirements(report).any(|requirement| *requirement == expected)
+                    })),
                 "{name}: {failures:#?}"
             );
 
@@ -4618,7 +4768,9 @@ fn cleanup_failure_retains_the_abandoned_return_report() {
             assert!(
                 failures.iter().any(|row| {
                     row.kind == Some(DependencyFailureKind::Panic)
-                        && row.report.as_deref().is_some_and(|report| report.contains(&expected))
+                        && row.report.as_deref().is_some_and(|report| {
+                            bray_symbols::ReportRequirement::requirements(report).any(|requirement| *requirement == expected)
+                        })
                 }),
                 "{name}: {failures:#?}"
             );
@@ -4626,6 +4778,8 @@ fn cleanup_failure_retains_the_abandoned_return_report() {
     }
 }
 
+/// A forwarded panic's report keeps only the dependency of the cleanup that the caller's arguments select, so a
+/// caller sees an escaping dependency exactly where the selected cleanup borrows its local.
 #[test]
 fn forwarded_panics_keep_only_the_selected_cleanup_report_dependencies() {
     use bray_symbols::{
@@ -4791,12 +4945,12 @@ fn awaited_abnormal_prefixes_follow_their_actual_exit_kind() {
             for row in failures.iter().filter(|row| row.kind == Some(kind)) {
                 assert_eq!(row.report.is_some(), kind == Failure::Panic, "imported={imported}: {row:?}");
 
-                for effect in row.effects.as_deref().expect("a reached exit retains its performed effects") {
+                for guarded in row.effects.as_deref().expect("a reached exit retains its performed effects") {
                     if let DependencyStorageEffect::Indirect {
                         reference,
                         kind: DependencyMutationKind::Replace(_),
                         ..
-                    } = effect
+                    } = &guarded.effect
                     {
                         written.insert(reference.subject_root());
                     }
@@ -4882,39 +5036,48 @@ fn task_observation_keeps_each_result_with_its_performed_writes() {
                 .run_result_representation()
                 .expect("the fixture has the checked RunResult representation");
 
+            let values = consumer.semantic_value_store().expect("consumer semantic values");
+
+            let tags = [
+                representation.completed_variant(),
+                representation.panicked_variant(),
+                representation.cancelled_variant(),
+            ];
+
             let mut writes_by_tag = BTreeMap::<_, BTreeSet<_>>::new();
 
+            // Each write keeps the path condition under which it happens. The row facts tie that path to exactly
+            // one actual tag of the result.
             for row in summary.captured_values() {
-                let result = row
-                    .bindings
-                    .iter()
-                    .find(|(subject, _)| {
-                        subject.subject_root() == DependencySubjectRoot::Result && subject.projections().is_empty()
-                    })
-                    .map(|(_, value)| value)
-                    .expect("each normal row publishes its task observation");
+                for guarded in row.effects.iter() {
+                    let DependencyStorageEffect::Indirect {
+                        reference,
+                        kind: DependencyMutationKind::Replace(_),
+                        ..
+                    } = &guarded.effect
+                    else {
+                        continue;
+                    };
 
-                let mut tags = result.variants();
-                let tag = *tags.next().expect("each row retains its actual tag");
+                    let selected = tags
+                        .into_iter()
+                        .filter(|tag| {
+                            bray_checker::testing::path_selects_result_variant(
+                                values,
+                                row.guard,
+                                guarded.guard,
+                                5,
+                                *tag,
+                            )
+                        })
+                        .collect::<Vec<_>>();
 
-                assert!(tags.next().is_none(), "{result:?}");
+                    let [tag] = selected.as_slice() else {
+                        panic!("{method}, imported={imported}: {guarded:?} selects {selected:?} in {row:?}");
+                    };
 
-                let writes = row
-                    .effects
-                    .iter()
-                    .filter_map(|effect| match effect {
-                        DependencyStorageEffect::Indirect {
-                            reference,
-                            kind: DependencyMutationKind::Replace(_),
-                            ..
-                        } => Some(reference.subject_root()),
-                        _ => None,
-                    })
-                    .collect::<BTreeSet<_>>();
-
-                assert!(writes.len() <= 1, "{method}, imported={imported}: {row:?}");
-
-                writes_by_tag.entry(tag).or_default().extend(writes);
+                    writes_by_tag.entry(*tag).or_default().insert(reference.subject_root());
+                }
             }
 
             let parameter = |index| DependencySubjectRoot::Parameter(SymbolOrdinal::new(index));

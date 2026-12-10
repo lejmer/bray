@@ -281,7 +281,7 @@ impl StorageCapturedValue {
     pub fn with_unknown_alternative(&self) -> Self {
         let mut state = self.bounded_transition();
 
-        state.merge(&StorageCapturedTransition::default());
+        state.merge(&StorageCapturedTransition::default(), None);
 
         Self::new(self.root.clone(), state)
     }
@@ -294,7 +294,7 @@ impl StorageCapturedValue {
 
         let mut state = self.materialize(&self.root);
 
-        state.merge(&incoming.materialize(&self.root));
+        state.merge(&incoming.materialize(&self.root), None);
 
         let mut merged = Self::new(self.root.clone(), state);
 

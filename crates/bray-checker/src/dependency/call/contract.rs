@@ -263,13 +263,31 @@ pub(super) fn instantiate_reports<C: CheckerRequestContext + ?Sized>(
 ) -> Result<bray_bound_tree::BoundCallReports, DependencyContractInstantiationError<CheckerQueryError<C::UpstreamError>>>
 {
     // Storage is checked against the current approximation. Exported equations
-    // keep recursive calls abstract so iteration does not inline growing types.
-    let mut instantiate = |requirements: &[DependencyRequirement],
-                           portable: std::sync::Arc<[DependencyRequirement]>| {
-        let concrete = DependencyContractTemplateData::new(concrete_requirements(requirements));
-        let storage = BoundDependencyContract::try_instantiate(&concrete, context)?;
+    // keep recursive calls abstract so iteration does not inline growing types,
+    // and a recursive call's report is one part, since it cannot name the paths
+    // of its own body.
+    let mut instantiate = |report: &[bray_symbols::ReportRequirement],
+                           recursive: Option<&std::sync::Arc<[DependencyRequirement]>>| {
+        let mut groups = std::collections::BTreeMap::<_, Vec<_>>::new();
 
-        Ok(bray_bound_tree::BoundCallReport::new(portable, storage))
+        for item in report {
+            let guard = item.guard.filter(|_| recursive.is_none());
+
+            groups.entry(guard).or_default().push(item.requirement.clone());
+        }
+
+        let parts = groups
+            .into_iter()
+            .map(|(guard, requirements)| {
+                let concrete = DependencyContractTemplateData::new(concrete_requirements(&requirements));
+                let storage = BoundDependencyContract::try_instantiate(&concrete, context)?;
+                let requirements = recursive.map_or_else(|| requirements.into(), std::sync::Arc::clone);
+
+                Ok(bray_bound_tree::BoundCallReportPart { guard, requirements, storage })
+            })
+            .collect::<Result<Vec<_>, DependencyContractInstantiationError<_>>>()?;
+
+        Ok(bray_bound_tree::BoundCallReport::new(parts))
     };
 
     let recursive_completion = recursive.and_then(DependencyContractTemplateData::completion_reports);
@@ -280,11 +298,7 @@ pub(super) fn instantiate_reports<C: CheckerRequestContext + ?Sized>(
         .map(|row| {
             row.report
                 .as_ref()
-                .map(|requirements| {
-                    let portable = recursive_completion.as_ref().unwrap_or(requirements);
-
-                    instantiate(requirements, std::sync::Arc::clone(portable))
-                })
+                .map(|report| instantiate(report, recursive_completion.as_ref()))
                 .transpose()
         })
         .collect::<Result<_, DependencyContractInstantiationError<_>>>()?;
@@ -298,8 +312,7 @@ pub(super) fn instantiate_reports<C: CheckerRequestContext + ?Sized>(
         for payload in &*row.report_payloads {
             // A recursive result equation bounds its explicit payloads without growing
             // their generic requirements at every recursive instantiation.
-            let portable = recursive_value.as_ref().unwrap_or(&payload.requirements);
-            let report = instantiate(&payload.requirements, std::sync::Arc::clone(portable))?;
+            let report = instantiate(&payload.requirements, recursive_value.as_ref())?;
 
             payloads.insert((index, payload.destination.clone()), report);
         }
@@ -315,11 +328,7 @@ pub(super) fn instantiate_reports<C: CheckerRequestContext + ?Sized>(
                     let report = row
                         .report
                         .as_ref()
-                        .map(|requirements| {
-                            let portable = recursive_abnormal.as_ref().unwrap_or(requirements);
-
-                            instantiate(requirements, std::sync::Arc::clone(portable))
-                        })
+                        .map(|report| instantiate(report, recursive_abnormal.as_ref()))
                         .transpose()?;
 
                     Ok(bray_symbols::CapturedFailureOutcome {

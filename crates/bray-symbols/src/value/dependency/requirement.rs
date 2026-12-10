@@ -107,6 +107,29 @@ impl<I: SemanticIds> GuardedDependencyRequirement<I> {
     }
 }
 
+/// A report's dependency with the path condition that holds wherever the report retains it. A dependency without one
+/// can be retained on every path to the exit.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Dependency)]
+pub struct ReportRequirement<I: SemanticIds = SymbolIds> {
+    /// The dependency.
+    pub requirement: DependencyRequirement<I>,
+    /// Its path condition.
+    pub guard: Option<I::ConstantTerm>,
+}
+
+impl<I: SemanticIds> ReportRequirement<I> {
+    /// A dependency retained on every path.
+    pub const fn unconditional(requirement: DependencyRequirement<I>) -> Self {
+        Self { requirement, guard: None }
+    }
+
+    /// The dependencies of a report, whatever their guards.
+    pub fn requirements(report: &[Self]) -> impl Iterator<Item = &DependencyRequirement<I>> {
+        report.iter().map(|item| &item.requirement)
+    }
+}
+
 /// One portable value, report, or cleanup requirement.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 #[semantic(family = Dependency, recursive)]

@@ -140,13 +140,13 @@ impl StorageFlowOutcomes {
 
                 branch.execution = Some(execution);
 
-                let mut branch = Self::apply_refined(collector, operation, branch, Some(selected));
+                let branch = Self::apply_refined(collector, operation, branch, Some(selected));
 
                 // Each result tag publishes the awaited value on its own path.
                 if !completed.reachable {
                     completed = branch;
                 } else if branch.reachable {
-                    collector.merge_completed(&mut completed, &mut branch, expression);
+                    collector.merge_completed(&mut completed, &branch, expression);
                 }
             }
 
@@ -196,7 +196,7 @@ impl StorageFlowOutcomes {
         collector
             .execution
             .visit_deferred_alternatives(state, kind, frames, operation_execution, |_, branch| {
-                let mut branch = Self::apply_refined(collector, operation, branch, task.clone());
+                let branch = Self::apply_refined(collector, operation, branch, task.clone());
 
                 if !merged.reachable {
                     merged = branch;
@@ -206,7 +206,7 @@ impl StorageFlowOutcomes {
                         .expression()
                         .expect("deferred completion retains its await expression");
 
-                    collector.merge_completed(&mut merged, &mut branch, expression);
+                    collector.merge_completed(&mut merged, &branch, expression);
                 } else {
                     let join = if matches!(
                         kind,

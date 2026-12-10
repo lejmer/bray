@@ -1093,7 +1093,9 @@ mod tests {
                 crate::InterfaceStorageEffect::Escape,
             ])
             .with_captured_values([outcome
-                .with_effects([crate::InterfaceStorageEffect::Ambient])
+                .with_effects([bray_symbols::GuardedEffect::unconditional(
+                    crate::InterfaceStorageEffect::Ambient,
+                )])
                 .with_carriers([carrier])]);
 
         let terms = [0, 1]

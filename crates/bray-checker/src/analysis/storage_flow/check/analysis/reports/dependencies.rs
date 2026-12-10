@@ -96,15 +96,27 @@ impl StorageFlowInput {
 }
 
 impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysis, C> {
+    /// The dependencies of a callee report in this body, from the parts whose path condition can hold.
     pub(super) fn report_snapshot(
         &self,
         transfer: &crate::dependency::ResultTransfer<'_, '_, C>,
         occurrence: BoundExecutionSite,
         report: &bray_bound_tree::BoundCallReport,
+        mut guard: impl FnMut(bray_symbols::ConstantTermId) -> Option<Option<bray_bound_tree::PathGuard>>,
     ) -> Result<bray_bound_tree::ReportDependencies, crate::CheckerQueryError<C::UpstreamError>> {
-        let requirements = transfer.report_values(occurrence, report.requirements())?;
+        let mut snapshot = ReportDependencies::default();
 
-        Ok(self.bind_report_dependencies(report.storage(), requirements))
+        for part in report.parts() {
+            let Some(guard) = part.guard.map_or(Some(None), &mut guard) else {
+                continue;
+            };
+
+            let requirements = transfer.report_values(occurrence, &part.requirements)?;
+
+            snapshot.include_guarded(self.bind_report_dependencies(&part.storage, requirements), guard.as_ref());
+        }
+
+        Ok(snapshot)
     }
 
     pub(super) fn bind_report_dependencies(
@@ -112,7 +124,11 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
         contract: &BoundDependencyContract,
         requirements: BTreeSet<bray_symbols::DependencyRequirement>,
     ) -> ReportDependencies {
-        let mut dependencies = ReportDependencies { requirements, ..Default::default() };
+        let mut dependencies = ReportDependencies {
+            requirements: requirements.into_iter().collect(),
+            ..Default::default()
+        };
+
         let subjects = &mut dependencies.subjects;
         let mut pending = contract.requirements().iter().collect::<Vec<_>>();
 

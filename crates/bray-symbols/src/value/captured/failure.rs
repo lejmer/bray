@@ -33,11 +33,11 @@ impl DependencyFailureKind {
 
 /// Performed effects and the report produced together on one abnormal exit.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
-#[semantic(instance(Guard = I::ConstantTerm, Report = std::sync::Arc<[crate::DependencyRequirement<I>]>, Effect = crate::DependencyStorageEffect<crate::DependencySubject<I>, crate::DependencyProjection<I>, I::Ty, I::CallableInstance, I::ImplementationRequirement>, Write = (crate::DependencySubject<I>, crate::CapturedValueTemplate<I::ConstantTerm, crate::DependencyProjection<I>, crate::StaticReferenceSelection<I>, crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, I::Symbol<crate::UnionVariantSymbolId>>), Subject = crate::DependencySubject<I>, Projection = crate::DependencyProjection<I>))]
+#[semantic(instance(Guard = I::ConstantTerm, Report = std::sync::Arc<[crate::ReportRequirement<I>]>, Effect = crate::DependencyStorageEffect<crate::DependencySubject<I>, crate::DependencyProjection<I>, I::Ty, I::CallableInstance, I::ImplementationRequirement>, Write = (crate::DependencySubject<I>, crate::CapturedValueTemplate<I::ConstantTerm, crate::DependencyProjection<I>, crate::StaticReferenceSelection<I>, crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, I::Symbol<crate::UnionVariantSymbolId>>), Subject = crate::DependencySubject<I>, Projection = crate::DependencyProjection<I>))]
 #[semantic(family = Dependency)]
 pub struct CapturedFailureOutcome<
     Guard = ConstantTermId,
-    Report = Arc<[super::super::DependencyRequirement]>,
+    Report = Arc<[super::super::ReportRequirement]>,
     Effect = super::super::DependencyStorageEffect,
     Write = (super::super::DependencySubject, CapturedValueTemplate),
     Subject = super::super::DependencySubject,
@@ -47,9 +47,10 @@ pub struct CapturedFailureOutcome<
     pub kind: Option<DependencyFailureKind>,
     /// Entry condition for this exit, independent of any normal result.
     pub guard: Option<Guard>,
-    /// Performed effect bound. Absence uses the callable's conservative envelope.
+    /// Performed effect bound, each effect with the path condition that holds wherever it happened. Absence
+    /// uses the callable's conservative envelope.
     #[semantic(set)]
-    pub effects: Option<Arc<[Effect]>>,
+    pub effects: Option<Arc<[super::outcome::GuardedEffect<Effect, Guard>]>>,
     /// Exact typed cell updates established on this exit.
     #[semantic(set)]
     pub cell_changes: Option<Arc<[Effect]>>,

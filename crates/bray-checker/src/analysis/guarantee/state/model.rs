@@ -70,6 +70,11 @@ impl OutcomeState for ExecutionState {
 }
 
 impl ExecutionState {
+    /// The latest path name that a join or an admitted call gave on the paths to this state.
+    pub(in crate::analysis) fn join_paths(&self) -> u32 {
+        self.join_paths
+    }
+
     pub(in crate::analysis) fn ordinary_proof(&self) -> ExecutionProof<'_> {
         self.proofs.ordinary_proof(&self.assumptions)
     }

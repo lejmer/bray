@@ -35,6 +35,7 @@ pub fn merge_storage_bindings(
     incoming: &BTreeMap<Target, StorageValueBinding>,
     known_target_absent: impl Fn(&Target) -> bool,
     known_incoming_absent: impl Fn(&Target) -> bool,
+    path: Option<u32>,
 ) -> bool {
     let physical_absence = |values: &BTreeMap<Target, StorageValueBinding>| {
         values
@@ -66,7 +67,7 @@ pub fn merge_storage_bindings(
             Some(other) => {
                 let previous = value.clone();
 
-                value.join(other);
+                value.join(other, path);
                 changed |= *value != previous;
             }
             None if !incoming_absent(slot) => {
@@ -121,7 +122,7 @@ mod tests {
 
         // The present alternative recorded no binding for its payload slot.
         for (mut target, incoming) in [(absent.clone(), BTreeMap::new()), (BTreeMap::new(), absent)] {
-            merge_storage_bindings(&mut target, &incoming, |_| false, |_| false);
+            merge_storage_bindings(&mut target, &incoming, |_| false, |_| false, None);
 
             let joined = &target[&payload];
 

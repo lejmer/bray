@@ -6,6 +6,7 @@ mod model;
 mod observations;
 mod operands;
 mod ordering;
+mod paths;
 mod proof;
 mod retained;
 mod retention;

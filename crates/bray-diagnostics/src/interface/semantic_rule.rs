@@ -167,6 +167,8 @@ define_interface_rules! {
         TermPredicateKind => "term_predicate_kind";
         /// An execution condition uses a term kind that a condition cannot hold.
         TermKindUnsupported => "term_kind_unsupported";
+        /// An execution condition numbers a path condition zero.
+        TermPathNumber => "term_path_number";
         /// Execution condition terms refer to each other in a cycle.
         TermCycle => "term_cycle";
         /// A product field projection names a symbol that is not a struct field.

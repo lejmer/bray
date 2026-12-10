@@ -553,10 +553,10 @@ fn abnormal_reports_retain_dependencies_without_requesting_pending_storage() {
 
     empty.retain_reports(Some(boundary), Default::default(), false);
     assert_eq!(empty.pending_report_boundaries().count(), 0);
-    assert_eq!(empty.completed_report().as_deref(), Some(&[][..]));
+    assert_eq!(empty.completed_report(), Some(Default::default()));
 
     assert!(empty.transfer_report_boundary(boundary, None, false).is_none());
-    assert_eq!(empty.completed_report().as_deref(), Some(&[][..]));
+    assert_eq!(empty.completed_report(), Some(Default::default()));
 
     let requirement = bray_symbols::DependencyRequirement::direct(
         bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Parameter(
@@ -602,7 +602,7 @@ fn abnormal_reports_retain_dependencies_without_requesting_pending_storage() {
     assert_eq!(abnormal.pending_report_boundaries().collect::<Vec<_>>(), [None]);
 
     assert!(abnormal.retained_report_value_requires(subject));
-    assert_eq!(abnormal.completed_report().as_deref(), Some(&[requirement][..]));
+    assert_eq!(abnormal.completed_report(), Some([requirement].into()));
 }
 
 #[test]

@@ -287,6 +287,15 @@ pub(in crate::analysis) fn portable<C: crate::CheckerRequestContext + ?Sized>(
         return None;
     }
 
+    // Each call names its callee's paths again, so a recursive function would name more paths every round.
+    if condition.last_join_path() > 0
+        && request
+            .containing_callable()
+            .is_some_and(|callable| request.is_recursive_result(callable))
+    {
+        return None;
+    }
+
     crate::execution_condition_term(
         request.semantic_values(),
         condition,

@@ -79,9 +79,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             self.vacate_expression_slot(state, expression);
         }
 
-        if let Some(entry) = self.call_entry(state, expression.into(), captures) {
-            state.entries.insert(expression.into(), entry.into());
-        }
+        self.admit_call_entry(state, expression.into(), captures);
     }
 
     pub(in crate::analysis) fn admit_await_inputs(&self, state: &mut ExecutionState, expression: BoundExpressionId) {

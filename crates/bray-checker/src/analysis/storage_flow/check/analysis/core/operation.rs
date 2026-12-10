@@ -161,6 +161,11 @@ where
             self.append_generator_element(state, expression, generator);
         }
 
+        // A call's reports keep only the dependencies that its reachable failure rows can carry.
+        if let AnalysisOperationKind::Call { invocation, phase: AnalysisCallPhase::Attempt } = kind {
+            self.execution.prepare_failure_rows(&mut execution, invocation);
+        }
+
         self.retain_operation_reports(state, *operation, &execution, task_outcome);
 
         self.transfer_result_dependencies(state, kind, &execution, task_outcome, panic_report.as_deref());
@@ -234,20 +239,35 @@ where
     pub(in crate::analysis::storage_flow) fn merge_completed(
         &self,
         state: &mut StorageFlowState,
-        incoming: &mut StorageFlowState,
+        incoming: &StorageFlowState,
         expression: BoundExpressionId,
     ) {
-        let mut execution = state.execution.take().expect("normal completion retains execution facts");
+        let root = crate::ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression));
 
-        let other = incoming
-            .execution
-            .take()
-            .expect("completed alternative retains execution facts");
+        let (published, left, right) = self.execution.completion_sources(
+            [state, incoming].map(|state| {
+                state
+                    .execution
+                    .as_ref()
+                    .expect("a completed alternative retains execution facts")
+            }),
+            expression,
+        );
 
-        self.execution.merge_completion(&mut execution, &other, expression);
+        // The join names the path of each alternative, so the effects of each keep their own condition.
+        state.merge(
+            incoming,
+            crate::analysis::guarantee::ExecutionJoin::Result {
+                expression,
+                sources: [&left, &right],
+                root: &root,
+                published: published.as_ref(),
+            },
+        );
 
-        state.merge(incoming, None);
-        state.execution = Some(execution);
+        let execution = state.execution.as_mut().expect("normal completion retains execution facts");
+
+        self.execution.publish_completion(execution, expression);
     }
 
     fn apply_operation_effects(
@@ -439,7 +459,7 @@ where
             admitted = kind.awaited_expression().is_some() || call.is_some();
 
             if !escape_prefix.is_empty() {
-                std::sync::Arc::make_mut(&mut state.effect_prefix).extend(escape_prefix.iter().cloned());
+                state.effect_prefix.include(&escape_prefix);
             }
 
             let performed = if started.is_some() {
@@ -655,14 +675,16 @@ where
             _ => None,
         };
 
-        let combined = panic_report
-            .zip(completed.as_deref())
-            .map(|(report, completed)| report.requirements.union(completed).cloned().collect());
+        let combined = panic_report.map(|report| {
+            report
+                .requirements
+                .items()
+                .chain(completed.iter().flat_map(|completed| completed.iter()))
+                .cloned()
+                .collect()
+        });
 
-        let awaited = combined
-            .as_ref()
-            .or_else(|| panic_report.map(|report| &report.requirements))
-            .or(completed.as_deref());
+        let awaited = combined.as_ref().or(completed.as_deref());
 
         let mut transfer = crate::dependency::ResultTransfer::new(
             self.request,

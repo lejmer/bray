@@ -303,11 +303,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     }
 
     pub(super) fn record_effect(&mut self, effect: DependencyStorageEffect, prefix: Option<&mut EffectPrefix>) {
-        if let Some(prefix) = prefix
-            && !prefix.contains(&effect)
-        {
-            // The current prefix and published envelope share immutable effect paths.
-            std::sync::Arc::make_mut(prefix).insert(effect.clone());
+        if let Some(prefix) = prefix {
+            prefix.insert(effect.clone());
         }
 
         if self.publish {

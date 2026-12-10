@@ -228,7 +228,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         value.with_dependency_support(Arc::new(bray_bound_tree::ReportDependencies {
             subjects,
-            requirements,
+            requirements: requirements.into_iter().collect(),
             ..Default::default()
         }))
     }

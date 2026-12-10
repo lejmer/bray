@@ -211,18 +211,32 @@ impl InterfaceSemantics {
         inputs: usize,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
-        for guard in contract
-            .failure_outcomes()
-            .into_iter()
-            .flatten()
-            .filter_map(|outcome| outcome.guard)
-        {
-            self.validate_execution_term(guard, inputs, false, surface)?;
+        for outcome in contract.failure_outcomes().into_iter().flatten() {
+            let effects = outcome.effects.iter().flat_map(|effects| effects.iter());
+            let report = outcome.report.iter().flat_map(|report| report.iter());
+
+            for guard in outcome
+                .guard
+                .into_iter()
+                .chain(effects.filter_map(|effect| effect.guard))
+                .chain(report.filter_map(|item| item.guard))
+            {
+                self.validate_exit_term(guard, inputs, false, surface)?;
+            }
         }
 
         for outcome in contract.captured_values() {
-            if let Some(guard) = outcome.guard {
-                self.validate_execution_term(guard, inputs, true, surface)?;
+            let effects = outcome.effects.iter().filter_map(|effect| effect.guard);
+            let report = outcome.report.iter().flat_map(|report| report.iter());
+            let payloads = outcome.report_payloads.iter().flat_map(|payload| payload.requirements.iter());
+
+            for guard in outcome
+                .guard
+                .into_iter()
+                .chain(effects)
+                .chain(report.chain(payloads).filter_map(|item| item.guard))
+            {
+                self.validate_exit_term(guard, inputs, true, surface)?;
             }
 
             for support in outcome
@@ -266,7 +280,7 @@ impl InterfaceSemantics {
             }
 
             for input in value.inputs() {
-                self.validate_returned_input(*input, inputs, surface)?;
+                self.validate_returned_input(*input, inputs, true, surface)?;
             }
 
             for node in value.nodes() {

@@ -26,6 +26,37 @@ pub(super) fn diagnostic_messages(diagnostics: &bray_diagnostics::DiagnosticBag)
     messages.join("\n")
 }
 
+/// Every diagnostic with its code, location, message and labels, as a user reads them.
+pub(super) fn rendered_diagnostics(diagnostics: &bray_diagnostics::DiagnosticBag) -> String {
+    let mut lines = Vec::new();
+
+    for diagnostic in bray_messages::DiagnosticRenderer::english().render_bag(diagnostics) {
+        lines.push(format!(
+            "{:?} {:?}: {}",
+            diagnostic.code(),
+            diagnostic.primary_span(),
+            diagnostic.message()
+        ));
+
+        for label in diagnostic.labels() {
+            lines.push(format!("  {:?}: {}", label.span(), label.message()));
+        }
+
+        for note in diagnostic.notes() {
+            lines.push(format!("  note: {}", note.message()));
+        }
+
+        for related in diagnostic.related_locations() {
+            lines.push(format!("  related {:?}: {}", related.span(), related.message()));
+        }
+    }
+
+    lines.join(
+        "
+",
+    )
+}
+
 /// Replaces a contract's execution evidence, so a test can forge or remove proofs.
 pub(super) fn with_execution(
     contract: &InterfaceCallableContract,

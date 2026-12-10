@@ -176,6 +176,14 @@ impl ExecutionOutputs {
         rows.all(|row| row.writes.get(destination) == Some(first)).then_some(first)
     }
 
+    /// The facts of the one reachable alternative, which describe the values that it writes.
+    pub(crate) fn only_guard(&self) -> Option<&Condition> {
+        let mut rows = self.reachable_rows();
+        let only = rows.next()?;
+
+        rows.next().is_none().then(|| only.guard.bound()).flatten()
+    }
+
     pub(crate) fn publish(&mut self, destination: Destination, value: Condition) {
         if self.0.is_empty() {
             self.0 = [ExecutionOutput {

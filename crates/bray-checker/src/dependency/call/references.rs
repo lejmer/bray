@@ -226,13 +226,18 @@ pub(crate) fn prepare_call_storage<'a, C: CheckerRequestContext + ?Sized>(
         .effects()
         .iter()
         .chain(template.cell_changes())
-        .chain(template.captured_values().iter().flat_map(|row| row.effects.iter()))
+        .chain(
+            template
+                .captured_values()
+                .iter()
+                .flat_map(|row| row.effects.iter().map(|guarded| &guarded.effect)),
+        )
         .chain(
             template
                 .failure_outcomes()
                 .into_iter()
                 .flatten()
-                .flat_map(|row| row.effects.as_deref().into_iter().flatten()),
+                .flat_map(|row| row.effects.as_deref().into_iter().flatten().map(|guarded| &guarded.effect)),
         )
         .chain(additional_effects)
         .collect::<std::collections::BTreeSet<_>>();

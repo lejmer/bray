@@ -444,7 +444,7 @@ impl State {
 
                 match &mut transfer {
                     Some(transfer) => {
-                        transfer.merge(&incoming);
+                        transfer.merge(&incoming, None);
                     }
                     None => transfer = Some(incoming),
                 }

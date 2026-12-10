@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use bray_bound_tree::StorageEffectRow;
 use bray_symbols::{
-    CapturedFailureOutcome, CapturedValueOutcome, DependencyEffectOutcomes, DependencyFailureKind,
-    DependencyStorageEffect,
+    CapturedFailureOutcome, CapturedValueOutcome, ConstantTermId, DependencyEffectOutcomes, DependencyFailureKind,
+    DependencyStorageEffect, GuardedEffect,
 };
 
 use crate::analysis::storage_flow::memory::{Effect, EffectOutcomes};
@@ -38,11 +38,13 @@ impl<'a> SelectedEffectRows<'a> {
         self.bound_opaque_normal = applies;
     }
 
-    pub(super) fn select_failures<Guard, Report, Write>(
+    /// Selects the effects of each admitted failure row whose path condition `possible` leaves open.
+    pub(super) fn select_failures<Report, Write>(
         &mut self,
-        rows: Option<&'a [CapturedFailureOutcome<Guard, Report, DependencyStorageEffect, Write>]>,
+        rows: Option<&'a [CapturedFailureOutcome<ConstantTermId, Report, DependencyStorageEffect, Write>]>,
         mut admitted: impl FnMut(usize) -> bool,
         mut retain: impl FnMut(StorageEffectRow) -> bool,
+        possible: &mut impl FnMut(StorageEffectRow, ConstantTermId) -> bool,
     ) {
         let Some(rows) = rows else {
             return;
@@ -56,29 +58,43 @@ impl<'a> SelectedEffectRows<'a> {
                 let retain = retain(key);
 
                 if let Some(effects) = &row.effects {
-                    self.select(key, effects, retain);
+                    self.select(key, possible_effects(key, effects, possible), retain);
                 } else {
                     self.failure_fallback[kind.index()] = true;
                 }
 
                 if retain && let Some(cells) = &row.cell_changes {
-                    self.select(StorageEffectRow::AbnormalCells(kind, index), cells, true);
+                    self.select(StorageEffectRow::AbnormalCells(kind, index), cells.iter(), true);
                 }
             }
         }
     }
 
-    pub(super) fn select_normal(&mut self, index: usize, row: &'a CapturedValueOutcome, retain: bool) {
+    /// Selects the effects of a normal row whose path condition `possible` leaves open.
+    pub(super) fn select_normal(
+        &mut self,
+        index: usize,
+        row: &'a CapturedValueOutcome,
+        retain: bool,
+        possible: &mut impl FnMut(StorageEffectRow, ConstantTermId) -> bool,
+    ) {
+        let key = StorageEffectRow::Normal(index);
+
         if retain || self.filter_normal {
-            self.select(StorageEffectRow::Normal(index), &row.effects, retain);
+            self.select(key, possible_effects(key, &row.effects, possible), retain);
         }
 
         if let Some(cells) = &row.cell_changes {
-            self.select(StorageEffectRow::NormalCells(index), cells, true);
+            self.select(StorageEffectRow::NormalCells(index), cells.iter(), true);
         }
     }
 
-    fn select(&mut self, row: StorageEffectRow, effects: &'a [DependencyStorageEffect], retain: bool) {
+    fn select(
+        &mut self,
+        row: StorageEffectRow,
+        effects: impl IntoIterator<Item = &'a DependencyStorageEffect>,
+        retain: bool,
+    ) {
         if retain {
             self.retained.insert(row, Vec::new());
         }
@@ -158,4 +174,17 @@ impl<'a> SelectedEffectRows<'a> {
 
         (outcomes, rows)
     }
+}
+
+/// The effects of one row that can have happened on the paths that admitted it.
+fn possible_effects<'a>(
+    row: StorageEffectRow,
+    effects: &'a [GuardedEffect],
+    possible: &mut impl FnMut(StorageEffectRow, ConstantTermId) -> bool,
+) -> Vec<&'a DependencyStorageEffect> {
+    effects
+        .iter()
+        .filter(|guarded| guarded.guard.is_none_or(|guard| possible(row, guard)))
+        .map(|guarded| &guarded.effect)
+        .collect()
 }

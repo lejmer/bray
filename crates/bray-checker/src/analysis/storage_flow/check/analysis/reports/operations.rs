@@ -32,7 +32,7 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
                     Some(SemanticSelection::Call(_))
                 ) || self.dependencies.calls().contains_key(&expression.into()) =>
             {
-                self.prepare_call_reports(state, expression.into());
+                self.prepare_call_reports(state, execution, expression.into());
 
                 (expression.into(), AnalysisCallPhase::Completion)
             }
@@ -52,7 +52,7 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
         }
 
         if phase == AnalysisCallPhase::Attempt {
-            self.prepare_call_reports(state, invocation);
+            self.prepare_call_reports(state, execution, invocation);
             return;
         }
 
@@ -167,12 +167,12 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
             possible => {
                 let mut dependencies = Arc::new(ReportDependencies {
                     subjects: self.liveness.retained_by(operand).collect(),
-                    requirements,
+                    requirements: requirements.into_iter().collect(),
                     ..Default::default()
                 });
 
                 if let Some((possible, _)) = possible {
-                    dependencies.merge(&possible);
+                    dependencies.merge(&possible, None);
                 }
 
                 dependencies
@@ -196,7 +196,7 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
         if let Some(report) = &report {
             state
                 .result_dependencies
-                .publish_catch_value(expression, report.requirements.clone());
+                .publish_catch_value(expression, report.requirements.items().cloned().collect());
         }
 
         let Some(place) = self.expression_result_storage(expression) else {
@@ -316,9 +316,13 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
         &self,
         transfer: &crate::dependency::ResultTransfer<'_, '_, C>,
         expression: bray_bound_tree::BoundExpressionId,
-        source: Option<(BoundExecutionSite, &bray_bound_tree::BoundCallReport)>,
+        source: Option<(
+            BoundExecutionSite,
+            &bray_bound_tree::BoundCallReport,
+            &mut dyn FnMut(bray_symbols::ConstantTermId) -> Option<Option<bray_bound_tree::PathGuard>>,
+        )>,
     ) -> Result<bray_bound_tree::ReportDependencies, crate::CheckerQueryError<C::UpstreamError>> {
-        let Some((source, report)) = source else {
+        let Some((source, report, guard)) = source else {
             return Ok(bray_bound_tree::ReportDependencies {
                 subjects: self.liveness.retained_by(expression).collect(),
                 requirements: transfer.operand_dependencies(expression).cloned().collect(),
@@ -326,7 +330,7 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
             });
         };
 
-        self.report_snapshot(transfer, source, report)
+        self.report_snapshot(transfer, source, report, guard)
     }
 
     pub(in crate::analysis::storage_flow::check::analysis) fn stage_call_report_payloads(
@@ -334,6 +338,7 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
         state: &mut StorageFlowState,
         occurrence: BoundExecutionSite,
         call: &bray_bound_tree::BoundCallDependencyContracts,
+        entry: Option<&crate::ExecutionCallEvidence>,
         admitted: &[(usize, &bray_symbols::CapturedValueOutcome)],
     ) {
         use crate::analysis::storage_flow::memory::Target;
@@ -361,16 +366,20 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
 
         let mut supports = std::collections::BTreeMap::<_, Arc<ReportDependencies>>::new();
 
-        for (_, destination, report) in reports
+        let mut guard = self.execution.call_guard(entry, call.captured_values());
+
+        for (index, destination, report) in reports
             .payloads()
             .filter(|(index, _, _)| admitted.binary_search_by_key(index, |(index, _)| *index).is_ok())
         {
-            match self.report_snapshot(&transfer, occurrence, report) {
+            let row = bray_bound_tree::StorageEffectRow::Normal(index);
+
+            match self.report_snapshot(&transfer, occurrence, report, |term| guard(row, term)) {
                 Ok(snapshot) => {
                     supports
                         .entry(destination)
                         .and_modify(|support| {
-                            support.merge(&snapshot);
+                            support.merge(&snapshot, None);
                         })
                         .or_insert_with(|| Arc::new(snapshot));
                 }
@@ -396,7 +405,12 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
         }
     }
 
-    fn prepare_call_reports(&mut self, state: &mut StorageFlowState, occurrence: BoundExecutionSite) {
+    fn prepare_call_reports(
+        &mut self,
+        state: &mut StorageFlowState,
+        execution: &crate::analysis::guarantee::ExecutionState,
+        occurrence: BoundExecutionSite,
+    ) {
         let Some(call) = self.dependencies.calls().get(&occurrence) else {
             return;
         };
@@ -412,6 +426,8 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
                     .map(|(row, kind, report)| (CallReportOutput::Abnormal(kind), Some(row), report)),
             );
 
+        let mut guard = self.execution.call_guard(execution.admitted_call(occurrence), call.captured_values());
+
         for (output, row, report) in candidates {
             let transfer = crate::dependency::ResultTransfer::new(
                 self.request,
@@ -423,7 +439,16 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
                 &mut state.result_dependencies,
             );
 
-            match self.report_snapshot(&transfer, occurrence, report) {
+            // The guard of an abnormal row depends only on its index.
+            let effect_row = match (output, row) {
+                (CallReportOutput::Abnormal(kind), Some(row)) => bray_bound_tree::StorageEffectRow::Abnormal(
+                    kind.unwrap_or(bray_symbols::DependencyFailureKind::Panic),
+                    row,
+                ),
+                (_, row) => bray_bound_tree::StorageEffectRow::Normal(row.unwrap_or_default()),
+            };
+
+            match self.report_snapshot(&transfer, occurrence, report, |term| guard(effect_row, term)) {
                 Ok(snapshot) => {
                     state
                         .result_dependencies
