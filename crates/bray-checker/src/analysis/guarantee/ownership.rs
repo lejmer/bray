@@ -22,14 +22,6 @@ impl OwnedResults {
     pub(super) fn insert(&mut self, value: ExecutionCondition, layout: OwnedLayout) -> bool {
         let value = value.without_captured_storage();
 
-        // Branch guards select competing transfers. An entirely empty layout
-        // records the same explicit absence of lineage under every guard.
-        let layout = if !matches!(&layout, OwnedLayout::All(values) if values.is_empty()) && layout.is_empty() {
-            OwnedLayout::default()
-        } else {
-            layout
-        };
-
         if self.0.get(&value) == Some(&layout) {
             return false;
         }
@@ -643,7 +635,7 @@ mod tests {
     use bray_symbols::{DependencyOwnedResult, DependencyOwnedTransfer, DependencyValuePreservation, SymbolOrdinal};
 
     #[test]
-    fn guarded_empty_results_record_no_input_transfer() {
+    fn guarded_empty_results_keep_their_guard_and_record_no_input_transfer() {
         let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
         let formal = bray_symbols::CallableParameterSymbolId::from_symbol_id(bray_symbols::SymbolId::new(0));
 
@@ -663,11 +655,12 @@ mod tests {
         let empty = DependencyOwnedResult::default();
 
         for condition in [guard.clone(), inverse.clone()] {
-            state
-                .owned_results
-                .insert(value.clone(), DependencyOwnedResult::case(condition, empty.clone()));
+            let guarded = DependencyOwnedResult::case(condition, empty.clone());
 
-            assert_eq!(state.owned_results.get(&value), Some(&empty));
+            state.owned_results.insert(value.clone(), guarded.clone());
+
+            // The guard still says when nothing transfers, so a join can tell this alternative apart.
+            assert_eq!(state.owned_results.get(&value), Some(&guarded));
 
             assert!(
                 state.extracted_result(&value).is_empty(),
