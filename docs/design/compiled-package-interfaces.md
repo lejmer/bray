@@ -50,7 +50,7 @@ Export construction requests the reachable semantic records, then freezes an err
 not waive the complete product check required for final emission. Recovery values and unresolved public dependencies
 cannot become a successful importable artifact.
 
-Compiler-owned runtime role bindings stay in trusted product metadata. A public wrapper exports its ordinary inferred contract,
+Compiler-owned runtime role bindings stay in trusted product metadata. A public wrapper exports its ordinary declared contract,
 not its binary role identity. The interface records the answers consumers need without distributing dependency source
 syntax or checker-local flow state.
 
@@ -64,17 +64,18 @@ Each semantic value type is defined once. The compiler uses it with its own iden
 artifact-local ones. One shared traversal interns, substitutes, compares, encodes, and decodes every type, so a new
 variant does not change those stages.
 
-Portable dependency templates use formal receiver, parameter, result, capability, projection, and witness identities.
-Binding instantiates them into local storage and access identities. Open run-transfer requirements therefore survive
-separate generic compilation without rechecking the body or recognizing a library operation by name.
+Callable records carry declarations and their contracts: `requires`, `ensures`, `borrows`, `writes`, `uses` and
+`executes`, and the body of a `const` function. They carry nothing inferred from other bodies. A consumer checks its
+calls against these declarations alone, so a change inside a provider's body reaches consumers only through its
+declaration.
 
 Declaration-owned templates preserve checked behavior and explicit contextual inputs for defaults, predicates,
 constraints, and constant definitions. Definition states remain explicit so absence of a body cannot imply trust.
 Consumers substitute and evaluate or lower these templates without definition-site lookup, overload resolution, or
 replayed source diagnostics.
 
-Provider-checked execution evidence remains distinct from declared promises. Imported dependencies extend the same proof
-graph, including termination evidence and foreign provenance. Async records similarly preserve the distinction between
+Execution guarantees are declared promises. The provider certifies them when it checks its own bodies, and consumers
+rely on the declaration alone, including for termination and foreign provenance. Async records similarly preserve the distinction between
 invocation and deferred execution, along with portable frame and runtime requirements. Libraries describe requirements
 without selecting a runtime implementation.
 

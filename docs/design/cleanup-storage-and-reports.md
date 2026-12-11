@@ -6,13 +6,11 @@ consumes that capacity rather than depending on fresh allocation.
 
 ## One cleanup description
 
-Checking owns selected lifecycle actions, completion evidence, and admission effects. Guarantee certification and
-failure planning consume those semantic facts without depending on generated MIR or physical frame layout.
-
-Lowering's lifecycle domain expands selected actions and symbolic storage requirements together. Source lowering adds
-initialization guards and continuations, while specialization supplies substitutions and repairs descriptors. Neither
-repeats action selection. Concrete layout is demanded after semantic certification, avoiding a cycle in which cleanup
-legality depends on its own generated representation.
+Lowering places cleanup candidates at every scope exit. The body check decides on the MIR which of them can hold an
+initialized value, and guarantee certification uses the same results. Cleanup elaboration then turns the candidates into
+selected actions with initialization guards and continuations, and specialization supplies substitutions and repairs
+descriptors. Neither repeats the other's decisions. Concrete layout is demanded after checking, avoiding a cycle in which
+cleanup legality depends on its own generated representation.
 
 Concrete descriptors supply size, alignment, initialized-state operations and dependency metadata. Bray admission and
 activation consume these results rather than reconstructing compiler models, symbol strings or descriptor graphs.

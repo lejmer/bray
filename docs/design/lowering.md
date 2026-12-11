@@ -1,6 +1,6 @@
 # Lowering and MIR design
 
-`bray-lowering` translates source-shaped bound HIR and established semantic results into execution-shaped MIR. `bray-ir`
+`bray-lowering` translates source-shaped bound HIR, its types and its selections into execution-shaped MIR. `bray-ir`
 owns MIR representation, builders, traversal, and validation. Lowering constructs every MIR body and performs every
 rewrite of an existing body, with one exception described under [construction authority](#construction-authority).
 
@@ -27,16 +27,23 @@ temporary does not become a symbol, and a source expression does not automatical
 Backend machine types and instruction details stay behind the backend boundary. Prefixing an existing semantic type with
 `Mir` is not a reason to duplicate it.
 
-## Checked input
+## Input and unchecked MIR
 
-A source-backed lowering request borrows one bound unit and the exact checker-published results it needs. These include
-selected operations, storage and dependency decisions, control completion, lifecycle and async plans, and the selected
-target and compiler-known view.
+A source-backed lowering request borrows one bound unit with its types and selected operations, the selected target and
+the compiler-known view. It takes no ownership, borrow, cleanup or async decision from the checker,
+because the [body check](checker.md#the-body-check) runs on the MIR that lowering builds.
 
-The checker establishes their identity, category, completeness, and recovery contracts before publishing them for
-lowering. Lowering consumes the published results directly instead of reconstructing a second admission plan. Recovery
-remains useful during checking while recovered semantic values continue to provide the inputs required for executable
-semantics. Published cleanup decisions distinguish absent work from missing information.
+Lowering must therefore accept programs that have ownership errors. It states what the source does and leaves the
+judgement to the check. The MIR it produces makes every fact the check needs explicit:
+
+- moves, copies and borrows of places, rather than values that hide where they came from
+- storage live and dead markers for every local and temporary
+- cleanup candidates at every scope exit, on normal, early and failure paths
+- failure edges of calls and suspension points of async bodies
+- source provenance, compiler temporaries marked apart from program storage, and trusted and capability marks
+
+Unchecked MIR is a distinct type from checked MIR. Cleanup elaboration, async frame layout, realization rewrites and code
+generation accept only checked MIR.
 
 Compiler-generated hosts have a separate typed input because they have no source bound unit. Compile-time-only units
 have an explicit classification and do not demand execution analyses.
@@ -59,17 +66,19 @@ backend.
 Calls retain the selected target, argument mapping, substitutions, defaults, conversions, ownership modes, and dispatch
 contract. Lowering chooses an execution sequence for those established decisions without repeating selection or proof.
 
-Cleanup follows checked lifecycle and dependency plans. [Cleanup storage and reports](cleanup-storage-and-reports.md)
-describes the shared realization used by source lowering and specialization. The graph makes cleanup and report
-ownership explicit enough for MIR validation and code generation.
+Lowering places cleanup candidates. After the body check, cleanup elaboration decides from its initialization and move
+results which candidates run, under which guards and in which order. [Cleanup storage and
+reports](cleanup-storage-and-reports.md) describes the shared realization used by elaboration and specialization. The
+graph makes cleanup and report ownership explicit enough for MIR validation and code generation.
 
 Runtime and helper requirements derive from typed MIR operations. Product formation selects compatible runtime artifacts
 after merging reachable requirements.
 
 ## Async execution
 
-Async lowering consumes checked frame identity, suspension liveness, affinity, deferred contracts, and cleanup plans. It
-emits explicit suspension, continuation, cancellation, task, and completion operations.
+Async lowering emits explicit suspension, continuation, cancellation, task, and completion operations. Frame layout
+follows the body check, which establishes what is live and initialized at each suspension point and which affinity the
+retained state requires.
 
 Frame retention and initialization remain distinct. Specialization preserves the execution context at each operation,
 including context needed by cleanup that introduces suspension. Typed runtime roles connect execution to the runtime
@@ -80,7 +89,7 @@ boundaries.
 
 ## Realization rewrites
 
-Product realization specializes MIR templates into concrete instances. Their rewrites are lowering services:
+Product realization specializes checked MIR templates into concrete instances. Their rewrites are lowering services:
 simplification of scalar values and branches, bounded inlining of direct calls, elision of outgoing ownership that needs
 no cleanup, the synchronous body of a unit whose cleanup continues in its callers, and frame execution requirements.
 
@@ -105,14 +114,15 @@ development dependency and construct MIR directly. Other phases inspect finished
 
 ## Demand, validation and backend boundary
 
-Compilation lowers only units needed by a product or an explicit MIR request. Semantic checking alone does not require
-lowering. Independent units can lower concurrently, while repeated requests share a completed result rather than a
+Compilation lowers only units whose body is checked, needed by a product, or named by an explicit MIR request. Type
+checking and selection alone do not require lowering. Independent units can lower concurrently, while repeated requests share a completed result rather than a
 mutable builder.
 
-MIR validation enforces graph, identity, typing, storage, call, and cleanup invariants independently of a backend.
-Invalid compiler-produced MIR is a compiler failure, distinct from source diagnostics and cancellation.
+MIR validation enforces graph, identity, typing, storage, call, and cleanup invariants independently of a backend. It
+checks the structure lowering promises, not the ownership rules that the body check decides. Invalid compiler-produced
+MIR is a compiler failure, distinct from source diagnostics and cancellation.
 
-Code generation consumes validated MIR and resolved target-facing inputs. Backend legalization preserves those
+Code generation consumes checked, validated MIR and resolved target-facing inputs. Backend legalization preserves those
 decisions. A backend needing to inspect syntax, select an overload, or infer cleanup indicates a missing earlier
 contract.
 
