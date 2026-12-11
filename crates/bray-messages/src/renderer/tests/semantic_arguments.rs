@@ -647,7 +647,7 @@ fn renderer_localizes_exact_storage_access_path() {
 
     assert_eq!(
         DiagnosticRenderer::english().render(&diagnostic).message(),
-        "mutable borrow of parameter storage.payload.1 with type i32 has no mutable access to the reached storage"
+        "no mutable access: mutable borrow of parameter storage.payload.1 with type i32"
     );
 }
 
@@ -699,6 +699,6 @@ fn renderer_identifies_indirection_and_protected_payload_in_a_storage_path() {
 
     assert_eq!(
         DiagnosticRenderer::english().render(&diagnostic).message(),
-        "mutable borrow of parameter storage.value.pointed value.protected payload with type i32 has no mutable access to the reached storage"
+        "no mutable access: mutable borrow of parameter storage.value.pointed value.protected payload with type i32"
     );
 }
