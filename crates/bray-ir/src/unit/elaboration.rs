@@ -133,6 +133,11 @@ pub fn elaborate_cleanup(
 ) -> Result<MirUnit, MirCapacityError> {
     let mut builder = MirUnitBuilder::for_expansion(capability, unit);
 
+    // Elaboration adds no frame state, so an async body keeps its layout.
+    if let Some(descriptor) = unit.frame_descriptor() {
+        builder.set_frame_descriptor(descriptor.clone());
+    }
+
     let candidates = plan
         .exits()
         .iter()
