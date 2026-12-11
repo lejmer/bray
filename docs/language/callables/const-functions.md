@@ -25,12 +25,13 @@ A const function can compute with its supplied values and mutate storage confine
 the [purity rules](../contracts-and-trust/execution-guarantees.md#pure-execution). A local reference does not establish
 that its referent is local. The proof includes selected calls, cleanup and every completion path.
 
-A const function can also change the storage its [write set](effects-and-capabilities.md#write-sets) names. That
-storage can be reached only through `&mut` borrows and owned parameters, so without a `writes(...)` clause the write
-set of a const function is the storage its parameters and receiver reach that way. It never includes a static or
-`external`. A call to a const function in a constant, predicate, contract or static constraint context is valid only
-when its write set, at the call, reaches only storage that belongs exclusively to the evaluating computation. A cursor
-method such as `const mut func next()` is valid on a cursor the computation owns.
+A const function can also change the storage its [write set](effects-and-capabilities.md#write-sets) names. Every entry
+of a `writes(...)` clause on a const function must be rooted in a parameter or the receiver. A const declaration whose
+clause names a static or `external` is rejected. Without a clause, the write set is the storage its parameters and
+receiver reach through `&mut` borrows and owned values. A call to a const function in a constant, predicate, contract or
+static constraint context is valid only when its write set, at the call, reaches only storage that belongs exclusively
+to the evaluating computation. A cursor method such as `const mut func next()` is valid on a cursor the computation
+owns.
 
 A const function cannot change storage outside its write set, read changing ambient state, perform I/O, start tasks,
 await, suspend, catch or raise panics as runtime behavior, use effectful runtime dynamic dispatch, or depend on
