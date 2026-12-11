@@ -166,6 +166,8 @@ pub enum ExecutionConditionKind {
         condition: Arc<ExecutionCondition>,
         captured: bool,
     },
+    /// An opaque value of the MIR body being checked, with its type.
+    BodyValue(crate::body::BodyValueName, bray_symbols::TypeId),
     /// Meaning that cannot currently be established.
     Unknown,
 }
@@ -556,6 +558,7 @@ impl ExecutionCondition {
             | ExecutionConditionKind::JoinPath(_)
             | ExecutionConditionKind::ScalarValue(_)
             | ExecutionConditionKind::InitializedSnapshot(_, _, _)
+            | ExecutionConditionKind::BodyValue(..)
             | ExecutionConditionKind::Unknown => false,
         }
     }

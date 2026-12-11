@@ -1,6 +1,6 @@
 use bray_ir::{
-    MirOperand, MirOperation, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirSuccessor,
-    MirTerminatorKind, MirUnit, MirValueId,
+    MirOperand, MirOperation, MirOperationId, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId,
+    MirSuccessor, MirTerminatorKind, MirUnit, MirValueId,
 };
 
 use super::dataflow::BackwardAnalysis;
@@ -114,7 +114,7 @@ impl BackwardAnalysis for LivenessAnalysis<'_> {
         LivenessState::empty(self.unit)
     }
 
-    fn apply_operation(&self, state: &mut Self::State, operation: &MirOperation) {
+    fn apply_operation(&self, state: &mut Self::State, _: MirOperationId, operation: &MirOperation) {
         if let Some(result) = operation.result() {
             state.values.remove(Slot(result.slot()));
         }

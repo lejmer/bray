@@ -1,5 +1,5 @@
 use bray_ir::{
-    MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection,
+    MirBlockId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection,
     MirProjectionKind, MirStorageId, MirSuccessor, MirTerminatorKind, MirUnit, MirValueId,
 };
 use bray_symbols::BorrowKind;
@@ -308,7 +308,7 @@ impl ForwardAnalysis for LoanAnalysis<'_> {
         LoanState::empty(self.unit, self.loans)
     }
 
-    fn apply_operation(&self, state: &mut Self::State, operation: &MirOperation) {
+    fn apply_operation(&self, state: &mut Self::State, _: MirOperationId, operation: &MirOperation) {
         let mut incoming = DenseSet::empty(self.loans.len());
 
         operation
@@ -343,9 +343,9 @@ impl ForwardAnalysis for LoanAnalysis<'_> {
         }
     }
 
-    fn apply_terminator(&self, _state: &mut Self::State, _terminator: &MirTerminatorKind) {}
+    fn apply_terminator(&self, _: &mut Self::State, _: MirBlockId, _: &MirTerminatorKind) {}
 
-    fn apply_edge(&self, state: &mut Self::State, successor: &MirSuccessor<'_>) {
+    fn apply_edge(&self, state: &mut Self::State, _: MirBlockId, successor: &MirSuccessor<'_>) {
         let target = self
             .unit
             .block(successor.target())
@@ -372,7 +372,7 @@ impl ForwardAnalysis for LoanAnalysis<'_> {
         }
     }
 
-    fn join(&self, state: &mut Self::State, incoming: &Self::State) -> bool {
+    fn join(&self, state: &mut Self::State, _: MirBlockId, incoming: &Self::State) -> bool {
         let mut changed = false;
 
         for (held, incoming) in state.storages.iter_mut().zip(&incoming.storages) {

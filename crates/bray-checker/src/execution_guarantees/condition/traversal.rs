@@ -125,6 +125,7 @@ impl ExecutionCondition {
             | K::ScopedCapability(_)
             | K::Joined(..)
             | K::JoinPath(_)
+            | K::BodyValue(..)
             | K::Unknown => self.clone(),
         }
     }
@@ -252,6 +253,7 @@ impl super::ExecutionConditionKind {
             | K::PostState(_, _)
             | K::Joined(..)
             | K::JoinPath(_)
+            | K::BodyValue(..)
             | K::Unknown => (None, None, &[][..], &[][..]),
         };
 
@@ -280,6 +282,7 @@ impl super::ExecutionConditionKind {
             K::PostState(mutation, _) => (4_u8, mutation).hash(&mut hash),
             K::Result => 5_u8.hash(&mut hash),
             K::JoinPath(path) => (6_u8, path).hash(&mut hash),
+            K::BodyValue(name, _) => (8_u8, name).hash(&mut hash),
             _ => return None,
         }
 

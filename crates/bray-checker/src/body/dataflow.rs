@@ -19,16 +19,16 @@ pub trait ForwardAnalysis {
     fn entry(&self) -> Self::State;
 
     /// Applies one operation.
-    fn apply_operation(&self, state: &mut Self::State, operation: &MirOperation);
+    fn apply_operation(&self, state: &mut Self::State, id: MirOperationId, operation: &MirOperation);
 
-    /// Applies what a terminator does before it selects a successor.
-    fn apply_terminator(&self, state: &mut Self::State, terminator: &MirTerminatorKind);
+    /// Applies what the terminator of `block` does before it selects a successor.
+    fn apply_terminator(&self, state: &mut Self::State, block: MirBlockId, terminator: &MirTerminatorKind);
 
-    /// Applies what happens only on the edge to one successor.
-    fn apply_edge(&self, state: &mut Self::State, successor: &MirSuccessor<'_>);
+    /// Applies what happens only on the edge from `block` to one successor.
+    fn apply_edge(&self, state: &mut Self::State, block: MirBlockId, successor: &MirSuccessor<'_>);
 
-    /// Joins an incoming state and returns whether `state` changed.
-    fn join(&self, state: &mut Self::State, incoming: &Self::State) -> bool;
+    /// Joins a state that reaches the entry of `block` and returns whether `state` changed.
+    fn join(&self, state: &mut Self::State, block: MirBlockId, incoming: &Self::State) -> bool;
 }
 
 /// One backward analysis over a body's control flow.
@@ -46,7 +46,7 @@ pub trait BackwardAnalysis {
     fn exit(&self) -> Self::State;
 
     /// Turns the state after an operation into the state before it.
-    fn apply_operation(&self, state: &mut Self::State, operation: &MirOperation);
+    fn apply_operation(&self, state: &mut Self::State, id: MirOperationId, operation: &MirOperation);
 
     /// Turns the state after a terminator selects its successor into the state before the terminator.
     fn apply_terminator(&self, state: &mut Self::State, terminator: &MirTerminatorKind);
@@ -59,7 +59,7 @@ pub trait BackwardAnalysis {
 }
 
 /// A point of a body: before one of its operations, or before a block's terminator.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum BodyLocation {
     /// Before an operation runs.
     Operation(MirOperationId),
@@ -94,7 +94,7 @@ impl<S: Clone> ForwardResults<S> {
         for operation in body_block(unit, block).operations() {
             visit(BodyLocation::Operation(*operation), &state);
 
-            analysis.apply_operation(&mut state, body_operation(unit, *operation));
+            analysis.apply_operation(&mut state, *operation, body_operation(unit, *operation));
         }
 
         visit(BodyLocation::Terminator(block), &state);
@@ -133,7 +133,7 @@ impl<S: Clone> BackwardResults<S> {
         states.push((BodyLocation::Terminator(block), state.clone()));
 
         for operation in block_data.operations().iter().rev() {
-            analysis.apply_operation(&mut state, body_operation(unit, *operation));
+            analysis.apply_operation(&mut state, *operation, body_operation(unit, *operation));
 
             states.push((BodyLocation::Operation(*operation), state.clone()));
         }
@@ -160,19 +160,19 @@ pub fn solve_forward<A: ForwardAnalysis>(unit: &MirUnit, facts: &BodyFacts, anal
         let mut state = entries[block_index(block)].clone();
 
         for operation in block_data.operations() {
-            analysis.apply_operation(&mut state, body_operation(unit, *operation));
+            analysis.apply_operation(&mut state, *operation, body_operation(unit, *operation));
         }
 
         let terminator = block_data.terminator().kind();
 
-        analysis.apply_terminator(&mut state, terminator);
+        analysis.apply_terminator(&mut state, block, terminator);
 
         terminator.for_each_successor_edge(|successor| {
             let mut incoming = state.clone();
 
-            analysis.apply_edge(&mut incoming, &successor);
+            analysis.apply_edge(&mut incoming, block, &successor);
 
-            if analysis.join(&mut entries[block_index(successor.target())], &incoming) {
+            if analysis.join(&mut entries[block_index(successor.target())], successor.target(), &incoming) {
                 pending.insert(reachable_position(facts, successor.target()));
             }
         });
@@ -201,7 +201,7 @@ pub fn solve_backward<A: BackwardAnalysis>(
         analysis.apply_terminator(&mut state, block_data.terminator().kind());
 
         for operation in block_data.operations().iter().rev() {
-            analysis.apply_operation(&mut state, body_operation(unit, *operation));
+            analysis.apply_operation(&mut state, *operation, body_operation(unit, *operation));
         }
 
         if analysis.join(&mut entries[block_index(block)], &state) {
