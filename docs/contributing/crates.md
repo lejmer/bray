@@ -71,6 +71,7 @@ Compiler libraries and installed Bray tools.
 
 - `bray-checker`
     - Focused type, ownership, control-flow, effect, and related semantic checker services.
+    - The check of each MIR body against its declaration. It reads MIR but never depends on lowering.
 
 - `bray-lowering`
     - Transformation of bound units and their required semantic inputs into explicit backend-independent mid-level IR.

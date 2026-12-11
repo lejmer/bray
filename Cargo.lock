@@ -219,6 +219,8 @@ dependencies = [
  "bray-compiler-known",
  "bray-declarations",
  "bray-diagnostics",
+ "bray-ir",
+ "bray-mir-construction",
  "bray-numeric",
  "bray-parser",
  "bray-source",

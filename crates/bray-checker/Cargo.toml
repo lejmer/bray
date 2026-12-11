@@ -15,6 +15,7 @@ bray-bound-tree = { path = "../bray-bound-tree" }
 bray-compiler-known = { path = "../bray-compiler-known" }
 bray-declarations = { path = "../bray-declarations" }
 bray-diagnostics = { path = "../bray-diagnostics" }
+bray-ir = { path = "../bray-ir" }
 bray-source = { path = "../bray-source" }
 bray-symbols = { path = "../bray-symbols" }
 bray-syntax = { path = "../bray-syntax" }
@@ -25,9 +26,10 @@ rustc_apfloat = "0.2.3"
 
 [dev-dependencies]
 bray-bound-tree = { path = "../bray-bound-tree", features = ["test-support"] }
+bray-mir-construction = { path = "../bray-mir-construction" }
 bray-parser = { path = "../bray-parser" }
 bray-symbols = { path = "../bray-symbols", features = ["test-support"] }
-bray-testing = { path = "../bray-testing" }
+bray-testing = { path = "../bray-testing", features = ["mir-unit"] }
 bray-target = { path = "../bray-target", features = ["test-support"] }
 
 [lints]

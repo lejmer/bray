@@ -67,12 +67,16 @@ const BOUNDARIES: &[(&str, Rule)] = &[
         "crates/bray-declarations",
         Rule::Forbid(&[SEMANTIC, LOWERING, BACKEND, ORCHESTRATION]),
     ),
-    // Binding resolves names before checking, and checking finishes before lowering.
+    // Binding resolves names before checking. The checker checks the MIR that lowering builds, so it reads MIR but
+    // never depends on lowering.
     (
         "crates/bray-binder",
         Rule::Forbid(&[&["bray-checker"], LOWERING, BACKEND, ORCHESTRATION]),
     ),
-    ("crates/bray-checker", Rule::Forbid(&[LOWERING, BACKEND, ORCHESTRATION])),
+    (
+        "crates/bray-checker",
+        Rule::Forbid(&[&["bray-lowering"], BACKEND, ORCHESTRATION]),
+    ),
     // Code generation consumes MIR, and only the composition root selects the LLVM backend.
     (
         "crates/bray-codegen",
@@ -325,12 +329,7 @@ mod tests {
 
     #[test]
     fn checker_rejects_lowering_and_code_generation_dependencies() {
-        for forbidden in [
-            "bray-lowering",
-            "bray-ir",
-            "bray-codegen",
-            "bray-codegen-llvm",
-        ] {
+        for forbidden in ["bray-lowering", "bray-codegen", "bray-codegen-llvm"] {
             assert_forbidden_dependency("bray-checker", forbidden);
         }
     }
