@@ -17,7 +17,7 @@ The pinned temporal provider is the exception. Missing ABI expressiveness requir
 than a permanent custom non-Bray shim. External compiler and coordination tools may remain Rust.
 
 The runtime ABI separates generated calls from runtime ownership. Trusted source bindings associate declarations with
-validated binary roles, while public package interfaces retain ordinary inferred contracts. The ABI is not a source
+validated binary roles, while public package interfaces retain ordinary declared contracts. The ABI is not a source
 scope, and no executor, waker, channel, or scheduler type becomes compiler-known.
 
 Internal access is an accessibility rule, not an ownership or trust boundary. Valid owners, witness conditions and scoped
@@ -25,16 +25,16 @@ capabilities establish runtime authority. Safe internal-use acknowledgement cann
 
 ## Checking and frame identity
 
-Async invocation uses ordinary callable selection. Checked metadata separates immediate argument transfer and frame
-construction from deferred body effects, capabilities, execution requirements, and completion postconditions. Binder and
-checker results carry that distinction into lowering and imported declarations.
+Async invocation uses ordinary callable selection. The declaration separates immediate argument transfer and frame
+construction from deferred body effects, capabilities, execution requirements, and completion postconditions. Lowering
+and imported declarations keep that distinction.
 
 A concrete callable instantiation has a hidden frame identity derived from semantic identity, substitutions, witnesses,
 and representation-relevant target and ABI inputs. Generic MIR can retain a template until specialization supplies those
 inputs. The source type remains `Future<T>` without a hidden source generic parameter for layout.
 
-Suspension liveness and composite storage flow identify retained values, initialized storage, dependencies, and
-lifecycle obligations. State-sensitive affinity can allow migration when the live state permits it. A conservative union
+The body check's liveness and initialization results on MIR identify retained values, initialized storage,
+dependencies, and lifecycle obligations at each suspension point. State-sensitive affinity can allow migration when the live state permits it. A conservative union
 remains valid when the runtime cannot preserve state-specific evidence. The compiler does not erase dependencies by
 inserting clones or detached lifetimes.
 
@@ -44,16 +44,16 @@ Descriptors are immutable, source-correlated, and shared by their constructors a
 
 ## Structured cleanup
 
-The checker publishes one composite cleanup plan from the same storage and dependency facts used for legality checks.
-The plan retains partial-move masks, guards, and ordering across nested aggregates and frame state. Cancellation
+Cleanup elaboration builds one cleanup plan from the same checked MIR results used for legality checks. The plan retains
+partial-move masks, guards, and ordering across nested aggregates and frame state. Cancellation
 broadcast and lifecycle resolution are distinct phases. Descriptor traversal must discover owned tasks before waits or
 destruction begin.
 
-Lowering consumes those plans rather than searching syntax or recursively rediscovering ownership. Typed MIR
+Elaboration writes those plans into the checked MIR rather than searching syntax or recursively rediscovering ownership. Typed MIR
 operations express frame composition, task admission, waits, completion, report transfer, and cleanup. MIR validation
 checks representation and phase consistency, and completed MIR determines the exact generated helpers and runtime roles.
 
-Panic and cancellation forwarding follow the checked current-run boundary and cleanup edges. Caller-owned result and
+Panic and cancellation forwarding follow the current-run boundary and cleanup edges in the checked MIR. Caller-owned result and
 report destinations preserve ownership across generated calls. Terminal publication resolves the root's source owners
 before the host observes or reports the outcome. The host does not repeat source lifecycle analysis.
 

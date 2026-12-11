@@ -113,18 +113,10 @@ from invalidation dependencies.
 
 ## Flow analysis boundary
 
-Checker domains share one immutable, checker-private control-flow graph per unit when flow analysis is required. It
-fixes semantic operation order and branch structure for both forward and backward analyses.
-
-The graph is neither bound HIR nor lowered MIR. It does not introduce backend-oriented execution or become part of a
-package interface. Analyses can derive traversal indexes from it without defining competing control-flow models.
-
-Mutually dependent initialization, movement, borrowing, mutation authority, and lifecycle state form a composite
-storage-flow domain. Independent analyses retain their own typed state. Shared fixed-point mechanics do not imply one
-universal analysis record.
-
-Only durable results required by consumers are published. Work lists, iteration state, and private graph IDs remain
-checker-owned. [Checker design](checker.md) describes these domains and their convergence model.
+Flow analysis does not run on bound units. Bound units fix source structure, types and selections, and lowering turns
+them into MIR. Ownership, borrows, contracts and execution properties are checked on that MIR, which makes evaluation
+order, branches and storage explicit. The bound tree carries no control-flow graph of its own. [Checker
+design](checker.md#the-body-check) describes the body check.
 
 ## Recovery, diagnostics and reuse
 

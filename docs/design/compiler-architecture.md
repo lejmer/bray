@@ -28,8 +28,8 @@ copying its nodes into successive checked-tree families.
 | [Declaration discovery](declaration-discovery.md) | Source declaration surfaces and deterministic merging                     |
 | [Symbols](symbols.md)                             | Semantic declaration identity, containment and lazy declaration semantics |
 | [Binder](binder.md)                               | Resolved references, lexical scopes and source-shaped bound units         |
-| [Checker](checker.md)                             | Semantic selection, proof, storage and flow analysis                      |
-| [Lowering and MIR](lowering.md)                   | Explicit execution from established semantics                             |
+| [Checker](checker.md)                             | Semantic selection, proof, and the ownership and contract check of MIR    |
+| [Lowering and MIR](lowering.md)                   | Explicit execution from bound units and their selections                  |
 | [Code generation](codegen.md)                     | Concrete instance collection and backend translation                      |
 | [Emitter](emitter.md)                             | Artifact planning, serialization coordination and atomic publication      |
 | [Linker](linker.md)                               | Native linking from a resolved typed plan                                 |
