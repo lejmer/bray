@@ -14,6 +14,7 @@ mod block;
 mod continuation;
 mod control;
 mod effect;
+mod elaboration;
 mod frame;
 mod helper;
 mod id;
@@ -43,6 +44,7 @@ pub use control::{
     MirSwitchCase, MirTerminator, MirTerminatorKind,
 };
 pub use effect::{MirPlaceEffect, MirSuccessor};
+pub use elaboration::{MirCleanupPlan, MirExitCleanup, MirValueEnd};
 pub use frame::{MirFrameComposition, MirFrameDescriptor, MirFrameReference, MirFrameRetention, MirFrameState};
 pub use helper::{MirDestructionDisposition, MirHelperReference, MirStandardLibraryHelper};
 pub use id::{MirBlockId, MirFrameStateId, MirOperationId, MirStorageId, MirUnitId, MirValueId};

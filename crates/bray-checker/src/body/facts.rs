@@ -101,6 +101,11 @@ impl MovePaths {
         })
     }
 
+    /// Returns the path a projection selects inside a path, when the body names that part.
+    pub fn child(&self, path: MovePathId, projection: &MirProjectionKind) -> Option<MovePathId> {
+        self.steps.get(&(path, projection.clone())).copied()
+    }
+
     /// Returns the path directly around a path, or `None` for a storage root.
     pub fn parent(&self, path: MovePathId) -> Option<MovePathId> {
         self.parents[path.index()]
