@@ -100,7 +100,7 @@ pub(crate) fn finite_iterator_source(step: &str) -> String {
                     }}
                 }}
 
-                predicate every(value: Items) = all(value);
+                predicate every(value: Items) = all(&value);
 
                 func root(pos value: Items)
                     requires(every(value = value))

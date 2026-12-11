@@ -726,6 +726,7 @@ pub(super) const fn iteration_purpose(mode: bray_bound_tree::IterationSourceMode
     match mode {
         bray_bound_tree::IterationSourceMode::Shared => StorageAccessPurpose::Borrow(BorrowKind::Shared),
         bray_bound_tree::IterationSourceMode::Mutable => StorageAccessPurpose::Borrow(BorrowKind::Mutable),
-        bray_bound_tree::IterationSourceMode::Move => StorageAccessPurpose::Move,
+        // Consuming iteration passes the source value like a by-value argument, so a borrow source stays a copy.
+        bray_bound_tree::IterationSourceMode::Move => StorageAccessPurpose::ValueTransfer,
     }
 }

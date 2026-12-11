@@ -1,4 +1,4 @@
-use bray_bound_tree::{BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirBinaryOperator, MirBlockId, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStoreKind};
 
@@ -67,7 +67,19 @@ impl Lowerer<'_> {
             panic!("observed generator fold has its sole operand");
         };
 
-        let lowered = self.lower_expression(*operand, current)?;
+        // A shared borrow of the observed generator reads the eagerly produced folds like the generator itself.
+        let operand = match self.input.unit().view().expression(*operand) {
+            Some(BoundExpression::Structured(borrow)) if borrow.kind() == BoundStructuredExpressionKind::Borrow => {
+                let [borrowed] = borrow.operands() else {
+                    panic!("observed generator borrow has its sole operand");
+                };
+
+                *borrowed
+            }
+            _ => *operand,
+        };
+
+        let lowered = self.lower_expression(operand, current)?;
 
         let Some(current) = lowered.block else {
             return Ok(lowered);

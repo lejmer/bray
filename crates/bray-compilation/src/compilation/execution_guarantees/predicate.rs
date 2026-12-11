@@ -1175,7 +1175,7 @@ mod tests {
                 let mut finished: bool = false;
                 let mut produced: i32 = 0;
                 let values = { each item in 0..3 { produced += 1; yield false; finished = item == 2; yield true; } };
-                return finished && produced == 3 && !all(values) && any(values) && produced == 3;
+                return finished && produced == 3 && !all(&values) && any(&values) && produced == 3;
             }
             predicate positive(count: i32) = any({ each item in 0..count { yield item > 0; } });
             const func all_values(pos count: i32) -> bool { return all({ each item in 0..count { yield item < count; } }); }
@@ -1188,7 +1188,7 @@ mod tests {
                 let values = { each item in 0..3 {
                     yield if item == 0 { yield false; } else { yield true; };
                 } };
-                return !all(values) && any(values);
+                return !all(&values) && any(&values);
             }
             const BRANCHED: bool = branched();
             func demand(pos count: i32) requires(count >= 0, direct(count = count), local()) {}
@@ -1209,6 +1209,31 @@ mod tests {
                 ("BRANCHED", true),
             ],
         );
+    }
+
+    #[test]
+    fn boolean_folds_pass_their_argument_like_a_call_argument() {
+        let fold = |first: &str, second: &str| {
+            compilation(&format!(
+                "module app; func run() -> bool {{ let values = {{ each item in 0..3 {{ yield item > 0; }} }}; \
+                 return all({first}) || any({second}); }}"
+            ))
+        };
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            fold("values", "values").check_diagnostics(),
+            DiagnosticKind::CheckingUseOfMovedStorage,
+        );
+
+        for (first, second) in [("&values", "&values"), ("&values", "values")] {
+            let borrowed = fold(first, second);
+
+            assert!(
+                !borrowed.check_diagnostics().has_errors(),
+                "{:#?}",
+                borrowed.check_diagnostics()
+            );
+        }
     }
 
     #[test]

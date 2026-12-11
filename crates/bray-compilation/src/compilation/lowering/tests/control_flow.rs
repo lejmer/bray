@@ -179,8 +179,8 @@ const CONTROL_LOWERING_SOURCE: &str = concat!(
     "    let all_items: Items = Items { fail = fail_all };\n",
     "    let any_items: Items = Items { fail = fail_any };\n",
     "    let for_items: Items = Items { fail = fail_for };\n",
-    "    let every: bool = all(all_items);\n",
-    "    let some: bool = any(any_items);\n",
+    "    let every: bool = all(&all_items);\n",
+    "    let some: bool = any(&any_items);\n",
     "\n",
     "    for item in for_items\n",
     "    {\n",
@@ -1098,14 +1098,14 @@ fn temporary_generator_iteration_evaluates_its_producer() {
 #[test]
 fn native_const_generator_folds_reuse_the_checked_storage_elision() {
     for (modifier, result, returned, elided) in [
-        ("const ", "bool", "finished && !all(alias) && (any(alias) == flag)", true),
+        ("const ", "bool", "finished && !all(&alias) && (any(&alias) == flag)", true),
         (
             "const ",
             "i32",
-            "if finished && !all(alias) && any(alias) == flag { yield 7; } else { yield 3; }",
+            "if finished && !all(&alias) && any(&alias) == flag { yield 7; } else { yield 3; }",
             true,
         ),
-        ("", "bool", "finished && !all(alias) && (any(alias) == flag)", false),
+        ("", "bool", "finished && !all(&alias) && (any(&alias) == flag)", false),
     ] {
         let source = format!(
             r#"

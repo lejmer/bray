@@ -317,7 +317,7 @@ impl BoundExpression {
                     return None;
                 };
 
-                Some((*source, IterationSourceMode::Shared))
+                Some((*source, IterationSourceMode::Move))
             }
             _ => None,
         }
