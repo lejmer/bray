@@ -12,7 +12,7 @@ mod loans;
 #[cfg(test)]
 mod test_support;
 
-pub use cleanup::{PathCleanup, ValueEnd};
+pub use cleanup::{PathCleanup, ValueEnd, cleanup_order};
 pub use dataflow::{
     BackwardAnalysis, BackwardResults, BodyLocation, ForwardAnalysis, ForwardResults, solve_backward, solve_forward,
 };

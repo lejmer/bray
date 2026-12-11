@@ -210,7 +210,7 @@ impl LoanState {
     }
 
     /// Adds what the storage borrowed by each loan in `held` holds, until nothing changes.
-    fn close_over_referents(&self, loans: &Loans, held: &mut DenseSet<LoanId>) {
+    pub(super) fn close_over_referents(&self, loans: &Loans, held: &mut DenseSet<LoanId>) {
         let mut pending = held.iter().collect::<Vec<_>>();
 
         while let Some(loan) = pending.pop() {
