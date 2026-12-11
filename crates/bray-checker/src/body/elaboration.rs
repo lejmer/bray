@@ -25,8 +25,8 @@ pub struct CleanupTypes<'body> {
 
 /// Decides the cleanup of every scope exit of a checked body.
 ///
-/// Lowering places a cleanup candidate for every owner whose scope ends at an exit: a lifecycle resolution of the
-/// owner's whole storage. Consecutive candidates in a block belong to one exit. The plan says from the body check's
+/// Lowering places a cleanup candidate for every owner whose scope ends at an exit: a task cancellation or lifecycle
+/// resolution of the owner's whole storage. Consecutive candidates of one phase in a block belong to one exit. The plan says from the body check's
 /// results which values may end there, in which order, behind which drop flag, and whether a value's finalizer step is
 /// already complete. A value that holds nothing on any path has no end, so elaboration only removes its candidate.
 pub fn cleanup_plan(
@@ -52,7 +52,7 @@ pub fn cleanup_plan(
     let mut exits = Vec::new();
 
     for block in facts.order() {
-        for run in candidate_runs(unit, *block) {
+        for (phase, run) in candidate_runs(unit, *block) {
             let first = run[0].0;
             let at = BodyLocation::Operation(first);
             let mut decided = Vec::new();
@@ -88,7 +88,7 @@ pub fn cleanup_plan(
 
                 let place = &run[index].1;
 
-                ends.resolve(at, place, facts.move_paths().root(owner), &decided[index], &mut exit)?;
+                ends.resolve(at, phase, place, facts.move_paths().root(owner), &decided[index], &mut exit)?;
             }
 
             exits.push(MirExitCleanup::new(run.iter().map(|(candidate, _)| *candidate), exit));
@@ -112,13 +112,14 @@ impl ValueEnds<'_> {
     fn resolve(
         &mut self,
         at: BodyLocation,
+        phase: MirCleanupPhase,
         place: &MirPlace,
         path: MovePathId,
         cleanup: &PathCleanup,
         ends: &mut Vec<MirValueEnd>,
     ) -> Result<(), SemanticValueStoreError> {
         match cleanup {
-            PathCleanup::Whole(end) => self.whole(at, place, (path, place), *end, ends),
+            PathCleanup::Whole(end) => self.whole(at, phase, place, (path, place), *end, ends),
             PathCleanup::Parts { rest, parts } => {
                 let paths = self.facts.move_paths();
 
@@ -134,8 +135,8 @@ impl ValueEnds<'_> {
                         .and_then(|child| parts.iter().find(|(named, _)| *named == child));
 
                     match named {
-                        Some((child, cleanup)) => self.resolve(at, &part, *child, cleanup, ends)?,
-                        None => self.whole(at, &part, (path, place), *rest, ends)?,
+                        Some((child, cleanup)) => self.resolve(at, phase, &part, *child, cleanup, ends)?,
+                        None => self.whole(at, phase, &part, (path, place), *rest, ends)?,
                     }
                 }
 
@@ -149,6 +150,7 @@ impl ValueEnds<'_> {
     fn whole(
         &mut self,
         at: BodyLocation,
+        phase: MirCleanupPhase,
         place: &MirPlace,
         flagged: (MovePathId, &MirPlace),
         end: ValueEnd,
@@ -171,9 +173,12 @@ impl ValueEnds<'_> {
             }
         };
 
-        let complete = match (self.types.finalizer)(place.ty()) {
-            Some((contract, success)) => self.obligations.finalizer_completes(at, place, &contract, success)?,
-            None => false,
+        // Only a lifecycle resolution runs the finalizer step. Task cancellation reaches into the value either way.
+        let complete = match (phase, (self.types.finalizer)(place.ty())) {
+            (MirCleanupPhase::LifecycleResolution, Some((contract, success))) => {
+                self.obligations.finalizer_completes(at, place, &contract, success)?
+            }
+            _ => false,
         };
 
         ends.push(MirValueEnd::new(place.clone(), flag, complete));
@@ -182,8 +187,12 @@ impl ValueEnds<'_> {
     }
 }
 
-/// Returns the runs of consecutive cleanup candidates in a block, each with the place of the owner it ends.
-fn candidate_runs(unit: &MirUnit, block: bray_ir::MirBlockId) -> Vec<Vec<(MirOperationId, MirPlace)>> {
+/// Returns the runs of consecutive cleanup candidates of one phase in a block, each with the place of the owner it
+/// reaches.
+fn candidate_runs(
+    unit: &MirUnit,
+    block: bray_ir::MirBlockId,
+) -> Vec<(MirCleanupPhase, Vec<(MirOperationId, MirPlace)>)> {
     let mut runs = Vec::new();
     let mut run = Vec::new();
 
@@ -194,17 +203,27 @@ fn candidate_runs(unit: &MirUnit, block: bray_ir::MirBlockId) -> Vec<Vec<(MirOpe
             .operation(*operation)
             .unwrap_or_else(|| panic!("{operation:?} belongs to its body"));
 
-        match data.kind() {
-            MirOperationKind::Cleanup {
-                phase: MirCleanupPhase::LifecycleResolution, place, ..
-            } if place.projections().is_empty() => run.push((*operation, place.clone())),
-            _ if !run.is_empty() => runs.push(std::mem::take(&mut run)),
-            _ => {}
+        let candidate = match data.kind() {
+            MirOperationKind::Cleanup { phase, place, .. } if place.projections().is_empty() => Some((*phase, place)),
+            _ => None,
+        };
+
+        if let Some((phase, _)) = run.first()
+            && candidate.is_none_or(|(next, _)| next != *phase)
+        {
+            runs.push((
+                *phase,
+                std::mem::take(&mut run).into_iter().map(|(_, candidate)| candidate).collect(),
+            ));
+        }
+
+        if let Some((phase, place)) = candidate {
+            run.push((phase, (*operation, place.clone())));
         }
     }
 
-    if !run.is_empty() {
-        runs.push(run);
+    if let Some((phase, _)) = run.first() {
+        runs.push((*phase, run.into_iter().map(|(_, candidate)| candidate).collect()));
     }
 
     runs
@@ -214,7 +233,9 @@ fn candidate_runs(unit: &MirUnit, block: bray_ir::MirBlockId) -> Vec<Vec<(MirOpe
 mod tests {
     use std::sync::Arc;
 
-    use bray_ir::{MirCleanupPlan, MirEdge, MirOperand, MirPlace, MirStorageKind, MirUnit, MirValueEnd};
+    use bray_ir::{
+        MirCleanupPhase, MirCleanupPlan, MirEdge, MirOperand, MirPlace, MirStorageKind, MirUnit, MirValueEnd,
+    };
     use bray_symbols::{
         BorrowKind, CallableExecutionContract, CallableExecutionDomain, ExecutionProperty, SymbolOrdinal,
     };
@@ -329,13 +350,14 @@ mod tests {
     }
 
     #[test]
-    fn a_finalizer_whose_step_has_nothing_to_do_is_complete() {
+    fn a_finalizer_whose_step_has_nothing_to_do_is_complete_only_where_lifecycle_resolution_runs_it() {
         let mut body = Body::new();
         let parameter = body.storage(MirStorageKind::Parameter(0));
         let owner = body.storage(MirStorageKind::Local);
         let entry = body.block();
 
         body.store(entry, &owner, MirOperand::Copy(parameter));
+        body.cleanup_in(entry, MirCleanupPhase::TaskCancellation, &owner);
         body.cleanup(entry, &owner);
         body.end(entry, RETURN);
 
@@ -356,6 +378,11 @@ mod tests {
 
         let (_, plan) = plan(body, entry, &types);
 
-        assert!(plan.exits()[0].ends()[0].complete());
+        let [cancellation, resolution] = plan.exits() else {
+            panic!("each phase is its own exit, found {:?}", plan.exits());
+        };
+
+        assert!(!cancellation.ends()[0].complete());
+        assert!(resolution.ends()[0].complete());
     }
 }
