@@ -1,5 +1,8 @@
+use bray_ir::MirStorageId;
+
 use super::facts::{MovePathId, MovePaths};
 use super::initialization::InitializationState;
+use super::loans::{LoanState, Loans};
 
 /// Whether a value ends when its owner's scope ends.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -85,12 +88,56 @@ fn value_end((initialized, uninitialized): (bool, bool), path: MovePathId) -> Va
     }
 }
 
+/// Orders the owners that end at one scope exit.
+///
+/// An owner that may hold a borrow of another owner, directly or through what it borrows, ends first. Owners without
+/// such a dependency end in reverse declaration order. `owners` lists the owners in declaration order.
+///
+/// The checked body has no dependency cycle between owners that end together, because a cycle needs a write to an owner
+/// while a borrow of it is active.
+pub fn cleanup_order(loans: &Loans, state: &LoanState, owners: &[MirStorageId]) -> Vec<MirStorageId> {
+    let depends_on = owners
+        .iter()
+        .map(|owner| {
+            let mut held = state.storage_loans(*owner).clone();
+
+            state.close_over_referents(loans, &mut held);
+
+            owners
+                .iter()
+                .map(|other| other != owner && held.iter().any(|loan| loans.loan(loan).place().storage() == *other))
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+
+    let mut ended = vec![false; owners.len()];
+    let mut order = Vec::with_capacity(owners.len());
+
+    while order.len() < owners.len() {
+        // An owner may end once no pending owner still holds a borrow of it.
+        let next = (0..owners.len())
+            .rev()
+            .find(|candidate| {
+                !ended[*candidate] && (0..owners.len()).all(|holder| ended[holder] || !depends_on[holder][*candidate])
+            })
+            .unwrap_or_else(|| panic!("owners {owners:?} ending together borrow from each other in a cycle"));
+
+        ended[next] = true;
+        order.push(owners[next]);
+    }
+
+    order
+}
+
 #[cfg(test)]
 mod tests {
-    use bray_ir::{MirBlockId, MirEdge, MirOperand, MirPlace, MirStorageKind, MirUnit};
+    use bray_ir::{MirBlockId, MirEdge, MirOperand, MirPlace, MirStorageId, MirStorageKind, MirUnit};
+    use bray_symbols::BorrowKind;
 
-    use super::{PathCleanup, ValueEnd};
-    use crate::body::facts::MovePathId;
+    use super::{PathCleanup, ValueEnd, cleanup_order};
+    use crate::body::dataflow::{BodyLocation, solve_forward};
+    use crate::body::facts::{BodyFacts, MovePathId};
+    use crate::body::loans::{LoanAnalysis, Loans};
     use crate::body::test_support::{Body, RETURN, branch, exact_path, goto, initialization_before_terminator};
 
     fn cleanup(unit: &MirUnit, block: MirBlockId, owner: &MirPlace) -> (PathCleanup, Vec<MovePathId>) {
@@ -228,6 +275,84 @@ mod tests {
                 },
                 vec![root],
             )
+        );
+    }
+
+    fn order_before_terminator(unit: &MirUnit, block: MirBlockId, owners: &[&MirPlace]) -> Vec<MirStorageId> {
+        let facts = BodyFacts::new(unit);
+        let loans = Loans::new(unit);
+        let analysis = LoanAnalysis::new(unit, &loans);
+        let results = solve_forward(unit, &facts, &analysis);
+        let owners = owners.iter().map(|owner| owner.storage()).collect::<Vec<_>>();
+        let mut order = None;
+
+        results.replay(&analysis, unit, block, |location, state| {
+            if location == BodyLocation::Terminator(block) {
+                order = Some(cleanup_order(&loans, state, &owners));
+            }
+        });
+
+        order.expect("the block's terminator is replayed")
+    }
+
+    #[test]
+    fn owners_without_borrows_between_them_end_in_reverse_declaration_order() {
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+
+        let [first, second] = [
+            body.storage(MirStorageKind::Local),
+            body.storage(MirStorageKind::Local),
+        ];
+
+        let entry = body.block();
+
+        body.store(entry, &first, MirOperand::Copy(parameter.clone()));
+        body.store(entry, &second, MirOperand::Copy(parameter));
+        body.end(entry, RETURN);
+
+        let unit = body.finish(entry);
+
+        assert_eq!(
+            order_before_terminator(&unit, entry, &[&first, &second]),
+            [second.storage(), first.storage()]
+        );
+    }
+
+    #[test]
+    fn an_owner_that_holds_a_borrow_of_a_later_owner_ends_first() {
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+
+        let [holder, reference, borrowed] = [
+            body.storage(MirStorageKind::Local),
+            body.storage(MirStorageKind::Local),
+            body.storage(MirStorageKind::Local),
+        ];
+
+        let entry = body.block();
+
+        body.store(entry, &borrowed, MirOperand::Copy(parameter));
+
+        let borrow = body.borrow(entry, BorrowKind::Shared, &borrowed);
+
+        body.store(entry, &reference, MirOperand::Value(borrow));
+
+        let through = body.borrow(entry, BorrowKind::Shared, &reference);
+
+        body.store(entry, &holder, MirOperand::Value(through));
+        body.end(entry, RETURN);
+
+        let unit = body.finish(entry);
+
+        assert_eq!(
+            order_before_terminator(&unit, entry, &[&holder, &borrowed]),
+            [holder.storage(), borrowed.storage()]
+        );
+
+        assert_eq!(
+            order_before_terminator(&unit, entry, &[&holder, &reference, &borrowed]),
+            [holder.storage(), reference.storage(), borrowed.storage()]
         );
     }
 }
