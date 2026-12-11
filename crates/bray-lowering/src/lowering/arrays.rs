@@ -57,7 +57,6 @@ impl Lowerer<'_> {
         phase: MirCleanupPhase,
         mut cursor: CleanupPartCursor,
         mut value: Option<(MirValueId, TypeId)>,
-        present: Option<&MirPlace>,
     ) -> Result<(MirBlockId, Option<(MirValueId, TypeId)>), LoweringError> {
         let access = cursor.access;
         let depth = cursor.depth;
@@ -82,31 +81,16 @@ impl Lowerer<'_> {
                             )
                         });
 
-                    (block, value) = if let Some(present) = present {
-                        self.guarded_cleanup_region(
-                            block,
-                            source,
-                            Self::retained_place(place),
-                            Some(guard),
-                            value,
-                            |lowerer, reached, _, value| {
-                                lowerer.set_boolean_guard(reached, source, present, true)?;
-
-                                Ok((reached, value))
-                            },
-                        )?
-                    } else {
-                        self.push_guarded_cleanup(
-                            block,
-                            source,
-                            phase,
-                            Self::retained_place(place),
-                            Some(guard),
-                            part.plan.release(),
-                            false,
-                            value,
-                        )?
-                    };
+                    (block, value) = self.push_guarded_cleanup(
+                        block,
+                        source,
+                        phase,
+                        Self::retained_place(place),
+                        Some(guard),
+                        part.plan.release(),
+                        false,
+                        value,
+                    )?;
                 }
 
                 cursor.range.start += 1;
@@ -120,18 +104,11 @@ impl Lowerer<'_> {
 
             let group = cursor.range.start..cursor.range.start + count;
 
-            if present.is_some() && matches!(projection.projection(), StorageCleanupProjectionKind::OwnedTarget(_)) {
-                // The following release guard already records an owner duty.
-                // Selecting cleanup must not acquire a backing-storage loan.
-                cursor.range.start = group.end;
-                continue;
-            }
-
             let end = cursor.end.take();
             let next = group.end;
 
             (block, value) =
-                self.push_part_cleanup_group(block, source, phase, &cursor, group, projection, value, present, end)?;
+                self.push_part_cleanup_group(block, source, phase, &cursor, group, projection, value, end)?;
 
             cursor.range.start = next;
         }
@@ -149,7 +126,6 @@ impl Lowerer<'_> {
         group: Range<usize>,
         projection: bray_bound_tree::StorageCleanupProjection,
         value: Option<(MirValueId, TypeId)>,
-        present: Option<&MirPlace>,
         end: Option<MirPlace>,
     ) -> Result<(MirBlockId, Option<(MirValueId, TypeId)>), LoweringError> {
         let place = &cursor.place;
@@ -188,14 +164,7 @@ impl Lowerer<'_> {
                         let target =
                             lowerer.project_owned_target(block, source, &place, call, projection.result_type())?;
 
-                        lowerer.push_part_cleanup(
-                            block,
-                            source,
-                            phase,
-                            cursor.select(target, group, depth + 1),
-                            value,
-                            present,
-                        )
+                        lowerer.push_part_cleanup(block, source, phase, cursor.select(target, group, depth + 1), value)
                     },
                 )
             }
@@ -217,7 +186,7 @@ impl Lowerer<'_> {
                     projection.result_type(),
                 );
 
-                self.push_part_cleanup(block, source, phase, cursor.select(projected, group, depth + 1), value, present)
+                self.push_part_cleanup(block, source, phase, cursor.select(projected, group, depth + 1), value)
             }
             StorageCleanupProjectionKind::ArrayElements(_) => self.push_array_part_cleanup(
                 block,
@@ -226,7 +195,6 @@ impl Lowerer<'_> {
                 cursor.select(Self::retained_place(place), group, depth),
                 projection.result_type(),
                 value,
-                present,
                 end,
             ),
         }
@@ -244,7 +212,6 @@ impl Lowerer<'_> {
         cursor: CleanupPartCursor,
         element: TypeId,
         value: Option<(MirValueId, TypeId)>,
-        present: Option<&MirPlace>,
         end: Option<MirPlace>,
     ) -> Result<(MirBlockId, Option<(MirValueId, TypeId)>), LoweringError> {
         let usize_type = self.representation_type(RepresentationRole::ScalarUsize)?;
@@ -287,7 +254,6 @@ impl Lowerer<'_> {
             phase,
             cursor.select(element_place, cursor.range.clone(), cursor.depth + 1),
             cleanup.body_value.zip(value.map(|(_, ty)| ty)),
-            present,
         )?;
 
         cleanup.close(

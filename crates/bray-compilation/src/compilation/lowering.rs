@@ -1,3 +1,4 @@
+mod elaboration;
 mod query;
 mod requirements;
 

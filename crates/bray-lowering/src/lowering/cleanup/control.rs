@@ -535,7 +535,6 @@ impl<'unit> Lowerer<'unit> {
                 phase,
                 crate::lowering::arrays::CleanupPartCursor::new(access, place, parts, 0),
                 value,
-                None,
             )
         })
     }

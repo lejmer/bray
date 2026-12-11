@@ -19,7 +19,8 @@ pub struct CleanupTypes<'body> {
     /// The declared execution contract of a type's finalizer, and the success variant of its `Result` when it returns
     /// one. `None` means the type has no finalizer.
     pub finalizer: &'body dyn Fn(TypeId) -> Option<(Arc<CallableExecutionContract>, Option<UnionVariantSymbolId>)>,
-    /// The parts of a value of a type that end by themselves when the value ends by its parts.
+    /// The parts of a value of a type that end by themselves when the value ends by its parts. A type whose parts need
+    /// no cleanup lists none.
     pub parts: &'body dyn Fn(TypeId) -> Vec<MirProjection>,
 }
 
@@ -204,7 +205,9 @@ fn candidate_runs(
             .unwrap_or_else(|| panic!("{operation:?} belongs to its body"));
 
         let candidate = match data.kind() {
-            MirOperationKind::Cleanup { phase, place, .. } if place.projections().is_empty() => Some((*phase, place)),
+            MirOperationKind::Cleanup { phase, place, .. } if unit.is_cleanup_candidate(*operation) => {
+                Some((*phase, place))
+            }
             _ => None,
         };
 
@@ -245,7 +248,6 @@ mod tests {
     use crate::body::obligations::Obligations;
     use crate::body::terms::BodyTerms;
     use crate::body::test_support::{Body, RETURN, branch, goto};
-    use crate::execution_guarantees::ValueTypes;
 
     fn plan(body: Body, entry: bray_ir::MirBlockId, types: &CleanupTypes<'_>) -> (MirUnit, MirCleanupPlan) {
         let (unit, constants) = body.finish_with_constants(entry);
@@ -259,7 +261,6 @@ mod tests {
             &terms,
             &constants,
             &|_| Arc::new([]),
-            Arc::new(ValueTypes::default()),
         );
 
         let plan = cleanup_plan(&unit, &facts, &obligations, types).expect("test clauses decode");

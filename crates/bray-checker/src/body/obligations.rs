@@ -36,12 +36,20 @@ pub struct Obligations<'body> {
 }
 
 impl<'body> Obligations<'body> {
+    /// Prepares the obligations of one body. Facts about the values of integer types need the body's value types,
+    /// which only the checks of `requires` provide.
+    pub fn new(
+        unit: &'body MirUnit,
+        facts: &'body BodyFacts,
+        terms: &'body BodyTerms<'body>,
+        constants: &'body SemanticValueStore,
+        clauses: CallClauses<'body>,
+    ) -> Self {
+        Self::with_types(unit, facts, terms, constants, clauses, Arc::new(ValueTypes::default()))
+    }
+
     /// Prepares the obligations of one body. `types` describes the values its terms mention.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the MIR body check builds its value types once it replaces the old checker")
-    )]
-    pub(crate) fn new(
+    pub(crate) fn with_types(
         unit: &'body MirUnit,
         facts: &'body BodyFacts,
         terms: &'body BodyTerms<'body>,
@@ -425,7 +433,9 @@ mod tests {
             ..ValueTypes::default()
         };
 
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, &|_| Arc::new([]), Arc::new(types));
+        let obligations =
+            Obligations::with_types(&unit, &facts, &terms, &constants, &|_| Arc::new([]), Arc::new(types));
+
         let value = terms.operand_at(BodyLocation::Terminator(entry), &read);
         let zero = terms.operand_at(BodyLocation::Terminator(entry), &zero);
         let nonzero = ExecutionCondition::operation(BoundOperator::NotEqual, vec![value.clone(), zero.clone()]);
@@ -478,14 +488,7 @@ mod tests {
         let facts = BodyFacts::new(&unit);
         let terms = BodyTerms::new(&unit, &facts, &constants);
 
-        let obligations = Obligations::new(
-            &unit,
-            &facts,
-            &terms,
-            &constants,
-            &|_| Arc::new([]),
-            Arc::new(ValueTypes::default()),
-        );
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, &|_| Arc::new([]));
 
         let is_three = ExecutionCondition::operation(
             BoundOperator::Equal,
@@ -537,14 +540,7 @@ mod tests {
         let facts = BodyFacts::new(&unit);
         let terms = BodyTerms::new(&unit, &facts, &constants);
 
-        let obligations = Obligations::new(
-            &unit,
-            &facts,
-            &terms,
-            &constants,
-            &|_| Arc::new([]),
-            Arc::new(ValueTypes::default()),
-        );
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, &|_| Arc::new([]));
 
         let ty = constants.unborrowed_type(unit.operand_type(&read).expect("a parameter has a type"));
         let none = ConstantValueData::new(ty, ConstantValueKind::NullableAbsent);
@@ -645,14 +641,7 @@ mod tests {
             let facts = BodyFacts::new(&unit);
             let terms = BodyTerms::new(&unit, &facts, &constants);
 
-            let obligations = Obligations::new(
-                &unit,
-                &facts,
-                &terms,
-                &constants,
-                &call_clauses,
-                Arc::new(ValueTypes::default()),
-            );
+            let obligations = Obligations::new(&unit, &facts, &terms, &constants, &call_clauses);
 
             let call = unit
                 .block(calling)
@@ -712,14 +701,7 @@ mod tests {
         let facts = BodyFacts::new(&unit);
         let terms = BodyTerms::new(&unit, &facts, &constants);
 
-        let obligations = Obligations::new(
-            &unit,
-            &facts,
-            &terms,
-            &constants,
-            &|_| Arc::new([]),
-            Arc::new(ValueTypes::default()),
-        );
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, &|_| Arc::new([]));
 
         let MirOperand::Constant { value: zero, .. } = zero else {
             unreachable!("a test constant is a constant operand");

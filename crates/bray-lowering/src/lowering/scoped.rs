@@ -610,22 +610,11 @@ impl Lowerer<'_> {
 
         // Publish ownership before discarding the former success value. A disposal
         // failure joins the exit's collection, whose failure route abandons the error.
-        let mut broadcast = self.begin_cleanup_broadcast(error, source)?;
+        let broadcast = self.begin_cleanup_broadcast(error, source)?;
 
-        for &access in plan.cancellation_broadcast() {
-            broadcast = self
-                .push_cleanup_access(
-                    broadcast,
-                    source,
-                    bray_ir::MirCleanupPhase::TaskCancellation,
-                    access,
-                    false,
-                    None,
-                )?
-                .0;
-        }
+        let broadcast = self.push_exit_owners(broadcast, source, bray_ir::MirCleanupPhase::TaskCancellation, plan)?;
 
-        let mut lifecycle = self
+        let lifecycle = self
             .builder
             .push_block(Self::retained_source(source), bray_ir::MirBlockKind::LifecycleResolution)?;
 
@@ -636,27 +625,8 @@ impl Lowerer<'_> {
             bray_ir::MirEdge::new(lifecycle, []),
         );
 
-        match plan.lifecycle_schedule() {
-            bray_bound_tree::StorageCleanupSchedule::Fixed(order) => {
-                for &access in order.iter() {
-                    let completed = self.input.finalizer_is_complete(plan.exit(), access);
-
-                    lifecycle = self
-                        .push_cleanup_access(
-                            lifecycle,
-                            source,
-                            bray_ir::MirCleanupPhase::LifecycleResolution,
-                            access,
-                            completed,
-                            None,
-                        )?
-                        .0;
-                }
-            }
-            schedule @ bray_bound_tree::StorageCleanupSchedule::Conditional { priority, .. } => {
-                lifecycle = self.push_conditional_lifecycle(lifecycle, source, plan.point(), schedule, priority)?;
-            }
-        }
+        let lifecycle =
+            self.push_exit_owners(lifecycle, source, bray_ir::MirCleanupPhase::LifecycleResolution, plan)?;
 
         Ok(lifecycle)
     }

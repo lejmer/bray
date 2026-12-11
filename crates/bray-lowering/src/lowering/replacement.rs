@@ -242,7 +242,7 @@ impl Lowerer<'_> {
             .with_range(range);
 
             return self
-                .push_part_cleanup(block, source, phase, cursor, None, None)
+                .push_part_cleanup(block, source, phase, cursor, None)
                 .map(|(block, _)| block);
         }
 

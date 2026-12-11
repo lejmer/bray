@@ -99,6 +99,8 @@ impl Body {
                 None,
             )
             .expect("test operation fits");
+
+        self.builder.mark_cleanup_candidate(block);
     }
 
     pub(super) fn destroy(&mut self, block: MirBlockId, place: &MirPlace) {

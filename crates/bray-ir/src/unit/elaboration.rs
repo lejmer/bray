@@ -120,7 +120,7 @@ impl MirValueEnd {
 
 /// Applies a cleanup plan to a checked body.
 ///
-/// Each exit's candidates must be consecutive whole-owner cleanups of one phase at the end of their block's effects, and
+/// The plan replaces every cleanup candidate of the body. Each exit's candidates must be consecutive whole-owner cleanups of one phase at the end of their block's effects, and
 /// the block's terminator must read no SSA value, so the exit can continue in a new block. Each value end becomes the
 /// last effect of its own block, in the exit's phase and collection. A complete lifecycle end becomes a destruction. A flagged end runs only on the branch where its drop flag is set. Each drop flag is a
 /// boolean of `flag_type` that starts set for a parameter's value and clear otherwise, and follows every effect on its
@@ -138,6 +138,12 @@ pub fn elaborate_cleanup(
         .iter()
         .flat_map(|exit| exit.candidates().iter().copied())
         .collect::<BTreeSet<_>>();
+
+    assert!(
+        candidates.iter().eq(unit.cleanup_candidates()),
+        "the plan for {:?} replaces exactly the body's cleanup candidates",
+        unit.key()
+    );
 
     let flags = plan
         .flags()
@@ -595,10 +601,14 @@ mod tests {
         }
 
         fn candidate(&mut self, block: MirBlockId, phase: MirCleanupPhase, owner: &MirPlace) -> MirOperationId {
-            self.push(
+            let candidate = self.push(
                 block,
                 MirOperationKind::Cleanup { phase, place: owner.clone(), collection: None },
-            )
+            );
+
+            self.builder.mark_cleanup_candidate(block);
+
+            candidate
         }
 
         fn end(&mut self, block: MirBlockId, kind: MirTerminatorKind) {
