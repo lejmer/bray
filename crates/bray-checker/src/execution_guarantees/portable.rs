@@ -59,6 +59,7 @@ fn encode_part(
             ConstantTermData::Value(values.intern_constant_value(value.as_ref().clone())?)
         }
         K::Input(name) => return encode_input(values, name, inputs),
+        K::BodyValue(name, _) => panic!("body value {name:?} left the body that names it"),
         K::Result => {
             let Ok(ordinal) = u32::try_from(inputs.len()) else {
                 return Ok(None);

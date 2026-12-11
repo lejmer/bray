@@ -321,6 +321,7 @@ impl ValueTypes {
             K::Call(_, _, _, _, returned) => returned.map(|returned| returned.ty),
             K::Expression(expression) => self.expressions.as_ref()?.expression(*expression).map(|result| result.ty()),
             K::Literal(value) => Some(value.ty()),
+            K::BodyValue(_, ty) => Some(*ty),
             _ => None,
         }
     }

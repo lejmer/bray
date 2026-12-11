@@ -1,8 +1,8 @@
 //! A small builder of MIR bodies for the body check's tests.
 
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirProjectionKind, MirSourceAnchor,
-    MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind, MirValueId,
+    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirProjectionKind,
+    MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind, MirValueId,
 };
 use bray_symbols::{BorrowKind, TypeId};
 
@@ -14,6 +14,7 @@ pub(super) struct Body {
     pub(super) builder: MirUnitBuilder,
     pub(super) source: MirSourceAnchor,
     pub(super) ty: TypeId,
+    pub(super) values: bray_symbols::SemanticValueStore,
 }
 
 impl Body {
@@ -27,8 +28,9 @@ impl Body {
             bray_testing::test_mir_target(),
         );
 
-        let ty = bray_symbols::SemanticValueStore::try_new()
-            .expect("test semantic value store is available")
+        let values = bray_symbols::SemanticValueStore::try_new().expect("test semantic value store is available");
+
+        let ty = values
             .intern_type(bray_symbols::TypeData::tuple([]))
             .expect("the unit type interns");
 
@@ -36,6 +38,7 @@ impl Body {
             builder,
             source: MirSourceAnchor::from(bound.key().source()),
             ty,
+            values,
         }
     }
 
@@ -109,6 +112,42 @@ impl Body {
 
     pub(super) fn part(&self, place: &MirPlace, ordinal: u32) -> MirPlace {
         place.project(MirProjectionKind::TupleField(ordinal), self.ty)
+    }
+
+    pub(super) fn constant(&self, value: i64) -> MirOperand {
+        let data = bray_symbols::ConstantValueData::new(
+            self.ty,
+            bray_symbols::ConstantValueKind::Integer(crate::constant::from_big_integer(value.into())),
+        );
+
+        MirOperand::Constant {
+            value: self.values.intern_constant_value(data).expect("test constant interns"),
+            ty: self.ty,
+        }
+    }
+
+    pub(super) fn binary(
+        &mut self,
+        block: MirBlockId,
+        operator: MirBinaryOperator,
+        left: MirOperand,
+        right: MirOperand,
+    ) -> MirValueId {
+        self.builder
+            .push_operation(
+                block,
+                self.source.clone(),
+                MirOperationKind::Binary { operator, left, right },
+                Some(self.ty),
+            )
+            .expect("test operation fits")
+            .result()
+            .expect("a binary operation has a result")
+    }
+
+    /// Finishes the body and returns the store that owns its constants.
+    pub(super) fn finish_with_constants(self, entry: MirBlockId) -> (MirUnit, bray_symbols::SemanticValueStore) {
+        (self.builder.finish(entry), self.values)
     }
 
     pub(super) fn deref(&self, place: &MirPlace) -> MirPlace {

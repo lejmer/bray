@@ -1,5 +1,6 @@
 use bray_ir::{
-    MirOperation, MirPlaceEffect, MirProjection, MirStorageId, MirStorageKind, MirSuccessor, MirTerminatorKind, MirUnit,
+    MirBlockId, MirOperation, MirOperationId, MirPlaceEffect, MirProjection, MirStorageId, MirStorageKind,
+    MirSuccessor, MirTerminatorKind, MirUnit,
 };
 
 use super::dataflow::ForwardAnalysis;
@@ -129,22 +130,22 @@ impl ForwardAnalysis for InitializationAnalysis<'_> {
         state
     }
 
-    fn apply_operation(&self, state: &mut Self::State, operation: &MirOperation) {
+    fn apply_operation(&self, state: &mut Self::State, _: MirOperationId, operation: &MirOperation) {
         operation
             .kind()
             .for_each_place_effect(|storage, projections, effect| self.apply(state, storage, projections, effect));
     }
 
-    fn apply_terminator(&self, state: &mut Self::State, terminator: &MirTerminatorKind) {
+    fn apply_terminator(&self, state: &mut Self::State, _: MirBlockId, terminator: &MirTerminatorKind) {
         terminator
             .for_each_place_effect(|storage, projections, effect| self.apply(state, storage, projections, effect));
     }
 
-    fn apply_edge(&self, state: &mut Self::State, successor: &MirSuccessor<'_>) {
+    fn apply_edge(&self, state: &mut Self::State, _: MirBlockId, successor: &MirSuccessor<'_>) {
         successor.for_each_place_effect(|storage, projections, effect| self.apply(state, storage, projections, effect));
     }
 
-    fn join(&self, state: &mut Self::State, incoming: &Self::State) -> bool {
+    fn join(&self, state: &mut Self::State, _: MirBlockId, incoming: &Self::State) -> bool {
         let initialized = state.maybe_initialized.union_with(&incoming.maybe_initialized);
         let uninitialized = state.maybe_uninitialized.union_with(&incoming.maybe_uninitialized);
 
