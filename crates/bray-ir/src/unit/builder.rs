@@ -587,8 +587,8 @@ impl MirUnitBuilder {
         self.cleanup_continuation = Some(continuation);
     }
 
-    /// Marks the last effect of a block as a cleanup candidate: the cleanup of a whole owner whose scope ends there,
-    /// which cleanup elaboration replaces with the ends the body check decides.
+    /// Marks the last effect of a block as a cleanup candidate: the cleanup of an owner whose scope ends there, or of
+    /// a value that an assignment replaces, which cleanup elaboration replaces with the ends the body check decides.
     pub fn mark_cleanup_candidate(&mut self, block: MirBlockId) {
         let operation = *self.blocks[self.block_index(block)]
             .operations
@@ -598,8 +598,8 @@ impl MirUnitBuilder {
         let index = operation.to_index().expect("operation slot fits usize");
 
         assert!(
-            matches!(&self.operations[index].kind, MirOperationKind::Cleanup { place, .. } if place.projections().is_empty()),
-            "a cleanup candidate cleans a whole owner: {:?}",
+            matches!(&self.operations[index].kind, MirOperationKind::Cleanup { .. }),
+            "a cleanup candidate is a cleanup: {:?}",
             self.operations[index].kind
         );
 

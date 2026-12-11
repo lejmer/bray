@@ -28,10 +28,11 @@ pub struct CleanupTypes<'body> {
 
 /// Decides the cleanup of every scope exit of a checked body.
 ///
-/// Lowering places a cleanup candidate for every owner whose scope ends at an exit: a task cancellation or lifecycle
-/// resolution of the owner's whole storage. Consecutive candidates of one phase in a block belong to one exit. The plan says from the body check's
-/// results which values may end there, in which order, behind which drop flag, and whether a value's finalizer step is
-/// already complete. A value that holds nothing on any path has no end, so elaboration only removes its candidate.
+/// Lowering places a cleanup candidate, a task cancellation or lifecycle resolution, for every owner whose scope ends at
+/// an exit and for the value an assignment replaces. Consecutive candidates of one phase in a block belong to one exit.
+/// The plan says from the body check's results which values may end there, in which order, behind which drop flag, and
+/// whether a value's finalizer step is already complete. A value that holds nothing on any path has no end, so
+/// elaboration only removes its candidate. A value behind a dereference, an index or a slice always holds one.
 pub fn cleanup_plan(
     unit: &MirUnit,
     facts: &BodyFacts,
@@ -67,7 +68,11 @@ pub fn cleanup_plan(
 
                     decided = run
                         .iter()
-                        .map(|(_, owner)| PathCleanup::decide(paths, state, paths.root(owner.storage())))
+                        .map(|(_, place)| {
+                            paths
+                                .exact(place.storage(), place.projections())
+                                .map(|path| (path, PathCleanup::decide(paths, state, path)))
+                        })
                         .collect();
                 }
             });
@@ -91,7 +96,10 @@ pub fn cleanup_plan(
 
                 let place = &run[index].1;
 
-                ends.resolve(at, phase, place, facts.move_paths().root(owner), &decided[index], &mut exit)?;
+                match &decided[index] {
+                    Some((path, cleanup)) => ends.resolve(at, phase, place, *path, cleanup, &mut exit)?,
+                    None => ends.push(at, phase, place, None, &mut exit)?,
+                }
             }
 
             exits.push(MirExitCleanup::new(run.iter().map(|(candidate, _)| *candidate), exit));
@@ -176,6 +184,18 @@ impl ValueEnds<'_> {
             }
         };
 
+        self.push(at, phase, place, flag, ends)
+    }
+
+    /// Adds the end of the value in `place`, behind a drop flag when `flag` names one.
+    fn push(
+        &mut self,
+        at: BodyLocation,
+        phase: MirCleanupPhase,
+        place: &MirPlace,
+        flag: Option<usize>,
+        ends: &mut Vec<MirValueEnd>,
+    ) -> Result<(), SemanticValueStoreError> {
         // Only a lifecycle resolution runs the finalizer step. Task cancellation reaches into the value either way.
         let complete = match (phase, (self.types.finalizer)(place.ty())) {
             (MirCleanupPhase::LifecycleResolution, Some((contract, success))) => {
@@ -353,6 +373,72 @@ mod tests {
         let (_, plan) = plan(body, entry, &types);
 
         assert_eq!(plan.exits()[0].ends(), [end(&kept, None)]);
+    }
+
+    #[test]
+    fn a_replaced_value_ends_by_its_own_initialization_and_always_ends_behind_a_reference() {
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+
+        let [owner, target, reference, sink] = [
+            body.storage(MirStorageKind::Local),
+            body.storage(MirStorageKind::Local),
+            body.storage(MirStorageKind::Local),
+            body.storage(MirStorageKind::Temporary),
+        ];
+
+        let (maybe_moved, kept) = (body.part(&owner, 0), body.part(&owner, 1));
+
+        let behind = body.deref(&reference);
+
+        let [entry, moving, first, second, third] = [
+            body.block(),
+            body.block(),
+            body.block(),
+            body.block(),
+            body.block(),
+        ];
+
+        body.store(entry, &owner, MirOperand::Copy(parameter.clone()));
+        body.store(entry, &target, MirOperand::Copy(parameter.clone()));
+
+        let loan = body.borrow(entry, BorrowKind::Mutable, &target);
+
+        body.store(entry, &reference, MirOperand::Value(loan));
+        body.end(entry, branch(&parameter, MirEdge::new(moving, []), MirEdge::new(first, [])));
+        body.store(moving, &sink, MirOperand::Move(maybe_moved.clone()));
+        body.end(moving, goto(first));
+
+        // Each replacement ends the old value and writes the new one in the next block.
+        for (block, next, place) in [
+            (first, second, &maybe_moved),
+            (second, third, &kept),
+            (third, third, &behind),
+        ] {
+            body.cleanup(block, place);
+
+            if block == next {
+                body.end(block, RETURN);
+            } else {
+                body.end(block, goto(next));
+                body.store(next, place, MirOperand::Copy(parameter.clone()));
+            }
+        }
+
+        let (_, plan) = plan(body, entry, &PLAIN);
+
+        let ends = plan.exits().iter().map(|exit| exit.ends().to_vec()).collect::<Vec<_>>();
+
+        assert_eq!(
+            ends,
+            [
+                vec![end(&maybe_moved, Some(0))],
+                vec![end(&kept, None)],
+                vec![end(&behind, None)]
+            ]
+        );
+
+        assert_eq!(plan.flags(), [maybe_moved]);
     }
 
     #[test]

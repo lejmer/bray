@@ -227,6 +227,10 @@ impl Lowerer<'_> {
         place: &MirPlace,
         plan: &StorageReplacementDecision,
     ) -> Result<MirBlockId, LoweringError> {
+        if let Some(place) = self.elaborated_replacement(plan.access(), place)? {
+            return self.push_cleanup_candidates(block, source, phase, &[place]);
+        }
+
         let owned = self.ownership_place(place);
         let state = self.initialization_guards.get(&owned.storage());
 

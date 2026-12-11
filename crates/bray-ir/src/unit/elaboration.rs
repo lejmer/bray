@@ -120,7 +120,7 @@ impl MirValueEnd {
 
 /// Applies a cleanup plan to a checked body.
 ///
-/// The plan replaces every cleanup candidate of the body. Each exit's candidates must be consecutive whole-owner cleanups of one phase at the end of their block's effects, and
+/// The plan replaces every cleanup candidate of the body. Each exit's candidates must be consecutive cleanups of one phase, of different storages, at the end of their block's effects, and
 /// the block's terminator must read no SSA value, so the exit can continue in a new block. Each value end becomes the
 /// last effect of its own block, in the exit's phase and collection. A complete lifecycle end becomes a destruction. A flagged end runs only on the branch where its drop flag is set. Each drop flag is a
 /// boolean of `flag_type` that starts set for a parameter's value and clear otherwise, and follows every effect on its
@@ -454,17 +454,17 @@ impl Elaboration<'_> {
             };
 
             assert!(
-                place.projections().is_empty(),
-                "cleanup candidate {candidate:?} ends a whole owner"
-            );
-
-            assert!(
                 shared.is_none_or(|shared| shared == (phase, collection)),
                 "the candidates of one exit share their phase and collection"
             );
 
             shared = Some((phase, collection));
-            sources.insert(place.storage(), operation.source());
+
+            assert!(
+                sources.insert(place.storage(), operation.source()).is_none(),
+                "the candidates of one exit end different storages"
+            );
+
             builder.remove_operation(*candidate);
         }
 
