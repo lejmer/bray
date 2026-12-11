@@ -61,7 +61,9 @@ pub(crate) use portable::decode as decode_condition;
 pub use portable::{execution_condition_from_term, execution_condition_from_type_term, execution_condition_term};
 
 pub use clause::ExecutionClauseId;
-pub(crate) use solver::{FactGroups, Facts, Range, ScalarType, ValueTypes};
+#[cfg(test)]
+pub(crate) use solver::ScalarType;
+pub(crate) use solver::{FactGroups, Facts, Range, ValueTypes};
 
 pub(crate) use witness::{
     AddressDependencies, ExecutionGuarantee, ExecutionWitness, ExecutionWitnesses, rename_witnesses,

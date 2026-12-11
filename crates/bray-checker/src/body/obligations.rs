@@ -36,6 +36,10 @@ pub struct Obligations<'body> {
 
 impl<'body> Obligations<'body> {
     /// Prepares the obligations of one body. `types` describes the values its terms mention.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the MIR body check builds its value types once it replaces the old checker")
+    )]
     pub(crate) fn new(
         unit: &'body MirUnit,
         facts: &'body BodyFacts,
