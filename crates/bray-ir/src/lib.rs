@@ -14,7 +14,6 @@ mod block;
 mod continuation;
 mod control;
 mod effect;
-mod elaboration;
 mod frame;
 mod helper;
 mod id;
@@ -44,7 +43,6 @@ pub use control::{
     MirSwitchCase, MirTerminator, MirTerminatorKind,
 };
 pub use effect::{MirPlaceEffect, MirSuccessor};
-pub use elaboration::{MirCleanupPlan, MirExitCleanup, MirValueEnd};
 pub use frame::{MirFrameComposition, MirFrameDescriptor, MirFrameReference, MirFrameRetention, MirFrameState};
 pub use helper::{MirDestructionDisposition, MirHelperReference, MirStandardLibraryHelper};
 pub use id::{MirBlockId, MirFrameStateId, MirOperationId, MirStorageId, MirUnitId, MirValueId};
@@ -64,10 +62,11 @@ pub use source::{MirSourceAnchor, MirSourceOrigin};
 pub use storage::{MirPlace, MirProjection, MirProjectionKind, MirStorage, MirStorageKind};
 pub use target::MirTargetContract;
 pub use unit::{
-    MirCapacityError, MirExecutableTemplateId, MirGeneratedLifecycleKey, MirGeneratedLifecycleRole,
-    MirImportedExecutableKey, MirInlineParameters, MirReconstructionMappings, MirUnit, MirUnitBuilder, MirUnitKey,
-    MirUnitKind, MirValidationError, MirValidationSite, MirValidationSubject, append_cleanup_continuation, inline_call,
-    reachable_blocks, reconstruct_reachable, reconstruct_with_edits,
+    MirCapacityError, MirCleanupPlan, MirExecutableTemplateId, MirExitCleanup, MirGeneratedLifecycleKey,
+    MirGeneratedLifecycleRole, MirImportedExecutableKey, MirInlineParameters, MirReconstructionMappings, MirUnit,
+    MirUnitBuilder, MirUnitKey, MirUnitKind, MirValidationError, MirValidationSite, MirValidationSubject, MirValueEnd,
+    append_cleanup_continuation, elaborate_cleanup, inline_call, reachable_blocks, reconstruct_reachable,
+    reconstruct_with_edits,
 };
 pub use value::{MirImmediateValue, MirOperand, MirValue, MirValueOrigin};
 pub use walk::{MirVisitControl, MirVisitor, for_each_operation_storage, for_each_terminator_storage, walk_mir_unit};

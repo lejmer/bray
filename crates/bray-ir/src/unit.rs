@@ -1,4 +1,5 @@
 mod builder;
+mod elaboration;
 mod error;
 mod kind;
 pub(crate) mod local_id_remap;
@@ -9,6 +10,7 @@ mod substitution;
 mod validation;
 
 pub use builder::MirUnitBuilder;
+pub use elaboration::{MirCleanupPlan, MirExitCleanup, MirValueEnd, elaborate_cleanup};
 pub use error::MirCapacityError;
 pub use kind::MirUnitKind;
 pub use model::{
