@@ -461,7 +461,7 @@ impl<'unit> Lowerer<'unit> {
                 None,
             ),
             CleanupEntry::Ordinary(coverage) => {
-                self.finish_ordinary_cleanup(current, source, destination, value, exit, &plans, input_exit, coverage)
+                self.finish_ordinary_cleanup(current, source, destination, value, exit, scope_depth, coverage)
             }
         }
     }

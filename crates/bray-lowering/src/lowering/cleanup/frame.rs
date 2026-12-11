@@ -219,7 +219,6 @@ impl Lowerer<'_> {
         // This callback has its own incident destinations. A suspended lifecycle
         // operation retains its original pending outcome and continuation.
         let previous = self.cleanup_outcome.replace(outcome);
-        let failures = self.ordinary_cleanup_failure.take();
         let mut block = entry;
 
         if let Some(place) = completion {
@@ -262,7 +261,6 @@ impl Lowerer<'_> {
         )?;
 
         self.cleanup_outcome = previous;
-        self.ordinary_cleanup_failure = failures;
 
         Ok(entry)
     }

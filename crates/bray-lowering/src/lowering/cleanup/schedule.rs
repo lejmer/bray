@@ -9,8 +9,6 @@ use crate::lowering::LoweringError;
 use crate::lowering::arrays::CleanupPartCursor;
 use crate::lowering::lowerer::Lowerer;
 
-use super::steps::CleanupStep;
-
 impl Lowerer<'_> {
     pub(in crate::lowering) fn push_conditional_lifecycle(
         &mut self,
@@ -128,25 +126,15 @@ impl Lowerer<'_> {
             }
 
             let discharged = self.input.finalizer_is_complete(exit.exit(), access);
-            let occurrence = self.cleanup_occurrence;
 
-            let (resolved, _) = self.with_cleanup_remainder(
-                || {
-                    let remaining = selected.iter().copied().filter(|other| *other != access).collect();
-
-                    CleanupStep::conditional(occurrence, exit, schedule, remaining)
-                },
-                |lowerer| {
-                    lowerer.push_cleanup_place(
-                        ready,
-                        source,
-                        MirCleanupPhase::LifecycleResolution,
-                        access,
-                        Self::retained_place(place),
-                        discharged,
-                        None,
-                    )
-                },
+            let (resolved, _) = self.push_cleanup_place(
+                ready,
+                source,
+                MirCleanupPhase::LifecycleResolution,
+                access,
+                Self::retained_place(place),
+                discharged,
+                None,
             )?;
 
             self.set_storage_initialized(resolved, source, place, false)?;
