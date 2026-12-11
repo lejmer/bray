@@ -2,12 +2,13 @@ use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator;
 use bray_ir::{
-    MirBlock, MirBlockId, MirCall, MirCallArgument, MirOperationId, MirOperationKind, MirPatternPredicate,
-    MirSwitchCase, MirTerminatorKind, MirUnit,
+    MirBlock, MirBlockId, MirCall, MirCallArgument, MirOperand, MirOperationId, MirOperationKind, MirPatternPredicate,
+    MirPlace, MirSwitchCase, MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{
-    CallableContractClause, CallableContractClauseKind, ConstantValueId, PredicateDomain, PredicateSemanticSummary,
-    SemanticValueStore, SemanticValueStoreError, SymbolOrdinal,
+    CallableContractClause, CallableContractClauseKind, CallableExecutionContract, ConstantTermData, ConstantValueData,
+    ConstantValueId, ConstantValueKind, ExecutionProperty, PredicateDomain, PredicateSemanticSummary,
+    SemanticValueStore, SemanticValueStoreError, SymbolOrdinal, UnionVariantSymbolId,
 };
 
 use super::dataflow::BodyLocation;
@@ -187,6 +188,64 @@ impl<'body> Obligations<'body> {
         Ok(())
     }
 
+    /// Whether a finalizer's graceful step for `owner` is complete at `location`, so cleanup there skips it. Some
+    /// declared domain of the finalizer must promise `pure` and `total`, its entry must hold for the owner there, and
+    /// its postconditions must give `success`, the variant of a successful `Result`. A finalizer returning `unit`
+    /// passes `None`.
+    pub fn finalizer_completes(
+        &self,
+        location: BodyLocation,
+        owner: &MirPlace,
+        contract: &CallableExecutionContract,
+        success: Option<UnionVariantSymbolId>,
+    ) -> Result<bool, SemanticValueStoreError> {
+        let receiver = [self.terms.operand_at(location, &MirOperand::Copy(owner.clone()))];
+
+        let succeeded = success.map(|variant| {
+            ExecutionCondition::new(ExecutionConditionKind::VariantTest(
+                variant,
+                Arc::new(ExecutionCondition::result()),
+            ))
+        });
+
+        let facts = self.path_facts(location)?;
+        let facts = Facts::new(facts.iter());
+
+        for domain in contract.domains.iter() {
+            if ![ExecutionProperty::Pure, ExecutionProperty::Total]
+                .iter()
+                .all(|property| domain.properties.contains(property))
+            {
+                continue;
+            }
+
+            if let Some(succeeded) = &succeeded {
+                let postconditions = domain
+                    .postconditions
+                    .iter()
+                    .map(|(_, term)| Ok((decode_condition(self.constants, *term, &receiver)?, true)))
+                    .collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
+
+                if Facts::new(postconditions.iter()).decide(succeeded, &self.groups) != Some(true) {
+                    continue;
+                }
+            }
+
+            let mut entry = domain
+                .entry
+                .iter()
+                .map(|term| decode_condition(self.constants, *term, &receiver));
+
+            if entry.try_fold(true, |holds, condition| {
+                Ok::<_, SemanticValueStoreError>(holds && facts.decide(&condition?, &self.groups) == Some(true))
+            })? {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+
     fn block(&self, block: MirBlockId) -> &MirBlock {
         self.unit
             .block(block)
@@ -218,16 +277,8 @@ impl<'body> Obligations<'body> {
                 facts.push((self.terms.operand_at(at, condition), then_edge.target() == to));
             }
             MirTerminatorKind::PatternBranch { subject, predicate, matched, .. } => {
-                let subject = self.terms.operand_at(at, subject);
-
-                let test = match predicate {
-                    MirPatternPredicate::Literal(value) => {
-                        ExecutionCondition::operation(BoundOperator::Equal, vec![subject, self.literal(*value)])
-                    }
-                    MirPatternPredicate::ActiveUnionVariant(variant) => {
-                        ExecutionCondition::new(ExecutionConditionKind::VariantTest(*variant, Arc::new(subject)))
-                    }
-                    _ => return,
+                let Some(test) = self.pattern_test(at, subject, *predicate) else {
+                    return;
                 };
 
                 facts.push((test, matched.target() == to));
@@ -252,10 +303,64 @@ impl<'body> Obligations<'body> {
         }
     }
 
+    /// Returns the condition a pattern test of `subject` checks. Shape tests say nothing a proof reads.
+    fn pattern_test(
+        &self,
+        at: BodyLocation,
+        subject: &MirOperand,
+        predicate: MirPatternPredicate,
+    ) -> Option<ExecutionCondition> {
+        let term = self.terms.operand_at(at, subject);
+
+        let (operator, expected) = match predicate {
+            MirPatternPredicate::ActiveUnionVariant(variant) => {
+                return Some(ExecutionCondition::new(ExecutionConditionKind::VariantTest(
+                    variant,
+                    Arc::new(term),
+                )));
+            }
+            MirPatternPredicate::Literal(value) => (BoundOperator::Equal, self.literal(value)),
+            MirPatternPredicate::Constant(constant) => {
+                let ConstantTermData::Value(value) = self.constants.constant_term_data(constant) else {
+                    return None;
+                };
+
+                (BoundOperator::Equal, self.literal(*value))
+            }
+            MirPatternPredicate::NullableAbsent | MirPatternPredicate::NullablePresent => {
+                let ty = self.unit.operand_type(subject).expect("a pattern subject has a type");
+
+                let absent =
+                    ConstantValueData::new(self.constants.unborrowed_type(ty), ConstantValueKind::NullableAbsent);
+
+                let operator = if predicate == MirPatternPredicate::NullablePresent {
+                    BoundOperator::NotEqual
+                } else {
+                    BoundOperator::Equal
+                };
+
+                (
+                    operator,
+                    ExecutionCondition::new(ExecutionConditionKind::Literal(Arc::new(absent))),
+                )
+            }
+            MirPatternPredicate::ProductShape(_)
+            | MirPatternPredicate::TupleShape(_)
+            | MirPatternPredicate::ArrayShape(_)
+            | MirPatternPredicate::OwnedTarget => return None,
+        };
+
+        Some(ExecutionCondition::operation(operator, vec![term, expected]))
+    }
+
+    /// Returns a constant as the solver reads it: a boolean as a truth value, anything else as a literal.
     fn literal(&self, value: ConstantValueId) -> ExecutionCondition {
-        ExecutionCondition::new(ExecutionConditionKind::Literal(
-            self.constants.shared_constant_value_data(value),
-        ))
+        let value = self.constants.shared_constant_value_data(value);
+
+        match value.kind() {
+            ConstantValueKind::Boolean(value) => ExecutionCondition::boolean(*value),
+            _ => ExecutionCondition::new(ExecutionConditionKind::Literal(value)),
+        }
     }
 }
 
@@ -269,9 +374,11 @@ mod tests {
     };
     use num_bigint::BigInt;
 
+    use bray_ir::MirPatternPredicate;
     use bray_symbols::{
-        CallableContractClause, CallableContractClauseKind, ConstantBinaryOperation, ConstantTermData, PredicateDomain,
-        PredicateSemanticSummary, SymbolOrdinal,
+        CallableContractClause, CallableContractClauseKind, CallableExecutionContract, CallableExecutionDomain,
+        ConstantBinaryOperation, ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueKind,
+        ExecutionProperty, PredicateDomain, PredicateSemanticSummary, SymbolId, SymbolOrdinal, UnionVariantSymbolId,
     };
 
     use super::Obligations;
@@ -403,6 +510,62 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_presence_test_says_whether_the_subject_is_absent() {
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+
+        let [entry, present, absent] = [body.block(), body.block(), body.block()];
+
+        let read = MirOperand::Copy(parameter);
+
+        body.end(
+            entry,
+            MirTerminatorKind::PatternBranch {
+                subject: read.clone(),
+                predicate: MirPatternPredicate::NullablePresent,
+                matched: MirEdge::new(present, []),
+                unmatched: MirEdge::new(absent, []),
+            },
+        );
+
+        body.end(present, RETURN);
+        body.end(absent, RETURN);
+
+        let (unit, constants) = body.finish_with_constants(entry);
+
+        let facts = BodyFacts::new(&unit);
+        let terms = BodyTerms::new(&unit, &facts, &constants);
+
+        let obligations = Obligations::new(
+            &unit,
+            &facts,
+            &terms,
+            &constants,
+            &|_| Arc::new([]),
+            Arc::new(ValueTypes::default()),
+        );
+
+        let ty = constants.unborrowed_type(unit.operand_type(&read).expect("a parameter has a type"));
+        let none = ConstantValueData::new(ty, ConstantValueKind::NullableAbsent);
+
+        let is_absent = ExecutionCondition::operation(
+            BoundOperator::Equal,
+            vec![
+                terms.operand_at(BodyLocation::Terminator(entry), &read),
+                ExecutionCondition::new(crate::ExecutionConditionKind::Literal(Arc::new(none))),
+            ],
+        );
+
+        let decide = |block| {
+            obligations
+                .decide(BodyLocation::Terminator(block), &is_absent)
+                .expect("test conditions decode")
+        };
+
+        assert_eq!((decide(present), decide(absent)), (Some(false), Some(true)));
+    }
+
     /// A callee with `requires(first > 0)` and `ensures(result == first)`.
     fn clauses(values: &bray_symbols::SemanticValueStore, zero: &MirOperand) -> Arc<[CallableContractClause]> {
         let MirOperand::Constant { value, .. } = zero else {
@@ -522,5 +685,86 @@ mod tests {
 
             assert_eq!((after(&positive), after(&returned)), (Some(true), Some(true)));
         }
+    }
+
+    #[test]
+    fn a_finalizer_completes_where_a_pure_total_domain_holds_and_succeeds() {
+        let mut body = Body::new();
+        let owner = body.storage(MirStorageKind::Parameter(0));
+
+        let [entry, then, otherwise] = [body.block(), body.block(), body.block()];
+
+        let zero = body.constant(0);
+
+        let positive = body.binary(
+            entry,
+            MirBinaryOperator::GreaterThan,
+            MirOperand::Copy(owner.clone()),
+            zero.clone(),
+        );
+
+        body.end(entry, branch_on(positive, then, otherwise));
+        body.end(then, RETURN);
+        body.end(otherwise, RETURN);
+
+        let (unit, constants) = body.finish_with_constants(entry);
+
+        let facts = BodyFacts::new(&unit);
+        let terms = BodyTerms::new(&unit, &facts, &constants);
+
+        let obligations = Obligations::new(
+            &unit,
+            &facts,
+            &terms,
+            &constants,
+            &|_| Arc::new([]),
+            Arc::new(ValueTypes::default()),
+        );
+
+        let MirOperand::Constant { value: zero, .. } = zero else {
+            unreachable!("a test constant is a constant operand");
+        };
+
+        let term = |data| constants.intern_constant_term(data).expect("test term interns");
+        let receiver = term(ConstantTermData::CallableArgument(SymbolOrdinal::new(0)));
+        let result = term(ConstantTermData::CallableArgument(SymbolOrdinal::new(1)));
+        let zero = term(ConstantTermData::Value(zero));
+        let ok = UnionVariantSymbolId::from_symbol_id(SymbolId::new(1));
+        let succeeds = term(ConstantTermData::VariantTest { subject: result, variant: ok });
+
+        // `when(self > 0) { executes(...) ensures(...) }`
+        let contract =
+            |properties: &[ExecutionProperty], postconditions: &[ConstantTermId]| CallableExecutionContract {
+                domains: Arc::new([CallableExecutionDomain {
+                    ordinal: SymbolOrdinal::new(0),
+                    entry: Arc::new([term(ConstantTermData::Binary {
+                        operation: ConstantBinaryOperation::Greater,
+                        left: receiver,
+                        right: zero,
+                    })]),
+                    properties: properties.into(),
+                    postconditions: postconditions.iter().map(|term| (SymbolOrdinal::new(1), *term)).collect(),
+                }]),
+                evidence: Arc::new([]),
+            };
+
+        let completes = |block, contract: &CallableExecutionContract, success| {
+            obligations
+                .finalizer_completes(BodyLocation::Terminator(block), &owner, contract, success)
+                .expect("test clauses decode")
+        };
+
+        let both = [ExecutionProperty::Pure, ExecutionProperty::Total];
+        let returns_unit = contract(&both, &[]);
+
+        assert_eq!(
+            (completes(then, &returns_unit, None), completes(otherwise, &returns_unit, None)),
+            (true, false)
+        );
+
+        // A `Result` finalizer must also say it succeeds, and a domain must promise both properties.
+        assert!(!completes(then, &returns_unit, Some(ok)));
+        assert!(completes(then, &contract(&both, &[succeeds]), Some(ok)));
+        assert!(!completes(then, &contract(&[ExecutionProperty::Total], &[]), None));
     }
 }
