@@ -2,9 +2,9 @@
 
 use bray_ir::{
     MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirProjectionKind, MirSourceAnchor,
-    MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
+    MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind, MirValueId,
 };
-use bray_symbols::TypeId;
+use bray_symbols::{BorrowKind, TypeId};
 
 use super::dataflow::{BodyLocation, solve_forward};
 use super::facts::{BodyFacts, MovePathId, MovePaths};
@@ -67,6 +67,40 @@ impl Body {
                 None,
             )
             .expect("test operation fits");
+    }
+
+    pub(super) fn borrow(&mut self, block: MirBlockId, place: &MirPlace) -> MirValueId {
+        self.builder
+            .push_operation(
+                block,
+                self.source.clone(),
+                MirOperationKind::Borrow { kind: BorrowKind::Shared, place: place.clone() },
+                Some(self.ty),
+            )
+            .expect("test operation fits")
+            .result()
+            .expect("a borrow has a result")
+    }
+
+    pub(super) fn destroy(&mut self, block: MirBlockId, place: &MirPlace) {
+        self.builder
+            .push_operation(
+                block,
+                self.source.clone(),
+                MirOperationKind::Destroy {
+                    place: place.clone(),
+                    collection: None,
+                    abandoned: None,
+                },
+                None,
+            )
+            .expect("test operation fits");
+    }
+
+    pub(super) fn parameter(&mut self, block: MirBlockId) -> MirValueId {
+        self.builder
+            .push_block_parameter(block, self.source.clone(), self.ty)
+            .expect("test block parameter fits")
     }
 
     pub(super) fn end(&mut self, block: MirBlockId, terminator: MirTerminatorKind) {

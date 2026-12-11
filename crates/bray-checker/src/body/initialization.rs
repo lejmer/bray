@@ -1,6 +1,5 @@
 use bray_ir::{
-    MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirStorageKind, MirSuccessor, MirTerminatorKind,
-    MirUnit,
+    MirOperation, MirPlaceEffect, MirProjection, MirStorageId, MirStorageKind, MirSuccessor, MirTerminatorKind, MirUnit,
 };
 
 use super::dataflow::ForwardAnalysis;
@@ -130,8 +129,10 @@ impl ForwardAnalysis for InitializationAnalysis<'_> {
         state
     }
 
-    fn apply_operation(&self, state: &mut Self::State, operation: &MirOperationKind) {
-        operation.for_each_place_effect(|storage, projections, effect| self.apply(state, storage, projections, effect));
+    fn apply_operation(&self, state: &mut Self::State, operation: &MirOperation) {
+        operation
+            .kind()
+            .for_each_place_effect(|storage, projections, effect| self.apply(state, storage, projections, effect));
     }
 
     fn apply_terminator(&self, state: &mut Self::State, terminator: &MirTerminatorKind) {

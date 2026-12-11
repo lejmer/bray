@@ -145,6 +145,7 @@ impl MovePaths {
 pub struct BodyFacts {
     order: Box<[MirBlockId]>,
     positions: Box<[Option<usize>]>,
+    predecessors: Box<[Box<[MirBlockId]>]>,
     move_paths: MovePaths,
 }
 
@@ -154,11 +155,26 @@ impl BodyFacts {
         let order = reverse_postorder(unit);
         let mut positions = vec![None; unit.blocks().len()].into_boxed_slice();
 
+        let mut predecessors = vec![Vec::new(); unit.blocks().len()];
+
         for (position, block) in order.iter().enumerate() {
             positions[block_index(*block)] = Some(position);
+
+            successors(unit, *block).into_iter().for_each(|successor| {
+                let incoming: &mut Vec<_> = &mut predecessors[block_index(successor)];
+
+                if incoming.last() != Some(block) {
+                    incoming.push(*block);
+                }
+            });
         }
 
-        Self { order, positions, move_paths: MovePaths::new(unit) }
+        Self {
+            order,
+            positions,
+            predecessors: predecessors.into_iter().map(Vec::into_boxed_slice).collect(),
+            move_paths: MovePaths::new(unit),
+        }
     }
 
     /// Returns the blocks reachable from the entry, in reverse postorder.
@@ -171,6 +187,11 @@ impl BodyFacts {
         self.positions[block_index(block)]
     }
 
+    /// Returns the reachable blocks with an edge to a block, in reverse postorder.
+    pub fn predecessors(&self, block: MirBlockId) -> &[MirBlockId] {
+        &self.predecessors[block_index(block)]
+    }
+
     /// Returns the body's move paths.
     pub const fn move_paths(&self) -> &MovePaths {
         &self.move_paths
@@ -181,22 +202,22 @@ pub(super) fn block_index(block: MirBlockId) -> usize {
     usize::try_from(block.slot()).expect("block slots fit in usize")
 }
 
+fn successors(unit: &MirUnit, block: MirBlockId) -> Vec<MirBlockId> {
+    let mut successors = Vec::new();
+
+    unit.block(block)
+        .unwrap_or_else(|| panic!("successor {block:?} belongs to the checked body"))
+        .terminator()
+        .kind()
+        .for_each_successor(|successor| successors.push(successor));
+
+    successors
+}
+
 fn reverse_postorder(unit: &MirUnit) -> Box<[MirBlockId]> {
-    let successors = |block: MirBlockId| {
-        let mut successors = Vec::new();
-
-        unit.block(block)
-            .unwrap_or_else(|| panic!("successor {block:?} belongs to the checked body"))
-            .terminator()
-            .kind()
-            .for_each_successor(|successor| successors.push(successor));
-
-        successors
-    };
-
     let mut visited = vec![false; unit.blocks().len()];
     let mut postorder = Vec::with_capacity(unit.blocks().len());
-    let mut stack = vec![(unit.entry(), successors(unit.entry()), 0)];
+    let mut stack = vec![(unit.entry(), successors(unit, unit.entry()), 0)];
 
     visited[block_index(unit.entry())] = true;
 
@@ -211,7 +232,7 @@ fn reverse_postorder(unit: &MirUnit) -> Box<[MirBlockId]> {
         *position += 1;
 
         if !std::mem::replace(&mut visited[block_index(successor)], true) {
-            stack.push((successor, successors(successor), 0));
+            stack.push((successor, successors(unit, successor), 0));
         }
     }
 

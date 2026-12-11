@@ -56,6 +56,11 @@ impl<'unit> MirSuccessor<'unit> {
         self.target
     }
 
+    /// Returns the operands this edge passes to the target's block parameters.
+    pub const fn arguments(&self) -> &'unit [MirOperand] {
+        self.arguments
+    }
+
     /// Visits the effects that happen only on this edge: the edge arguments it reads or moves, and the outcome
     /// report a call writes for this successor.
     pub fn for_each_place_effect(&self, mut visit: impl FnMut(MirStorageId, &[MirProjection], MirPlaceEffect)) {
