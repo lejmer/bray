@@ -1,8 +1,8 @@
 # Conditional execution guarantees
 
-`executes(pure, total)` declares execution properties as a comma-separated list of property names. The properties
-are independent and can be declared separately. `when(condition) { ... }` groups guarantees under a predicate that
-holds at execution entry.
+`executes(pure, total)` declares execution properties as a comma-separated list of property names. The properties are
+`pure`, `confined` and `total`. They are independent and can be declared separately. `when(condition) { ... }` groups
+guarantees under a predicate that holds at execution entry.
 
 ```bray
 func identity(pos value: bool) -> bool
@@ -52,10 +52,11 @@ Selected operations must preserve observational behavior, including on cleanup a
 computed value is permitted. Publishing local storage identity or changing storage observable outside the computation
 is not.
 
-A selected call takes part in pure execution only when its declaration promises `executes(pure)`, either unguarded or
-in a `when(...)` group whose guard is available at the call. A call to a `const` function takes part because checked
-`const` eligibility establishes `pure`. The callee's body is never consulted. Compiler-known operations supply their
-specified semantics directly.
+A selected call takes part in pure execution when its declaration promises `executes(pure)`. It also takes part when
+its declaration promises `executes(confined)` and every entry of its write set, at the call, reaches only storage that
+belongs exclusively to the current computation. Either promise can be unguarded or in a `when(...)` group whose guard
+is available at the call. A call to a `const` function takes part because checked `const` eligibility establishes
+`pure`. The callee's body is never consulted. Compiler-known operations supply their specified semantics directly.
 
 Computing with a supplied timestamp or seed can be pure. Obtaining fresh entropy or advancing generator state
 observable outside the current computation is impure. A generator confined to the computation follows the local
@@ -75,6 +76,45 @@ their valid input domains. Trusted guarantees on the pointer remain valid only w
 conditions remain valid. The raw address does not extend the source lifetime or create ordinary borrow protection. An
 anchored borrow retains the source storage and capability dependencies. Exposing or comparing numerical addresses
 remains an address observation.
+
+## Confined execution
+
+`confined` execution follows the rules of pure execution, except that it can also change the storage its
+[write set](../callables/effects-and-capabilities.md#write-sets) names. Any other effect makes it unconfined. A
+declaration that promises `pure` also satisfies `confined`.
+
+A selected call takes part in confined execution when its declaration promises `pure`. It also takes part when its
+declaration promises `confined` and every entry of its write set, at the call, reaches only storage in the caller's
+write set or storage that belongs exclusively to the current computation.
+
+`confined` lets a caller that owns the changed storage stay pure. This function changes its argument, so it can't
+promise `pure`:
+
+```bray
+func swap_ends(pos pair: &mut Pair)
+    writes(pair)
+    executes(confined, total)
+{
+    let first = pair.first;
+    pair.first = pair.last;
+    pair.last = first;
+}
+```
+
+This function calls it on its own local copy, so it stays pure:
+
+```bray
+func reversed(pos pair: Pair) -> Pair
+    executes(pure, total)
+{
+    let mut local = pair;
+    swap_ends(&mut local);
+    return local;
+}
+```
+
+The `next` method of a cursor is the most common confined declaration. A pure body can run a `for` loop over a cursor
+it owns when the cursor's `next` promises `confined` and writes only the cursor.
 
 ## Total execution
 
@@ -134,9 +174,9 @@ predicate-call eligibility subject to their own rules.
 
 ## Checking and interfaces
 
-The compiler checks the ordinary body under common requirements and each declared guard domain. Reachable operations,
-branches, matches, calls, returns, and cleanup must satisfy every applicable promise. Acceptance requires sufficient
-evidence for each guarantee, including the contracts of selected operations and implicit lifecycle steps.
+Each guarantee is checked against the ordinary body under common requirements and each declared guard domain. Reachable
+operations, branches, matches, calls, returns, and cleanup must satisfy every applicable promise. Acceptance requires
+sufficient evidence for each guarantee, including the contracts of selected operations and implicit lifecycle steps.
 
 All Bray source bodies undergo this verification, including `trusted` bodies. Explicit trusted premises follow
 [trusted guarantee establishment](trusted-caller-obligations.md#establishing-trusted-guarantees). Their provenance does

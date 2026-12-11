@@ -58,18 +58,10 @@ In ordinary expression context, the operand and any generator body used to produ
 ownership, borrowing, effect, capability, and finalization rules.
 
 In predicate-expression context, the operand and any generator body used to produce it must also obey
-predicate-expression restrictions. The fold owns its hidden cursor. Its implicit selected protocol calls may mutate
-that cursor when their declared [write sets](../callables/effects-and-capabilities.md#write-sets) reach only the fold's
-local state and they preserve observational evaluation.
-Writes through references stored in the cursor are classified by their reached storage. The protocol calls, delegated
-operations, yielded expressions and cursor cleanup must have established admissible behavior. Termination and finite
-exhaustion require their own proofs, such as a cursor that implements
-[`FiniteIterator`](../types/implementations.md#finite-iteration). This protocol admission does not make the selected
-methods unconditionally pure or supply a const contract for ordinary direct calls.
-
-Compiled standard-library iterators publish these checked proofs with their dependencies. Consumers reuse the proofs
-and apply only their selected input requirements. Standard-library membership does not discharge dependencies on a
-user-supplied iterator or callable.
+predicate-expression restrictions. The fold owns its hidden cursor, so its protocol calls take part in pure execution
+under the ordinary rules for [confined](../contracts-and-trust/execution-guarantees.md#confined-execution) calls.
+Termination requires a cursor that implements [`FiniteIterator`](../types/implementations.md#finite-iteration). Neither
+rule makes the selected methods pure or supplies a const contract for ordinary direct calls.
 
 ## Navigation
 
