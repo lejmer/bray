@@ -5,6 +5,7 @@
 mod cleanup;
 mod dataflow;
 mod dense;
+mod elaboration;
 mod facts;
 mod initialization;
 mod liveness;
@@ -19,6 +20,7 @@ pub use dataflow::{
     BackwardAnalysis, BackwardResults, BodyLocation, ForwardAnalysis, ForwardResults, solve_backward, solve_forward,
 };
 pub use dense::{DenseIndex, DenseSet};
+pub use elaboration::{CleanupPlan, Finalizers, OwnerCleanup};
 pub use facts::{BodyFacts, MovePathId, MovePaths};
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 pub use liveness::{LivenessAnalysis, LivenessState};

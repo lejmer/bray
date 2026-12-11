@@ -85,6 +85,22 @@ impl Body {
             .expect("a borrow has a result")
     }
 
+    /// Places a cleanup candidate: the lifecycle resolution of an owner at a scope exit.
+    pub(super) fn cleanup(&mut self, block: MirBlockId, place: &MirPlace) {
+        self.builder
+            .push_operation(
+                block,
+                self.source.clone(),
+                MirOperationKind::Cleanup {
+                    phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                    place: place.clone(),
+                    collection: None,
+                },
+                None,
+            )
+            .expect("test operation fits");
+    }
+
     pub(super) fn destroy(&mut self, block: MirBlockId, place: &MirPlace) {
         self.builder
             .push_operation(
