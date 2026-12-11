@@ -120,10 +120,9 @@ impl MirValueEnd {
 
 /// Applies a cleanup plan to a checked body.
 ///
-/// Each exit's candidates must be consecutive whole-owner lifecycle resolutions at the end of their block's effects, and
+/// Each exit's candidates must be consecutive whole-owner cleanups of one phase at the end of their block's effects, and
 /// the block's terminator must read no SSA value, so the exit can continue in a new block. Each value end becomes the
-/// last effect of its own block: a destruction when its finalizer step is complete, a lifecycle resolution otherwise,
-/// in the exit's collection. A flagged end runs only on the branch where its drop flag is set. Each drop flag is a
+/// last effect of its own block, in the exit's phase and collection. A complete lifecycle end becomes a destruction. A flagged end runs only on the branch where its drop flag is set. Each drop flag is a
 /// boolean of `flag_type` that starts set for a parameter's value and clear otherwise, and follows every effect on its
 /// place or a place around it.
 pub fn elaborate_cleanup(
@@ -371,19 +370,14 @@ impl Elaboration<'_> {
             unit.key()
         );
 
-        let mut collection = None;
+        let mut shared = None;
         let mut sources = BTreeMap::new();
 
         for candidate in candidates {
             let operation = unit.operation(*candidate).expect("a candidate belongs to its body");
 
-            let MirOperationKind::Cleanup {
-                phase: MirCleanupPhase::LifecycleResolution,
-                place,
-                collection: owner,
-            } = operation.kind()
-            else {
-                panic!("cleanup candidate {candidate:?} of {:?} is a lifecycle resolution", unit.key());
+            let MirOperationKind::Cleanup { phase, place, collection } = operation.kind() else {
+                panic!("cleanup candidate {candidate:?} of {:?} is a cleanup", unit.key());
             };
 
             assert!(
@@ -392,16 +386,19 @@ impl Elaboration<'_> {
             );
 
             assert!(
-                collection.is_none_or(|collection| collection == owner),
-                "the candidates of one exit share their collection"
+                shared.is_none_or(|shared| shared == (phase, collection)),
+                "the candidates of one exit share their phase and collection"
             );
 
-            collection = Some(owner);
+            shared = Some((phase, collection));
             sources.insert(place.storage(), operation.source());
             builder.remove_operation(*candidate);
         }
 
-        let collection = collection.expect("an exit has a candidate").clone();
+        let (phase, collection) = shared.expect("an exit has a candidate");
+
+        let (phase, collection) = (*phase, collection.clone());
+
         let operations = builder.block_operations(block).to_vec();
 
         let first = operations
@@ -453,6 +450,11 @@ impl Elaboration<'_> {
 
             let place = end.place().clone();
 
+            assert!(
+                phase == MirCleanupPhase::LifecycleResolution || !end.complete(),
+                "only a lifecycle resolution can skip a complete finalizer step"
+            );
+
             let operation = if end.complete() {
                 MirOperationKind::Destroy {
                     collection: collection.clone(),
@@ -460,18 +462,17 @@ impl Elaboration<'_> {
                     abandoned: None,
                 }
             } else {
-                MirOperationKind::Cleanup {
-                    phase: MirCleanupPhase::LifecycleResolution,
-                    place,
-                    collection: collection.clone(),
-                }
+                MirOperationKind::Cleanup { phase, place, collection: collection.clone() }
             };
 
-            // The value ends here, so the flags of its place and of the places inside it clear first.
-            for (flag, set) in
-                self.stores(|visit| visit(end.place().storage(), end.place().projections(), MirPlaceEffect::End))
-            {
-                self.store(builder, action, &source, flag, set, false)?;
+            // A lifecycle resolution ends the value, so the flags of its place and the places inside it clear first.
+            // Task cancellation only reaches into the value, which its lifecycle resolution ends later.
+            if phase == MirCleanupPhase::LifecycleResolution {
+                for (flag, set) in
+                    self.stores(|visit| visit(end.place().storage(), end.place().projections(), MirPlaceEffect::End))
+                {
+                    self.store(builder, action, &source, flag, set, false)?;
+                }
             }
 
             builder.push_operation(action, source.clone(), operation, None)?;
@@ -536,9 +537,9 @@ mod tests {
     use super::{MirCleanupPlan, MirExitCleanup, MirValueEnd, elaborate_cleanup};
     use crate::test_support::{test_other_type, test_target, test_type};
     use crate::{
-        MirBlockId, MirBlockKind, MirCleanupPhase, MirEdge, MirImmediateValue, MirOperand, MirOperationId,
-        MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit,
-        MirUnitBuilder, MirUnitKind,
+        MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirImmediateValue, MirOperand,
+        MirOperationId, MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind,
+        MirUnit, MirUnitBuilder, MirUnitKind,
     };
 
     struct Body {
@@ -593,9 +594,7 @@ mod tests {
             self.push(block, MirOperationKind::Store { kind, destination: destination.clone(), value });
         }
 
-        fn candidate(&mut self, block: MirBlockId, owner: &MirPlace) -> MirOperationId {
-            let phase = MirCleanupPhase::LifecycleResolution;
-
+        fn candidate(&mut self, block: MirBlockId, phase: MirCleanupPhase, owner: &MirPlace) -> MirOperationId {
             self.push(
                 block,
                 MirOperationKind::Cleanup { phase, place: owner.clone(), collection: None },
@@ -687,7 +686,12 @@ mod tests {
         body.store(moving, &sink, MirOperand::Move(maybe.clone()));
         body.end(moving, goto(exit));
 
-        let candidates = [body.candidate(exit, &kept), body.candidate(exit, &maybe)];
+        let phase = MirCleanupPhase::LifecycleResolution;
+
+        let candidates = [
+            body.candidate(exit, phase, &kept),
+            body.candidate(exit, phase, &maybe),
+        ];
 
         body.end(exit, RETURN);
 
@@ -720,8 +724,6 @@ mod tests {
         assert_eq!(condition, MirOperand::Copy(flag.clone()));
 
         let (operations, terminator) = block(&elaborated, then_edge.target());
-
-        let phase = MirCleanupPhase::LifecycleResolution;
 
         assert_eq!(
             operations,
@@ -775,7 +777,12 @@ mod tests {
         body.end(moving, goto(exit));
         body.end(staying, goto(exit));
 
-        let candidates = [body.candidate(exit, &owner), body.candidate(exit, &gone)];
+        let phase = MirCleanupPhase::LifecycleResolution;
+
+        let candidates = [
+            body.candidate(exit, phase, &owner),
+            body.candidate(exit, phase, &gone),
+        ];
 
         body.end(exit, RETURN);
 
@@ -796,6 +803,87 @@ mod tests {
             elaborated.operations().len(),
             unit.operations().len() - candidates.len() + 5,
             "two candidates become one end, and the flag gets four stores"
+        );
+    }
+
+    #[test]
+    fn a_flagged_task_cancellation_keeps_its_phase_and_its_flag() {
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+
+        let [owner, sink] = [
+            body.storage(MirStorageKind::Local),
+            body.storage(MirStorageKind::Temporary),
+        ];
+
+        let [entry, moving, exit] = [body.block(), body.block(), body.block()];
+
+        let broadcast = body
+            .builder
+            .push_block(body.source.clone(), MirBlockKind::CleanupBroadcast)
+            .expect("fits");
+
+        let resolution = body
+            .builder
+            .push_block(body.source.clone(), MirBlockKind::LifecycleResolution)
+            .expect("fits");
+
+        body.store(entry, &owner, MirOperand::Copy(parameter.clone()));
+
+        body.end(
+            entry,
+            MirTerminatorKind::Branch {
+                condition: MirOperand::Copy(parameter),
+                then_edge: MirEdge::new(moving, []),
+                else_edge: MirEdge::new(exit, []),
+            },
+        );
+
+        body.store(moving, &sink, MirOperand::Move(owner.clone()));
+        body.end(moving, goto(exit));
+
+        let phase = MirCleanupPhase::TaskCancellation;
+
+        body.end(
+            exit,
+            MirTerminatorKind::BeginCleanup(MirCleanupEdge::new(phase, MirEdge::new(broadcast, []))),
+        );
+
+        let candidate = body.candidate(broadcast, phase, &owner);
+        let lifecycle = MirCleanupPhase::LifecycleResolution;
+
+        body.end(
+            broadcast,
+            MirTerminatorKind::ContinueCleanup(MirCleanupEdge::new(lifecycle, MirEdge::new(resolution, []))),
+        );
+
+        body.end(resolution, RETURN);
+
+        let plan = MirCleanupPlan::new(
+            [MirExitCleanup::new(
+                [candidate],
+                [MirValueEnd::new(owner.clone(), Some(0), false)],
+            )],
+            [owner.clone()],
+        );
+
+        let (_, elaborated, flag) = elaborate(body, entry, &plan);
+
+        let (_, terminator) = block(&elaborated, broadcast);
+
+        let MirTerminatorKind::Branch { then_edge, .. } = terminator else {
+            panic!("the flagged cancellation is guarded, found {terminator:?}");
+        };
+
+        assert_eq!(
+            block(&elaborated, then_edge.target()).0,
+            [MirOperationKind::Cleanup { phase, place: owner, collection: None }],
+            "task cancellation leaves the flag to the lifecycle resolution that ends the value"
+        );
+
+        assert_eq!(
+            block(&elaborated, entry).0[0],
+            flag_store(&flag, false, MirStoreKind::Initialize)
         );
     }
 }

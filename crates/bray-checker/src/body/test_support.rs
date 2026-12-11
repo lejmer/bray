@@ -87,15 +87,15 @@ impl Body {
 
     /// Places a cleanup candidate: the lifecycle resolution of an owner at a scope exit.
     pub(super) fn cleanup(&mut self, block: MirBlockId, place: &MirPlace) {
+        self.cleanup_in(block, bray_ir::MirCleanupPhase::LifecycleResolution, place);
+    }
+
+    pub(super) fn cleanup_in(&mut self, block: MirBlockId, phase: bray_ir::MirCleanupPhase, place: &MirPlace) {
         self.builder
             .push_operation(
                 block,
                 self.source.clone(),
-                MirOperationKind::Cleanup {
-                    phase: bray_ir::MirCleanupPhase::LifecycleResolution,
-                    place: place.clone(),
-                    collection: None,
-                },
+                MirOperationKind::Cleanup { phase, place: place.clone(), collection: None },
                 None,
             )
             .expect("test operation fits");
