@@ -1,8 +1,8 @@
 # Conditional execution guarantees
 
-`executes(pure, total)` declares execution properties as a comma-separated list of property names. The properties
-are independent and can be declared separately. `when(condition) { ... }` groups guarantees under a predicate that
-holds at execution entry.
+`executes(pure, total)` declares execution properties as a comma-separated list of property names. The properties are
+`pure`, `confined` and `total`. They are independent and can be declared separately. `when(condition) { ... }` groups
+guarantees under a predicate that holds at execution entry.
 
 ```bray
 func identity(pos value: bool) -> bool
@@ -41,10 +41,10 @@ decision. Ordinary requirements follow the [precondition rules](preconditions-an
 
 ## Pure execution
 
-`pure` execution observes its permitted inputs and computes values without runtime effects. Externally observable mutation,
-allocation, deallocation, I/O, synchronization, task operations, inactive
-async-frame creation, suspension, and cancellation observation make execution impure. So do observations of changing
-ambient information through clocks, entropy, mutable global state, addresses, or scheduler state.
+`pure` execution observes its permitted inputs and computes values without runtime effects. Externally observable
+mutation, allocation, deallocation, I/O, synchronization, task operations, inactive async-frame creation, suspension,
+and cancellation observation make execution impure. So do observations of changing ambient information through clocks,
+entropy, mutable global state, addresses, or scheduler state.
 
 Mutation confined to storage belonging exclusively to the current computation can be pure. The proof follows the
 reached storage through references and selected calls. A local reference or cursor does not make its referent local.
@@ -52,11 +52,12 @@ Selected operations must preserve observational behavior, including on cleanup a
 computed value is permitted. Publishing local storage identity or changing storage observable outside the computation
 is not.
 
-A selected call can therefore participate in pure execution when its checked mutation summary is confined to the
-enclosing computation, even when that call is not unconditionally pure in isolation. Its other effects, observations,
-capabilities and termination obligations remain independent. Checked summaries retain selected generic dependencies.
-Compiled interfaces expose established summaries and proofs so consumers do not analyse implementation bodies again.
-Compiler-known operations supply their established semantics directly.
+A selected call takes part in pure execution when its declaration promises `executes(pure)`. It also takes part when its
+declaration promises `executes(confined)` and every entry of its write set, at the call, reaches only storage that
+belongs exclusively to the current computation. Either promise can be unguarded or in a `when(...)` group whose guard is
+available at the call. Checked `const` eligibility establishes `confined`, so a call to a `const` function takes part
+under the same write-set condition. The callee's body is never consulted. Compiler-known operations supply their
+specified semantics directly.
 
 Computing with a supplied timestamp or seed can be pure. Obtaining fresh entropy or advancing generator state
 observable outside the current computation is impure. A generator confined to the computation follows the local
@@ -71,10 +72,50 @@ discharge contribute their actual effects. A current-value completion proof can 
 making the owner's construction or disposal pure. Ordinary moves transfer the existing allowance without new admission.
 
 Forming a pointer to supplied storage with `address_of`, `address_of_mut`, `uninit_pointer`, or
-`uninit_pointer_mut`, and deriving an anchored borrow with `borrow_from` or `borrow_mut_from`, are pure and total on their valid input domains. Trusted guarantees
-on the pointer remain valid only while their source storage and capability conditions remain valid. The raw address
-does not extend the source lifetime or create ordinary borrow protection. An anchored borrow retains the source
-storage and capability dependencies. Exposing or comparing numerical addresses remains an address observation.
+`uninit_pointer_mut`, and deriving an anchored borrow with `borrow_from` or `borrow_mut_from`, are pure and total on
+their valid input domains. Trusted guarantees on the pointer remain valid only while their source storage and capability
+conditions remain valid. The raw address does not extend the source lifetime or create ordinary borrow protection. An
+anchored borrow retains the source storage and capability dependencies. Exposing or comparing numerical addresses
+remains an address observation.
+
+## Confined execution
+
+`confined` execution follows the rules of pure execution, except that it can also change the storage its
+[write set](../callables/effects-and-capabilities.md#write-sets) names. Any other effect makes it unconfined. A
+declaration that promises `pure` also satisfies `confined`.
+
+A selected call takes part in confined execution when its declaration promises `pure`. It also takes part when its
+declaration promises `confined` and every entry of its write set, at the call, reaches only storage in the caller's
+write set or storage that belongs exclusively to the current computation.
+
+`confined` lets a caller that owns the changed storage stay pure. This function changes its argument, so it can't
+promise `pure`:
+
+```bray
+func swap_ends(pos pair: &mut Pair)
+    writes(pair)
+    executes(confined, total)
+{
+    let first = pair.first;
+    pair.first = pair.last;
+    pair.last = first;
+}
+```
+
+This function calls it on its own local copy, so it stays pure:
+
+```bray
+func reversed(pos pair: Pair) -> Pair
+    executes(pure, total)
+{
+    let mut local = pair;
+    swap_ends(&mut local);
+    return local;
+}
+```
+
+The `next` method of a cursor is the most common confined declaration. A pure body can run a `for` loop over a cursor
+it owns when the cursor's `next` promises `confined` and writes only the cursor.
 
 ## Total execution
 
@@ -89,14 +130,32 @@ An asserted requirement that isn't available at a call can panic, and so can an 
 doesn't establish. A `total` body establishes them like ordinary conditions. Inside predicate expressions, an asserted
 requirement of a call must be available.
 
-Termination verification follows finite control flow, supported bounded iteration, and well-founded selected call
-dependencies. Each participating callable and cleanup step needs verified evidence. The compiler rejects live
-recursive proof cycles, including cycles through generic witnesses and implicit cleanup. A recursive function can
-promise `total` execution on a guarded base-case domain whose reachable execution has well-founded dependencies.
+A call takes part in total execution only when its declaration promises `executes(total)` on a domain available at
+the call. Each cleanup step that can run needs the same promise from its lifecycle declaration.
 
-Open generic dependencies remain attached to the proof and are checked with the actual implementation witnesses.
-Certifying a new `total` body requires resolved, well-founded dependencies for its selected dynamic targets.
-Callable values can carry already-verified guarantees for ordinary indirect calls.
+Termination itself is verified without a written measure. Every cycle in the body's control flow, and every cycle of
+calls among declarations that call each other, must decrease a measure. A cycle is a path back to a loop's start, a
+recursive call, or a call back into the group, including through implicit cleanup. A measure compares values at the
+start of each pass with values at the next start. It can be built from:
+
+- unsigned integer values,
+- lengths of arrays and slices,
+- the difference `b - a` of a loop condition `a < b` or `a <= b`, when the loop doesn't change `b`,
+- a part of a value, which is smaller than the value that contains it.
+
+The values in a measure can be parameters, locals the cycle doesn't change, literals, and lengths of slices the cycle
+doesn't resize. Several measures can be ordered one after another, so a pass can keep the first one equal while it
+decreases the next. The evidence for each decrease comes from the [contract reasoning rules](contract-reasoning.md),
+applied to the operations of the body, its branch conditions and assertions, and the declared postconditions of its
+callees. When no measure decreases on some cycle, the declaration cannot promise `total` on a domain where that cycle
+is reachable.
+
+A `for` loop terminates when its cursor type implements
+[`FiniteIterator`](../types/implementations.md#finite-iteration). A guarded promise can cover only the inputs on which
+every reachable cycle decreases a measure, such as the base-case domain of a recursive function.
+
+Open generic dependencies remain attached to the promise and are checked with the actual implementation witnesses.
+A call through a callable value relies on the `executes(...)` promises of the callable type.
 
 ## Relationship to `const`
 
@@ -109,30 +168,33 @@ permitted runtime inputs and transfer owners under the ordinary ownership rules.
 cover one input domain while the same body performs effects for other inputs. Termination is the separate
 `total` property.
 
-Checked `const` eligibility establishes the corresponding `pure` and `total` properties on its valid input domain.
+Checked `const` eligibility establishes the corresponding `confined` and `total` properties on its valid input domain.
+A `const` function whose write set is empty is also `pure`.
 
 Note: `executes(pure)` is not conditional `const`. Even `executes(pure, total)` leaves constant-evaluation and
 predicate-call eligibility subject to their own rules.
 
 ## Checking and interfaces
 
-The compiler checks the ordinary body under common requirements and each declared guard domain. Reachable operations,
-branches, matches, calls, returns, and cleanup must satisfy every applicable promise. Acceptance requires sufficient
-evidence for each guarantee, including the contracts of selected operations and implicit lifecycle steps.
+Each guarantee is checked against the ordinary body under common requirements and each declared guard domain. Reachable
+operations, branches, matches, calls, returns, and cleanup must satisfy every applicable promise. Acceptance requires
+sufficient evidence for each guarantee, including the contracts of selected operations and implicit lifecycle steps.
 
 All Bray source bodies undergo this verification, including `trusted` bodies. Explicit trusted premises follow
 [trusted guarantee establishment](trusted-caller-obligations.md#establishing-trusted-guarantees). Their provenance does
-not turn an ordinary postcondition or an execution-property promise into an unchecked assertion. A trusted foreign declaration can
-assert guarantees across the foreign boundary. Those assertions carry the declaration's trust obligations.
+not turn an ordinary postcondition or an execution-property promise into an unchecked assertion. A trusted foreign
+declaration can assert guarantees across the foreign boundary. Those assertions carry the declaration's trust
+obligations.
 
-Compiled interfaces retain entry guards, guarded postconditions, execution properties, proof provenance, and proof
-dependencies. Separately compiled providers supply validated evidence that establishes the required guards, guarantees, and properties. Foreign assertions remain
-distinguished from checked Bray proofs and preserve `extern`, module trust, ABI, `foreign_call`, and caller-obligation
-contracts. Compiler-known declarations must also satisfy their closed role contracts.
+A declaration's guards, guarantees, and execution properties are part of its contract, and callers rely only on
+them. Foreign assertions remain distinguished from checked Bray guarantees and preserve `extern`, module trust, ABI,
+`foreign_call`, and caller-obligation contracts. Compiler-known declarations must also satisfy their closed role
+contracts.
 
 Callable conversions may forget guarantees. Every guarantee in the target contract must follow from the source
 contract. Trait implementations establish each required guarantee on its required input domain and may provide
-additional guarantees. The rules in [contract reasoning](contract-reasoning.md#required-evidence-and-proof-limits)
+additional guarantees. Their result dependencies and write sets must stay within those of the requirement they
+implement. The rules in [contract reasoning](contract-reasoning.md#required-evidence-and-proof-limits)
 decide whether a guarantee follows.
 Generic substitution and dynamic dispatch preserve these requirements. Concrete type-wide lifecycle selection
 follows the [lifecycle selection rules](../lifecycle/lifecycle-selection.md).

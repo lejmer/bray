@@ -47,9 +47,9 @@ impl PointEquatable = Point(Equatable<Point>)
 }
 ```
 
-`ImplementationName` is the implementation identity. It is not a type, a type alias, or a wrapper around the implementing
-subject. The implementing subject before the parentheses determines `Self`, the receiver type, and the storage being
-implemented for. The trait application inside the parentheses determines the contract being fulfilled.
+`ImplementationName` is the implementation identity. It is not a type, a type alias, or a wrapper around the
+implementing subject. The implementing subject before the parentheses determines `Self`, the receiver type, and the
+storage being implemented for. The trait application inside the parentheses determines the contract being fulfilled.
 
 For a generic trait application:
 
@@ -587,10 +587,11 @@ trait ConvertTo<Target>
 
 ## Iteration traits
 
-Bray iteration is defined by two compiler-known traits:
+Bray iteration is defined by three compiler-known traits:
 
 - `Iterable`, the source-to-cursor contract,
-- `Iterator`, the cursor-advance contract.
+- `Iterator`, the cursor-advance contract,
+- `FiniteIterator`, the promise that a cursor runs out.
 
 `Iterator` is the cursor contract:
 
@@ -610,8 +611,8 @@ cursor can mutate its own state while advancing.
 An iterator that yields borrowed elements must preserve Bray aliasing and borrowing rules for every live yielded
 element.
 
-If a yielded borrow is still live and the compiler cannot prove that advancing the cursor satisfies [borrow rules](../ownership-and-borrowing/borrow-rules.md) for that
-borrow, the next advance is rejected.
+If a yielded borrow is still live and the compiler cannot prove that advancing the cursor satisfies [borrow
+rules](../ownership-and-borrowing/borrow-rules.md) for that borrow, the next advance is rejected.
 
 `Iterable` is the source contract:
 
@@ -691,8 +692,89 @@ impl VecMoveIterable = Vec<T>(Iterable)
 
 These three implementations satisfy different exact implementing subjects.
 
-The `for`, `each`, `all`, and `any` expression forms use `Iterable` and `Iterator` through their expression-specific
-iteration source rules.
+The `for` and `each` expression forms use `Iterable` and `Iterator` through their expression-specific iteration source
+rules.
+
+### Finite iteration
+
+`FiniteIterator` is a compiler-known trait. A cursor type that implements it promises that every cursor of that type
+returns `none` after finitely many calls to `next`:
+
+```bray
+trait FiniteIterator
+{
+    func remaining() -> usize?
+        executes(pure, total)
+    {
+        return none;
+    }
+}
+```
+
+`remaining()` returns an upper bound on how many more elements `next` can return, or `none` when the cursor doesn't
+state one. The default implementation returns `none`.
+
+An implementation of `FiniteIterator` is valid only when the same type implements `Iterator`, and when
+[termination verification](../contracts-and-trust/execution-guarantees.md#total-execution) finds a measure that
+decreases on every call to `next` that returns an element. The measure can be built from the cursor's own fields. It
+can also be the value of `remaining()`, when `remaining()` returns a value before each such call. A cursor whose
+progress is hard to see in its fields can state its measure by implementing `remaining()`. Range cursors, and cursors
+over arrays and slices, implement the trait in the standard library like any other cursor, with no special case.
+
+```bray
+impl CountdownFinite = Countdown(FiniteIterator)
+{
+}
+```
+
+If `Countdown.next` returns an element only after decreasing its unsigned field `left`, this implementation is valid
+with the default `remaining()`.
+
+A `for` loop over a cursor that implements `FiniteIterator` terminates. A loop over other cursors can still execute
+normally, but it can't take part in `total` execution.
+
+### Boolean folds
+
+`all` and `any` are compiler-known const functions that reduce a finite sequence of `bool` values to one `bool`:
+
+```bray
+const func all<S>(pos values: S) -> bool
+    with(
+        S: Iterable,
+        S(Iterable).Element == bool,
+        S(Iterable).Cursor: FiniteIterator,
+    );
+
+const func any<S>(pos values: S) -> bool
+    with(
+        S: Iterable,
+        S(Iterable).Element == bool,
+        S(Iterable).Cursor: FiniteIterator,
+    );
+```
+
+`all` returns `true` when every element is `true`, and `true` for an empty sequence. `any` returns `true` when at least
+one element is `true`, and `false` for an empty sequence. Both stop advancing the cursor once the result is known: `all`
+after the first `false` element, `any` after the first `true` element.
+
+They are ordinary calls. The argument is passed like any other argument, so `all(&flags)` iterates a borrowed array
+and leaves it in place, and `all(flags)` passes `flags` by value. A generator expression can be the argument:
+
+```bray
+let every_valid = all(
+    {
+        each item in items
+        {
+            yield item.is_valid();
+        }
+    }
+);
+```
+
+Each function calls the selected `iterate` and `next`. Like any generic const function, a call to it is valid in
+constant and predicate contexts only when those selected callables are `const`. A cursor's `next` changes the cursor,
+which the call owns, so a `const mut func next` qualifies under the
+[const rules](../callables/const-functions.md).
 
 ## Trait implementation overload families
 
@@ -889,7 +971,8 @@ The `with(...)` clause can constrain inferred implementation parameters, but it 
 
 Method resolution through an implementation overload family follows overload resolution principles.
 
-Receiver mode, [receiver matching](../expressions/method-call-expressions.md#receiver-matching), member name, and explicitly supplied method arguments can select an overload arm.
+Receiver mode, [receiver matching](../expressions/method-call-expressions.md#receiver-matching), member name, and
+explicitly supplied method arguments can select an overload arm.
 
 The arm's static constraints and target availability also participate in applicability.
 
@@ -1057,7 +1140,8 @@ Ambiguous method calls are rejected.
 When method resolution sees an implementation overload family, resolution uses the same overload principles as callable
 overloads.
 
-The receiver mode, [receiver matching](../expressions/method-call-expressions.md#receiver-matching), member name, and explicitly supplied method arguments may select one arm.
+The receiver mode, [receiver matching](../expressions/method-call-expressions.md#receiver-matching), member name, and
+explicitly supplied method arguments may select one arm.
 
 Result type, expected type, and type-valued member outputs do not select an arm.
 

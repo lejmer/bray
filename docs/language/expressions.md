@@ -35,7 +35,6 @@ later language checks.
 - [Array generator expressions](expressions/array-generator-expressions.md)
 - [General generator expressions](expressions/general-generator-expressions.md)
 - [General generator iteration expressions](expressions/general-generator-iteration-expressions.md)
-- [Boolean fold expressions](expressions/boolean-fold-expressions.md)
 - [Struct construction expressions](expressions/struct-construction-expressions.md)
 - [Union variant construction expressions](expressions/union-variant-construction-expressions.md)
 - [Box construction expressions](expressions/box-construction-expressions.md)

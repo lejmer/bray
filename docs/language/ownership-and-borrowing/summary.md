@@ -11,8 +11,10 @@ mutate, move, borrow, or destroy. Moves transfer ownership obligations, while co
 source unmoved. Partial moves require accounting for the remaining partial state.
 
 Borrows provide temporary non-owning access to reached storage. Mutable borrows require exclusive mutation authority,
-and shared borrows coexist when their capabilities are compatible. Dependency contracts record inferred lifetime and
-capability relationships without source-level lifetime annotations.
+and shared borrows coexist when their capabilities are compatible. Dependency contracts record lifetime and
+capability relationships without source-level lifetime annotations. A borrow is active until its last use on each
+path. Across calls, declarations state dependencies with parameter modes and types and with `borrows(...)` and
+`writes(...)` clauses.
 
 Product-static borrows carry product roots, and thread-local static borrows also carry exact native-thread attachment
 roots. Extern static and dynamic-symbol pointers carry provider roots, with an additional exact-thread attachment root

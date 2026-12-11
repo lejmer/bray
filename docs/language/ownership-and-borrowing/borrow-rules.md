@@ -28,13 +28,39 @@ the mutable borrow.
 Borrowing suspends movement, destruction, mutation, variant replacement, reinitialization, finalization, or other
 incompatible operations on the reached storage for the duration of the borrow.
 
-Two borrows are compatible when both permit shared observation of their reached storage, or the compiler proves their
-reached storage disjoint. Each borrow must independently have the authority, initialized storage, and live dependencies
-required by its mode. A shared borrow does not grant mutation authority, and two mutable borrows cannot overlap except
-through the reborrow rules above.
+A borrow is **active** from the point where it's created until its last use on each control-flow path from that point.
+A use is an operation on the borrow value or on any value whose dependency contract includes the borrow. Calls,
+returns, stores, moves, and cleanup that observes such a value are uses. On a path where no later use follows, the
+borrow is no longer active, even when another path still uses it. A borrow that is possibly active at a point restricts
+operations there.
+
+```bray
+func first_or_clear(pos items: &mut Items) -> (&mut Item)?
+    borrows(items)
+{
+    let first = items.first_mut();
+
+    if first matches ?_
+    {
+        return first;
+    }
+
+    items.clear();
+
+    return none;
+}
+```
+
+This function is accepted. The borrow in `first` is returned on one path. On the other path its last use is the
+`matches` test, so it is no longer active when `items.clear()` runs.
+
+Two active borrows are compatible when both permit shared observation of their reached storage, or their reached
+storage is proven disjoint. Each borrow must independently have the authority, initialized storage, and live
+dependencies required by its mode. A shared borrow does not grant mutation authority, and two mutable borrows cannot
+overlap except through the reborrow rules above.
 
 Disjoint field projections, tuple element projections, active payload projections, indexed element projections, and
-slice ranges can be borrowed independently when the compiler proves that the reached storage cannot overlap.
+slice ranges can be borrowed independently when the reached storage is proven not to overlap.
 
 If overlap cannot be proven statically, the borrow access paths are treated as conflicting.
 

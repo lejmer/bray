@@ -169,12 +169,11 @@ The following words are reserved keywords:
 
 ```ebnf
 keyword =
-      "all"
-    | "any"
-    | "as"
+      "as"
     | "assert"
     | "async"
     | "await"
+    | "borrows"
     | "box"
     | "break"
     | "callable"
@@ -234,6 +233,7 @@ keyword =
     | "when"
     | "while"
     | "with"
+    | "writes"
     | "yield" ;
 ```
 

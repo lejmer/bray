@@ -12,7 +12,7 @@ predicate fits(length: usize, capacity: usize) =
 
 A predicate expression is pure, deterministic, total, terminating, and observational.
 
-Predicate-expression contexts, allowed forms, forbidden forms, callable-call rules, boolean folds, static constraints,
+Predicate-expression contexts, allowed forms, forbidden forms, callable-call rules, static constraints,
 and contract arithmetic are defined in
 [Predicates and predicate expressions](../contracts-and-trust/predicates-and-predicate-expressions.md),
 [Static constraints](../contracts-and-trust/static-constraints.md),

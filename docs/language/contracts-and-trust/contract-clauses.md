@@ -13,12 +13,13 @@ requires(
 )
 ```
 
-The same list form applies to `requires(...)`, `ensures(...)`, `with(...)`, and `uses(...)`.
+The same list form applies to `requires(...)`, `ensures(...)`, `with(...)`, `uses(...)`, `borrows(...)`, and
+`writes(...)`.
 
 `executes(...)` lists execution-property names. A `when(condition) { ... }` group contains conditional guarantees.
-It accepts only `executes(...)`, `ensures(...)`, and
-nested `when(...)` groups. See [conditional execution guarantees](execution-guarantees.md) for entry-state semantics,
-property verification, and callable compatibility.
+It accepts only `executes(...)`, `ensures(...)`, `borrows(...)`, `writes(...)`, and nested `when(...)` groups. See
+[conditional execution guarantees](execution-guarantees.md) for entry-state semantics, property verification, and
+callable compatibility.
 
 ```bray
 ensures(
@@ -39,6 +40,11 @@ postcondition binding for that normal completion value.
 
 `result` is available only in postcondition predicate contexts.
 
+Inside callable contract clauses, `external` names storage outside the program. It can be the root of a `borrows(...)`
+or `writes(...)` entry and an argument of a predicate. [Write sets](../callables/effects-and-capabilities.md#write-sets)
+describe what it covers. Like `result`, it is not available in ordinary expression contexts, and it is not a reserved
+word.
+
 `result` is not available in `requires(...)`, `with(...)`, predicate declaration bodies, guard expressions, ordinary
 expression contexts, or declarations whose normal completion does not produce a value.
 
@@ -51,6 +57,29 @@ Predicate expressions in callable contract clauses are
 whose semantic contract they define.
 
 A `uses(...)` clause lists trusted implementation capabilities used by a trusted declaration body.
+
+A `borrows(...)` clause lists the storage a declaration's result can depend on.
+[Result dependencies](../ownership-and-borrowing/dependency-contracts.md#result-dependencies) defines its meaning.
+
+A `writes(...)` clause lists the storage a call can change.
+[Write sets](../callables/effects-and-capabilities.md#write-sets) defines its meaning.
+
+Each entry of a `borrows(...)` or `writes(...)` clause is an access path, read like the operand of a [borrow
+expression](../expressions/borrow-expressions.md). Its root is a parameter, `self`, a static, or `external`. An empty
+list states that nothing is reached. For example, `borrows()` states that the result depends on no input, and `writes()`
+states that the call changes no storage its caller can reach.
+
+```bray
+func label(pos item: &Item, style: &Style) -> &string
+    borrows(item.name)
+    writes()
+{
+    ...
+}
+```
+
+The result of `label` reaches only storage within `item.name`, and a call to `label` changes nothing the caller can
+reach.
 
 Contract clauses are part of a declaration's semantic surface when they affect callers, implementers, dynamic dispatch,
 separate compilation, or public API compatibility.

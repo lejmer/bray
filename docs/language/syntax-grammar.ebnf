@@ -222,7 +222,6 @@ primary-expression =
     | catch-expression
     | await-expression
     | type-form-construction-expression
-    | boolean-fold-expression
     | yield-expression
     | return-expression
     | panic-expression
@@ -399,19 +398,6 @@ general-generator-expression =
 
 generator-iteration-expression =
     "each" irrefutable-pattern "in" iteration-source block-expression ;
-
-boolean-fold-expression =
-      all-expression
-    | any-expression ;
-
-all-expression =
-    "all" "(" boolean-fold-operand ")" ;
-
-any-expression =
-    "any" "(" boolean-fold-operand ")" ;
-
-boolean-fold-operand =
-    expression ;
 
 block-expression =
     "{" { block-item } "}" ;
@@ -857,6 +843,8 @@ callable-contract-clause =
     | with-clause
     | uses-clause
     | executes-clause
+    | borrows-clause
+    | writes-clause
     | when-clause ;
 
 executes-clause =
@@ -868,6 +856,8 @@ when-clause =
 guarded-guarantee-clause =
       executes-clause
     | ensures-clause
+    | borrows-clause
+    | writes-clause
     | when-clause ;
 
 requires-clause =
@@ -881,6 +871,15 @@ with-clause =
 
 uses-clause =
     "uses" "(" trusted-capability-sequence [ "," ] ")" ;
+
+borrows-clause =
+    "borrows" "(" [ access-path-sequence [ "," ] ] ")" ;
+
+writes-clause =
+    "writes" "(" [ access-path-sequence [ "," ] ] ")" ;
+
+access-path-sequence =
+    access-expression { "," access-expression } ;
 
 predicate-expression-sequence =
     predicate-expression { "," predicate-expression } ;

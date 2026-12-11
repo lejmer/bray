@@ -19,8 +19,8 @@ Available conditions can come from:
 - trust boundary expressions,
 - trusted declarations that establish guarantees.
 
-A conforming implementation must allow an available condition to satisfy a matching contract requirement and must not
-rely on a condition that is not available under these rules.
+An available condition satisfies a matching contract requirement. A condition that is not available under these rules
+does not.
 
 A condition remains available only while the values, storage identities, lifetimes, capabilities, and versions it
 mentions remain valid and unchanged in every way that can affect the condition.
@@ -42,6 +42,9 @@ access path to the storage, even when the operation writes through raw pointers 
 obligation of the trusted code that writes.
 
 Conditions over raw memory cannot remain available beyond the allocation, lifetime, or epoch they refer to.
+
+A call can change only the storage in its [write set](../callables/effects-and-capabilities.md#write-sets). A condition
+that observes only other storage stays available across the call.
 
 ```bray
 predicate can_index<T>(buffer: &Buffer<T>, index: usize) =
@@ -99,8 +102,7 @@ A matching available condition with valid dependencies satisfies its contract re
 inability to prove a result both fail to discharge the requirement. Failure to prove a condition does not establish its
 negation.
 
-A condition satisfies a requirement when the rules below establish it. Every implementation applies all of these rules
-and no others, so the same program is accepted everywhere.
+A condition satisfies a requirement exactly when the rules below establish it.
 
 1. **Known conditions.** An available condition satisfies an equal requirement.
 2. **And, or, not.** `!a` holds when `a` does not hold, and does not hold when `a` holds. When `a && b` holds, both
@@ -181,12 +183,26 @@ and no others, so the same program is accepted everywhere.
 
     With `picked` set to `0` before `if flag { picked = limit; }`, the conditions `!p1 || picked == limit`,
     `!p2 || picked == 0` and `p1 || p2` are available after the merge. They describe the value `picked` holds there. A
-    later `limit < 10` establishes `picked < 10` by rule 11. If `picked >= 10` held, the chains of rule 4 would show
+    later `limit < 10` establishes `picked < 10` by rule 13. If `picked >= 10` held, the chains of rule 4 would show
     that neither `picked == limit` nor `picked == 0` holds. By rule 2, the first two conditions would then give `!p1`
     and `!p2`, which contradicts `p1 || p2`.
-11. **Contradiction.** A requirement holds when it can't be false under rules 1 to 10 and the available conditions. For
+11. **Calls.** After a call, the postconditions of the selected declaration are available, together with those of
+    each `when(...)` group whose guard is available at the call. Nothing about the callee's body is available, with
+    one exception. A `const` function's body is part of its declaration, so after a call to one, every condition that
+    these rules establish at each normal completion of its body with the call's arguments is available too. This
+    includes which storage its result reaches. A returned reference reaches an initialized, valid value of its referent
+    type for as long as the reference is active. These limits apply to recursive calls and to calls through callable
+    values, even when the callee is statically known.
+12. **Storage relations.** `same(a, b)` holds when `a` and `b` reach exactly the same storage. It holds for two uses of
+    the same access path while nothing changes which storage the path reaches. Like equality, it can be applied in
+    either direction and in chains. `isolated(storage = x, from = y)` holds when no storage reachable from `y` can reach
+    the storage that `x` reaches. It holds for storage that is created after `y`'s value was formed and not yet stored
+    where `y` can reach it. Both stop being available when an operation in the
+    [write set](../callables/effects-and-capabilities.md#write-sets) of a call, or in the body itself, can change what
+    the paths in them reach.
+13. **Contradiction.** A requirement holds when it can't be false under rules 1 to 12 and the available conditions. For
     real numbers, `a < b` being false says no more than that, as in rule 4.
-12. **Trusted conditions.** Only trusted evidence establishes a trusted condition. The opposite assumed in rule 11 is
+14. **Trusted conditions.** Only trusted evidence establishes a trusted condition. The opposite assumed in rule 13 is
     not evidence. Two owners with equal contents are still different owners, so evidence about one says nothing about
     the other.
 
@@ -200,6 +216,40 @@ implicit runtime check. Ordinary runtime assertions can establish conditions aft
 [trusted caller obligations](trusted-caller-obligations.md) follow their separate evidence and acknowledgement rules.
 [Borrow rules](../ownership-and-borrowing/borrow-rules.md) separately require proof of non-overlap and treat unproved
 overlap as a conflict.
+
+## Isolation and identity
+
+`same` and `isolated` are ambient compiler-provided predicate declarations. They have no package path, require no
+`using`, and can appear in any predicate expression. Rule 12 under
+[required evidence](#required-evidence-and-proof-limits) states when they hold.
+
+`same(a, b)` means that `a` and `b` reach exactly the same storage. Its parameters are positional because the predicate
+is symmetric. A declaration states with it that its result is a particular place:
+
+```bray
+func current_state(pos machine: &Machine) -> &State
+    borrows(machine.state)
+    ensures(same(result, machine.state))
+{
+    return &machine.state;
+}
+```
+
+`isolated(storage = x, from = y)` means that no storage reachable from `y` can reach the storage that `x` reaches. The
+relation has a direction. A value can reach outside storage while no outside storage reaches the value. By default a
+call can connect any input to any storage it can write. A declaration states that it made no such connection with an
+`isolated` postcondition:
+
+```bray
+func lock(pos mutex: &Mutex) -> Guard
+    borrows(mutex)
+    ensures(isolated(storage = mutex, from = external))
+{
+    ...
+}
+```
+
+After a call to `lock`, the caller knows that nothing outside the program reaches `mutex`.
 
 ## Navigation
 

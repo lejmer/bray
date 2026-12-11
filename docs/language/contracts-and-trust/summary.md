@@ -15,7 +15,8 @@ Trusted caller obligations appear in the declaration contract, and trust boundar
 specific operand. Trusted witness values carry guarantees as part of ordinary value contracts.
 
 Contract reasoning follows control flow. Ownership, mutation, lifetime, capability, and storage-state changes can
-invalidate its evidence. Wrappers must discharge or expose the trusted obligations they use, and lifecycle and foreign
+invalidate its evidence. A call establishes only what its declaration states, and the body of a `const` function is
+part of its declaration. Wrappers must discharge or expose the trusted obligations they use, and lifecycle and foreign
 boundaries follow the same contract and trust rules as ordinary callables.
 
 ## Navigation

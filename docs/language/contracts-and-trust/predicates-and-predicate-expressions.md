@@ -53,12 +53,12 @@ Allowed in predicate expressions:
 - calls to predicates,
 - calls to functions and methods whose selected callable contract is valid in predicate-expression context,
 - conditional expressions whose condition and branches are valid predicate expressions,
-- `all(...)` and `any(...)` boolean fold expressions whose operands are predicate-valid, finite, bounded, and iterable
-  as `bool`.
+- generator expressions whose bodies use only predicate-valid expressions, `each` iteration over sources whose cursors
+  implement [`FiniteIterator`](../types/implementations.md#finite-iteration), and `yield`.
 
 Forbidden in predicate expressions:
 
-- block expressions,
+- block expressions other than generator expressions,
 - local binding declarations,
 - assignment,
 - mutation,
@@ -71,17 +71,15 @@ Forbidden in predicate expressions:
 - method calls whose selected callable contract is not valid in predicate-expression context,
 - async execution, `await`, task start, `try`, or `catch`,
 - `with` expressions and resource-scope behavior,
-- runtime loops other than generator iteration expressions used to produce finite boolean operands for `all(...)` or
-  `any(...)`,
+- runtime loops other than `each` iteration in generator expressions,
 - dynamic dispatch with effects,
 - trusted capability use,
 - reading mutable global state,
 - depending on time, randomness, address layout, scheduler state, or implementation scheduling.
 
-These restrictions apply to the predicate expression's source operations. A called const function or an implicit
-[boolean-fold protocol](../expressions/boolean-fold-expressions.md) can use confined local state when the whole
-computation satisfies the purity, termination and cleanup requirements. This grants no permission to mutate the
-predicate's observed inputs or storage reached through them.
+These restrictions apply to the predicate expression's source operations. A called const function can change storage
+that the predicate's own computation owns, as the [const rules](../callables/const-functions.md) allow. This grants no
+permission to mutate the predicate's observed inputs or storage reached through them.
 
 Because ordinary Bray blocks are expressions, block expressions are explicitly excluded from predicate expressions.
 

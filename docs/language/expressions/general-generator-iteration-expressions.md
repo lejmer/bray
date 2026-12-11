@@ -66,4 +66,4 @@ and [pattern operation modes](../patterns/pattern-operation-modes.md).
 - [Language index](../index.md)
 - [Expressions index](../expressions.md)
 - Previous: [General generator expressions](general-generator-expressions.md)
-- Next: [Boolean fold expressions](boolean-fold-expressions.md)
+- Next: [Struct construction expressions](struct-construction-expressions.md)

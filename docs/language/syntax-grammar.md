@@ -91,8 +91,8 @@ a source-unit module declaration.
 
 ## Declaration contexts
 
-[Declaration contexts](declarations/declaration-contexts.md) defines validity within module, type, trait, implementation,
-and block contexts.
+[Declaration contexts](declarations/declaration-contexts.md) defines validity within module, type, trait,
+implementation, and block contexts.
 
 Declarations are grouped by the source context that accepts them.
 
@@ -229,7 +229,8 @@ path =
 ## Expression roots and precedence structure
 
 [Expression context](expressions/expression-context.md) defines contextual checking.
-[Evaluation order](expressions/expression-evaluation-order.md) defines runtime order independently of grammar precedence.
+[Evaluation order](expressions/expression-evaluation-order.md) defines runtime order independently of grammar
+precedence.
 
 `expression` accepts every expression form.
 
@@ -372,7 +373,6 @@ primary-expression =
     | catch-expression
     | await-expression
     | type-form-construction-expression
-    | boolean-fold-expression
     | yield-expression
     | return-expression
     | panic-expression
@@ -669,35 +669,6 @@ The source position uses the shared `iteration-source` grammar, including option
 
 The body is parsed as a block expression in generator-iteration context. Yield handling, element typing, cardinality,
 finiteness, ownership, borrowing, effects, and context-specific validity are semantic checks.
-
-### Boolean fold expressions
-
-[Boolean fold expressions](expressions/boolean-fold-expressions.md) defines operand requirements and short-circuit
-iteration.
-
-A `boolean-fold-expression` reduces one operand with `all(...)` or `any(...)`.
-
-```ebnf
-boolean-fold-expression =
-      all-expression
-    | any-expression ;
-
-all-expression =
-    "all" "(" boolean-fold-operand ")" ;
-
-any-expression =
-    "any" "(" boolean-fold-operand ")" ;
-
-boolean-fold-operand =
-    expression ;
-```
-
-The operand uses ordinary expression syntax. It can be a generator expression or another finite bounded iterable
-expression.
-
-`all` and `any` are parsed as boolean fold expressions, not ordinary calls.
-
-Element type, finiteness, boundedness, iteration contracts, and context-specific validity are semantic checks.
 
 ### Block expressions
 
@@ -1322,6 +1293,8 @@ callable-contract-clause =
     | with-clause
     | uses-clause
     | executes-clause
+    | borrows-clause
+    | writes-clause
     | when-clause ;
 
 executes-clause =
@@ -1333,6 +1306,8 @@ when-clause =
 guarded-guarantee-clause =
       executes-clause
     | ensures-clause
+    | borrows-clause
+    | writes-clause
     | when-clause ;
 
 requires-clause =
@@ -1346,6 +1321,15 @@ with-clause =
 
 uses-clause =
     "uses" "(" trusted-capability-sequence [ "," ] ")" ;
+
+borrows-clause =
+    "borrows" "(" [ access-path-sequence [ "," ] ] ")" ;
+
+writes-clause =
+    "writes" "(" [ access-path-sequence [ "," ] ] ")" ;
+
+access-path-sequence =
+    access-expression { "," access-expression } ;
 
 predicate-expression-sequence =
     predicate-expression { "," predicate-expression } ;
@@ -1490,7 +1474,8 @@ parameters, while const parameters use `const NAME: Type`.
 ## Predicate declarations
 
 [Predicate declarations](declarations/predicate-declarations.md) defines names and declaration contexts.
-[Predicate expressions](contracts-and-trust/predicates-and-predicate-expressions.md) defines predicate-expression checking.
+[Predicate expressions](contracts-and-trust/predicates-and-predicate-expressions.md) defines predicate-expression
+checking.
 
 Predicate declarations introduce contract-level relations.
 
@@ -2214,7 +2199,8 @@ Duplicate arms, incompatible arms, visibility, coherence, overlap, and overload 
 ## Callable and function directives
 
 [Callable ABI](targets-layout-abi-and-raw-memory/callable-abi.md) and
-[extern declarations](targets-layout-abi-and-raw-memory/extern-declarations-and-ffi.md) define ABI, link, and symbol rules.
+[extern declarations](targets-layout-abi-and-raw-memory/extern-declarations-and-ffi.md) define ABI, link, and symbol
+rules.
 
 Callable directives are part of the callable contract and can also appear on callable type forms and ABI-qualified
 lambdas.
@@ -2318,7 +2304,8 @@ but define their own declaration productions.
 ## Lambda expressions
 
 [Lambda callable rules](callables/lambda-expressions-and-anonymous-callables.md) define parameters and scope.
-[Lambda evaluation](expressions/lambda-expressions-and-anonymous-callable-expressions.md) defines callable-value creation.
+[Lambda evaluation](expressions/lambda-expressions-and-anonymous-callable-expressions.md) defines callable-value
+creation.
 
 Lambda expressions use the shared callable grammar roots for directives, parameters, result types, contract clauses, and
 callable body blocks.

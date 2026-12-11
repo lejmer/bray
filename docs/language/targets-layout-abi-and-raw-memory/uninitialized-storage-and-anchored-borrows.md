@@ -10,8 +10,8 @@ value or another placeholder value of `T`.
 without changing its initialization state. `uninit_write` consumes an owned `T`, writes it into the storage, records the
 storage as initialized, and returns a mutable borrow of the committed value.
 
-`uninit_from<T>(value)` consumes an initialized `T` and returns protected storage containing that value. It preserves the
-value's representation and records the same initialized ownership as `uninit_write`. It is a constant operation when
+`uninit_from<T>(value)` consumes an initialized `T` and returns protected storage containing that value. It preserves
+the value's representation and records the same initialized ownership as `uninit_write`. It is a constant operation when
 its input is constant, including in static initializers. It does not acquire resources or invent an initialized value
 from uninitialized bytes. Access to its contents still requires the ordinary protected-storage authority.
 
@@ -79,7 +79,8 @@ exact-thread-rooted dependency. The latter remains tied to the originating exact
 retains it. Neither root can outlive product cleanup, exact-thread cleanup, mapping teardown, guard release, allocation
 release, or another applicable owner boundary.
 
-The initialization predicate observes a shared protected slot. Committing or moving its value still requires exclusive storage authority.
+The initialization predicate observes a shared protected slot. Committing or moving its value still requires exclusive
+storage authority.
 
 ## Foreign outputs and optimization
 
@@ -91,18 +92,6 @@ Optimization may remove storage and state bookkeeping only when the observable i
 dependency, epoch, alias, synchronization, and finalization rules remain equivalent. It must not speculate a read from
 uninitialized storage, invent an initialized value, hoist access outside its guard or mapping, or detach a borrow from
 its dependency root.
-
-## Conformance requirements
-
-Conforming implementations cover the same rules for local storage, heap owners, product-owned storage, static storage,
-and thread-local storage. Coverage includes non-zeroable native outputs, shared and mutable guard views, mapped and
-foreign-owned views, partial aggregate construction, ordinary return, panic unwinding, cancellation cleanup, async
-suspension, interface transport, and optimized builds.
-
-Negative coverage rejects reads and borrows before initialization, double moves, destruction of uninitialized elements,
-cleanup that skips or repeats an initialized element, borrow escape beyond an allocation or mapping, access after guard
-release, cross-thread escape of an exact-thread-rooted borrow, stale epochs, unsynchronized mutation, owner movement
-while borrowed, and use after finalization begins.
 
 ## See also
 

@@ -11,18 +11,19 @@ remains exclusive for that lifetime. A scoped capability remains held until the 
 resolves the computation.
 
 An async computation cannot move to an owner that may outlive borrowed storage or a scoped capability it depends on.
-These dependencies are inferred from the selected callable contract, argument mapping, defaults, body, suspension
-liveness, and selected implementations and are carried by `Future<T>` even though they are not written as source
-lifetime parameters.
+These dependencies follow from the selected callable's declaration, argument mapping, defaults, and selected
+implementations, and `Future<T>` carries them even though they are not written as source lifetime parameters. The
+callee's body doesn't add to them.
 
 Direct await transfers the captured state into the current task for the duration of the await. `start()` transfers it
 into the new task, and `Task<T>` preserves the same dependency contract. Moving either handle transfers, rather than
 duplicates, the dependency obligations.
 
-Captured-state analysis distinguishes lifetime from mobility. A task whose state is safe to migrate can execute on
-[compatible runtime workers](execution-requirements.md#lane-compatibility). A task containing thread-affine state remains
-pinned to a lane that meets the same compatibility rule. Thread affinity is an inferred dependency condition, not a
-separate public task type.
+Lifetime and mobility are distinct. A task can execute on any
+[compatible runtime worker](execution-requirements.md#lane-compatibility) and move between threads at suspensions by
+default. A computation that declares `requires(same_thread_execution())`, or that receives thread-bound values through
+its parameters, stays on one thread. Its declaration shows this, so thread affinity never depends on the body. It is a
+dependency condition, not a separate public task type.
 
 ## Navigation
 
