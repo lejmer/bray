@@ -133,13 +133,14 @@ pub(super) const fn list_layout_rule(parent: Option<SyntaxKind>) -> Option<(Form
             | SyntaxKind::ExecutesClause
             | SyntaxKind::WithClause
             | SyntaxKind::UsesClause
+            | SyntaxKind::BorrowsClause
+            | SyntaxKind::WritesClause
             | SyntaxKind::UnionVariantPayload
             | SyntaxKind::PredicateParameterList
             | SyntaxKind::ParameterList
             | SyntaxKind::ArgumentList
             | SyntaxKind::AssertionExpression
             | SyntaxKind::TypeFormConstructionExpression
-            | SyntaxKind::BooleanFoldExpression
             | SyntaxKind::TupleExpression
             | SyntaxKind::TypeExpression,
         ) => Some((

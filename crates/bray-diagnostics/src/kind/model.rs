@@ -515,6 +515,8 @@ define_diagnostic_kinds! {
     CheckingVariadicCallableContractUnsupported,
     /// An execution property name is outside the language vocabulary.
     CheckingUnknownExecutionProperty,
+    /// A `borrows(...)` or `writes(...)` clause is declared before the checker can verify it.
+    CheckingAccessPathClauseUnsupported,
     /// A body or selected dependency cannot establish an execution promise.
     CheckingExecutionGuaranteeNotProven,
     /// A normal-completion promise could not be certified.
@@ -998,6 +1000,7 @@ impl DiagnosticKind {
             Self::CheckingForeignCallableExecutionUnsupported => 7056,
             Self::CheckingVariadicCallableContractUnsupported => 7104,
             Self::CheckingUnknownExecutionProperty => 7118,
+            Self::CheckingAccessPathClauseUnsupported => 7150,
             Self::CheckingExecutionGuaranteeNotProven => 7119,
             Self::CheckingPostconditionNotProven => 7135,
             Self::CheckingCircularPostcondition => 7136,
@@ -1376,6 +1379,7 @@ impl DiagnosticKind {
             Self::CheckingForeignCallableExecutionUnsupported => "checking_foreign_callable_execution_unsupported",
             Self::CheckingVariadicCallableContractUnsupported => "checking_variadic_callable_contract_unsupported",
             Self::CheckingUnknownExecutionProperty => "checking_unknown_execution_property",
+            Self::CheckingAccessPathClauseUnsupported => "checking_access_path_clause_unsupported",
             Self::CheckingExecutionGuaranteeNotProven => "checking_execution_guarantee_not_proven",
             Self::CheckingPostconditionNotProven => "checking_postcondition_not_proven",
             Self::CheckingCircularPostcondition => "checking_circular_postcondition",

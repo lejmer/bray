@@ -143,7 +143,7 @@ impl CatalogTokenSpelling {
 }
 
 #[cfg(any(test, feature = "generation"))]
-const SOURCES: [CatalogSource; 21] = [
+const SOURCES: [CatalogSource; 22] = [
     CatalogSource::new(
         CatalogSourceId::new(0),
         CatalogKind::CompilerKnown,
@@ -270,6 +270,12 @@ const SOURCES: [CatalogSource; 21] = [
         "catalog/ambient/generator.braydef",
         include_str!("../../catalog/ambient/generator.braydef"),
     ),
+    CatalogSource::new(
+        CatalogSourceId::new(21),
+        CatalogKind::CompilerKnown,
+        "catalog/ambient/folds.braydef",
+        include_str!("../../catalog/ambient/folds.braydef"),
+    ),
 ];
 
 #[cfg(any(test, feature = "generation"))]
@@ -301,7 +307,7 @@ mod tests {
             .map(|path| format!("catalog/{path}"))
             .collect::<Vec<_>>();
 
-        assert_eq!(sources.len(), 21);
+        assert_eq!(sources.len(), 22);
 
         assert_eq!(
             sources.iter().map(|source| source.relative_path()).collect::<Vec<_>>(),

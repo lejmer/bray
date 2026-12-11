@@ -743,8 +743,8 @@ mod tests {
     use crate::{
         AbsenceExpressionSyntax, AccessExpressionSyntax, ArgumentListSyntax, ArgumentSyntax, ArrayExpressionSyntax,
         AssertionExpressionSyntax, AsyncCapableLifecycleMemberModifiersSyntax, AwaitExpressionSyntax,
-        BlockExpressionSyntax, BlockItemSyntax, BlockModuleDeclarationSyntax, BooleanFoldExpressionSyntax,
-        BorrowExpressionSyntax, BreakExpressionSyntax, CallOperationSyntax, CallableBodyBlockExpressionSyntax,
+        BlockExpressionSyntax, BlockItemSyntax, BlockModuleDeclarationSyntax, BorrowExpressionSyntax,
+        BreakExpressionSyntax, CallOperationSyntax, CallableBodyBlockExpressionSyntax,
         CallableContractDeclarationSyntax, CallableOverloadDeclarationSyntax, CallableResultClauseSyntax,
         CasePatternEntrySyntax, CasePatternSyntax, CatchExpressionSyntax, ConditionalElseSyntax,
         ConditionalExpressionSyntax, ConstantDeclarationSyntax, ConstantModifiersSyntax,
@@ -1313,7 +1313,6 @@ mod tests {
         assert_send_sync::<CatchExpressionSyntax>();
         assert_send_sync::<AwaitExpressionSyntax>();
         assert_send_sync::<TypeFormConstructionExpressionSyntax>();
-        assert_send_sync::<BooleanFoldExpressionSyntax>();
         assert_send_sync::<YieldExpressionSyntax>();
         assert_send_sync::<ReturnExpressionSyntax>();
         assert_send_sync::<PanicExpressionSyntax>();

@@ -5,6 +5,7 @@ mod control;
 mod core;
 mod entry;
 mod flow;
+mod fold;
 mod generator;
 mod literal;
 mod postfix;

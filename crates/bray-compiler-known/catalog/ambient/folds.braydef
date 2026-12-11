@@ -1,0 +1,17 @@
+catalog compiler_known revision 1;
+
+scope Ambient at ambient {
+    declaration BooleanAll {
+        surface {
+            const func all<S>(pos values: S) -> bool
+                with(S: Iterable, S(Iterable).Element == bool);
+        }
+    }
+
+    declaration BooleanAny {
+        surface {
+            const func any<S>(pos values: S) -> bool
+                with(S: Iterable, S(Iterable).Element == bool);
+        }
+    }
+}

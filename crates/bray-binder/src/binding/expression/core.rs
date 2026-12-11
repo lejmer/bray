@@ -74,6 +74,10 @@ impl ExpressionBinder {
             return self.bind_call_member(binder, &member, member_origin, call);
         }
 
+        if let Some(fold) = self.bind_boolean_fold_call(binder, scope, syntax)? {
+            return Ok(fold);
+        }
+
         let expression = if syntax
             .operator_token()
             .is_some_and(|token| token.kind() == SyntaxKind::MatchesKeyword)

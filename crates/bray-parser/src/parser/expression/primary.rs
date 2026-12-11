@@ -49,7 +49,6 @@ impl Parser {
             SyntaxKind::CatchKeyword => self.parse_catch_primary_expression(at_boundary),
             SyntaxKind::AwaitKeyword => self.parse_await_primary_expression(at_boundary),
             SyntaxKind::BoxKeyword => self.parse_type_form_construction_primary_expression(),
-            SyntaxKind::AllKeyword | SyntaxKind::AnyKeyword => self.parse_boolean_fold_primary_expression(),
             SyntaxKind::YieldKeyword => self.parse_yield_primary_expression(at_boundary),
             SyntaxKind::ReturnKeyword => self.parse_return_primary_expression(at_boundary),
             SyntaxKind::PanicKeyword => self.parse_panic_primary_expression(),
@@ -391,15 +390,6 @@ impl Parser {
         primary.build()
     }
 
-    fn parse_boolean_fold_primary_expression(&mut self) -> PrimaryExpressionSyntax {
-        let start = self.peek().full_range().start();
-        let mut primary = PrimaryExpressionSyntax::builder(self.syntax_source(), start);
-
-        primary.push_boolean_fold_expression(self.parse_boolean_fold_expression());
-
-        primary.build()
-    }
-
     fn parse_yield_primary_expression(
         &mut self,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
@@ -502,7 +492,7 @@ impl Parser {
         self.primary_to_expression(primary)
     }
 
-    pub(in crate::parser::expression) fn parse_access_expression(
+    pub(in crate::parser) fn parse_access_expression(
         &mut self,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
     ) -> AccessExpressionSyntax {

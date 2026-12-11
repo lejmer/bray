@@ -30,7 +30,7 @@ using std.testing;
 struct DefaultMemberSink
 {
     mut length: usize;
-    mut writes: usize;
+    mut write_count: usize;
 }
 
 impl DefaultMemberSinkFormatting = DefaultMemberSink(std.format.Sink<std.format.CountingSinkError>)
@@ -39,7 +39,7 @@ impl DefaultMemberSinkFormatting = DefaultMemberSink(std.format.Sink<std.format.
         requires(blocking_execution())
     {
         self.length += source.length();
-        self.writes += 1;
+        self.write_count += 1;
 
         return Ok(unit);
     }
@@ -51,14 +51,14 @@ trusted func sink_defaults_prepare_and_repeat_through_write()
     let mut sink: DefaultMemberSink =
     {
         length = 0,
-        writes = 0,
+        write_count = 0,
     };
 
     std.testing.assert_ok<unit, std.format.CountingSinkError>(sink.prepare(additional = 130));
     std.testing.assert_ok<unit, std.format.CountingSinkError>(sink.write_repeated(value = 7, count = 130));
 
     assert(sink.length == 130);
-    assert(sink.writes == 3);
+    assert(sink.write_count == 3);
 }
 
 trusted func assert_default_integer_format<Value>(
@@ -481,7 +481,7 @@ trusted func fixed_formatting_handles_maximum_precision_and_sign_without_arithme
 struct RecordingWriter
 {
     mut length: usize;
-    mut writes: usize;
+    mut write_count: usize;
     mut preceding: u8;
     mut last: u8;
 
@@ -490,7 +490,7 @@ struct RecordingWriter
         return
         {
             length = 0,
-            writes = 0,
+            write_count = 0,
             preceding = 0,
             last = 0,
         };
@@ -513,7 +513,7 @@ impl RecordingWriterIo = RecordingWriter(std.io.Writer)
         }
 
         self.length += length;
-        self.writes += 1;
+        self.write_count += 1;
 
         return Ok(length);
     }
@@ -552,7 +552,7 @@ trusted func streaming_formatting_writes_without_collecting_an_intermediate_buff
     );
 
     assert(writer.length == 130);
-    assert(writer.writes == 3);
+    assert(writer.write_count == 3);
     assert(writer.preceding == 52);
     assert(writer.last == 50);
 }

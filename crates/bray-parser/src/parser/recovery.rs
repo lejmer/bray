@@ -1,8 +1,8 @@
 use bray_syntax::{
     AccessExpressionSyntaxBuilder, ArgumentListSyntaxBuilder, ArgumentSyntaxBuilder, ArrayExpressionSyntaxBuilder,
     AssertionExpressionSyntaxBuilder, AwaitExpressionSyntaxBuilder, BlockExpressionSyntaxBuilder,
-    BlockItemSyntaxBuilder, BlockModuleDeclarationSyntaxBuilder, BooleanFoldExpressionSyntaxBuilder,
-    BorrowExpressionSyntaxBuilder, BreakExpressionSyntaxBuilder, CallableContractDeclarationSyntaxBuilder,
+    BlockItemSyntaxBuilder, BlockModuleDeclarationSyntaxBuilder, BorrowExpressionSyntaxBuilder,
+    BorrowsClauseSyntaxBuilder, BreakExpressionSyntaxBuilder, CallableContractDeclarationSyntaxBuilder,
     CallableDirectivesSyntaxBuilder, CallableOverloadDeclarationSyntaxBuilder, CallableResultClauseSyntaxBuilder,
     CatchExpressionSyntaxBuilder, ConditionalElseSyntaxBuilder, ConditionalExpressionSyntaxBuilder,
     ConstantDeclarationSyntaxBuilder, ContinueExpressionSyntaxBuilder, ConversionOperationSyntaxBuilder,
@@ -38,7 +38,7 @@ use bray_syntax::{
     UnionPayloadFieldSyntaxBuilder, UnionVariantDeclarationSyntaxBuilder, UnionVariantPayloadSyntaxBuilder,
     UnnamedTraitImplementationDeclarationSyntaxBuilder, UsesClauseSyntaxBuilder, UsingDeclarationSyntaxBuilder,
     VariantDirectivesSyntaxBuilder, WhenClauseSyntaxBuilder, WhileExpressionSyntaxBuilder, WithClauseSyntaxBuilder,
-    WithExpressionSyntaxBuilder, YieldExpressionSyntaxBuilder,
+    WithExpressionSyntaxBuilder, WritesClauseSyntaxBuilder, YieldExpressionSyntaxBuilder,
 };
 
 use crate::cursor::RecoverySet;
@@ -278,6 +278,8 @@ impl_recovery_syntax_sink!(
     WhenClauseSyntaxBuilder,
     WithClauseSyntaxBuilder,
     UsesClauseSyntaxBuilder,
+    BorrowsClauseSyntaxBuilder,
+    WritesClauseSyntaxBuilder,
     BlockExpressionSyntaxBuilder,
     BlockItemSyntaxBuilder,
     LocalBindingDeclarationSyntaxBuilder,
@@ -318,7 +320,6 @@ impl_recovery_syntax_sink!(
     CatchExpressionSyntaxBuilder,
     AwaitExpressionSyntaxBuilder,
     TypeFormConstructionExpressionSyntaxBuilder,
-    BooleanFoldExpressionSyntaxBuilder,
     YieldExpressionSyntaxBuilder,
     ReturnExpressionSyntaxBuilder,
     PanicExpressionSyntaxBuilder,

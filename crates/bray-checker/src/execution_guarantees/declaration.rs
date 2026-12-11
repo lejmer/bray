@@ -5,7 +5,8 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_syntax::{
-    ExecutesClauseSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node,
+    BorrowsClauseSyntax, ExecutesClauseSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent,
+    WritesClauseSyntax, walk_syntax_node,
 };
 
 use super::{DeclaredExecutionProperty, ExecutionDeclaration, ExecutionDomain, ExecutionProperty};
@@ -36,6 +37,9 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
                     result.clauses.push(anchor);
                     read_properties(node, &mut domain.properties, &mut diagnostics);
                 }
+                SyntaxKind::BorrowsClause | SyntaxKind::WritesClause => {
+                    reject_access_path_clause(node, &mut diagnostics);
+                }
                 SyntaxKind::WhenClause => {
                     result.clauses.push(anchor);
 
@@ -65,6 +69,31 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
     });
 
     DiagnosticResult::new(result, diagnostics)
+}
+
+/// Rejects declared dependency and write-set clauses until checking can verify them against the body.
+fn reject_access_path_clause(node: SyntaxNodeView<'_>, diagnostics: &mut DiagnosticBag) {
+    let keyword = node
+        .cast::<BorrowsClauseSyntax>()
+        .map(|clause| clause.borrows_keyword())
+        .or_else(|| node.cast::<WritesClauseSyntax>().map(|clause| clause.writes_keyword()))
+        .expect("the declaration walk passes only borrows and writes clauses");
+
+    let source = SourceSpan::new(node.source().source_id(), keyword.range());
+
+    diagnostics.add(
+        Diagnostic::new(
+            DiagnosticId::new(source.start().bytes()),
+            DiagnosticKind::CheckingAccessPathClauseUnsupported,
+            SeverityKind::Error,
+        )
+        .with_primary_span(source)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, source))
+        .with_arg(DiagnosticArg::spelling(
+            bray_diagnostics::DiagnosticArgName::ReferencedName,
+            bray_diagnostics::DiagnosticSnippet::from_source(node.source(), keyword.range()),
+        )),
+    );
 }
 
 fn read_properties(

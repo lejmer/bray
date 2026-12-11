@@ -172,6 +172,22 @@ define_source_syntax_node! {
                 kind: SyntaxKind::ExecutesClause;
             },
             {
+                /// Returns `borrows(...)` clauses in source order.
+                borrows_clauses;
+                /// Appends a `borrows(...)` clause.
+                push_borrows_clause;
+                ty: crate::BorrowsClauseSyntax;
+                kind: SyntaxKind::BorrowsClause;
+            },
+            {
+                /// Returns `writes(...)` clauses in source order.
+                writes_clauses;
+                /// Appends a `writes(...)` clause.
+                push_writes_clause;
+                ty: crate::WritesClauseSyntax;
+                kind: SyntaxKind::WritesClause;
+            },
+            {
                 /// Returns when clauses.
                 when_clauses;
                 /// Appends a nested guarded guarantee group.

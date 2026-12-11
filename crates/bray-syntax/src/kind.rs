@@ -99,6 +99,10 @@ pub enum SyntaxKind {
     WithClause,
     /// `uses(...)` trusted capability clause.
     UsesClause,
+    /// `borrows(...)` dependency clause.
+    BorrowsClause,
+    /// `writes(...)` write-set clause.
+    WritesClause,
     /// Optional overload declaration modifiers in source order.
     OverloadModifiers,
     /// Callable overload declaration.
@@ -309,8 +313,6 @@ pub enum SyntaxKind {
     AwaitExpression,
     /// Type-form construction expression.
     TypeFormConstructionExpression,
-    /// Boolean fold expression.
-    BooleanFoldExpression,
     /// Yield expression.
     YieldExpression,
     /// Return expression.
@@ -357,12 +359,11 @@ pub enum SyntaxKind {
     CharacterLiteralToken,
     StringLiteralToken,
     ByteStringLiteralToken,
-    AllKeyword,
-    AnyKeyword,
     AsKeyword,
     AssertKeyword,
     AsyncKeyword,
     AwaitKeyword,
+    BorrowsKeyword,
     BoxKeyword,
     BreakKeyword,
     CallableKeyword,
@@ -424,6 +425,7 @@ pub enum SyntaxKind {
     WhenKeyword,
     WhileKeyword,
     WithKeyword,
+    WritesKeyword,
     YieldKeyword,
     ArrowToken,
     EqualsEqualsToken,
@@ -563,6 +565,8 @@ impl SyntaxKind {
                 | Self::ExecutionProperty
                 | Self::WithClause
                 | Self::UsesClause
+                | Self::BorrowsClause
+                | Self::WritesClause
                 | Self::OverloadModifiers
                 | Self::CallableOverloadDeclaration
                 | Self::ImplementationOverloadDeclaration
@@ -668,7 +672,6 @@ impl SyntaxKind {
                 | Self::CatchExpression
                 | Self::AwaitExpression
                 | Self::TypeFormConstructionExpression
-                | Self::BooleanFoldExpression
                 | Self::YieldExpression
                 | Self::ReturnExpression
                 | Self::PanicExpression
@@ -709,12 +712,11 @@ impl SyntaxKind {
     pub const fn is_keyword(self) -> bool {
         matches!(
             self,
-            Self::AllKeyword
-                | Self::AnyKeyword
-                | Self::AsKeyword
+            Self::AsKeyword
                 | Self::AssertKeyword
                 | Self::AsyncKeyword
                 | Self::AwaitKeyword
+                | Self::BorrowsKeyword
                 | Self::BoxKeyword
                 | Self::BreakKeyword
                 | Self::CallableKeyword
@@ -774,6 +776,7 @@ impl SyntaxKind {
                 | Self::WhenKeyword
                 | Self::WhileKeyword
                 | Self::WithKeyword
+                | Self::WritesKeyword
                 | Self::YieldKeyword
         )
     }
@@ -913,6 +916,8 @@ impl SyntaxKind {
             Self::ExecutionProperty => "execution_property",
             Self::WithClause => "with_clause",
             Self::UsesClause => "uses_clause",
+            Self::BorrowsClause => "borrows_clause",
+            Self::WritesClause => "writes_clause",
             Self::OverloadModifiers => "overload_modifiers",
             Self::CallableOverloadDeclaration => "callable_overload_declaration",
             Self::ImplementationOverloadDeclaration => "implementation_overload_declaration",
@@ -1018,7 +1023,6 @@ impl SyntaxKind {
             Self::CatchExpression => "catch_expression",
             Self::AwaitExpression => "await_expression",
             Self::TypeFormConstructionExpression => "type_form_construction_expression",
-            Self::BooleanFoldExpression => "boolean_fold_expression",
             Self::YieldExpression => "yield_expression",
             Self::ReturnExpression => "return_expression",
             Self::PanicExpression => "panic_expression",
@@ -1047,12 +1051,11 @@ impl SyntaxKind {
             Self::CharacterLiteralToken => "character_literal_token",
             Self::StringLiteralToken => "string_literal_token",
             Self::ByteStringLiteralToken => "byte_string_literal_token",
-            Self::AllKeyword => "all_keyword",
-            Self::AnyKeyword => "any_keyword",
             Self::AsKeyword => "as_keyword",
             Self::AssertKeyword => "assert_keyword",
             Self::AsyncKeyword => "async_keyword",
             Self::AwaitKeyword => "await_keyword",
+            Self::BorrowsKeyword => "borrows_keyword",
             Self::BoxKeyword => "box_keyword",
             Self::BreakKeyword => "break_keyword",
             Self::CallableKeyword => "callable_keyword",
@@ -1112,6 +1115,7 @@ impl SyntaxKind {
             Self::WhenKeyword => "when_keyword",
             Self::WhileKeyword => "while_keyword",
             Self::WithKeyword => "with_keyword",
+            Self::WritesKeyword => "writes_keyword",
             Self::YieldKeyword => "yield_keyword",
             Self::ArrowToken => "arrow_token",
             Self::EqualsEqualsToken => "equals_equals_token",
@@ -1226,6 +1230,8 @@ mod tests {
         assert!(SyntaxKind::EnsuresClause.is_node());
         assert!(SyntaxKind::WithClause.is_node());
         assert!(SyntaxKind::UsesClause.is_node());
+        assert!(SyntaxKind::BorrowsClause.is_node());
+        assert!(SyntaxKind::WritesClause.is_node());
         assert!(SyntaxKind::OverloadModifiers.is_node());
         assert!(SyntaxKind::CallableOverloadDeclaration.is_node());
         assert!(SyntaxKind::ImplementationOverloadDeclaration.is_node());
@@ -1335,7 +1341,6 @@ mod tests {
         assert!(SyntaxKind::CatchExpression.is_node());
         assert!(SyntaxKind::AwaitExpression.is_node());
         assert!(SyntaxKind::TypeFormConstructionExpression.is_node());
-        assert!(SyntaxKind::BooleanFoldExpression.is_node());
         assert!(SyntaxKind::YieldExpression.is_node());
         assert!(SyntaxKind::ReturnExpression.is_node());
         assert!(SyntaxKind::PanicExpression.is_node());
@@ -1486,6 +1491,8 @@ mod tests {
         assert_eq!(SyntaxKind::EnsuresClause.as_str(), "ensures_clause");
         assert_eq!(SyntaxKind::WithClause.as_str(), "with_clause");
         assert_eq!(SyntaxKind::UsesClause.as_str(), "uses_clause");
+        assert_eq!(SyntaxKind::BorrowsClause.as_str(), "borrows_clause");
+        assert_eq!(SyntaxKind::WritesClause.as_str(), "writes_clause");
 
         assert_eq!(SyntaxKind::OverloadModifiers.as_str(), "overload_modifiers");
 
@@ -1751,8 +1758,6 @@ mod tests {
             SyntaxKind::TypeFormConstructionExpression.as_str(),
             "type_form_construction_expression"
         );
-
-        assert_eq!(SyntaxKind::BooleanFoldExpression.as_str(), "boolean_fold_expression");
 
         assert_eq!(SyntaxKind::YieldExpression.as_str(), "yield_expression");
         assert_eq!(SyntaxKind::ReturnExpression.as_str(), "return_expression");

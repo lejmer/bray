@@ -1,5 +1,4 @@
 mod assertion;
-mod boolean;
 mod boundary;
 mod control;
 mod effect;
