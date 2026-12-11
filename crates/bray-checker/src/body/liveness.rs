@@ -159,6 +159,8 @@ impl BackwardAnalysis for LivenessAnalysis<'_> {
 mod tests {
     use bray_ir::{MirBlockId, MirEdge, MirOperand, MirStorageId, MirStorageKind, MirUnit};
 
+    use bray_symbols::BorrowKind;
+
     use super::{LivenessAnalysis, LivenessState};
     use crate::body::dataflow::{BodyLocation, solve_backward};
     use crate::body::facts::BodyFacts;
@@ -198,7 +200,7 @@ mod tests {
 
         body.store(entry, &local, MirOperand::Copy(first.clone()));
 
-        let borrow = body.borrow(entry, &local);
+        let borrow = body.borrow(entry, BorrowKind::Shared, &local);
 
         body.store(entry, &first, MirOperand::Value(borrow));
         body.store(entry, &second, MirOperand::Copy(local.clone()));
@@ -295,7 +297,7 @@ mod tests {
 
         let [entry, target] = [body.block(), body.block()];
 
-        let borrow = body.borrow(entry, &local);
+        let borrow = body.borrow(entry, BorrowKind::Shared, &local);
         let parameter = body.parameter(target);
 
         body.end(entry, goto_with(target, borrow));

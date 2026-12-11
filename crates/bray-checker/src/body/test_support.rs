@@ -69,12 +69,12 @@ impl Body {
             .expect("test operation fits");
     }
 
-    pub(super) fn borrow(&mut self, block: MirBlockId, place: &MirPlace) -> MirValueId {
+    pub(super) fn borrow(&mut self, block: MirBlockId, kind: BorrowKind, place: &MirPlace) -> MirValueId {
         self.builder
             .push_operation(
                 block,
                 self.source.clone(),
-                MirOperationKind::Borrow { kind: BorrowKind::Shared, place: place.clone() },
+                MirOperationKind::Borrow { kind, place: place.clone() },
                 Some(self.ty),
             )
             .expect("test operation fits")
@@ -109,6 +109,10 @@ impl Body {
 
     pub(super) fn part(&self, place: &MirPlace, ordinal: u32) -> MirPlace {
         place.project(MirProjectionKind::TupleField(ordinal), self.ty)
+    }
+
+    pub(super) fn deref(&self, place: &MirPlace) -> MirPlace {
+        place.project(MirProjectionKind::Dereference, self.ty)
     }
 
     pub(super) fn finish(self, entry: MirBlockId) -> MirUnit {
