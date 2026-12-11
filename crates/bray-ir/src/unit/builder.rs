@@ -134,6 +134,34 @@ impl MirUnitBuilder {
         (effect.clone(), terminal)
     }
 
+    /// Returns the effects of a block in order.
+    pub(super) fn block_operations(&self, block: MirBlockId) -> &[MirOperationId] {
+        &self.blocks[self.block_index(block)].operations
+    }
+
+    /// Replaces the order of a block's effects. Every listed effect belongs to the builder and to no other block.
+    pub(super) fn set_block_operations(&mut self, block: MirBlockId, operations: Vec<MirOperationId>) {
+        let index = self.block_index(block);
+
+        self.blocks[index].operations = operations;
+    }
+
+    /// Removes an effect that no block lists anymore. The effect must have no result.
+    pub(super) fn remove_operation(&mut self, operation: MirOperationId) {
+        let effect = &self.operations[operation.to_index().expect("removed effect has a local slot")];
+
+        assert!(effect.result().is_none(), "effect removal cannot remove an SSA definition");
+
+        self.removed_operations.push(operation);
+    }
+
+    /// Opens a closed block by removing its terminator. The caller sets a new one before finishing the unit.
+    pub(super) fn take_terminator(&mut self, block: MirBlockId) -> MirTerminator {
+        let index = self.block_index(block);
+
+        self.blocks[index].terminator.take().expect("an opened block has a terminator")
+    }
+
     /// Returns the target contract retained by the body under construction.
     pub const fn target(&self) -> &MirTargetContract {
         &self.target
