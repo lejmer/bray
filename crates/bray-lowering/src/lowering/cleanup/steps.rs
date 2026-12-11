@@ -1,18 +1,20 @@
 use std::borrow::Borrow;
 use std::sync::Arc;
 
-use bray_bound_tree::{
-    AnyBoundNodeId, BoundExecutionSite, StorageAccessId, StorageCleanupProjectionKind, StorageExitDecision,
-    StorageExitPoint, StorageProjection, StorageScope,
-};
-use bray_compiler_known::RepresentationRole;
+use bray_bound_tree::{AnyBoundNodeId, BoundExecutionSite, StorageAccessId, StorageScope};
 use bray_ir::{MirBlockId, MirCleanupPhase, MirEdge, MirOperationKind, MirPlace, MirSourceAnchor, MirTerminatorKind};
-use bray_symbols::{DependencyFailureKind, TypeId};
 
 use super::ordinary::OrdinaryExit;
 use crate::lowering::LoweringError;
 use crate::lowering::inputs::InputTemporary;
 use crate::lowering::lowerer::Lowerer;
+
+/// The scopes an exit leaves, innermost first, and the node it leaves them at.
+#[derive(Clone, Debug)]
+pub(in crate::lowering) struct ExitScopes {
+    pub(in crate::lowering) exit: AnyBoundNodeId,
+    pub(in crate::lowering) scopes: Vec<StorageScope>,
+}
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(in crate::lowering) struct CleanupStep<Temporary = InputTemporary> {
@@ -27,18 +29,13 @@ enum CleanupOperation<Temporary> {
         place: MirPlace,
         source: MirSourceAnchor,
     },
-    /// An owner that lowering cleans itself.
-    Access {
+    /// A destructor's receiver, whose remaining parts the destructor's tail ends.
+    Receiver {
         access: StorageAccessId,
         place: MirPlace,
-        completed: bool,
     },
-    /// Whole owners whose cleanup the body check decides. `accesses` are the cleanups the old exit plan lists for
-    /// them, which still say whether the cleanup can fail.
-    Candidates {
-        owners: Arc<[MirPlace]>,
-        accesses: Arc<[StorageAccessId]>,
-    },
+    /// Owners whose cleanup the body check decides.
+    Candidates(Arc<[MirPlace]>),
     Temporary(Temporary),
 }
 
@@ -72,10 +69,8 @@ impl CleanupStep<&InputTemporary> {
         let operation = match self.operation {
             CleanupOperation::ScopedExit(expression) => CleanupOperation::ScopedExit(expression),
             CleanupOperation::Place { place, source } => CleanupOperation::Place { place, source },
-            CleanupOperation::Access { access, place, completed } => {
-                CleanupOperation::Access { access, place, completed }
-            }
-            CleanupOperation::Candidates { owners, accesses } => CleanupOperation::Candidates { owners, accesses },
+            CleanupOperation::Receiver { access, place } => CleanupOperation::Receiver { access, place },
+            CleanupOperation::Candidates(owners) => CleanupOperation::Candidates(owners),
             CleanupOperation::Temporary(temporary) => CleanupOperation::Temporary(temporary.clone()),
         };
 
@@ -83,33 +78,43 @@ impl CleanupStep<&InputTemporary> {
     }
 }
 
-impl CleanupStep<&InputTemporary> {
-    fn can_fail(&self, lowerer: &Lowerer<'_>, point: StorageExitPoint, kind: DependencyFailureKind) -> bool {
-        match &self.operation {
-            CleanupOperation::Access { access, .. } => {
-                lowerer.input.storage_flow().cleanup_owner_can_fail(point, *access, kind)
-            }
-            CleanupOperation::Candidates { accesses, .. } => accesses
-                .iter()
-                .any(|access| lowerer.input.storage_flow().cleanup_owner_can_fail(point, *access, kind)),
-            CleanupOperation::ScopedExit(expression) => {
-                lowerer.input.cleanup_may_fail(point.scope(), point.exit(), kind)
-                    || lowerer.input.cleanup_may_fail(
-                        StorageScope::ScopedResultReplacement(*expression),
-                        point.exit(),
-                        kind,
-                    )
-            }
-            CleanupOperation::Temporary(temporary) => temporary.planned_access.map_or_else(
-                || lowerer.input.cleanup_may_fail(point.scope(), point.exit(), kind),
-                |access| lowerer.input.storage_flow().cleanup_owner_can_fail(point, access, kind),
-            ),
-            _ => lowerer.input.cleanup_may_fail(point.scope(), point.exit(), kind),
+impl Lowerer<'_> {
+    /// Returns the scopes at `depths` of the active scopes, innermost first, that an exit at `exit` leaves.
+    pub(in crate::lowering) fn exit_scopes(&self, depths: std::ops::Range<usize>, exit: AnyBoundNodeId) -> ExitScopes {
+        let scopes = self.active_scopes.get(depths.clone()).unwrap_or_else(|| {
+            panic!(
+                "lowering cleanup contract violated: scope depths {depths:?} exceed {} active scopes for exit {exit:?}",
+                self.active_scopes.len()
+            )
+        });
+
+        ExitScopes {
+            exit,
+            scopes: scopes.iter().rev().copied().collect(),
         }
     }
-}
 
-impl Lowerer<'_> {
+    /// Whether leaving a scope may end an owner or run a with exit.
+    pub(in crate::lowering) fn scope_has_cleanup(&self, scope: StorageScope) -> bool {
+        self.scoped_uses.contains_key(&scope) || !self.scope_owner_list(scope).is_empty()
+    }
+
+    /// Returns the owners a scope ends, in declaration order. A transfer that a failure abandons ends with the scope
+    /// that the failure leaves.
+    fn scope_owner_list(
+        &self,
+        scope: StorageScope,
+    ) -> Vec<(bray_bound_tree::StorageIdentityId, bray_bound_tree::AsyncCleanupPhases)> {
+        match scope {
+            StorageScope::AbandonedTransfer { value, .. } => self
+                .input
+                .owner_cleanup_phases(value)
+                .map(|phases| vec![(value, phases)])
+                .unwrap_or_default(),
+            _ => self.scope_owners.get(&scope).cloned().unwrap_or_default(),
+        }
+    }
+
     /// Pushes the steps of one cleanup phase. For an ordinary exit, also returns whether a step
     /// can panic or cancel.
     pub(super) fn push_cleanup_operations(
@@ -117,23 +122,15 @@ impl Lowerer<'_> {
         mut block: MirBlockId,
         source: &MirSourceAnchor,
         phase: MirCleanupPhase,
-        plans: &[&StorageExitDecision],
+        scopes: &ExitScopes,
         temporaries: &[InputTemporary],
         ordinary: Option<OrdinaryExit<'_>>,
-    ) -> Result<(MirBlockId, [bool; 2]), LoweringError> {
+    ) -> Result<(MirBlockId, bool), LoweringError> {
         let coverage = ordinary.map_or(super::ParameterScopeCleanup::Whole, |ordinary| ordinary.coverage);
-        let mut failures = [false; 2];
+        let mut steps = false;
 
-        self.visit_cleanup_steps(phase, plans, temporaries, coverage, |lowerer, scope, _, step| {
-            if let Some(ordinary) = ordinary
-                && let Some(scope) = scope
-            {
-                let point = StorageExitPoint::new(scope, ordinary.exit);
-
-                for (failure, kind) in failures.iter_mut().zip(DependencyFailureKind::ALL) {
-                    *failure |= step.can_fail(lowerer, point, kind);
-                }
-            }
+        self.visit_cleanup_steps(phase, scopes, temporaries, coverage, |lowerer, step| {
+            steps = true;
 
             let pending_exit = ordinary.map(|ordinary| (ordinary.exit, ordinary.pending));
 
@@ -142,39 +139,34 @@ impl Lowerer<'_> {
             Ok(())
         })?;
 
-        Ok((block, failures))
+        Ok((block, steps))
     }
 
     pub(super) fn abnormal_cleanup_steps(
         &mut self,
         source: &MirSourceAnchor,
         phase: MirCleanupPhase,
-        plans: &[&StorageExitDecision],
+        scopes: &ExitScopes,
         temporaries: &[InputTemporary],
         abandoned: Option<&MirPlace>,
     ) -> Result<Vec<CleanupStep>, LoweringError> {
         let mut steps = Vec::new();
 
         if let Some(place) = abandoned {
-            let occurrence = plans
-                .last()
-                .map(|plan| BoundExecutionSite::Cleanup(plan.exit()))
-                .or(self.cleanup_occurrence);
+            let occurrence = if scopes.scopes.is_empty() {
+                self.cleanup_occurrence
+            } else {
+                Some(BoundExecutionSite::Cleanup(scopes.exit))
+            };
 
             steps.push(CleanupStep::abandonment(place, occurrence, source));
         }
 
-        self.visit_cleanup_steps(
-            phase,
-            plans,
-            temporaries,
-            super::ParameterScopeCleanup::Whole,
-            |_, _, _, step| {
-                steps.push(step.into_owned());
+        self.visit_cleanup_steps(phase, scopes, temporaries, super::ParameterScopeCleanup::Whole, |_, step| {
+            steps.push(step.into_owned());
 
-                Ok(())
-            },
-        )?;
+            Ok(())
+        })?;
 
         Ok(steps)
     }
@@ -182,42 +174,31 @@ impl Lowerer<'_> {
     fn visit_cleanup_steps<'input>(
         &mut self,
         phase: MirCleanupPhase,
-        plans: &[&StorageExitDecision],
+        scopes: &ExitScopes,
         pending_inputs: &'input [InputTemporary],
         coverage: super::ParameterScopeCleanup,
-        mut visit: impl FnMut(
-            &mut Self,
-            Option<StorageScope>,
-            usize,
-            CleanupStep<&'input InputTemporary>,
-        ) -> Result<(), LoweringError>,
+        mut visit: impl FnMut(&mut Self, CleanupStep<&'input InputTemporary>) -> Result<(), LoweringError>,
     ) -> Result<(), LoweringError> {
         let mut temporaries = pending_inputs.iter().rev().peekable();
         let mut occurrence = self.cleanup_occurrence;
 
         // The trailing segment owns inputs outside the selected lexical scopes.
-        for plan in plans.iter().map(Some).chain(std::iter::once(None)) {
-            let scope = plan.map(|plan| plan.scope());
-
-            let depth = if let Some(plan) = plan {
-                occurrence = Some(BoundExecutionSite::Cleanup(plan.exit()));
+        for scope in scopes.scopes.iter().copied().map(Some).chain(std::iter::once(None)) {
+            let depth = if let Some(scope) = scope {
+                occurrence = Some(BoundExecutionSite::Cleanup(scopes.exit));
 
                 let depth = self
                     .active_scopes
                     .iter()
-                    .position(|scope| *scope == plan.scope())
-                    .unwrap_or_else(|| {
-                        panic!("lowering contract violation: MissingBoundNode {value:?}", value = plan.scope())
-                    })
+                    .position(|active| *active == scope)
+                    .unwrap_or_else(|| panic!("lowering contract violation: MissingBoundNode {scope:?}"))
                     + 1;
 
                 if phase == MirCleanupPhase::LifecycleResolution
-                    && let Some(expression) = plan.scoped_exit()
+                    && let Some(expression) = self.scoped_uses.get(&scope).copied()
                 {
                     visit(
                         self,
-                        scope,
-                        depth,
                         CleanupStep {
                             occurrence,
                             operation: CleanupOperation::ScopedExit(expression),
@@ -232,17 +213,8 @@ impl Lowerer<'_> {
 
             while let Some(temporary) = temporaries.next_if(|temporary| temporary.scope_depth >= depth) {
                 if temporary.planned_access.is_none() && temporary.requires_cleanup(phase) {
-                    let owned_depth = temporary.scope_depth;
-
-                    let owned_scope = owned_depth
-                        .checked_sub(1)
-                        .and_then(|index| self.active_scopes.get(index))
-                        .copied();
-
                     visit(
                         self,
-                        owned_scope,
-                        owned_depth,
                         CleanupStep {
                             occurrence,
                             operation: CleanupOperation::Temporary(temporary),
@@ -251,76 +223,101 @@ impl Lowerer<'_> {
                 }
             }
 
-            let Some(plan) = plan else {
+            let Some(scope) = scope else {
                 break;
             };
 
-            for operation in self.owner_cleanup(plan, phase, coverage, pending_inputs)? {
-                visit(self, scope, depth, CleanupStep { occurrence, operation })?;
+            for operation in self.owner_cleanup(scope, phase, coverage, pending_inputs)? {
+                visit(self, CleanupStep { occurrence, operation })?;
             }
         }
 
         Ok(())
     }
 
-    /// Returns the cleanup of the owners an exit plan lists for one phase, in the plan's order. Consecutive owners that
-    /// cleanup elaboration ends become one run of candidates.
+    /// Returns the cleanup of the owners a scope ends for one phase, the last declared first. Consecutive owners
+    /// become one run of candidates.
     fn owner_cleanup<'input>(
         &mut self,
-        plan: &StorageExitDecision,
+        scope: StorageScope,
         phase: MirCleanupPhase,
         coverage: super::ParameterScopeCleanup,
         pending_inputs: &'input [InputTemporary],
     ) -> Result<Vec<CleanupOperation<&'input InputTemporary>>, LoweringError> {
-        let accesses = match phase {
-            MirCleanupPhase::TaskCancellation => plan.cancellation_broadcast(),
-            MirCleanupPhase::LifecycleResolution => plan.lifecycle_resolution(),
-        };
-
         let mut operations = Vec::new();
-        let mut run = CandidateRun::default();
+        let mut run = Vec::new();
 
-        for &access in accesses {
-            if !self.covers_cleanup(access, coverage)
+        for (identity, phases) in self.scope_owner_list(scope).into_iter().rev() {
+            let needed = match phase {
+                MirCleanupPhase::TaskCancellation => phases.includes_cancellation(),
+                MirCleanupPhase::LifecycleResolution => phases.includes_lifecycle(),
+            };
+
+            let Some(access) = self.input.storage_plan().root_access(identity).filter(|_| needed) else {
+                continue;
+            };
+
+            // An owner holds no value before lowering first reaches its storage, unless it holds one from entry.
+            let initialized_at_entry = self
+                .input
+                .storage_plan()
+                .identity(identity)
+                .is_some_and(|record| record.is_initialized_at_entry());
+
+            if (!initialized_at_entry && !self.storages.contains_key(&identity))
+                || !self.covers_cleanup(access, coverage)
                 || self.input.elides_generator_storage(access)
                 || self.input_cleanup_owns(access, phase, pending_inputs)
             {
                 continue;
             }
 
+            let ty = self.storage_identity_type(identity);
+
+            let place = match self.storages.get(&identity) {
+                Some(storage) => MirPlace::new(*storage, [], ty),
+                None => self.place_for_access(access, false)?,
+            };
+
             let operation = if let Some(temporary) =
                 pending_inputs.iter().find(|temporary| temporary.planned_access == Some(access))
             {
                 CleanupOperation::Temporary(temporary)
-            } else if let Some(owner) = self.elaborated_owner(access)? {
-                run.add(access, owner);
+            } else if self
+                .receiver_cleanup
+                .as_ref()
+                .is_some_and(|receiver| receiver.identity == identity)
+            {
+                CleanupOperation::Receiver { access, place }
+            } else {
+                run.push(place);
 
                 continue;
-            } else {
-                let place = self.place_for_access(access, false)?;
-                let completed = self.input.finalizer_is_complete(plan.exit(), access);
-
-                CleanupOperation::Access { access, place, completed }
             };
 
-            operations.extend(run.take());
+            if !run.is_empty() {
+                operations.push(CleanupOperation::Candidates(std::mem::take(&mut run).into()));
+            }
+
             operations.push(operation);
         }
 
-        operations.extend(run.take());
+        if !run.is_empty() {
+            operations.push(CleanupOperation::Candidates(run.into()));
+        }
 
         Ok(operations)
     }
 
-    /// Pushes the cleanup of the owners an exit plan lists for one phase, inside the current collection.
+    /// Pushes the cleanup of the owners a scope ends for one phase, inside the current collection.
     pub(in crate::lowering) fn push_exit_owners(
         &mut self,
         mut block: MirBlockId,
         source: &MirSourceAnchor,
         phase: MirCleanupPhase,
-        plan: &StorageExitDecision,
+        scope: StorageScope,
     ) -> Result<MirBlockId, LoweringError> {
-        for operation in self.owner_cleanup(plan, phase, super::ParameterScopeCleanup::Whole, &[])? {
+        for operation in self.owner_cleanup(scope, phase, super::ParameterScopeCleanup::Whole, &[])? {
             let step = CleanupStep::<&InputTemporary> { occurrence: self.cleanup_occurrence, operation };
 
             block = self.push_cleanup_step(block, source, phase, step, None)?;
@@ -350,73 +347,6 @@ impl Lowerer<'_> {
             super::ParameterScopeCleanup::Locals => !parameter(),
             super::ParameterScopeCleanup::Parameters => parameter(),
         }
-    }
-
-    /// Returns the whole owner of an access when cleanup elaboration ends it, or `None` when lowering cleans it
-    /// itself.
-    fn elaborated_owner(&mut self, access: StorageAccessId) -> Result<Option<MirPlace>, LoweringError> {
-        Ok(self
-            .elaborated_root(access)?
-            .filter(|owner| self.elaborates_cleanup_of(owner.ty())))
-    }
-
-    /// Returns the place a replacement writes when cleanup elaboration ends the value it replaces, or `None` when
-    /// lowering cleans that value itself.
-    pub(in crate::lowering) fn elaborated_replacement(
-        &mut self,
-        access: StorageAccessId,
-        place: &MirPlace,
-    ) -> Result<Option<MirPlace>, LoweringError> {
-        Ok(
-            (self.elaborated_root(access)?.is_some() && self.elaborates_cleanup_of(place.ty()))
-                .then(|| Self::retained_place(place)),
-        )
-    }
-
-    /// Returns the whole owner of an access when cleanup elaboration tracks its initialization. A destructor defers
-    /// its receiver's cleanup, and the guards of array elements, owned targets and union payloads and the storage of
-    /// captured owners stay with lowering.
-    fn elaborated_root(&mut self, access: StorageAccessId) -> Result<Option<MirPlace>, LoweringError> {
-        if self.receiver_cleanup.is_some() {
-            return Ok(None);
-        }
-
-        let storage = self.input.storage_plan();
-
-        let identity = storage
-            .root_identity(access)
-            .unwrap_or_else(|| panic!("scheduled cleanup of {access:?} retains its storage root"));
-
-        if self.input.cleanup_parts(identity).is_some_and(|parts| !parts.is_empty()) {
-            return Ok(None);
-        }
-
-        let root = storage
-            .root_access(identity)
-            .unwrap_or_else(|| panic!("owner {identity:?} retains its root access"));
-
-        let owner = self.place_for_access(root, false)?;
-
-        Ok(owner.projections().is_empty().then_some(owner))
-    }
-
-    /// Whether elaboration's structural cleanup ends a value of a type. Lowering calls a value's own finalizer
-    /// directly, futures resolve their frame, and an owned target, array elements or a union payload need lowering's
-    /// own traversal.
-    fn elaborates_cleanup_of(&self, ty: TypeId) -> bool {
-        self.type_representation(ty) != Some(RepresentationRole::Future)
-            && self.input.cleanup_type(ty).is_none_or(|shape| {
-                shape.finalizer().is_none()
-                    && shape.release().is_none()
-                    && shape.components().unwrap_or_default().iter().all(|component| {
-                        matches!(
-                            component.projection(),
-                            StorageCleanupProjectionKind::Component(
-                                StorageProjection::ProductField(_) | StorageProjection::TupleElement(_)
-                            )
-                        )
-                    })
-            })
     }
 
     /// Places one cleanup candidate for each owner, all in the exit's collection, and continues in a new block.
@@ -494,10 +424,10 @@ impl Lowerer<'_> {
             CleanupOperation::Place { place, source } => self
                 .push_guarded_cleanup(entry, &source, phase, place, None, None, false, None)
                 .map(|(block, _)| block),
-            CleanupOperation::Access { access, place, completed } => self
-                .push_cleanup_place(entry, source, phase, access, place, completed, None)
+            CleanupOperation::Receiver { access, place } => self
+                .push_cleanup_place(entry, source, phase, access, place, false, None)
                 .map(|(block, _)| block),
-            CleanupOperation::Candidates { owners, .. } => self.push_cleanup_candidates(entry, source, phase, &owners),
+            CleanupOperation::Candidates(owners) => self.push_cleanup_candidates(entry, source, phase, &owners),
             CleanupOperation::Temporary(temporary) => {
                 self.push_input_cleanup_temporary(entry, phase, temporary.borrow())
             }
@@ -506,33 +436,5 @@ impl Lowerer<'_> {
         self.cleanup_occurrence = previous;
 
         result
-    }
-}
-
-/// Consecutive owners of one exit that cleanup elaboration ends together.
-#[derive(Default)]
-struct CandidateRun {
-    owners: Vec<MirPlace>,
-    accesses: Vec<StorageAccessId>,
-}
-
-impl CandidateRun {
-    fn add(&mut self, access: StorageAccessId, owner: MirPlace) {
-        if !self.owners.contains(&owner) {
-            self.owners.push(owner);
-        }
-
-        self.accesses.push(access);
-    }
-
-    fn take<Temporary>(&mut self) -> Option<CleanupOperation<Temporary>> {
-        if self.owners.is_empty() {
-            return None;
-        }
-
-        Some(CleanupOperation::Candidates {
-            owners: std::mem::take(&mut self.owners).into(),
-            accesses: std::mem::take(&mut self.accesses).into(),
-        })
     }
 }

@@ -104,15 +104,13 @@ impl Lowerer<'_> {
         depths: std::ops::Range<usize>,
         ordinary: OrdinaryExit<'_>,
     ) -> Result<MirBlockId, LoweringError> {
-        let plans = self
-            .input
-            .cleanup_plans(&self.active_scopes[..depths.end], depths.start, ordinary.exit);
+        let scopes = self.exit_scopes(depths.clone(), ordinary.exit);
 
         let mut temporaries = self.input_cleanup(InputExit::Scope(depths.start));
 
         temporaries.retain(|temporary| temporary.scope_depth <= depths.end);
 
-        if temporaries.is_empty() && plans.iter().all(|plan| !plan.has_cleanup()) {
+        if temporaries.is_empty() && scopes.scopes.iter().all(|scope| !self.scope_has_cleanup(*scope)) {
             return Ok(current);
         }
 
@@ -120,12 +118,15 @@ impl Lowerer<'_> {
         let broadcast = self.begin_cleanup_broadcast(current, source)?;
         let previous = self.cleanup_outcome.replace(outcome);
 
-        let resolved = self.resolve_cleanup(broadcast, source, &plans, &temporaries, Some(ordinary));
+        let resolved = self.resolve_cleanup(broadcast, source, &scopes, &temporaries, Some(ordinary));
 
         let outcome = std::mem::replace(&mut self.cleanup_outcome, previous)
             .expect("an ordinary exit segment keeps its collection");
 
-        let (lifecycle, [can_panic, can_cancel]) = resolved?;
+        let (lifecycle, steps) = resolved?;
+
+        let [can_panic, can_cancel] =
+            bray_symbols::DependencyFailureKind::ALL.map(|kind| steps && self.segment_may_fail(&scopes, kind));
 
         let kind = self.builder.block_kind(lifecycle);
         let panicked = self.builder.push_block(Self::retained_source(source), kind)?;
@@ -179,12 +180,11 @@ impl Lowerer<'_> {
             let parameters = depth == 0 && ordinary.coverage == ParameterScopeCleanup::Locals;
 
             let exited = if depth < depths.start {
-                self.input
-                    .cleanup_plans(&self.active_scopes[..depths.start], depth, ordinary.exit)
+                self.exit_scopes(depth..depths.start, ordinary.exit)
             } else if parameters {
-                self.input.cleanup_plans(&self.active_scopes[..1], 0, ordinary.exit)
+                self.exit_scopes(0..1, ordinary.exit)
             } else {
-                Vec::new()
+                self.exit_scopes(0..0, ordinary.exit)
             };
 
             let finish = |lowerer: &mut Self| {
@@ -210,6 +210,21 @@ impl Lowerer<'_> {
         }
 
         Ok(completed)
+    }
+
+    /// Whether the cleanup of the scopes an exit segment leaves, with exits of the with expressions among them, can
+    /// fail with a failure kind.
+    fn segment_may_fail(&self, scopes: &super::steps::ExitScopes, kind: bray_symbols::DependencyFailureKind) -> bool {
+        scopes.scopes.iter().any(|scope| {
+            self.input.cleanup_may_fail(*scope, scopes.exit, kind)
+                || self.scoped_uses.get(scope).is_some_and(|expression| {
+                    self.input.cleanup_may_fail(
+                        bray_bound_tree::StorageScope::ScopedResultReplacement(*expression),
+                        scopes.exit,
+                        kind,
+                    )
+                })
+        })
     }
 
     fn cleanup_transfer_place(

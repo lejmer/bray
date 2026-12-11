@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
-use bray_bound_tree::{AnyBoundNodeId, StorageAccessId};
-use bray_ir::{MirBlockKind, MirFrameRetention, MirFrameState, MirFrameStateId, MirOperationKind, MirSourceAnchor};
+use bray_bound_tree::StorageAccessId;
+use bray_ir::{
+    MirBlockKind, MirCleanupPhase, MirFrameRetention, MirFrameState, MirFrameStateId, MirOperationKind, MirSourceAnchor,
+};
 
 use super::control::CleanupDestination;
 use crate::lowering::LoweringError;
@@ -29,29 +31,44 @@ impl Lowerer<'_> {
     pub(in crate::lowering) fn frame_capture_cleanup(
         &mut self,
         source: &MirSourceAnchor,
-        entry: AnyBoundNodeId,
     ) -> Result<Option<(MirFrameStateId, MirFrameStateId)>, LoweringError> {
-        let plans = self.cleanup_plans(0, entry);
-
-        let destruction = plans
-            .iter()
-            .flat_map(|plan| plan.lifecycle_resolution().iter().copied())
-            .collect::<Vec<_>>();
+        let destruction = self.entry_owners(MirCleanupPhase::LifecycleResolution);
 
         if destruction.is_empty() {
             return Ok(None);
         }
 
-        let quiescence = plans
-            .iter()
-            .flat_map(|plan| plan.cancellation_broadcast().iter().copied())
-            .collect::<Vec<_>>();
+        let quiescence = self.entry_owners(MirCleanupPhase::TaskCancellation);
 
         let retention = Arc::new(self.initial_frame_retention());
         let quiescence = self.capture_cleanup_entry(source, &quiescence, false, &retention)?;
         let destruction = self.capture_cleanup_entry(source, &destruction, true, &retention)?;
 
         Ok(Some((quiescence, destruction)))
+    }
+
+    /// Returns the root accesses of the owners that hold a value when the frame starts and need a cleanup phase, the
+    /// last declared first.
+    pub(in crate::lowering) fn entry_owners(&self, phase: MirCleanupPhase) -> Vec<StorageAccessId> {
+        let storage = self.input.storage_plan();
+
+        self.active_scopes
+            .iter()
+            .rev()
+            .flat_map(|scope| self.scope_owners.get(scope).into_iter().flatten().rev())
+            .filter(|(identity, phases)| {
+                let needed = match phase {
+                    MirCleanupPhase::TaskCancellation => phases.includes_cancellation(),
+                    MirCleanupPhase::LifecycleResolution => phases.includes_lifecycle(),
+                };
+
+                needed
+                    && storage
+                        .identity(*identity)
+                        .is_some_and(|record| record.is_initialized_at_entry())
+            })
+            .filter_map(|(identity, _)| storage.root_access(*identity))
+            .collect()
     }
 
     fn capture_cleanup_entry(

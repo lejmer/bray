@@ -31,12 +31,6 @@ impl CleanupPartCursor {
         Self { access, place, parts, range, depth, end: None }
     }
 
-    pub(super) fn with_range(mut self, range: Range<usize>) -> Self {
-        self.range = range;
-
-        self
-    }
-
     fn select(&self, place: MirPlace, range: Range<usize>, depth: usize) -> Self {
         Self {
             access: self.access,

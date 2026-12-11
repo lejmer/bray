@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use bray_bound_tree::{AnyBoundNodeId, BoundExecutionSite, StorageExitDecision};
+use bray_bound_tree::{AnyBoundNodeId, BoundExecutionSite};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirOperand, MirSourceAnchor, MirStorageKind,
@@ -11,7 +11,7 @@ use bray_symbols::ConstantValueId;
 
 use super::control::{CleanupDestination, TerminalState};
 use super::ordinary::OrdinaryExit;
-use super::steps::CleanupStep;
+use super::steps::{CleanupStep, ExitScopes};
 use crate::cleanup_outcome::{CleanupFailure, CleanupOutcome};
 use crate::lowering::LoweringError;
 use crate::lowering::inputs::{InputExit, InputTemporary};
@@ -140,7 +140,7 @@ impl Lowerer<'_> {
         exit: AnyBoundNodeId,
         retention: bray_ir::MirFrameRetention,
     ) -> Result<MirCleanupEdge, LoweringError> {
-        let plans = self.cleanup_plans(0, exit);
+        let scopes = self.exit_scopes(0..self.active_scopes.len(), exit);
 
         let entry = self
             .builder
@@ -162,7 +162,7 @@ impl Lowerer<'_> {
 
         let temporaries = self.input_cleanup(InputExit::All);
 
-        let (lifecycle, _) = self.resolve_cleanup(broadcast, source, &plans, &temporaries, None)?;
+        let (lifecycle, _) = self.resolve_cleanup(broadcast, source, &scopes, &temporaries, None)?;
 
         let outcome = self.cleanup_outcome.take().unwrap_or_else(|| {
             panic!("lowering cleanup contract violated: cancellation exit {exit:?} lost its active cleanup outcome")
@@ -186,7 +186,7 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
         failure: CleanupFailure,
         destination: CleanupDestination,
-        plans: &[&StorageExitDecision],
+        scopes: &ExitScopes,
         abandoned: Option<&bray_ir::MirPlace>,
     ) -> Result<(), LoweringError> {
         let panicking = matches!(failure, CleanupFailure::Panic(_));
@@ -240,7 +240,7 @@ impl Lowerer<'_> {
                 steps.extend(self.abnormal_cleanup_steps(
                     source,
                     MirCleanupPhase::LifecycleResolution,
-                    plans,
+                    scopes,
                     &temporaries,
                     None,
                 )?);
@@ -250,7 +250,7 @@ impl Lowerer<'_> {
             CleanupStart::Broadcast | CleanupStart::Lifecycle => self.abnormal_cleanup_steps(
                 source,
                 MirCleanupPhase::LifecycleResolution,
-                plans,
+                scopes,
                 &temporaries,
                 abandoned,
             )?,
@@ -285,7 +285,7 @@ impl Lowerer<'_> {
         let cancellation_continuation = self.abnormal_cancellation_continuation(&mut machine, source, lifecycle)?;
 
         let cancellation_steps =
-            self.abnormal_cleanup_steps(source, MirCleanupPhase::TaskCancellation, plans, &temporaries, abandoned)?;
+            self.abnormal_cleanup_steps(source, MirCleanupPhase::TaskCancellation, scopes, &temporaries, abandoned)?;
 
         let broadcast = self.shared_abnormal_cleanup_suffix(
             &mut machine,
@@ -635,24 +635,24 @@ impl Lowerer<'_> {
     }
 
     /// Runs both cleanup phases of an exit with the active collection. Returns the end of
-    /// lifecycle resolution and, for an ordinary exit, whether its cleanup can panic or cancel.
+    /// lifecycle resolution and whether the exit has a cleanup step.
     pub(super) fn resolve_cleanup(
         &mut self,
         broadcast: MirBlockId,
         source: &MirSourceAnchor,
-        plans: &[&StorageExitDecision],
+        scopes: &ExitScopes,
         temporaries: &[InputTemporary],
         ordinary: Option<OrdinaryExit<'_>>,
-    ) -> Result<(MirBlockId, [bool; 2]), LoweringError> {
+    ) -> Result<(MirBlockId, bool), LoweringError> {
         let lifecycle = self
             .builder
             .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let (broadcast, _) = self.push_cleanup_operations(
+        let (broadcast, broadcasts) = self.push_cleanup_operations(
             broadcast,
             source,
             MirCleanupPhase::TaskCancellation,
-            plans,
+            scopes,
             temporaries,
             ordinary,
         )?;
@@ -666,14 +666,16 @@ impl Lowerer<'_> {
             )),
         )?;
 
-        self.push_cleanup_operations(
+        let (lifecycle, resolves) = self.push_cleanup_operations(
             lifecycle,
             source,
             MirCleanupPhase::LifecycleResolution,
-            plans,
+            scopes,
             temporaries,
             ordinary,
-        )
+        )?;
+
+        Ok((lifecycle, broadcasts || resolves))
     }
 
     fn finish_cancelled_cleanup(

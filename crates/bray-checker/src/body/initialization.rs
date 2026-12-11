@@ -1,11 +1,11 @@
 use bray_ir::{
-    MirBlockId, MirOperation, MirOperationId, MirPlaceEffect, MirProjection, MirStorageId, MirStorageKind,
-    MirSuccessor, MirTerminatorKind, MirUnit,
+    MirBlockId, MirOperation, MirOperationId, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId,
+    MirStorageKind, MirSuccessor, MirTerminatorKind, MirUnit,
 };
 
 use super::dataflow::ForwardAnalysis;
 use super::dense::DenseSet;
-use super::facts::{BodyFacts, MovePathId, MovePaths};
+use super::facts::{BodyFacts, MovePathId, MovePaths, is_structural};
 
 /// Whether a move path holds a value at one point of a body.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -97,6 +97,17 @@ impl<'body> InitializationAnalysis<'body> {
         let paths = self.facts.move_paths();
 
         let Some(path) = paths.exact(storage, projections) else {
+            // An element picked by a runtime index has no move path, so moving it out would leave its owner looking
+            // whole. A place behind a dereference is never moved.
+            assert!(
+                effect != MirPlaceEffect::Move
+                    || !matches!(
+                        projections.iter().map(MirProjection::kind).find(|kind| !is_structural(kind)),
+                        Some(MirProjectionKind::Index(_) | MirProjectionKind::Slice { .. })
+                    ),
+                "moving out of an element of {storage:?} picked at run time needs per-element drop flags"
+            );
+
             return;
         };
 

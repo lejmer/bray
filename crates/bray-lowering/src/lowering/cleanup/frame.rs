@@ -122,7 +122,7 @@ impl Lowerer<'_> {
             source,
             crate::cleanup_outcome::CleanupFailure::Cancellation(None),
             CleanupDestination::Goto(cancelled),
-            &[],
+            &self.exit_scopes(0..0, occurrence.node()),
             Some(&place),
         )?;
 
@@ -154,8 +154,8 @@ impl Lowerer<'_> {
             .builder
             .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
-        let plans = if initial {
-            self.cleanup_plans(0, occurrence.node())
+        let captures = if initial {
+            self.entry_owners(MirCleanupPhase::TaskCancellation)
         } else {
             Vec::new()
         };
@@ -174,12 +174,7 @@ impl Lowerer<'_> {
                 .cancellation_broadcast()
         };
 
-        let mut owners = plans
-            .iter()
-            .flat_map(|plan| plan.cancellation_broadcast())
-            .chain(accesses.iter().rev())
-            .copied()
-            .peekable();
+        let mut owners = captures.into_iter().chain(accesses.iter().rev().copied()).peekable();
 
         let temporaries = if initial {
             Vec::new()

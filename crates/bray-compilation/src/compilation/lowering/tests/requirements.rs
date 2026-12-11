@@ -980,6 +980,8 @@ fn guarded_asserted_postconditions_evaluate_their_guard_once_at_entry() {
 
     // The guard is evaluated once, before the body writes `value`. Each return then checks the
     // entry only where the guard held.
+    let assigns = |kind: &MirOperationKind| assigns_guard_input(mir, kind);
+
     assert_eq!(predicate_calls_on_paths(mir, Some(&assigns)), [1].into(), "{mir:?}");
     assert_eq!(predicate_calls_on_paths(mir, None), [1, 2].into(), "{mir:?}");
     assert_eq!(reported_message_set(&compilation, mir), ["reset"]);
@@ -1072,6 +1074,9 @@ fn asynchronous_bodies_check_guarded_asserted_postconditions() {
     // checks the entry where the guard held. A resumed run reaches each return with at most the
     // check, because the frame keeps the guard's entry value.
     assert!(mir.frame_descriptor().is_some());
+
+    let assigns = |kind: &MirOperationKind| assigns_guard_input(mir, kind);
+
     assert_eq!(predicate_calls_on_paths(mir, Some(&assigns)), [1].into(), "{mir:?}");
     assert_eq!(predicate_calls_on_paths(mir, None), [0, 1, 2].into(), "{mir:?}");
     assert_eq!(reported_message_set(&compilation, mir), ["picked"]);
@@ -1154,10 +1159,13 @@ fn anonymous_asserted_postconditions_check_each_normal_return() {
     }
 }
 
-/// Returns whether `kind` assigns a value to existing storage. A body under test assigns only
-/// to the input of its guard.
-fn assigns(kind: &MirOperationKind) -> bool {
-    matches!(kind, MirOperationKind::Store { kind: bray_ir::MirStoreKind::Assign, .. })
+/// Returns whether `kind` can change the input of a guard in `mir`. A guard reads only parameters, so only a write to a
+/// parameter or through a reference can change it. Cleanup writes only whole drop flags and initialization guards.
+fn assigns_guard_input(mir: &bray_ir::MirUnit, kind: &MirOperationKind) -> bool {
+    matches!(kind, MirOperationKind::Store { kind: bray_ir::MirStoreKind::Assign, destination, .. }
+        if !destination.projections().is_empty()
+            || matches!(mir.storage(destination.storage()).expect("MIR storage exists").kind(),
+                bray_ir::MirStorageKind::Parameter(_)))
 }
 
 /// Returns the distinct constant messages of the assertion reports in `mir`, in order.

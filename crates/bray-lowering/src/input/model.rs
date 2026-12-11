@@ -2,11 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    AnyBoundNodeId, AsyncSuspensionPoint, AsyncTaskOperationKind, BoundDependencySubject, BoundExpressionId, BoundUnit,
-    BoundUnitId, BoundUnitKind, CheckedAsync, CheckedBodyBehavior, CheckedControlFlow, CheckedDependencyContracts,
-    CheckedExpressionTypes, CheckedLiteralValues, CheckedPatterns, CheckedRefinements, CheckedSemanticSelections,
-    Liveness, StorageAccessId, StorageExitDecision, StorageExitPoint, StorageFlow, StorageIdentityId, StoragePlan,
-    StorageReplacementDecision, StorageReplacementState, StorageScope,
+    AsyncCleanupPhases, AsyncStorageCleanupRequirement, AsyncSuspensionPoint, AsyncTaskOperationKind,
+    BoundDependencySubject, BoundExpressionId, BoundUnit, BoundUnitId, BoundUnitKind, CheckedAsync,
+    CheckedBodyBehavior, CheckedControlFlow, CheckedDependencyContracts, CheckedExpressionTypes, CheckedLiteralValues,
+    CheckedPatterns, CheckedRefinements, CheckedSemanticSelections, Liveness, StorageAccessId, StorageExitDecision,
+    StorageFlow, StorageIdentityId, StoragePlan, StorageScope,
 };
 use bray_ir::{MirOperand, MirTargetContract, MirUnitBuilder, MirUnitKind};
 use bray_symbols::{AvailableCompilerKnownSymbols, SemanticValueStore};
@@ -14,16 +14,6 @@ use bray_symbols::{AvailableCompilerKnownSymbols, SemanticValueStore};
 use crate::result::requires_mir;
 
 use super::storage::temporary_storage_indices;
-
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(crate) enum ScopeExitCleanupStatus {
-    /// Checked control flow proves that this syntactic completion cannot run.
-    Unreachable,
-    /// The reachable exit performs no cleanup.
-    NoCleanup,
-    /// The reachable exit performs cancellation or lifecycle cleanup.
-    Cleanup,
-}
 
 /// A borrowed view of the checked HIR and direct lookup state required by lowering.
 ///
@@ -282,18 +272,8 @@ impl<'unit> LoweringInput<'unit> {
         self.symbols
     }
 
-    pub(crate) fn finalizer_is_complete(&self, node: AnyBoundNodeId, access: StorageAccessId) -> bool {
-        self.completed
-            .contains(&bray_bound_tree::CompletedFinalizer::Storage { exit: node, access })
-    }
-
     pub(crate) fn type_finalizer_is_complete(&self, ty: bray_symbols::TypeId) -> bool {
         self.completed.contains(&bray_bound_tree::CompletedFinalizer::Type(ty))
-    }
-
-    /// Returns the checked old-value cleanup for one evaluated assignment.
-    pub fn replacement(&self, expression: BoundExpressionId) -> Option<&'unit StorageReplacementDecision> {
-        self.storage_flow.replacement(expression)
     }
 
     /// Returns frame dependencies in the order published by checked async analysis.
@@ -314,89 +294,60 @@ impl<'unit> LoweringInput<'unit> {
         self.async_analysis.task_operation(expression)
     }
 
-    /// Returns checked exit decisions for active scopes in cleanup order.
-    pub(crate) fn cleanup_plans(
-        &self,
-        active_scopes: &[StorageScope],
-        scope_depth: usize,
-        exit: AnyBoundNodeId,
-    ) -> Vec<&'unit StorageExitDecision> {
-        let scopes = active_scopes.get(scope_depth..).unwrap_or_else(|| {
-            panic!(
-                "lowering cleanup contract violated: scope depth {scope_depth} exceeds {} active scopes for exit {exit:?}",
-                active_scopes.len()
-            )
-        });
+    /// Returns the owners each scope ends, in declaration order, with the cleanup phases their types need. A value
+    /// that transfers out of the unit ends in no scope of it.
+    pub(crate) fn scope_owners(&self) -> BTreeMap<StorageScope, Vec<(StorageIdentityId, AsyncCleanupPhases)>> {
+        let mut owners = BTreeMap::<_, Vec<_>>::new();
 
-        scopes
-            .iter()
-            .rev()
-            .map(|scope| {
-                self.scope_exit(*scope, exit)
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "lowering cleanup contract violated: missing scope-exit plan for scope {scope:?} and exit {exit:?} in {:?}, node: {:?}; selected operation: {:?}",
-                            self.unit.key(),
-                            match exit {
-                                AnyBoundNodeId::Expression(expression) => self.unit.view().expression(expression),
-                                _ => None,
-                            },
-                            match exit {
-                                AnyBoundNodeId::Expression(expression) => self.selections.expression(expression),
-                                _ => None,
-                            },
-                        )
-                    })
-            })
-            .collect()
+        for requirement in self.async_analysis.storage_requirements() {
+            if let (Some(scope), false, AsyncStorageCleanupRequirement::Cleanup(phases)) =
+                (requirement.owner(), requirement.transfers(), requirement.cleanup())
+            {
+                owners.entry(scope).or_default().push((requirement.identity(), phases));
+            }
+        }
+
+        owners
     }
 
-    pub(crate) fn scope_exit(&self, scope: StorageScope, exit: AnyBoundNodeId) -> Option<&'unit StorageExitDecision> {
-        self.storage_flow.exit(StorageExitPoint::new(scope, exit))
-    }
-
-    pub(crate) fn cleanup_may_fail(
-        &self,
-        scope: StorageScope,
-        exit: AnyBoundNodeId,
-        kind: bray_symbols::DependencyFailureKind,
-    ) -> bool {
-        self.storage_flow.cleanup_may_fail(StorageExitPoint::new(scope, exit), kind)
-    }
-
-    /// Returns the checked cleanup status for one scope exit.
-    pub(crate) fn scope_cleanup_status(&self, scope: StorageScope, exit: AnyBoundNodeId) -> ScopeExitCleanupStatus {
-        let Some(plan) = self.scope_exit(scope, exit) else {
-            return ScopeExitCleanupStatus::Unreachable;
-        };
-
-        if !plan.has_cleanup() {
-            ScopeExitCleanupStatus::NoCleanup
-        } else {
-            ScopeExitCleanupStatus::Cleanup
+    /// Returns the cleanup phases the type of a storage identity needs, or `None` when it needs none.
+    pub(crate) fn owner_cleanup_phases(&self, identity: StorageIdentityId) -> Option<AsyncCleanupPhases> {
+        match self.async_analysis.storage_requirement(identity)?.cleanup() {
+            AsyncStorageCleanupRequirement::Cleanup(phases) => Some(phases),
+            _ => None,
         }
     }
 
-    /// Returns storage occurrences whose cleanup depends on runtime initialization state.
-    pub(crate) fn initialization_guards(&self) -> impl Iterator<Item = StorageAccessId> + '_ {
+    /// Whether the async analysis reaches an exit of a scope. It plans the frame retention of reachable exits only.
+    pub(crate) fn exit_is_reachable(&self, scope: StorageScope, exit: bray_bound_tree::AnyBoundNodeId) -> bool {
         self.storage_flow
-            .exits()
-            .iter()
-            .flat_map(StorageExitDecision::cleanup_accesses)
-            .chain(
-                self.async_analysis
-                    .suspensions()
-                    .iter()
-                    .flat_map(|suspension| suspension.cancellation_broadcast().iter().copied()),
-            )
-            .chain(self.storage_flow.replacements().iter().filter_map(|decision| {
-                if decision.state() != StorageReplacementState::Conditional {
-                    return None;
-                }
+            .exit(bray_bound_tree::StorageExitPoint::new(scope, exit))
+            .is_some()
+    }
 
-                self.storage
-                    .root_identity(decision.access())
-                    .and_then(|identity| self.storage.root_access(identity))
+    /// Whether the cleanup of a scope at an exit can fail with a failure kind. The async analysis plans the frame
+    /// retention of a failure route only where this holds.
+    pub(crate) fn cleanup_may_fail(
+        &self,
+        scope: StorageScope,
+        exit: bray_bound_tree::AnyBoundNodeId,
+        kind: bray_symbols::DependencyFailureKind,
+    ) -> bool {
+        self.storage_flow
+            .cleanup_may_fail(bray_bound_tree::StorageExitPoint::new(scope, exit), kind)
+    }
+
+    /// Returns storage occurrences whose cleanup lowering guards by their runtime initialization state: the owners a
+    /// suspended frame's cancellation broadcast reaches, and a destructor's receiver.
+    pub(crate) fn initialization_guards(&self) -> impl Iterator<Item = StorageAccessId> + '_ {
+        self.async_analysis
+            .suspensions()
+            .iter()
+            .flat_map(|suspension| suspension.cancellation_broadcast().iter().copied())
+            .chain(self.storage.identity_entries().filter_map(|(identity, _)| {
+                bray_bound_tree::storage_identity_is_destructor_receiver(self.unit, self.storage, identity)
+                    .then(|| self.storage.root_access(identity))
+                    .flatten()
             }))
             .filter(|access| !self.elides_generator_storage(*access))
     }
@@ -537,18 +488,18 @@ fn assert_input_owner(unit: &BoundUnit, input_name: &str, actual_unit: BoundUnit
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        BoundBlock, BoundBlockExpression, BoundBlockItem, BoundDependencyContract, BoundExpression, BoundExpressionId,
-        BoundNodeOrigin, BoundStructuredExpression, BoundStructuredExpressionKind, BoundTreeBuilder, BoundUnit,
-        CheckedAsync, CheckedBodyBehavior, CheckedControlFlow, CheckedDependencyContracts, CheckedExpressionTypes,
-        CheckedLiteralValues, CheckedPatterns, CheckedRefinements, CheckedSemanticSelections, ControlCompletion,
-        Liveness, StorageAccess, StorageAccessPurpose, StorageAccessRoot, StorageExitDecision, StorageFlow,
-        StorageIdentity, StorageOperationDecision, StorageOperationStatus, StoragePlanBuilder,
+        BoundDependencyContract, BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundStructuredExpression,
+        BoundStructuredExpressionKind, BoundTreeBuilder, BoundUnit, CheckedAsync, CheckedBodyBehavior,
+        CheckedControlFlow, CheckedDependencyContracts, CheckedExpressionTypes, CheckedLiteralValues, CheckedPatterns,
+        CheckedRefinements, CheckedSemanticSelections, ControlCompletion, Liveness, StorageAccess,
+        StorageAccessPurpose, StorageAccessRoot, StorageFlow, StorageIdentity, StorageOperationDecision,
+        StorageOperationStatus, StoragePlanBuilder,
     };
     use bray_symbols::testing::available_compiler_known_symbols;
     use bray_symbols::{CurrentRunCancellation, SemanticValueStore, TypeData};
     use bray_testing::{test_bound_unit, test_mir_target, test_runtime_default_unit};
 
-    use super::{LoweringInput, ScopeExitCleanupStatus};
+    use super::LoweringInput;
 
     #[test]
     fn input_borrows_the_canonical_unit_and_matching_side_analysis() {
@@ -741,80 +692,6 @@ mod tests {
 
         assert_eq!(input.storage_flow().operation(plans[2]), Some(operations[2]));
         assert_eq!(input.storage_flow().operation(plans[3]), Some(operations[3]));
-    }
-
-    #[test]
-    #[should_panic(expected = "missing scope-exit plan")]
-    fn input_preserves_scope_cleanup_lookup_and_reachability() {
-        let mut scope = None;
-        let mut exit = None;
-        let mut unreachable_exit = None;
-
-        let unit = test_runtime_default_unit(27, |tree, origin| {
-            let expression = push_unit_expression(tree, origin);
-
-            let block = tree
-                .push_block(BoundBlock::new(origin, [BoundBlockItem::Expression(expression)], false))
-                .unwrap_or_else(|error| panic!("test block must fit: {error:?}"));
-
-            let block_expression = tree
-                .push_expression(BoundExpression::Block(BoundBlockExpression::new(origin, block, None, false)))
-                .unwrap_or_else(|error| panic!("test block expression must fit: {error:?}"));
-
-            scope = Some(block);
-            exit = Some(expression.into());
-            unreachable_exit = Some(block_expression.into());
-
-            block_expression
-        });
-
-        let scope = scope.unwrap_or_else(|| panic!("test scope must be captured"));
-        let exit = exit.unwrap_or_else(|| panic!("test exit must be captured"));
-
-        let unreachable_exit = unreachable_exit.unwrap_or_else(|| panic!("test unreachable exit must be captured"));
-
-        let kind = unit.key().kind();
-        let storage = StoragePlanBuilder::new(unit.unit(), kind).finish();
-
-        let storage_flow = StorageFlow::try_new(
-            unit.unit(),
-            kind,
-            [],
-            [],
-            [],
-            [StorageExitDecision::new(
-                scope.into(),
-                exit,
-                Default::default(),
-                [],
-                false,
-            )],
-            false,
-        )
-        .unwrap_or_else(|error| panic!("storage exit must build: {error:?}"));
-
-        let mut analysis = empty_expression_inputs(&unit);
-
-        analysis.storage = storage;
-        analysis.storage_flow = storage_flow;
-
-        let control_flow = CheckedControlFlow::new(unit.unit(), kind, ControlCompletion::default());
-
-        let input = lowering_input(&unit, &control_flow, (&analysis).into());
-
-        assert_eq!(
-            input.scope_cleanup_status(scope.into(), exit),
-            ScopeExitCleanupStatus::NoCleanup
-        );
-
-        assert_eq!(input.cleanup_plans(&[scope.into()], 0, exit).len(), 1);
-
-        assert_eq!(
-            input.scope_cleanup_status(scope.into(), unreachable_exit),
-            ScopeExitCleanupStatus::Unreachable
-        );
-
-        input.cleanup_plans(&[scope.into()], 0, unreachable_exit);
     }
 
     #[test]

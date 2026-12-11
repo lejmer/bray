@@ -357,7 +357,7 @@ fn reverse_postorder(unit: &MirUnit) -> Box<[MirBlockId]> {
     postorder.into_boxed_slice()
 }
 
-const fn is_structural(projection: &MirProjectionKind) -> bool {
+pub(super) const fn is_structural(projection: &MirProjectionKind) -> bool {
     match projection {
         MirProjectionKind::Field(_)
         | MirProjectionKind::TupleField(_)

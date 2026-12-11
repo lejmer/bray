@@ -3,7 +3,6 @@ mod requirements;
 mod storage;
 
 pub use model::LoweringInput;
-pub(crate) use model::ScopeExitCleanupStatus;
 pub use requirements::{
     AssertedPostcondition, AssertedPostconditions, ClauseCheck, DeclarationPreconditions, EntryCheck,
     ErasedRequirementReports,

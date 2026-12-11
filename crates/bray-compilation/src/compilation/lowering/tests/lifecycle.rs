@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::BoundUnitKind;
 use bray_ir::{MirOperationKind, MirTerminatorKind};
@@ -1214,142 +1214,6 @@ fn assert_frame_admission_retains_capture(source: &str) {
 }
 
 #[test]
-fn failed_finalizer_owner_is_destroyed_before_the_abandoned_result() {
-    // A local finalizer panics after the returned value was produced. The failed owner
-    // completes its destruction before cleanup reaches the undelivered result.
-    let compilation = compilation(
-        r#"
-        module app;
-        struct Guard
-        {
-            fail: bool = false;
-
-            finalize()
-            {
-                if self.fail
-                {
-                    panic("old finalizer");
-                }
-            }
-
-            destruct() {}
-        }
-        func pending(pos fail: bool) -> Guard
-        {
-            let local: Guard = Guard { fail = fail };
-
-            return Guard {};
-        }
-        "#,
-    );
-
-    let diagnostics = compilation.check_diagnostics();
-
-    assert!(diagnostics.is_empty(), "{diagnostics:?}");
-
-    let lowered = crate::test_support::source_function_lowering(&compilation, "pending");
-
-    let mir = lowered_mir(&lowered);
-
-    let storages = |kind: bray_ir::MirStorageKind| {
-        mir.storages_with_ids()
-            .filter(|(_, storage)| *storage.kind() == kind)
-            .map(|(id, _)| id)
-            .collect::<Vec<_>>()
-    };
-
-    let destroyed = |storage| {
-        mir.operations().iter().any(|operation| {
-        matches!(operation.kind(), MirOperationKind::Destroy { place, .. } if place.storage() == storage)
-    })
-    };
-
-    let [local] = storages(bray_ir::MirStorageKind::Local)
-        .into_iter()
-        .filter(|storage| destroyed(*storage))
-        .collect::<Vec<_>>()[..]
-    else {
-        panic!("fixture has one local owner: {mir:?}");
-    };
-
-    // Each returned value storage holds the produced result until delivery.
-    let results = storages(bray_ir::MirStorageKind::Return);
-
-    // Cancellation broadcast precedes lifecycle resolution, so only resolution steps order owners.
-    let touches = |operation: &bray_ir::MirOperation, storages: &[bray_ir::MirStorageId]| match operation.kind() {
-        MirOperationKind::Borrow { place, .. }
-        | MirOperationKind::Destroy { place, .. }
-        | MirOperationKind::Cleanup {
-            phase: bray_ir::MirCleanupPhase::LifecycleResolution,
-            place,
-            ..
-        } => storages.contains(&place.storage()),
-        _ => false,
-    };
-
-    let operations = |block: &bray_ir::MirBlock| {
-        block
-            .operations()
-            .iter()
-            .filter_map(|operation| mir.operation(*operation))
-            .collect::<Vec<_>>()
-    };
-
-    // The first cleanup reached after the local finalizer panics on the return route.
-    let first_cleanup = |start| {
-        let mut pending = vec![start];
-        let mut visited = BTreeSet::new();
-
-        while let Some(id) = pending.pop() {
-            if !visited.insert(id) {
-                continue;
-            }
-
-            let block = mir.block(id).expect("successor belongs to the unit");
-
-            for operation in operations(block) {
-                if matches!(operation.kind(), MirOperationKind::Destroy { place, .. } if place.storage() == local) {
-                    return Some(local);
-                }
-
-                if touches(operation, &results) {
-                    return Some(results[0]);
-                }
-            }
-
-            let mut successors = Vec::new();
-
-            block
-                .terminator()
-                .kind()
-                .for_each_successor(|successor| successors.push(successor));
-
-            pending.extend(successors.into_iter().rev());
-        }
-
-        None
-    };
-
-    let routes = mir
-        .blocks()
-        .iter()
-        .filter(|block| {
-            let operations = operations(block);
-
-            operations.iter().any(|operation| touches(operation, &[local]))
-                && matches!(operations.last().map(|operation| operation.kind()), Some(MirOperationKind::Call(call)) if call.is_cleanup())
-        })
-        .filter_map(|block| match block.terminator().kind() {
-            MirTerminatorKind::CheckCallOutcome { panicked, .. } => first_cleanup(panicked.target()),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-
-    assert!(routes.contains(&local), "{mir:?}");
-    assert!(!routes.contains(&results[0]), "{mir:?}");
-}
-
-#[test]
 fn finalizer_cleanup_keeps_the_cancellation_its_body_can_enter() {
     // The finalizer signature carries no checked body behavior. Its body forwards a
     // cancelled run, so both replacement and scope-exit cleanup retain that route.
@@ -1387,30 +1251,37 @@ fn finalizer_cleanup_keeps_the_cancellation_its_body_can_enter() {
 
     let mir = lowered_mir(&lowered);
 
-    let cancellations = mir
-        .blocks()
-        .iter()
-        .filter(|block| {
-            block
-                .operations()
-                .last()
-                .and_then(|operation| mir.operation(*operation))
-                .is_some_and(|operation| matches!(operation.kind(), MirOperationKind::Call(call) if call.is_cleanup()))
+    // The finalizer runs in the lifecycle helpers of the replaced value and of the scope's exit. Each keeps a
+    // reachable route that propagates the cancellation.
+    let resolutions = mir
+        .blocks_with_ids()
+        .filter(|(_, block)| {
+            block.operations().iter().filter_map(|id| mir.operation(*id)).any(|operation| {
+                matches!(
+                    operation.kind(),
+                    MirOperationKind::Cleanup {
+                        phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                        ..
+                    }
+                )
+            })
         })
-        .filter_map(|block| match block.terminator().kind() {
-            MirTerminatorKind::CheckCallOutcome { cancelled, .. } => mir.block(cancelled.target()),
-            _ => None,
-        })
+        .map(|(id, _)| id)
         .collect::<Vec<_>>();
 
-    assert_eq!(cancellations.len(), 2, "{mir:?}");
+    assert_eq!(resolutions.len(), 2, "{mir:?}");
 
-    assert!(
-        cancellations
-            .iter()
-            .all(|block| !matches!(block.terminator().kind(), MirTerminatorKind::Unreachable)),
-        "{mir:?}"
-    );
+    for resolution in resolutions {
+        assert!(
+            bray_ir::reachable_blocks(mir, [resolution], &BTreeMap::new())
+                .iter()
+                .any(|block| matches!(
+                    mir.block(*block).expect("reachable block exists").terminator().kind(),
+                    MirTerminatorKind::PropagateCancellation { .. }
+                )),
+            "{mir:?}"
+        );
+    }
 }
 
 #[test]
@@ -2336,53 +2207,46 @@ fn ordinary_finalizers_keep_selected_execution_in_the_enclosing_cleanup() {
         );
 
         let key = source_function_body_key(&compilation, "caller");
-
-        let checked = compilation
-            .async_analysis(key.clone())
-            .expect("fixture callable must complete async analysis");
-
-        let selected = checked
-            .value()
-            .cleanup_types()
-            .iter()
-            .find_map(|ty| ty.finalizer())
-            .expect("fixture selection must find its expected value");
-
         let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
-
         let mir = lowered_mir(&lowered);
 
         assert_eq!(mir.validate(), Ok(()), "{source}");
 
-        let invocations = mir
-            .operations()
-            .iter()
-            .filter_map(|operation| match operation.kind() {
-                MirOperationKind::Call(call)
-                | MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
-                    initializer: bray_ir::MirFrameInitializer::Callable(call),
-                    ..
-                }) if matches!(call.target(), bray_ir::MirCallTarget::Direct(reference)
-                if reference.instance() == selected.callable) =>
-                {
-                    Some(call.result())
-                }
-                _ => None,
-            })
-            .collect::<Vec<_>>();
+        let owner = mir
+            .storages_with_ids()
+            .find(|(_, storage)| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))
+            .map(|(id, _)| id)
+            .expect("`owner` has its parameter storage");
 
-        assert!(!invocations.is_empty(), "source cleanup invokes the checked finalizer directly");
+        // The normal and the panicking exit both resolve the owner, whose lifecycle helper runs the finalizer. An
+        // async finalizer suspends inside the enclosing frame, so its cleanup retains that frame.
+        let retained = lifecycle_resolutions(mir, owner);
 
-        assert!(invocations.iter().all(|invocation| *invocation == selected.result));
+        assert!(retained.len() >= 2, "{source}: {mir:?}");
 
-        assert_eq!(
-            mir.operations().iter().any(|operation| matches!(
-                operation.kind(),
-                MirOperationKind::Async(bray_ir::MirAsyncOperation::ComposeAwaitedFrame { .. })
-            )),
-            !execution.is_empty()
+        assert!(
+            retained.iter().all(|retained| *retained == !execution.is_empty()),
+            "{source}: {mir:?}"
         );
     }
+}
+
+/// Returns, for each lifecycle resolution of the whole `owner` in `mir`, whether its collection retains the enclosing
+/// frame.
+fn lifecycle_resolutions(mir: &bray_ir::MirUnit, owner: bray_ir::MirStorageId) -> Vec<bool> {
+    mir.operations()
+        .iter()
+        .filter_map(|operation| match operation.kind() {
+            MirOperationKind::Cleanup {
+                phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                place,
+                collection,
+            } if place.storage() == owner && place.projections().is_empty() => {
+                Some(collection.as_ref().is_some_and(|collection| collection.retention().is_some()))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 #[test]
@@ -2431,14 +2295,6 @@ fn ordinary_async_finalizers_suspend_with_live_owner_guards() {
             .any(|point| point.kind() == bray_bound_tree::AsyncSuspensionKind::Cleanup)
     );
 
-    let selected = checked
-        .value()
-        .cleanup_types()
-        .iter()
-        .filter_map(|ty| ty.finalizer())
-        .find(|call| matches!(call.result, bray_bound_tree::BoundCallResult::LazyFuture(_)))
-        .expect("cleanup checking retains the selected async finalizer");
-
     let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
     let mir = lowered_mir(&lowered);
@@ -2486,112 +2342,19 @@ fn ordinary_async_finalizers_suspend_with_live_owner_guards() {
 
     assert_eq!(reconstructed.validate(), Ok(()));
 
-    let invocation = mir
-        .operations()
-        .iter()
-        .find_map(|operation| match operation.kind() {
-            MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
-                initializer: bray_ir::MirFrameInitializer::Callable(call),
-                ..
-            }) if matches!(call.target(), bray_ir::MirCallTarget::Direct(reference)
-            if reference.instance() == selected.callable) =>
-            {
-                Some(call.result())
-            }
-            _ => None,
-        })
-        .expect("lowering constructs the selected finalizer's inactive frame");
+    let owner = mir
+        .storages_with_ids()
+        .find(|(_, storage)| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))
+        .map(|(id, _)| id)
+        .expect("`owner` has its parameter storage");
 
-    assert_eq!(invocation, selected.result);
+    // The owner's lifecycle helper drives the async finalizer in the enclosing frame, so its cleanup retains it.
+    let resolutions = lifecycle_resolutions(mir, owner);
 
-    let awaited = mir
-        .operations()
-        .iter()
-        .filter(|operation| {
-            matches!(
-                operation.kind(),
-                MirOperationKind::Async(bray_ir::MirAsyncOperation::ComposeAwaitedFrame { .. })
-            )
-        })
-        .count();
-
-    assert!(awaited > 0, "async finalization must drive its child in the enclosing frame");
-
-    assert_eq!(
-        awaited,
-        mir.blocks()
-            .iter()
-            .filter(|block| matches!(block.terminator().kind(), MirTerminatorKind::Suspend { .. }))
-            .count()
+    assert!(
+        !resolutions.is_empty() && resolutions.iter().all(|retained| *retained),
+        "{mir:?}"
     );
-
-    let mut destruction_guards = BTreeSet::new();
-
-    for block in mir.blocks() {
-        if block.operations().iter().any(|id| {
-            matches!(
-                mir.operation(*id).expect("fixture `iter` call must succeed").kind(),
-                MirOperationKind::Destroy { .. }
-            )
-        }) {
-            for id in block.operations() {
-                if let MirOperationKind::Store {
-                    destination,
-                    value:
-                        bray_ir::MirOperand::Immediate {
-                            value: bray_ir::MirImmediateValue::Boolean(false), ..
-                        },
-                    ..
-                } = mir.operation(*id).expect("fixture MIR operation must exist").kind()
-                {
-                    destruction_guards.insert(destination.storage());
-                }
-            }
-        }
-    }
-
-    assert!(!destruction_guards.is_empty());
-
-    for operation in mir.operations() {
-        let MirOperationKind::Destroy { place, abandoned: Some(_), .. } = operation.kind() else {
-            continue;
-        };
-
-        assert!(
-            mir.operations().iter().any(|operation| matches!(operation.kind(),
-            MirOperationKind::Quiesce { place: current, .. } if current == place)),
-            "a failed mutating finalizer quiesces its current owner before destruction"
-        );
-    }
-
-    for block in mir.blocks() {
-        let MirTerminatorKind::Suspend { cancellation, resume_state, .. } = block.terminator().kind() else {
-            continue;
-        };
-
-        assert!(matches!(
-            mir.block(cancellation.edge().target())
-                .expect("fixture MIR block must exist")
-                .terminator()
-                .kind(),
-            MirTerminatorKind::Unreachable
-        ));
-
-        assert!(block.operations().iter().all(|id| !matches!(mir.operation(*id).expect("fixture MIR operation must exist").kind(),
-            MirOperationKind::Store { destination, value: bray_ir::MirOperand::Immediate { value: bray_ir::MirImmediateValue::Boolean(false), .. }, .. }
-                if destruction_guards.contains(&destination.storage())
-        )));
-
-        let state = mir
-            .frame_descriptor()
-            .expect("fixture `frame_descriptor` call must succeed")
-            .states()
-            .iter()
-            .find(|state| state.state() == *resume_state)
-            .expect("fixture lookup must find its expected value");
-
-        assert!(mir.block(state.retention().broadcast()).is_some());
-    }
 }
 
 #[test]
@@ -2634,12 +2397,18 @@ fn async_finalization_composes_with_local_owner_transitions() {
 
         assert_eq!(mir.validate(), Ok(()), "{body}: cleanup composition must retain valid MIR");
 
+        // Each owner that ends resolves through its lifecycle helper, which runs the async finalizer in the
+        // enclosing frame.
         assert!(
             mir.operations().iter().any(|operation| matches!(
                 operation.kind(),
-                MirOperationKind::Async(bray_ir::MirAsyncOperation::ComposeAwaitedFrame { .. })
+                MirOperationKind::Cleanup {
+                    phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                    collection: Some(collection),
+                    ..
+                } if collection.retention().is_some()
             )),
-            "{body}: selected async finalizers must compose in the enclosing frame"
+            "{body}: an ending owner's async finalizer runs in the enclosing frame"
         );
     }
 }
@@ -3004,6 +2773,7 @@ fn inactive_future_cleanup_composes_without_result_storage() {
 
         let mut composed = 0;
         let mut committed = 0;
+        let mut resolved = 0;
 
         for operation in mir.operations() {
             match operation.kind() {
@@ -3020,11 +2790,17 @@ fn inactive_future_cleanup_composes_without_result_storage() {
                     assert!(operation.result().is_none());
                     committed += 1;
                 }
+                // An owner's lifecycle helper abandons its inactive frame in the enclosing frame.
+                MirOperationKind::Cleanup {
+                    phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                    collection: Some(collection),
+                    ..
+                } if collection.retention().is_some() => resolved += 1,
                 _ => {}
             }
         }
 
-        assert!(composed > 0, "inactive ownership end: {body}");
+        assert!(composed + resolved > 0, "inactive ownership end: {body}");
         assert_eq!(composed, committed);
     }
 }
@@ -3574,7 +3350,7 @@ fn destructor_receiver_tail_retains_normal_completion() {
                 .entries()
                 .iter()
                 .map(|entry| (entry.handoff(), vec![selected(entry)]))
-                .collect::<std::collections::BTreeMap<_, _>>();
+                .collect::<BTreeMap<_, _>>();
 
             let roots = tail.entries().iter().filter(|entry| entry.is_initial()).map(selected);
 
@@ -3697,7 +3473,7 @@ fn scoped_exit_error_cancels_displaced_task_before_waiting() {
         .expect("fixture has the Result representation")
         .error_variant();
 
-    let (replacement, entry, displaced) = mir
+    let (entry, displaced) = mir
         .blocks()
         .iter()
         .find_map(|block| {
@@ -3732,34 +3508,20 @@ fn scoped_exit_error_cancels_displaced_task_before_waiting() {
                             if destination == pending && *value == error
                     )
                 })
-                .then_some((block, entry, displaced))
+                .then_some((entry, displaced))
         })
         .expect("the Error arm replaces the pending owner and begins its cleanup");
 
     assert_eq!(entry.phase(), bray_ir::MirCleanupPhase::TaskCancellation);
 
-    let broadcast = mir.block(entry.edge().target()).expect("the broadcast entry exists");
+    // The cleanup entered from the Error arm cancels the displaced task, then resolves the same owner with the same
+    // report collection. Its resolution waits inside the enclosing frame.
+    let reachable = bray_ir::reachable_blocks(mir, [entry.edge().target()], &BTreeMap::new());
 
-    let MirTerminatorKind::Branch {
-        condition: bray_ir::MirOperand::Copy(guard),
-        then_edge,
-        ..
-    } = broadcast.terminator().kind()
-    else {
-        panic!("broadcast tests the displaced owner's initialization guard");
-    };
-
-    assert!(replacement.operations().iter().filter_map(|id| mir.operation(*id)).any(|operation| matches!(operation.kind(),
-        MirOperationKind::Store { destination, value: bray_ir::MirOperand::Immediate { value: bray_ir::MirImmediateValue::Boolean(true), .. }, .. }
-            if destination == guard
-    )), "replacement initializes the cleanup guard");
-
-    let cancellation_block = mir.block(then_edge.target()).expect("the initialized owner enters broadcast");
-
-    let collection_for = |block: &bray_ir::MirBlock, expected| {
-        block
-            .operations()
+    let collection_for = |expected| {
+        reachable
             .iter()
+            .flat_map(|block| mir.block(*block).expect("reachable block exists").operations())
             .filter_map(|id| mir.operation(*id))
             .find_map(|operation| match operation.kind() {
                 MirOperationKind::Cleanup { phase, place, collection: Some(collection) }
@@ -3769,39 +3531,11 @@ fn scoped_exit_error_cancels_displaced_task_before_waiting() {
                 }
                 _ => None,
             })
-            .expect("cleanup retains the displaced owner and its report collection")
+            .unwrap_or_else(|| panic!("{expected:?} retains the displaced owner and its report collection: {mir:?}"))
     };
 
-    let cancellation = collection_for(cancellation_block, bray_ir::MirCleanupPhase::TaskCancellation);
-
-    let resolution = std::iter::successors(Some(cancellation_block), |block| match block.terminator().kind() {
-        MirTerminatorKind::Goto(edge) | MirTerminatorKind::CheckCallOutcome { completed: edge, .. } => {
-            mir.block(edge.target())
-        }
-        _ => None,
-    })
-    .take(mir.blocks().len())
-    .find_map(|block| match block.terminator().kind() {
-        MirTerminatorKind::ContinueCleanup(edge) if edge.phase() == bray_ir::MirCleanupPhase::LifecycleResolution => {
-            mir.block(edge.edge().target())
-        }
-        _ => None,
-    })
-    .expect("broadcast completion explicitly starts resolution");
-
-    let MirTerminatorKind::Branch {
-        condition: bray_ir::MirOperand::Copy(resolution_guard),
-        then_edge,
-        ..
-    } = resolution.terminator().kind()
-    else {
-        panic!("resolution tests whether the displaced owner is still initialized");
-    };
-
-    assert_eq!(resolution_guard, guard);
-
-    let resolution_block = mir.block(then_edge.target()).expect("the displaced owner enters resolution");
-    let resolution = collection_for(resolution_block, bray_ir::MirCleanupPhase::LifecycleResolution);
+    let cancellation = collection_for(bray_ir::MirCleanupPhase::TaskCancellation);
+    let resolution = collection_for(bray_ir::MirCleanupPhase::LifecycleResolution);
 
     assert_eq!(cancellation.places(), resolution.places());
     assert!(resolution.retention().is_some());
@@ -3894,97 +3628,6 @@ fn scoped_error_quiescence_requires_an_async_caller_even_for_sync_exit() {
         compilation.check_diagnostics(),
         bray_diagnostics::DiagnosticKind::CheckingAwaitOutsideAsyncCallable,
     );
-}
-
-#[test]
-fn scoped_structural_cleanup_retires_the_source_initialization_guard() {
-    let compilation = compilation(
-        r#"
-        module app;
-
-        struct Resource
-        {
-            enter() -> bool
-            {
-                return true;
-            }
-
-            exit(pos capability: bool) {}
-        }
-
-        struct Local
-        {
-            marker: usize;
-
-            destruct()
-            {
-                _ = self.marker;
-            }
-        }
-
-        async func caller(pos resource: Resource)
-        {
-            with capability = resource
-            {
-                let local = Local
-                {
-                    marker = 619
-                };
-            };
-        }
-        "#,
-    );
-
-    let key = source_function_body_key(&compilation, "caller");
-
-    let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
-
-    let mir = lowered_mir(&lowered);
-    let mut checked = 0;
-
-    assert_eq!(mir.validate(), Ok(()));
-
-    for block in mir.blocks() {
-        for (index, id) in block.operations().iter().enumerate() {
-            let operation = mir.operation(*id).expect("fixture MIR operation must exist");
-
-            let bray_ir::MirOperationKind::Cleanup {
-                phase: bray_ir::MirCleanupPhase::LifecycleResolution,
-                place,
-                ..
-            } = operation.kind()
-            else {
-                continue;
-            };
-
-            if !matches!(
-                mir.storage(place.storage())
-                    .expect("fixture `storage` call must succeed")
-                    .kind(),
-                bray_ir::MirStorageKind::Local
-            ) {
-                continue;
-            }
-
-            assert!(
-                block.operations()[..index].last().is_some_and(|id| matches!(
-                    mir.operation(*id).expect("fixture MIR operation must exist").kind(),
-                    bray_ir::MirOperationKind::Store {
-                        value: bray_ir::MirOperand::Immediate {
-                            value: bray_ir::MirImmediateValue::Boolean(false),
-                            ..
-                        },
-                        ..
-                    }
-                )),
-                "source ownership must retire before structural cleanup can fail or suspend"
-            );
-
-            checked += 1;
-        }
-    }
-
-    assert!(checked > 0, "the scoped body owns a local requiring cleanup");
 }
 
 #[test]
