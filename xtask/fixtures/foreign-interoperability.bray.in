@@ -919,7 +919,7 @@ impl FlagCursorIterator = FlagCursor(Iterator)
 }
 
 func require_flags(pos value: Flags)
-    requires(assert(all(value)))
+    requires(assert(all(&value)))
 {
 }
 
