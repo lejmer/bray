@@ -60,7 +60,7 @@ pub use place::{ComponentPath, ExecutionPlace, PlaceRoot, ValueName, ValueOrigin
 pub use portable::{execution_condition_from_term, execution_condition_from_type_term, execution_condition_term};
 
 pub use clause::ExecutionClauseId;
-pub(crate) use solver::{Range, ValueTypes};
+pub(crate) use solver::{FactGroups, Facts, Range, ScalarType, ValueTypes};
 
 pub(crate) use witness::{
     AddressDependencies, ExecutionGuarantee, ExecutionWitness, ExecutionWitnesses, rename_witnesses,
