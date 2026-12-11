@@ -53,7 +53,10 @@ impl GeneratorObservations {
             .identity(root)
             .and_then(|identity| identity.definition_node())
             .is_some_and(|node| match node {
-                crate::AnyBoundNodeId::Expression(expression) => self.producer(expression).is_some(),
+                // A fold that consumes the generator owns the cursor that would hold its collection.
+                crate::AnyBoundNodeId::Expression(expression) => {
+                    self.producer(expression).is_some() || self.fold(expression).is_some()
+                }
                 _ => false,
             })
         {

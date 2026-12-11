@@ -157,14 +157,11 @@ impl Lowerer<'_> {
             hook @ (ImplementationHook::GeneratorSharedIterate | ImplementationHook::GeneratorMoveIterate),
         ) = iterate_hook
         {
-            let (continuation, value) = self.generator_cursor(
-                id,
-                current,
-                source_operand,
-                selection.source_type(),
-                selection.cursor_type(),
-                hook,
-            )?;
+            // Consuming a borrowed generator selects the shared protocol on the borrowed generator.
+            let generator = self.input.semantic_values().unborrowed_type(selection.source_type());
+
+            let (continuation, value) =
+                self.generator_cursor(id, current, source_operand, generator, selection.cursor_type(), hook)?;
 
             current = continuation;
 

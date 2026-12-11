@@ -104,7 +104,7 @@ where
                     return self.recovery_access(id);
                 };
 
-                self.plan_iteration_source(id, source, bray_bound_tree::IterationSourceMode::Shared)?;
+                self.plan_iteration_source(id, source, bray_bound_tree::IterationSourceMode::Move)?;
 
                 self.temporary_access(id)
             }

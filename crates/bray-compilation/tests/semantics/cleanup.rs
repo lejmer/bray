@@ -46,8 +46,8 @@ fn iteration_cursors_use_expression_cleanup_scopes() {
         "for value in items { return; }",
         r#"for value in items { panic("iteration"); }"#,
         "let result: bool = for value in items { break value; } else { break false; };",
-        "let result: bool = all(items);",
-        "let result: bool = any(items);",
+        "let result: bool = all(&items);",
+        "let result: bool = any(&items);",
         "let result = { each value in items { yield value; } };",
     ] {
         let source = format!(

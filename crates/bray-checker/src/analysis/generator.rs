@@ -5,7 +5,7 @@ use bray_bound_tree::{
     SemanticSelection,
 };
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
-use bray_symbols::TypeData;
+use bray_symbols::{BorrowKind, TypeData};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
@@ -104,22 +104,67 @@ pub(super) fn collect_generator_observations<C: CheckerRequestContext + ?Sized>(
         .filter_map(|binding| initializers.get(binding).and_then(|id| aliases.get(id)).copied())
         .collect::<BTreeSet<_>>();
 
+    // A fold observes a generator it consumes, or one it reads through a shared borrow.
+    let mut observed = BTreeSet::new();
     let mut folds = BTreeMap::new();
 
     for (id, expression) in request.unit().tree().expressions() {
+        let BoundExpression::Structured(fold) = expression else {
+            continue;
+        };
+
+        if !matches!(
+            fold.kind(),
+            BoundStructuredExpressionKind::BooleanAllFold | BoundStructuredExpressionKind::BooleanAnyFold
+        ) {
+            continue;
+        }
+
+        let Some(SemanticSelection::Iteration(selected)) = semantics.selections().expression(id) else {
+            continue;
+        };
+
+        let hooks = (
+            request
+                .available_compiler_known_symbols()
+                .symbol_implementation(selected.iterate().definition().symbol()),
+            request
+                .available_compiler_known_symbols()
+                .symbol_implementation(selected.next().definition().symbol()),
+        );
+
+        let source = selected.source();
+
+        let alias = match (hooks, request.view().expression(source)) {
+            ((Some(ImplementationHook::GeneratorMoveIterate), Some(ImplementationHook::GeneratorMoveNext)), _) => {
+                source
+            }
+            (
+                (Some(ImplementationHook::GeneratorSharedIterate), Some(ImplementationHook::GeneratorSharedNext)),
+                Some(BoundExpression::Structured(borrow)),
+            ) if borrow.kind() == BoundStructuredExpressionKind::Borrow
+                && borrow.borrow_kind() == Some(BorrowKind::Shared) =>
+            {
+                let [operand] = borrow.operands() else {
+                    panic!("checked borrow {source:?} has its sole operand");
+                };
+
+                *operand
+            }
+            _ => continue,
+        };
+
+        if let Some(producer) = aliases.get(&alias) {
+            observed.extend([(id, source), (source, alias)]);
+            folds.insert(id, *producer);
+        }
+    }
+
+    for (id, expression) in request.unit().tree().expressions() {
         for child in expression.child_expressions() {
-            let Some(producer) = aliases.get(&child) else {
-                continue;
-            };
-
-            let valid = matches!(expression, BoundExpression::Structured(fold) if matches!(fold.kind(), BoundStructuredExpressionKind::BooleanAllFold | BoundStructuredExpressionKind::BooleanAnyFold))
-                && matches!(semantics.selections().expression(id), Some(SemanticSelection::Iteration(selected)) if selected.source() == child
-                        && request.available_compiler_known_symbols().symbol_implementation(selected.iterate().definition().symbol()) == Some(ImplementationHook::GeneratorSharedIterate)
-                        && request.available_compiler_known_symbols().symbol_implementation(selected.next().definition().symbol()) == Some(ImplementationHook::GeneratorSharedNext));
-
-            if valid {
-                folds.insert(id, *producer);
-            } else {
+            if let Some(producer) = aliases.get(&child)
+                && !observed.contains(&(id, child))
+            {
                 invalid.insert(*producer);
             }
         }

@@ -3009,7 +3009,7 @@ fn imported_generator_predicates_reuse_eager_checked_loop_state() {
             let mut finished: bool = false;
             let mut produced: i32 = 0;
             let values = { each item in 0..3 { produced += 1; yield false; finished = item == 2; yield flag; } };
-            return finished && produced == 3 && !all(values) && any(values) == flag && produced == 3;
+            return finished && produced == 3 && !all(&values) && any(&values) == flag && produced == 3;
         }
     "#,
     );

@@ -591,8 +591,8 @@ func verify_generator_iteration()
         }
     };
 
-    assert(!all(flags));
-    assert(any(flags));
+    assert(!all(&flags));
+    assert(any(&flags));
 
     let mut produced: i32 = 0;
 
@@ -956,7 +956,7 @@ const func complete_production(pos flag: bool) -> bool
         }
     };
 
-    return finished && !all(values) && any(values) == flag;
+    return finished && !all(&values) && any(&values) == flag;
 }
 
 const func complete_default(
