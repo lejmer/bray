@@ -51,6 +51,11 @@ impl InitializationState {
         }
     }
 
+    /// Returns whether a path's own value holds, apart from parts the body names separately.
+    pub(super) fn own_state(&self, path: MovePathId) -> (bool, bool) {
+        (self.maybe_initialized.contains(path), self.maybe_uninitialized.contains(path))
+    }
+
     fn initialize(&mut self, paths: &MovePaths, path: MovePathId) {
         paths.for_each_in(path, |part| {
             self.maybe_initialized.insert(part);
@@ -168,126 +173,21 @@ const fn starts_initialized(kind: &MirStorageKind) -> bool {
 #[cfg(test)]
 mod tests {
     use bray_ir::{
-        MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
-        MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
+        MirBlockId, MirEdge, MirOperand, MirPlace, MirProjection, MirProjectionKind, MirStorageKind, MirUnit,
     };
-    use bray_symbols::TypeId;
 
-    use super::{InitializationAnalysis, InitializationStatus};
-    use crate::body::dataflow::{BodyLocation, ForwardResults, solve_forward};
+    use super::InitializationStatus;
     use crate::body::facts::BodyFacts;
+    use crate::body::test_support::{Body, RETURN, branch, exact_path, goto, initialization_before_terminator};
 
-    struct Body {
-        builder: MirUnitBuilder,
-        source: MirSourceAnchor,
-        ty: TypeId,
-    }
-
-    impl Body {
-        fn new() -> Self {
-            let bound = bray_testing::test_bound_unit(7);
-
-            let builder = MirUnitBuilder::for_bound(
-                bray_mir_construction::MirConstructionCapability::obtain(),
-                bound.identity(),
-                MirUnitKind::Synchronous,
-                bray_testing::test_mir_target(),
-            );
-
-            let ty = bray_symbols::SemanticValueStore::try_new()
-                .expect("test semantic value store is available")
-                .intern_type(bray_symbols::TypeData::tuple([]))
-                .expect("the unit type interns");
-
-            Self {
-                builder,
-                source: MirSourceAnchor::from(bound.key().source()),
-                ty,
-            }
-        }
-
-        fn storage(&mut self, kind: MirStorageKind) -> MirPlace {
-            let storage = self
-                .builder
-                .push_storage(self.source.clone(), kind, self.ty)
-                .expect("test storage fits");
-
-            MirPlace::new(storage, [], self.ty)
-        }
-
-        fn block(&mut self) -> MirBlockId {
-            self.builder
-                .push_block(self.source.clone(), MirBlockKind::Ordinary)
-                .expect("test block fits")
-        }
-
-        fn store(&mut self, block: MirBlockId, destination: &MirPlace, value: MirOperand) {
-            self.builder
-                .push_operation(
-                    block,
-                    self.source.clone(),
-                    MirOperationKind::Store {
-                        kind: MirStoreKind::Initialize,
-                        destination: destination.clone(),
-                        value,
-                    },
-                    None,
-                )
-                .expect("test operation fits");
-        }
-
-        fn end(&mut self, block: MirBlockId, terminator: MirTerminatorKind) {
-            self.builder.set_terminator(block, self.source.clone(), terminator);
-        }
-
-        fn part(&self, place: &MirPlace, ordinal: u32) -> MirPlace {
-            place.project(MirProjectionKind::TupleField(ordinal), self.ty)
-        }
-
-        fn finish(self, entry: MirBlockId) -> MirUnit {
-            self.builder.finish(entry)
-        }
-    }
-
-    fn goto(target: MirBlockId) -> MirTerminatorKind {
-        MirTerminatorKind::Goto(MirEdge::new(target, []))
-    }
-
-    fn branch(condition: &MirPlace, then: MirEdge, otherwise: MirEdge) -> MirTerminatorKind {
-        MirTerminatorKind::Branch {
-            condition: MirOperand::Copy(condition.clone()),
-            then_edge: then,
-            else_edge: otherwise,
-        }
-    }
-
-    const RETURN: MirTerminatorKind = MirTerminatorKind::Return { value: None, report: None };
-
-    /// Solves the analysis and returns each place's status before the terminator of `block`.
+    /// Returns each place's status before the terminator of `block`.
     fn statuses(unit: &MirUnit, block: MirBlockId, places: &[&MirPlace]) -> Vec<InitializationStatus> {
-        let facts = BodyFacts::new(unit);
-        let analysis = InitializationAnalysis::new(unit, &facts);
-        let results: ForwardResults<_> = solve_forward(unit, &facts, &analysis);
-        let mut statuses = Vec::new();
-
-        results.replay(&analysis, unit, block, |location, state| {
-            if location == BodyLocation::Terminator(block) {
-                let paths = facts.move_paths();
-
-                statuses = places
-                    .iter()
-                    .map(|place| {
-                        let path = paths
-                            .exact(place.storage(), place.projections())
-                            .expect("test places are exact move paths");
-
-                        state.status(paths, path)
-                    })
-                    .collect();
-            }
-        });
-
-        statuses
+        initialization_before_terminator(unit, block, |paths, state| {
+            places
+                .iter()
+                .map(|place| state.status(paths, exact_path(paths, place)))
+                .collect()
+        })
     }
 
     #[test]
