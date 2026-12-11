@@ -10,7 +10,8 @@ partially moving a value. They can also initialize, reinitialize, or destroy sto
 [storage and access paths](storage-and-access-paths.md) determine which operations are valid for the reached storage.
 
 Bray has no source-level lifetime parameters or lifetime annotations. Lifetime and capability relationships are
-inferred and checked as [dependency contracts](dependency-contracts.md).
+checked as [dependency contracts](dependency-contracts.md). Declarations state them for calls through parameter modes,
+types, and `borrows(...)` and `writes(...)` clauses.
 
 ## Navigation
 

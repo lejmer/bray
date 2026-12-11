@@ -226,13 +226,18 @@ The source must establish every target execution-property promise on the target'
 can have stronger guarantees and fewer preconditions. It cannot add a possible unwind when the target forbids unwind.
 Body capabilities do not become caller obligations through conversion.
 
+The source's result dependencies and write set must stay within the target's. Each target `borrows(...)` or
+`writes(...)` clause must cover what the source's applicable clauses, or their defaults, allow in the same domain. A
+target without such a clause has the default, which covers any source.
+
 `assert` is not part of a condition. Conversion compares conditions without it. A call through a callable type follows
 the [contract assertions](../contracts-and-trust/preconditions-and-postconditions.md#asserted-conditions) of that type.
 
 These are the [built-in conversion](../expressions/conversion-expressions.md#built-in-conversion) rules for two callable
 types. Contextual formation of a function value must also preserve its callable contract. Conversion does not certify
-an unchecked implementation body. [Execution guarantees](../contracts-and-trust/execution-guarantees.md#checking-and-interfaces)
-define certification and proof limits.
+an unchecked implementation body. [Execution
+guarantees](../contracts-and-trust/execution-guarantees.md#checking-and-interfaces) define certification and proof
+limits.
 
 ## Navigation
 

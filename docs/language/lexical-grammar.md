@@ -175,6 +175,7 @@ keyword =
     | "assert"
     | "async"
     | "await"
+    | "borrows"
     | "box"
     | "break"
     | "callable"
@@ -234,6 +235,7 @@ keyword =
     | "when"
     | "while"
     | "with"
+    | "writes"
     | "yield" ;
 ```
 

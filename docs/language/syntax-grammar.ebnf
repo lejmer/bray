@@ -857,6 +857,8 @@ callable-contract-clause =
     | with-clause
     | uses-clause
     | executes-clause
+    | borrows-clause
+    | writes-clause
     | when-clause ;
 
 executes-clause =
@@ -868,6 +870,8 @@ when-clause =
 guarded-guarantee-clause =
       executes-clause
     | ensures-clause
+    | borrows-clause
+    | writes-clause
     | when-clause ;
 
 requires-clause =
@@ -881,6 +885,15 @@ with-clause =
 
 uses-clause =
     "uses" "(" trusted-capability-sequence [ "," ] ")" ;
+
+borrows-clause =
+    "borrows" "(" [ access-path-sequence [ "," ] ] ")" ;
+
+writes-clause =
+    "writes" "(" [ access-path-sequence [ "," ] ] ")" ;
+
+access-path-sequence =
+    access-expression { "," access-expression } ;
 
 predicate-expression-sequence =
     predicate-expression { "," predicate-expression } ;

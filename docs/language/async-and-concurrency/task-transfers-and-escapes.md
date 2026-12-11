@@ -19,7 +19,7 @@ the new owner resolves before that storage ends. A task owning all captured stat
 borrow dependency, but it still has a task-resolution obligation.
 
 There is no detached-safe exception. Escaping work is expressed only by ordinary movement of `Task<T>` into an owner
-whose inferred or declared contract can preserve all dependencies.
+whose declared contract can preserve all dependencies.
 
 For example, an async function can return a task borrowing its parameter only when the result dependency contract
 preserves that borrow:

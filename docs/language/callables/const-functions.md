@@ -27,8 +27,8 @@ the [purity rules](../contracts-and-trust/execution-guarantees.md#pure-execution
 that its referent is local. The proof includes selected calls, cleanup and every completion path.
 
 A const function cannot mutate storage observable outside the computation, read changing ambient state, perform I/O,
-start tasks, await, suspend, catch or raise panics as runtime behavior, use effectful runtime dynamic dispatch, or depend
-on runtime identity.
+start tasks, await, suspend, catch or raise panics as runtime behavior, use effectful runtime dynamic dispatch, or
+depend on runtime identity.
 
 The body of a const function is checked in constant-evaluation context.
 
@@ -61,6 +61,10 @@ Async evaluation implies suspension or runtime execution machinery, which is not
 `const` is part of a callable's caller-visible contract.
 
 Changing whether a public function exposes `const` is a public API change.
+
+A const function's body is part of its declaration. Callers can reason with what the body establishes, as the
+[call rule](../contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits) describes, so changing the
+body of a public const function is a public API change too.
 
 ## Navigation
 

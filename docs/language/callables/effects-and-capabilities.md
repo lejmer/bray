@@ -16,6 +16,7 @@ The caller-visible effect surface is:
 - `requires(...)`,
 - `ensures(...)`,
 - `executes(...)` and guarded `when(...)` guarantees,
+- `borrows(...)` and `writes(...)`,
 - `with(...)`,
 - the `trusted` modifier,
 - lifecycle contracts,
@@ -73,12 +74,12 @@ Mutation authority is represented by receiver and parameter modes.
 
 Caller-reachable mutation occurs when a callable can mutate storage reachable by the caller before or after the call.
 
-Caller-reachable mutation must be visible through one of:
+Caller-reachable mutation must be within the call's [write set](#write-sets). The authority for it comes from one of:
 
 - a mutable receiver mode,
 - a mutable borrow parameter,
 - an owned parameter consumed by the callable,
-- a global or module storage contract,
+- a static whose contract permits the change,
 - a trusted raw-memory contract,
 - a type, lifecycle, or trait contract that exposes mutation authority.
 
@@ -95,6 +96,52 @@ the [predicate-expression rules](../contracts-and-trust/predicates-and-predicate
 
 Internal mutation is represented in callable types only when it creates a caller-visible requirement through the
 ordinary callable surface.
+
+### Write sets
+
+A call's **write set** is the storage the call can change that its caller can reach before or after the call. The
+callee's declaration states it, and callers rely on nothing else.
+
+Without a `writes(...)` clause, a call can change everything reachable from its parameters and receiver, every static,
+and `OUTSIDE`. With a clause, it can change only the storage its entries reach and storage that the call creates.
+`writes()` states that the call changes no storage its caller can reach. Clauses in `when(...)` groups apply when their
+guards hold at entry, and the call changes only what every applicable clause allows.
+
+Each entry is an access path whose root is a parameter, `self`, or a static. An entry reaches through borrows. For a
+borrow-typed path, it reaches the borrowed storage. An entry `p` states that the contents of the storage `p` reaches can
+be replaced by any value of their type. The replaced value is disposed, and its cleanup runs with the effects its own
+contract states. Whether a call disposes a value, and the cleanup duties that follow, are therefore part of its write
+set. No other kind of change needs its own syntax.
+
+```bray
+func reset(pos counter: &mut Counter, log: &mut Log)
+    writes(counter.value)
+{
+    counter.value = 0;
+}
+```
+
+A call to `reset` can change `counter.value` and nothing else the caller can reach, so conditions about `counter.limit`
+and `log` stay available across it.
+
+`OUTSIDE` is an ambient compiler-provided static that stands for storage outside the program. That includes operating
+system and device state, the storage of calls whose bodies the program doesn't contain, the storage of other tasks and
+threads, and storage the program has handed to code it can't see. A call that may touch any of these writes `OUTSIDE`.
+Foreign declarations and callable types without a `writes(...)` clause write `OUTSIDE` by default, like any other
+callable.
+
+A write through a raw pointer changes the storage reachable from the access path the pointer was derived from. A
+pointer derived from a parameter's field reaches only what that field reaches, which excludes the fields around it. A
+pointer read from a static is charged to that static. A pointer read from `OUTSIDE`, or obtained from a call whose
+write set includes `OUTSIDE`, is charged to `OUTSIDE`.
+
+An atomic operation that can change its value writes the access path of the atomic storage. The kind of change follows
+from the atomic type. Atomic storage reached through a raw pointer follows the raw-pointer rule above.
+
+A call can connect any input to any storage in its write set. After the call, storage in the write set can reach the
+storage of any input whose dependency contract permits it to be stored there. An
+[`isolated`](../contracts-and-trust/contract-reasoning.md#isolation-and-identity) postcondition states that a
+particular connection wasn't made.
 
 ### Allocation and I/O effects
 
@@ -193,8 +240,8 @@ Callable types represent caller-visible effects through the ordinary callable ty
 - `@abi(...)` for explicit callable ABI contracts,
 - receiver and parameter modes for ownership, borrowing, movement, and mutation requirements,
 - the `trusted` modifier for implementation trust,
-- contract clauses for preconditions, postconditions, static constraints, trusted caller obligations, conditions, and
-  resource obligations,
+- contract clauses for preconditions, postconditions, result dependencies, write sets, static constraints, trusted
+  caller obligations, conditions, and resource obligations,
 - parameter and result types for task handles, async computations, storage obligations, lifecycle obligations, and
   resource ownership.
 
@@ -209,12 +256,13 @@ An ordinary runtime callable that allocates internally, mutates internal tempora
 bookkeeping can match an ordinary runtime callable type when those effects remain internal and impose no caller-visible
 obligations.
 
-A callable can match a callable type or context when its body effect summary is valid for every effect requirement of
-that type or context.
+A callable can match a callable type or context when its declared contract, including its write set, satisfies every
+effect requirement of that type or context.
 
-After overload resolution selects exactly one overload arm by explicit argument mapping and [argument type matching](../expressions/arguments.md#argument-type-matching), receiver
-rules, explicit generic substitution and static constraints, and target availability, contract checking verifies that
-the caller's context satisfies the selected arm's caller-visible obligations.
+After overload resolution selects exactly one overload arm by explicit argument mapping and [argument type
+matching](../expressions/arguments.md#argument-type-matching), receiver rules, explicit generic substitution and static
+constraints, and target availability, contract checking verifies that the caller's context satisfies the selected arm's
+caller-visible obligations.
 
 Overload resolution does not rank or distinguish overloads by effect or capability contracts.
 

@@ -1,7 +1,8 @@
 # Execution requirements
 
-`blocking_execution()`, `compute_execution()`, and `main_thread_execution()` are ambient compiler-provided predicate
-declarations. They have no package path, require no `using`, and can appear in ordinary `requires(...)` clauses.
+`blocking_execution()`, `compute_execution()`, `main_thread_execution()`, and `same_thread_execution()` are ambient
+compiler-provided predicate declarations. They have no package path, require no `using`, and can appear in ordinary
+`requires(...)` clauses.
 
 ```bray
 func read_blocking(pos file: &File) -> Data
@@ -30,6 +31,12 @@ and latency contract of a cooperative lane.
 
 `main_thread_execution()` means the current execution lane is the executable process's distinguished initial
 operating-system thread.
+
+`same_thread_execution()` means the computation runs on one operating-system thread from its start to its completion.
+An async computation can move to another thread at each suspension by default. A body that keeps thread-bound state
+across an `await` must declare `requires(same_thread_execution())`. Its `Future<T>`, and a `Task<T>` started from it,
+then stay on the thread where execution begins. Thread-bound values passed as arguments bind the computation through
+their parameter types, so the signature shows that dependency too.
 
 These predicates describe execution-context requirements. Source cannot establish them with an assertion, trusted
 boundary, witness, ordinary predicate implementation, or user-defined value. They are established only by a
@@ -77,9 +84,9 @@ violate these guarantees and are contract bugs at the trust boundary.
 A lane is compatible with a computation when its contract supplies every deferred execution requirement and permits
 every live affinity dependency of that computation. A worker that supplies `blocking_execution()` does not thereby
 supply `main_thread_execution()`. A lane class does not replace an exact-thread requirement.
-[Capability transfer across run boundaries](capability-transfer-across-run-boundaries.md) defines affinity and dependency
-preservation. Direct await must establish these requirements in the current lane. `start()` must select a lane that
-meets them, and product validation rejects a reachable start when none exists.
+[Capability transfer across run boundaries](capability-transfer-across-run-boundaries.md) defines affinity and
+dependency preservation. Direct await must establish these requirements in the current lane. `start()` must select a
+lane that meets them, and product validation rejects a reachable start when none exists.
 
 ## Invocation and execution example
 

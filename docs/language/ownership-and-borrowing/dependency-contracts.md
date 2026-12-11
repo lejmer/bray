@@ -2,7 +2,9 @@
 
 Bray does not have source-level lifetime parameters or source-level lifetime annotations.
 
-Lifetime and capability dependency contracts are semantic conditions inferred and checked by the compiler.
+Lifetime and capability dependency contracts are semantic conditions. Inside a body, the operations that produce a
+value determine its dependency contract. Across a call, the callee's declaration determines it, as
+[result dependencies](#result-dependencies) describes.
 
 A dependency contract records the non-local requirements that must remain true for a value, access path, callable value,
 trait view, async computation, task handle, or stored field to remain valid.
@@ -30,29 +32,26 @@ A structured thread owner can instead retain a creating-run borrow until the chi
 prevents conflicting source access and prevents the owner from outliving the reached storage. A detached or otherwise
 unscoped independent run has no such owner and therefore cannot carry that borrow.
 
-A dependency contract is not part of surface syntax.
+Source code doesn't write the dependency contract of each value. A declaration states the dependency contract of its
+calls through its parameter modes and types, its result type, and its `borrows(...)` and `writes(...)` clauses. A
+caller relies on that declaration and never on the callee's body. Changing a body therefore cannot change which calls
+are accepted.
 
-It is part of the declared semantic contract of the value or declaration that carries it.
-
-For exported declarations, compiled interfaces preserve the inferred dependency contract for documentation,
-incremental compilation, and separate compilation.
-
-Two compilers must reject and accept the same programs according to these dependency-contract rules, even though the
-source code does not write those contracts explicitly.
+Two implementations must reject and accept the same programs according to these dependency-contract rules.
 
 A generic body is checked with open dependency subjects for its type and value parameters. When an ordinary operation
 transfers a generic value to a possibly independent run or shared owner, the operation carries an open run-transfer
 requirement. The generic declaration neither assumes the value is transferable nor is rejected solely for that
-transfer. The exported portable dependency template records that requirement. Each concrete call or movement
+transfer. The generic declaration's contract carries that requirement. Each concrete call or movement
 instantiates it with the actual value contract and is accepted only when the destination preserves every resulting
 dependency.
 
 This rule applies to user code and standard-library code equally. A trusted private runtime operation that creates a
 thread or publishes synchronized storage obtains the same boundary from the selected product ABI's compiler-readable
 semantic contract. The private binding is associated with a closed binary ABI role during the trusted
-product-and-standard-library build. Its source name or package receives no special recognition. The compiler validates
-the role and contract encoding, checks ordinary wrappers from it, and trusts the substrate implementation. Public
-wrapper interfaces export only the inferred portable dependency template, not the private role.
+product-and-standard-library build. Its source name or package receives no special recognition. Ordinary wrappers
+are checked against that contract, and the substrate implementation is trusted. Public wrappers expose only their own
+declared contracts, not the private role.
 
 Open run-transfer requirements and the related synchronization, callback-root, cancellation, and visibility terms are
 semantic contract metadata. They are not source predicates, traits, compiler-known types, implicit implementations, or
@@ -82,10 +81,11 @@ contracts also preserve the deferred execution contract and guaranteed normal-co
 reachable producer.
 
 An owned cleanup report carries the dependencies of its retained error values, including incidents left behind by a
-normally completed call. These dependencies are not restricted to the types in the callable's explicit result. A borrow
-can therefore remain live after a synchronous call returns when a retained incident still reaches it. This rule also
-applies to calls through callable values. An unconstrained callable type cannot establish that its input borrows end at
-normal return. A statically known callable value preserves its producer's more precise checked contract.
+normally completed call. A report can carry the dependencies of owned values moved into the call. It cannot retain a
+borrow that the caller lent to the call through a shared or mutable borrow parameter or receiver. A borrow lent to a
+synchronous call therefore ends at its normal return unless the call's [result dependencies](#result-dependencies) keep
+it. This rule applies equally to calls through callable values. A call through a callable value relies on the callable
+type's contract, even when the producer of the value is statically known.
 
 Moving a value moves its dependency contract with the value.
 
@@ -107,6 +107,46 @@ interfaces. Closed templates contribute lifecycle graph edges for product and th
 
 Destroying, finalizing, cancelling, joining, assigning `none`, or otherwise resolving a value resolves or invalidates
 the dependency contract carried by that value according to the operation's contract.
+
+## Result dependencies
+
+A call's result depends on the call's inputs only as the callee's declaration states.
+
+Without a `borrows(...)` clause, the result can depend on every parameter and receiver whose type can carry a borrow.
+A `borrows(...)` clause narrows that. Each entry is an access path whose root is a parameter, `self`, or a static. The
+result can depend on that root, and it reaches only storage within what the path reaches. `borrows()` states that the
+result depends on no input.
+
+A result can depend on product-static storage without naming it. A result that depends on thread-local static storage
+must name that static in its `borrows(...)` clause, because the dependency ties the result to the current native thread.
+
+The kind of each dependency follows from the entry's type and the parameter's mode. A dependency through a borrow
+requires the reached storage to stay alive and the borrow to stay active. An owned value moved into the call carries its
+own dependency contract to the result.
+
+```bray
+func pick(pos left: &Item, right: &Item, use_left: bool) -> &Item
+    borrows(left, right)
+    when(use_left)
+    {
+        borrows(left)
+    }
+{
+    if use_left
+    {
+        return left;
+    }
+
+    return right;
+}
+```
+
+A `borrows(...)` clause is an upper limit. Every applicable clause holds, including clauses in `when(...)` groups whose
+guards hold at entry. The result depends only on what every applicable clause allows. In the example, a caller that
+passes `use_left = true` can change `right` while it keeps the result.
+
+The body is checked against each applicable clause on every normal completion. A result that reaches storage outside an
+applicable clause is rejected.
 
 ## Navigation
 

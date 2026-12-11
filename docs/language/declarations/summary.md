@@ -22,7 +22,7 @@ lifecycle bodies.
 Constants name compile-time values, predicates name contract-level relations, and overload declarations make overload
 families explicit. Static declarations instead introduce address-bearing product storage, with `@thread_local`
 selecting exact-thread storage. Both storage forms have constant materialization, deterministic closed instance
-identity, inferred dependency roots, and exactly-once cleanup ownership.
+identity, product or thread dependency roots, and exactly-once cleanup ownership.
 
 `extern static` binds provider-owned native storage and produces a provider-rooted raw pointer. A native-symbol
 `static mut` exposes externally mutable storage without granting ambient Bray mutation authority.

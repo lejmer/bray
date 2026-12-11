@@ -43,8 +43,9 @@ provider proven to outlive that storage. An exact-thread-rooted dependency canno
 Storing into a thread-local static requires every carried dependency to be rooted in the same exact attachment, its
 owning product, or a retained provider proven to outlive the attachment.
 
-Function, method, constructor, lifecycle, lambda, async, and implementation bodies are checked against their inferred
-dependency contracts.
+Function, method, constructor, lifecycle, lambda, async, and implementation bodies are checked against their declared
+dependency contracts, including the [result dependencies](dependency-contracts.md#result-dependencies) and
+[write sets](../callables/effects-and-capabilities.md#write-sets) their declarations state.
 
 At each normal exit, the result value's dependency contract must be derived from parameters, receiver state, owned input
 values, async or task state available to that body, or other storage and capabilities that outlive the returned value.
@@ -60,12 +61,12 @@ alternative at the use site.
 
 The expected result type, assignment target type, or overload result type does not invent missing dependency contracts.
 
-Dependency contracts are inferred from the producing expression and checked against the destination.
+Inside a body, the producing expression determines a value's dependency contract, which is checked against the
+destination.
 
-A declaration whose public result, stored value, callable value, trait view, async computation, task handle, or
-lifecycle value carries non-local dependencies exposes those dependencies through its declared contract.
-
-This exposure is semantic metadata, not additional source syntax.
+A declaration whose result, stored value, callable value, trait view, async computation, task handle, or lifecycle
+value carries non-local dependencies exposes them through its declared contract: its parameter modes and types, its
+result type, and its `borrows(...)` clause or the default it implies.
 
 Callers must satisfy the exposed dependency contract when they use the declaration.
 
