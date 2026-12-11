@@ -697,19 +697,29 @@ iteration source rules.
 
 ### Finite iteration
 
-`FiniteIterator` is a compiler-known trait with no members. A cursor type that implements it promises that every cursor
-of that type returns `none` after finitely many calls to `next`:
+`FiniteIterator` is a compiler-known trait. A cursor type that implements it promises that every cursor of that type
+returns `none` after finitely many calls to `next`:
 
 ```bray
 trait FiniteIterator
 {
+    func remaining() -> usize?
+        executes(pure, total)
+    {
+        return none;
+    }
 }
 ```
 
+`remaining()` returns an upper bound on how many more elements `next` can return, or `none` when the cursor doesn't
+state one. The default implementation returns `none`.
+
 An implementation of `FiniteIterator` is valid only when the same type implements `Iterator`, and when
-[termination verification](../contracts-and-trust/execution-guarantees.md#total-execution) finds a measure over the
-cursor's own fields that decreases on every call to `next` that returns an element. Range cursors, and cursors over
-arrays and slices, implement it in the standard library like any other cursor, with no special case.
+[termination verification](../contracts-and-trust/execution-guarantees.md#total-execution) finds a measure that
+decreases on every call to `next` that returns an element. The measure can be built from the cursor's own fields. It
+can also be the value of `remaining()`, when `remaining()` returns a value before each such call. A cursor whose
+progress is hard to see in its fields can state its measure by implementing `remaining()`. Range cursors, and cursors
+over arrays and slices, implement the trait in the standard library like any other cursor, with no special case.
 
 ```bray
 impl CountdownFinite = Countdown(FiniteIterator)
@@ -717,7 +727,8 @@ impl CountdownFinite = Countdown(FiniteIterator)
 }
 ```
 
-If `Countdown.next` returns an element only after decreasing its unsigned field `left`, this implementation is valid.
+If `Countdown.next` returns an element only after decreasing its unsigned field `left`, this implementation is valid
+with the default `remaining()`.
 
 A `for` loop over a cursor that implements `FiniteIterator` terminates. A loop over other cursors can still execute
 normally, but it can't take part in `total` execution.
