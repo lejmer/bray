@@ -2,7 +2,7 @@ use bray_ir::{
     MirBlockId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection,
     MirProjectionKind, MirStorageId, MirSuccessor, MirTerminatorKind, MirUnit, MirValueId,
 };
-use bray_symbols::BorrowKind;
+use bray_symbols::{BorrowKind, TypeId};
 use hashbrown::HashMap;
 
 use super::dataflow::{BodyLocation, ForwardAnalysis, solve_backward, solve_forward};
@@ -62,11 +62,14 @@ pub struct Loans {
     loans: Box<[Loan]>,
     created: HashMap<MirValueId, LoanId>,
     through_reference: HashMap<MirStorageId, Box<[LoanId]>>,
+    storage_carries: Box<[bool]>,
+    value_carries: Box<[bool]>,
 }
 
 impl Loans {
-    /// Collects the loans of one body.
-    pub fn new(unit: &MirUnit) -> Self {
+    /// Collects the loans of one body. `carries_borrows` says whether a value of a type can contain a borrow. A storage
+    /// or value whose type can't holds no loan, even when it is computed from values that do.
+    pub fn new(unit: &MirUnit, carries_borrows: &dyn Fn(TypeId) -> bool) -> Self {
         let mut loans = Vec::new();
         let mut created = HashMap::new();
         let mut through_reference = HashMap::<_, Vec<_>>::new();
@@ -102,6 +105,8 @@ impl Loans {
                 .into_iter()
                 .map(|(storage, loans)| (storage, loans.into_boxed_slice()))
                 .collect(),
+            storage_carries: unit.storages().iter().map(|storage| carries_borrows(storage.ty())).collect(),
+            value_carries: unit.values().iter().map(|value| carries_borrows(value.ty())).collect(),
         }
     }
 
@@ -126,6 +131,14 @@ impl Loans {
 
     fn through_reference(&self, storage: MirStorageId) -> &[LoanId] {
         self.through_reference.get(&storage).map_or(&[], |loans| loans)
+    }
+
+    fn storage_carries(&self, storage: MirStorageId) -> bool {
+        self.storage_carries[slot(storage.slot())]
+    }
+
+    fn value_carries(&self, value: MirValueId) -> bool {
+        self.value_carries[slot(value.slot())]
     }
 }
 
@@ -183,8 +196,18 @@ impl LoanState {
         &mut self.storages[slot(storage.slot())]
     }
 
-    fn value_mut(&mut self, value: MirValueId) -> &mut DenseSet<LoanId> {
-        &mut self.values[slot(value.slot())]
+    /// Adds `held` to what a storage holds, unless its type can't carry a borrow.
+    fn hold_in_storage(&mut self, loans: &Loans, storage: MirStorageId, held: &DenseSet<LoanId>) {
+        if loans.storage_carries(storage) {
+            self.storage_mut(storage).union_with(held);
+        }
+    }
+
+    /// Sets what a value holds, unless its type can't carry a borrow.
+    fn hold_in_value(&mut self, loans: &Loans, value: MirValueId, held: DenseSet<LoanId>) {
+        if loans.value_carries(value) {
+            self.values[slot(value.slot())] = held;
+        }
     }
 
     /// Returns the loans an operand's value may hold.
@@ -235,15 +258,15 @@ impl LoanState {
             let mut reached = self.storage_loans(storage).clone();
 
             self.close_over_referents(loans, &mut reached);
-            self.storage_mut(storage).union_with(written);
+            self.hold_in_storage(loans, storage, written);
 
             for loan in reached.iter() {
-                self.storage_mut(loans.loan(loan).place().storage()).union_with(written);
+                self.hold_in_storage(loans, loans.loan(loan).place().storage(), written);
             }
         } else if projections.is_empty() {
             self.replace(loans, storage, written.clone());
         } else {
-            self.storage_mut(storage).union_with(written);
+            self.hold_in_storage(loans, storage, written);
         }
     }
 
@@ -252,7 +275,9 @@ impl LoanState {
     /// Loans through the old value's reference borrow from storage the new value no longer reaches, so they end. A
     /// value that still borrows from that storage also holds the loan the reference came from.
     fn replace(&mut self, loans: &Loans, storage: MirStorageId, value: DenseSet<LoanId>) {
-        *self.storage_mut(storage) = value;
+        if loans.storage_carries(storage) {
+            *self.storage_mut(storage) = value;
+        }
 
         for loan in loans.through_reference(storage) {
             for held in self.storages.iter_mut().chain(self.values.iter_mut()) {
@@ -334,12 +359,12 @@ impl ForwardAnalysis for LoanAnalysis<'_> {
                 .iter()
                 .filter(|loan| self.loans.loan(*loan).kind() == BorrowKind::Mutable)
             {
-                state.storage_mut(self.loans.loan(loan).place().storage()).union_with(&incoming);
+                state.hold_in_storage(self.loans, self.loans.loan(loan).place().storage(), &incoming);
             }
         }
 
         if let Some(result) = operation.result() {
-            *state.value_mut(result) = incoming;
+            state.hold_in_value(self.loans, result, incoming);
         }
     }
 
@@ -368,7 +393,7 @@ impl ForwardAnalysis for LoanAnalysis<'_> {
         });
 
         for (parameter, held) in target.parameters().iter().zip(arguments) {
-            *state.value_mut(*parameter) = held;
+            state.hold_in_value(self.loans, *parameter, held);
         }
     }
 
@@ -590,7 +615,7 @@ mod tests {
 
     fn conflicts(unit: &MirUnit) -> Vec<(MirStorageId, MirPlaceEffect)> {
         let facts = BodyFacts::new(unit);
-        let loans = Loans::new(unit);
+        let loans = Loans::new(unit, &|_| true);
 
         loan_conflicts(unit, &facts, &loans, &|_| false)
             .into_iter()

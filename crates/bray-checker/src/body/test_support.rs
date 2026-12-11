@@ -165,18 +165,28 @@ impl Body {
 
     /// Calls a callee without a body of its own on positional arguments and returns the result.
     pub(super) fn call(&mut self, block: MirBlockId, arguments: impl IntoIterator<Item = MirOperand>) -> MirValueId {
+        self.call_returning(block, arguments, self.ty)
+    }
+
+    /// Calls a callee without a body of its own on positional arguments and returns a result of type `result`.
+    pub(super) fn call_returning(
+        &mut self,
+        block: MirBlockId,
+        arguments: impl IntoIterator<Item = MirOperand>,
+        result: TypeId,
+    ) -> MirValueId {
         let call = bray_ir::MirCall::protocol(
             bray_ir::MirCallTarget::Lifecycle {
                 role: bray_ir::MirGeneratedLifecycleRole::Quiesce,
                 ty: self.ty,
             },
-            bray_bound_tree::BoundCallResult::Immediate(self.ty),
+            bray_bound_tree::BoundCallResult::Immediate(result),
             arguments,
             [],
         );
 
         self.builder
-            .push_operation(block, self.source.clone(), MirOperationKind::Call(call), Some(self.ty))
+            .push_operation(block, self.source.clone(), MirOperationKind::Call(call), Some(result))
             .expect("test operation fits")
             .result()
             .expect("a call has a result")

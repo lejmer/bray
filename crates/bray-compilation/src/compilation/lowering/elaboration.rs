@@ -1,10 +1,11 @@
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_bound_tree::StorageCleanupType;
 use bray_checker::body::{BodyFacts, BodyTerms, CleanupTypes, Obligations, cleanup_plan};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirProjection, MirUnit};
-use bray_symbols::{NamedTypeSymbolId, StructSymbolId, TypeId};
+use bray_symbols::{DeclaredStorageShape, NamedTypeSymbolId, StructSymbolId, TypeData, TypeId};
 
 use super::super::Compilation;
 use crate::fact::FactQueryError;
@@ -33,7 +34,24 @@ impl Compilation {
                 .unwrap_or_default()
         };
 
-        let types = CleanupTypes { finalizer: &|_| None, parts: &parts };
+        let mut carriers = HashMap::new();
+
+        for ty in mir
+            .storages()
+            .iter()
+            .map(|storage| storage.ty())
+            .chain(mir.values().iter().map(|value| value.ty()))
+        {
+            self.carries_borrows(ty, &mut BTreeSet::new(), &mut carriers)?;
+        }
+
+        let carries_borrows = |ty: TypeId| carriers[&ty];
+
+        let types = CleanupTypes {
+            finalizer: &|_| None,
+            parts: &parts,
+            carries_borrows: &carries_borrows,
+        };
 
         let plan = cleanup_plan(&mir, &facts, &obligations, &types).map_err(FactQueryError::SemanticValueStore)?;
 
@@ -47,5 +65,128 @@ impl Compilation {
             .map_err(FactQueryError::SemanticValueStore)?;
 
         bray_lowering::elaborate_cleanup(&mir, &plan, flag).map_err(FactQueryError::MirCapacity)
+    }
+
+    /// Whether a value of a type can contain a borrow, as the result dependencies of calls need it. Types whose structure
+    /// isn't known here, such as type parameters, trait views and opaque foreign types, may.
+    fn carries_borrows(
+        &self,
+        ty: TypeId,
+        visiting: &mut BTreeSet<NamedTypeSymbolId>,
+        known: &mut HashMap<TypeId, bool>,
+    ) -> Result<bool, FactQueryError> {
+        if let Some(carries) = known.get(&ty) {
+            return Ok(*carries);
+        }
+
+        let values = self.semantic_value_store()?;
+        let available = self.available_compiler_known_symbols();
+
+        let carries = match values.type_data(ty) {
+            TypeData::Borrow { .. } => true,
+            TypeData::ExactInteger { .. } | TypeData::Callable(_) => false,
+            TypeData::Tuple(elements) => {
+                let mut carries = false;
+
+                for element in elements.iter() {
+                    carries |= self.carries_borrows(*element, visiting, known)?;
+                }
+
+                carries
+            }
+            TypeData::Array { element, .. }
+            | TypeData::FlexibleArray(element)
+            | TypeData::Slice(element)
+            | TypeData::Nullable(element) => self.carries_borrows(*element, visiting, known)?,
+            TypeData::OwnedIndirection { target, .. } => self.carries_borrows(*target, visiting, known)?,
+            TypeData::Named { definition, substitution } => match available.type_representation(values, ty) {
+                Some(role) if role.numeric_kind().is_some() => false,
+                Some(
+                    RepresentationRole::Unit
+                    | RepresentationRole::Never
+                    | RepresentationRole::ScalarBool
+                    | RepresentationRole::ScalarChar
+                    | RepresentationRole::RawPointer
+                    | RepresentationRole::FunctionPointer
+                    | RepresentationRole::DevicePointer,
+                ) => false,
+                Some(role @ (RepresentationRole::Atomic | RepresentationRole::Uninit)) => {
+                    let element = available
+                        .unary_representation_argument(values, role, ty)
+                        .expect("protected storage keeps its payload type");
+
+                    self.carries_borrows(element, visiting, known)?
+                }
+                Some(RepresentationRole::Future | RepresentationRole::Task) => true,
+                _ => self.fields_carry_borrows(*definition, *substitution, visiting, known)?,
+            },
+            TypeData::Error
+            | TypeData::TypeParameter(_)
+            | TypeData::ContextualSelf(_)
+            | TypeData::TypeValuedMemberProjection { .. }
+            | TypeData::Generator(_)
+            | TypeData::TraitView(_) => true,
+        };
+
+        known.insert(ty, carries);
+
+        Ok(carries)
+    }
+
+    /// Whether some field of a named type can contain a borrow. A type reached again through its own fields adds nothing
+    /// its other fields don't.
+    fn fields_carry_borrows(
+        &self,
+        definition: NamedTypeSymbolId,
+        substitution: bray_symbols::GenericSubstitutionId,
+        visiting: &mut BTreeSet<NamedTypeSymbolId>,
+        known: &mut HashMap<TypeId, bool>,
+    ) -> Result<bool, FactQueryError> {
+        if !visiting.insert(definition) {
+            return Ok(false);
+        }
+
+        let cancellation = &self.state.cancellation;
+
+        if let Some(element) = self.raw_buffer_element(definition, substitution, cancellation)?
+            && self.carries_borrows(element, visiting, known)?
+        {
+            visiting.remove(&definition);
+
+            return Ok(true);
+        }
+
+        let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;
+        let declared = representation.value();
+
+        if declared.is_recovered() || declared.is_incomplete() || declared.opaque_size().is_some() {
+            visiting.remove(&definition);
+
+            return Ok(true);
+        }
+
+        let templates: Vec<_> = match declared.storage() {
+            DeclaredStorageShape::Structure(members) => members.iter().map(|member| member.ty()).collect(),
+            DeclaredStorageShape::Union(variants) => variants
+                .iter()
+                .flat_map(|variant| variant.members().iter().map(|member| member.ty()))
+                .collect(),
+        };
+
+        let mut carries = false;
+
+        for template in templates {
+            let field = self.resolve_codegen_type(template, substitution, cancellation)?;
+
+            if self.carries_borrows(field, visiting, known)? {
+                carries = true;
+
+                break;
+            }
+        }
+
+        visiting.remove(&definition);
+
+        Ok(carries)
     }
 }

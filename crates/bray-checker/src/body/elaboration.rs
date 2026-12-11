@@ -22,6 +22,8 @@ pub struct CleanupTypes<'body> {
     /// The parts of a value of a type that end by themselves when the value ends by its parts. A type whose parts need
     /// no cleanup lists none.
     pub parts: &'body dyn Fn(TypeId) -> Vec<MirProjection>,
+    /// Whether a value of a type can contain a borrow. Owners of other types never wait for each other.
+    pub carries_borrows: &'body dyn Fn(TypeId) -> bool,
 }
 
 /// Decides the cleanup of every scope exit of a checked body.
@@ -38,7 +40,7 @@ pub fn cleanup_plan(
 ) -> Result<MirCleanupPlan, SemanticValueStoreError> {
     let initialization = InitializationAnalysis::new(unit, facts);
     let initialized = solve_forward(unit, facts, &initialization);
-    let loans = Loans::new(unit);
+    let loans = Loans::new(unit, types.carries_borrows);
     let loan_analysis = LoanAnalysis::new(unit, &loans);
     let held = solve_forward(unit, facts, &loan_analysis);
 
@@ -255,20 +257,18 @@ mod tests {
         let facts = BodyFacts::new(&unit);
         let terms = BodyTerms::new(&unit, &facts, &constants);
 
-        let obligations = Obligations::new(
-            &unit,
-            &facts,
-            &terms,
-            &constants,
-            &|_| Arc::new([]),
-        );
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, &|_| Arc::new([]));
 
         let plan = cleanup_plan(&unit, &facts, &obligations, types).expect("test clauses decode");
 
         (unit, plan)
     }
 
-    const PLAIN: CleanupTypes<'static> = CleanupTypes { finalizer: &|_| None, parts: &|_| Vec::new() };
+    const PLAIN: CleanupTypes<'static> = CleanupTypes {
+        finalizer: &|_| None,
+        parts: &|_| Vec::new(),
+        carries_borrows: &|_| true,
+    };
 
     fn end(place: &MirPlace, flag: Option<usize>) -> MirValueEnd {
         MirValueEnd::new(place.clone(), flag, false)
@@ -343,7 +343,12 @@ mod tests {
         body.end(entry, RETURN);
 
         let parts = [moved.clone(), kept.clone()].map(|part| part.projections()[0].clone());
-        let types = CleanupTypes { finalizer: &|_| None, parts: &|_| parts.to_vec() };
+
+        let types = CleanupTypes {
+            finalizer: &|_| None,
+            parts: &|_| parts.to_vec(),
+            carries_borrows: &|_| true,
+        };
 
         let (_, plan) = plan(body, entry, &types);
 
@@ -375,6 +380,7 @@ mod tests {
         let types = CleanupTypes {
             finalizer: &|_| Some((Arc::clone(&contract), None)),
             parts: &|_| Vec::new(),
+            carries_borrows: &|_| true,
         };
 
         let (_, plan) = plan(body, entry, &types);

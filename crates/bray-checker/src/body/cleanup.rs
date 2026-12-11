@@ -108,7 +108,7 @@ pub fn cleanup_order(loans: &Loans, state: &LoanState, owners: &[MirStorageId]) 
 #[cfg(test)]
 mod tests {
     use bray_ir::{MirBlockId, MirEdge, MirOperand, MirPlace, MirStorageId, MirStorageKind, MirUnit};
-    use bray_symbols::BorrowKind;
+    use bray_symbols::{BorrowKind, TypeId};
 
     use super::{PathCleanup, ValueEnd, cleanup_order};
     use crate::body::dataflow::{BodyLocation, solve_forward};
@@ -239,8 +239,17 @@ mod tests {
     }
 
     fn order_before_terminator(unit: &MirUnit, block: MirBlockId, owners: &[&MirPlace]) -> Vec<MirStorageId> {
+        order_with_carriers(unit, block, owners, &|_| true)
+    }
+
+    fn order_with_carriers(
+        unit: &MirUnit,
+        block: MirBlockId,
+        owners: &[&MirPlace],
+        carries_borrows: &dyn Fn(TypeId) -> bool,
+    ) -> Vec<MirStorageId> {
         let facts = BodyFacts::new(unit);
-        let loans = Loans::new(unit);
+        let loans = Loans::new(unit, carries_borrows);
         let analysis = LoanAnalysis::new(unit, &loans);
         let results = solve_forward(unit, &facts, &analysis);
         let owners = owners.iter().map(|owner| owner.storage()).collect::<Vec<_>>();
@@ -253,6 +262,57 @@ mod tests {
         });
 
         order.expect("the block's terminator is replayed")
+    }
+
+    #[test]
+    fn results_that_cannot_carry_a_borrow_link_no_owners() {
+        // Each call returns a count computed with one owner and hands it to a call that changes the other, as a buffer
+        // and a list of offsets into it do.
+        let mut body = Body::new();
+
+        let count = body
+            .values
+            .intern_type(bray_symbols::TypeData::tuple([body.ty]))
+            .expect("the count type interns");
+
+        let [first, second] = [
+            body.storage(MirStorageKind::Local),
+            body.storage(MirStorageKind::Local),
+        ];
+
+        let entry = body.block();
+        let first_access = body.borrow(entry, BorrowKind::Mutable, &first);
+        let first_count = body.call_returning(entry, [MirOperand::Value(first_access)], count);
+        let second_access = body.borrow(entry, BorrowKind::Mutable, &second);
+
+        body.call(
+            entry,
+            [
+                MirOperand::Value(second_access),
+                MirOperand::Value(first_count),
+            ],
+        );
+
+        let second_again = body.borrow(entry, BorrowKind::Mutable, &second);
+        let second_count = body.call_returning(entry, [MirOperand::Value(second_again)], count);
+        let first_again = body.borrow(entry, BorrowKind::Mutable, &first);
+
+        body.call(
+            entry,
+            [
+                MirOperand::Value(first_again),
+                MirOperand::Value(second_count),
+            ],
+        );
+
+        body.end(entry, RETURN);
+
+        let unit = body.finish(entry);
+
+        assert_eq!(
+            order_with_carriers(&unit, entry, &[&first, &second], &|ty| ty != count),
+            [second.storage(), first.storage()]
+        );
     }
 
     #[test]

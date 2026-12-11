@@ -407,7 +407,7 @@ impl Compilation {
         .with_behavior(Some(bray_codegen::CodegenTypeBehavior::FlexibleAggregate { element, offset })))
     }
 
-    pub(in crate::compilation::product) fn resolve_codegen_type(
+    pub(in crate::compilation) fn resolve_codegen_type(
         &self,
         template: &bray_symbols::TypeExpressionTemplate,
         substitution: GenericSubstitutionId,
