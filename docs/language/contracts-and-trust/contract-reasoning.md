@@ -19,8 +19,8 @@ Available conditions can come from:
 - trust boundary expressions,
 - trusted declarations that establish guarantees.
 
-A conforming implementation must allow an available condition to satisfy a matching contract requirement and must not
-rely on a condition that is not available under these rules.
+An available condition satisfies a matching contract requirement. A condition that is not available under these rules
+does not.
 
 A condition remains available only while the values, storage identities, lifetimes, capabilities, and versions it
 mentions remain valid and unchanged in every way that can affect the condition.
@@ -102,8 +102,7 @@ A matching available condition with valid dependencies satisfies its contract re
 inability to prove a result both fail to discharge the requirement. Failure to prove a condition does not establish its
 negation.
 
-A condition satisfies a requirement when the rules below establish it. Every implementation applies all of these rules
-and no others, so the same program is accepted everywhere.
+A condition satisfies a requirement exactly when the rules below establish it.
 
 1. **Known conditions.** An available condition satisfies an equal requirement.
 2. **And, or, not.** `!a` holds when `a` does not hold, and does not hold when `a` holds. When `a && b` holds, both
@@ -244,7 +243,7 @@ call can connect any input to any storage it can write. A declaration states tha
 ```bray
 func lock(pos mutex: &Mutex) -> Guard
     borrows(mutex)
-    ensures(isolated(storage = mutex, from = OUTSIDE))
+    ensures(isolated(storage = mutex, from = external))
 {
     ...
 }

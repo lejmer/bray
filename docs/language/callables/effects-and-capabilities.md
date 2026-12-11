@@ -103,15 +103,15 @@ A call's **write set** is the storage the call can change that its caller can re
 callee's declaration states it, and callers rely on nothing else.
 
 Without a `writes(...)` clause, a call can change everything reachable from its parameters and receiver, every static,
-and `OUTSIDE`. With a clause, it can change only the storage its entries reach and storage that the call creates.
+and `external`. With a clause, it can change only the storage its entries reach and storage that the call creates.
 `writes()` states that the call changes no storage its caller can reach. Clauses in `when(...)` groups apply when their
 guards hold at entry, and the call changes only what every applicable clause allows.
 
-Each entry is an access path whose root is a parameter, `self`, or a static. An entry reaches through borrows. For a
-borrow-typed path, it reaches the borrowed storage. An entry `p` states that the contents of the storage `p` reaches can
-be replaced by any value of their type. The replaced value is disposed, and its cleanup runs with the effects its own
-contract states. Whether a call disposes a value, and the cleanup duties that follow, are therefore part of its write
-set. No other kind of change needs its own syntax.
+Each entry is an access path whose root is a parameter, `self`, a static, or `external`. An entry reaches through
+borrows. For a borrow-typed path, it reaches the borrowed storage. An entry `p` states that the contents of the storage
+`p` reaches can be replaced by any value of their type. The replaced value is disposed, and its cleanup runs with the
+effects its own contract states. Whether a call disposes a value, and the cleanup duties that follow, are therefore part
+of its write set. No other kind of change needs its own syntax.
 
 ```bray
 func reset(pos counter: &mut Counter, log: &mut Log)
@@ -124,16 +124,17 @@ func reset(pos counter: &mut Counter, log: &mut Log)
 A call to `reset` can change `counter.value` and nothing else the caller can reach, so conditions about `counter.limit`
 and `log` stay available across it.
 
-`OUTSIDE` is an ambient compiler-provided static that stands for storage outside the program. That includes operating
-system and device state, the storage of calls whose bodies the program doesn't contain, the storage of other tasks and
-threads, and storage the program has handed to code it can't see. A call that may touch any of these writes `OUTSIDE`.
-Foreign declarations and callable types without a `writes(...)` clause write `OUTSIDE` by default, like any other
+`external` stands for storage outside the program, as [contract clauses](../contracts-and-trust/contract-clauses.md)
+define. That includes operating system and device state, the storage of calls whose bodies the program doesn't
+contain, the storage of other tasks and threads, and storage the program has handed to code it can't see. A call that
+may touch any of these writes `external`. Foreign declarations and callable types without a `writes(...)` clause write
+`external` by default, like any other
 callable.
 
 A write through a raw pointer changes the storage reachable from the access path the pointer was derived from. A
 pointer derived from a parameter's field reaches only what that field reaches, which excludes the fields around it. A
-pointer read from a static is charged to that static. A pointer read from `OUTSIDE`, or obtained from a call whose
-write set includes `OUTSIDE`, is charged to `OUTSIDE`.
+pointer read from a static is charged to that static. A pointer read from `external` storage, or obtained from a call
+whose write set includes `external`, is charged to `external`.
 
 An atomic operation that can change its value writes the access path of the atomic storage. The kind of change follows
 from the atomic type. Atomic storage reached through a raw pointer follows the raw-pointer rule above.

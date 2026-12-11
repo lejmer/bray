@@ -37,8 +37,6 @@ calls through its parameter modes and types, its result type, and its `borrows(.
 caller relies on that declaration and never on the callee's body. Changing a body therefore cannot change which calls
 are accepted.
 
-Two implementations must reject and accept the same programs according to these dependency-contract rules.
-
 A generic body is checked with open dependency subjects for its type and value parameters. When an ordinary operation
 transfers a generic value to a possibly independent run or shared owner, the operation carries an open run-transfer
 requirement. The generic declaration neither assumes the value is transferable nor is rejected solely for that
@@ -112,10 +110,10 @@ the dependency contract carried by that value according to the operation's contr
 
 A call's result depends on the call's inputs only as the callee's declaration states.
 
-Without a `borrows(...)` clause, the result can depend on every parameter and receiver whose type can carry a borrow.
-A `borrows(...)` clause narrows that. Each entry is an access path whose root is a parameter, `self`, or a static. The
-result can depend on that root, and it reaches only storage within what the path reaches. `borrows()` states that the
-result depends on no input.
+Without a `borrows(...)` clause, the result can depend on every parameter and receiver whose type can carry a borrow. A
+`borrows(...)` clause narrows that. Each entry is an access path whose root is a parameter, `self`, a static, or
+`external`. The result can depend on that root, and it reaches only storage within what the path reaches. `borrows()`
+states that the result depends on no input.
 
 A result can depend on product-static storage without naming it. A result that depends on thread-local static storage
 must name that static in its `borrows(...)` clause, because the dependency ties the result to the current native thread.

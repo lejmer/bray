@@ -40,6 +40,11 @@ postcondition binding for that normal completion value.
 
 `result` is available only in postcondition predicate contexts.
 
+Inside callable contract clauses, `external` names storage outside the program. It can be the root of a `borrows(...)`
+or `writes(...)` entry and an argument of a predicate. [Write sets](../callables/effects-and-capabilities.md#write-sets)
+describe what it covers. Like `result`, it is not available in ordinary expression contexts, and it is not a reserved
+word.
+
 `result` is not available in `requires(...)`, `with(...)`, predicate declaration bodies, guard expressions, ordinary
 expression contexts, or declarations whose normal completion does not produce a value.
 
@@ -59,9 +64,9 @@ A `borrows(...)` clause lists the storage a declaration's result can depend on.
 A `writes(...)` clause lists the storage a call can change.
 [Write sets](../callables/effects-and-capabilities.md#write-sets) defines its meaning.
 
-Each entry of a `borrows(...)` or `writes(...)` clause is an access path, read like the operand of a
-[borrow expression](../expressions/borrow-expressions.md). Its root is a parameter, `self`, or a static. An empty list
-states that nothing is reached. For example, `borrows()` states that the result depends on no input, and `writes()`
+Each entry of a `borrows(...)` or `writes(...)` clause is an access path, read like the operand of a [borrow
+expression](../expressions/borrow-expressions.md). Its root is a parameter, `self`, a static, or `external`. An empty
+list states that nothing is reached. For example, `borrows()` states that the result depends on no input, and `writes()`
 states that the call changes no storage its caller can reach.
 
 ```bray

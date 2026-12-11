@@ -19,7 +19,6 @@ The compiler-known surface consists of:
 - compiler-known execution-context predicates `blocking_execution()`, `compute_execution()`,
   `main_thread_execution()`, and `same_thread_execution()`,
 - compiler-known storage predicates `same(a, b)` and `isolated(storage = x, from = y)`,
-- the compiler-known static `OUTSIDE`, which stands for storage outside the program,
 - compiler-known raw memory declarations and trusted predicates under `core.memory`,
 - target-conditional atomic storage and operations under `core.atomic`,
 - target-control operations and trusted predicates under `core.target`,
