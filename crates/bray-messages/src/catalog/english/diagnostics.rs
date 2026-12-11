@@ -1110,28 +1110,28 @@ const CHECKING_INCOMPLETE_LIFECYCLE_STORAGE: &[MessageTemplatePart] = &[
 ];
 
 const CHECKING_USE_OF_MOVED_STORAGE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("storage already moved: "),
     MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
-    MessageTemplatePart::Text(" reaches storage whose value was moved"),
 ];
 
 const CHECKING_CONFLICTING_BORROW: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("conflict with an active borrow: "),
     MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
-    MessageTemplatePart::Text(" conflicts with an active borrow"),
 ];
 
 const CHECKING_MISSING_MUTATION_AUTHORITY: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("no mutable access: "),
     MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
-    MessageTemplatePart::Text(" has no mutable access to the reached storage"),
 ];
 
 const CHECKING_MISSING_STORAGE_OWNERSHIP: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("storage not owned: "),
     MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
-    MessageTemplatePart::Text(" does not own the reached storage"),
 ];
 
 const CHECKING_INACTIVE_UNION_PAYLOAD: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("variant that may not be active: "),
     MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
-    MessageTemplatePart::Text(" reaches a variant that may not be active"),
 ];
 
 const CHECKING_ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
