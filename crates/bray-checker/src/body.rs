@@ -9,6 +9,7 @@ mod facts;
 mod initialization;
 mod liveness;
 mod loans;
+mod obligations;
 mod terms;
 #[cfg(test)]
 mod test_support;
@@ -22,4 +23,5 @@ pub use facts::{BodyFacts, MovePathId, MovePaths};
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{Loan, LoanAnalysis, LoanConflict, LoanId, LoanState, Loans, loan_conflicts};
+pub use obligations::Obligations;
 pub use terms::{BodyTerms, BodyValueName, TermAnalysis, TermState};
