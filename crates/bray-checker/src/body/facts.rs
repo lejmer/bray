@@ -95,6 +95,11 @@ impl MovePaths {
         })
     }
 
+    /// Returns the paths directly inside a path, in the order the body first names them.
+    pub fn children(&self, path: MovePathId) -> &[MovePathId] {
+        &self.children[path.index()]
+    }
+
     /// Visits a path and every path inside it.
     pub fn for_each_in(&self, path: MovePathId, mut visit: impl FnMut(MovePathId)) {
         let mut pending = vec![path];

@@ -1,0 +1,124 @@
+//! A small builder of MIR bodies for the body check's tests.
+
+use bray_ir::{
+    MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirProjectionKind, MirSourceAnchor,
+    MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
+};
+use bray_symbols::TypeId;
+
+use super::dataflow::{BodyLocation, solve_forward};
+use super::facts::{BodyFacts, MovePathId, MovePaths};
+use super::initialization::{InitializationAnalysis, InitializationState};
+
+pub(super) struct Body {
+    pub(super) builder: MirUnitBuilder,
+    pub(super) source: MirSourceAnchor,
+    pub(super) ty: TypeId,
+}
+
+impl Body {
+    pub(super) fn new() -> Self {
+        let bound = bray_testing::test_bound_unit(7);
+
+        let builder = MirUnitBuilder::for_bound(
+            bray_mir_construction::MirConstructionCapability::obtain(),
+            bound.identity(),
+            MirUnitKind::Synchronous,
+            bray_testing::test_mir_target(),
+        );
+
+        let ty = bray_symbols::SemanticValueStore::try_new()
+            .expect("test semantic value store is available")
+            .intern_type(bray_symbols::TypeData::tuple([]))
+            .expect("the unit type interns");
+
+        Self {
+            builder,
+            source: MirSourceAnchor::from(bound.key().source()),
+            ty,
+        }
+    }
+
+    pub(super) fn storage(&mut self, kind: MirStorageKind) -> MirPlace {
+        let storage = self
+            .builder
+            .push_storage(self.source.clone(), kind, self.ty)
+            .expect("test storage fits");
+
+        MirPlace::new(storage, [], self.ty)
+    }
+
+    pub(super) fn block(&mut self) -> MirBlockId {
+        self.builder
+            .push_block(self.source.clone(), MirBlockKind::Ordinary)
+            .expect("test block fits")
+    }
+
+    pub(super) fn store(&mut self, block: MirBlockId, destination: &MirPlace, value: MirOperand) {
+        self.builder
+            .push_operation(
+                block,
+                self.source.clone(),
+                MirOperationKind::Store {
+                    kind: MirStoreKind::Initialize,
+                    destination: destination.clone(),
+                    value,
+                },
+                None,
+            )
+            .expect("test operation fits");
+    }
+
+    pub(super) fn end(&mut self, block: MirBlockId, terminator: MirTerminatorKind) {
+        self.builder.set_terminator(block, self.source.clone(), terminator);
+    }
+
+    pub(super) fn part(&self, place: &MirPlace, ordinal: u32) -> MirPlace {
+        place.project(MirProjectionKind::TupleField(ordinal), self.ty)
+    }
+
+    pub(super) fn finish(self, entry: MirBlockId) -> MirUnit {
+        self.builder.finish(entry)
+    }
+}
+
+pub(super) fn goto(target: MirBlockId) -> MirTerminatorKind {
+    MirTerminatorKind::Goto(MirEdge::new(target, []))
+}
+
+pub(super) fn branch(condition: &MirPlace, then: MirEdge, otherwise: MirEdge) -> MirTerminatorKind {
+    MirTerminatorKind::Branch {
+        condition: MirOperand::Copy(condition.clone()),
+        then_edge: then,
+        else_edge: otherwise,
+    }
+}
+
+pub(super) const RETURN: MirTerminatorKind = MirTerminatorKind::Return { value: None, report: None };
+
+pub(super) fn exact_path(paths: &MovePaths, place: &MirPlace) -> MovePathId {
+    paths
+        .exact(place.storage(), place.projections())
+        .expect("test places are exact move paths")
+}
+
+/// Solves the initialization analysis and reads its state before the terminator of `block`.
+pub(super) fn initialization_before_terminator<T>(
+    unit: &MirUnit,
+    block: MirBlockId,
+    read: impl FnOnce(&MovePaths, &InitializationState) -> T,
+) -> T {
+    let facts = BodyFacts::new(unit);
+    let analysis = InitializationAnalysis::new(unit, &facts);
+    let results = solve_forward(unit, &facts, &analysis);
+    let mut read = Some(read);
+    let mut value = None;
+
+    results.replay(&analysis, unit, block, |location, state| {
+        if location == BodyLocation::Terminator(block) {
+            value = read.take().map(|read| read(facts.move_paths(), state));
+        }
+    });
+
+    value.expect("the block's terminator is replayed")
+}
