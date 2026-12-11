@@ -53,30 +53,6 @@ impl PathCleanup {
 
         Self::Parts { rest: value_end(own, path), parts }
     }
-
-    /// Visits every path whose cleanup needs a drop flag.
-    pub fn for_each_flag(&self, path: MovePathId, mut visit: impl FnMut(MovePathId)) {
-        self.visit_flags(path, &mut visit);
-    }
-
-    fn visit_flags(&self, path: MovePathId, visit: &mut impl FnMut(MovePathId)) {
-        match self {
-            Self::Whole(end) => {
-                if *end == ValueEnd::Flagged {
-                    visit(path);
-                }
-            }
-            Self::Parts { rest, parts } => {
-                if *rest == ValueEnd::Flagged {
-                    visit(path);
-                }
-
-                for (part, cleanup) in parts {
-                    cleanup.visit_flags(*part, visit);
-                }
-            }
-        }
-    }
 }
 
 fn value_end((initialized, uninitialized): (bool, bool), path: MovePathId) -> ValueEnd {
@@ -140,15 +116,9 @@ mod tests {
     use crate::body::loans::{LoanAnalysis, Loans};
     use crate::body::test_support::{Body, RETURN, branch, exact_path, goto, initialization_before_terminator};
 
-    fn cleanup(unit: &MirUnit, block: MirBlockId, owner: &MirPlace) -> (PathCleanup, Vec<MovePathId>) {
+    fn cleanup(unit: &MirUnit, block: MirBlockId, owner: &MirPlace) -> PathCleanup {
         initialization_before_terminator(unit, block, |paths, state| {
-            let path = exact_path(paths, owner);
-            let cleanup = PathCleanup::decide(paths, state, path);
-            let mut flags = Vec::new();
-
-            cleanup.for_each_flag(path, |flagged| flags.push(flagged));
-
-            (cleanup, flags)
+            PathCleanup::decide(paths, state, exact_path(paths, owner))
         })
     }
 
@@ -176,9 +146,9 @@ mod tests {
 
         let unit = body.finish(entry);
 
-        assert_eq!(cleanup(&unit, entry, &kept), (PathCleanup::Whole(ValueEnd::Always), Vec::new()));
+        assert_eq!(cleanup(&unit, entry, &kept), PathCleanup::Whole(ValueEnd::Always));
 
-        assert_eq!(cleanup(&unit, entry, &moved), (PathCleanup::Whole(ValueEnd::Never), Vec::new()));
+        assert_eq!(cleanup(&unit, entry, &moved), PathCleanup::Whole(ValueEnd::Never));
     }
 
     #[test]
@@ -199,12 +169,8 @@ mod tests {
         body.end(join, RETURN);
 
         let unit = body.finish(entry);
-        let root = path(&unit, join, &owner);
 
-        assert_eq!(
-            cleanup(&unit, join, &owner),
-            (PathCleanup::Whole(ValueEnd::Flagged), vec![root])
-        );
+        assert_eq!(cleanup(&unit, join, &owner), PathCleanup::Whole(ValueEnd::Flagged));
     }
 
     #[test]
@@ -231,16 +197,13 @@ mod tests {
 
         assert_eq!(
             cleanup(&unit, join, &owner),
-            (
-                PathCleanup::Parts {
-                    rest: ValueEnd::Always,
-                    parts: Box::new([
-                        (always, PathCleanup::Whole(ValueEnd::Never)),
-                        (sometimes, PathCleanup::Whole(ValueEnd::Flagged)),
-                    ]),
-                },
-                vec![sometimes],
-            )
+            PathCleanup::Parts {
+                rest: ValueEnd::Always,
+                parts: Box::new([
+                    (always, PathCleanup::Whole(ValueEnd::Never)),
+                    (sometimes, PathCleanup::Whole(ValueEnd::Flagged)),
+                ]),
+            }
         );
     }
 
@@ -264,17 +227,14 @@ mod tests {
 
         let unit = body.finish(entry);
 
-        let (root, moved) = (path(&unit, join, &owner), path(&unit, join, &part));
+        let moved = path(&unit, join, &part);
 
         assert_eq!(
             cleanup(&unit, join, &owner),
-            (
-                PathCleanup::Parts {
-                    rest: ValueEnd::Flagged,
-                    parts: Box::new([(moved, PathCleanup::Whole(ValueEnd::Never))]),
-                },
-                vec![root],
-            )
+            PathCleanup::Parts {
+                rest: ValueEnd::Flagged,
+                parts: Box::new([(moved, PathCleanup::Whole(ValueEnd::Never))]),
+            }
         );
     }
 

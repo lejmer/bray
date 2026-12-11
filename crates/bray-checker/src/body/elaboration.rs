@@ -1,7 +1,10 @@
-use std::collections::BTreeSet;
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use bray_ir::{MirCleanupPhase, MirOperationId, MirOperationKind, MirStorageId, MirUnit};
+use bray_ir::{
+    MirCleanupPhase, MirCleanupPlan, MirExitCleanup, MirOperationId, MirOperationKind, MirPlace, MirProjection,
+    MirUnit, MirValueEnd,
+};
 use bray_symbols::{CallableExecutionContract, SemanticValueStoreError, TypeId, UnionVariantSymbolId};
 
 use super::cleanup::{PathCleanup, ValueEnd, cleanup_order};
@@ -11,130 +14,176 @@ use super::initialization::InitializationAnalysis;
 use super::loans::{LoanAnalysis, Loans};
 use super::obligations::Obligations;
 
-/// The declared execution contract of a type's finalizer, and the success variant of its `Result` when it returns one.
-/// `None` means the type has no finalizer.
-pub type Finalizers<'body> =
-    &'body dyn Fn(TypeId) -> Option<(Arc<CallableExecutionContract>, Option<UnionVariantSymbolId>)>;
-
-/// The cleanup of one owner at a scope exit.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct OwnerCleanup {
-    /// The cleanup candidate that lowering placed for the owner.
-    pub candidate: MirOperationId,
-    /// The owner that ends.
-    pub owner: MirStorageId,
-    /// How the owner's value ends there.
-    pub cleanup: PathCleanup,
-    /// Whether the owner's finalizer step is already complete there, so cleanup skips it.
-    pub complete: bool,
+/// What cleanup elaboration needs to know about the types whose values end.
+pub struct CleanupTypes<'body> {
+    /// The declared execution contract of a type's finalizer, and the success variant of its `Result` when it returns
+    /// one. `None` means the type has no finalizer.
+    pub finalizer: &'body dyn Fn(TypeId) -> Option<(Arc<CallableExecutionContract>, Option<UnionVariantSymbolId>)>,
+    /// The parts of a value of a type that end by themselves when the value ends by its parts.
+    pub parts: &'body dyn Fn(TypeId) -> Vec<MirProjection>,
 }
 
-/// What cleanup elaboration does at each scope exit of one checked body.
+/// Decides the cleanup of every scope exit of a checked body.
 ///
 /// Lowering places a cleanup candidate for every owner whose scope ends at an exit: a lifecycle resolution of the
-/// owner's whole storage. Consecutive candidates in a block belong to one exit. The plan decides from the body check's
-/// results how each owner ends there and in which order the owners end. A candidate whose owner holds no value on any
-/// path is not in the plan, so elaboration removes it.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CleanupPlan {
-    exits: Box<[Box<[OwnerCleanup]>]>,
-    flags: BTreeSet<MovePathId>,
+/// owner's whole storage. Consecutive candidates in a block belong to one exit. The plan says from the body check's
+/// results which values may end there, in which order, behind which drop flag, and whether a value's finalizer step is
+/// already complete. A value that holds nothing on any path has no end, so elaboration only removes its candidate.
+pub fn cleanup_plan(
+    unit: &MirUnit,
+    facts: &BodyFacts,
+    obligations: &Obligations<'_>,
+    types: &CleanupTypes<'_>,
+) -> Result<MirCleanupPlan, SemanticValueStoreError> {
+    let initialization = InitializationAnalysis::new(unit, facts);
+    let initialized = solve_forward(unit, facts, &initialization);
+    let loans = Loans::new(unit);
+    let loan_analysis = LoanAnalysis::new(unit, &loans);
+    let held = solve_forward(unit, facts, &loan_analysis);
+
+    let mut ends = ValueEnds {
+        facts,
+        obligations,
+        types,
+        flags: HashMap::new(),
+        flag_places: Vec::new(),
+    };
+
+    let mut exits = Vec::new();
+
+    for block in facts.order() {
+        for run in candidate_runs(unit, *block) {
+            let first = run[0].0;
+            let at = BodyLocation::Operation(first);
+            let mut decided = Vec::new();
+            let mut order = Vec::new();
+
+            initialized.replay(&initialization, unit, *block, |location, state| {
+                if location == at {
+                    let paths = facts.move_paths();
+
+                    decided = run
+                        .iter()
+                        .map(|(_, owner)| PathCleanup::decide(paths, state, paths.root(owner.storage())))
+                        .collect();
+                }
+            });
+
+            held.replay(&loan_analysis, unit, *block, |location, state| {
+                if location == at {
+                    let mut owners = run.iter().map(|(_, owner)| owner.storage()).collect::<Vec<_>>();
+
+                    owners.sort();
+                    order = cleanup_order(&loans, state, &owners);
+                }
+            });
+
+            let mut exit = Vec::new();
+
+            for owner in order {
+                let index = run
+                    .iter()
+                    .position(|(_, candidate)| candidate.storage() == owner)
+                    .expect("the order lists the exit's owners");
+
+                let place = &run[index].1;
+
+                ends.resolve(at, place, facts.move_paths().root(owner), &decided[index], &mut exit)?;
+            }
+
+            exits.push(MirExitCleanup::new(run.iter().map(|(candidate, _)| *candidate), exit));
+        }
+    }
+
+    Ok(MirCleanupPlan::new(exits, ends.flag_places))
 }
 
-impl CleanupPlan {
-    /// Decides the cleanup of every scope exit of a checked body.
-    pub fn new(
-        unit: &MirUnit,
-        facts: &BodyFacts,
-        obligations: &Obligations<'_>,
-        finalizers: Finalizers<'_>,
-    ) -> Result<Self, SemanticValueStoreError> {
-        let initialization = InitializationAnalysis::new(unit, facts);
-        let initialized = solve_forward(unit, facts, &initialization);
-        let loans = Loans::new(unit);
-        let loan_analysis = LoanAnalysis::new(unit, &loans);
-        let held = solve_forward(unit, facts, &loan_analysis);
-        let paths = facts.move_paths();
-        let mut exits = Vec::new();
-        let mut flags = BTreeSet::new();
+/// Turns the cleanup of move paths into the ends of places.
+struct ValueEnds<'plan> {
+    facts: &'plan BodyFacts,
+    obligations: &'plan Obligations<'plan>,
+    types: &'plan CleanupTypes<'plan>,
+    flags: HashMap<MovePathId, usize>,
+    flag_places: Vec<MirPlace>,
+}
 
-        for block in facts.order() {
-            for run in candidate_runs(unit, *block) {
-                let first = BodyLocation::Operation(run[0].0);
-                let mut decided = Vec::new();
-                let mut order = Vec::new();
+impl ValueEnds<'_> {
+    /// Adds the ends of the value in `place`, whose move path is `path`, in the order they run.
+    fn resolve(
+        &mut self,
+        at: BodyLocation,
+        place: &MirPlace,
+        path: MovePathId,
+        cleanup: &PathCleanup,
+        ends: &mut Vec<MirValueEnd>,
+    ) -> Result<(), SemanticValueStoreError> {
+        match cleanup {
+            PathCleanup::Whole(end) => self.whole(at, place, (path, place), *end, ends),
+            PathCleanup::Parts { rest, parts } => {
+                let paths = self.facts.move_paths();
 
-                initialized.replay(&initialization, unit, *block, |location, state| {
-                    if location == first {
-                        decided = run
-                            .iter()
-                            .map(|(_, owner)| PathCleanup::decide(paths, state, paths.root(*owner)))
-                            .collect();
-                    }
-                });
+                for projection in (self.types.parts)(place.ty()) {
+                    let part = MirPlace::new(
+                        place.storage(),
+                        place.projections().iter().cloned().chain([projection.clone()]),
+                        projection.result_type(),
+                    );
 
-                held.replay(&loan_analysis, unit, *block, |location, state| {
-                    if location == first {
-                        let mut owners = run.iter().map(|(_, owner)| *owner).collect::<Vec<_>>();
+                    let named = paths
+                        .child(path, projection.kind())
+                        .and_then(|child| parts.iter().find(|(named, _)| *named == child));
 
-                        owners.sort();
-                        order = cleanup_order(&loans, state, &owners);
-                    }
-                });
-
-                let mut exit = Vec::with_capacity(run.len());
-
-                for owner in order {
-                    let index = run
-                        .iter()
-                        .position(|(_, candidate)| *candidate == owner)
-                        .expect("the order lists the exit's owners");
-
-                    let (candidate, _) = run[index];
-
-                    let cleanup = decided[index].clone();
-
-                    cleanup.for_each_flag(paths.root(owner), |path| {
-                        flags.insert(path);
-                    });
-
-                    let complete = match (&cleanup, finalizers(paths.ty(paths.root(owner)))) {
-                        (PathCleanup::Whole(ValueEnd::Always | ValueEnd::Flagged), Some((contract, success))) => {
-                            let place = unit
-                                .storage(owner)
-                                .map(|storage| bray_ir::MirPlace::new(owner, [], storage.ty()))
-                                .unwrap_or_else(|| panic!("{owner:?} belongs to its body"));
-
-                            obligations.finalizer_completes(first, &place, &contract, success)?
-                        }
-                        _ => false,
-                    };
-
-                    if cleanup != PathCleanup::Whole(ValueEnd::Never) {
-                        exit.push(OwnerCleanup { candidate, owner, cleanup, complete });
+                    match named {
+                        Some((child, cleanup)) => self.resolve(at, &part, *child, cleanup, ends)?,
+                        None => self.whole(at, &part, (path, place), *rest, ends)?,
                     }
                 }
 
-                exits.push(exit.into_boxed_slice());
+                Ok(())
             }
         }
-
-        Ok(Self { exits: exits.into_boxed_slice(), flags })
     }
 
-    /// Returns each scope exit's owners that may hold a value there, in the order they end.
-    pub fn exits(&self) -> &[Box<[OwnerCleanup]>] {
-        &self.exits
-    }
+    /// Adds the end of a value that ends whole. `flagged` is the path and place whose drop flag decides a flagged end:
+    /// the value's own, or for a part that ends with the rest of its value, the value's.
+    fn whole(
+        &mut self,
+        at: BodyLocation,
+        place: &MirPlace,
+        flagged: (MovePathId, &MirPlace),
+        end: ValueEnd,
+        ends: &mut Vec<MirValueEnd>,
+    ) -> Result<(), SemanticValueStoreError> {
+        let flag = match end {
+            ValueEnd::Never => return Ok(()),
+            ValueEnd::Always => None,
+            ValueEnd::Flagged => {
+                let (path, owner) = flagged;
 
-    /// Returns the move paths whose cleanup a drop flag decides at run time.
-    pub fn flags(&self) -> impl Iterator<Item = MovePathId> + '_ {
-        self.flags.iter().copied()
+                let count = self.flags.len();
+                let flag = *self.flags.entry(path).or_insert(count);
+
+                if flag == count {
+                    self.flag_places.push(owner.clone());
+                }
+
+                Some(flag)
+            }
+        };
+
+        let complete = match (self.types.finalizer)(place.ty()) {
+            Some((contract, success)) => self.obligations.finalizer_completes(at, place, &contract, success)?,
+            None => false,
+        };
+
+        ends.push(MirValueEnd::new(place.clone(), flag, complete));
+
+        Ok(())
     }
 }
 
-/// Returns the runs of consecutive cleanup candidates in a block, each with the owner it ends.
-fn candidate_runs(unit: &MirUnit, block: bray_ir::MirBlockId) -> Vec<Vec<(MirOperationId, MirStorageId)>> {
+/// Returns the runs of consecutive cleanup candidates in a block, each with the place of the owner it ends.
+fn candidate_runs(unit: &MirUnit, block: bray_ir::MirBlockId) -> Vec<Vec<(MirOperationId, MirPlace)>> {
     let mut runs = Vec::new();
     let mut run = Vec::new();
 
@@ -148,7 +197,7 @@ fn candidate_runs(unit: &MirUnit, block: bray_ir::MirBlockId) -> Vec<Vec<(MirOpe
         match data.kind() {
             MirOperationKind::Cleanup {
                 phase: MirCleanupPhase::LifecycleResolution, place, ..
-            } if place.projections().is_empty() => run.push((*operation, place.storage())),
+            } if place.projections().is_empty() => run.push((*operation, place.clone())),
             _ if !run.is_empty() => runs.push(std::mem::take(&mut run)),
             _ => {}
         }
@@ -165,20 +214,19 @@ fn candidate_runs(unit: &MirUnit, block: bray_ir::MirBlockId) -> Vec<Vec<(MirOpe
 mod tests {
     use std::sync::Arc;
 
-    use bray_ir::{MirEdge, MirOperand, MirStorageKind};
+    use bray_ir::{MirCleanupPlan, MirEdge, MirOperand, MirPlace, MirStorageKind, MirUnit, MirValueEnd};
     use bray_symbols::{
         BorrowKind, CallableExecutionContract, CallableExecutionDomain, ExecutionProperty, SymbolOrdinal,
     };
 
-    use super::{CleanupPlan, Finalizers};
-    use crate::body::cleanup::{PathCleanup, ValueEnd};
+    use super::{CleanupTypes, cleanup_plan};
     use crate::body::facts::BodyFacts;
     use crate::body::obligations::Obligations;
     use crate::body::terms::BodyTerms;
     use crate::body::test_support::{Body, RETURN, branch, goto};
     use crate::execution_guarantees::ValueTypes;
 
-    fn plan(body: Body, entry: bray_ir::MirBlockId, finalizers: Finalizers<'_>) -> (bray_ir::MirUnit, CleanupPlan) {
+    fn plan(body: Body, entry: bray_ir::MirBlockId, types: &CleanupTypes<'_>) -> (MirUnit, MirCleanupPlan) {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
@@ -193,9 +241,15 @@ mod tests {
             Arc::new(ValueTypes::default()),
         );
 
-        let plan = CleanupPlan::new(&unit, &facts, &obligations, finalizers).expect("test clauses decode");
+        let plan = cleanup_plan(&unit, &facts, &obligations, types).expect("test clauses decode");
 
         (unit, plan)
+    }
+
+    const PLAIN: CleanupTypes<'static> = CleanupTypes { finalizer: &|_| None, parts: &|_| Vec::new() };
+
+    fn end(place: &MirPlace, flag: Option<usize>) -> MirValueEnd {
+        MirValueEnd::new(place.clone(), flag, false)
     }
 
     #[test]
@@ -231,27 +285,47 @@ mod tests {
 
         body.end(exit, RETURN);
 
-        let (unit, plan) = plan(body, entry, &|_| None);
+        let (unit, plan) = plan(body, entry, &PLAIN);
 
-        let paths = BodyFacts::new(&unit);
-
-        let ended = plan.exits()[0]
-            .iter()
-            .map(|owner| (owner.owner, owner.cleanup.clone(), owner.complete))
-            .collect::<Vec<_>>();
+        let candidates = unit.block(exit).expect("the exit block exists").operations();
 
         assert_eq!(plan.exits().len(), 1);
+        assert_eq!(plan.exits()[0].candidates(), candidates);
 
         assert_eq!(
-            ended,
+            plan.exits()[0].ends(),
             [
-                (maybe.storage(), PathCleanup::Whole(ValueEnd::Flagged), false),
-                (borrower.storage(), PathCleanup::Whole(ValueEnd::Always), false),
-                (lender.storage(), PathCleanup::Whole(ValueEnd::Always), false),
+                end(&maybe, Some(0)),
+                end(&borrower, None),
+                end(&lender, None)
             ]
         );
 
-        assert_eq!(plan.flags().collect::<Vec<_>>(), [paths.move_paths().root(maybe.storage())]);
+        assert_eq!(plan.flags(), [maybe]);
+    }
+
+    #[test]
+    fn a_value_with_a_moved_part_ends_by_its_other_parts() {
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+        let owner = body.storage(MirStorageKind::Local);
+        let sink = body.storage(MirStorageKind::Temporary);
+
+        let (moved, kept) = (body.part(&owner, 0), body.part(&owner, 1));
+
+        let entry = body.block();
+
+        body.store(entry, &owner, MirOperand::Copy(parameter));
+        body.store(entry, &sink, MirOperand::Move(moved.clone()));
+        body.cleanup(entry, &owner);
+        body.end(entry, RETURN);
+
+        let parts = [moved.clone(), kept.clone()].map(|part| part.projections()[0].clone());
+        let types = CleanupTypes { finalizer: &|_| None, parts: &|_| parts.to_vec() };
+
+        let (_, plan) = plan(body, entry, &types);
+
+        assert_eq!(plan.exits()[0].ends(), [end(&kept, None)]);
     }
 
     #[test]
@@ -275,8 +349,13 @@ mod tests {
             evidence: Arc::new([]),
         });
 
-        let (_, plan) = plan(body, entry, &|_| Some((Arc::clone(&contract), None)));
+        let types = CleanupTypes {
+            finalizer: &|_| Some((Arc::clone(&contract), None)),
+            parts: &|_| Vec::new(),
+        };
 
-        assert!(plan.exits()[0][0].complete);
+        let (_, plan) = plan(body, entry, &types);
+
+        assert!(plan.exits()[0].ends()[0].complete());
     }
 }
