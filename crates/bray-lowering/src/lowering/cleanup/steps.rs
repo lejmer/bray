@@ -7,7 +7,7 @@ use bray_bound_tree::{
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirBlockId, MirCleanupPhase, MirEdge, MirOperationKind, MirPlace, MirSourceAnchor, MirTerminatorKind};
-use bray_symbols::DependencyFailureKind;
+use bray_symbols::{DependencyFailureKind, TypeId};
 
 use super::ordinary::OrdinaryExit;
 use crate::lowering::LoweringError;
@@ -353,10 +353,30 @@ impl Lowerer<'_> {
     }
 
     /// Returns the whole owner of an access when cleanup elaboration ends it, or `None` when lowering cleans it
-    /// itself. Elaboration ends values with structural cleanup and splits a partly moved value into its fields.
-    /// Lowering calls an owner's own finalizer directly, futures resolve their frame, a destructor defers its
-    /// receiver's cleanup, and an owned target, array elements or a union payload need lowering's own traversal.
+    /// itself.
     fn elaborated_owner(&mut self, access: StorageAccessId) -> Result<Option<MirPlace>, LoweringError> {
+        Ok(self
+            .elaborated_root(access)?
+            .filter(|owner| self.elaborates_cleanup_of(owner.ty())))
+    }
+
+    /// Returns the place a replacement writes when cleanup elaboration ends the value it replaces, or `None` when
+    /// lowering cleans that value itself.
+    pub(in crate::lowering) fn elaborated_replacement(
+        &mut self,
+        access: StorageAccessId,
+        place: &MirPlace,
+    ) -> Result<Option<MirPlace>, LoweringError> {
+        Ok(
+            (self.elaborated_root(access)?.is_some() && self.elaborates_cleanup_of(place.ty()))
+                .then(|| Self::retained_place(place)),
+        )
+    }
+
+    /// Returns the whole owner of an access when cleanup elaboration tracks its initialization. A destructor defers
+    /// its receiver's cleanup, and the guards of array elements, owned targets and union payloads and the storage of
+    /// captured owners stay with lowering.
+    fn elaborated_root(&mut self, access: StorageAccessId) -> Result<Option<MirPlace>, LoweringError> {
         if self.receiver_cleanup.is_some() {
             return Ok(None);
         }
@@ -377,28 +397,30 @@ impl Lowerer<'_> {
 
         let owner = self.place_for_access(root, false)?;
 
-        if !owner.projections().is_empty() || self.type_representation(owner.ty()) == Some(RepresentationRole::Future) {
-            return Ok(None);
-        }
+        Ok(owner.projections().is_empty().then_some(owner))
+    }
 
-        let plain = self.input.cleanup_type(owner.ty()).is_none_or(|shape| {
-            shape.finalizer().is_none()
-                && shape.release().is_none()
-                && shape.components().unwrap_or_default().iter().all(|component| {
-                    matches!(
-                        component.projection(),
-                        StorageCleanupProjectionKind::Component(
-                            StorageProjection::ProductField(_) | StorageProjection::TupleElement(_)
+    /// Whether elaboration's structural cleanup ends a value of a type. Lowering calls a value's own finalizer
+    /// directly, futures resolve their frame, and an owned target, array elements or a union payload need lowering's
+    /// own traversal.
+    fn elaborates_cleanup_of(&self, ty: TypeId) -> bool {
+        self.type_representation(ty) != Some(RepresentationRole::Future)
+            && self.input.cleanup_type(ty).is_none_or(|shape| {
+                shape.finalizer().is_none()
+                    && shape.release().is_none()
+                    && shape.components().unwrap_or_default().iter().all(|component| {
+                        matches!(
+                            component.projection(),
+                            StorageCleanupProjectionKind::Component(
+                                StorageProjection::ProductField(_) | StorageProjection::TupleElement(_)
+                            )
                         )
-                    )
-                })
-        });
-
-        Ok(plain.then_some(owner))
+                    })
+            })
     }
 
     /// Places one cleanup candidate for each owner, all in the exit's collection, and continues in a new block.
-    fn push_cleanup_candidates(
+    pub(in crate::lowering) fn push_cleanup_candidates(
         &mut self,
         block: MirBlockId,
         source: &MirSourceAnchor,
