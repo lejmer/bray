@@ -1,5 +1,8 @@
 use crate::node::define_source_syntax_node;
-use crate::{ExpressionSyntax, PathSyntax, SyntaxKind, SyntaxToken, TraitApplicationSyntax, TypeExpressionSyntax};
+use crate::{
+    AccessExpressionSyntax, ExpressionSyntax, PathSyntax, SyntaxKind, SyntaxToken, TraitApplicationSyntax,
+    TypeExpressionSyntax,
+};
 
 /// A trait-satisfaction constraint retained inside a static predicate expression.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -104,7 +107,7 @@ impl ExpressionSyntax {
     }
 }
 
-macro_rules! define_expression_contract_clause_syntax {
+macro_rules! define_parenthesized_contract_clause_syntax {
     (
         $(#[$node_meta:meta])*
         $node_syntax:ident {
@@ -121,7 +124,11 @@ macro_rules! define_expression_contract_clause_syntax {
             keyword_slot: $keyword_slot:literal,
             open_paren_slot: $open_paren_slot:literal,
             comma_slot: $comma_slot:literal,
-            close_paren_slot: $close_paren_slot:literal $(,)?
+            close_paren_slot: $close_paren_slot:literal,
+            items: $items:ident,
+            push_item: $push_item:ident,
+            item_ty: $item_ty:ty,
+            item_kind: $item_kind:path $(,)?
         }
     ) => {
         define_source_syntax_node! {
@@ -174,12 +181,12 @@ macro_rules! define_expression_contract_clause_syntax {
                 required_children: [],
                 repeated_children: [
                     {
-                        /// Returns predicate expressions in source order.
-                        expressions;
-                        /// Appends a predicate expression.
-                        push_expression;
-                        ty: ExpressionSyntax;
-                        kind: SyntaxKind::Expression;
+                        /// Returns the clause items in source order.
+                        $items;
+                        /// Appends a clause item.
+                        $push_item;
+                        ty: $item_ty;
+                        kind: $item_kind;
                     }
                 ],
             }
@@ -190,7 +197,7 @@ macro_rules! define_expression_contract_clause_syntax {
     };
 }
 
-define_expression_contract_clause_syntax! {
+define_parenthesized_contract_clause_syntax! {
     /// `requires(...)` callable contract clause.
     RequiresClauseSyntax {
         builder: RequiresClauseSyntaxBuilder,
@@ -207,10 +214,14 @@ define_expression_contract_clause_syntax! {
         open_paren_slot: "requires_clause.open_paren_token",
         comma_slot: "requires_clause.comma_token",
         close_paren_slot: "requires_clause.close_paren_token",
+        items: expressions,
+        push_item: push_expression,
+        item_ty: ExpressionSyntax,
+        item_kind: SyntaxKind::Expression,
     }
 }
 
-define_expression_contract_clause_syntax! {
+define_parenthesized_contract_clause_syntax! {
     /// `ensures(...)` callable contract clause.
     EnsuresClauseSyntax {
         builder: EnsuresClauseSyntaxBuilder,
@@ -227,10 +238,14 @@ define_expression_contract_clause_syntax! {
         open_paren_slot: "ensures_clause.open_paren_token",
         comma_slot: "ensures_clause.comma_token",
         close_paren_slot: "ensures_clause.close_paren_token",
+        items: expressions,
+        push_item: push_expression,
+        item_ty: ExpressionSyntax,
+        item_kind: SyntaxKind::Expression,
     }
 }
 
-define_expression_contract_clause_syntax! {
+define_parenthesized_contract_clause_syntax! {
     /// `with(...)` static constraint clause.
     WithClauseSyntax {
         builder: WithClauseSyntaxBuilder,
@@ -247,12 +262,16 @@ define_expression_contract_clause_syntax! {
         open_paren_slot: "with_clause.open_paren_token",
         comma_slot: "with_clause.comma_token",
         close_paren_slot: "with_clause.close_paren_token",
+        items: expressions,
+        push_item: push_expression,
+        item_ty: ExpressionSyntax,
+        item_kind: SyntaxKind::Expression,
     }
 }
 
-define_source_syntax_node! {
+define_parenthesized_contract_clause_syntax! {
     /// `uses(...)` trusted capability clause.
-    pub struct UsesClauseSyntax {
+    UsesClauseSyntax {
         builder: UsesClauseSyntaxBuilder,
         kind: SyntaxKind::UsesClause,
         source_slot: "uses_clause.source",
@@ -260,58 +279,67 @@ define_source_syntax_node! {
         range_description: "uses-clause",
         debug_name: "UsesClauseSyntax",
         builder_debug_name: "UsesClauseSyntaxBuilder",
-        skipped_syntax: true,
-        required_tokens: [
-            {
-                /// Returns the required `uses` keyword token.
-                uses_keyword;
-                /// Appends the `uses` keyword token.
-                push_uses_keyword;
-                kind: SyntaxKind::UsesKeyword;
-                slot: "uses_clause.uses_keyword";
-            },
-            {
-                /// Returns the required opening parenthesis token.
-                open_paren_token;
-                /// Appends the opening parenthesis token.
-                push_open_paren_token;
-                kind: SyntaxKind::OpenParenToken;
-                slot: "uses_clause.open_paren_token";
-            },
-            {
-                /// Returns the required closing parenthesis token.
-                close_paren_token;
-                /// Appends the closing parenthesis token.
-                push_close_paren_token;
-                kind: SyntaxKind::CloseParenToken;
-                slot: "uses_clause.close_paren_token";
-            }
-        ],
-        optional_tokens: [
-            {
-                /// Returns the first comma separator token.
-                comma_token;
-                /// Appends a comma separator token.
-                push_separator_token;
-                kind: SyntaxKind::CommaToken;
-                slot: "uses_clause.comma_token";
-            }
-        ],
-        required_children: [],
-        repeated_children: [
-            {
-                /// Returns trusted capability paths in source order.
-                paths;
-                /// Appends a trusted capability path.
-                push_path;
-                ty: PathSyntax;
-                kind: SyntaxKind::Path;
-            }
-        ],
+        keyword_getter: uses_keyword,
+        keyword_push: push_uses_keyword,
+        keyword_kind: SyntaxKind::UsesKeyword,
+        keyword_slot: "uses_clause.uses_keyword",
+        open_paren_slot: "uses_clause.open_paren_token",
+        comma_slot: "uses_clause.comma_token",
+        close_paren_slot: "uses_clause.close_paren_token",
+        items: paths,
+        push_item: push_path,
+        item_ty: PathSyntax,
+        item_kind: SyntaxKind::Path,
     }
 }
 
-impl crate::node::GreenSeparatedSyntaxNode for UsesClauseSyntax {}
+define_parenthesized_contract_clause_syntax! {
+    /// `borrows(...)` dependency clause.
+    BorrowsClauseSyntax {
+        builder: BorrowsClauseSyntaxBuilder,
+        kind: SyntaxKind::BorrowsClause,
+        source_slot: "borrows_clause.source",
+        node_name: "borrows clause",
+        range_description: "borrows-clause",
+        debug_name: "BorrowsClauseSyntax",
+        builder_debug_name: "BorrowsClauseSyntaxBuilder",
+        keyword_getter: borrows_keyword,
+        keyword_push: push_borrows_keyword,
+        keyword_kind: SyntaxKind::BorrowsKeyword,
+        keyword_slot: "borrows_clause.borrows_keyword",
+        open_paren_slot: "borrows_clause.open_paren_token",
+        comma_slot: "borrows_clause.comma_token",
+        close_paren_slot: "borrows_clause.close_paren_token",
+        items: access_paths,
+        push_item: push_access_path,
+        item_ty: AccessExpressionSyntax,
+        item_kind: SyntaxKind::AccessExpression,
+    }
+}
+
+define_parenthesized_contract_clause_syntax! {
+    /// `writes(...)` write-set clause.
+    WritesClauseSyntax {
+        builder: WritesClauseSyntaxBuilder,
+        kind: SyntaxKind::WritesClause,
+        source_slot: "writes_clause.source",
+        node_name: "writes clause",
+        range_description: "writes-clause",
+        debug_name: "WritesClauseSyntax",
+        builder_debug_name: "WritesClauseSyntaxBuilder",
+        keyword_getter: writes_keyword,
+        keyword_push: push_writes_keyword,
+        keyword_kind: SyntaxKind::WritesKeyword,
+        keyword_slot: "writes_clause.writes_keyword",
+        open_paren_slot: "writes_clause.open_paren_token",
+        comma_slot: "writes_clause.comma_token",
+        close_paren_slot: "writes_clause.close_paren_token",
+        items: access_paths,
+        push_item: push_access_path,
+        item_ty: AccessExpressionSyntax,
+        item_kind: SyntaxKind::AccessExpression,
+    }
+}
 
 #[cfg(test)]
 mod tests {

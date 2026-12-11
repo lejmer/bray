@@ -1,9 +1,7 @@
 use bray_syntax::SyntaxKind;
 
-pub(in crate::parser) const EXPRESSION_START_KINDS: [SyntaxKind; 47] = [
-    SyntaxKind::AllKeyword,
+pub(in crate::parser) const EXPRESSION_START_KINDS: [SyntaxKind; 45] = [
     SyntaxKind::AmpersandToken,
-    SyntaxKind::AnyKeyword,
     SyntaxKind::AssertKeyword,
     SyntaxKind::AsyncKeyword,
     SyntaxKind::AtToken,

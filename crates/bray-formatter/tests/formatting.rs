@@ -2505,6 +2505,37 @@ func read(){let status:std.platform.PlatformStatus=trusted platform_file_metadat
 }
 
 #[test]
+fn places_access_path_clauses_on_their_own_lines() {
+    let source = concat!(
+        "module app;",
+        "func pick(pos items: &Items,pos log: &mut Log)-> &Item borrows(items)writes(log.count,external)",
+        "{return first;}",
+        "func check()writes(){}",
+    );
+
+    let output = formatted_with_width(source, 120);
+
+    assert_eq!(
+        output.text(),
+        concat!(
+            "module app;\n",
+            "\n",
+            "func pick(pos items: &Items, pos log: &mut Log) -> &Item\n",
+            "    borrows(items)\n",
+            "    writes(log.count, external)\n",
+            "{\n",
+            "    return first;\n",
+            "}\n",
+            "\n",
+            "func check()\n",
+            "    writes() {}\n",
+        )
+    );
+
+    assert!(!formatted_with_width(output.text(), 120).changed());
+}
+
+#[test]
 fn wraps_complete_callable_headers_and_binary_chains() {
     let source = concat!(
         "module app;",

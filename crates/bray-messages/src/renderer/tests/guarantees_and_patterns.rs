@@ -58,6 +58,11 @@ fn execution_proof_failures_identify_the_promised_behavior_and_cause() {
             "unknown execution property 'constant'",
         ),
         (
+            DiagnosticKind::CheckingAccessPathClauseUnsupported,
+            Some("writes"),
+            "'writes' clauses are not supported yet",
+        ),
+        (
             DiagnosticKind::CheckingExecutionGuaranteeNotProven,
             Some("pure"),
             "this callable cannot establish its 'pure' execution guarantee",

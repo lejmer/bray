@@ -179,6 +179,9 @@ impl Compilation {
                 || declared.domains().iter().any(|domain| !domain.postconditions.is_empty())
             {
                 diagnostics.add_range(self.execution_properties(key)?.diagnostics().clone());
+            } else {
+                // Without a certificate, the declaration's own diagnostics still reach the source.
+                diagnostics.add_range(declaration.diagnostics().clone());
             }
         }
 
@@ -549,11 +552,18 @@ mod tests {
         for (clause, kind) in [
             ("when(missing) { executes(pure) }", DiagnosticKind::BindingUnresolvedName),
             ("executes(magic)", DiagnosticKind::CheckingUnknownExecutionProperty),
+            ("borrows(flag)", DiagnosticKind::CheckingAccessPathClauseUnsupported),
+            ("writes()", DiagnosticKind::CheckingAccessPathClauseUnsupported),
+            (
+                "when(true) { writes(external) }",
+                DiagnosticKind::CheckingAccessPathClauseUnsupported,
+            ),
         ] {
             for declaration in [
                 "callable Action = func(pos flag: bool) -> bool CLAUSE;",
                 "struct Holder { action: func(pos flag: bool) -> bool CLAUSE; }",
                 "func outer(pos flag: i32, action: func(pos input: bool) -> bool CLAUSE) {}",
+                "func check(pos flag: bool) -> bool CLAUSE { return flag; }",
             ] {
                 let source = format!("module app;\n{}", declaration.replace("CLAUSE", clause));
                 let checked = compilation(&source);

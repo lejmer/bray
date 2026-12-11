@@ -60,6 +60,8 @@ pub(super) const fn is_declaration_clause_keyword(kind: SyntaxKind) -> bool {
             | SyntaxKind::WhenKeyword
             | SyntaxKind::WithKeyword
             | SyntaxKind::UsesKeyword
+            | SyntaxKind::BorrowsKeyword
+            | SyntaxKind::WritesKeyword
     )
 }
 

@@ -2,14 +2,13 @@ use crate::green::GreenElement;
 use crate::node::{child_nodes, define_source_syntax_node};
 use crate::{
     AbsenceExpressionSyntax, AccessExpressionSyntax, ArrayExpressionSyntax, AssertionExpressionSyntax,
-    AwaitExpressionSyntax, BlockExpressionSyntax, BooleanFoldExpressionSyntax, BorrowExpressionSyntax,
-    BreakExpressionSyntax, CatchExpressionSyntax, ConditionalExpressionSyntax, ContinueExpressionSyntax,
-    ForExpressionSyntax, GeneralGeneratorExpressionSyntax, GroupedExpressionSyntax, LambdaExpressionSyntax,
-    LeadingDotVariantExpressionSyntax, LiteralExpressionSyntax, LoopExpressionSyntax, MatchExpressionSyntax,
-    PanicExpressionSyntax, ResultPropagationExpressionSyntax, ReturnExpressionSyntax, StructConstructionBodySyntax,
-    SyntaxKind, SyntaxToken, TrustBoundaryExpressionSyntax, TupleExpressionSyntax,
-    TypeFormConstructionExpressionSyntax, UnitExpressionSyntax, WhileExpressionSyntax, WithExpressionSyntax,
-    YieldExpressionSyntax,
+    AwaitExpressionSyntax, BlockExpressionSyntax, BorrowExpressionSyntax, BreakExpressionSyntax, CatchExpressionSyntax,
+    ConditionalExpressionSyntax, ContinueExpressionSyntax, ForExpressionSyntax, GeneralGeneratorExpressionSyntax,
+    GroupedExpressionSyntax, LambdaExpressionSyntax, LeadingDotVariantExpressionSyntax, LiteralExpressionSyntax,
+    LoopExpressionSyntax, MatchExpressionSyntax, PanicExpressionSyntax, ResultPropagationExpressionSyntax,
+    ReturnExpressionSyntax, StructConstructionBodySyntax, SyntaxKind, SyntaxToken, TrustBoundaryExpressionSyntax,
+    TupleExpressionSyntax, TypeFormConstructionExpressionSyntax, UnitExpressionSyntax, WhileExpressionSyntax,
+    WithExpressionSyntax, YieldExpressionSyntax,
 };
 
 define_source_syntax_node! {
@@ -226,14 +225,6 @@ define_source_syntax_node! {
                 push_type_form_construction_expression;
                 ty: TypeFormConstructionExpressionSyntax;
                 kind: SyntaxKind::TypeFormConstructionExpression;
-            },
-            {
-                /// Returns boolean-fold-expression children in source order.
-                boolean_fold_expressions;
-                /// Appends a boolean-fold-expression child.
-                push_boolean_fold_expression;
-                ty: BooleanFoldExpressionSyntax;
-                kind: SyntaxKind::BooleanFoldExpression;
             },
             {
                 /// Returns yield-expression children in source order.

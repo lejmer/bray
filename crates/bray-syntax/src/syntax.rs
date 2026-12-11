@@ -47,9 +47,10 @@ pub use constant::{
     ConstantModifiersSyntaxBuilder, TraitConstantMemberDeclarationSyntax, TraitConstantMemberDeclarationSyntaxBuilder,
 };
 pub use contract::{
-    EnsuresClauseSyntax, EnsuresClauseSyntaxBuilder, RequiresClauseSyntax, RequiresClauseSyntaxBuilder,
-    StaticTypeOperandSyntax, TraitSatisfactionConstraintSyntax, TypeEqualityConstraintSyntax, UsesClauseSyntax,
-    UsesClauseSyntaxBuilder, WithClauseSyntax, WithClauseSyntaxBuilder,
+    BorrowsClauseSyntax, BorrowsClauseSyntaxBuilder, EnsuresClauseSyntax, EnsuresClauseSyntaxBuilder,
+    RequiresClauseSyntax, RequiresClauseSyntaxBuilder, StaticTypeOperandSyntax, TraitSatisfactionConstraintSyntax,
+    TypeEqualityConstraintSyntax, UsesClauseSyntax, UsesClauseSyntaxBuilder, WithClauseSyntax, WithClauseSyntaxBuilder,
+    WritesClauseSyntax, WritesClauseSyntaxBuilder,
 };
 pub use directive::{
     AbiDirectiveSyntax, AbiDirectiveSyntaxBuilder, CopyDirectiveSyntax, CopyDirectiveSyntaxBuilder,
@@ -64,10 +65,9 @@ pub use expression::{
     AbsenceExpressionSyntax, AbsenceExpressionSyntaxBuilder, AccessExpressionSyntax, AccessExpressionSyntaxBuilder,
     ArgumentListSyntax, ArgumentListSyntaxBuilder, ArgumentSyntax, ArgumentSyntaxBuilder, ArrayExpressionSyntax,
     ArrayExpressionSyntaxBuilder, AssertionExpressionSyntax, AssertionExpressionSyntaxBuilder, AwaitExpressionSyntax,
-    AwaitExpressionSyntaxBuilder, BooleanFoldExpressionSyntax, BooleanFoldExpressionSyntaxBuilder,
-    BorrowExpressionSyntax, BorrowExpressionSyntaxBuilder, BreakExpressionSyntax, BreakExpressionSyntaxBuilder,
-    CallOperationSyntax, CallOperationSyntaxBuilder, CatchExpressionSyntax, CatchExpressionSyntaxBuilder,
-    ConditionalElseSyntax, ConditionalElseSyntaxBuilder, ConditionalExpressionSyntax,
+    AwaitExpressionSyntaxBuilder, BorrowExpressionSyntax, BorrowExpressionSyntaxBuilder, BreakExpressionSyntax,
+    BreakExpressionSyntaxBuilder, CallOperationSyntax, CallOperationSyntaxBuilder, CatchExpressionSyntax,
+    CatchExpressionSyntaxBuilder, ConditionalElseSyntax, ConditionalElseSyntaxBuilder, ConditionalExpressionSyntax,
     ConditionalExpressionSyntaxBuilder, ContinueExpressionSyntax, ContinueExpressionSyntaxBuilder,
     ConversionOperationSyntax, ConversionOperationSyntaxBuilder, ElementIndexOperationSyntax,
     ElementIndexOperationSyntaxBuilder, ExpressionSyntax, ExpressionSyntaxBuilder, ForExpressionSyntax,

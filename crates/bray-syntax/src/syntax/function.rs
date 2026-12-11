@@ -267,6 +267,22 @@ define_source_syntax_node! {
                 kind: SyntaxKind::UsesClause;
             },
             {
+                /// Returns `borrows(...)` clauses in source order.
+                borrows_clauses;
+                /// Appends a `borrows(...)` clause.
+                push_borrows_clause;
+                ty: crate::BorrowsClauseSyntax;
+                kind: SyntaxKind::BorrowsClause;
+            },
+            {
+                /// Returns `writes(...)` clauses in source order.
+                writes_clauses;
+                /// Appends a `writes(...)` clause.
+                push_writes_clause;
+                ty: crate::WritesClauseSyntax;
+                kind: SyntaxKind::WritesClause;
+            },
+            {
                 /// Returns callable body block expressions in source order.
                 callable_body_block_expressions;
                 /// Appends a callable body block expression child.

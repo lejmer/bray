@@ -1212,6 +1212,38 @@ mod tests {
     }
 
     #[test]
+    fn boolean_folds_bind_only_through_the_compiler_known_functions() {
+        let folded = compilation(
+            "module app; \
+             const func every() -> bool { return all({ each item in 0..3 { yield item >= 0; } }); } \
+             const func some(pos limit: i32) -> bool { return any({ each item in 0..3 { yield item > limit; } }); } \
+             const ALL: bool = every(); const ANY: bool = some(1); const NONE: bool = some(2);",
+        );
+
+        assert!(!folded.check_diagnostics().has_errors(), "{:#?}", folded.check_diagnostics());
+
+        crate::test_support::assert_boolean_constants(&folded, &[("ALL", true), ("ANY", true), ("NONE", false)]);
+
+        let shadowed =
+            compilation("module app; func apply(pos all: func(pos value: bool) -> bool) -> bool { return all(true); }");
+
+        assert!(
+            !shadowed.check_diagnostics().has_errors(),
+            "{:#?}",
+            shadowed.check_diagnostics()
+        );
+
+        let declared = compilation(
+            "module app; func all(pos value: bool) -> bool { return value; } func run() -> bool { return all(true); }",
+        );
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            declared.check_diagnostics(),
+            DiagnosticKind::BindingAmbiguousName,
+        );
+    }
+
+    #[test]
     fn predicate_generator_storage_elision_requires_exclusive_fold_observation() {
         for (body, valid) in [
             (

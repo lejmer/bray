@@ -278,6 +278,22 @@ define_source_syntax_node! {
                 kind: SyntaxKind::UsesClause;
             },
             {
+                /// Returns direct `borrows(...)` clauses in source order.
+                borrows_clauses;
+                /// Appends a `borrows(...)` clause.
+                push_borrows_clause;
+                ty: crate::BorrowsClauseSyntax;
+                kind: SyntaxKind::BorrowsClause;
+            },
+            {
+                /// Returns direct `writes(...)` clauses in source order.
+                writes_clauses;
+                /// Appends a `writes(...)` clause.
+                push_writes_clause;
+                ty: crate::WritesClauseSyntax;
+                kind: SyntaxKind::WritesClause;
+            },
+            {
                 /// Returns direct runtime expression children in source order.
                 expressions;
                 /// Appends a runtime expression child.

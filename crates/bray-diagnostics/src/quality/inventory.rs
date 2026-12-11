@@ -1015,7 +1015,9 @@ impl DiagnosticKind {
                 Self::quality_source(&[CallableAbi], primary_components!(&[CallableAbi]))
             }
             Self::CheckingVariadicCallableContractUnsupported => Self::quality_source(&[], primary_components!(&[])),
-            Self::CheckingUnknownExecutionProperty | Self::CheckingExecutionGuaranteeNotProven => {
+            Self::CheckingUnknownExecutionProperty
+            | Self::CheckingAccessPathClauseUnsupported
+            | Self::CheckingExecutionGuaranteeNotProven => {
                 Self::quality_source(&[ReferencedName], primary_components!(&[ReferencedName]))
             }
             Self::CheckingUnresolvedFinalization | Self::CheckingAsyncFinalizationOutsideAsyncCallable => {

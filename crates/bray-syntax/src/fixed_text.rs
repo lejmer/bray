@@ -30,12 +30,11 @@ macro_rules! fixed_syntax_text {
 }
 
 fixed_syntax_text! {
-    "all" => AllKeyword,
-    "any" => AnyKeyword,
     "as" => AsKeyword,
     "assert" => AssertKeyword,
     "async" => AsyncKeyword,
     "await" => AwaitKeyword,
+    "borrows" => BorrowsKeyword,
     "box" => BoxKeyword,
     "break" => BreakKeyword,
     "callable" => CallableKeyword,
@@ -95,6 +94,7 @@ fixed_syntax_text! {
     "when" => WhenKeyword,
     "while" => WhileKeyword,
     "with" => WithKeyword,
+    "writes" => WritesKeyword,
     "yield" => YieldKeyword,
     "->" => ArrowToken,
     "==" => EqualsEqualsToken,

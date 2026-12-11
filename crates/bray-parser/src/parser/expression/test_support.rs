@@ -50,7 +50,6 @@ pub(super) fn primary_contains_child_kind_for_test(primary: &PrimaryExpressionSy
         SyntaxKind::ArrayExpression => primary.array_expressions().next().is_some(),
         SyntaxKind::AssertionExpression => primary.assertion_expressions().next().is_some(),
         SyntaxKind::AwaitExpression => primary.await_expressions().next().is_some(),
-        SyntaxKind::BooleanFoldExpression => primary.boolean_fold_expressions().next().is_some(),
         SyntaxKind::BorrowExpression => primary.borrow_expressions().next().is_some(),
         SyntaxKind::CatchExpression => primary.catch_expressions().next().is_some(),
         SyntaxKind::GroupedExpression => primary.grouped_expressions().next().is_some(),

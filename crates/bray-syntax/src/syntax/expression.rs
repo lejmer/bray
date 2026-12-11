@@ -1,6 +1,5 @@
 mod access;
 mod assertion;
-mod boolean;
 mod call;
 mod collection;
 mod conditional;
@@ -22,7 +21,6 @@ pub use access::{
     ElementIndexOperationSyntaxBuilder, MemberAccessOperationSyntax, MemberAccessOperationSyntaxBuilder,
 };
 pub use assertion::{AssertionExpressionSyntax, AssertionExpressionSyntaxBuilder};
-pub use boolean::{BooleanFoldExpressionSyntax, BooleanFoldExpressionSyntaxBuilder};
 pub use call::{
     ArgumentListSyntax, ArgumentListSyntaxBuilder, ArgumentSyntax, ArgumentSyntaxBuilder, CallOperationSyntax,
     CallOperationSyntaxBuilder,

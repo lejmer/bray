@@ -271,6 +271,8 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                 bray_syntax::SyntaxKind::RequiresClause
                     | bray_syntax::SyntaxKind::ExecutesClause
                     | bray_syntax::SyntaxKind::UsesClause
+                    | bray_syntax::SyntaxKind::BorrowsClause
+                    | bray_syntax::SyntaxKind::WritesClause
                     | bray_syntax::SyntaxKind::EnsuresClause
                     | bray_syntax::SyntaxKind::WhenClause
             );

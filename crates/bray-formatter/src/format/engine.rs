@@ -402,6 +402,8 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                         | SyntaxKind::WhenClause
                         | SyntaxKind::WithClause
                         | SyntaxKind::UsesClause
+                        | SyntaxKind::BorrowsClause
+                        | SyntaxKind::WritesClause
                 )
             })
         {

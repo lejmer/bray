@@ -28,8 +28,8 @@ pub use syntax::{
     AssertionExpressionSyntax, AssertionExpressionSyntaxBuilder, AsyncCapableLifecycleMemberModifiersSyntax,
     AsyncCapableLifecycleMemberModifiersSyntaxBuilder, AwaitExpressionSyntax, AwaitExpressionSyntaxBuilder,
     BlockExpressionSyntax, BlockExpressionSyntaxBuilder, BlockItemSyntax, BlockItemSyntaxBuilder,
-    BlockModuleDeclarationSyntax, BlockModuleDeclarationSyntaxBuilder, BooleanFoldExpressionSyntax,
-    BooleanFoldExpressionSyntaxBuilder, BorrowExpressionSyntax, BorrowExpressionSyntaxBuilder, BreakExpressionSyntax,
+    BlockModuleDeclarationSyntax, BlockModuleDeclarationSyntaxBuilder, BorrowExpressionSyntax,
+    BorrowExpressionSyntaxBuilder, BorrowsClauseSyntax, BorrowsClauseSyntaxBuilder, BreakExpressionSyntax,
     BreakExpressionSyntaxBuilder, CallOperationSyntax, CallOperationSyntaxBuilder, CallableBodyBlockExpressionSyntax,
     CallableBodyBlockExpressionSyntaxBuilder, CallableContractDeclarationSyntax,
     CallableContractDeclarationSyntaxBuilder, CallableContractModifiersSyntax, CallableContractModifiersSyntaxBuilder,
@@ -123,7 +123,8 @@ pub use syntax::{
     UnnamedTraitImplementationDeclarationSyntaxBuilder, UsesClauseSyntax, UsesClauseSyntaxBuilder,
     UsingDeclarationSyntax, UsingDeclarationSyntaxBuilder, VariantDirectivesSyntax, VariantDirectivesSyntaxBuilder,
     WhileExpressionSyntax, WhileExpressionSyntaxBuilder, WithClauseSyntax, WithClauseSyntaxBuilder,
-    WithExpressionSyntax, WithExpressionSyntaxBuilder, YieldExpressionSyntax, YieldExpressionSyntaxBuilder,
+    WithExpressionSyntax, WithExpressionSyntaxBuilder, WritesClauseSyntax, WritesClauseSyntaxBuilder,
+    YieldExpressionSyntax, YieldExpressionSyntaxBuilder,
 };
 pub use text::SyntaxText;
 pub use token::{SyntaxToken, SyntaxTokenPresence};

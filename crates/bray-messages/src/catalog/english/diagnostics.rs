@@ -2489,6 +2489,10 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text("unknown execution property "),
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
         ]),
+        DiagnosticKind::CheckingAccessPathClauseUnsupported => MessageTemplate::new(&[
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(" clauses are not supported yet"),
+        ]),
         DiagnosticKind::CheckingExecutionGuaranteeNotProven => MessageTemplate::new(&[
             MessageTemplatePart::Text("this callable cannot establish its "),
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
