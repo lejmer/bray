@@ -91,8 +91,6 @@ pub(super) struct Lowerer<'unit> {
     pub(super) pending_reports: Option<crate::cleanup_outcome::CleanupOutcome>,
     pub(super) receiver_cleanup: Option<super::receiver::ReceiverCleanup>,
     pub(super) cleanup_occurrence: Option<bray_bound_tree::BoundExecutionSite>,
-    pub(super) ordinary_cleanup_failure: Option<super::cleanup::OrdinaryCleanupFailure>,
-    pub(super) cleanup_continuations: Option<Vec<super::cleanup::CleanupContinuation>>,
     pub(super) abnormal_cleanup_machine: Option<super::cleanup::AbnormalCleanupMachine>,
     pub(super) terminal_state_blocks: std::collections::HashMap<super::cleanup::TerminalState, MirBlockId>,
     pub(super) cleanup_transfer_places:
@@ -136,8 +134,6 @@ impl<'unit> Lowerer<'unit> {
             pending_reports: None,
             receiver_cleanup: None,
             cleanup_occurrence: None,
-            ordinary_cleanup_failure: None,
-            cleanup_continuations: None,
             abnormal_cleanup_machine: None,
             terminal_state_blocks: std::collections::HashMap::new(),
             cleanup_transfer_places: std::collections::HashMap::new(),

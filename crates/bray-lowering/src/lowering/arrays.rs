@@ -10,7 +10,6 @@ use bray_ir::{
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
 use super::LoweringError;
-use super::cleanup::CleanupStep;
 use super::initialization::{InitializedPart, part_guard_for_place};
 use super::lowerer::Lowerer;
 use super::projection::static_cleanup_projection_kind;
@@ -62,7 +61,6 @@ impl Lowerer<'_> {
     ) -> Result<(MirBlockId, Option<(MirValueId, TypeId)>), LoweringError> {
         let access = cursor.access;
         let depth = cursor.depth;
-        let occurrence = self.cleanup_occurrence;
 
         while let Some(part) = cursor.parts[cursor.range.clone()].first() {
             let place = &cursor.place;
@@ -98,30 +96,15 @@ impl Lowerer<'_> {
                             },
                         )?
                     } else {
-                        let tail = cursor.range.start + 1..cursor.range.end;
-
-                        self.with_cleanup_remainder(
-                            || {
-                                (!tail.is_empty()).then(|| {
-                                    CleanupStep::parts(
-                                        occurrence,
-                                        cursor.select(Self::retained_place(place), tail, depth),
-                                        source,
-                                    )
-                                })
-                            },
-                            |lowerer| {
-                                lowerer.push_guarded_cleanup(
-                                    block,
-                                    source,
-                                    phase,
-                                    Self::retained_place(place),
-                                    Some(guard),
-                                    part.plan.release(),
-                                    false,
-                                    value,
-                                )
-                            },
+                        self.push_guarded_cleanup(
+                            block,
+                            source,
+                            phase,
+                            Self::retained_place(place),
+                            Some(guard),
+                            part.plan.release(),
+                            false,
+                            value,
                         )?
                     };
                 }
@@ -136,7 +119,6 @@ impl Lowerer<'_> {
                 .count();
 
             let group = cursor.range.start..cursor.range.start + count;
-            let tail = group.end..cursor.range.end;
 
             if present.is_some() && matches!(projection.projection(), StorageCleanupProjectionKind::OwnedTarget(_)) {
                 // The following release guard already records an owner duty.
@@ -146,20 +128,10 @@ impl Lowerer<'_> {
             }
 
             let end = cursor.end.take();
-            let place = &cursor.place;
             let next = group.end;
 
-            (block, value) = self.with_cleanup_remainder(
-                || {
-                    (!tail.is_empty() && present.is_none()).then(|| {
-                        CleanupStep::parts(occurrence, cursor.select(Self::retained_place(place), tail, depth), source)
-                    })
-                },
-                |lowerer| {
-                    lowerer
-                        .push_part_cleanup_group(block, source, phase, &cursor, group, projection, value, present, end)
-                },
-            )?;
+            (block, value) =
+                self.push_part_cleanup_group(block, source, phase, &cursor, group, projection, value, present, end)?;
 
             cursor.range.start = next;
         }
@@ -309,30 +281,13 @@ impl Lowerer<'_> {
             element,
         );
 
-        let occurrence = self.cleanup_occurrence;
-
-        let (completed, completed_value) = self.with_cleanup_remainder(
-            || {
-                if present.is_some() {
-                    return None;
-                }
-
-                let mut remaining = cursor.clone();
-
-                remaining.end = Some(Self::retained_place(&cleanup.counter));
-
-                Some(CleanupStep::parts(occurrence, remaining, source))
-            },
-            |lowerer| {
-                lowerer.push_part_cleanup(
-                    cleanup.body,
-                    source,
-                    phase,
-                    cursor.select(element_place, cursor.range.clone(), cursor.depth + 1),
-                    cleanup.body_value.zip(value.map(|(_, ty)| ty)),
-                    present,
-                )
-            },
+        let (completed, completed_value) = self.push_part_cleanup(
+            cleanup.body,
+            source,
+            phase,
+            cursor.select(element_place, cursor.range.clone(), cursor.depth + 1),
+            cleanup.body_value.zip(value.map(|(_, ty)| ty)),
+            present,
         )?;
 
         cleanup.close(

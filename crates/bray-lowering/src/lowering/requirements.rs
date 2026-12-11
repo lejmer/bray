@@ -249,10 +249,6 @@ impl Lowerer<'_> {
         )
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "scoped exit checks retain callable, storage, shielding, and continuation destinations"
-    )]
     pub(super) fn lower_scoped_exit_requirements(
         &mut self,
         expression: BoundExpressionId,
@@ -260,7 +256,6 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
         callable: MirCallableReference,
         place: &bray_ir::MirPlace,
-        shielded: bool,
         continuations: &mut Vec<MirBlockId>,
     ) -> Result<MirBlockId, LoweringError> {
         if self
@@ -292,7 +287,7 @@ impl Lowerer<'_> {
             let condition = self.requirement_value(expression, block, source, &check.predicate, &inputs, &[])?;
 
             let (continued, condition) =
-                self.check_scoped_exit_call(expression, block, source, shielded, continuations, false, condition)?;
+                self.check_scoped_exit_call(expression, block, source, continuations, false, condition)?;
 
             let (success, failure) = self.branch_on_boolean(continued, source, condition)?;
 
@@ -308,47 +303,25 @@ impl Lowerer<'_> {
                 report_type,
             )?;
 
-            if let Some(outcome) = &self.cleanup_outcome {
-                let continuation = self
-                    .builder
-                    .push_block(Self::retained_source(source), self.builder.block_kind(failure))?;
+            let outcome = self
+                .cleanup_outcome
+                .as_ref()
+                .expect("a scope exit's requirements run inside its exit's collection");
 
-                outcome.retain_report(
-                    &mut self.builder,
-                    failure,
-                    source,
-                    bray_ir::MirEdge::new(continuation, []),
-                    bray_ir::MirCleanupState::Panicked,
-                    report,
-                )?;
+            let continuation = self
+                .builder
+                .push_block(Self::retained_source(source), self.builder.block_kind(failure))?;
 
-                continuations.push(continuation);
-            } else {
-                let super::cleanup::CleanupFailureTargets { panicked, report: destination, .. } = self
-                    .register_cleanup_continuation(source, None)?
-                    .expect("ordinary scoped exit retains its prepared cleanup failure targets");
+            outcome.retain_report(
+                &mut self.builder,
+                failure,
+                source,
+                bray_ir::MirEdge::new(continuation, []),
+                bray_ir::MirCleanupState::Panicked,
+                report,
+            )?;
 
-                self.push_operation(
-                    failure,
-                    Self::retained_source(source),
-                    MirOperationKind::Store {
-                        kind: bray_ir::MirStoreKind::Initialize,
-                        destination,
-                        value: report,
-                    },
-                    None,
-                )?;
-
-                if shielded {
-                    self.cleanup_shield(failure, source, bray_runtime_interface::RuntimeAbiRole::CleanupShieldLeave)?;
-                }
-
-                self.set_terminator(
-                    failure,
-                    Self::retained_source(source),
-                    bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(panicked, [])),
-                )?;
-            }
+            continuations.push(continuation);
 
             block = success;
         }

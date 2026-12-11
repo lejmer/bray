@@ -257,3 +257,98 @@ trusted async func buffer_replacement_installs_new_contents_before_cleanup_failu
 
     return Ok(unit);
 }
+
+struct ScopeOwner
+{
+    counts: &CleanupCounts;
+    digit: usize;
+    fail: bool = false;
+
+    finalize()
+    {
+        let previous = core.atomic.load<usize, 1>(&self.counts.finalized);
+
+        core.atomic.store<usize, 4>(&self.counts.finalized, previous * 10 + self.digit);
+
+        if self.fail
+        {
+            panic("scope owner finalizer");
+        }
+    }
+
+    destruct()
+    {
+        let previous = core.atomic.load<usize, 1>(&self.counts.destroyed);
+
+        core.atomic.store<usize, 4>(&self.counts.destroyed, previous * 10 + self.digit);
+    }
+}
+
+@test
+func scope_exit_cleanup_continues_after_finalizer_panic()
+{
+    let counts = cleanup_counts();
+
+    let failure: Result<unit, PanicReport> = catch
+    {
+        let first = ScopeOwner
+        {
+            counts = &counts,
+            digit = 1
+        };
+
+        let second = ScopeOwner
+        {
+            counts = &counts,
+            digit = 2,
+            fail = true
+        };
+
+        let third = ScopeOwner
+        {
+            counts = &counts,
+            digit = 3
+        };
+
+        yield unit;
+    };
+
+    let failed = match consume failure
+    {
+        case Ok(_) { yield false; }
+        case Error(_) { yield true; }
+    };
+
+    assert(failed);
+    assert(core.atomic.load<usize, 1>(&counts.finalized) == 321);
+    assert(core.atomic.load<usize, 1>(&counts.destroyed) == 321);
+}
+
+func return_through_catch(pos counts: &CleanupCounts) -> usize
+{
+    let failure: Result<unit, PanicReport> = catch
+    {
+        let owner = ScopeOwner
+        {
+            counts = counts,
+            digit = 4,
+            fail = true
+        };
+
+        return 1;
+    };
+
+    _ = failure;
+
+    return 2;
+}
+
+@test
+func return_cleanup_panic_inside_catch_reaches_the_catch()
+{
+    let counts = cleanup_counts();
+
+    assert(return_through_catch(&counts) == 2);
+    assert(core.atomic.load<usize, 1>(&counts.finalized) == 4);
+    assert(core.atomic.load<usize, 1>(&counts.destroyed) == 4);
+}

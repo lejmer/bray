@@ -664,25 +664,8 @@ impl Lowerer<'_> {
                     element,
                 );
 
-                let occurrence = lowerer.cleanup_occurrence;
-
-                let (completed, _) = lowerer.with_cleanup_remainder(
-                    || {
-                        let mut remaining = temporary.clone();
-
-                        let InputCleanup::Array { end, .. } = &mut remaining.action else {
-                            unreachable!("array cleanup retains an initialized range");
-                        };
-
-                        // The counter names the current element after the decrement.
-                        *end = cursor;
-
-                        Some(super::cleanup::CleanupStep::temporary(occurrence, remaining))
-                    },
-                    |lowerer| {
-                        lowerer.push_guarded_cleanup(cleanup.body, source, phase, projected, None, None, false, None)
-                    },
-                )?;
+                let (completed, _) =
+                    lowerer.push_guarded_cleanup(cleanup.body, source, phase, projected, None, None, false, None)?;
 
                 cleanup.close(&mut lowerer.builder, completed, source, None)?;
 

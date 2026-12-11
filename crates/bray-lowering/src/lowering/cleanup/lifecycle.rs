@@ -1,6 +1,6 @@
 use bray_bound_tree::LifecycleCallable;
 use bray_ir::{
-    MirBlockId, MirCallableReference, MirCleanupPhase, MirEdge, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor,
+    MirBlockId, MirCallableReference, MirCleanupPhase, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor,
 };
 
 use crate::cleanup_outcome::CleanupOutcome;
@@ -96,10 +96,10 @@ impl Lowerer<'_> {
             self.set_storage_initialized(block, source, &place, false)?;
             self.push_storage_protocol_call(block, source, &place, release, true)?;
 
-            return if let Some(outcome) = &self.cleanup_outcome {
-                Ok(outcome.check(&mut self.builder, block, source, false)?)
-            } else {
-                Ok(self.check_ordinary_cleanup(block, source, Some(owner), false, None, None)?.0)
+            // Without a collection, nothing can observe the release's failure here.
+            return match &self.cleanup_outcome {
+                Some(outcome) => Ok(outcome.check(&mut self.builder, block, source, false)?),
+                None => Ok(block),
             };
         }
 
@@ -149,7 +149,7 @@ impl Lowerer<'_> {
         let completed = outcome.check(&mut self.builder, block, source, reports)?;
 
         if local {
-            self.finish_finalizer_outcome(completed, source, &outcome, None, &mut None)
+            self.finish_finalizer_outcome(completed, source, &outcome, &mut None)
         } else {
             Ok(completed)
         }
@@ -181,7 +181,7 @@ impl Lowerer<'_> {
         let block = outcome.check_abandonment(&mut self.builder, block, source)?;
 
         if local {
-            self.finish_finalizer_outcome(block, source, &outcome, None, &mut None)
+            self.finish_finalizer_outcome(block, source, &outcome, &mut None)
         } else {
             Ok(block)
         }
@@ -268,13 +268,6 @@ impl Lowerer<'_> {
                 .is_some(),
         )?;
 
-        if local && self.ordinary_cleanup_failure.is_some() {
-            let mut abandoned = Some(abandoned);
-            let completed = self.finish_finalizer_outcome(block, source, &outcome, Some(&place), &mut abandoned)?;
-
-            return self.destroy_finalized_owner(completed, source, place, abandoned);
-        }
-
         // Keep the owner broadcastable throughout finalizer mutation. Destruction
         // retires its guard only after every finalizer outcome has reached this point.
         self.push_operation(
@@ -291,91 +284,31 @@ impl Lowerer<'_> {
         let block = outcome.check(&mut self.builder, block, source, false)?;
 
         if local {
-            self.finish_finalizer_outcome(block, source, &outcome, None, &mut None)
+            self.finish_finalizer_outcome(block, source, &outcome, &mut None)
         } else {
             Ok(block)
         }
     }
 
-    pub(super) fn destroy_finalized_owner(
-        &mut self,
-        block: MirBlockId,
-        source: &MirSourceAnchor,
-        place: MirPlace,
-        abandoned: Option<MirOperand>,
-    ) -> Result<MirBlockId, LoweringError> {
-        let abandoned = match abandoned {
-            Some(abandoned) => abandoned,
-            None => MirOperand::Immediate {
-                value: bray_ir::MirImmediateValue::Boolean(true),
-                ty: self.representation_type(bray_compiler_known::RepresentationRole::ScalarBool)?,
-            },
-        };
-
-        self.resolve_structural_cleanup(
-            block,
-            source,
-            MirOperationKind::Destroy {
-                collection: None,
-                place,
-                abandoned: Some(abandoned),
-            },
-        )
-    }
-
+    /// Ends a collection that no failure route observes: a failure is impossible here.
     pub(in crate::lowering) fn finish_finalizer_outcome(
         &mut self,
         block: MirBlockId,
         source: &MirSourceAnchor,
         outcome: &CleanupOutcome,
-        failed_finalizer: Option<&MirPlace>,
         value: &mut Option<MirOperand>,
     ) -> Result<MirBlockId, LoweringError> {
-        // Failure handlers own their report storage independently of this local outcome.
-        let Some(super::CleanupFailureTargets { panicked, cancelled, report }) =
-            self.register_cleanup_continuation(source, failed_finalizer)?
-        else {
-            let impossible = self
-                .builder
-                .push_block(Self::retained_source(source), self.builder.block_kind(block))?;
+        let impossible = self
+            .builder
+            .push_block(Self::retained_source(source), self.builder.block_kind(block))?;
 
-            self.set_terminator(
-                impossible,
-                Self::retained_source(source),
-                bray_ir::MirTerminatorKind::Unreachable,
-            )?;
+        self.set_terminator(
+            impossible,
+            Self::retained_source(source),
+            bray_ir::MirTerminatorKind::Unreachable,
+        )?;
 
-            let completed = outcome.dispatch(&mut self.builder, block, source, impossible, impossible, value)?;
-
-            return self.forward_cleanup_incidents(completed, source, outcome, value);
-        };
-
-        let mut transfers = [panicked, cancelled];
-
-        for target in &mut transfers {
-            let transfer = self
-                .builder
-                .push_block(Self::retained_source(source), self.builder.block_kind(block))?;
-
-            self.push_operation(
-                transfer,
-                Self::retained_source(source),
-                MirOperationKind::Store {
-                    kind: bray_ir::MirStoreKind::Initialize,
-                    destination: Self::retained_place(&report),
-                    value: outcome.report(),
-                },
-                None,
-            )?;
-
-            crate::continuation::transfer_cleanup(&mut self.builder, transfer, source, MirEdge::new(*target, []));
-
-            *target = transfer;
-        }
-
-        let [panicked, cancelled] = transfers;
-
-        let completed = outcome.dispatch(&mut self.builder, block, source, panicked, cancelled, value)?;
+        let completed = outcome.dispatch(&mut self.builder, block, source, impossible, impossible, value)?;
 
         self.forward_cleanup_incidents(completed, source, outcome, value)
     }

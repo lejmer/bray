@@ -417,17 +417,6 @@ impl Lowerer<'_> {
                 // Clear protocol activity before invoking user code, independently of capability destruction.
                 lowerer.set_boolean_guard(block, source, &clear, false)?;
 
-                let ordinary_shield =
-                    lowerer.cleanup_outcome.is_none() && matches!(invocation_result, BoundCallResult::LazyFuture(_));
-
-                if ordinary_shield {
-                    lowerer.cleanup_shield(
-                        block,
-                        source,
-                        bray_runtime_interface::RuntimeAbiRole::CleanupShieldEnter,
-                    )?;
-                }
-
                 let mut continuations = Vec::new();
 
                 let block = lowerer.lower_scoped_exit_requirements(
@@ -436,7 +425,6 @@ impl Lowerer<'_> {
                     source,
                     callable,
                     &place,
-                    ordinary_shield,
                     &mut continuations,
                 )?;
 
@@ -475,23 +463,8 @@ impl Lowerer<'_> {
                     completion = awaited.value.expect("shielded scope exit publishes its completion result");
                 }
 
-                (block, completion) = lowerer.check_scoped_exit_call(
-                    expression,
-                    block,
-                    source,
-                    ordinary_shield,
-                    &mut continuations,
-                    true,
-                    completion,
-                )?;
-
-                if ordinary_shield {
-                    lowerer.cleanup_shield(
-                        block,
-                        source,
-                        bray_runtime_interface::RuntimeAbiRole::CleanupShieldLeave,
-                    )?;
-                }
+                (block, completion) =
+                    lowerer.check_scoped_exit_call(expression, block, source, &mut continuations, true, completion)?;
 
                 if lowerer.type_representation(result) == Some(RepresentationRole::Result) {
                     let (success, _, error, failure) =
@@ -507,11 +480,15 @@ impl Lowerer<'_> {
                         bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(joined, [])),
                     )?;
 
-                    let error = if lowerer.cleanup_outcome.is_none()
-                        && bray_bound_tree::scoped_exit_completes_result(lowerer.input.unit().view(), expression, exit)
-                    {
+                    // Only an ordinary exit carries its exit node, and only there does a failed
+                    // exit call replace the pending result.
+                    let error = if let Some(exit) = exit
+                        && bray_bound_tree::scoped_exit_completes_result(
+                            lowerer.input.unit().view(),
+                            expression,
+                            Some(exit),
+                        ) {
                         let scope = bray_bound_tree::StorageScope::ScopedResultReplacement(expression);
-                        let exit = exit.expect("local scoped replacement retains its checked exit");
 
                         if let Some(plan) = lowerer.input.scope_exit(scope, exit) {
                             let pending =
@@ -528,13 +505,11 @@ impl Lowerer<'_> {
                             None
                         }
                     } else {
-                        let local = lowerer.cleanup_outcome.is_none();
-
-                        let outcome = match &lowerer.cleanup_outcome {
-                            // The nested incident shares the enclosing outcome's storage paths.
-                            Some(outcome) => outcome.clone(),
-                            None => lowerer.create_cleanup_outcome(error, source)?,
-                        };
+                        // The nested incident shares the enclosing outcome's storage paths.
+                        let outcome = lowerer
+                            .cleanup_outcome
+                            .clone()
+                            .expect("a scope exit runs inside its exit's collection");
 
                         let retention = lowerer.lifecycle_retention(source, invocation_result)?;
 
@@ -548,11 +523,7 @@ impl Lowerer<'_> {
                             (callable, invocation_result),
                         )?;
 
-                        Some(if local {
-                            lowerer.finish_finalizer_outcome(error, source, &outcome, None, &mut None)?
-                        } else {
-                            error
-                        })
+                        Some(error)
                     };
 
                     if let Some(error) = error {
@@ -638,14 +609,7 @@ impl Lowerer<'_> {
         )?;
 
         // Publish ownership before discarding the former success value. A disposal
-        // panic then cleans the error through the existing pending-result path.
-        assert!(
-            self.cleanup_outcome.is_none(),
-            "normal scoped replacement owns its cleanup collection"
-        );
-
-        self.cleanup_outcome = Some(self.create_cleanup_outcome(error, source)?);
-
+        // failure joins the exit's collection, whose failure route abandons the error.
         let mut broadcast = self.begin_cleanup_broadcast(error, source)?;
 
         for &access in plan.cancellation_broadcast() {
@@ -694,24 +658,14 @@ impl Lowerer<'_> {
             }
         }
 
-        let outcome = self
-            .cleanup_outcome
-            .take()
-            .expect("displaced scoped result retains its cleanup collection");
-
-        self.finish_finalizer_outcome(lifecycle, source, &outcome, None, &mut None)
+        Ok(lifecycle)
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "scoped exit outcomes retain selected outcome, shielding, value, and continuation destinations"
-    )]
     pub(super) fn check_scoped_exit_call(
         &mut self,
         expression: BoundExpressionId,
         block: MirBlockId,
         source: &MirSourceAnchor,
-        shielded: bool,
         continuations: &mut Vec<MirBlockId>,
         selected_outcome: bool,
         value: MirOperand,
@@ -722,25 +676,17 @@ impl Lowerer<'_> {
                 .storage_flow()
                 .completion_reports(BoundExecutionSite::ScopedExit(expression));
 
-        if let Some(outcome) = &self.cleanup_outcome {
-            let (completed, value, continuation) =
-                outcome.check_completion(&mut self.builder, block, source, Some(value), reports)?;
+        let outcome = self
+            .cleanup_outcome
+            .as_ref()
+            .expect("a scope exit call runs inside its exit's collection");
 
-            continuations.push(continuation);
+        let (completed, value, continuation) =
+            outcome.check_completion(&mut self.builder, block, source, Some(value), reports)?;
 
-            Ok((completed, value.expect("completed scoped exit retains its result")))
-        } else {
-            let (completed, value) = self.check_ordinary_cleanup(
-                block,
-                source,
-                None,
-                shielded,
-                Some(value),
-                selected_outcome.then_some(BoundExecutionSite::ScopedExit(expression)),
-            )?;
+        continuations.push(continuation);
 
-            Ok((completed, value.expect("completed scoped exit retains its result")))
-        }
+        Ok((completed, value.expect("completed scoped exit retains its result")))
     }
 
     pub(super) fn cleanup_shield(
