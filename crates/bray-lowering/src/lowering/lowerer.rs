@@ -73,6 +73,11 @@ pub(super) struct Lowerer<'unit> {
     /// An entry outside every guarded group has none.
     pub(super) postcondition_guards: Vec<Option<MirPlace>>,
     pub(super) active_scopes: Vec<bray_bound_tree::StorageScope>,
+    /// The owners each scope ends, in declaration order, with the cleanup phases their types need.
+    pub(super) scope_owners:
+        BTreeMap<bray_bound_tree::StorageScope, Vec<(StorageIdentityId, bray_bound_tree::AsyncCleanupPhases)>>,
+    /// The with expression whose body each scope is.
+    pub(super) scoped_uses: BTreeMap<bray_bound_tree::StorageScope, bray_bound_tree::BoundExpressionId>,
     /// Whether the body's locals are cleaned up, so a cleanup of the parameter scope covers only
     /// the parameters.
     pub(super) body_locals_finished: bool,
@@ -102,10 +107,40 @@ pub fn lower_unit(input: LoweringInput<'_>) -> Result<MirUnit, LoweringError> {
     Lowerer::new(input).lower()
 }
 
+/// Maps the body scope of each with expression to that expression.
+fn scoped_uses(
+    input: &LoweringInput<'_>,
+) -> BTreeMap<bray_bound_tree::StorageScope, bray_bound_tree::BoundExpressionId> {
+    input
+        .semantic_selections()
+        .entries()
+        .iter()
+        .filter_map(|entry| {
+            let bray_bound_tree::SemanticSelection::ScopedUse(scoped) = entry.selection() else {
+                return None;
+            };
+
+            let Some(bray_bound_tree::BoundExpression::Structured(expression)) =
+                input.unit().view().expression(scoped.expression())
+            else {
+                panic!("selected scoped use retains its structured expression");
+            };
+
+            let [body] = expression.blocks() else {
+                panic!("selected scoped use retains its sole body");
+            };
+
+            Some((bray_bound_tree::StorageScope::Block(*body), scoped.expression()))
+        })
+        .collect()
+}
+
 impl<'unit> Lowerer<'unit> {
     fn new(input: LoweringInput<'unit>) -> Self {
         let builder = input.mir_builder();
         let parameter_positions = parameter_positions(input.storage_plan());
+        let scope_owners = input.scope_owners();
+        let scoped_uses = scoped_uses(&input);
 
         Self {
             input,
@@ -118,6 +153,8 @@ impl<'unit> Lowerer<'unit> {
             parameter_positions,
             postcondition_guards: Vec::new(),
             active_scopes: Vec::new(),
+            scope_owners,
+            scoped_uses,
             body_locals_finished: false,
             scoped_guards: BTreeMap::new(),
             yield_targets: Vec::new(),
@@ -629,6 +666,7 @@ mod tests {
             .expect("fixture storage must fit its identity space");
 
         let report = MirPlace::new(report_storage, [], report_type);
+        let left = lowerer.exit_scopes(0..0, fixture.unit.root().into());
 
         lowerer
             .finish_abnormal_cleanup(
@@ -637,7 +675,7 @@ mod tests {
                 &source,
                 crate::cleanup_outcome::CleanupFailure::Cancellation(None),
                 crate::lowering::cleanup::CleanupDestination::PropagateCancellation,
-                &[],
+                &left,
                 Some(&shared_place),
             )
             .expect("fixture abnormal cleanup must finish");
@@ -649,7 +687,7 @@ mod tests {
                 &source,
                 crate::cleanup_outcome::CleanupFailure::Cancellation(None),
                 crate::lowering::cleanup::CleanupDestination::Return,
-                &[],
+                &left,
                 Some(&different_place),
             )
             .expect("fixture abnormal cleanup must finish");
@@ -661,7 +699,7 @@ mod tests {
                 &source,
                 crate::cleanup_outcome::CleanupFailure::Cancellation(None),
                 crate::lowering::cleanup::CleanupDestination::PropagateCancellation,
-                &[],
+                &left,
                 Some(&shared_place),
             )
             .expect("fixture abnormal cleanup must finish");
@@ -673,7 +711,7 @@ mod tests {
                 &different_source,
                 crate::cleanup_outcome::CleanupFailure::Cancellation(None),
                 crate::lowering::cleanup::CleanupDestination::PropagateCancellation,
-                &[],
+                &left,
                 Some(&shared_place),
             )
             .expect("fixture abnormal cleanup must finish");
@@ -685,7 +723,7 @@ mod tests {
                 &source,
                 crate::cleanup_outcome::CleanupFailure::Panic(bray_ir::MirOperand::Move(report)),
                 crate::lowering::cleanup::CleanupDestination::PropagatePanic,
-                &[],
+                &left,
                 Some(&shared_place),
             )
             .expect("fixture abnormal cleanup must finish");

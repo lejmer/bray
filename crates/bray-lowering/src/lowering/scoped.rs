@@ -490,11 +490,11 @@ impl Lowerer<'_> {
                         ) {
                         let scope = bray_bound_tree::StorageScope::ScopedResultReplacement(expression);
 
-                        if let Some(plan) = lowerer.input.scope_exit(scope, exit) {
+                        if lowerer.input.exit_is_reachable(scope, exit) {
                             let pending =
                                 pending.expect("normal fallible with completion retains its pending result storage");
 
-                            Some(lowerer.replace_scoped_result(error, source, pending, failure, expression, plan)?)
+                            Some(lowerer.replace_scoped_result(error, source, pending, failure, expression)?)
                         } else {
                             lowerer.set_terminator(
                                 error,
@@ -562,8 +562,9 @@ impl Lowerer<'_> {
         pending: &bray_ir::MirPlace,
         failure: MirOperand,
         expression: BoundExpressionId,
-        plan: &bray_bound_tree::StorageExitDecision,
     ) -> Result<MirBlockId, LoweringError> {
+        let scope = bray_bound_tree::StorageScope::ScopedResultReplacement(expression);
+
         let storage = self.input.storage_plan();
 
         let Some(StorageBinding::Identity(previous)) =
@@ -612,7 +613,7 @@ impl Lowerer<'_> {
         // failure joins the exit's collection, whose failure route abandons the error.
         let broadcast = self.begin_cleanup_broadcast(error, source)?;
 
-        let broadcast = self.push_exit_owners(broadcast, source, bray_ir::MirCleanupPhase::TaskCancellation, plan)?;
+        let broadcast = self.push_exit_owners(broadcast, source, bray_ir::MirCleanupPhase::TaskCancellation, scope)?;
 
         let lifecycle = self
             .builder
@@ -626,7 +627,7 @@ impl Lowerer<'_> {
         );
 
         let lifecycle =
-            self.push_exit_owners(lifecycle, source, bray_ir::MirCleanupPhase::LifecycleResolution, plan)?;
+            self.push_exit_owners(lifecycle, source, bray_ir::MirCleanupPhase::LifecycleResolution, scope)?;
 
         Ok(lifecycle)
     }

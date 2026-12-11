@@ -133,8 +133,18 @@ impl ValueEnds<'_> {
             PathCleanup::Whole(end) => self.whole(at, phase, place, (path, place), *end, ends),
             PathCleanup::Parts { rest, parts } => {
                 let paths = self.facts.move_paths();
+                let projections = (self.types.parts)(place.ty());
 
-                for projection in (self.types.parts)(place.ty()) {
+                for (named, _) in parts {
+                    assert!(
+                        projections
+                            .iter()
+                            .any(|projection| paths.child(path, projection.kind()) == Some(*named)),
+                        "{place:?} ends by its parts, but its type lists no part for {named:?}"
+                    );
+                }
+
+                for projection in projections {
                     let part = MirPlace::new(
                         place.storage(),
                         place.projections().iter().cloned().chain([projection.clone()]),

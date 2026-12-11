@@ -6,7 +6,6 @@ use bray_ir::{
 use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::TypeId;
 
-use crate::input::ScopeExitCleanupStatus;
 use crate::lowering::LoweringError;
 use crate::lowering::inputs::InputExit;
 use crate::lowering::lowerer::Lowerer;
@@ -51,10 +50,7 @@ impl<'unit> Lowerer<'unit> {
             return Ok(lowered);
         };
 
-        if !matches!(
-            self.scope_cleanup_status(StorageScope::Iteration(expression), expression.into()),
-            ScopeExitCleanupStatus::Cleanup
-        ) {
+        if !self.scope_has_cleanup(StorageScope::Iteration(expression)) {
             return Ok(lowered);
         }
 
@@ -98,7 +94,7 @@ impl<'unit> Lowerer<'unit> {
         source: &MirSourceAnchor,
         exit: AnyBoundNodeId,
     ) -> Result<MirBlockId, LoweringError> {
-        if !matches!(self.scope_cleanup_status(scope, exit), ScopeExitCleanupStatus::Cleanup) {
+        if !self.scope_has_cleanup(scope) {
             return Ok(current);
         }
 
@@ -232,7 +228,7 @@ impl<'unit> Lowerer<'unit> {
             return self.finish_scope(scope, current, source, exit);
         }
 
-        let current = if self.scope_cleanup_status(scope, exit) == ScopeExitCleanupStatus::Cleanup {
+        let current = if self.scope_has_cleanup(scope) {
             let continuation = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
             self.finish_cleanup(
@@ -403,16 +399,15 @@ impl<'unit> Lowerer<'unit> {
             && self
                 .active_scopes
                 .last()
-                .is_some_and(|scope| self.scope_cleanup_status(*scope, exit) == ScopeExitCleanupStatus::Unreachable)
+                .is_some_and(|scope| !self.input.exit_is_reachable(*scope, exit))
         {
-            // Constant propagation can leave a syntactic branch with no checked exit.
-            // Consume that reachability result before requesting its cleanup plan.
+            // Constant propagation can leave a syntactic branch that no checked path reaches.
             self.set_terminator(current, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
 
             return Ok(());
         }
 
-        let plans = self.cleanup_plans(scope_depth, exit);
+        let scopes = self.exit_scopes(scope_depth..self.active_scopes.len(), exit);
 
         let input_exit = match &entry {
             CleanupEntry::Ordinary(_) => InputExit::Scope(scope_depth),
@@ -420,7 +415,9 @@ impl<'unit> Lowerer<'unit> {
             CleanupEntry::Cancellation(_) => InputExit::All,
         };
 
-        if self.input_cleanup(input_exit).is_empty() && plans.iter().all(|plan| !plan.has_cleanup()) {
+        if self.input_cleanup(input_exit).is_empty()
+            && scopes.scopes.iter().all(|scope| !self.scope_has_cleanup(*scope))
+        {
             match &entry {
                 CleanupEntry::Ordinary(_) => {
                     return self.set_ordinary_destination(
@@ -448,7 +445,7 @@ impl<'unit> Lowerer<'unit> {
                 source,
                 crate::cleanup_outcome::CleanupFailure::Panic(report),
                 destination,
-                &plans,
+                &scopes,
                 None,
             ),
             CleanupEntry::Cancellation(report) => self.finish_abnormal_cleanup(
@@ -457,25 +454,13 @@ impl<'unit> Lowerer<'unit> {
                 source,
                 crate::cleanup_outcome::CleanupFailure::Cancellation(Some(report)),
                 destination,
-                &plans,
+                &scopes,
                 None,
             ),
             CleanupEntry::Ordinary(coverage) => {
                 self.finish_ordinary_cleanup(current, source, destination, value, exit, scope_depth, coverage)
             }
         }
-    }
-
-    pub(super) fn cleanup_plans(
-        &self,
-        scope_depth: usize,
-        exit: AnyBoundNodeId,
-    ) -> Vec<&'unit bray_bound_tree::StorageExitDecision> {
-        self.input.cleanup_plans(&self.active_scopes, scope_depth, exit)
-    }
-
-    fn scope_cleanup_status(&self, scope: StorageScope, exit: AnyBoundNodeId) -> ScopeExitCleanupStatus {
-        self.input.scope_cleanup_status(scope, exit)
     }
 
     pub(in crate::lowering) fn push_cleanup_access(

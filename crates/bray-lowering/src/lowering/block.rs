@@ -75,7 +75,7 @@ impl Lowerer<'_> {
             self.initial_broadcast =
                 Some(self.frame_broadcast(&source, bray_bound_tree::BoundExecutionSite::Node(body.into()), true)?);
 
-            self.capture_cleanup = self.frame_capture_cleanup(&source, body.into())?;
+            self.capture_cleanup = self.frame_capture_cleanup(&source)?;
 
             let cancellation = self.suspension_cleanup_edge(&source, body.into(), self.initial_frame_retention())?;
 

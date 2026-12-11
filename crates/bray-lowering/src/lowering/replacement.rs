@@ -1,4 +1,4 @@
-use bray_bound_tree::{AsyncStorageCleanupRequirement, BoundExpressionId, StorageReplacementDecision};
+use bray_bound_tree::BoundExpressionId;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirOperand, MirOperationKind, MirPlace,
@@ -7,7 +7,6 @@ use bray_ir::{
 use bray_symbols::{BorrowKind, TypeData};
 
 use super::LoweringError;
-use super::initialization::part_guard_for_place;
 use super::lowerer::Lowerer;
 
 impl Lowerer<'_> {
@@ -67,27 +66,22 @@ impl Lowerer<'_> {
         destination: MirPlace,
         value: MirOperand,
     ) -> Result<MirBlockId, LoweringError> {
-        let plan = self.input.replacement(expression).unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = expression
-            )
-        });
+        // Reinitializing an already moved receiver does not start another destructor. Its executing destructor
+        // retains the original allowance until it returns, and its tail ends the receiver.
+        let receiver = destination.projections().is_empty()
+            && self
+                .receiver_cleanup
+                .as_ref()
+                .is_some_and(|receiver| self.storages.get(&receiver.identity) == Some(&destination.storage()));
 
-        let AsyncStorageCleanupRequirement::Cleanup(phases) = plan.cleanup() else {
+        let phases = self.input_cleanup_phases(destination.ty());
+
+        let Some(phases) = phases.filter(|_| !receiver) else {
             let ty = destination.ty();
 
             self.install_replacement(block, source, destination, value)?;
 
-            let storage = self.input.storage_plan();
-
-            if storage.resolved_projections(plan.access()) == Some(&[])
-                && storage.root_identity(plan.access()).is_some_and(|identity| {
-                    bray_bound_tree::storage_identity_is_destructor_receiver(self.input.unit(), storage, identity)
-                })
-            {
-                // Reinitializing an already moved receiver does not start another destructor.
-                // Its executing destructor retains the original allowance until it returns.
+            if receiver {
                 self.discharge_outgoing_owner(block, source, ty)?;
             }
 
@@ -125,7 +119,12 @@ impl Lowerer<'_> {
             .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         let broadcast = if phases.includes_cancellation() {
-            self.replacement_cleanup(broadcast, source, MirCleanupPhase::TaskCancellation, &destination, plan)?
+            self.push_cleanup_candidates(
+                broadcast,
+                source,
+                MirCleanupPhase::TaskCancellation,
+                &[Self::retained_place(&destination)],
+            )?
         } else {
             broadcast
         };
@@ -140,7 +139,12 @@ impl Lowerer<'_> {
         )?;
 
         let lifecycle = if phases.includes_lifecycle() {
-            self.replacement_cleanup(lifecycle, source, MirCleanupPhase::LifecycleResolution, &destination, plan)?
+            self.push_cleanup_candidates(
+                lifecycle,
+                source,
+                MirCleanupPhase::LifecycleResolution,
+                &[Self::retained_place(&destination)],
+            )?
         } else {
             lifecycle
         };
@@ -154,7 +158,7 @@ impl Lowerer<'_> {
             )
         });
 
-        // Cancellation leaves every active scope, so it follows only a route the checker reached and planned.
+        // The async analysis plans the frame retention of a cancellation route only where it reaches one.
         let may_cancel = self.input.storage_flow().invocation_can_fail(
             bray_bound_tree::BoundExecutionSite::Cleanup(expression.into()),
             bray_symbols::DependencyFailureKind::Cancellation,
@@ -217,63 +221,5 @@ impl Lowerer<'_> {
         )?;
 
         Ok(())
-    }
-
-    fn replacement_cleanup(
-        &mut self,
-        block: MirBlockId,
-        source: &MirSourceAnchor,
-        phase: MirCleanupPhase,
-        place: &MirPlace,
-        plan: &StorageReplacementDecision,
-    ) -> Result<MirBlockId, LoweringError> {
-        if let Some(place) = self.elaborated_replacement(plan.access(), place)? {
-            return self.push_cleanup_candidates(block, source, phase, &[place]);
-        }
-
-        let owned = self.ownership_place(place);
-        let state = self.initialization_guards.get(&owned.storage());
-
-        if let Some(range) = plan.part_range() {
-            let state = state.expect("represented replacement retains its prepared guard partition");
-
-            let cursor = super::arrays::CleanupPartCursor::new(
-                plan.access(),
-                Self::retained_place(place),
-                std::sync::Arc::clone(&state.parts),
-                owned.projections().len(),
-            )
-            .with_range(range);
-
-            return self
-                .push_part_cleanup(block, source, phase, cursor, None)
-                .map(|(block, _)| block);
-        }
-
-        let guard = state.map(|state| {
-            state
-                .parts
-                .iter()
-                .find_map(|part| {
-                    (part.plan.projections().len() == owned.projections().len())
-                        .then(|| part_guard_for_place(part, state.guard.ty(), &owned))
-                        .flatten()
-                        .filter(|(_, dimensions)| *dimensions == part.array_types.len())
-                        .map(|(guard, _)| guard)
-                })
-                .unwrap_or_else(|| Self::retained_place(&state.guard))
-        });
-
-        self.push_guarded_cleanup(
-            block,
-            source,
-            phase,
-            Self::retained_place(place),
-            guard,
-            None,
-            self.input.finalizer_is_complete(plan.expression().into(), plan.access()),
-            None,
-        )
-        .map(|(block, _)| block)
     }
 }
