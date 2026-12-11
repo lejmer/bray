@@ -48,13 +48,6 @@ Lambda expressions do not capture enclosing local bindings.
 
 Lambda bodies are evaluated only when the produced callable value is called.
 
-Boolean fold expressions evaluate their operand once and then iterate it through the selected `Iterable` and `Iterator`
-contracts.
-
-`all(...)` stops iterating after the first `false` element.
-
-`any(...)` stops iterating after the first `true` element.
-
 ## Call arguments and defaults
 
 Explicit call arguments are evaluated in source order.

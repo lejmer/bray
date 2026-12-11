@@ -25,6 +25,7 @@ The compiler-known surface consists of:
 - compiler-known target properties under the ambient `target` path,
 - the compiler-known type-form support trait `Storage<T>`,
 - the compiler-known iteration traits `Iterable`, `Iterator`, and `FiniteIterator`,
+- the compiler-known boolean folds `all(values)` and `any(values)`,
 - the compiler-known conversion traits `ConvertTo<Target>` and `CheckedConvertTo<Target>`,
 - compiler-known indexing traits `ElementIndex<Selector>`, `MutableElementIndex<Selector>`, `SliceIndex<Bound>`, and
   `MutableSliceIndex<Bound>`,

@@ -692,8 +692,8 @@ impl VecMoveIterable = Vec<T>(Iterable)
 
 These three implementations satisfy different exact implementing subjects.
 
-The `for`, `each`, `all`, and `any` expression forms use `Iterable` and `Iterator` through their expression-specific
-iteration source rules.
+The `for` and `each` expression forms use `Iterable` and `Iterator` through their expression-specific iteration source
+rules.
 
 ### Finite iteration
 
@@ -732,6 +732,49 @@ with the default `remaining()`.
 
 A `for` loop over a cursor that implements `FiniteIterator` terminates. A loop over other cursors can still execute
 normally, but it can't take part in `total` execution.
+
+### Boolean folds
+
+`all` and `any` are compiler-known const functions that reduce a finite sequence of `bool` values to one `bool`:
+
+```bray
+const func all<S>(pos values: S) -> bool
+    with(
+        S: Iterable,
+        S(Iterable).Element == bool,
+        S(Iterable).Cursor: FiniteIterator,
+    );
+
+const func any<S>(pos values: S) -> bool
+    with(
+        S: Iterable,
+        S(Iterable).Element == bool,
+        S(Iterable).Cursor: FiniteIterator,
+    );
+```
+
+`all` returns `true` when every element is `true`, and `true` for an empty sequence. `any` returns `true` when at least
+one element is `true`, and `false` for an empty sequence. Both stop advancing the cursor once the result is known: `all`
+after the first `false` element, `any` after the first `true` element.
+
+They are ordinary calls. The argument is passed like any other argument, so `all(&flags)` iterates a borrowed array
+and leaves it in place, and `all(flags)` passes `flags` by value. A generator expression can be the argument:
+
+```bray
+let every_valid = all(
+    {
+        each item in items
+        {
+            yield item.is_valid();
+        }
+    }
+);
+```
+
+Each function calls the selected `iterate` and `next`. Like any generic const function, a call to it is valid in
+constant and predicate contexts only when those selected callables are `const`. A cursor's `next` changes the cursor,
+which the call owns, so a `const mut func next` qualifies under the
+[const rules](../callables/const-functions.md).
 
 ## Trait implementation overload families
 

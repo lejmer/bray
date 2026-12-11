@@ -3,7 +3,7 @@
 An **expression** is a program element that produces a value, an access path, a control-flow outcome, or a compile-time
 entity.
 
-Bray is expression-oriented. Blocks, construction, calls, ranges, matches, generators, boolean folds, `with`,
+Bray is expression-oriented. Blocks, construction, calls, ranges, matches, generators, `with`,
 conversions, borrows, assignments, and control operations are expression forms with types. Their use of values and
 storage follows ownership, borrowing, mutation-authority, and initialization rules. Their completion can create
 destruction or finalization obligations, and their effects, capabilities, and conditions constrain their use.

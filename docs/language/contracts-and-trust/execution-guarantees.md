@@ -52,11 +52,12 @@ Selected operations must preserve observational behavior, including on cleanup a
 computed value is permitted. Publishing local storage identity or changing storage observable outside the computation
 is not.
 
-A selected call takes part in pure execution when its declaration promises `executes(pure)`. It also takes part when
-its declaration promises `executes(confined)` and every entry of its write set, at the call, reaches only storage that
-belongs exclusively to the current computation. Either promise can be unguarded or in a `when(...)` group whose guard
-is available at the call. A call to a `const` function takes part because checked `const` eligibility establishes
-`pure`. The callee's body is never consulted. Compiler-known operations supply their specified semantics directly.
+A selected call takes part in pure execution when its declaration promises `executes(pure)`. It also takes part when its
+declaration promises `executes(confined)` and every entry of its write set, at the call, reaches only storage that
+belongs exclusively to the current computation. Either promise can be unguarded or in a `when(...)` group whose guard is
+available at the call. Checked `const` eligibility establishes `confined`, so a call to a `const` function takes part
+under the same write-set condition. The callee's body is never consulted. Compiler-known operations supply their
+specified semantics directly.
 
 Computing with a supplied timestamp or seed can be pure. Obtaining fresh entropy or advancing generator state
 observable outside the current computation is impure. A generator confined to the computation follows the local
@@ -167,7 +168,8 @@ permitted runtime inputs and transfer owners under the ordinary ownership rules.
 cover one input domain while the same body performs effects for other inputs. Termination is the separate
 `total` property.
 
-Checked `const` eligibility establishes the corresponding `pure` and `total` properties on its valid input domain.
+Checked `const` eligibility establishes the corresponding `confined` and `total` properties on its valid input domain.
+A `const` function whose write set is empty is also `pure`.
 
 Note: `executes(pure)` is not conditional `const`. Even `executes(pure, total)` leaves constant-evaluation and
 predicate-call eligibility subject to their own rules.

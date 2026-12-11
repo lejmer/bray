@@ -169,9 +169,7 @@ The following words are reserved keywords:
 
 ```ebnf
 keyword =
-      "all"
-    | "any"
-    | "as"
+      "as"
     | "assert"
     | "async"
     | "await"

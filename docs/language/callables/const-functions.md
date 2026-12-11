@@ -19,16 +19,22 @@ const func max(pos a: i32, pos b: i32) -> i32
 A const function is valid in constant expressions, predicate expressions, contract expressions, and static constraint
 contexts when its arguments are valid in that context and its ordinary callable contract is satisfied.
 
-A const function must be pure, deterministic, total for valid inputs, terminating, observational, effect-free, and
-allocation-free.
+A const function must be confined, deterministic, total for valid inputs, observational, and allocation-free.
 
 A const function can compute with its supplied values and mutate storage confined to its own computation, subject to
 the [purity rules](../contracts-and-trust/execution-guarantees.md#pure-execution). A local reference does not establish
 that its referent is local. The proof includes selected calls, cleanup and every completion path.
 
-A const function cannot mutate storage observable outside the computation, read changing ambient state, perform I/O,
-start tasks, await, suspend, catch or raise panics as runtime behavior, use effectful runtime dynamic dispatch, or
-depend on runtime identity.
+A const function can also change the storage its [write set](effects-and-capabilities.md#write-sets) names. That
+storage can be reached only through `&mut` borrows and owned parameters, so without a `writes(...)` clause the write
+set of a const function is the storage its parameters and receiver reach that way. It never includes a static or
+`external`. A call to a const function in a constant, predicate, contract or static constraint context is valid only
+when its write set, at the call, reaches only storage that belongs exclusively to the evaluating computation. A cursor
+method such as `const mut func next()` is valid on a cursor the computation owns.
+
+A const function cannot change storage outside its write set, read changing ambient state, perform I/O, start tasks,
+await, suspend, catch or raise panics as runtime behavior, use effectful runtime dynamic dispatch, or depend on
+runtime identity.
 
 The body of a const function is checked in constant-evaluation context.
 

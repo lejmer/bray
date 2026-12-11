@@ -70,9 +70,7 @@ not-block-comment-delimiter =
     ? any Unicode scalar value sequence that does not begin a block comment delimiter or end the current block comment ? ;
 
 keyword =
-      "all"
-    | "any"
-    | "as"
+      "as"
     | "assert"
     | "async"
     | "await"

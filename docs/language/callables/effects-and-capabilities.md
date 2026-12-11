@@ -125,11 +125,10 @@ A call to `reset` can change `counter.value` and nothing else the caller can rea
 and `log` stay available across it.
 
 `external` stands for storage outside the program, as [contract clauses](../contracts-and-trust/contract-clauses.md)
-define. That includes operating system and device state, the storage of calls whose bodies the program doesn't
-contain, the storage of other tasks and threads, and storage the program has handed to code it can't see. A call that
-may touch any of these writes `external`. Foreign declarations and callable types without a `writes(...)` clause write
-`external` by default, like any other
-callable.
+define. That includes operating system and device state, the storage of calls whose bodies the program doesn't contain,
+the storage of other tasks and threads, and storage the program has handed to code it can't see. A call that may touch
+any of these writes `external`. Foreign declarations and callable types without a `writes(...)` clause write `external`
+by default, like any other callable.
 
 A write through a raw pointer changes the storage reachable from the access path the pointer was derived from. A
 pointer derived from a parameter's field reaches only what that field reaches, which excludes the fields around it. A

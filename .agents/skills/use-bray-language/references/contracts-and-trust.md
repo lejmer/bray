@@ -109,7 +109,7 @@ trusted predicate readable_byte(pointer: DataPointer<u8>);
 
 Predicate parameters have names and types without callable ownership modifiers or defaults. Predicate declarations can be module-level, type-associated, trait requirements or defaults, and trait implementation fulfillments.
 
-Predicate expressions are pure, deterministic, total, terminating, and observational. They can use literals, parameters, constants, observable fields and structural values, exact arithmetic, Boolean operators, comparisons, conditional expressions, predicate calls, predicate-valid callable calls, and finite bounded `all(...)` or `any(...)` folds. `result` is additionally available in a postcondition predicate context.
+Predicate expressions are pure, deterministic, total, terminating, and observational. They can use literals, parameters, constants, observable fields and structural values, exact arithmetic, Boolean operators, comparisons, conditional expressions, predicate calls, const callable calls such as `all(...)` and `any(...)`, and generator expressions over finite sources. `result` is additionally available in a postcondition predicate context.
 
 A callable declaration or lambda invoked from a predicate expression must expose `const`, including calls through values, aliases, selected implementations and compiled interfaces. Its selected contract, arguments, requirements, body operations and result must all be valid in predicate-expression context. Ordinary runtime callers of const functions do not themselves need `const`.
 

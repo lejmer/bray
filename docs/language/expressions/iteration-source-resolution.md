@@ -7,8 +7,7 @@ Iteration-bearing expressions include:
 
 - `for` expressions,
 - array generator expressions,
-- general generator iteration expressions,
-- boolean fold expressions.
+- general generator iteration expressions.
 
 An iteration source is resolved in one of three access modes:
 

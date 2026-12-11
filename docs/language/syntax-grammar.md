@@ -373,7 +373,6 @@ primary-expression =
     | catch-expression
     | await-expression
     | type-form-construction-expression
-    | boolean-fold-expression
     | yield-expression
     | return-expression
     | panic-expression
@@ -670,35 +669,6 @@ The source position uses the shared `iteration-source` grammar, including option
 
 The body is parsed as a block expression in generator-iteration context. Yield handling, element typing, cardinality,
 finiteness, ownership, borrowing, effects, and context-specific validity are semantic checks.
-
-### Boolean fold expressions
-
-[Boolean fold expressions](expressions/boolean-fold-expressions.md) defines operand requirements and short-circuit
-iteration.
-
-A `boolean-fold-expression` reduces one operand with `all(...)` or `any(...)`.
-
-```ebnf
-boolean-fold-expression =
-      all-expression
-    | any-expression ;
-
-all-expression =
-    "all" "(" boolean-fold-operand ")" ;
-
-any-expression =
-    "any" "(" boolean-fold-operand ")" ;
-
-boolean-fold-operand =
-    expression ;
-```
-
-The operand uses ordinary expression syntax. It can be a generator expression or another finite bounded iterable
-expression.
-
-`all` and `any` are parsed as boolean fold expressions, not ordinary calls.
-
-Element type, finiteness, boundedness, iteration contracts, and context-specific validity are semantic checks.
 
 ### Block expressions
 

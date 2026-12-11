@@ -66,8 +66,6 @@ The general generator expression completes with the generated value.
 
 Production completes before a consumer begins iterating the generated value.
 
-Boolean `all` and `any` consumers evaluate the complete generator operand before short-circuiting their iteration.
-
 The top-level generator iteration expression itself completes as `unit`.
 
 Shared iteration over a generator yields values when its element type is copyable.

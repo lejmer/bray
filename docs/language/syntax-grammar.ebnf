@@ -222,7 +222,6 @@ primary-expression =
     | catch-expression
     | await-expression
     | type-form-construction-expression
-    | boolean-fold-expression
     | yield-expression
     | return-expression
     | panic-expression
@@ -399,19 +398,6 @@ general-generator-expression =
 
 generator-iteration-expression =
     "each" irrefutable-pattern "in" iteration-source block-expression ;
-
-boolean-fold-expression =
-      all-expression
-    | any-expression ;
-
-all-expression =
-    "all" "(" boolean-fold-operand ")" ;
-
-any-expression =
-    "any" "(" boolean-fold-operand ")" ;
-
-boolean-fold-operand =
-    expression ;
 
 block-expression =
     "{" { block-item } "}" ;

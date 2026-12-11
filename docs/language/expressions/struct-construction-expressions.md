@@ -157,5 +157,5 @@ supplied fields and omitted defaults.
 
 - [Language index](../index.md)
 - [Expressions index](../expressions.md)
-- Previous: [Boolean fold expressions](boolean-fold-expressions.md)
+- Previous: [General generator iteration expressions](general-generator-iteration-expressions.md)
 - Next: [Union variant construction expressions](union-variant-construction-expressions.md)
