@@ -57,6 +57,7 @@ pub(crate) use place::ExecutionStorageSelection;
 pub(crate) use place::ExecutionValues;
 pub use place::{ComponentPath, ExecutionPlace, PlaceRoot, ValueName, ValueOrigin};
 
+pub(crate) use portable::decode as decode_condition;
 pub use portable::{execution_condition_from_term, execution_condition_from_type_term, execution_condition_term};
 
 pub use clause::ExecutionClauseId;
