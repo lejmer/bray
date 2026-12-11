@@ -291,6 +291,11 @@ impl<'body> BodyTerms<'body> {
         Self { analysis, results }
     }
 
+    /// Returns the term of a value an operation other than arithmetic or a comparison defines.
+    pub fn value(&self, value: MirValueId) -> ExecutionCondition {
+        self.analysis.opaque_value(value)
+    }
+
     /// Returns the term of an operand read at a location.
     pub fn operand_at(&self, location: BodyLocation, operand: &MirOperand) -> ExecutionCondition {
         let block = self.analysis.facts.block(location);

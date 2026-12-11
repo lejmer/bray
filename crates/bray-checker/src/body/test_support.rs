@@ -145,6 +145,25 @@ impl Body {
             .expect("a binary operation has a result")
     }
 
+    /// Calls a callee without a body of its own on positional arguments and returns the result.
+    pub(super) fn call(&mut self, block: MirBlockId, arguments: impl IntoIterator<Item = MirOperand>) -> MirValueId {
+        let call = bray_ir::MirCall::protocol(
+            bray_ir::MirCallTarget::Lifecycle {
+                role: bray_ir::MirGeneratedLifecycleRole::Quiesce,
+                ty: self.ty,
+            },
+            bray_bound_tree::BoundCallResult::Immediate(self.ty),
+            arguments,
+            [],
+        );
+
+        self.builder
+            .push_operation(block, self.source.clone(), MirOperationKind::Call(call), Some(self.ty))
+            .expect("test operation fits")
+            .result()
+            .expect("a call has a result")
+    }
+
     /// Finishes the body and returns the store that owns its constants.
     pub(super) fn finish_with_constants(self, entry: MirBlockId) -> (MirUnit, bray_symbols::SemanticValueStore) {
         (self.builder.finish(entry), self.values)
