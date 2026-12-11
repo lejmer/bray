@@ -25,5 +25,5 @@ pub use facts::{BodyFacts, MovePathId, MovePaths};
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{Loan, LoanAnalysis, LoanConflict, LoanId, LoanState, Loans, loan_conflicts};
-pub use obligations::Obligations;
+pub use obligations::{CallClauses, Obligations};
 pub use terms::{BodyTerms, BodyValueName, TermAnalysis, TermState};

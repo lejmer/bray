@@ -69,8 +69,10 @@ fn value_end((initialized, uninitialized): (bool, bool), path: MovePathId) -> Va
 /// An owner that may hold a borrow of another owner, directly or through what it borrows, ends first. Owners without
 /// such a dependency end in reverse declaration order. `owners` lists the owners in declaration order.
 ///
-/// The checked body has no dependency cycle between owners that end together, because a cycle needs a write to an owner
-/// while a borrow of it is active.
+/// Two owners can't really borrow from each other, because that needs a write to an owner while a borrow of it is
+/// active. The loans only say what an owner may hold, though, and a call is assumed to store what its arguments hold
+/// behind each mutable borrow it receives. So owners passed to one call can seem to depend on each other. When every
+/// remaining owner seems to wait for another, the last declared of them ends first, as it would without dependencies.
 pub fn cleanup_order(loans: &Loans, state: &LoanState, owners: &[MirStorageId]) -> Vec<MirStorageId> {
     let depends_on = owners
         .iter()
@@ -96,7 +98,8 @@ pub fn cleanup_order(loans: &Loans, state: &LoanState, owners: &[MirStorageId]) 
             .find(|candidate| {
                 !ended[*candidate] && (0..owners.len()).all(|holder| ended[holder] || !depends_on[holder][*candidate])
             })
-            .unwrap_or_else(|| panic!("owners {owners:?} ending together borrow from each other in a cycle"));
+            .or_else(|| (0..owners.len()).rev().find(|candidate| !ended[*candidate]))
+            .expect("an owner is still pending");
 
         ended[next] = true;
         order.push(owners[next]);
@@ -108,7 +111,7 @@ pub fn cleanup_order(loans: &Loans, state: &LoanState, owners: &[MirStorageId]) 
 #[cfg(test)]
 mod tests {
     use bray_ir::{MirBlockId, MirEdge, MirOperand, MirPlace, MirStorageId, MirStorageKind, MirUnit};
-    use bray_symbols::BorrowKind;
+    use bray_symbols::{BorrowKind, TypeId};
 
     use super::{PathCleanup, ValueEnd, cleanup_order};
     use crate::body::dataflow::{BodyLocation, solve_forward};
@@ -239,8 +242,17 @@ mod tests {
     }
 
     fn order_before_terminator(unit: &MirUnit, block: MirBlockId, owners: &[&MirPlace]) -> Vec<MirStorageId> {
+        order_with_carriers(unit, block, owners, &|_| true)
+    }
+
+    fn order_with_carriers(
+        unit: &MirUnit,
+        block: MirBlockId,
+        owners: &[&MirPlace],
+        carries_borrows: &dyn Fn(TypeId) -> bool,
+    ) -> Vec<MirStorageId> {
         let facts = BodyFacts::new(unit);
-        let loans = Loans::new(unit);
+        let loans = Loans::new(unit, carries_borrows);
         let analysis = LoanAnalysis::new(unit, &loans);
         let results = solve_forward(unit, &facts, &analysis);
         let owners = owners.iter().map(|owner| owner.storage()).collect::<Vec<_>>();
@@ -253,6 +265,89 @@ mod tests {
         });
 
         order.expect("the block's terminator is replayed")
+    }
+
+    #[test]
+    fn owners_that_seem_to_borrow_each_other_end_in_reverse_declaration_order() {
+        // The call may store each borrow in the other owner, so each seems to hold a borrow of the other.
+        let mut body = Body::new();
+
+        let [first, second] = [
+            body.storage(MirStorageKind::Local),
+            body.storage(MirStorageKind::Local),
+        ];
+
+        let entry = body.block();
+        let first_access = body.borrow(entry, BorrowKind::Mutable, &first);
+        let second_access = body.borrow(entry, BorrowKind::Mutable, &second);
+
+        body.call(
+            entry,
+            [
+                MirOperand::Value(first_access),
+                MirOperand::Value(second_access),
+            ],
+        );
+
+        body.end(entry, RETURN);
+
+        let unit = body.finish(entry);
+
+        assert_eq!(
+            order_before_terminator(&unit, entry, &[&first, &second]),
+            [second.storage(), first.storage()]
+        );
+    }
+
+    #[test]
+    fn results_that_cannot_carry_a_borrow_link_no_owners() {
+        // Each call returns a count computed with one owner and hands it to a call that changes the other, as a buffer
+        // and a list of offsets into it do.
+        let mut body = Body::new();
+
+        let count = body
+            .values
+            .intern_type(bray_symbols::TypeData::tuple([body.ty]))
+            .expect("the count type interns");
+
+        let [first, second] = [
+            body.storage(MirStorageKind::Local),
+            body.storage(MirStorageKind::Local),
+        ];
+
+        let entry = body.block();
+        let first_access = body.borrow(entry, BorrowKind::Mutable, &first);
+        let first_count = body.call_returning(entry, [MirOperand::Value(first_access)], count);
+        let second_access = body.borrow(entry, BorrowKind::Mutable, &second);
+
+        body.call(
+            entry,
+            [
+                MirOperand::Value(second_access),
+                MirOperand::Value(first_count),
+            ],
+        );
+
+        let second_again = body.borrow(entry, BorrowKind::Mutable, &second);
+        let second_count = body.call_returning(entry, [MirOperand::Value(second_again)], count);
+        let first_again = body.borrow(entry, BorrowKind::Mutable, &first);
+
+        body.call(
+            entry,
+            [
+                MirOperand::Value(first_again),
+                MirOperand::Value(second_count),
+            ],
+        );
+
+        body.end(entry, RETURN);
+
+        let unit = body.finish(entry);
+
+        assert_eq!(
+            order_with_carriers(&unit, entry, &[&first, &second], &|ty| ty != count),
+            [second.storage(), first.storage()]
+        );
     }
 
     #[test]

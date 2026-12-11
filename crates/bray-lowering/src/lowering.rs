@@ -2,6 +2,7 @@ mod arrays;
 mod asynchronous;
 mod block;
 mod cleanup;
+mod elaboration;
 mod error;
 pub(crate) mod expression;
 mod initialization;
@@ -19,5 +20,6 @@ mod requirements;
 mod scoped;
 
 pub use asynchronous::lower_execution_requirements;
+pub use elaboration::{elaborate_cleanup, elaborated_cleanup_parts};
 pub use error::LoweringError;
 pub use lowerer::lower_unit;

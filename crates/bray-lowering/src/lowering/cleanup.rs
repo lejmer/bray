@@ -4,7 +4,6 @@ mod frame;
 mod lifecycle;
 mod ordinary;
 mod outcomes;
-mod schedule;
 mod steps;
 
 pub(super) use control::TerminalState;

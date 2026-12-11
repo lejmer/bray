@@ -32,6 +32,7 @@ pub struct MirUnitBuilder {
     kind: MirUnitKind,
     frame_descriptor: Option<MirFrameDescriptor>,
     cleanup_continuation: Option<crate::MirCleanupContinuation>,
+    cleanup_candidates: Vec<MirOperationId>,
     blocks: Vec<MirBlockBuilder>,
     operations: Vec<MirOperation>,
     removed_operations: Vec<MirOperationId>,
@@ -55,6 +56,7 @@ impl MirUnitBuilder {
             kind: unit.kind.clone(),
             frame_descriptor: None,
             cleanup_continuation: None,
+            cleanup_candidates: Vec::new(),
             blocks: Vec::new(),
             operations: Vec::new(),
             removed_operations: Vec::new(),
@@ -183,6 +185,7 @@ impl MirUnitBuilder {
             kind: MirUnitKind::Synchronous,
             frame_descriptor: None,
             cleanup_continuation: None,
+            cleanup_candidates: Vec::new(),
             blocks: Vec::new(),
             operations: Vec::new(),
             removed_operations: Vec::new(),
@@ -208,6 +211,7 @@ impl MirUnitBuilder {
             kind,
             frame_descriptor: None,
             cleanup_continuation: None,
+            cleanup_candidates: Vec::new(),
             blocks: Vec::new(),
             operations: Vec::new(),
             removed_operations: Vec::new(),
@@ -237,6 +241,7 @@ impl MirUnitBuilder {
             kind,
             frame_descriptor: None,
             cleanup_continuation: None,
+            cleanup_candidates: Vec::new(),
             blocks: Vec::new(),
             operations: Vec::new(),
             removed_operations: Vec::new(),
@@ -264,6 +269,7 @@ impl MirUnitBuilder {
             kind: MirUnitKind::ExecutableHost(host),
             frame_descriptor: None,
             cleanup_continuation: None,
+            cleanup_candidates: Vec::new(),
             blocks: Vec::new(),
             operations: Vec::new(),
             removed_operations: Vec::new(),
@@ -290,6 +296,7 @@ impl MirUnitBuilder {
             kind,
             frame_descriptor: None,
             cleanup_continuation: None,
+            cleanup_candidates: Vec::new(),
             blocks: Vec::new(),
             operations: Vec::new(),
             removed_operations: Vec::new(),
@@ -580,6 +587,25 @@ impl MirUnitBuilder {
         self.cleanup_continuation = Some(continuation);
     }
 
+    /// Marks the last effect of a block as a cleanup candidate: the cleanup of a whole owner whose scope ends there,
+    /// which cleanup elaboration replaces with the ends the body check decides.
+    pub fn mark_cleanup_candidate(&mut self, block: MirBlockId) {
+        let operation = *self.blocks[self.block_index(block)]
+            .operations
+            .last()
+            .expect("a cleanup candidate is the last effect of its block");
+
+        let index = operation.to_index().expect("operation slot fits usize");
+
+        assert!(
+            matches!(&self.operations[index].kind, MirOperationKind::Cleanup { place, .. } if place.projections().is_empty()),
+            "a cleanup candidate cleans a whole owner: {:?}",
+            self.operations[index].kind
+        );
+
+        self.cleanup_candidates.push(operation);
+    }
+
     /// Completes the MIR unit after its producers have established their contracts.
     pub fn finish(mut self, entry: MirBlockId) -> MirUnit {
         self.compact_removed_effects();
@@ -613,6 +639,11 @@ impl MirUnitBuilder {
             kind: self.kind,
             frame_descriptor: self.frame_descriptor,
             cleanup_continuation: self.cleanup_continuation,
+            cleanup_candidates: {
+                self.cleanup_candidates.sort_unstable();
+
+                self.cleanup_candidates.into()
+            },
             entry,
             blocks: blocks.into(),
             operations: self.operations.into(),
@@ -664,6 +695,11 @@ impl MirUnitBuilder {
                 *operation = mappings[operation.to_index().expect("block effect has a local slot")]
                     .expect("removed effect no longer belongs to a block");
             }
+        }
+
+        for candidate in &mut self.cleanup_candidates {
+            *candidate = mappings[candidate.to_index().expect("cleanup candidate has a local slot")]
+                .expect("a cleanup candidate stays in its block");
         }
 
         for value in &mut self.values {

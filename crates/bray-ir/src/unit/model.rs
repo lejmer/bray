@@ -225,6 +225,7 @@ pub struct MirUnit {
     pub(super) kind: MirUnitKind,
     pub(super) frame_descriptor: Option<MirFrameDescriptor>,
     pub(super) cleanup_continuation: Option<crate::MirCleanupContinuation>,
+    pub(super) cleanup_candidates: Arc<[MirOperationId]>,
     pub(super) entry: MirBlockId,
     pub(super) blocks: Arc<[MirBlock]>,
     pub(super) operations: Arc<[MirOperation]>,
@@ -275,6 +276,16 @@ impl MirUnit {
     /// Returns receiver cleanup that resumes in the caller's owning continuation.
     pub const fn cleanup_continuation(&self) -> Option<&crate::MirCleanupContinuation> {
         self.cleanup_continuation.as_ref()
+    }
+
+    /// Returns the cleanup candidates that elaboration has not replaced yet, in operation order.
+    pub fn cleanup_candidates(&self) -> &[MirOperationId] {
+        &self.cleanup_candidates
+    }
+
+    /// Returns whether an operation is a cleanup candidate.
+    pub fn is_cleanup_candidate(&self, operation: MirOperationId) -> bool {
+        self.cleanup_candidates.binary_search(&operation).is_ok()
     }
 
     /// Retains only the synchronous body after its cleanup entries have been handed to callers.

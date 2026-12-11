@@ -120,7 +120,7 @@ impl MirValueEnd {
 
 /// Applies a cleanup plan to a checked body.
 ///
-/// Each exit's candidates must be consecutive whole-owner cleanups of one phase at the end of their block's effects, and
+/// The plan replaces every cleanup candidate of the body. Each exit's candidates must be consecutive whole-owner cleanups of one phase at the end of their block's effects, and
 /// the block's terminator must read no SSA value, so the exit can continue in a new block. Each value end becomes the
 /// last effect of its own block, in the exit's phase and collection. A complete lifecycle end becomes a destruction. A flagged end runs only on the branch where its drop flag is set. Each drop flag is a
 /// boolean of `flag_type` that starts set for a parameter's value and clear otherwise, and follows every effect on its
@@ -133,11 +133,22 @@ pub fn elaborate_cleanup(
 ) -> Result<MirUnit, MirCapacityError> {
     let mut builder = MirUnitBuilder::for_expansion(capability, unit);
 
+    // Elaboration adds no frame state, so an async body keeps its layout.
+    if let Some(descriptor) = unit.frame_descriptor() {
+        builder.set_frame_descriptor(descriptor.clone());
+    }
+
     let candidates = plan
         .exits()
         .iter()
         .flat_map(|exit| exit.candidates().iter().copied())
         .collect::<BTreeSet<_>>();
+
+    assert!(
+        candidates.iter().eq(unit.cleanup_candidates()),
+        "the plan for {:?} replaces exactly the body's cleanup candidates",
+        unit.key()
+    );
 
     let flags = plan
         .flags()
@@ -160,7 +171,6 @@ pub fn elaborate_cleanup(
     };
 
     elaboration.place_flags(&mut builder, &candidates)?;
-    elaboration.start(&mut builder)?;
 
     for exit in plan.exits() {
         elaboration.exit(&mut builder, exit)?;
@@ -181,12 +191,26 @@ struct Elaboration<'plan> {
     plan: &'plan MirCleanupPlan,
     flags: &'plan [MirStorageId],
     flag_type: TypeId,
-    /// Stores that run when control enters a block.
-    entries: BTreeMap<MirBlockId, Vec<(MirSourceAnchor, usize, bool)>>,
+    /// Stores that a block receives from its only predecessor, or the entry block's first stores.
+    entries: BTreeMap<MirBlockId, Vec<FlagStore>>,
+}
+
+/// One store of a drop flag.
+#[derive(Clone)]
+struct FlagStore {
+    source: MirSourceAnchor,
+    flag: usize,
+    set: bool,
+    initialize: bool,
 }
 
 impl Elaboration<'_> {
-    /// Adds a store after each effect that changes whether a flagged place holds a value.
+    /// Adds the stores that keep each drop flag up to date.
+    ///
+    /// Control leaves a block only at its terminator, so a flag matters only where a block ends. Each block applies the
+    /// stores its effects need after its other effects, in effect order, which keeps its operations in the unit's order.
+    /// The outcome check of a call must follow the call, so such a block hands its stores to each successor, which has
+    /// no other predecessor. The entry block first sets each flag: set for a parameter's value, clear otherwise.
     fn place_flags(
         &mut self,
         builder: &mut MirUnitBuilder,
@@ -196,77 +220,6 @@ impl Elaboration<'_> {
             return Ok(());
         }
 
-        for (block, data) in self.unit.blocks_with_ids() {
-            let terminator = data.terminator();
-            let checked = matches!(terminator.kind(), MirTerminatorKind::CheckCallOutcome { .. });
-            let mut operations = Vec::new();
-
-            for (position, operation) in data.operations().iter().enumerate() {
-                operations.push(*operation);
-
-                if candidates.contains(operation) {
-                    continue;
-                }
-
-                let effect = self.unit.operation(*operation).expect("a block lists operations of its body");
-                let stores = self.stores(|visit| effect.kind().for_each_place_effect(visit));
-
-                if checked && position + 1 == data.operations().len() {
-                    // The outcome check must follow the effect it checks, so its stores run in each successor.
-                    terminator.kind().for_each_successor_edge(|successor| {
-                        self.enter(successor.target(), effect.source(), &stores);
-                    });
-                } else {
-                    for (flag, set) in stores {
-                        operations.push(self.store(builder, block, effect.source(), flag, set, false)?);
-                    }
-                }
-            }
-
-            let mut stores = self.stores(|visit| terminator.kind().for_each_place_effect(visit));
-            let mut successors = Vec::new();
-
-            terminator.kind().for_each_successor_edge(|successor| {
-                successors.push((successor.target(), self.stores(|visit| successor.for_each_place_effect(visit))));
-            });
-
-            if let [(_, edge)] = successors.as_slice() {
-                // With one successor, the edge's effects happen whenever the block ends.
-                stores.extend_from_slice(edge);
-            } else {
-                for (target, edge) in &successors {
-                    self.enter(*target, terminator.source(), edge);
-                }
-            }
-
-            for (flag, set) in stores {
-                operations.push(self.store(builder, block, terminator.source(), flag, set, false)?);
-            }
-
-            builder.set_block_operations(block, operations);
-        }
-
-        for (block, stores) in std::mem::take(&mut self.entries) {
-            assert_eq!(
-                predecessors(self.unit, block),
-                1,
-                "drop flag stores at the start of {block:?} in {:?} need a block with one predecessor",
-                self.unit.key()
-            );
-
-            let stores = stores
-                .into_iter()
-                .map(|(source, flag, set)| self.store(builder, block, &source, flag, set, false))
-                .collect::<Result<Vec<_>, _>>()?;
-
-            prepend(builder, block, stores);
-        }
-
-        Ok(())
-    }
-
-    /// Sets each drop flag at the start of the body: set for a parameter's value, clear otherwise.
-    fn start(&self, builder: &mut MirUnitBuilder) -> Result<(), MirCapacityError> {
         let entry = self.unit.entry();
 
         assert_eq!(
@@ -276,7 +229,7 @@ impl Elaboration<'_> {
             self.unit.key()
         );
 
-        let stores = self
+        let initial = self
             .plan
             .flags()
             .iter()
@@ -285,22 +238,153 @@ impl Elaboration<'_> {
                 let storage = self.unit.storage(place.storage()).expect("a flag place names a body storage");
                 let set = matches!(storage.kind(), MirStorageKind::Parameter(_));
 
-                self.store(builder, entry, storage.source(), flag, set, true)
+                FlagStore {
+                    source: storage.source().clone(),
+                    flag,
+                    set,
+                    initialize: true,
+                }
             })
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect();
 
-        prepend(builder, entry, stores);
+        self.entries.insert(entry, initial);
+
+        for block in self.handoff_order() {
+            let data = self.unit.block(block).expect("the order lists blocks of the body");
+            let terminator = data.terminator();
+            let mut stores = self.entries.remove(&block).unwrap_or_default();
+
+            for operation in data.operations() {
+                if !candidates.contains(operation) {
+                    let effect = self.unit.operation(*operation).expect("a block lists operations of its body");
+
+                    self.stores(effect.source(), &mut stores, |visit| effect.kind().for_each_place_effect(visit));
+                }
+            }
+
+            self.stores(terminator.source(), &mut stores, |visit| {
+                terminator.kind().for_each_place_effect(visit)
+            });
+
+            let mut edges = Vec::new();
+
+            terminator.kind().for_each_successor_edge(|successor| {
+                let mut edge = Vec::new();
+
+                self.stores(terminator.source(), &mut edge, |visit| successor.for_each_place_effect(visit));
+                edges.push((successor.target(), edge));
+            });
+
+            if let [(_, edge)] = edges.as_mut_slice() {
+                // With one successor, the edge's effects happen whenever the block ends.
+                stores.append(edge);
+            }
+
+            let hands_off = matches!(terminator.kind(), MirTerminatorKind::CheckCallOutcome { .. });
+
+            if edges.len() > 1 || hands_off {
+                for (target, mut edge) in edges {
+                    if hands_off {
+                        edge.splice(0..0, stores.iter().cloned());
+                    }
+
+                    if edge.is_empty() {
+                        continue;
+                    }
+
+                    assert_eq!(
+                        predecessors(self.unit, target),
+                        1,
+                        "drop flag stores entering {target:?} in {:?} need a block with one predecessor",
+                        self.unit.key()
+                    );
+
+                    self.entries.entry(target).or_default().extend(edge);
+                }
+            }
+
+            if hands_off {
+                continue;
+            }
+
+            let pushed = stores
+                .into_iter()
+                .map(|store| self.store(builder, block, &store))
+                .collect::<Result<Vec<_>, _>>()?;
+
+            // The exit's candidates end the block's effects and follow its stores.
+            let mut operations = data
+                .operations()
+                .iter()
+                .copied()
+                .filter(|operation| !candidates.contains(operation))
+                .collect::<Vec<_>>();
+
+            operations.extend(pushed);
+
+            operations.extend(
+                data.operations()
+                    .iter()
+                    .copied()
+                    .filter(|operation| candidates.contains(operation)),
+            );
+
+            builder.set_block_operations(block, operations);
+        }
+
+        assert!(
+            self.entries.is_empty(),
+            "every block that receives drop flag stores in {:?} is visited after the block that hands them off",
+            self.unit.key()
+        );
 
         Ok(())
     }
 
-    /// Returns the flag stores that the visited effects need, in effect order.
+    /// Orders the blocks so that a block that receives stores from its only predecessor comes after it: depth first from
+    /// each block without predecessors, then the rest.
+    fn handoff_order(&self) -> Vec<MirBlockId> {
+        let blocks = self.unit.blocks_with_ids().map(|(block, _)| block).collect::<Vec<_>>();
+        let mut visited = BTreeSet::new();
+        let mut order = Vec::with_capacity(blocks.len());
+
+        let roots = blocks
+            .iter()
+            .copied()
+            .filter(|block| predecessors(self.unit, *block) == 0)
+            .chain(blocks.iter().copied());
+
+        for root in roots {
+            let mut pending = vec![root];
+
+            while let Some(block) = pending.pop() {
+                if !visited.insert(block) {
+                    continue;
+                }
+
+                order.push(block);
+
+                let terminator = self.unit.block(block).expect("a successor is a block of the body").terminator();
+                let mut successors = Vec::new();
+
+                terminator
+                    .kind()
+                    .for_each_successor_edge(|successor| successors.push(successor.target()));
+
+                pending.extend(successors.into_iter().rev());
+            }
+        }
+
+        order
+    }
+
+    /// Appends the flag stores that the visited effects need, in effect order.
     fn stores(
         &self,
+        source: &MirSourceAnchor,
+        stores: &mut Vec<FlagStore>,
         effects: impl FnOnce(&mut dyn FnMut(MirStorageId, &[MirProjection], MirPlaceEffect)),
-    ) -> Vec<(usize, bool)> {
-        let mut stores = Vec::new();
-
+    ) {
         effects(&mut |storage, projections, effect| {
             let set = match effect {
                 MirPlaceEffect::Initialize | MirPlaceEffect::Assign => true,
@@ -310,48 +394,37 @@ impl Elaboration<'_> {
 
             for (flag, place) in self.plan.flags().iter().enumerate() {
                 if place.storage() == storage && place.projections().starts_with(projections) {
-                    stores.push((flag, set));
+                    stores.push(FlagStore {
+                        source: source.clone(),
+                        flag,
+                        set,
+                        initialize: false,
+                    });
                 }
             }
         });
-
-        stores
-    }
-
-    fn enter(&mut self, block: MirBlockId, source: &MirSourceAnchor, stores: &[(usize, bool)]) {
-        if stores.is_empty() {
-            return;
-        }
-
-        self.entries
-            .entry(block)
-            .or_default()
-            .extend(stores.iter().map(|(flag, set)| (source.clone(), *flag, *set)));
     }
 
     fn store(
         &self,
         builder: &mut MirUnitBuilder,
         block: MirBlockId,
-        source: &MirSourceAnchor,
-        flag: usize,
-        set: bool,
-        initialize: bool,
+        store: &FlagStore,
     ) -> Result<MirOperationId, MirCapacityError> {
         let kind = MirOperationKind::Store {
-            kind: if initialize {
+            kind: if store.initialize {
                 MirStoreKind::Initialize
             } else {
                 MirStoreKind::Assign
             },
-            destination: flag_place(self.flags, flag, self.flag_type),
+            destination: flag_place(self.flags, store.flag, self.flag_type),
             value: MirOperand::Immediate {
-                value: MirImmediateValue::Boolean(set),
+                value: MirImmediateValue::Boolean(store.set),
                 ty: self.flag_type,
             },
         };
 
-        Ok(builder.push_operation(block, source.clone(), kind, None)?.operation())
+        Ok(builder.push_operation(block, store.source.clone(), kind, None)?.operation())
     }
 
     /// Replaces an exit's candidates with its value ends, each the last effect of its own block.
@@ -468,10 +541,14 @@ impl Elaboration<'_> {
             // A lifecycle resolution ends the value, so the flags of its place and the places inside it clear first.
             // Task cancellation only reaches into the value, which its lifecycle resolution ends later.
             if phase == MirCleanupPhase::LifecycleResolution {
-                for (flag, set) in
-                    self.stores(|visit| visit(end.place().storage(), end.place().projections(), MirPlaceEffect::End))
-                {
-                    self.store(builder, action, &source, flag, set, false)?;
+                let mut stores = Vec::new();
+
+                self.stores(&source, &mut stores, |visit| {
+                    visit(end.place().storage(), end.place().projections(), MirPlaceEffect::End);
+                });
+
+                for store in &stores {
+                    self.store(builder, action, store)?;
                 }
             }
 
@@ -505,15 +582,6 @@ fn predecessors(unit: &MirUnit, target: MirBlockId) -> usize {
     }
 
     count
-}
-
-fn prepend(builder: &mut MirUnitBuilder, block: MirBlockId, mut operations: Vec<MirOperationId>) {
-    let pushed = operations.len();
-    let current = builder.block_operations(block);
-
-    // The stores were appended to the block, so they move ahead of its existing effects.
-    operations.extend_from_slice(&current[..current.len() - pushed]);
-    builder.set_block_operations(block, operations);
 }
 
 fn reads_values(terminator: &MirTerminatorKind) -> bool {
@@ -595,10 +663,14 @@ mod tests {
         }
 
         fn candidate(&mut self, block: MirBlockId, phase: MirCleanupPhase, owner: &MirPlace) -> MirOperationId {
-            self.push(
+            let candidate = self.push(
                 block,
                 MirOperationKind::Cleanup { phase, place: owner.clone(), collection: None },
-            )
+            );
+
+            self.builder.mark_cleanup_candidate(block);
+
+            candidate
         }
 
         fn end(&mut self, block: MirBlockId, kind: MirTerminatorKind) {
@@ -620,6 +692,15 @@ mod tests {
 
         let capability = bray_mir_construction::MirConstructionCapability::obtain();
         let elaborated = elaborate_cleanup(capability, &unit, plan, body.flag_type).expect("the elaborated body fits");
+
+        // Interface encoding and reconstruction rebuild each block from the unit's operation order.
+        for (block, data) in elaborated.blocks_with_ids() {
+            assert!(
+                data.operations().is_sorted(),
+                "{block:?} lists its operations in the unit's order: {:?}",
+                data.operations()
+            );
+        }
 
         let (flag, _) = elaborated.storages_with_ids().last().expect("the flag is a new storage");
 
@@ -710,8 +791,15 @@ mod tests {
 
         let (operations, _) = block(&elaborated, entry);
 
-        assert_eq!(operations[0], flag_store(&flag, false, MirStoreKind::Initialize));
-        assert_eq!(operations[3], flag_store(&flag, true, MirStoreKind::Assign));
+        // Each block's stores follow its own effects: the flag starts clear, then the store to `maybe` sets it.
+        assert_eq!(
+            operations[2..],
+            [
+                flag_store(&flag, false, MirStoreKind::Initialize),
+                flag_store(&flag, true, MirStoreKind::Assign),
+            ]
+        );
+
         assert_eq!(block(&elaborated, moving).0[1], flag_store(&flag, false, MirStoreKind::Assign));
 
         let (operations, terminator) = block(&elaborated, exit);
@@ -743,6 +831,59 @@ mod tests {
         );
 
         assert_eq!(block(&elaborated, successor(&terminator)), (Vec::new(), RETURN));
+    }
+
+    #[test]
+    fn an_elaborated_body_keeps_its_blocks_through_reconstruction() {
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+
+        let [owner, sink] = [
+            body.storage(MirStorageKind::Local),
+            body.storage(MirStorageKind::Temporary),
+        ];
+
+        let [entry, moving, exit] = [body.block(), body.block(), body.block()];
+
+        body.store(entry, &owner, MirOperand::Copy(parameter.clone()));
+        body.store(entry, &sink, MirOperand::Copy(parameter.clone()));
+
+        body.end(
+            entry,
+            MirTerminatorKind::Branch {
+                condition: MirOperand::Copy(parameter),
+                then_edge: MirEdge::new(moving, []),
+                else_edge: MirEdge::new(exit, []),
+            },
+        );
+
+        body.store(moving, &sink, MirOperand::Move(owner.clone()));
+        body.end(moving, goto(exit));
+
+        let candidate = body.candidate(exit, MirCleanupPhase::LifecycleResolution, &owner);
+
+        body.end(exit, RETURN);
+
+        let plan = MirCleanupPlan::new(
+            [MirExitCleanup::new(
+                [candidate],
+                [MirValueEnd::new(owner.clone(), Some(0), false)],
+            )],
+            [owner],
+        );
+
+        let (_, elaborated, _) = elaborate(body, entry, &plan);
+
+        let capability = bray_mir_construction::MirConstructionCapability::obtain();
+
+        let (reconstructed, mappings) =
+            crate::reconstruct_reachable(capability, &elaborated).expect("the reconstructed body fits");
+
+        for (id, _) in elaborated.blocks_with_ids() {
+            let mapped = mappings.block(id).expect("every elaborated block is reachable");
+
+            assert_eq!(block(&reconstructed, mapped), block(&elaborated, id));
+        }
     }
 
     #[test]
@@ -796,7 +937,7 @@ mod tests {
 
         let (unit, elaborated, flag) = elaborate(body, entry, &plan);
 
-        assert_eq!(block(&elaborated, moving).0[0], flag_store(&flag, false, MirStoreKind::Assign));
+        assert_eq!(block(&elaborated, moving).0[1], flag_store(&flag, false, MirStoreKind::Assign));
         assert!(block(&elaborated, staying).0.is_empty());
 
         assert_eq!(
@@ -882,8 +1023,11 @@ mod tests {
         );
 
         assert_eq!(
-            block(&elaborated, entry).0[0],
-            flag_store(&flag, false, MirStoreKind::Initialize)
+            block(&elaborated, entry).0[1..],
+            [
+                flag_store(&flag, false, MirStoreKind::Initialize),
+                flag_store(&flag, true, MirStoreKind::Assign),
+            ]
         );
     }
 }
