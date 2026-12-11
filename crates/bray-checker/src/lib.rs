@@ -6,6 +6,7 @@ mod analysis;
 mod asynchronous;
 mod atomic;
 mod behavior;
+pub mod body;
 mod body_semantics;
 mod constant;
 mod context;

@@ -644,62 +644,6 @@ impl MirTerminatorKind {
         }
     }
 
-    /// Visits every control-flow successor in deterministic operand order.
-    pub fn for_each_successor(&self, mut visit: impl FnMut(MirBlockId)) {
-        match self {
-            Self::Goto(edge) => visit(edge.target()),
-            Self::Branch { then_edge, else_edge, .. } => {
-                visit(then_edge.target());
-                visit(else_edge.target());
-            }
-            Self::PatternBranch { matched, unmatched, .. } => {
-                visit(matched.target());
-                visit(unmatched.target());
-            }
-            Self::RangeIterate { item, exhausted, .. } => {
-                visit(*item);
-                visit(exhausted.target());
-            }
-            Self::Switch { cases, otherwise, .. } => {
-                for case in cases.iter() {
-                    visit(case.edge().target());
-                }
-
-                visit(otherwise.target());
-            }
-            Self::InlineAssembly(assembly) => {
-                visit(assembly.normal());
-
-                for alternate in assembly.alternates() {
-                    visit(*alternate);
-                }
-            }
-            Self::Suspend { resume, cancellation, .. } => {
-                visit(resume.target());
-                visit(cancellation.edge().target());
-            }
-            Self::ForwardRunResult { edges, .. } => {
-                visit(edges.completed().target());
-                visit(edges.panicked().edge().target());
-                visit(edges.cancelled().edge().target());
-            }
-            Self::TakeCallReport { completed, .. } => visit(completed.target()),
-            Self::CheckCallOutcome { completed, panicked, cancelled, .. } => {
-                visit(completed.target());
-                visit(panicked.target());
-                visit(cancelled.target());
-            }
-            Self::BeginCleanup(cleanup)
-            | Self::ContinueCleanup(cleanup)
-            | Self::Panic { cleanup, .. }
-            | Self::CancelCurrentRun { cleanup } => visit(cleanup.edge().target()),
-            Self::Return { .. }
-            | Self::Unreachable
-            | Self::PropagatePanic { .. }
-            | Self::PropagateCancellation { .. } => {}
-        }
-    }
-
     /// Returns whether a pattern requires an externally materialized value.
     pub const fn requires_pattern_value_mapping(&self) -> bool {
         matches!(
