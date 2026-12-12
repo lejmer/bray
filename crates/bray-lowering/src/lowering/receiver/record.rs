@@ -1,63 +1,42 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_ir::{
-    MirBlockId, MirCleanupContinuation, MirOperationKind, MirPlace, MirProjectionKind, MirStorageId, MirStorageKind,
-    MirStoreKind, MirUnit, MirUnitBuilder,
-};
+use bray_ir::{MirBlockId, MirPlace, MirProjectionKind, MirStorageId, MirStorageKind, MirUnit, MirUnitBuilder};
 use bray_mir_construction::MirConstructionCapability;
-use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
+use bray_symbols::{BorrowKind, SemanticValueStore, TypeData};
 
 use crate::lowering::LoweringError;
 
 /// Lays out the record in which the owner of a destructor's receiver keeps what the body shares with the receiver's
 /// cleanup.
 ///
-/// The owner runs that cleanup after the body returns, so every storage both of them use moves into the record, which the
-/// body borrows as its second parameter. The first field, of type `selector`, takes the number of the entry the body
-/// leaves through. Nothing else the cleanup needs stays behind in the body: a destructor can't put a new owner into its
-/// receiver, and stored values hold no plain borrows, so the receiver never reaches a local that its cleanup doesn't
-/// name.
+/// The owner runs that cleanup after the body ends, so every storage both of them use moves into the record, which the
+/// body borrows as its second parameter. Nothing else the cleanup needs stays behind in the body: a destructor can't
+/// put a new owner into its receiver, and stored values hold no plain borrows, so the receiver never reaches a local
+/// that its cleanup doesn't name.
 ///
-/// A unit that hands off no receiver stays as it is.
+/// A body that shares nothing has no record, and a receiver whose cleanup does nothing has no continuation. A unit that
+/// leaves no receiver to its owner stays as it is.
 ///
 /// # Errors
 ///
 /// Returns an error when a type can't be interned or the unit does not fit its identity spaces.
-pub fn lay_out_receiver_record(
-    unit: MirUnit,
-    values: &SemanticValueStore,
-    selector: TypeId,
-) -> Result<MirUnit, LoweringError> {
-    let Some(continuation) = unit.cleanup_continuation() else {
+pub fn lay_out_receiver_record(unit: MirUnit, values: &SemanticValueStore) -> Result<MirUnit, LoweringError> {
+    let Some(continuation) = unit.cleanup_continuation().copied() else {
         return Ok(unit);
     };
 
-    let source = unit
-        .storage(continuation.receiver())
-        .expect("a destructor has storage for its receiver")
-        .source();
-
-    let handoffs = continuation.handoffs();
     let body = bray_ir::reachable_blocks(&unit, [unit.entry()], &BTreeMap::new());
+    let tail = bray_ir::reachable_blocks(&unit, [continuation.tail()], &BTreeMap::new());
 
-    let tails = handoffs
+    let ends_nothing = tail
         .iter()
-        .filter(|(handoff, _)| body.contains(handoff))
-        .flat_map(|(_, tails)| tails.iter().copied());
+        .all(|id| unit.block(*id).expect("reachable block exists").operations().is_empty());
 
-    let tail = bray_ir::reachable_blocks(&unit, tails, &handoffs);
-
-    // Pruning may leave a hand-off that no path reaches.
-    let entries = continuation
-        .entries()
-        .iter()
-        .filter(|entry| body.contains(&entry.handoff()) || tail.contains(&entry.handoff()))
-        .copied()
-        .collect::<Vec<_>>();
+    let never_ends = unit.receiver_handoffs().is_empty();
 
     let mut builder = MirUnitBuilder::for_expansion(MirConstructionCapability::obtain(), &unit);
 
-    if entries.is_empty() {
+    if ends_nothing || never_ends {
         builder.set_cleanup_continuation(None);
 
         return reconstructed(builder, unit.entry());
@@ -68,36 +47,26 @@ pub fn lay_out_receiver_record(
         .copied()
         .collect::<Vec<_>>();
 
-    let fields = std::iter::once(selector)
-        .chain(shared.iter().map(|storage| builder.storage_type(*storage)))
-        .collect::<Vec<_>>();
+    if shared.is_empty() {
+        return Ok(unit);
+    }
 
-    let tuple = values.intern_type(TypeData::Tuple(fields.into()))?;
+    let source = unit
+        .storage(continuation.receiver())
+        .expect("a destructor has storage for its receiver")
+        .source();
+
+    let fields = shared.iter().map(|storage| builder.storage_type(*storage)).collect();
+    let tuple = values.intern_type(TypeData::Tuple(fields))?;
 
     let pointer = values.intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: tuple })?;
 
     let parameter = builder.push_storage(source.clone(), MirStorageKind::Parameter(1), pointer)?;
     let record = MirPlace::new(parameter, [], pointer).project(MirProjectionKind::Dereference, tuple);
-    let selected = record.project(MirProjectionKind::TupleField(0), selector);
-
-    for (entry, number) in entries.iter().zip(1_u64..) {
-        if body.contains(&entry.handoff()) {
-            builder.push_operation(
-                entry.handoff(),
-                source.clone(),
-                MirOperationKind::Store {
-                    kind: MirStoreKind::Assign,
-                    destination: selected.clone(),
-                    value: crate::operand::integer_constant(values, selector, number)?,
-                },
-                None,
-            )?;
-        }
-    }
 
     let places = shared
         .into_iter()
-        .zip(1_u32..)
+        .zip(0_u32..)
         .map(|(storage, field)| {
             (
                 storage,
@@ -107,10 +76,7 @@ pub fn lay_out_receiver_record(
         .collect::<BTreeMap<_, _>>();
 
     builder.substitute_places(&places);
-
-    builder.set_cleanup_continuation(Some(
-        MirCleanupContinuation::new(continuation.receiver(), entries).with_selector(selected),
-    ));
+    builder.set_cleanup_continuation(Some(continuation.with_record(Some(parameter))));
 
     reconstructed(builder, unit.entry())
 }

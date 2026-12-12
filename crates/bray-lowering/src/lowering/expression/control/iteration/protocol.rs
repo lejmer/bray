@@ -365,7 +365,19 @@ impl Lowerer<'_> {
         };
 
         let Some(kind) = kind else {
-            return self.lower_expression(expression, current);
+            let lowered = self.lower_expression(expression, current)?;
+
+            let Some(current) = lowered.block else {
+                return Ok(lowered);
+            };
+
+            let source = self.expression_source(expression);
+            let operand = lowered.value.expect("a consumed iteration source produces its value");
+
+            let (current, operand) =
+                self.consume_staged_input(invocation, expression, current, &source, operand, true)?;
+
+            return Ok(LoweredExpression::continuing(current, Some(operand), source));
         };
 
         let decision = self.storage_decision(invocation, |purpose| purpose == StorageAccessPurpose::Borrow(kind));

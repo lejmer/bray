@@ -1,6 +1,6 @@
 use bray_bound_tree::{
-    BoundPatternEntryKind, BoundPatternId, BoundPatternKind, PatternOperation, PatternPredicate, PatternProjection,
-    StorageBinding, StorageBindingTarget,
+    AnyBoundNodeId, BoundPatternEntryKind, BoundPatternId, BoundPatternKind, PatternOperation, PatternPredicate,
+    PatternProjection, StorageAccessPurpose, StorageBinding, StorageBindingTarget,
 };
 use bray_ir::{
     MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirStoreKind, MirTerminatorKind,
@@ -164,6 +164,8 @@ impl Lowerer<'_> {
         };
 
         let destination = self.place_for_identity(identity, checked.input_type(), origin)?;
+
+        let value = self.transferred_operand(pattern, value);
 
         self.builder.push_operation(
             current,
@@ -550,6 +552,12 @@ impl Lowerer<'_> {
             },
         };
 
+        let value = if operation == PatternOperation::Consume {
+            self.transferred_operand(pattern, value)
+        } else {
+            value
+        };
+
         let destination = match storage {
             StorageBinding::Identity(identity) => {
                 if !self.guard_bindings.is_empty() {
@@ -569,6 +577,39 @@ impl Lowerer<'_> {
         )?;
 
         Ok(())
+    }
+
+    /// Takes the value of a place that a pattern consumes. A copyable value stays in its place, and any other value
+    /// leaves it.
+    pub(in crate::lowering) fn transferred_operand(&self, pattern: BoundPatternId, value: MirOperand) -> MirOperand {
+        let (MirOperand::Copy(place) | MirOperand::Move(place)) = value else {
+            return value;
+        };
+
+        let bound = self.pattern(pattern);
+
+        if let (BoundPatternKind::Grouped, [inner]) = (bound.kind(), bound.children()) {
+            return self.transferred_operand(*inner, MirOperand::Move(place));
+        }
+
+        let decision = self
+            .find_storage_decision_matching(AnyBoundNodeId::Pattern(pattern).into(), |plan| {
+                matches!(
+                    plan.purpose(),
+                    StorageAccessPurpose::Copy | StorageAccessPurpose::Move | StorageAccessPurpose::ValueTransfer
+                ) && self
+                    .input
+                    .storage_plan()
+                    .access(plan.access())
+                    .is_some_and(|access| access.reached_type() == place.ty())
+            })
+            .unwrap_or_else(|| panic!("a consuming pattern must have a planned transfer, pattern: {pattern:?}"));
+
+        if decision.purpose() == StorageAccessPurpose::Copy {
+            MirOperand::Copy(place)
+        } else {
+            MirOperand::Move(place)
+        }
     }
 
     pub(super) fn pattern_place_operand(

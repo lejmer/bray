@@ -352,3 +352,76 @@ func return_cleanup_panic_inside_catch_reaches_the_catch()
     assert(core.atomic.load<usize, 1>(&counts.finalized) == 4);
     assert(core.atomic.load<usize, 1>(&counts.destroyed) == 4);
 }
+
+func discard_owner(pos counts: &CleanupCounts)
+{
+    let owner = ScopeOwner
+    {
+        counts = counts,
+        digit = 5
+    };
+
+    {
+        _ = owner;
+    }
+}
+
+func copy_digit(pos counts: &CleanupCounts) -> usize
+{
+    let owner = ScopeOwner
+    {
+        counts = counts,
+        digit = 8
+    };
+
+    let digit = owner.digit;
+
+    return digit;
+}
+
+trusted func read_owner(pos counts: &CleanupCounts)
+    uses(raw_memory)
+{
+    let owners = (
+        ScopeOwner
+        {
+            counts = counts,
+            digit = 6
+        },
+        ScopeOwner
+        {
+            counts = counts,
+            digit = 7
+        }
+    );
+
+    let taken = trusted std.memory.read<ScopeOwner>(std.memory.address_of<ScopeOwner>(&owners.0));
+
+    {
+        _ = taken;
+    }
+}
+
+@test
+trusted func every_owner_ends_once()
+{
+    let discarded = cleanup_counts();
+
+    discard_owner(&discarded);
+
+    assert(core.atomic.load<usize, 1>(&discarded.finalized) == 5);
+    assert(core.atomic.load<usize, 1>(&discarded.destroyed) == 5);
+
+    let copied = cleanup_counts();
+
+    assert(copy_digit(&copied) == 8);
+    assert(core.atomic.load<usize, 1>(&copied.finalized) == 8);
+    assert(core.atomic.load<usize, 1>(&copied.destroyed) == 8);
+
+    let read = cleanup_counts();
+
+    trusted read_owner(&read);
+
+    assert(core.atomic.load<usize, 1>(&read.finalized) == 67);
+    assert(core.atomic.load<usize, 1>(&read.destroyed) == 67);
+}

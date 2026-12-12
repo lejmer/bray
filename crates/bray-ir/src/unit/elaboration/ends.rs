@@ -22,6 +22,26 @@ struct EndContext<'exit> {
     source: &'exit MirSourceAnchor,
 }
 
+/// A value whose place in the body is built at its exit: an element in a loop, or the target of an owned indirection.
+/// The places of the ends inside it start there.
+struct EndBase {
+    /// The place that reaches the value.
+    place: MirPlace,
+    /// The place that drop flags know the value by.
+    named: MirPlace,
+}
+
+impl EndBase {
+    /// Returns `place`, which starts at the value, as it continues from `base`.
+    fn continue_from(base: &MirPlace, place: &MirPlace) -> MirPlace {
+        MirPlace::new(
+            base.storage(),
+            base.projections().iter().chain(place.projections()).cloned(),
+            place.ty(),
+        )
+    }
+}
+
 impl Elaboration<'_> {
     /// Returns the stores that clear the flags of a place that ends and of the places inside it.
     fn clears(&self, source: &MirSourceAnchor, place: &MirPlace) -> Vec<FlagStore> {
@@ -146,7 +166,7 @@ impl Elaboration<'_> {
                     continue;
                 }
 
-                for store in self.clears(source, place) {
+                for store in self.clears(source, &self.named(place)) {
                     store.push(builder, current, self.scalars.flag)?;
                 }
             }
@@ -157,23 +177,22 @@ impl Elaboration<'_> {
         Ok(())
     }
 
-    /// Adds one value end at the end of `current` and returns the block that follows it. Inside an element loop, `base`
-    /// is the element the end's place starts at.
+    /// Adds one value end at the end of `current` and returns the block that follows it. The end's place starts at `base`,
+    /// if there is one.
     fn end(
         &self,
         builder: &mut MirUnitBuilder,
         current: MirBlockId,
         context: EndContext<'_>,
-        base: Option<&MirPlace>,
+        base: Option<&EndBase>,
         end: &MirValueEnd,
     ) -> Result<MirBlockId, MirCapacityError> {
-        let place = match base {
-            Some(element) => MirPlace::new(
-                element.storage(),
-                element.projections().iter().chain(end.place().projections()).cloned(),
-                end.place().ty(),
+        let (place, named) = match base {
+            Some(base) => (
+                EndBase::continue_from(&base.place, end.place()),
+                EndBase::continue_from(&base.named, end.place()),
             ),
-            None => end.place().clone(),
+            None => (end.place().clone(), self.named(end.place())),
         };
 
         let next = builder.push_block(context.source.clone(), context.kind)?;
@@ -186,7 +205,7 @@ impl Elaboration<'_> {
                     current,
                     context.source.clone(),
                     MirTerminatorKind::Branch {
-                        condition: MirOperand::Copy(self.entry(flag, &place)),
+                        condition: MirOperand::Copy(self.entry(flag, &named)),
                         then_edge: MirEdge::new(action, []),
                         else_edge: MirEdge::new(next, []),
                     },
@@ -201,7 +220,8 @@ impl Elaboration<'_> {
         let lifecycle = phase == MirCleanupPhase::LifecycleResolution;
 
         let after = match end.action() {
-            MirEndAction::Elements(elements) => self.elements(builder, action, context, &place, elements)?,
+            MirEndAction::Elements(elements) => self.elements(builder, action, context, (&place, &named), elements)?,
+            MirEndAction::OwnedTarget(ends) => self.owned_target(builder, action, context, (&place, &named), ends)?,
             MirEndAction::Matched(matched) => self.matched(builder, action, context, base, &place, matched)?,
             single => {
                 assert!(
@@ -219,15 +239,15 @@ impl Elaboration<'_> {
                     MirEndAction::ReleaseStorage => {
                         MirOperationKind::ReleaseOwnedStorage { place: place.clone(), collection }
                     }
-                    MirEndAction::Elements(_) | MirEndAction::Matched(_) => {
-                        unreachable!("element and pattern ends run their own parts")
+                    MirEndAction::Elements(_) | MirEndAction::Matched(_) | MirEndAction::OwnedTarget(_) => {
+                        unreachable!("a value that ends by its parts has no end of its own")
                     }
                 };
 
                 // A lifecycle resolution ends the value, so the flags of its place and the places inside it clear first.
                 // Task cancellation only reaches into the value, which its lifecycle resolution ends later.
                 if lifecycle {
-                    for store in self.clears(source, &place) {
+                    for store in self.clears(source, &named) {
                         store.push(builder, action, self.scalars.flag)?;
                     }
                 }
@@ -250,7 +270,7 @@ impl Elaboration<'_> {
         builder: &mut MirUnitBuilder,
         start: MirBlockId,
         context: EndContext<'_>,
-        array: &MirPlace,
+        (array, named): (&MirPlace, &MirPlace),
         elements: &MirElementEnds,
     ) -> Result<MirBlockId, MirCapacityError> {
         let source = context.source;
@@ -289,10 +309,12 @@ impl Elaboration<'_> {
             None,
         )?;
 
-        let element = array.project(
-            MirProjectionKind::Index(MirOperand::Copy(elements_loop.counter.clone())),
-            elements.element(),
-        );
+        let index = MirProjectionKind::Index(MirOperand::Copy(elements_loop.counter.clone()));
+
+        let element = EndBase {
+            place: array.project(index.clone(), elements.element()),
+            named: named.project(index, elements.element()),
+        };
 
         let mut current = elements_loop.body;
 
@@ -305,13 +327,38 @@ impl Elaboration<'_> {
         Ok(elements_loop.continuation)
     }
 
+    /// Runs the ends of what is left of the target that `owner` owns, and returns the block after them.
+    fn owned_target(
+        &self,
+        builder: &mut MirUnitBuilder,
+        block: MirBlockId,
+        context: EndContext<'_>,
+        (owner, named): (&MirPlace, &MirPlace),
+        ends: &[MirValueEnd],
+    ) -> Result<MirBlockId, MirCapacityError> {
+        let place = (self.reach_target)(builder, block, context.source, owner)?;
+
+        let target = EndBase {
+            named: named.project(MirProjectionKind::OwnedTarget, place.ty()),
+            place,
+        };
+
+        let mut current = block;
+
+        for end in ends {
+            current = self.end(builder, current, context, Some(&target), end)?;
+        }
+
+        Ok(current)
+    }
+
     /// Runs the ends of the parts that `value` holds only where it matches a pattern, and returns the block after them.
     fn matched(
         &self,
         builder: &mut MirUnitBuilder,
         start: MirBlockId,
         context: EndContext<'_>,
-        base: Option<&MirPlace>,
+        base: Option<&EndBase>,
         value: &MirPlace,
         matched: &MirMatchedEnds,
     ) -> Result<MirBlockId, MirCapacityError> {

@@ -908,11 +908,11 @@ fn executable_template_failures_name_their_field_and_values() {
         ),
         (
             malformed(Cause::UnitRule {
-                rule: bray_diagnostics::DiagnosticMirValidationRule::CleanupContinuationEmpty,
+                rule: bray_diagnostics::DiagnosticMirValidationRule::CleanupTargetEntry,
                 site: bray_diagnostics::DiagnosticMirValidationSite::Unit,
                 subject: None,
             }),
-            "executable template declares a cleanup continuation without entries",
+            "executable template declares a cleanup continuation that starts at the entry block",
         ),
         (
             malformed(Cause::UnitRule {

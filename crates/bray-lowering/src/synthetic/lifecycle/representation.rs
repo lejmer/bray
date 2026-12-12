@@ -54,6 +54,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
                 Ok(block)
             }
+            LifecycleAction::Call(callable)
+                if callable.callable.definition().callable_symbol().kind() == bray_symbols::SymbolKind::Destructor =>
+            {
+                self.push_destruction_body(builder, block, source, place, &callable)
+            }
             LifecycleAction::Call(callable) => self
                 .push_checked_lifecycle_call(builder, block, source, place, callable)
                 .map(|(block, _)| block),

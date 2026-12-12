@@ -247,7 +247,7 @@ impl Compilation {
 
         let mir = result.map_err(lowering_error)?;
 
-        let mir = self.elaborate_lowered_cleanup(mir, key, cancellation)?;
+        let mir = self.elaborate_lowered_cleanup(mir, key, storage.result().value(), cancellation)?;
         let mir = self.prune_lowered_cleanup(mir, body.result().value().asynchronous(), cancellation)?;
         let mir = self.lay_out_receiver_record(mir)?;
 

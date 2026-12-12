@@ -392,7 +392,10 @@ impl Lowerer<'_> {
         result_type: TypeId,
     ) -> Result<MirOperand, LoweringError> {
         if let Some(place) = projected_pattern_place(&subject, projection, result_type) {
-            return Ok(MirOperand::Move(place));
+            return Ok(match subject {
+                MirOperand::Copy(_) => MirOperand::Copy(place),
+                _ => MirOperand::Move(place),
+            });
         }
 
         let commit = self.builder.push_operation(

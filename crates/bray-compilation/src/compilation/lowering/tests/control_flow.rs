@@ -524,15 +524,12 @@ fn checked_control_patterns_and_iteration_lower_to_explicit_mir() {
             .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Branch { .. }))
     );
 
-    assert!(mir.operations().iter().any(|operation| {
-        let mut projected_move = false;
-
-        operation.kind().for_each_operand(|operand| {
-            projected_move |= matches!(operand, MirOperand::Move(place) if !place.projections().is_empty());
-        });
-
-        projected_move
-    }));
+    // A binding takes its part of the subject directly from the subject's place.
+    assert!(mir.operations().iter().any(|operation| matches!(
+        operation.kind(),
+        MirOperationKind::Store { value: MirOperand::Copy(place) | MirOperand::Move(place), .. }
+            if !place.projections().is_empty()
+    )));
 
     assert!(mir.operations().iter().any(|operation| {
         let MirOperationKind::Call(call) = operation.kind() else {

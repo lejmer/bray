@@ -1,6 +1,6 @@
 use bray_bound_tree::{
     AsyncCleanupPhases, AsyncStorageCleanupRequirement, BoundCallableTarget, BoundExpressionId, SelectedArgument,
-    StorageAccessId,
+    StorageIdentityId,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
@@ -17,7 +17,6 @@ pub(super) struct InputTemporary {
     pub(super) place: MirPlace,
     source: MirSourceAnchor,
     pub(super) scope_depth: usize,
-    pub(super) planned_access: Option<StorageAccessId>,
     catch_depth: usize,
     action: InputCleanup,
 }
@@ -374,37 +373,27 @@ impl Lowerer<'_> {
 
         let phases = self.input_cleanup_phases(planned);
 
-        self.track_input(source, Self::retained_place(&place), InputCleanup::Value(phases), None);
+        self.track_input(source, Self::retained_place(&place), InputCleanup::Value(phases));
 
         self.initialized_temporaries.insert(identity);
 
         Ok(MirOperand::Move(place))
     }
 
+    /// Whether a pending input ends the value in the storage of `identity`.
     pub(super) fn input_cleanup_owns(
         &self,
-        access: bray_bound_tree::StorageAccessId,
+        identity: StorageIdentityId,
         phase: MirCleanupPhase,
         temporaries: &[InputTemporary],
     ) -> bool {
-        let storage = self.input.storage_plan();
-
-        let Some(identity) = storage.root_identity(access).filter(|identity| {
-            matches!(
-                storage.identity(*identity),
-                Some(bray_bound_tree::StorageIdentity::InvocationInput { .. })
-            )
-        }) else {
-            return false;
-        };
-
-        let Some(storage) = self.storages.get(&identity) else {
-            return false;
-        };
-
-        temporaries
-            .iter()
-            .any(|temporary| temporary.requires_cleanup(phase) && temporary.place.storage() == *storage)
+        self.storages.get(&identity).is_some_and(|storage| {
+            temporaries.iter().any(|temporary| {
+                temporary.requires_cleanup(phase)
+                    && temporary.place.storage() == *storage
+                    && temporary.place.projections().is_empty()
+            })
+        })
     }
 
     pub(super) fn materialize_owned_input(
@@ -418,7 +407,7 @@ impl Lowerer<'_> {
 
         let phases = self.input_cleanup_phases(ty);
 
-        self.track_input(source, Self::retained_place(&place), InputCleanup::Value(phases), None);
+        self.track_input(source, Self::retained_place(&place), InputCleanup::Value(phases));
 
         Ok(MirOperand::Move(place))
     }
@@ -434,13 +423,12 @@ impl Lowerer<'_> {
 
         let phases = self.input_cleanup_phases(place.ty());
 
-        self.track_input(source, place, InputCleanup::Array { phases, element, first, end }, None);
+        self.track_input(source, place, InputCleanup::Array { phases, element, first, end });
     }
 
     pub(super) fn track_generator_input(
         &mut self,
         source: &MirSourceAnchor,
-        access: StorageAccessId,
         place: MirPlace,
         range: Option<(TypeId, [MirOperand; 2])>,
     ) {
@@ -451,21 +439,14 @@ impl Lowerer<'_> {
             None => InputCleanup::Value(phases),
         };
 
-        self.track_input(source, place, action, Some(access));
+        self.track_input(source, place, action);
     }
 
-    fn track_input(
-        &mut self,
-        source: &MirSourceAnchor,
-        place: MirPlace,
-        action: InputCleanup,
-        planned_access: Option<StorageAccessId>,
-    ) {
+    fn track_input(&mut self, source: &MirSourceAnchor, place: MirPlace, action: InputCleanup) {
         self.input_temporaries.push(InputTemporary {
             place,
             source: Self::retained_source(source),
             scope_depth: self.active_scopes.len(),
-            planned_access,
             catch_depth: self.catch_targets.len(),
             action,
         });
@@ -481,7 +462,6 @@ impl Lowerer<'_> {
             place: admitted,
             source: Self::retained_source(source),
             scope_depth: self.active_scopes.len() + 1,
-            planned_access: None,
             catch_depth: self.catch_targets.len(),
             action: InputCleanup::ScopeAdmission(expression),
         });
@@ -633,7 +613,6 @@ mod tests {
             place: MirPlace::new(MirStorageId::from_slot(MirUnitId::new(1), 0), [], ty),
             source: bray_ir::MirSourceAnchor::from(bray_testing::test_bound_unit(1).key().source()),
             scope_depth: 2,
-            planned_access: None,
             catch_depth: 1,
             action: InputCleanup::Value(Some(AsyncCleanupPhases::Lifecycle)),
         };

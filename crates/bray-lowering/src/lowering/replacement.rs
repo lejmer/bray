@@ -80,9 +80,8 @@ impl Lowerer<'_> {
         // retains the original allowance until it returns, and its tail ends the receiver.
         let receiver = destination.projections().is_empty()
             && self
-                .receiver_cleanup
-                .as_ref()
-                .is_some_and(|receiver| self.storages.get(&receiver.identity()) == Some(&destination.storage()));
+                .consumed_receiver
+                .is_some_and(|receiver| self.storages.get(&receiver) == Some(&destination.storage()));
 
         let phases = self.input_cleanup_phases(destination.ty());
 

@@ -91,7 +91,8 @@ pub(super) struct Lowerer<'unit> {
     pub(super) broadcast_outcome: Option<(crate::cleanup_outcome::CleanupOutcome, MirBlockId)>,
     pub(super) cleanup_outcome: Option<crate::cleanup_outcome::CleanupOutcome>,
     pub(super) pending_reports: Option<crate::cleanup_outcome::CleanupOutcome>,
-    pub(super) receiver_cleanup: Option<super::receiver::ReceiverCleanup>,
+    /// The receiver of the destructor being lowered, which the destructor's owner ends after the body.
+    pub(super) consumed_receiver: Option<StorageIdentityId>,
     pub(super) abnormal_cleanup_machine: Option<super::cleanup::AbnormalCleanupMachine>,
     pub(super) terminal_state_blocks: std::collections::HashMap<super::cleanup::TerminalState, MirBlockId>,
     pub(super) cleanup_transfer_places:
@@ -137,6 +138,7 @@ impl<'unit> Lowerer<'unit> {
         let parameter_positions = parameter_positions(input.storage_plan());
         let scope_owners = input.scope_owners();
         let scoped_uses = scoped_uses(&input);
+        let consumed_receiver = super::receiver::consumed_receiver(&input);
 
         Self {
             input,
@@ -163,7 +165,7 @@ impl<'unit> Lowerer<'unit> {
             broadcast_outcome: None,
             cleanup_outcome: None,
             pending_reports: None,
-            receiver_cleanup: None,
+            consumed_receiver,
             abnormal_cleanup_machine: None,
             terminal_state_blocks: std::collections::HashMap::new(),
             cleanup_transfer_places: std::collections::HashMap::new(),
@@ -178,7 +180,6 @@ impl<'unit> Lowerer<'unit> {
             .builder
             .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        self.receiver_cleanup = self.consumed_receiver();
         self.pending_reports = self.allocate_pending_reports(entry, &source, None)?;
 
         let completion = match root {
@@ -267,6 +268,10 @@ impl<'unit> Lowerer<'unit> {
 
         self.finish_abnormal_cleanup_dispatchers(&source)?;
 
+        let receiver = self.push_receiver_cleanup(&source)?;
+
+        self.builder.set_cleanup_continuation(receiver);
+
         if let Some(frame) = self.input.unit_kind().protected_frame() {
             let result_type = self.input.expression_types().callable_result_type().unwrap_or_else(|| {
                 panic!(
@@ -292,10 +297,6 @@ impl<'unit> Lowerer<'unit> {
                 .set_frame_descriptor(descriptor.with_capture_cleanup(self.capture_cleanup));
         }
 
-        let receiver = self.receiver_cleanup.and_then(|receiver| receiver.continuation(&self.storages));
-
-        self.builder.set_cleanup_continuation(receiver);
-
         let unit = self.builder.finish(entry);
 
         if let Err(error) = unit.validate() {
@@ -310,7 +311,6 @@ impl<'unit> Lowerer<'unit> {
             self.abnormal_cleanup_machine
                 .iter()
                 .flat_map(move |machine| machine.pending_successors(block))
-                .chain(self.receiver_cleanup.as_ref().and_then(|receiver| receiver.tail(block)))
         })
     }
 

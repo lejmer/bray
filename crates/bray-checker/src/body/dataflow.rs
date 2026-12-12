@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use bray_ir::{MirBlock, MirBlockId, MirOperation, MirOperationId, MirSuccessor, MirTerminatorKind, MirUnit};
 
-use super::facts::{BodyFacts, block_index, receiver_tail};
+use super::facts::{BodyFacts, block_index};
 
 /// One forward analysis over a body's control flow.
 ///
@@ -199,7 +199,7 @@ pub fn solve_forward<A: ForwardAnalysis>(unit: &MirUnit, facts: &BodyFacts, anal
             enter(successor.target(), &incoming);
         });
 
-        if let Some(tail) = receiver_tail(unit, block) {
+        if let Some(tail) = facts.receiver_tail(block) {
             enter(tail, &state);
         }
     }
@@ -254,7 +254,7 @@ fn visit_backward<A: BackwardAnalysis>(
     mut visit: impl FnMut(BodyLocation, &A::State),
 ) -> A::State {
     let block_data = body_block(unit, block);
-    let mut state = leaving_state(unit, analysis, block, entries);
+    let mut state = leaving_state(unit, facts, analysis, block, entries);
 
     let suspend = |state: &mut A::State, location| {
         if let Some(broadcast) = facts.broadcast(location) {
@@ -282,11 +282,12 @@ fn visit_backward<A: BackwardAnalysis>(
 /// Joins the states of every edge a block can take, or returns the exit state when it leaves the body.
 fn leaving_state<A: BackwardAnalysis>(
     unit: &MirUnit,
+    facts: &BodyFacts,
     analysis: &A,
     block: MirBlockId,
     entries: &[A::State],
 ) -> A::State {
-    if let Some(tail) = receiver_tail(unit, block) {
+    if let Some(tail) = facts.receiver_tail(block) {
         return entries[block_index(tail)].clone();
     }
 

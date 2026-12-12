@@ -657,6 +657,14 @@ impl MirTerminatorKind {
         )
     }
 
+    /// Returns whether control leaves the unit here, with a result, a panic or a cancellation.
+    pub const fn leaves_unit(&self) -> bool {
+        matches!(
+            self,
+            Self::Return { .. } | Self::PropagatePanic { .. } | Self::PropagateCancellation { .. }
+        )
+    }
+
     /// Returns the canonical typed value tested by a literal pattern branch.
     pub const fn pattern_literal_value(&self) -> Option<ConstantValueId> {
         match self {

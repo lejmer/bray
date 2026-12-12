@@ -36,16 +36,8 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         Rule::CleanupContinuationReceiver => {
             "declares a cleanup continuation whose receiver is not the borrowed first parameter storage"
         }
-        Rule::CleanupSelectorStorage => "declares a cleanup continuation selector outside the second parameter storage",
-        Rule::CleanupSelectorProjection => {
-            "declares a cleanup continuation selector that is not a tuple field behind a dereference of its parameter"
-        }
-        Rule::CleanupContinuationEmpty => "declares a cleanup continuation without entries",
-        Rule::CleanupHandoffReturn => "declares a cleanup handoff block that does not end by returning without a value",
-        Rule::CleanupTargetEntry => "declares a cleanup continuation entry that targets the entry block",
-        Rule::CleanupTargetDuplicate => {
-            "declares cleanup continuation entries that target the same block more than once"
-        }
+        Rule::CleanupRecordStorage => "declares a cleanup continuation record that is not the second parameter storage",
+        Rule::CleanupTargetEntry => "declares a cleanup continuation that starts at the entry block",
         Rule::ProtectedFrameWithoutLayout => "has no protected frame layout",
         Rule::FrameConstructWithoutLayout => "uses a frame construct in a template without a protected frame layout",
         Rule::FrameDescriptorUnexpected => {

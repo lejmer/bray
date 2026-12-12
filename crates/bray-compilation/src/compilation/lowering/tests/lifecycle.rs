@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use bray_bound_tree::BoundUnitKind;
 use bray_ir::{MirOperationKind, MirTerminatorKind, MirUnit};
@@ -2655,7 +2655,7 @@ fn a_destructor_ends_its_locals_itself_and_leaves_its_receiver_to_the_tail() {
         .find(|mir| mir.cleanup_continuation().is_some())
         .expect("a destructor leaves the parts of its receiver to its owner");
 
-    let tail = mir.cleanup_continuation().expect("the selected body has a tail");
+    let continuation = mir.cleanup_continuation().expect("the selected body has a tail");
 
     let body = mir
         .synchronous_body(bray_mir_construction::MirConstructionCapability::obtain())
@@ -2685,7 +2685,7 @@ fn a_destructor_ends_its_locals_itself_and_leaves_its_receiver_to_the_tail() {
 
     let source = bray_ir::reachable_blocks(&body, [body.entry()], &BTreeMap::new());
 
-    let receiver = bray_ir::reachable_blocks(mir, tail.entries().iter().map(|entry| entry.tail()), &tail.handoffs());
+    let receiver = bray_ir::reachable_blocks(mir, [continuation.tail()], &BTreeMap::new());
 
     let source = ends(&body, &source);
     let receiver = ends(mir, &receiver);
@@ -2733,17 +2733,17 @@ fn a_destructor_tells_the_owner_which_parts_of_its_receiver_it_moved_out() {
 
     let mir = lowered_mir(&lowered);
 
-    let tail = mir
+    let continuation = mir
         .cleanup_continuation()
         .expect("the destructor leaves its receiver to its owner");
 
-    let record = tail.selector().expect("the owner's record is laid out").storage();
+    let record = continuation.record().expect("the body shares a drop flag with its owner");
 
     assert_eq!(mir.validate(), Ok(()));
 
     let body = bray_ir::reachable_blocks(mir, [mir.entry()], &BTreeMap::new());
 
-    let receiver = bray_ir::reachable_blocks(mir, tail.entries().iter().map(|entry| entry.tail()), &tail.handoffs());
+    let receiver = bray_ir::reachable_blocks(mir, [continuation.tail()], &BTreeMap::new());
 
     let flags = receiver
         .iter()
@@ -2779,6 +2779,178 @@ fn a_destructor_tells_the_owner_which_parts_of_its_receiver_it_moved_out() {
     };
 
     assert_eq!(clears(&body), 1, "the body clears the flag where it moves the part out");
+}
+
+/// Returns the places below a body's first parameter whose values the body may end.
+fn ended_parameter_places(mir: &MirUnit) -> HashSet<Vec<bray_ir::MirProjectionKind>> {
+    bray_ir::reachable_blocks(mir, [mir.entry()], &BTreeMap::new())
+        .iter()
+        .flat_map(|block| mir.block(*block).expect("fixture MIR block must exist").operations())
+        .filter_map(
+            |operation| match mir.operation(*operation).expect("fixture MIR operation must exist").kind() {
+                MirOperationKind::Destroy { place, .. }
+                | MirOperationKind::Cleanup {
+                    phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                    place,
+                    ..
+                } if *mir.storage(place.storage()).expect("fixture MIR storage must exist").kind()
+                    == bray_ir::MirStorageKind::Parameter(0) =>
+                {
+                    Some(place.projections().iter().map(|projection| projection.kind().clone()).collect())
+                }
+                _ => None,
+            },
+        )
+        .collect()
+}
+
+#[test]
+fn a_value_that_leaves_its_owner_ends_only_at_its_new_one() {
+    let application = compilation(
+        r#"
+        trusted module app;
+        using core.memory;
+        struct Child { destruct() {} }
+        struct Owner
+        {
+            mut first: Child;
+            last: Child;
+            count: u64;
+        }
+
+        func keep(pos owner: Owner) {}
+
+        func widen(pos owner: Owner)
+        {
+            let optional: Owner? = owner;
+        }
+
+        func visit(pos owner: Child)
+        {
+            let owners =
+            {
+                each number in 0..2
+                {
+                    yield Child {};
+                }
+            };
+
+            for taken in move owners {}
+        }
+
+        func read_count(pos owner: Owner) -> u64
+        {
+            let count: u64 = owner.count;
+
+            return count;
+        }
+
+        func discard(pos owner: Owner)
+        {
+            _ = owner;
+        }
+
+        trusted func read_first(pos owner: Owner) -> Child
+            uses(raw_memory)
+        {
+            let pointer = core.memory.address_of<Child>(&owner.first);
+
+            return trusted core.memory.read<Child>(pointer);
+        }
+
+        trusted func replace_first(pos mut owner: Owner, pos child: Child) -> Child
+            uses(raw_memory, unchecked_init)
+        {
+            let pointer = core.memory.address_of_mut<Child>(&mut owner.first);
+            let first = trusted core.memory.read<Child>(pointer);
+
+            trusted core.memory.write<Child>(pointer, child);
+
+            return first;
+        }
+    "#,
+    );
+
+    let ended = |name: &str| {
+        let lowered = crate::test_support::source_function_lowering(&application, name);
+
+        assert!(!lowered.diagnostics().has_errors(), "{name}: {lowered:#?}");
+
+        ended_parameter_places(lowered_mir(&lowered))
+    };
+
+    let whole = ended("keep");
+    let rest = ended("read_first");
+
+    assert_eq!(whole, HashSet::from([Vec::new()]), "an owner that nothing leaves ends whole");
+    assert_eq!(ended("read_count"), whole, "a copy leaves the owner whole");
+    assert_eq!(ended("widen"), HashSet::new(), "the nullable value ends the value it took");
+    assert_eq!(ended("visit"), whole, "only the cursor ends the collection that the loop took");
+    assert_eq!(ended("discard"), HashSet::new(), "the discard ends the value it took");
+    assert_eq!(rest.len(), 1, "only the part that stayed ends: {rest:?}");
+    assert!(rest.iter().all(|place| place.len() == 1), "{rest:?}");
+    assert_eq!(ended("replace_first"), whole, "a raw write gives the part a value again");
+}
+
+#[test]
+fn an_interrupted_array_ends_its_finished_elements_once() {
+    let application = compilation(
+        r#"
+        module app;
+        struct Child { destruct() {} }
+
+        func build()
+        {
+            let children: [Child; 3] = [
+                each item in 0..3
+                {
+                    if item == 2
+                    {
+                        panic("stop");
+                    }
+
+                    yield Child {};
+                }
+            ];
+        }
+    "#,
+    );
+
+    let lowered = crate::test_support::source_function_lowering(&application, "build");
+
+    assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");
+
+    let mir = lowered_mir(&lowered);
+
+    let ends = mir
+        .blocks_with_ids()
+        .filter(|(_, block)| {
+            block.operations().iter().any(|operation| {
+                let operation = mir.operation(*operation).expect("fixture MIR operation must exist");
+
+                matches!(
+                    operation.kind(),
+                    MirOperationKind::Cleanup {
+                        phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                        place,
+                        ..
+                    } if !place.projections().is_empty()
+                )
+            })
+        })
+        .map(|(block, _)| block)
+        .collect::<HashSet<_>>();
+
+    assert!(!ends.is_empty(), "the panic ends the finished elements: {mir:#?}");
+
+    for end in &ends {
+        let later = bray_ir::reachable_blocks(mir, [*end], &BTreeMap::new());
+
+        assert!(
+            later.iter().all(|block| block == end || !ends.contains(block)),
+            "a second loop ends the elements again: {mir:#?}"
+        );
+    }
 }
 
 #[test]
@@ -2915,7 +3087,7 @@ fn destructor_nested_callable_does_not_inherit_receiver_abandonment() {
         assert_eq!(
             mir.cleanup_continuation().is_some(),
             receiver_cleanup,
-            "only the destructor publishes receiver cleanup entries"
+            "only the destructor leaves its receiver to an owner"
         );
     }
 }
@@ -3108,7 +3280,7 @@ fn destructor_receiver_tail_collects_inactive_future_incidents() {
         mir.blocks()
             .iter()
             .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Return { report: Some(_), .. })),
-        "the receiver tail returns its incidents to the consuming caller"
+        "the body returns its incidents to the owner"
     );
 }
 
@@ -3364,37 +3536,26 @@ fn destructor_receiver_tail_retains_normal_completion() {
 
         let mir = lowered_mir(&lowered);
 
-        let tail = mir
+        let continuation = mir
             .cleanup_continuation()
             .expect("fixture `cleanup_continuation` call must succeed");
 
         assert_eq!(mir.validate(), Ok(()), "{source}");
 
+        let handoffs = mir.receiver_handoffs();
+
         assert_eq!(
-            tail.entries().iter().any(|entry| matches!(
-                mir.block(entry.handoff())
-                    .expect("fixture MIR block must exist")
-                    .terminator()
-                    .kind(),
+            handoffs.keys().any(|exit| matches!(
+                mir.block(*exit).expect("fixture MIR block must exist").terminator().kind(),
                 MirTerminatorKind::Return { report: Some(_), .. }
             )),
             reports,
             "{source}"
         );
 
-        let handoffs = tail.handoffs();
-        let reachable = bray_ir::reachable_blocks(mir, [mir.entry()], &handoffs);
-
-        assert!(
-            reachable.into_iter().any(|id| {
-                !handoffs.contains_key(&id)
-                    && matches!(
-                        mir.block(id).expect("fixture MIR block must exist").terminator().kind(),
-                        MirTerminatorKind::Return { value: None, .. }
-                    )
-            }),
-            "normal receiver cleanup returns after its deferred handoff"
-        );
+        // The owner ends the child after the body and collects what that end reports.
+        assert!(continuation.record().is_none());
+        assert!(!handoffs.contains_key(&continuation.tail()));
     }
 }
 

@@ -18,7 +18,7 @@ mod requirements;
 mod scoped;
 
 pub use asynchronous::lower_execution_requirements;
-pub use elaboration::{elaborate_cleanup, prune_cleanup};
+pub use elaboration::{elaborate_cleanup, prune_cleanup, record_raw_accesses};
 pub use error::LoweringError;
 pub use lowerer::lower_unit;
 pub use receiver::lay_out_receiver_record;

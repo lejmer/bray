@@ -2,46 +2,26 @@ use std::collections::BTreeMap;
 
 use bray_bound_tree::LifecycleCallable;
 use bray_ir::{
-    MirBlockId, MirCleanupState, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor,
-    MirStorageKind, MirStoreKind, MirSwitchCase, MirTerminatorKind, MirUnitBuilder, MirValueId,
+    MirBlockId, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind,
+    MirStoreKind, MirTerminatorKind, MirUnitBuilder, MirValueId,
 };
-use bray_symbols::{BorrowKind, TypeData};
+use bray_symbols::{BorrowKind, TypeData, TypeId};
 
 use super::super::{SyntheticLowerer, SyntheticLoweringContext, SyntheticLoweringError};
 use crate::DestructionBody;
+use crate::cleanup_outcome::CleanupOutcome;
 
 impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
+    /// Runs a type's destructor and then ends the parts the destructor left in its receiver, however its body ended.
     pub(super) fn push_destruction_body(
         &mut self,
         builder: &mut MirUnitBuilder,
         block: MirBlockId,
         source: &MirSourceAnchor,
         place: MirPlace,
-        callable: LifecycleCallable,
-    ) -> Result<(MirBlockId, MirValueId), C::Error> {
+        callable: &LifecycleCallable,
+    ) -> Result<MirBlockId, C::Error> {
         let body = self.context.destruction_body(callable.callable)?;
-
-        let pointer = self
-            .context
-            .semantic_values()
-            .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: place.ty() })
-            .map_err(SyntheticLoweringError::SemanticValue)?;
-
-        let parameter = self.prepare_receiver_record(builder, block, source, &body)?;
-
-        let result = crate::lifecycle_call::lower_lifecycle_call(
-            bray_ir::MirCallableReference::new(callable.callable, callable.abi),
-            None,
-            pointer,
-            place.clone(),
-            Some(BorrowKind::Mutable),
-            callable.result,
-            true,
-            parameter.as_ref().map(|place| MirOperand::Copy(place.clone())),
-            callable.phase_behaviors.clone(),
-            |operation, ty| builder.push_operation(block, source.clone(), operation, ty),
-        )
-        .map_err(|cause| self.capacity_error(cause))?;
 
         let reports = body
             .unit
@@ -49,45 +29,149 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .iter()
             .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Return { report: Some(_), .. }));
 
-        let (block, result) =
-            self.check_lifecycle_value(builder, block, source, result, callable.result.ty(), reports)?;
+        let Some(continuation) = body.unit.cleanup_continuation() else {
+            let result = self.push_destructor_call(builder, block, source, &place, callable, None)?;
 
-        let Some(parameter) = parameter else {
-            return Ok((block, result));
+            return self
+                .check_lifecycle_value(builder, block, source, result, callable.result.ty(), reports)
+                .map(|(block, _)| block);
         };
 
-        let finish = self.push_receiver_tail(builder, block, source, place, &body, parameter)?;
+        let outcome = match &self.collection {
+            Some(collection) => collection.clone(),
+            None => {
+                let outcome = self.allocate_outcome(builder, source)?;
 
-        Ok((finish, result))
+                outcome
+                    .reset(builder, block, source)
+                    .map_err(|cause| self.capacity_error(cause))?;
+
+                outcome
+            }
+        };
+
+        let record = match continuation.record() {
+            Some(record) => {
+                let record = body.unit.storage(record).expect("checked body has its record parameter");
+
+                Some(self.lend_receiver_record(builder, block, source, body.types[&record.ty()])?)
+            }
+            None => None,
+        };
+
+        let result = self.push_destructor_call(builder, block, source, &place, callable, record.as_ref())?;
+
+        let block = self.collect_destructor_outcome(builder, block, source, &outcome, result, reports)?;
+
+        if self.collection.is_none() {
+            outcome
+                .enter_shield(builder, block, source)
+                .map_err(|cause| self.capacity_error(cause))?;
+        }
+
+        let places = [
+            Some((continuation.receiver(), place)),
+            continuation.record().zip(record),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+
+        let finish = self.push_receiver_tail(builder, block, source, places, &body, &outcome)?;
+
+        self.finish_cleanup_outcome(builder, finish, source, &outcome, &mut None)
     }
 
-    fn prepare_receiver_record(
+    fn push_destructor_call(
         &self,
         builder: &mut MirUnitBuilder,
         block: MirBlockId,
         source: &MirSourceAnchor,
-        body: &DestructionBody,
-    ) -> Result<Option<MirPlace>, C::Error> {
-        let Some(selector) = body.unit.cleanup_continuation().map(entry_selector) else {
-            return Ok(None);
-        };
+        place: &MirPlace,
+        callable: &LifecycleCallable,
+        record: Option<&MirPlace>,
+    ) -> Result<MirValueId, C::Error> {
+        let pointer = self.mutable_borrow_of(place.ty())?;
 
-        let storage = body
-            .unit
-            .storage(selector.storage())
-            .expect("checked body has its record parameter");
+        crate::lifecycle_call::lower_lifecycle_call(
+            bray_ir::MirCallableReference::new(callable.callable, callable.abi),
+            None,
+            pointer,
+            place.clone(),
+            Some(BorrowKind::Mutable),
+            callable.result,
+            true,
+            record.map(|place| MirOperand::Copy(place.clone())),
+            callable.phase_behaviors.clone(),
+            |operation, ty| builder.push_operation(block, source.clone(), operation, ty),
+        )
+        .map_err(|cause| self.capacity_error(cause))
+    }
 
-        let pointer = body.types[&storage.ty()];
+    fn mutable_borrow_of(&self, target: TypeId) -> Result<TypeId, C::Error> {
+        self.context
+            .semantic_values()
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target })
+            .map_err(|cause| SyntheticLoweringError::SemanticValue(cause).into())
+    }
 
+    /// Adds how a destructor's body ended to `outcome` and returns the block that follows each of its exits.
+    fn collect_destructor_outcome(
+        &self,
+        builder: &mut MirUnitBuilder,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        outcome: &CleanupOutcome,
+        result: MirValueId,
+        reports: bool,
+    ) -> Result<MirBlockId, C::Error> {
+        let invalid = |cause| self.capacity_error(cause);
+
+        let completes = matches!(
+            builder.last_operation(block).map(bray_ir::MirOperation::kind),
+            Some(MirOperationKind::Call(call)) if call.has_non_unwinding_invocation()
+        );
+
+        if completes {
+            return if reports {
+                outcome
+                    .take_completed_report(builder, block, source, &mut Some(MirOperand::Value(result)))
+                    .map_err(invalid)
+            } else {
+                Ok(block)
+            };
+        }
+
+        let (completed, _, failed) = outcome
+            .check_completion(builder, block, source, Some(MirOperand::Value(result)), reports)
+            .map_err(invalid)?;
+
+        builder.set_terminator(completed, source.clone(), MirTerminatorKind::Goto(MirEdge::new(failed, [])));
+
+        Ok(failed)
+    }
+
+    /// Allocates the record that a destructor's body shares with the cleanup of its receiver, and returns the place of
+    /// the borrow that the body takes.
+    fn lend_receiver_record(
+        &self,
+        builder: &mut MirUnitBuilder,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        pointer: TypeId,
+    ) -> Result<MirPlace, C::Error> {
         let TypeData::Borrow { target, .. } = *self.context.semantic_values().type_data(pointer) else {
             panic!("a checked destructor record parameter is a mutable borrow");
         };
 
-        let storage = builder
-            .push_storage(source.clone(), MirStorageKind::Temporary, target)
-            .map_err(|cause| self.capacity_error(cause))?;
+        let [record, parameter] = [target, pointer].map(|ty| {
+            builder
+                .push_storage(source.clone(), MirStorageKind::Temporary, ty)
+                .map(|storage| MirPlace::new(storage, [], ty))
+        });
 
-        let record = MirPlace::new(storage, [], target);
+        let record = record.map_err(|cause| self.capacity_error(cause))?;
+        let parameter = parameter.map_err(|cause| self.capacity_error(cause))?;
 
         let borrowed = builder
             .push_operation(
@@ -98,199 +182,72 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             )
             .map_err(|cause| self.capacity_error(cause))?;
 
-        let storage = builder
-            .push_storage(source.clone(), MirStorageKind::Temporary, pointer)
-            .map_err(|cause| self.capacity_error(cause))?;
+        self.push_lifecycle_operation(
+            builder,
+            block,
+            source,
+            MirOperationKind::Store {
+                kind: MirStoreKind::Initialize,
+                destination: parameter.clone(),
+                value: MirOperand::Value(borrowed.result().expect("record borrow produces its pointer")),
+            },
+        )?;
 
-        let parameter = MirPlace::new(storage, [], pointer);
-
-        builder
-            .push_operation(
-                block,
-                source.clone(),
-                MirOperationKind::Store {
-                    kind: MirStoreKind::Initialize,
-                    destination: parameter.clone(),
-                    value: MirOperand::Value(borrowed.result().expect("record borrow produces its pointer")),
-                },
-                None,
-            )
-            .map_err(|cause| self.capacity_error(cause))?;
-
-        let selector = receiver_selector(body, &parameter);
-
-        let zero = crate::operand::integer_constant(self.context.semantic_values(), selector.ty(), 0)
-            .map_err(SyntheticLoweringError::SemanticValue)?;
-
-        builder
-            .push_operation(
-                block,
-                source.clone(),
-                MirOperationKind::Store {
-                    kind: MirStoreKind::Initialize,
-                    destination: selector,
-                    value: zero,
-                },
-                None,
-            )
-            .map_err(|cause| self.capacity_error(cause))?;
-
-        Ok(Some(parameter))
+        Ok(parameter)
     }
 
+    /// Ends the parts of a destructor's receiver and returns the block that follows.
     fn push_receiver_tail(
-        &mut self,
+        &self,
         builder: &mut MirUnitBuilder,
         block: MirBlockId,
         source: &MirSourceAnchor,
-        place: MirPlace,
+        places: BTreeMap<bray_ir::MirStorageId, MirPlace>,
         body: &DestructionBody,
-        parameter: MirPlace,
+        outcome: &CleanupOutcome,
     ) -> Result<MirBlockId, C::Error> {
-        let tail = body
-            .unit
-            .cleanup_continuation()
-            .expect("record belongs to a checked receiver tail");
-
-        let outcome = self.cleanup_outcome(builder, block, source)?;
-
         let finish = builder
             .push_block(source.clone(), builder.block_kind(block))
             .map_err(|cause| self.capacity_error(cause))?;
 
-        let panicked = self.tail_report(builder, source, block, finish, &outcome, MirCleanupState::Panicked)?;
-
-        let cancelled = self.tail_report(builder, source, block, finish, &outcome, MirCleanupState::Cancelled)?;
-
-        let completed = if body
-            .unit
-            .blocks()
-            .iter()
-            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Return { report: Some(_), .. }))
-        {
-            let reported = self.tail_report(builder, source, block, finish, &outcome, MirCleanupState::Incidents)?;
-
-            let report_type = builder.operand_type(&outcome.report());
-
-            MirEdge::new(
-                reported,
-                [MirOperand::Immediate {
-                    value: MirImmediateValue::EmptyPanicReport,
-                    ty: report_type,
-                }],
-            )
-        } else {
-            MirEdge::new(finish, [])
-        };
-
-        let places = BTreeMap::from([
-            (tail.receiver(), place),
-            (entry_selector(tail).storage(), parameter.clone()),
-        ]);
-
         let block = self.begin_receiver_resolution(builder, block, source)?;
-
         let disposition = self.abandoned.clone().expect("destruction has its selected disposition");
-
         let disposition_type = builder.operand_type(&disposition);
 
-        let no_tail = if builder.block_kind(block) == builder.block_kind(finish) {
-            finish
-        } else {
-            let no_tail = builder
-                .push_block(source.clone(), builder.block_kind(block))
-                .map_err(|cause| self.capacity_error(cause))?;
-
-            builder.set_terminator(no_tail, source.clone(), MirTerminatorKind::Goto(MirEdge::new(finish, [])));
-
-            no_tail
-        };
-
-        let variants = match disposition {
-            MirOperand::Immediate { value: MirImmediateValue::Boolean(abandoned), .. } => vec![(block, abandoned)],
-            disposition => {
-                let ordinary = builder
-                    .push_block(source.clone(), builder.block_kind(block))
-                    .map_err(|cause| self.capacity_error(cause))?;
-
-                let abandoned = builder
-                    .push_block(source.clone(), builder.block_kind(block))
-                    .map_err(|cause| self.capacity_error(cause))?;
-
-                builder.set_terminator(
-                    block,
-                    source.clone(),
-                    MirTerminatorKind::Branch {
-                        condition: disposition,
-                        then_edge: MirEdge::new(abandoned, []),
-                        else_edge: MirEdge::new(ordinary, []),
-                    },
-                );
-
-                vec![(ordinary, false), (abandoned, true)]
-            }
-        };
-
-        for (entry, abandoned) in variants {
+        // Each disposition owns its copy of the tail. The source machine body is shared.
+        let tail = |builder: &mut MirUnitBuilder, abandoned: bool| {
             let abandoned = abandoned.then_some(MirOperand::Immediate {
                 value: MirImmediateValue::Boolean(true),
                 ty: disposition_type,
             });
 
-            // Each disposition owns its copy of the tail. The source machine body is shared.
-            let entries = bray_ir::append_cleanup_continuation(
+            bray_ir::append_cleanup_continuation(
                 builder,
                 &body.unit,
                 &body.types,
                 &body.callables,
                 places.clone(),
                 abandoned.as_ref(),
-                completed.clone(),
-                panicked,
-                cancelled,
-                outcome.collection().retention(),
-                builder.block_kind(entry),
+                &outcome.collection(),
+                finish,
+                builder.block_kind(block),
             )
-            .map_err(|cause| self.capacity_error(cause))?;
+            .map(|tail| MirEdge::new(tail, []))
+            .map_err(|cause| self.capacity_error(cause))
+        };
 
-            let selector = receiver_selector(body, &parameter);
+        let terminator = match disposition {
+            MirOperand::Immediate { value: MirImmediateValue::Boolean(abandoned), .. } => {
+                MirTerminatorKind::Goto(tail(builder, abandoned)?)
+            }
+            condition => MirTerminatorKind::Branch {
+                condition,
+                then_edge: tail(builder, true)?,
+                else_edge: tail(builder, false)?,
+            },
+        };
 
-            let cases = entries
-                .into_iter()
-                .chain([(0, no_tail)])
-                .map(|(index, block)| {
-                    let MirOperand::Constant { value, .. } = crate::operand::integer_constant(
-                        self.context.semantic_values(),
-                        selector.ty(),
-                        u64::from(index),
-                    )
-                    .map_err(SyntheticLoweringError::SemanticValue)?
-                    else {
-                        unreachable!("entry selector is an integer constant");
-                    };
-
-                    Ok(MirSwitchCase::new(value, MirEdge::new(block, [])))
-                })
-                .collect::<Result<Vec<_>, C::Error>>()?;
-
-            let invalid = builder
-                .push_block(source.clone(), builder.block_kind(entry))
-                .map_err(|cause| self.capacity_error(cause))?;
-
-            builder.set_terminator(invalid, source.clone(), MirTerminatorKind::Unreachable);
-
-            builder.set_terminator(
-                entry,
-                source.clone(),
-                MirTerminatorKind::Switch {
-                    discriminant: MirOperand::Copy(selector),
-                    cases: cases.into(),
-                    otherwise: MirEdge::new(invalid, []),
-                },
-            );
-        }
-
-        let finish = self.finish_cleanup_outcome(builder, finish, source, &outcome, &mut None)?;
+        builder.set_terminator(block, source.clone(), terminator);
 
         Ok(finish)
     }
@@ -337,54 +294,4 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             }
         })
     }
-
-    fn tail_report(
-        &self,
-        builder: &mut MirUnitBuilder,
-        source: &MirSourceAnchor,
-        block: MirBlockId,
-        finish: MirBlockId,
-        outcome: &crate::cleanup_outcome::CleanupOutcome,
-        state: MirCleanupState,
-    ) -> Result<MirBlockId, C::Error> {
-        let entry = builder
-            .push_block(source.clone(), builder.block_kind(block))
-            .map_err(|cause| self.capacity_error(cause))?;
-
-        let report_type = builder.operand_type(&outcome.report());
-
-        let report = builder
-            .push_block_parameter(entry, source.clone(), report_type)
-            .map_err(|cause| self.capacity_error(cause))?;
-
-        outcome
-            .retain_report(
-                builder,
-                entry,
-                source,
-                MirEdge::new(finish, []),
-                state,
-                MirOperand::Value(report),
-            )
-            .map_err(|cause| self.capacity_error(cause))?;
-
-        Ok(entry)
-    }
-}
-
-fn entry_selector(tail: &bray_ir::MirCleanupContinuation) -> &MirPlace {
-    tail.selector()
-        .expect("lowering lays out the owner's record of every destructor")
-}
-
-fn receiver_selector(body: &DestructionBody, parameter: &MirPlace) -> MirPlace {
-    let selector = entry_selector(
-        body.unit
-            .cleanup_continuation()
-            .expect("record belongs to a checked receiver tail"),
-    );
-
-    selector.projections().iter().fold(parameter.clone(), |place, projection| {
-        place.project(projection.kind().clone(), body.types[&projection.result_type()])
-    })
 }

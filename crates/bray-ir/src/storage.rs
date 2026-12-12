@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use bray_base::shared_slice;
@@ -80,6 +81,29 @@ impl MirStorage {
     pub(crate) fn forget_address(&mut self) {
         self.addresses = None;
     }
+}
+
+/// Returns the place a place names, following each pointer that lowering made to reach a place. `addressed` returns the
+/// place that such a pointer storage addresses.
+pub fn named_place<'place>(
+    addressed: impl Fn(MirStorageId) -> Option<&'place MirPlace>,
+    storage: MirStorageId,
+    projections: &'place [MirProjection],
+) -> (MirStorageId, Cow<'place, [MirProjection]>) {
+    let mut place = (storage, Cow::Borrowed(projections));
+
+    while let Some(target) = place
+        .1
+        .first()
+        .filter(|projection| projection.kind() == &MirProjectionKind::Dereference)
+        .and_then(|_| addressed(place.0))
+    {
+        let projections = target.projections().iter().chain(&place.1[1..]).cloned().collect();
+
+        place = (target.storage(), Cow::Owned(projections));
+    }
+
+    place
 }
 
 /// One typed projection from a storage place.

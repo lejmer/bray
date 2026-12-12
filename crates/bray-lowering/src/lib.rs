@@ -32,6 +32,7 @@ pub use input::{
 };
 pub use lowering::{
     LoweringError, elaborate_cleanup, lay_out_receiver_record, lower_execution_requirements, lower_unit, prune_cleanup,
+    record_raw_accesses,
 };
 pub use predicate::{PredicateLoweringContext, lower_predicate};
 pub use realization::{

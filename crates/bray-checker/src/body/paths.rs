@@ -1,8 +1,8 @@
-use std::borrow::Cow;
-
 use hashbrown::HashMap;
 
-use bray_ir::{MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirUnit};
+use bray_ir::{
+    MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirUnit, MirUnitId, named_place,
+};
 use bray_symbols::TypeId;
 
 use super::dense::DenseIndex;
@@ -157,6 +157,22 @@ impl MovePaths {
         self.find(storage, projections).map(|(path, _)| path)
     }
 
+    /// Returns the place that a path names. The path for any element of an array names no single place.
+    pub fn place(&self, unit: MirUnitId, path: MovePathId) -> MirPlace {
+        let Some(parent) = self.parent(path) else {
+            // The roots are the first paths, in the order of the body's storages.
+            let slot = u32::try_from(path.index()).expect("storage slots fit in u32");
+
+            return MirPlace::new(MirStorageId::from_slot(unit, slot), [], self.ty(path));
+        };
+
+        let Some(PathStep::Part(projection)) = self.step(path) else {
+            panic!("{path:?} is the path for any element of an array, which names no single place");
+        };
+
+        self.place(unit, parent).project(projection.clone(), self.ty(path))
+    }
+
     /// Returns the path a projection selects inside a path, when the body names that part.
     pub fn child(&self, path: MovePathId, projection: &MirProjectionKind) -> Option<MovePathId> {
         self.steps.get(&(path, PathStep::of(projection)?)).copied()
@@ -240,7 +256,7 @@ impl MovePaths {
         projections: &[MirProjection],
         mut visit: impl FnMut(MovePathId, PathReach),
     ) -> bool {
-        let (storage, projections) = self.addressed(storage, projections);
+        let (storage, projections) = named_place(|storage| self.addresses.get(&storage), storage, projections);
 
         let Some(steps) = projections
             .iter()
@@ -312,7 +328,7 @@ impl MovePaths {
 
     /// Returns the path a place names, and whether the walk passes the path for any element.
     fn find(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<(MovePathId, bool)> {
-        let (storage, projections) = self.addressed(storage, projections);
+        let (storage, projections) = named_place(|storage| self.addresses.get(&storage), storage, projections);
 
         let mut through_elements = false;
 
@@ -360,30 +376,8 @@ impl MovePaths {
         child
     }
 
-    /// Returns the place a place names, following each pointer that lowering made to reach a place.
-    fn addressed<'place>(
-        &self,
-        storage: MirStorageId,
-        projections: &'place [MirProjection],
-    ) -> (MirStorageId, Cow<'place, [MirProjection]>) {
-        let mut place = (storage, Cow::Borrowed(projections));
-
-        while let Some(addressed) = place
-            .1
-            .first()
-            .filter(|projection| projection.kind() == &MirProjectionKind::Dereference)
-            .and_then(|_| self.addresses.get(&place.0))
-        {
-            let projections = addressed.projections().iter().chain(&place.1[1..]).cloned().collect();
-
-            place = (addressed.storage(), Cow::Owned(projections));
-        }
-
-        place
-    }
-
     fn register(&mut self, storage: MirStorageId, projections: &[MirProjection]) {
-        let (storage, projections) = self.addressed(storage, projections);
+        let (storage, projections) = named_place(|storage| self.addresses.get(&storage), storage, projections);
 
         let projections = projections.into_owned();
         let mut path = self.root(storage);
