@@ -148,13 +148,20 @@ pub fn solve_forward<A: ForwardAnalysis>(unit: &MirUnit, facts: &BodyFacts, anal
 
     entries[block_index(unit.entry())] = analysis.entry();
 
+    // The first state to reach a block may join without a change, such as one with no loans yet.
+    let mut reached = vec![false; unit.blocks().len()].into_boxed_slice();
+
+    reached[block_index(unit.entry())] = true;
+
     while let Some(position) = pending.pop_first() {
         let block = facts.order()[position];
         let block_data = body_block(unit, block);
         let mut state = entries[block_index(block)].clone();
 
         let mut enter = |target, incoming: &A::State| {
-            if analysis.join(&mut entries[block_index(target)], target, incoming) {
+            let first = !std::mem::replace(&mut reached[block_index(target)], true);
+
+            if analysis.join(&mut entries[block_index(target)], target, incoming) || first {
                 pending.insert(reachable_position(facts, target));
             }
         };
