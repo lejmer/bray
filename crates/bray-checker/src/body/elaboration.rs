@@ -542,13 +542,13 @@ mod tests {
     use crate::body::facts::BodyFacts;
     use crate::body::obligations::{FinalizerPromise, Obligations};
     use crate::body::terms::BodyTerms;
-    use crate::body::test_support::{Body, NO_CLAUSES, RETURN, branch, goto};
+    use crate::body::test_support::{Body, NO_CLAUSES, NO_CONDITIONS, RETURN, branch, goto};
 
     fn plan(body: Body, entry: bray_ir::MirBlockId, types: &CleanupTypes<'_>) -> (MirUnit, MirCleanupPlan) {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
 
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES);
 

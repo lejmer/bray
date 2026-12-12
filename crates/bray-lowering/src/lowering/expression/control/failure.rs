@@ -61,7 +61,7 @@ impl Lowerer<'_> {
             None => {}
         }
 
-        let (success, failure) = self.branch_on_boolean(current, &source, condition)?;
+        let (success, failure) = self.branch_on_assertion(current, &source, condition)?;
 
         self.finish_assertion_failure(id, Some(expression), failure, &source)?;
 
@@ -95,6 +95,20 @@ impl Lowerer<'_> {
         );
 
         Ok((success, failure))
+    }
+
+    /// Branches on a condition that must hold for the body to go on, which the body check may prove.
+    pub(in crate::lowering) fn branch_on_assertion(
+        &mut self,
+        current: MirBlockId,
+        source: &bray_ir::MirSourceAnchor,
+        condition: MirOperand,
+    ) -> Result<(MirBlockId, MirBlockId), LoweringError> {
+        let branches = self.branch_on_boolean(current, source, condition)?;
+
+        self.builder.mark_asserted_check(current);
+
+        Ok(branches)
     }
 
     pub(in crate::lowering) fn finish_assertion_failure(

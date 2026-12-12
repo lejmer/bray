@@ -1,18 +1,21 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bray_bound_tree::{BoundOperator, CheckedMemoryOperationKind, StorageProjection};
+use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirCallTarget, MirCleanupPhase, MirFieldReference, MirMemoryOperation, MirOperand,
-    MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind,
-    MirStorageId, MirStorageKind, MirSuccessor, MirTerminatorKind, MirUnaryOperator, MirUnit, MirUnitId, MirValueId,
+    MirBlockId, MirCall, MirCallTarget, MirCleanupPhase, MirMemoryOperation, MirOperand, MirOperation, MirOperationId,
+    MirOperationKind, MirPlace, MirPlaceEffect, MirPredicateReference, MirProjection, MirProjectionKind, MirStorageId,
+    MirStorageKind, MirSuccessor, MirTerminatorKind, MirUnit, MirUnitId, MirValueId, predicate_borrows,
 };
-use bray_symbols::{ConstantValueId, ConstantValueKind, SemanticValueStore, SymbolOrdinal, TypeData, TypeId};
+use bray_symbols::{ConstantTermId, ConstantValueId, ConstantValueKind, SemanticValueStore, TypeData, TypeId};
 
 use super::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults, solve_forward};
 use super::dense::DenseIndex;
 use super::facts::BodyFacts;
-use super::paths::{MovePathId, PathReach, PathStep};
+use super::operators::{binary_operator, unary_operator};
+use super::parts::{component, overlay, part_of, step_component, with_part};
+use super::paths::{MovePathId, PathReach};
+use crate::execution_guarantees::decode_condition;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Names a value of one MIR body that the proof rules treat as opaque.
@@ -33,6 +36,16 @@ pub enum BodyValueName {
     Borrow(MovePathId),
     /// A raw pointer to a move path. It names the place and not its contents, as a borrow does.
     Address(MovePathId),
+}
+
+/// What a predicate helper evaluates, over the arguments of its call.
+#[derive(Clone, Debug)]
+pub struct PredicateCondition {
+    /// The condition, over the inputs of its contract.
+    pub condition: ConstantTermId,
+    /// The position of the call's argument for each input of the contract, with the result of a postcondition last. The
+    /// helper takes no argument for an input that the condition doesn't read.
+    pub inputs: Arc<[Option<usize>]>,
 }
 
 /// The term of each storage and value at one point of a body. `None` marks a point no path reached yet.
@@ -56,6 +69,7 @@ pub struct TermAnalysis<'body> {
     unit: &'body MirUnit,
     facts: &'body BodyFacts,
     constants: &'body SemanticValueStore,
+    conditions: &'body dyn Fn(&MirPredicateReference) -> Option<PredicateCondition>,
     escaped: Box<[MirStorageId]>,
     /// The storages and values that can hold a reference.
     referring_storages: Box<[MirStorageId]>,
@@ -63,12 +77,14 @@ pub struct TermAnalysis<'body> {
 }
 
 impl<'body> TermAnalysis<'body> {
-    /// Prepares the analysis of one body. `carries_borrows` says whether a value of a type can contain a borrow.
+    /// Prepares the analysis of one body. `carries_borrows` says whether a value of a type can contain a borrow, and
+    /// `conditions` what a predicate evaluates, where a proof can read it.
     pub fn new(
         unit: &'body MirUnit,
         facts: &'body BodyFacts,
         constants: &'body SemanticValueStore,
         carries_borrows: &dyn Fn(TypeId) -> bool,
+        conditions: &'body dyn Fn(&MirPredicateReference) -> Option<PredicateCondition>,
     ) -> Self {
         let mut escaped = unit
             .storages_with_ids()
@@ -78,7 +94,14 @@ impl<'body> TermAnalysis<'body> {
             .map(|(storage, _)| storage)
             .collect::<Vec<_>>();
 
-        for (_, operation) in unit.operations_with_ids() {
+        // A predicate is done with what it borrows when its call completes.
+        let observed = predicate_borrows(unit);
+
+        for (id, operation) in unit.operations_with_ids() {
+            if observed.contains(&id) {
+                continue;
+            }
+
             operation.kind().for_each_place_effect(|storage, _, effect| {
                 if matches!(effect, MirPlaceEffect::Borrow(_)) {
                     escaped.push(storage);
@@ -107,6 +130,7 @@ impl<'body> TermAnalysis<'body> {
             unit,
             facts,
             constants,
+            conditions,
             escaped: escaped.into_boxed_slice(),
             referring_storages,
             referring_values,
@@ -121,15 +145,41 @@ impl<'body> TermAnalysis<'body> {
                 .unwrap_or_else(|| self.opaque_value(*value)),
             MirOperand::Constant { value, .. } => constant_term(self.constants, *value),
             MirOperand::Copy(place) | MirOperand::Move(place) => {
-                match self.facts.move_paths().exact(place.storage(), place.projections()) {
-                    Some(path) => self.read(state, path),
-                    None => ExecutionCondition::new(ExecutionConditionKind::Unknown),
-                }
+                self.place(state, place).unwrap_or_else(ExecutionCondition::unknown)
             }
             MirOperand::ConstantTerm { .. } | MirOperand::Immediate { .. } => {
                 ExecutionCondition::new(ExecutionConditionKind::Unknown)
             }
         }
+    }
+
+    /// Returns what a place holds, when terms can name it. The term of a reference stands for what it reaches.
+    fn place(&self, state: &TermState, place: &MirPlace) -> Option<ExecutionCondition> {
+        let paths = self.facts.move_paths();
+        let projections = place.projections();
+
+        if let Some(path) = paths.exact(place.storage(), projections) {
+            return Some(self.read(state, path));
+        }
+
+        let reference = projections
+            .iter()
+            .position(|projection| *projection.kind() == MirProjectionKind::Dereference)?;
+
+        let (before, behind) = projections.split_at(reference);
+
+        let path = paths.exact(place.storage(), before)?;
+
+        // A raw pointer says nothing about what it addresses.
+        if !matches!(self.constants.type_data(paths.ty(path)), TypeData::Borrow { .. }) {
+            return None;
+        }
+
+        let reached = self.observed(state, self.read(state, path));
+
+        behind[1..].iter().try_fold(reached, |term, projection| {
+            component(projection.kind()).map(|part| part_of(&term, part))
+        })
     }
 
     fn opaque_value(&self, value: MirValueId) -> ExecutionCondition {
@@ -149,28 +199,61 @@ impl<'body> TermAnalysis<'body> {
 
     fn result(&self, state: &TermState, operation: &MirOperation, result: MirValueId) -> ExecutionCondition {
         let term = match operation.kind() {
-            MirOperationKind::Binary { operator, left, right } => binary(*operator).map(|operator| {
+            MirOperationKind::Binary { operator, left, right } => binary_operator(*operator).map(|operator| {
                 ExecutionCondition::operation(operator, vec![self.operand(state, left), self.operand(state, right)])
             }),
             MirOperationKind::Unary { operator, operand } => Some(ExecutionCondition::operation(
-                unary(*operator),
+                unary_operator(*operator),
                 vec![self.operand(state, operand)],
             )),
-            MirOperationKind::Borrow { place, .. } => self.borrow(place, result),
+            MirOperationKind::Borrow { place, .. } => self.borrow(state, place, result),
             MirOperationKind::Memory(memory) => self.address(state, memory, result),
+            MirOperationKind::Call(call) => self.predicate(state, call),
             _ => None,
         };
 
         term.unwrap_or_else(|| self.opaque_value(result))
     }
 
-    /// Returns the term of a borrow of a place that terms can name. A raw pointer to the place isn't a borrow of it.
-    fn borrow(&self, place: &MirPlace, result: MirValueId) -> Option<ExecutionCondition> {
-        let path = self.facts.move_paths().exact(place.storage(), place.projections())?;
+    /// Returns the term of a borrow of a place that terms can name. A raw pointer to the place isn't a borrow of it. The
+    /// borrow of a place behind another reference reaches what that reference does.
+    fn borrow(&self, state: &TermState, place: &MirPlace, result: MirValueId) -> Option<ExecutionCondition> {
         let ty = self.value_type(result);
 
-        matches!(self.constants.type_data(ty), TypeData::Borrow { .. })
-            .then(|| body_value(BodyValueName::Borrow(path), ty))
+        if !matches!(self.constants.type_data(ty), TypeData::Borrow { .. }) {
+            return None;
+        }
+
+        match self.facts.move_paths().exact(place.storage(), place.projections()) {
+            Some(path) => Some(body_value(BodyValueName::Borrow(path), ty)),
+            None => self.place(state, place),
+        }
+    }
+
+    /// Returns the condition that a predicate call evaluates, over what its arguments hold.
+    fn predicate(&self, state: &TermState, call: &MirCall) -> Option<ExecutionCondition> {
+        let MirCallTarget::Predicate(reference) = call.target() else {
+            return None;
+        };
+
+        let predicate = (self.conditions)(reference)?;
+
+        let arguments = call
+            .arguments()
+            .iter()
+            .map(|argument| self.observed(state, self.operand(state, argument.value())))
+            .collect::<Vec<_>>();
+
+        let inputs = predicate
+            .inputs
+            .iter()
+            .map(|position| position.map_or_else(ExecutionCondition::unknown, |position| arguments[position].clone()))
+            .collect::<Vec<_>>();
+
+        let condition = decode_condition(self.constants, predicate.condition, &inputs)
+            .expect("a checked contract condition belongs to the body's semantic store");
+
+        Some(condition)
     }
 
     /// Returns the term of a raw pointer made from a borrow of a place that terms can name.
@@ -258,7 +341,7 @@ impl<'body> TermAnalysis<'body> {
         let mut parts = Vec::with_capacity(route.len());
 
         for path in route.into_iter().rev() {
-            let Some(part) = paths.step(path).and_then(component) else {
+            let Some(part) = paths.step(path).and_then(step_component) else {
                 break;
             };
 
@@ -290,7 +373,7 @@ impl<'body> TermAnalysis<'body> {
         let children = paths
             .children(path)
             .iter()
-            .filter_map(|child| Some((component(paths.step(*child)?)?, *child)))
+            .filter_map(|child| Some((step_component(paths.step(*child)?)?, *child)))
             .collect::<BTreeMap<_, _>>();
 
         let parts = parts
@@ -514,20 +597,22 @@ pub struct BodyTerms<'body> {
 }
 
 impl<'body> BodyTerms<'body> {
-    /// Solves the terms of one body. `carries_borrows` says whether a value of a type can contain a borrow.
+    /// Solves the terms of one body. `carries_borrows` says whether a value of a type can contain a borrow, and
+    /// `conditions` what a predicate evaluates, where a proof can read it.
     pub fn new(
         unit: &'body MirUnit,
         facts: &'body BodyFacts,
         constants: &'body SemanticValueStore,
         carries_borrows: &dyn Fn(TypeId) -> bool,
+        conditions: &'body dyn Fn(&MirPredicateReference) -> Option<PredicateCondition>,
     ) -> Self {
-        let analysis = TermAnalysis::new(unit, facts, constants, carries_borrows);
+        let analysis = TermAnalysis::new(unit, facts, constants, carries_borrows, conditions);
         let results = solve_forward(unit, facts, &analysis);
 
         Self { analysis, results }
     }
 
-    /// Returns the term of a value an operation other than arithmetic, a comparison or a borrow defines.
+    /// Returns the term of a value that the body can't compute from other values, such as the result of a call.
     pub fn value(&self, value: MirValueId) -> ExecutionCondition {
         self.analysis.opaque_value(value)
     }
@@ -616,10 +701,13 @@ impl<'body> BodyTerms<'body> {
 /// Whether an operation runs code that may write to places of the body, or writes through a raw pointer itself.
 fn runs_other_code(operation: &MirOperationKind) -> bool {
     match operation {
-        // The runtime learns of a place only from an argument.
-        MirOperationKind::Call(call) => {
-            !matches!(call.target(), MirCallTarget::Runtime(_)) || !call.arguments().is_empty()
-        }
+        MirOperationKind::Call(call) => match call.target() {
+            // A predicate only observes.
+            MirCallTarget::Predicate(_) => false,
+            // The runtime learns of a place only from an argument.
+            MirCallTarget::Runtime(_) => !call.arguments().is_empty(),
+            _ => true,
+        },
         // A request to cancel doesn't wait for the task, so the task still holds what it borrows.
         MirOperationKind::Cleanup { phase, .. } => *phase == MirCleanupPhase::LifecycleResolution,
         MirOperationKind::Memory(_)
@@ -655,73 +743,6 @@ fn join_term(
     true
 }
 
-/// Splits a term into the value it starts from and the parts written since.
-fn overlay(term: &ExecutionCondition) -> (&ExecutionCondition, &[(StorageProjection, ExecutionCondition)]) {
-    match term.kind() {
-        ExecutionConditionKind::Constructed(base, parts) => (base, parts),
-        _ => (term, &[]),
-    }
-}
-
-/// Returns what a part of a term's value is.
-fn part_of(term: &ExecutionCondition, part: StorageProjection) -> ExecutionCondition {
-    // A contract can't name the target of an owned indirection, so only the terms of a body do.
-    if part != StorageProjection::OwnedTarget {
-        return term.clone().project(part);
-    }
-
-    let (base, parts) = overlay(term);
-
-    match parts.iter().find(|(written, _)| *written == part) {
-        Some((_, term)) => term.clone(),
-        None if base.is_unknown() => ExecutionCondition::unknown(),
-        None => ExecutionCondition::new(ExecutionConditionKind::Projection(part, Arc::new(base.clone()))),
-    }
-}
-
-/// Returns a term with the part that `parts` leads to replaced.
-fn with_part(
-    term: &ExecutionCondition,
-    parts: &[StorageProjection],
-    replacement: ExecutionCondition,
-) -> ExecutionCondition {
-    let Some((part, rest)) = parts.split_first() else {
-        return replacement;
-    };
-
-    let part_term = with_part(&part_of(term, *part), rest, replacement);
-
-    ExecutionCondition::constructed(term.clone(), Arc::new([(*part, part_term)]))
-}
-
-/// Returns how a term names the part a step selects, or `None` when terms can't name it.
-fn component(step: &PathStep) -> Option<StorageProjection> {
-    let PathStep::Part(projection) = step else {
-        return None;
-    };
-
-    Some(match projection {
-        MirProjectionKind::Field(MirFieldReference::Struct(field)) => StorageProjection::ProductField(*field),
-        MirProjectionKind::TupleField(ordinal) => StorageProjection::TupleElement(SymbolOrdinal::new(*ordinal)),
-        MirProjectionKind::ElementFromStart(ordinal) => {
-            StorageProjection::ElementFromStart(SymbolOrdinal::new(*ordinal))
-        }
-        MirProjectionKind::ActiveUnionPayloadField { variant, field } => {
-            StorageProjection::ActiveUnionPayloadField { variant: *variant, field: *field }
-        }
-        MirProjectionKind::NullableValue => StorageProjection::NullableValue,
-        MirProjectionKind::OwnedTarget => StorageProjection::OwnedTarget,
-        MirProjectionKind::Field(MirFieldReference::UnionPayload(_))
-        | MirProjectionKind::Variant(_)
-        | MirProjectionKind::ActiveUnionPayloadElement { .. }
-        | MirProjectionKind::OwnedStorage
-        | MirProjectionKind::ElementFromEnd(_)
-        | MirProjectionKind::Index(_)
-        | MirProjectionKind::Slice { .. }
-        | MirProjectionKind::Dereference => return None,
-    })
-}
-
 /// Returns a constant as the solver reads it: a boolean as a truth value, anything else as a literal.
 pub(super) fn constant_term(constants: &SemanticValueStore, value: ConstantValueId) -> ExecutionCondition {
     let value = constants.shared_constant_value_data(value);
@@ -748,40 +769,6 @@ fn body_value(name: BodyValueName, ty: TypeId) -> ExecutionCondition {
     ExecutionCondition::new(ExecutionConditionKind::BodyValue(name, ty))
 }
 
-const fn binary(operator: MirBinaryOperator) -> Option<BoundOperator> {
-    Some(match operator {
-        MirBinaryOperator::Add => BoundOperator::Add,
-        MirBinaryOperator::Subtract => BoundOperator::Subtract,
-        MirBinaryOperator::Multiply => BoundOperator::Multiply,
-        MirBinaryOperator::Exponentiate => BoundOperator::Exponentiate,
-        MirBinaryOperator::Divide => BoundOperator::Divide,
-        MirBinaryOperator::Remainder => BoundOperator::Remainder,
-        MirBinaryOperator::Equal => BoundOperator::Equal,
-        MirBinaryOperator::NotEqual => BoundOperator::NotEqual,
-        MirBinaryOperator::LessThan => BoundOperator::Less,
-        MirBinaryOperator::LessThanOrEqual => BoundOperator::LessEqual,
-        MirBinaryOperator::GreaterThan => BoundOperator::Greater,
-        MirBinaryOperator::GreaterThanOrEqual => BoundOperator::GreaterEqual,
-        MirBinaryOperator::BitwiseAnd => BoundOperator::BitwiseAnd,
-        MirBinaryOperator::BitwiseOr => BoundOperator::BitwiseOr,
-        MirBinaryOperator::BitwiseXor => BoundOperator::BitwiseXor,
-        MirBinaryOperator::ShiftLeft => BoundOperator::ShiftLeft,
-        MirBinaryOperator::ShiftRight => BoundOperator::ShiftRight,
-        MirBinaryOperator::RealExponentiate
-        | MirBinaryOperator::ComplexMultiply
-        | MirBinaryOperator::ComplexDivide
-        | MirBinaryOperator::ComplexExponentiate => return None,
-    })
-}
-
-const fn unary(operator: MirUnaryOperator) -> BoundOperator {
-    match operator {
-        MirUnaryOperator::Negate => BoundOperator::Subtract,
-        MirUnaryOperator::Not => BoundOperator::LogicalNot,
-        MirUnaryOperator::BitwiseNot => BoundOperator::BitwiseNot,
-    }
-}
-
 fn slot(slot: u32) -> usize {
     usize::try_from(slot).expect("MIR slots fit in usize")
 }
@@ -795,7 +782,7 @@ mod tests {
     use super::{BodyTerms, BodyValueName};
     use crate::body::dataflow::BodyLocation;
     use crate::body::facts::BodyFacts;
-    use crate::body::test_support::{Body, RETURN, exact_path, goto};
+    use crate::body::test_support::{Body, NO_CONDITIONS, RETURN, exact_path, goto};
     use crate::{ExecutionCondition, ExecutionConditionKind};
 
     #[test]
@@ -818,7 +805,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
         let stored = terms.operand_at(BodyLocation::Terminator(entry), &MirOperand::Copy(parameter));
 
         assert_eq!(
@@ -872,7 +859,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
         let read = terms.operand_at(BodyLocation::Terminator(then), &MirOperand::Copy(local));
 
         assert_eq!(
@@ -925,7 +912,7 @@ mod tests {
             let (unit, constants) = body.finish_with_constants(entry);
 
             let facts = BodyFacts::new(&unit);
-            let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false);
+            let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
             let joined = terms.operand_at(BodyLocation::Terminator(join), &MirOperand::Copy(local.clone()));
 
             let expected = if same {
@@ -964,7 +951,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
 
         let at_end =
             |place: &_| terms.operand_at(BodyLocation::Terminator(entry), &MirOperand::Copy(Clone::clone(place)));
@@ -1010,7 +997,7 @@ mod tests {
             let (unit, constants) = body.finish_with_constants(entry);
 
             let facts = BodyFacts::new(&unit);
-            let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false);
+            let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
 
             let at_join =
                 |place: &_| terms.operand_at(BodyLocation::Terminator(join), &MirOperand::Copy(Clone::clone(place)));
@@ -1055,7 +1042,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
         let at_end = |place| terms.operand_at(BodyLocation::Terminator(entry), &MirOperand::Copy(place));
         let original = at_end(parameter);
 
@@ -1077,7 +1064,7 @@ mod tests {
             let (unit, constants) = body.finish_with_constants(entry);
 
             let facts = BodyFacts::new(&unit);
-            let terms = BodyTerms::new(&unit, &facts, &constants, &|_| refers);
+            let terms = BodyTerms::new(&unit, &facts, &constants, &|_| refers, NO_CONDITIONS);
             let read = MirOperand::Copy(parameter);
 
             let kept = terms.operand_at(BodyLocation::Terminator(entry), &read) == terms.operand_at_entry(&read);

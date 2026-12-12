@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use bray_bound_tree::StoragePlan;
 use bray_ir::{
     MirBlockId, MirCapacityError, MirCleanupPlan, MirCleanupReport, MirCleanupReports, MirCleanupScalars,
@@ -13,6 +15,11 @@ use crate::cleanup_outcome::CleanupOutcome;
 /// Records the places of a lowered body that its raw reads and writes reach, as the body check found them.
 pub fn record_raw_accesses(unit: MirUnit, accesses: impl IntoIterator<Item = (MirOperationId, MirPlace)>) -> MirUnit {
     unit.with_accessed_places(MirConstructionCapability::obtain(), accesses)
+}
+
+/// Leaves in a lowered body only the asserted checks whose result the body check did not prove.
+pub fn record_decided_checks(unit: MirUnit, results: &BTreeMap<MirBlockId, bool>) -> MirUnit {
+    unit.with_decided_checks(MirConstructionCapability::obtain(), results)
 }
 
 /// Replaces the cleanup candidates of a lowered body with the value ends of a cleanup plan. `storage` is the storage plan

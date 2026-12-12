@@ -11,11 +11,14 @@ mod initialization;
 mod liveness;
 mod loans;
 mod obligations;
+mod operators;
+mod parts;
 mod paths;
 mod raw;
 mod terms;
 #[cfg(test)]
 mod test_support;
+mod types;
 
 pub use cleanup::{PathCleanup, ValueEnd, cleanup_order};
 pub use dataflow::{
@@ -30,4 +33,4 @@ pub use loans::{Loan, LoanAnalysis, LoanConflict, LoanId, LoanState, Loans, loan
 pub use obligations::{BodyClauses, FinalizerPromise, Obligations};
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use raw::{has_raw_accesses, raw_accesses};
-pub use terms::{BodyTerms, BodyValueName, TermAnalysis, TermState};
+pub use terms::{BodyTerms, BodyValueName, PredicateCondition, TermAnalysis, TermState};

@@ -1,0 +1,79 @@
+use std::sync::Arc;
+
+use bray_bound_tree::StorageProjection;
+use bray_ir::{MirFieldReference, MirProjectionKind};
+use bray_symbols::SymbolOrdinal;
+
+use super::paths::PathStep;
+use crate::{ExecutionCondition, ExecutionConditionKind};
+
+/// Splits a term into the value it starts from and the parts written since.
+pub(super) fn overlay(term: &ExecutionCondition) -> (&ExecutionCondition, &[(StorageProjection, ExecutionCondition)]) {
+    match term.kind() {
+        ExecutionConditionKind::Constructed(base, parts) => (base, parts),
+        _ => (term, &[]),
+    }
+}
+
+/// Returns what a part of a term's value is.
+pub(super) fn part_of(term: &ExecutionCondition, part: StorageProjection) -> ExecutionCondition {
+    // A contract can't name the target of an owned indirection, so only the terms of a body do.
+    if part != StorageProjection::OwnedTarget {
+        return term.clone().project(part);
+    }
+
+    let (base, parts) = overlay(term);
+
+    match parts.iter().find(|(written, _)| *written == part) {
+        Some((_, term)) => term.clone(),
+        None if base.is_unknown() => ExecutionCondition::unknown(),
+        None => ExecutionCondition::new(ExecutionConditionKind::Projection(part, Arc::new(base.clone()))),
+    }
+}
+
+/// Returns a term with the part that `parts` leads to replaced.
+pub(super) fn with_part(
+    term: &ExecutionCondition,
+    parts: &[StorageProjection],
+    replacement: ExecutionCondition,
+) -> ExecutionCondition {
+    let Some((part, rest)) = parts.split_first() else {
+        return replacement;
+    };
+
+    let part_term = with_part(&part_of(term, *part), rest, replacement);
+
+    ExecutionCondition::constructed(term.clone(), Arc::new([(*part, part_term)]))
+}
+
+/// Returns how a term names the part a step selects, or `None` when terms can't name it.
+pub(super) fn step_component(step: &PathStep) -> Option<StorageProjection> {
+    match step {
+        PathStep::Part(projection) => component(projection),
+        PathStep::Elements => None,
+    }
+}
+
+/// Returns how a term names the part a projection selects, or `None` when terms can't name it.
+pub(super) fn component(projection: &MirProjectionKind) -> Option<StorageProjection> {
+    Some(match projection {
+        MirProjectionKind::Field(MirFieldReference::Struct(field)) => StorageProjection::ProductField(*field),
+        MirProjectionKind::TupleField(ordinal) => StorageProjection::TupleElement(SymbolOrdinal::new(*ordinal)),
+        MirProjectionKind::ElementFromStart(ordinal) => {
+            StorageProjection::ElementFromStart(SymbolOrdinal::new(*ordinal))
+        }
+        MirProjectionKind::ActiveUnionPayloadField { variant, field } => {
+            StorageProjection::ActiveUnionPayloadField { variant: *variant, field: *field }
+        }
+        MirProjectionKind::NullableValue => StorageProjection::NullableValue,
+        MirProjectionKind::OwnedTarget => StorageProjection::OwnedTarget,
+        MirProjectionKind::Field(MirFieldReference::UnionPayload(_))
+        | MirProjectionKind::Variant(_)
+        | MirProjectionKind::ActiveUnionPayloadElement { .. }
+        | MirProjectionKind::OwnedStorage
+        | MirProjectionKind::ElementFromEnd(_)
+        | MirProjectionKind::Index(_)
+        | MirProjectionKind::Slice { .. }
+        | MirProjectionKind::Dereference => return None,
+    })
+}

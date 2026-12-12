@@ -3,7 +3,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::{ConstantValueId, TypeId};
 
+use super::checks::unread_predicates;
 use super::merge::merge_blocks;
+use crate::unit::reconstruction::reaches_every_block;
 use crate::walk::{for_each_operation_storage, for_each_terminator_storage};
 use crate::{
     MirBlockId, MirBlockKind, MirCapacityError, MirEdge, MirOperand, MirOperationId, MirOperationKind, MirStorageId,
@@ -33,7 +35,8 @@ pub struct MirCleanupReports<'types> {
 ///
 /// Lowering gives every exit a cleanup collection, a cancellation shield and a route for each outcome before it knows
 /// which values end there. Once the value ends are chosen, a route whose state no operation can produce goes, a shield
-/// that covers no operation goes, and an exit whose phases are empty continues directly at its destination.
+/// that covers no operation goes, and an exit whose phases are empty continues directly at its destination. What is left
+/// of a check that the body check decided goes too: its predicate call and the code of the result it never has.
 ///
 /// Without `reports`, every value end may report anything. Inlining uses this form, because a call that it replaces
 /// no longer has the routes of its outcome.
@@ -47,7 +50,8 @@ pub fn prune_cleanup(
     reports: Option<&MirCleanupReports<'_>>,
 ) -> Result<MirUnit, MirCapacityError> {
     let routes = CollectionStates::new(&unit, reports).possible_routes();
-    let unit = edited(capability, unit, &routes, &BTreeSet::new())?;
+    let unread = unread_predicates(&unit);
+    let unit = edited(capability, unit, &routes, &unread)?;
 
     let mut omitted = unobservable_shields(&unit, |_| false);
 
@@ -58,14 +62,15 @@ pub fn prune_cleanup(
     merge_blocks(edited(capability, unit, &joined, &omitted)?)
 }
 
-/// Returns a body with new terminators and without some operations, or the same body when nothing changes.
+/// Returns a body with new terminators and without some operations or unreachable blocks, or the same body when nothing
+/// changes.
 fn edited(
     capability: MirConstructionCapability,
     unit: MirUnit,
     terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
     omitted: &BTreeSet<MirOperationId>,
 ) -> Result<MirUnit, MirCapacityError> {
-    if terminators.is_empty() && omitted.is_empty() {
+    if terminators.is_empty() && omitted.is_empty() && reaches_every_block(&unit) {
         return Ok(unit);
     }
 

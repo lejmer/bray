@@ -5,7 +5,8 @@ use bray_symbols::{AnySymbolId, CallableDefinitionId, ProductIdentity};
 
 use crate::{
     MirBlock, MirBlockId, MirCleanupPhase, MirFrameDescriptor, MirHelperReference, MirOperation, MirOperationId,
-    MirSourceOrigin, MirStorage, MirStorageId, MirTargetContract, MirUnitId, MirUnitKind, MirValue, MirValueId,
+    MirSourceOrigin, MirStorage, MirStorageId, MirTargetContract, MirTerminator, MirTerminatorKind, MirUnitId,
+    MirUnitKind, MirValue, MirValueId,
 };
 
 /// Stable role of one generated lifecycle definition.
@@ -231,6 +232,7 @@ pub struct MirUnit {
     pub(super) frame_descriptor: Option<MirFrameDescriptor>,
     pub(super) cleanup_continuation: Option<crate::MirCleanupContinuation>,
     pub(super) cleanup_candidates: Arc<[MirOperationId]>,
+    pub(super) asserted_checks: Arc<[MirBlockId]>,
     pub(super) entry: MirBlockId,
     pub(super) blocks: Arc<[MirBlock]>,
     pub(super) operations: Arc<[MirOperation]>,
@@ -291,6 +293,48 @@ impl MirUnit {
     /// Returns whether an operation is a cleanup candidate.
     pub fn is_cleanup_candidate(&self, operation: MirOperationId) -> bool {
         self.cleanup_candidates.binary_search(&operation).is_ok()
+    }
+
+    /// Returns the blocks that end in an asserted check the body check has not decided yet, in block order.
+    pub fn asserted_checks(&self) -> &[MirBlockId] {
+        &self.asserted_checks
+    }
+
+    /// Ends the search for proven checks: each block in `results` continues where the proven result of its check leads,
+    /// and the other checks stay for run time. Nothing changes its identity, so a plan for the body still applies.
+    pub fn with_decided_checks(
+        mut self,
+        _capability: bray_mir_construction::MirConstructionCapability,
+        results: &std::collections::BTreeMap<MirBlockId, bool>,
+    ) -> Self {
+        let blocks = Arc::make_mut(&mut self.blocks);
+
+        for (block, holds) in results {
+            assert!(
+                self.asserted_checks.binary_search(block).is_ok(),
+                "{block:?} ends in an asserted check"
+            );
+
+            let index = block.to_index().expect("a check's block has a local slot");
+            let terminator = &mut blocks[index].terminator;
+
+            let MirTerminatorKind::Branch { then_edge, else_edge, .. } = terminator.kind() else {
+                panic!("the asserted check of {block:?} is a branch");
+            };
+
+            let edge = if *holds {
+                then_edge
+            } else {
+                else_edge
+            };
+
+            // The terminator is replaced, so its edge and source move into the new one as copies.
+            *terminator = MirTerminator::new(terminator.source().clone(), MirTerminatorKind::Goto(edge.clone()));
+        }
+
+        self.asserted_checks = Arc::from([]);
+
+        self
     }
 
     /// Retains only the synchronous body after its cleanup entries have been handed to callers.

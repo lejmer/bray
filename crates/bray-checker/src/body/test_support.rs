@@ -5,20 +5,24 @@ use std::sync::Arc;
 use bray_ir::{
     MirBinaryOperator, MirBlockId, MirBlockKind, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase, MirEdge,
     MirFrameDescriptor, MirFrameRetention, MirFrameState, MirFrameStateId, MirOperand, MirOperationKind, MirPlace,
-    MirProjectionKind, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind, MirSuspensionKind,
-    MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind, MirValueId,
+    MirPredicateReference, MirProjectionKind, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind,
+    MirSuspensionKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind, MirValueId,
 };
 use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion};
-use bray_symbols::{BorrowKind, TypeId};
+use bray_symbols::{BorrowKind, ConstantTermData, SymbolOrdinal, TypeId};
 
 use super::dataflow::{BodyLocation, solve_forward};
 use super::facts::BodyFacts;
 use super::initialization::{InitializationAnalysis, InitializationState};
 use super::obligations::BodyClauses;
 use super::paths::{MovePathId, MovePaths};
+use super::terms::PredicateCondition;
 
 /// A body whose declaration and callees state no contract.
 pub(super) const NO_CLAUSES: BodyClauses<'static> = BodyClauses { body: &[], inputs: 0, callee: &|_| Arc::new([]) };
+
+/// A body whose predicate calls say nothing to a proof.
+pub(super) const NO_CONDITIONS: &dyn Fn(&MirPredicateReference) -> Option<PredicateCondition> = &|_| None;
 
 pub(super) struct Body {
     pub(super) builder: MirUnitBuilder,
@@ -273,6 +277,34 @@ impl Body {
     /// Calls a callee without a body of its own on positional arguments and returns the result.
     pub(super) fn call(&mut self, block: MirBlockId, arguments: impl IntoIterator<Item = MirOperand>) -> MirValueId {
         self.call_returning(block, arguments, self.ty)
+    }
+
+    /// Evaluates a predicate over borrowed arguments.
+    pub(super) fn predicate(
+        &mut self,
+        block: MirBlockId,
+        arguments: impl IntoIterator<Item = MirOperand>,
+    ) -> MirValueId {
+        let condition = self
+            .values
+            .intern_constant_term(ConstantTermData::CallableArgument(SymbolOrdinal::new(0)))
+            .expect("test term interns");
+
+        let arguments = arguments.into_iter().collect::<Vec<_>>();
+        let reference = MirPredicateReference::condition(condition, arguments.iter().map(|_| self.ty));
+
+        let call = bray_ir::MirCall::protocol(
+            bray_ir::MirCallTarget::Predicate(reference),
+            bray_bound_tree::BoundCallResult::Immediate(self.ty),
+            arguments,
+            [],
+        );
+
+        self.builder
+            .push_operation(block, self.source.clone(), MirOperationKind::Call(call), Some(self.ty))
+            .expect("test operation fits")
+            .result()
+            .expect("a call has a result")
     }
 
     /// Calls a callee without a body of its own on positional arguments and returns a result of type `result`.

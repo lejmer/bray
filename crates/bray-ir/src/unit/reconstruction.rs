@@ -132,6 +132,13 @@ pub fn reconstruct_with_edits(
     Ok((reconstructed, mappings))
 }
 
+/// Whether control can reach every block of a unit from its entry or where code outside the unit resumes it.
+pub(super) fn reaches_every_block(unit: &MirUnit) -> bool {
+    retained_blocks(unit, &BTreeMap::new(), &BTreeSet::new())
+        .iter()
+        .all(|retained| *retained)
+}
+
 fn retained_blocks(
     unit: &MirUnit,
     terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
