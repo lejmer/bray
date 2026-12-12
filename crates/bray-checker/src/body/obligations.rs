@@ -134,6 +134,18 @@ impl<'body> Obligations<'body> {
         Ok(Facts::new(facts.iter()).decide(goal, &self.groups))
     }
 
+    /// Returns whether a union is known to hold a variant where a location reaches into its payload.
+    pub(super) fn holds_variant(
+        &self,
+        location: BodyLocation,
+        union: &MirPlace,
+        variant: UnionVariantSymbolId,
+    ) -> Result<bool, SemanticValueStoreError> {
+        let held = self.terms.operand_at(location, &MirOperand::Copy(union.clone()));
+
+        Ok(self.decide(location, &held.matches_variant(variant))? == Some(true))
+    }
+
     /// Decides the asserted checks of the body. A check without a result here stays for run time.
     pub fn decided_checks(&self) -> Result<BTreeMap<MirBlockId, bool>, SemanticValueStoreError> {
         let mut decided = BTreeMap::new();
@@ -477,10 +489,7 @@ impl<'body> Obligations<'body> {
 
         let (operator, expected) = match predicate {
             MirPatternPredicate::ActiveUnionVariant(variant) => {
-                return Some(ExecutionCondition::new(ExecutionConditionKind::VariantTest(
-                    variant,
-                    Arc::new(term),
-                )));
+                return Some(term.matches_variant(variant));
             }
             MirPatternPredicate::Literal(value) => (BoundOperator::Equal, constant_term(self.constants, value)),
             MirPatternPredicate::Constant(constant) => {
@@ -540,6 +549,7 @@ mod tests {
     use crate::ExecutionCondition;
     use crate::body::dataflow::BodyLocation;
     use crate::body::facts::BodyFacts;
+    use crate::body::loans::BodyLoans;
     use crate::body::terms::{BodyTerms, PredicateCondition};
     use crate::body::test_support::{Body, NO_CLAUSES, NO_CONDITIONS, RETURN, goto};
     use crate::execution_guarantees::{Range, ScalarType, ValueTypes};
@@ -573,7 +583,8 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
+        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
         let types = ValueTypes {
             scalars: [(ty, ScalarType::Integer(Range::new(BigInt::ZERO, BigInt::from(1023))))].into(),
@@ -632,7 +643,8 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
+        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES);
 
@@ -684,7 +696,8 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
+        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES);
 
@@ -769,7 +782,8 @@ mod tests {
 
         let clauses = clauses(&constants, &zero);
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
+        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
         let own = BodyClauses { body: &clauses, inputs: 2, ..NO_CLAUSES };
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, own);
 
@@ -840,7 +854,8 @@ mod tests {
         };
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, &conditions);
+        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| true);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &loans, &conditions);
         let own = BodyClauses { body: &clauses, inputs: 1, ..NO_CLAUSES };
 
         let decided = Obligations::new(&unit, &facts, &terms, &constants, own)
@@ -888,7 +903,8 @@ mod tests {
             let clauses = clauses(&constants, &zero);
             let call_clauses = |_: &bray_ir::MirCall| Arc::clone(&clauses);
             let facts = BodyFacts::new(&unit);
-            let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
+            let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+            let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
             let obligations = Obligations::new(
                 &unit,
@@ -967,7 +983,8 @@ mod tests {
         let clauses = clauses(&constants, &zero);
         let callee = |_: &bray_ir::MirCall| Arc::clone(&clauses);
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
+        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
         let clauses = BodyClauses { callee: &callee, ..NO_CLAUSES };
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, clauses);
 
@@ -1015,7 +1032,8 @@ mod tests {
         let clauses = clauses(&constants, &zero);
         let callee = |_: &bray_ir::MirCall| Arc::clone(&clauses);
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
+        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| true);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
         let clauses = BodyClauses { callee: &callee, ..NO_CLAUSES };
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, clauses);
         let at = BodyLocation::Terminator(entry);
@@ -1054,7 +1072,8 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
+        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES);
 

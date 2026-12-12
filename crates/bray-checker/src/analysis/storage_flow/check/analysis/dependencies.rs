@@ -284,7 +284,7 @@ fn dependency_subject_has_exclusive_access(
 
     (reached.is_some()
         || dependency_subject_is_initialized(values, storage, state, BoundDependencySubject::StorageAccess(access)))
-        && overlapping_borrow_conflict(
+        && !overlapping_borrow_conflict(
             storage,
             state,
             access,
@@ -292,7 +292,6 @@ fn dependency_subject_has_exclusive_access(
             BorrowKind::Mutable,
             &authorizing_borrows,
         )
-        .is_none()
 }
 
 fn access_is_borrow_value(values: &SemanticValueStore, storage: &StoragePlan, access: StorageAccessId) -> bool {

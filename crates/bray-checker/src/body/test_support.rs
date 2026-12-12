@@ -60,7 +60,7 @@ impl Body {
             bray_testing::test_mir_target(),
         );
 
-        let values = bray_symbols::SemanticValueStore::try_new().expect("test semantic value store is available");
+        let values = values();
 
         let ty = values
             .intern_type(bray_symbols::TypeData::tuple([]))
@@ -76,12 +76,16 @@ impl Body {
     }
 
     pub(super) fn storage(&mut self, kind: MirStorageKind) -> MirPlace {
+        self.storage_of(kind, self.ty)
+    }
+
+    fn storage_of(&mut self, kind: MirStorageKind, ty: TypeId) -> MirPlace {
         let storage = self
             .builder
-            .push_storage(self.source.clone(), kind, self.ty)
+            .push_storage(self.source.clone(), kind, ty)
             .expect("test storage fits");
 
-        MirPlace::new(storage, [], self.ty)
+        MirPlace::new(storage, [], ty)
     }
 
     /// Adds a pointer storage that addresses the target of the owned indirection in `owner`.
@@ -338,6 +342,16 @@ impl Body {
         (self.builder.finish(entry), self.values)
     }
 
+    /// Adds a local that holds a reference to a value of the body's type.
+    pub(super) fn reference(&mut self, kind: BorrowKind) -> MirPlace {
+        let ty = self
+            .values
+            .intern_type(bray_symbols::TypeData::Borrow { kind, target: self.ty })
+            .expect("a reference type interns");
+
+        self.storage_of(MirStorageKind::Local, ty)
+    }
+
     pub(super) fn deref(&self, place: &MirPlace) -> MirPlace {
         place.project(MirProjectionKind::Dereference, self.ty)
     }
@@ -365,6 +379,11 @@ impl Body {
 
         self.builder.set_frame_descriptor(descriptor);
     }
+}
+
+/// Returns a store without the types of any body, for checks of bodies that borrow nothing behind a reference.
+pub(super) fn values() -> bray_symbols::SemanticValueStore {
+    bray_symbols::SemanticValueStore::try_new().expect("test semantic value store is available")
 }
 
 pub(super) fn goto(target: MirBlockId) -> MirTerminatorKind {

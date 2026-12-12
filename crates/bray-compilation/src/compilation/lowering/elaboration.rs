@@ -4,10 +4,13 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind, LifecycleCallable, StoragePlan};
 use bray_checker::body::{
-    BodyClauses, BodyFacts, BodyTerms, CleanupTypes, FinalizerPromise, Obligations, PredicateCondition, cleanup_plan,
-    has_raw_accesses, raw_accesses,
+    BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, CleanupTypes, FinalizerPromise, Obligations,
+    PredicateCondition, RejectedAccess, accesses_union_payload, cleanup_plan, has_raw_accesses, raw_accesses,
+    rejected_accesses,
 };
+use bray_checker::{CheckerUnitView, rejected_access_diagnostics, semantic_unit_context};
 use bray_compiler_known::RepresentationRole;
+use bray_diagnostics::DiagnosticBag;
 use bray_ir::{
     MirCall, MirCallTarget, MirCleanupScalars, MirFieldReference, MirOperand, MirOperationKind, MirPredicateReference,
     MirProjection, MirProjectionKind, MirUnit,
@@ -23,19 +26,15 @@ use super::super::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    /// Runs the body check on a lowered body. The asserted checks that it proves go, and the cleanup that it decides
-    /// replaces the cleanup candidates.
+    /// Runs the body check on a lowered body and returns the errors that it finds. Without errors, the asserted checks
+    /// that it proves go, and the cleanup that it decides replaces the cleanup candidates.
     pub(super) fn elaborate_lowered_body(
         &self,
         mir: MirUnit,
         key: &BoundUnitKey,
         storage: &StoragePlan,
         cancellation: &CancellationToken,
-    ) -> Result<MirUnit, FactQueryError> {
-        if mir.cleanup_candidates().is_empty() && mir.asserted_checks().is_empty() {
-            return Ok(mir);
-        }
-
+    ) -> Result<Result<MirUnit, DiagnosticBag>, FactQueryError> {
         let constants = self.semantic_value_store()?;
         let mut carriers = HashMap::new();
 
@@ -44,6 +43,7 @@ impl Compilation {
             .iter()
             .map(|storage| storage.ty())
             .chain(mir.values().iter().map(|value| value.ty()))
+            .chain(accessed_types(&mir))
         {
             self.carries_borrows(ty, &mut BTreeSet::new(), &mut carriers)?;
         }
@@ -55,7 +55,8 @@ impl Compilation {
 
         let mir = if has_raw_accesses(&mir) {
             let facts = BodyFacts::new(&mir);
-            let terms = BodyTerms::new(&mir, &facts, constants, &carries_borrows, &conditions);
+            let loans = BodyLoans::new(&mir, &facts, constants, &carries_borrows);
+            let terms = BodyTerms::new(&mir, &facts, constants, &loans, &conditions);
             let accesses = raw_accesses(&mir, &facts, &terms);
 
             bray_lowering::record_raw_accesses(mir, accesses)
@@ -64,7 +65,8 @@ impl Compilation {
         };
 
         let facts = BodyFacts::new(&mir);
-        let terms = BodyTerms::new(&mir, &facts, constants, &carries_borrows, &conditions);
+        let loans = BodyLoans::new(&mir, &facts, constants, &carries_borrows);
+        let terms = BodyTerms::new(&mir, &facts, constants, &loans, &conditions);
 
         // A value that ends by its parts is a destructor's receiver or one the body moves parts out of, so only those
         // types need their parts.
@@ -167,8 +169,12 @@ impl Compilation {
             finalizers.get(&ty).cloned()
         };
 
-        // Only the completion of finalizers and asserted checks need conditions, so other bodies skip their clauses.
-        let (body, inputs, callees) = if finalizers.is_empty() && mir.asserted_checks().is_empty() {
+        // Only the completion of finalizers, asserted checks and union payloads need conditions, so other bodies skip
+        // their clauses.
+        let needs_conditions =
+            !finalizers.is_empty() || !mir.asserted_checks().is_empty() || accesses_union_payload(&mir);
+
+        let (body, inputs, callees) = if !needs_conditions {
             (Arc::from([]), 0, HashMap::new())
         } else {
             let (body, inputs) = self.body_clauses(key, cancellation)?;
@@ -186,10 +192,17 @@ impl Compilation {
         let obligations = Obligations::new(&mir, &facts, &terms, constants, clauses)
             .with_symbols(self.available_compiler_known_symbols());
 
+        let ownership = BodyOwnership::new(&mir, &facts, &loans);
+        let rejected = rejected_accesses(&ownership, &obligations).map_err(FactQueryError::SemanticValueStore)?;
+
+        if !rejected.is_empty() {
+            return self.rejected_access_errors(key, storage, &rejected, cancellation).map(Err);
+        }
+
         let checks = obligations.decided_checks().map_err(FactQueryError::SemanticValueStore)?;
 
         if mir.cleanup_candidates().is_empty() {
-            return Ok(bray_lowering::record_decided_checks(mir, &checks));
+            return Ok(Ok(bray_lowering::record_decided_checks(mir, &checks)));
         }
 
         let flag = self.scalar_type(RepresentationRole::ScalarBool)?;
@@ -214,7 +227,7 @@ impl Compilation {
             borrow: &borrow,
         };
 
-        let plan = cleanup_plan(&mir, &facts, &obligations, &types).map_err(FactQueryError::SemanticValueStore)?;
+        let plan = cleanup_plan(&ownership, &obligations, &types).map_err(FactQueryError::SemanticValueStore)?;
 
         let length = self.scalar_type(RepresentationRole::ScalarUsize)?;
 
@@ -232,7 +245,24 @@ impl Compilation {
 
         let mir = bray_lowering::record_decided_checks(mir, &checks);
 
-        bray_lowering::elaborate_cleanup(&mir, &plan, &scalars, constants, storage).map_err(FactQueryError::MirCapacity)
+        bray_lowering::elaborate_cleanup(&mir, &plan, &scalars, constants, storage)
+            .map(Ok)
+            .map_err(FactQueryError::MirCapacity)
+    }
+
+    fn rejected_access_errors(
+        &self,
+        key: &BoundUnitKey,
+        storage: &StoragePlan,
+        rejected: &[RejectedAccess],
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
+        let context = self.checker_context_for(key, cancellation)?;
+        let semantic = semantic_unit_context(context.symbols(), bound.result().value());
+        let request = CheckerUnitView::new(bound.result().value(), &semantic, &context);
+
+        Ok(rejected_access_diagnostics(request, storage, rejected)?)
     }
 
     /// Returns whether a body may take a copy of a value, which leaves it two owners that both end it. Only a generator
@@ -576,7 +606,10 @@ impl Compilation {
             | TypeData::TraitView(_) => true,
         };
 
-        known.insert(ty, carries);
+        // A type that is still being visited counted as carrying nothing, so only the outermost answer is final.
+        if carries || visiting.is_empty() {
+            known.insert(ty, carries);
+        }
 
         Ok(carries)
     }
@@ -637,6 +670,30 @@ impl Compilation {
 
         Ok(carries)
     }
+}
+
+/// Returns the types of the parts that a body reaches inside its storage.
+fn accessed_types(mir: &MirUnit) -> BTreeSet<TypeId> {
+    let mut types = BTreeSet::new();
+
+    let mut visit = |_, projections: &[MirProjection], _| {
+        types.extend(projections.last().map(MirProjection::result_type));
+    };
+
+    for operation in mir.operations() {
+        operation.kind().for_each_place_effect(&mut visit);
+    }
+
+    for block in mir.blocks() {
+        block.terminator().kind().for_each_place_effect(&mut visit);
+
+        block
+            .terminator()
+            .kind()
+            .for_each_successor_edge(|successor| successor.for_each_place_effect(&mut visit));
+    }
+
+    types
 }
 
 /// Whether the end of a value of a type may do anything. Only types that clearly need no cleanup are ruled out.

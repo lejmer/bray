@@ -1,5 +1,6 @@
 use bray_ir::MirStorageId;
 
+use super::dense::DenseSet;
 use super::initialization::InitializationState;
 use super::loans::{LoanState, Loans};
 use super::paths::{MovePathId, MovePaths};
@@ -79,12 +80,13 @@ fn value_end((initialized, uninitialized): (bool, bool), path: MovePathId) -> Va
 /// active. The loans only say what an owner may hold, though, and a call is assumed to store what its arguments hold
 /// behind each mutable borrow it receives. So owners passed to one call can seem to depend on each other. When every
 /// remaining owner seems to wait for another, the last declared of them ends first, as it would without dependencies.
-pub fn cleanup_order(loans: &Loans, state: &LoanState, owners: &[MirStorageId]) -> Vec<MirStorageId> {
+pub fn cleanup_order(loans: &Loans<'_>, state: &LoanState, owners: &[MirStorageId]) -> Vec<MirStorageId> {
     let depends_on = owners
         .iter()
         .map(|owner| {
-            let mut held = state.storage_loans(*owner).clone();
+            let mut held = DenseSet::empty(loans.len());
 
+            state.add_storage_loans(loans, *owner, &mut held);
             state.close_over_referents(loans, &mut held);
 
             owners
@@ -124,7 +126,7 @@ mod tests {
     use crate::body::facts::BodyFacts;
     use crate::body::loans::{LoanAnalysis, Loans};
     use crate::body::paths::MovePathId;
-    use crate::body::test_support::{Body, RETURN, branch, exact_path, goto, initialization_before_terminator};
+    use crate::body::test_support::{Body, RETURN, branch, exact_path, goto, initialization_before_terminator, values};
 
     fn cleanup(unit: &MirUnit, block: MirBlockId, owner: &MirPlace) -> PathCleanup {
         initialization_before_terminator(unit, block, |paths, state| {
@@ -322,8 +324,8 @@ mod tests {
         carries_borrows: &dyn Fn(TypeId) -> bool,
     ) -> Vec<MirStorageId> {
         let facts = BodyFacts::new(unit);
-        let loans = Loans::new(unit, carries_borrows);
-        let analysis = LoanAnalysis::new(unit, &loans);
+        let loans = Loans::new(unit, &facts, &values(), carries_borrows);
+        let analysis = LoanAnalysis::new(unit, &facts, &loans);
         let results = solve_forward(unit, &facts, &analysis);
         let owners = owners.iter().map(|owner| owner.storage()).collect::<Vec<_>>();
         let mut order = None;

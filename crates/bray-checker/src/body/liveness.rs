@@ -1,10 +1,11 @@
 use bray_ir::{
-    MirOperand, MirOperation, MirOperationId, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId,
-    MirSuccessor, MirTerminatorKind, MirUnit, MirValueId,
+    MirOperand, MirOperation, MirOperationId, MirPlaceEffect, MirProjection, MirStorageId, MirSuccessor,
+    MirTerminatorKind, MirUnit, MirValueId,
 };
 
 use super::dataflow::BackwardAnalysis;
 use super::dense::{DenseIndex, DenseSet};
+use super::loans::{Loans, is_behind_reference};
 
 /// A storage or value slot of one body.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -52,7 +53,9 @@ impl LivenessState {
     }
 }
 
-/// Finds where each storage and value may still be read.
+/// Finds where the borrows in each storage and value may still be used.
+///
+/// Reading a part that can't contain a borrow uses none, unless the access goes through a reference.
 ///
 /// A whole write ends the storage's old value, and a write through a dereference reads the reference. Ending a value
 /// counts as a read only when its cleanup runs code that can observe it, which the caller decides from the value's
@@ -60,13 +63,18 @@ impl LivenessState {
 #[derive(Clone, Copy)]
 pub struct LivenessAnalysis<'body> {
     unit: &'body MirUnit,
+    loans: &'body Loans<'body>,
     end_reads: &'body dyn Fn(MirStorageId) -> bool,
 }
 
 impl<'body> LivenessAnalysis<'body> {
     /// Prepares the analysis of one body.
-    pub fn new(unit: &'body MirUnit, end_reads: &'body dyn Fn(MirStorageId) -> bool) -> Self {
-        Self { unit, end_reads }
+    pub fn new(
+        unit: &'body MirUnit,
+        loans: &'body Loans<'body>,
+        end_reads: &'body dyn Fn(MirStorageId) -> bool,
+    ) -> Self {
+        Self { unit, loans, end_reads }
     }
 
     /// Applies effects in reverse evaluation order, so each one sees the state after it.
@@ -78,19 +86,20 @@ impl<'body> LivenessAnalysis<'body> {
         let mut effects = Vec::new();
 
         visit(&mut |storage, projections, effect| {
-            let behind_reference = projections
-                .iter()
-                .any(|projection| matches!(projection.kind(), MirProjectionKind::Dereference));
+            let behind_reference = is_behind_reference(projections);
+            let can_hold = behind_reference || self.loans.can_hold(storage, projections);
 
-            effects.push((storage, projections.is_empty(), behind_reference, effect));
+            effects.push((storage, projections.is_empty(), behind_reference, can_hold, effect));
         });
 
-        for (storage, whole, behind_reference, effect) in effects.into_iter().rev() {
+        for (storage, whole, behind_reference, can_hold, effect) in effects.into_iter().rev() {
             let slot = Slot(storage.slot());
 
             match effect {
                 MirPlaceEffect::Read | MirPlaceEffect::Move | MirPlaceEffect::Borrow(_) | MirPlaceEffect::Update => {
-                    state.storages.insert(slot);
+                    if can_hold {
+                        state.storages.insert(slot);
+                    }
                 }
                 _ if behind_reference => state.storages.insert(slot),
                 MirPlaceEffect::End if (self.end_reads)(storage) => state.storages.insert(slot),
@@ -164,19 +173,24 @@ mod tests {
     use super::{LivenessAnalysis, LivenessState};
     use crate::body::dataflow::{BodyLocation, solve_backward};
     use crate::body::facts::BodyFacts;
-    use crate::body::test_support::{Body, RETURN, branch, goto};
+    use crate::body::loans::Loans;
+    use crate::body::test_support::{Body, RETURN, branch, goto, values};
 
     /// Returns the liveness state before each location of `block`, in execution order.
     fn states(unit: &MirUnit, block: MirBlockId, end_reads: bool) -> Vec<(BodyLocation, LivenessState)> {
         let facts = BodyFacts::new(unit);
         let end_reads = move |_: MirStorageId| end_reads;
-        let analysis = LivenessAnalysis::new(unit, &end_reads);
+        let loans = Loans::new(unit, &facts, &values(), &|_| true);
+        let analysis = LivenessAnalysis::new(unit, &loans, &end_reads);
         let results = solve_backward(unit, &facts, &analysis);
         let mut states = Vec::new();
 
         results.replay(&analysis, unit, &facts, block, |location, state| {
             states.push((location, state.clone()))
         });
+
+        // The replay runs against execution order.
+        states.reverse();
 
         states
     }

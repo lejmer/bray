@@ -91,7 +91,7 @@ impl Lowerer<'_> {
             current,
             Self::retained_source(&source),
             MirTerminatorKind::PatternBranch {
-                subject: Self::retained_operand(&operand),
+                subject: operand.observed(),
                 predicate: MirPatternPredicate::NullablePresent,
                 matched: MirEdge::new(present, [Self::retained_operand(&operand)]),
                 unmatched: MirEdge::new(absent, [Self::retained_operand(&operand)]),
@@ -257,7 +257,7 @@ impl Lowerer<'_> {
             current,
             Self::retained_source(&source),
             MirTerminatorKind::PatternBranch {
-                subject: Self::retained_operand(&operand),
+                subject: operand.observed(),
                 predicate: MirPatternPredicate::ActiveUnionVariant(completed_variant),
                 matched: MirEdge::new(completed, [Self::retained_operand(&operand)]),
                 unmatched: MirEdge::new(incomplete, [operand]),
@@ -268,7 +268,7 @@ impl Lowerer<'_> {
             incomplete,
             Self::retained_source(&source),
             MirTerminatorKind::PatternBranch {
-                subject: Self::retained_operand(&incomplete_operand),
+                subject: incomplete_operand.observed(),
                 predicate: MirPatternPredicate::ActiveUnionVariant(cancelled_variant),
                 matched: MirEdge::new(cancelled, [Self::retained_operand(&incomplete_operand)]),
                 unmatched: MirEdge::new(panicked, [incomplete_operand]),

@@ -117,24 +117,16 @@ impl<S: Clone> BackwardResults<S> {
         &self.entries[block_index(block)]
     }
 
-    /// Visits the state before each operation of a block and before its terminator, in execution order.
+    /// Visits the state before a block's terminator and before each of its operations, from the last to the first.
     pub fn replay<A: BackwardAnalysis<State = S>>(
         &self,
         analysis: &A,
         unit: &MirUnit,
         facts: &BodyFacts,
         block: MirBlockId,
-        mut visit: impl FnMut(BodyLocation, &S),
+        visit: impl FnMut(BodyLocation, &S),
     ) {
-        let mut states = Vec::with_capacity(body_block(unit, block).operations().len() + 1);
-
-        visit_backward(unit, facts, analysis, &self.entries, block, |location, state| {
-            states.push((location, state.clone()));
-        });
-
-        for (location, state) in states.iter().rev() {
-            visit(*location, state);
-        }
+        visit_backward(unit, facts, analysis, &self.entries, block, visit);
     }
 }
 
@@ -148,13 +140,20 @@ pub fn solve_forward<A: ForwardAnalysis>(unit: &MirUnit, facts: &BodyFacts, anal
 
     entries[block_index(unit.entry())] = analysis.entry();
 
+    // The first state to reach a block may join without a change, such as one with no loans yet.
+    let mut reached = vec![false; unit.blocks().len()].into_boxed_slice();
+
+    reached[block_index(unit.entry())] = true;
+
     while let Some(position) = pending.pop_first() {
         let block = facts.order()[position];
         let block_data = body_block(unit, block);
         let mut state = entries[block_index(block)].clone();
 
         let mut enter = |target, incoming: &A::State| {
-            if analysis.join(&mut entries[block_index(target)], target, incoming) {
+            let first = !std::mem::replace(&mut reached[block_index(target)], true);
+
+            if analysis.join(&mut entries[block_index(target)], target, incoming) || first {
                 pending.insert(reachable_position(facts, target));
             }
         };

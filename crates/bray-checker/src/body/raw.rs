@@ -53,6 +53,7 @@ mod tests {
 
     use super::{has_raw_accesses, raw_accesses};
     use crate::body::facts::BodyFacts;
+    use crate::body::loans::BodyLoans;
     use crate::body::terms::BodyTerms;
     use crate::body::test_support::{Body, NO_CONDITIONS, RETURN, branch, goto};
 
@@ -102,7 +103,8 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
+        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
         let places = raw_accesses(&unit, &facts, &terms)
             .into_iter()

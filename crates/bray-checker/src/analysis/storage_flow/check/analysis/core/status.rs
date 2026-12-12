@@ -1,6 +1,6 @@
 use bray_bound_tree::{
-    BorrowCapabilityId, BoundExpressionId, Refinement, StorageAccessId, StorageAccessPlan, StorageAccessPurpose,
-    StorageBinding, StorageOperationStatus, StorageRelationship,
+    Refinement, StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageBinding, StorageOperationStatus,
+    StorageRelationship,
 };
 
 use crate::CheckerRequestContext;
@@ -8,43 +8,7 @@ use crate::CheckerRequestContext;
 use crate::analysis::storage_flow::memory::ReachedAccess;
 use crate::analysis::storage_flow::model::StorageFlowState;
 
-use super::super::access::BorrowConflict;
 use super::collector::StorageFlowCollector;
-
-pub(super) struct StorageOperationOutcome {
-    pub(super) status: StorageOperationStatus,
-    pub(super) origin: Option<StorageOperationOrigin>,
-}
-
-pub(super) enum StorageOperationOrigin {
-    Borrows(Vec<BorrowCapabilityId>),
-    Moves(Vec<BoundExpressionId>),
-}
-
-impl StorageOperationOutcome {
-    fn status(status: StorageOperationStatus) -> Self {
-        Self { status, origin: None }
-    }
-
-    fn borrow_conflict(conflict: BorrowConflict) -> Self {
-        let origin = match conflict {
-            BorrowConflict::Unlocated => None,
-            BorrowConflict::Borrows(borrows) => Some(StorageOperationOrigin::Borrows(borrows)),
-        };
-
-        Self {
-            status: StorageOperationStatus::ConflictingBorrow,
-            origin,
-        }
-    }
-
-    fn moved(origins: Vec<BoundExpressionId>) -> Self {
-        Self {
-            status: StorageOperationStatus::Moved,
-            origin: Some(StorageOperationOrigin::Moves(origins)),
-        }
-    }
-}
 
 impl<'analysis, C> StorageFlowCollector<'analysis, C>
 where
@@ -57,23 +21,23 @@ where
         purpose: StorageAccessPurpose,
         refinements: impl Iterator<Item = &'refinements Refinement> + Clone,
         targets: Option<&ReachedAccess>,
-    ) -> StorageOperationOutcome {
+    ) -> StorageOperationStatus {
         let Some(access) = self.storage.access(plan.access()) else {
-            return StorageOperationOutcome::status(StorageOperationStatus::Recovered);
+            return StorageOperationStatus::Recovered;
         };
 
         if access.is_recovered() || self.refinements.is_recovered() {
-            return StorageOperationOutcome::status(StorageOperationStatus::Recovered);
+            return StorageOperationStatus::Recovered;
         }
 
         if !self.pattern_establishes_projection(plan.access())
             && let Some(status) = self.inactive_access_status(state, plan.access(), refinements.clone())
         {
-            return StorageOperationOutcome::status(status);
+            return status;
         }
 
         let Some(root) = self.storage.root_identity(plan.access()) else {
-            return StorageOperationOutcome::status(StorageOperationStatus::Recovered);
+            return StorageOperationStatus::Recovered;
         };
 
         let requires_value = matches!(
@@ -86,12 +50,8 @@ where
 
         let pattern_establishes_projection = self.pattern_establishes_projection(plan.access());
 
-        if requires_value && !pattern_establishes_projection {
-            let origins = self.moved_origins(state, plan.access());
-
-            if !origins.is_empty() {
-                return StorageOperationOutcome::moved(origins);
-            }
+        if requires_value && !pattern_establishes_projection && self.was_moved(state, plan.access()) {
+            return StorageOperationStatus::Moved;
         }
 
         if requires_value
@@ -100,18 +60,18 @@ where
             && !state.initialization.is_initialized(root)
             && !state.observed_pattern_bindings.contains(&root)
         {
-            return StorageOperationOutcome::status(StorageOperationStatus::Uninitialized);
+            return StorageOperationStatus::Uninitialized;
         }
 
-        if let Some(conflict) = self.borrow_conflict(state, plan, purpose, targets) {
-            return StorageOperationOutcome::borrow_conflict(conflict);
+        if self.borrow_conflicts(state, plan, purpose, targets) {
+            return StorageOperationStatus::ConflictingBorrow;
         }
 
         if purpose == StorageAccessPurpose::Copy && !self.storage.copyable_types().contains(&access.reached_type()) {
-            return StorageOperationOutcome::status(StorageOperationStatus::NotCopyable);
+            return StorageOperationStatus::NotCopyable;
         }
 
-        StorageOperationOutcome::status(StorageOperationStatus::Valid)
+        StorageOperationStatus::Valid
     }
 
     fn pattern_establishes_projection(&self, access: StorageAccessId) -> bool {
@@ -138,47 +98,37 @@ where
             })
     }
 
-    fn moved_origins(&self, state: &StorageFlowState, access: StorageAccessId) -> Vec<BoundExpressionId> {
+    fn was_moved(&self, state: &StorageFlowState, access: StorageAccessId) -> bool {
         let logical = self.storage.logical_path(access);
 
         let retained = self
             .retained_borrow_value(state, access)
             .and_then(|borrow| state.memory.borrow_regions(borrow));
 
-        let mut origins = state
-            .initialization
-            .moves(None)
-            .flat_map(|(moved, origins)| {
-                origins.iter().filter_map(|(origin, ty)| {
-                    // Moving a borrow transfers its slot, not the storage it reaches.
-                    let relationship = if self.type_is_borrow(*ty) {
-                        let descriptor = crate::analysis::storage_flow::memory::Target::storage(moved.clone());
+        state.initialization.moves(None).any(|(moved, origins)| {
+            origins.iter().any(|(_, ty)| {
+                // Moving a borrow transfers its slot, not the storage it reaches.
+                let relationship = if self.type_is_borrow(*ty) {
+                    let descriptor = crate::analysis::storage_flow::memory::Target::storage(moved.clone());
 
-                        // A formed loan retains its reached storage after its source descriptor retires.
-                        // Use the captured physical bounds, never the retired descriptor's logical path.
-                        if retained.as_ref().is_some_and(|targets| {
-                            !targets.is_empty()
-                                && targets.iter().all(|target| {
-                                    state.memory.target_relationship(target, &descriptor)
-                                        == StorageRelationship::Disjoint
-                                })
-                        }) {
-                            StorageRelationship::Disjoint
-                        } else {
-                            logical.map_or(StorageRelationship::Error, |path| path.relationship(moved))
-                        }
+                    // A formed loan retains its reached storage after its source descriptor retires.
+                    // Use the captured physical bounds, never the retired descriptor's logical path.
+                    if retained.as_ref().is_some_and(|targets| {
+                        !targets.is_empty()
+                            && targets.iter().all(|target| {
+                                state.memory.target_relationship(target, &descriptor) == StorageRelationship::Disjoint
+                            })
+                    }) {
+                        StorageRelationship::Disjoint
                     } else {
-                        self.storage.relationship_to_path(access, moved)
-                    };
+                        logical.map_or(StorageRelationship::Error, |path| path.relationship(moved))
+                    }
+                } else {
+                    self.storage.relationship_to_path(access, moved)
+                };
 
-                    (relationship != StorageRelationship::Disjoint).then_some(*origin)
-                })
+                relationship != StorageRelationship::Disjoint
             })
-            .collect::<Vec<_>>();
-
-        origins.sort_unstable();
-        origins.dedup();
-
-        origins
+        })
     }
 }

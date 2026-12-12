@@ -851,19 +851,14 @@ func conflict<S>(pos pair: &mut Pair<S>)
 
     let compilation = memory_library_compilation([source]);
 
-    let key = source_function_body_key(&compilation, "run");
-    let flow = compilation.storage_flow(key).expect("slice storage flow");
+    for (name, expected) in [
+        ("run", None),
+        ("conflict", Some(bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow)),
+    ] {
+        let checked = crate::test_support::source_function_lowering(&compilation, name);
 
-    assert!(flow.diagnostics().is_empty(), "{flow:#?}");
-
-    let key = source_function_body_key(&compilation, "conflict");
-
-    let flow = compilation.storage_flow(key).expect("overlapping slice storage flow");
-
-    bray_testing::assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
-        bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow,
-    );
+        bray_testing::assert_goal_state_diagnostic_outcome(checked.diagnostics(), expected, name);
+    }
 }
 
 #[test]

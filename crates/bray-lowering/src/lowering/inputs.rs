@@ -7,7 +7,7 @@ use bray_ir::{
     MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirCallableReference, MirCleanupPhase, MirOperand,
     MirOperationKind, MirPlace, MirSourceAnchor,
 };
-use bray_symbols::TypeId;
+use bray_symbols::{BorrowKind, TypeData, TypeId};
 
 use super::LoweringError;
 use super::lowerer::Lowerer;
@@ -275,7 +275,7 @@ impl Lowerer<'_> {
         if self.input.storage_plan().effective_purpose(plan) != StorageAccessPurpose::Move
             || matches!(
                 self.input.semantic_values().type_data(place.ty()),
-                bray_symbols::TypeData::Borrow { .. }
+                TypeData::Borrow { kind: BorrowKind::Shared, .. }
             )
         {
             return Ok((block, MirOperand::Copy(place)));

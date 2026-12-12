@@ -72,7 +72,7 @@ impl Lowerer<'_> {
 
             let reached = lowerer.append_reached_dereference(place.ty(), receiver_target, &mut projections);
 
-            let place = bray_ir::MirPlace::new(place.storage(), projections, reached);
+            let place = bray_ir::MirPlace::new(place.storage(), projections, reached).with_access(place.access());
 
             let arguments = [bray_ir::MirCallArgument::positional(
                 0,

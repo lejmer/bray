@@ -279,13 +279,8 @@ func run(pos counter: &mut Counter)
         );
 
         let compilation = compilation(&source);
-        let key = source_function_body_key(&compilation, "run");
 
-        let flow = compilation
-            .storage_flow(key)
-            .unwrap_or_else(|error| panic!("{body}: {error:?}"));
-
-        assert_goal_state_diagnostic_kind(flow.diagnostics(), expected);
+        assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), expected);
     }
 }
 
@@ -331,11 +326,8 @@ func run(pos counter: &mut Counter)
         );
 
         let compilation = compilation(&source);
-        let key = source_function_body_key(&compilation, "run");
 
-        let flow = compilation.storage_flow(key).expect("overlapping argument flow");
-
-        assert_goal_state_diagnostic_kind(flow.diagnostics(), DiagnosticKind::CheckingConflictingBorrow);
+        assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingConflictingBorrow);
     }
 }
 

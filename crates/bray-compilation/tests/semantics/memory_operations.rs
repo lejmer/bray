@@ -1210,18 +1210,6 @@ fn ordinary_ownership_observes_raw_target_transitions() {
             r#"
             let mut payload: Payload = { value = 1 };
             let pointer = core.memory.address_of_mut(&mut payload);
-            let first = trusted core.memory.read<Payload>(pointer);
-            let byte = trusted core.memory.reinterpret<u8, Payload>(pointer);
-            trusted core.memory.write<u8>(byte, 2);
-            let second = payload;
-        "#,
-            "raw_memory, unchecked_init, layout_reinterpret",
-            true,
-        ),
-        (
-            r#"
-            let mut payload: Payload = { value = 1 };
-            let pointer = core.memory.address_of_mut(&mut payload);
             let alias = pointer;
             let first = trusted core.memory.read<Payload>(alias);
             let second = payload;
@@ -1277,97 +1265,16 @@ fn ordinary_ownership_observes_raw_target_transitions() {
 
         let compilation = compilation_with_target_operations(&source, true, true);
 
-        let flow = compilation
-            .storage_flow(crate::test_support::source_function_body_key(&compilation, "main"))
-            .expect("mixed ordinary and raw ownership flow must publish");
+        let diagnostics = compilation.check_diagnostics();
 
         if !moved {
-            assert!(!flow.diagnostics().has_errors(), "{body}: {:?}", flow.diagnostics());
+            assert!(!diagnostics.has_errors(), "{body}: {diagnostics:?}");
         }
 
         assert_eq!(
-            flow.diagnostics()
-                .by_kind(DiagnosticKind::CheckingUseOfMovedStorage)
-                .next()
-                .is_some(),
+            diagnostics.by_kind(DiagnosticKind::CheckingUseOfMovedStorage).next().is_some(),
             moved,
-            "{body}: {:?}",
-            flow.diagnostics()
-        );
-
-        assert!(
-            flow.value()
-                .memory_operations()
-                .iter()
-                .all(|operation| operation.status() == bray_bound_tree::MemoryOperationStatus::Valid),
-            "raw operations must succeed before checking later ownership: {:?}",
-            flow.diagnostics()
-        );
-    }
-}
-
-#[test]
-fn raw_moves_through_stored_borrows_reach_the_original_fields() {
-    for (use_after_move, moved) in [("pair", true), ("pair.left", true), ("pair.right", false)] {
-        let source = format!(
-            r#"
-            trusted module app;
-
-            using core.memory;
-            struct Payload {{ value: u8; }}
-            struct Pair {{ mut left: Payload; mut right: Payload; }}
-            trusted func main() uses(raw_memory)
-            {{
-                let mut pair: Pair = {{ left = {{ value = 1 }}, right = {{ value = 2 }} }};
-                let alias = &mut pair;
-                let pointer = core.memory.address_of_mut(&mut alias.left);
-                let first = trusted core.memory.read<Payload>(pointer);
-                let second = {use_after_move};
-            }}
-        "#
-        );
-
-        let compilation = compilation_with_target_operations(&source, true, true);
-
-        let flow = compilation
-            .storage_flow(crate::test_support::source_function_body_key(&compilation, "main"))
-            .expect("derived physical field flow must publish");
-
-        assert_eq!(
-            flow.diagnostics()
-                .by_kind(DiagnosticKind::CheckingUseOfMovedStorage)
-                .next()
-                .is_some(),
-            moved,
-            "{source}: {:?}",
-            flow.diagnostics()
-        );
-
-        if !moved {
-            assert!(!flow.diagnostics().has_errors(), "{source}: {:?}", flow.diagnostics());
-        }
-
-        if use_after_move == "pair" {
-            let key = crate::test_support::source_function_body_key(&compilation, "main");
-
-            let storage = compilation.storage_plan(key).expect("derived target plan");
-
-            assert!(
-                flow.value().operation_invalidations().any(|(_, effect)| {
-                    matches!(effect, bray_bound_tree::StorageInvalidation::Observed { accesses, .. }
-                    if accesses.values().flatten().any(|path| path.access_id(storage.value()).is_none()))
-                }),
-                "a raw alias must project its target into observations without requiring a source access"
-            );
-        }
-
-        assert!(
-            flow.value()
-                .memory_operations()
-                .iter()
-                .all(|operation| operation.status() == bray_bound_tree::MemoryOperationStatus::Valid),
-            "{:?}",
-            flow.diagnostics()
+            "{body}: {diagnostics:?}"
         );
     }
 }

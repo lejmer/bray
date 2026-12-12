@@ -2,7 +2,9 @@
 //!
 //! Each body computes its shared facts once, and its flow-sensitive analyses run on one dataflow framework.
 
+mod accesses;
 mod cleanup;
+mod conflicts;
 mod dataflow;
 mod dense;
 mod elaboration;
@@ -10,6 +12,7 @@ mod facts;
 mod initialization;
 mod liveness;
 mod loans;
+mod moves;
 mod obligations;
 mod operators;
 mod parts;
@@ -20,6 +23,9 @@ mod terms;
 mod test_support;
 mod types;
 
+pub use accesses::{
+    AccessRejection, BodyOwnership, RejectedAccess, RejectionOrigin, accesses_union_payload, rejected_accesses,
+};
 pub use cleanup::{PathCleanup, ValueEnd, cleanup_order};
 pub use dataflow::{
     BackwardAnalysis, BackwardResults, BodyLocation, ForwardAnalysis, ForwardResults, solve_backward, solve_forward,
@@ -29,7 +35,7 @@ pub use elaboration::{CleanupTypes, cleanup_plan};
 pub use facts::BodyFacts;
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 pub use liveness::{LivenessAnalysis, LivenessState};
-pub use loans::{Loan, LoanAnalysis, LoanConflict, LoanId, LoanState, Loans, loan_conflicts};
+pub use loans::{BodyLoans, Loan, LoanAnalysis, LoanId, LoanState, Loans};
 pub use obligations::{BodyClauses, FinalizerPromise, Obligations};
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use raw::{has_raw_accesses, raw_accesses};

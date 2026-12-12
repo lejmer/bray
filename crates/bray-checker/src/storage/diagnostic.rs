@@ -3,12 +3,14 @@ use bray_bound_tree::{
     StorageProjection,
 };
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticStorageAccess, DiagnosticStorageAccessPurpose, DiagnosticStorageProjection, DiagnosticStorageRoot,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticName, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticStorageAccess,
+    DiagnosticStorageAccessPurpose, DiagnosticStorageProjection, DiagnosticStorageRoot, SeverityKind,
 };
+use bray_ir::MirPlaceEffect;
 use bray_symbols::{AnySymbolId, BorrowKind};
 
+use crate::body::{AccessRejection, RejectedAccess, RejectionOrigin};
 use crate::{CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// Creates the error for one access that the program may not make, at the source of that access.
@@ -31,8 +33,76 @@ pub(super) fn storage_access_diagnostic<C: CheckerRequestContext + ?Sized>(
         .with_arg(DiagnosticArg::storage_access(argument)))
 }
 
+/// Creates the errors for the accesses that the check of a lowered body rejects.
+pub fn rejected_access_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    storage: &StoragePlan,
+    rejected: &[RejectedAccess],
+) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
+    let mut diagnostics = DiagnosticBag::new();
+
+    for RejectedAccess { access, effect, reason } in rejected {
+        let (kind, related, origins): (_, _, &[_]) = match reason {
+            AccessRejection::Moved(origins) => (
+                DiagnosticKind::CheckingUseOfMovedStorage,
+                DiagnosticRelatedLocationKind::MoveOrigin,
+                origins,
+            ),
+            AccessRejection::Borrowed(origins) => (
+                DiagnosticKind::CheckingConflictingBorrow,
+                DiagnosticRelatedLocationKind::BorrowOrigin,
+                origins,
+            ),
+            AccessRejection::InactivePayload => (
+                DiagnosticKind::CheckingInactiveUnionPayload,
+                DiagnosticRelatedLocationKind::MoveOrigin,
+                &[],
+            ),
+        };
+
+        let mut diagnostic = storage_access_diagnostic(request, storage, kind, *access, effect_purpose(*effect))?;
+
+        let mut spans = origins
+            .iter()
+            .map(|origin| {
+                let source = match origin {
+                    RejectionOrigin::Access(access) => {
+                        storage.access(*access).expect("a move keeps its planned access").source()
+                    }
+                    RejectionOrigin::Source(source) => *source,
+                };
+
+                request.source(source).span()
+            })
+            .filter(|span| diagnostic.primary_span() != Some(*span))
+            .collect::<Vec<_>>();
+
+        spans.sort_unstable();
+        spans.dedup();
+
+        for span in spans {
+            diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(related, span));
+        }
+
+        diagnostics.add(diagnostic.with_id(DiagnosticId::from_index(diagnostics.len())));
+    }
+
+    Ok(diagnostics)
+}
+
+/// Returns the purpose that a message gives an access, from what the access does to its place.
+const fn effect_purpose(effect: MirPlaceEffect) -> StorageAccessPurpose {
+    match effect {
+        MirPlaceEffect::Read => StorageAccessPurpose::Read,
+        MirPlaceEffect::Move => StorageAccessPurpose::Move,
+        MirPlaceEffect::Borrow(kind) => StorageAccessPurpose::Borrow(kind),
+        MirPlaceEffect::Initialize | MirPlaceEffect::Assign => StorageAccessPurpose::Assignment,
+        MirPlaceEffect::Update | MirPlaceEffect::End => StorageAccessPurpose::Write,
+    }
+}
+
 /// Returns the label that marks the rejected access.
-pub(crate) fn storage_access_label(kind: DiagnosticKind) -> DiagnosticLabelKind {
+fn storage_access_label(kind: DiagnosticKind) -> DiagnosticLabelKind {
     match kind {
         DiagnosticKind::CheckingUseOfMovedStorage => DiagnosticLabelKind::MovedStorageUse,
         DiagnosticKind::CheckingConflictingBorrow => DiagnosticLabelKind::ConflictingBorrowOperation,
@@ -44,7 +114,7 @@ pub(crate) fn storage_access_label(kind: DiagnosticKind) -> DiagnosticLabelKind 
 }
 
 /// Describes an access as the argument of a diagnostic.
-pub(crate) fn diagnostic_storage_access<C: CheckerRequestContext + ?Sized>(
+fn diagnostic_storage_access<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     storage: &StoragePlan,
     access_id: StorageAccessId,

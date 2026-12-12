@@ -48,6 +48,11 @@ impl<I: DenseIndex> DenseSet<I> {
         self.words[word] &= !bit;
     }
 
+    /// Removes every member.
+    pub fn clear(&mut self) {
+        self.words.fill(0);
+    }
+
     /// Adds or removes `item`.
     pub fn set(&mut self, item: I, contained: bool) {
         if contained {
@@ -59,18 +64,7 @@ impl<I: DenseIndex> DenseSet<I> {
 
     /// Adds every member of `other` and returns whether the set changed.
     pub fn union_with(&mut self, other: &Self) -> bool {
-        assert_eq!(self.words.len(), other.words.len(), "dense sets of one body share their domain");
-
-        let mut changed = false;
-
-        for (word, added) in self.words.iter_mut().zip(&other.words) {
-            let joined = *word | added;
-
-            changed |= joined != *word;
-            *word = joined;
-        }
-
-        changed
+        union_words(&mut self.words, &other.words)
     }
 
     /// Iterates the members in ascending order.
@@ -95,6 +89,87 @@ impl<I: DenseIndex> DenseSet<I> {
 
         (index / Self::WORD_BITS, 1 << (index % Self::WORD_BITS))
     }
+}
+
+/// One set of dense identities for each of a fixed number of rows, all in one allocation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct DenseRows<I> {
+    words: Box<[u64]>,
+    row_words: usize,
+    identity: PhantomData<I>,
+}
+
+impl<I: DenseIndex> DenseRows<I> {
+    /// Creates an empty set for each row, for identities below `domain`.
+    pub(super) fn empty(rows: usize, domain: usize) -> Self {
+        let row_words = domain.div_ceil(DenseSet::<I>::WORD_BITS);
+
+        Self {
+            words: vec![0; rows * row_words].into_boxed_slice(),
+            row_words,
+            identity: PhantomData,
+        }
+    }
+
+    /// Returns whether the set of a row contains `item`.
+    pub(super) fn contains(&self, row: usize, item: I) -> bool {
+        let (word, bit) = DenseSet::position(item);
+
+        self.words[row * self.row_words + word] & bit != 0
+    }
+
+    /// Adds the members of a row to `into`.
+    pub(super) fn add_row_to(&self, row: usize, into: &mut DenseSet<I>) {
+        union_words(&mut into.words, self.row(row));
+    }
+
+    /// Adds every member of `added` to a row.
+    pub(super) fn add_to_row(&mut self, row: usize, added: &DenseSet<I>) {
+        union_words(self.row_mut(row), &added.words);
+    }
+
+    /// Replaces the set of a row.
+    pub(super) fn set_row(&mut self, row: usize, set: &DenseSet<I>) {
+        self.row_mut(row).copy_from_slice(&set.words);
+    }
+
+    /// Removes `item` from every row.
+    pub(super) fn remove(&mut self, item: I) {
+        let (word, bit) = DenseSet::position(item);
+
+        for held in self.words.iter_mut().skip(word).step_by(self.row_words) {
+            *held &= !bit;
+        }
+    }
+
+    /// Adds every member of each row of `other` to the same row and returns whether some row changed.
+    pub(super) fn union_with(&mut self, other: &Self) -> bool {
+        union_words(&mut self.words, &other.words)
+    }
+
+    fn row(&self, row: usize) -> &[u64] {
+        &self.words[row * self.row_words..][..self.row_words]
+    }
+
+    fn row_mut(&mut self, row: usize) -> &mut [u64] {
+        &mut self.words[row * self.row_words..][..self.row_words]
+    }
+}
+
+/// Adds the members of one set to another and returns whether it changed.
+fn union_words(words: &mut [u64], added: &[u64]) -> bool {
+    assert_eq!(words.len(), added.len(), "dense sets of one body share their domain");
+
+    let mut changed = false;
+
+    for (word, added) in words.iter_mut().zip(added) {
+        let joined = *word | added;
+
+        changed |= joined != *word;
+        *word = joined;
+    }
+
+    changed
 }
 
 #[cfg(test)]

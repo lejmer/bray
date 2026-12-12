@@ -60,7 +60,7 @@ pub(crate) fn branch_result(
 
     let branch = bray_ir::MirTerminatorKind::PatternBranch {
         // The branch forwards this owned value along exactly one successor.
-        subject: value.clone(),
+        subject: value.observed(),
         predicate: bray_ir::MirPatternPredicate::ActiveUnionVariant(representation.success_variant()),
         matched: bray_ir::MirEdge::new(success, [value.clone()]),
         unmatched: bray_ir::MirEdge::new(error, [value]),

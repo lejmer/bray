@@ -86,6 +86,12 @@ impl Lowerer<'_> {
             return self.lower_pattern_condition(id, test, current, matched, unmatched);
         }
 
+        if let BoundExpression::Structured(test) = expression
+            && test.kind() == BoundStructuredExpressionKind::PatternTest
+        {
+            return self.lower_scoped_pattern_condition(id, test, current, matched, unmatched);
+        }
+
         let condition = self.lower_expression(id, current)?;
 
         let Some(current) = condition.block else {
@@ -183,12 +189,6 @@ impl Lowerer<'_> {
     ) -> Result<LoweredExpression, LoweringError> {
         let source = self.source(expression.origin());
 
-        let [scope] = expression.blocks() else {
-            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
-        };
-
-        self.active_scopes.push((*scope).into());
-
         let matched = self
             .builder
             .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
@@ -197,9 +197,8 @@ impl Lowerer<'_> {
             .builder
             .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        if !self.lower_pattern_condition(id, expression, current, matched, unmatched)? {
+        if !self.lower_scoped_pattern_condition(id, expression, current, matched, unmatched)? {
             self.finish_unreachable_blocks(&[matched, unmatched], &source)?;
-            self.active_scopes.pop();
 
             return Ok(LoweredExpression::terminated(source));
         }
@@ -216,24 +215,49 @@ impl Lowerer<'_> {
             );
         }
 
-        let (continuation, completed_result, _) = self.push_result_join(id, expression.origin())?;
+        Ok(LoweredExpression::continuing(join, Some(MirOperand::Value(result)), source))
+    }
 
-        self.finish_exit_to_block(
-            join,
-            &source,
-            self.active_scopes.len().saturating_sub(1),
-            continuation,
-            Some((MirOperand::Value(result), ty)),
-            id.into(),
-        )?;
+    /// Branches on a pattern test whose bindings end with the test.
+    fn lower_scoped_pattern_condition(
+        &mut self,
+        id: BoundExpressionId,
+        test: &BoundStructuredExpression,
+        current: MirBlockId,
+        matched: MirBlockId,
+        unmatched: MirBlockId,
+    ) -> Result<bool, LoweringError> {
+        let source = self.source(test.origin());
+
+        let [scope] = test.blocks() else {
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
+        };
+
+        let depth = self.active_scopes.len();
+
+        self.active_scopes.push((*scope).into());
+
+        let holds = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+
+        let fails = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+
+        let completes = self.lower_pattern_condition(id, test, current, holds, fails)?;
+
+        for (block, target) in [(holds, matched), (fails, unmatched)] {
+            if completes {
+                self.finish_exit_to_block(block, &source, depth, target, None, id.into())?;
+            } else {
+                self.finish_unreachable_blocks(&[block], &source)?;
+            }
+        }
 
         self.active_scopes.pop();
 
-        Ok(LoweredExpression::continuing(
-            continuation,
-            Some(MirOperand::Value(completed_result)),
-            source,
-        ))
+        Ok(completes)
     }
 
     pub(super) fn known_condition(&self, operand: &MirOperand) -> Option<bool> {

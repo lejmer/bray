@@ -20,7 +20,7 @@ impl Lowerer<'_> {
 
         assert_eq!(ty, target, "selected receiver targets its checked reached type");
 
-        MirPlace::new(place.storage(), projections, ty)
+        MirPlace::new(place.storage(), projections, ty).with_access(place.access())
     }
 
     pub(in crate::lowering::expression) fn lower_selected_receiver_input(
@@ -241,7 +241,7 @@ impl Lowerer<'_> {
 
                 let place_type = lowerer.append_reached_dereference(place.ty(), target, &mut projections);
 
-                let place = MirPlace::new(place.storage(), projections, place_type);
+                let place = MirPlace::new(place.storage(), projections, place_type).with_access(place.access());
 
                 let commit = lowerer.builder.push_operation(
                     current,

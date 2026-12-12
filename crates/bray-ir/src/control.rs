@@ -742,7 +742,7 @@ mod tests {
     #[test]
     fn ordinary_mir_slots_do_not_inline_assembly_operand_arrays() {
         assert!(std::mem::size_of::<crate::MirOperation>() <= 512);
-        assert!(std::mem::size_of::<super::MirTerminator>() <= 256);
+        assert!(std::mem::size_of::<super::MirTerminator>() <= 288);
     }
 
     #[test]

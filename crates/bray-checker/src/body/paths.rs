@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use hashbrown::HashMap;
 
 use bray_ir::{
@@ -123,6 +125,15 @@ impl MovePaths {
         paths
     }
 
+    /// Returns the place a place names through the pointers that lowering made to reach places.
+    pub(super) fn named<'place>(
+        &'place self,
+        storage: MirStorageId,
+        projections: &'place [MirProjection],
+    ) -> (MirStorageId, Cow<'place, [MirProjection]>) {
+        named_place(|storage| self.addresses.get(&storage), storage, projections)
+    }
+
     /// Returns the number of move paths.
     pub fn len(&self) -> usize {
         self.children.len()
@@ -155,6 +166,21 @@ impl MovePaths {
     /// a dereference or a slice.
     pub fn holding(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<MovePathId> {
         self.find(storage, projections).map(|(path, _)| path)
+    }
+
+    /// Returns the last path on the way to a place whose state the body tracks, and the number of projections that lead
+    /// to it. `storage` and `projections` name the place without lowering's pointers.
+    pub(super) fn leading_to(&self, storage: MirStorageId, projections: &[MirProjection]) -> (MovePathId, usize) {
+        let tracked = projections
+            .iter()
+            .take_while(|projection| PathStep::of(projection.kind()).is_some())
+            .count();
+
+        let path = self
+            .holding(storage, &projections[..tracked])
+            .expect("a place without a dereference or a slice has a path");
+
+        (path, tracked)
     }
 
     /// Returns the place that a path names. The path for any element of an array names no single place.
@@ -256,7 +282,7 @@ impl MovePaths {
         projections: &[MirProjection],
         mut visit: impl FnMut(MovePathId, PathReach),
     ) -> bool {
-        let (storage, projections) = named_place(|storage| self.addresses.get(&storage), storage, projections);
+        let (storage, projections) = self.named(storage, projections);
 
         let Some(steps) = projections
             .iter()
@@ -328,7 +354,7 @@ impl MovePaths {
 
     /// Returns the path a place names, and whether the walk passes the path for any element.
     fn find(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<(MovePathId, bool)> {
-        let (storage, projections) = named_place(|storage| self.addresses.get(&storage), storage, projections);
+        let (storage, projections) = self.named(storage, projections);
 
         let mut through_elements = false;
 
@@ -377,7 +403,7 @@ impl MovePaths {
     }
 
     fn register(&mut self, storage: MirStorageId, projections: &[MirProjection]) {
-        let (storage, projections) = named_place(|storage| self.addresses.get(&storage), storage, projections);
+        let (storage, projections) = self.named(storage, projections);
 
         let projections = projections.into_owned();
         let mut path = self.root(storage);

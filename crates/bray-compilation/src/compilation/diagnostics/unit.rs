@@ -122,6 +122,9 @@ impl Compilation {
         let behavior = self.body_behavior_with_cancellation(key.clone(), cancellation)?;
         let cleanup = self.completed_unit_cleanup(&key, cancellation)?;
 
+        // The check of a body's ownership and borrows runs on its lowered form.
+        let lowered = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
+
         let target_validity = self.semantic_unit_target_validity(
             bound.result().value(),
             expression_semantics.result().value(),
@@ -141,6 +144,7 @@ impl Compilation {
             body_semantics.result().diagnostics().clone(),
             cleanup.result().diagnostics().clone(),
             behavior.result().diagnostics().clone(),
+            lowered.result().diagnostics().clone(),
             target_validity,
         ];
 

@@ -51,7 +51,11 @@ impl Lowerer<'_> {
 
         if !matches!(
             check.test(),
-            Some(PatternPredicate::NullableAbsent | PatternPredicate::NullablePresent)
+            Some(
+                PatternPredicate::NullableAbsent
+                    | PatternPredicate::NullablePresent
+                    | PatternPredicate::ActiveUnionVariant(_)
+            )
         ) {
             return Ok(subject);
         }
@@ -79,10 +83,10 @@ impl Lowerer<'_> {
             _ => (place.projections().to_vec(), place.ty()),
         };
 
-        // A borrow of an optional value tests the referent's discriminant. Testing
+        // A borrow of an optional value or a union tests the referent's discriminant. Testing
         // the non-null borrow itself would turn an absent payload into a match.
         let source_type = self.append_projection_dereferences(source_type, &mut projections);
-        let source = MirPlace::new(place.storage(), projections, source_type);
+        let source = MirPlace::new(place.storage(), projections, source_type).with_access(place.access());
 
         Ok(MirOperand::Copy(source))
     }
@@ -360,7 +364,7 @@ impl Lowerer<'_> {
 
             let mut projections = owner.projections().to_vec();
             let owner_type = self.append_projection_dereferences(owner.ty(), &mut projections);
-            let owner = MirPlace::new(owner.storage(), projections, owner_type);
+            let owner = MirPlace::new(owner.storage(), projections, owner_type).with_access(owner.access());
 
             let kind = match operation {
                 PatternOperation::Consume | PatternOperation::MutableBorrow => BorrowKind::Mutable,

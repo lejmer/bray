@@ -141,7 +141,7 @@ impl<'body> InitializationAnalysis<'body> {
         Self { unit, facts }
     }
 
-    fn apply(
+    pub(super) fn apply(
         &self,
         state: &mut InitializationState,
         storage: MirStorageId,
