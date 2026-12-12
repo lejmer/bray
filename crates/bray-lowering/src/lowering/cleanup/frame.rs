@@ -16,32 +16,9 @@ impl Lowerer<'_> {
     ) -> Result<bray_ir::MirFrameRetention, LoweringError> {
         let broadcast = self.frame_broadcast(source, occurrence, false)?;
 
-        let mut initialized = match &self.completion_cleanup {
-            Some(place) => vec![place.storage()],
-            None => {
-                let suspension = self
-                    .input
-                    .suspension(occurrence)
-                    .unwrap_or_else(|| panic!("lowering contract violation: MissingSuspensionPoint {occurrence:?}"));
-
-                self.retained_storages(suspension.retained_subjects())?
-            }
-        };
-
-        for outcome in self
-            .pending_reports
-            .iter()
-            .chain(self.catch_targets.iter().filter_map(|catch| catch.reports.as_ref()))
-            .filter(|_| self.completion_cleanup.is_none())
-        {
-            initialized.extend(outcome.collection().places().map(|place| place.storage()));
-        }
-
-        Ok(
-            bray_ir::MirFrameRetention::new(broadcast, self.execution_lane_requirements(), initialized)
-                .with_affinity(self.frame_affinity())
-                .with_completion_cleanup(self.completion_cleanup.is_some()),
-        )
+        Ok(bray_ir::MirFrameRetention::new(broadcast, self.execution_lane_requirements())
+            .with_affinity(self.frame_affinity())
+            .with_completion_cleanup(self.completion_cleanup.is_some()))
     }
 
     pub(in crate::lowering) fn cleanup_suspension(&self) -> Option<BoundExecutionSite> {
@@ -133,7 +110,7 @@ impl Lowerer<'_> {
         self.frame_states.push(bray_ir::MirFrameState::new(
             state,
             entry,
-            bray_ir::MirFrameRetention::new(broadcast, self.execution_lane_requirements(), [storage])
+            bray_ir::MirFrameRetention::new(broadcast, self.execution_lane_requirements())
                 .with_affinity(self.frame_affinity())
                 .with_completion_cleanup(true),
         ));

@@ -147,15 +147,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let collection = self.collection.take().expect("cleanup frame borrows its collection");
 
-        let mut parameters = vec![owner];
-
-        parameters.extend(collection.collection().places().map(MirPlace::storage));
-
-        if let Some(MirOperand::Copy(place)) = &self.abandoned {
-            parameters.push(place.storage());
-        }
-
-        let retention = MirFrameRetention::new(broadcast, [], parameters);
+        let retention = MirFrameRetention::new(broadcast, []);
 
         // Before first resume the borrowed target is still whole. Active continuations
         // use the guard after consuming destruction has begun to retire that target.

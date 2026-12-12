@@ -130,12 +130,6 @@ impl InspectionMirUnit {
                         entry: state.entry().slot(),
                         broadcast: state.retention().broadcast().slot(),
                         completion_cleanup: state.retention().is_completion_cleanup(),
-                        initialized_storages: state
-                            .retention()
-                            .initialized_storages()
-                            .iter()
-                            .map(|storage| storage.slot())
-                            .collect(),
                     })
                     .collect();
 
@@ -291,7 +285,6 @@ pub(crate) struct InspectionMirFrameState {
     pub(crate) entry: u32,
     pub(crate) broadcast: u32,
     pub(crate) completion_cleanup: bool,
-    pub(crate) initialized_storages: Vec<u32>,
 }
 
 #[derive(Serialize)]

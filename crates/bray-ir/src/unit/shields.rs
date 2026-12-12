@@ -2,8 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_ir::{MirBlockId, MirCallTarget, MirOperationId, MirOperationKind, MirTerminatorKind, MirUnit};
 use bray_runtime_interface::RuntimeAbiRole;
+
+use crate::{MirBlockId, MirCallTarget, MirOperationId, MirOperationKind, MirTerminatorKind, MirUnit};
 
 /// Returns shield entries and exits that can be omitted because every operation they shield
 /// runs only cancellation-free lifecycles and local data movement.
@@ -12,7 +13,7 @@ use bray_runtime_interface::RuntimeAbiRole;
 /// and its exits can observe cancellation, the shield has no observable effect. Entries and exits
 /// form groups through shared exits, and a group is omitted only when every entry qualifies, so
 /// the shield depth stays balanced on every path.
-pub(super) fn unobservable_shields(
+pub fn unobservable_shields(
     unit: &MirUnit,
     cancellation_free: impl Fn(MirOperationId) -> bool,
 ) -> BTreeSet<MirOperationId> {
@@ -167,14 +168,15 @@ mod tests {
     use std::collections::BTreeSet;
 
     use bray_bound_tree::BoundCallResult;
-    use bray_ir::{
+    use bray_runtime_interface::RuntimeAbiRole;
+
+    use super::unobservable_shields;
+    use crate::test_support::{test_target, test_type};
+    use crate::{
         MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCleanupPhase, MirEdge, MirOperationId, MirOperationKind,
         MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
         MirUnitKind,
     };
-    use bray_runtime_interface::RuntimeAbiRole;
-
-    use super::unobservable_shields;
 
     struct Fixture {
         builder: MirUnitBuilder,
@@ -185,7 +187,7 @@ mod tests {
     fn fixture() -> Fixture {
         let bound = bray_testing::test_bound_unit(613);
         let source = MirSourceAnchor::from(bound.key().source());
-        let target = bray_testing::test_mir_target();
+        let target = test_target();
 
         let mut builder = MirUnitBuilder::for_bound(
             bray_mir_construction::MirConstructionCapability::obtain(),
@@ -194,7 +196,7 @@ mod tests {
             target,
         );
 
-        let ty = bray_testing::test_mir_type();
+        let ty = test_type();
 
         let storage = builder
             .push_storage(source.clone(), MirStorageKind::Temporary, ty)
@@ -221,7 +223,7 @@ mod tests {
                 block,
                 MirOperationKind::Call(MirCall::protocol(
                     MirCallTarget::Runtime(MirRuntimeReference::new(role, runtime)),
-                    BoundCallResult::Immediate(bray_testing::test_mir_type()),
+                    BoundCallResult::Immediate(test_type()),
                     [],
                     [],
                 )),
@@ -303,9 +305,9 @@ mod tests {
 
         let [first, second, join] = std::array::from_fn(|_| fixture.block());
 
-        let condition = bray_ir::MirOperand::Immediate {
-            value: bray_ir::MirImmediateValue::Boolean(true),
-            ty: bray_testing::test_mir_type(),
+        let condition = crate::MirOperand::Immediate {
+            value: crate::MirImmediateValue::Boolean(true),
+            ty: test_type(),
         };
 
         fixture.end(

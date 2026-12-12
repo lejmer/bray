@@ -8,6 +8,7 @@ use bray_package_interface::{
 };
 use bray_symbols::{ConstantValueId, ConstantValueKind, PackageIdentity};
 
+use crate::compilation::product::composed_lifecycle;
 use crate::test_support::source_function_body_key;
 use crate::{Compilation, DependencyInterfaceInput};
 
@@ -1212,14 +1213,31 @@ fn imported_async_finalizers_compose_in_the_consuming_frame() {
 
         assert_eq!(mir.validate(), Ok(()));
 
+        let composed = composed_lifecycle(&consumer, mir);
+
+        assert_eq!(composed.validate(), Ok(()));
+
         assert!(
-            mir.operations().iter().any(|operation| matches!(
+            composed.operations().iter().any(|operation| matches!(
                 operation.kind(),
                 MirOperationKind::Async(bray_ir::MirAsyncOperation::ComposeAwaitedFrame { .. })
             )),
-            "{body}: imported async finalization must retain its execution contract"
+            "{body}: the imported finalizer runs as a child of the consuming frame"
         );
     }
+}
+
+/// Whether a frame body resolves a child frame that it abandons.
+fn abandons_frame(mir: &bray_ir::MirUnit) -> bool {
+    mir.operations().iter().any(|operation| {
+        matches!(
+            operation.kind(),
+            MirOperationKind::Async(bray_ir::MirAsyncOperation::ComposeAwaitedFrame {
+                composition: bray_ir::MirFrameComposition::Abandon,
+                ..
+            })
+        )
+    })
 }
 
 #[test]
@@ -1284,13 +1302,10 @@ fn imported_inactive_futures_retain_capture_cleanup_suspensions() {
 
     assert_eq!(mir.validate(), Ok(()));
 
-    assert!(mir.operations().iter().any(|operation| matches!(
-        operation.kind(),
-        MirOperationKind::Async(bray_ir::MirAsyncOperation::ComposeAwaitedFrame {
-            composition: bray_ir::MirFrameComposition::Abandon,
-            ..
-        })
-    )));
+    assert!(
+        abandons_frame(&composed_lifecycle(&consumer, mir)),
+        "the consuming frame resolves the pending future it abandons"
+    );
 
     assert!(mir.operations().iter().any(|operation| matches!(
         operation.kind(),
@@ -1349,14 +1364,8 @@ fn imported_inactive_futures_retain_capture_cleanup_suspensions() {
     }]))));
 
     assert!(
-        imported.operations().iter().any(|operation| matches!(
-            operation.kind(),
-            MirOperationKind::Async(bray_ir::MirAsyncOperation::ComposeAwaitedFrame {
-                composition: bray_ir::MirFrameComposition::Abandon,
-                ..
-            })
-        )),
-        "the imported discard body resolves its inactive owned capture"
+        abandons_frame(&composed_lifecycle(&consumer, imported)),
+        "the imported discard body resolves the pending future it abandons"
     );
 }
 
@@ -1454,6 +1463,10 @@ fn imported_incident_transfer_retains_its_selected_producer_and_payload() {
 
     assert_eq!(mir.validate(), Ok(()));
 
+    let mir = composed_lifecycle(&consumer, &mir);
+
+    assert_eq!(mir.validate(), Ok(()));
+
     let mut transferred = 0;
 
     for operation in mir.operations() {
@@ -1469,7 +1482,9 @@ fn imported_incident_transfer_retains_its_selected_producer_and_payload() {
 
         let place = incident;
 
-        assert!(mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Quiesce { place: quiescent, .. } if quiescent == place)));
+        assert!(mir.operations().iter().any(
+            |operation| matches!(operation.kind(), MirOperationKind::Store { destination, .. } if destination == place)
+        ));
 
         assert!(mir.operations().iter().any(|operation| matches!(
             operation.kind(),
@@ -1481,7 +1496,10 @@ fn imported_incident_transfer_retains_its_selected_producer_and_payload() {
         transferred += 1;
     }
 
-    assert!(transferred > 0, "the exported cleanup retains its incident producer");
+    assert!(
+        transferred > 0,
+        "the cleanup of the imported value keeps the finalizer that produced its incident"
+    );
 }
 
 #[test]

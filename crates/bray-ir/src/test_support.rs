@@ -25,6 +25,13 @@ pub(crate) fn test_other_type() -> TypeId {
 }
 
 pub(crate) fn test_constant_value() -> ConstantValueId {
+    let [value, _] = test_constant_values();
+
+    value
+}
+
+/// Returns two different constants of one type.
+pub(crate) fn test_constant_values() -> [ConstantValueId; 2] {
     let Ok(store) = SemanticValueStore::try_new() else {
         panic!("test semantic value store must be available");
     };
@@ -33,9 +40,11 @@ pub(crate) fn test_constant_value() -> ConstantValueId {
         .intern_type(TypeData::Error)
         .unwrap_or_else(|error| panic!("test constant type must be valid: {error:?}"));
 
-    store
-        .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(false)))
-        .unwrap_or_else(|error| panic!("test constant must be valid: {error:?}"))
+    [false, true].map(|value| {
+        store
+            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(value)))
+            .unwrap_or_else(|error| panic!("test constant must be valid: {error:?}"))
+    })
 }
 
 pub(crate) fn test_target() -> MirTargetContract {

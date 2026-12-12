@@ -129,7 +129,6 @@ define_executable_template_fields! {
     TaskTerminalState => "task_terminal_state";
     ExecutionLane => "execution_lane";
     ExecutionLaneCount => "execution_lane_count";
-    FrameRetentionStorageCount => "frame_retention_storage_count";
     RequestCancellation => "request_cancellation";
     AwaitedCompletion => "awaited_completion";
     Terminator => "terminator";

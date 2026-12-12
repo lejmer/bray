@@ -391,12 +391,6 @@ pub fn for_each_operation_storage(operation: &MirOperationKind, mut visit: impl 
         for place in collection.places() {
             visit(place.storage());
         }
-
-        if let Some(retention) = collection.retention() {
-            for storage in retention.initialized_storages() {
-                visit(*storage);
-            }
-        }
     }
 
     match operation {

@@ -164,10 +164,6 @@ fn operation_parts(
             parts.attribute("cleanup_broadcast", retention.broadcast().slot());
             parts.attribute("cleanup_completion", retention.is_completion_cleanup());
             parts.attribute("cleanup_affinity", retention.affinity().code());
-
-            for (index, storage) in retention.initialized_storages().iter().enumerate() {
-                parts.attribute(format!("cleanup_storage_{index}"), storage.slot());
-            }
         }
     }
 

@@ -127,7 +127,6 @@ define_executable_template_fields! {
     TaskTerminalState => "Task terminal-state category.";
     ExecutionLane => "Execution lane requirement.";
     ExecutionLaneCount => "Number of execution lanes.";
-    FrameRetentionStorageCount => "Number of storages retained by a frame.";
     RequestCancellation => "Cancellation request flag.";
     AwaitedCompletion => "Awaited completion storage presence.";
     Terminator => "Terminator category.";

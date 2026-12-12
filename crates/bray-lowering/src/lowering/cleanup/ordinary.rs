@@ -1,7 +1,7 @@
 use bray_bound_tree::{AnyBoundNodeId, BoundExecutionSite};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind,
+    MirBlockId, MirEdge, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind,
     MirTerminatorKind,
 };
 use bray_symbols::TypeId;
@@ -114,6 +114,7 @@ impl Lowerer<'_> {
             return Ok(current);
         }
 
+        let continued = self.builder.block_kind(current);
         let outcome = self.create_cleanup_outcome(current, source)?;
         let broadcast = self.begin_cleanup_broadcast(current, source)?;
         let previous = self.cleanup_outcome.replace(outcome);
@@ -209,7 +210,16 @@ impl Lowerer<'_> {
             }
         }
 
-        Ok(completed)
+        // The exit's cleanup is over, so what follows runs like the code before it.
+        let next = self.builder.push_block(Self::retained_source(source), continued)?;
+
+        self.set_terminator(
+            completed,
+            Self::retained_source(source),
+            MirTerminatorKind::Goto(MirEdge::new(next, [])),
+        )?;
+
+        Ok(next)
     }
 
     /// Whether the cleanup of the scopes an exit segment leaves, with exits of the with expressions among them, can

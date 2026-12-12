@@ -1238,7 +1238,7 @@ mod tests {
 
         builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
 
-        let state = MirFrameState::new(MirFrameStateId::new(0), entry, bray_ir::MirFrameRetention::new(entry, [], []));
+        let state = MirFrameState::new(MirFrameStateId::new(0), entry, bray_ir::MirFrameRetention::new(entry, []));
 
         let version = RuntimeAbiVersion::new(1, 0);
 

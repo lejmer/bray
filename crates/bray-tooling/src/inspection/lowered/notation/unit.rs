@@ -26,17 +26,10 @@ pub(crate) fn render_unit(unit: &InspectionMirUnit, include_source: bool) -> Str
         );
 
         for state in &frame.states {
-            let storages = state
-                .initialized_storages
-                .iter()
-                .map(|storage| format!("slot{storage}"))
-                .collect::<Vec<_>>()
-                .join(", ");
-
             let _ = writeln!(
                 output,
-                "        state {} -> bb{} broadcast bb{} live [{}];",
-                state.id, state.entry, state.broadcast, storages
+                "        state {} -> bb{} broadcast bb{};",
+                state.id, state.entry, state.broadcast
             );
         }
 

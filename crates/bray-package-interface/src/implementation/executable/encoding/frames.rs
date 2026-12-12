@@ -68,12 +68,6 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.execution_lane(*requirement);
             }
         }
-
-        write_count(&mut self.wire, retention.initialized_storages().len());
-
-        for storage in retention.initialized_storages() {
-            self.wire.write_u32(storage.slot());
-        }
     }
 
     fn execution_lane(&mut self, lane: bray_runtime_interface::ExecutionLaneRequirement) {
