@@ -129,6 +129,29 @@ pub enum MirProjectionKind {
     OwnedTarget,
 }
 
+impl MirProjectionKind {
+    /// Returns the pattern a value must match for the projection to reach a part of it: the active variant of a union
+    /// payload member, or the presence of a nullable value.
+    pub const fn required_pattern(&self) -> Option<crate::MirPatternPredicate> {
+        match self {
+            Self::ActiveUnionPayloadField { variant, .. } | Self::ActiveUnionPayloadElement { variant, .. } => {
+                Some(crate::MirPatternPredicate::ActiveUnionVariant(*variant))
+            }
+            Self::NullableValue => Some(crate::MirPatternPredicate::NullablePresent),
+            Self::Dereference
+            | Self::Field(_)
+            | Self::TupleField(_)
+            | Self::ElementFromStart(_)
+            | Self::ElementFromEnd(_)
+            | Self::Index(_)
+            | Self::Slice { .. }
+            | Self::Variant(_)
+            | Self::OwnedStorage
+            | Self::OwnedTarget => None,
+        }
+    }
+}
+
 /// One projection step with its checked input and result types.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct MirProjection {

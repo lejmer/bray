@@ -1,15 +1,15 @@
-use bray_symbols::TypeId;
+use bray_symbols::{SymbolId, TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId};
 use bray_testing::test_bound_unit;
 
 use super::{
     MirCleanupPlan, MirCleanupScalars, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction, MirExitCleanup,
-    MirValueEnd, elaborate_cleanup,
+    MirMatchedEnds, MirValueEnd, elaborate_cleanup,
 };
 use crate::test_support::{test_constant_value, test_other_type, test_target, test_type};
 use crate::{
     MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirImmediateValue, MirOperand, MirOperationId,
-    MirOperationKind, MirPlace, MirProjectionKind, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind,
-    MirUnit, MirUnitBuilder, MirUnitKind,
+    MirOperationKind, MirPatternPredicate, MirPlace, MirProjectionKind, MirSourceAnchor, MirStorageKind, MirStoreKind,
+    MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
 };
 
 struct Body {
@@ -569,4 +569,160 @@ fn an_array_ends_each_element_behind_the_flag_entry_that_follows_a_move_at_a_run
             MirOperationKind::Cleanup { place, .. }
         ] if entry_of(destination) == Some(counter) && place.storage() == array.storage() && at_counter(place)
     ));
+}
+
+#[test]
+fn a_matched_end_runs_its_ends_only_on_the_matched_edge_of_a_pattern_test() {
+    let mut body = Body::new();
+    let parameter = body.storage(MirStorageKind::Parameter(0));
+    let owner = body.storage(MirStorageKind::Local);
+
+    let variant = UnionVariantSymbolId::from_symbol_id(SymbolId::new(1));
+
+    let member = owner.project(
+        MirProjectionKind::ActiveUnionPayloadField {
+            variant,
+            field: UnionPayloadFieldSymbolId::from_symbol_id(SymbolId::new(2)),
+        },
+        body.ty,
+    );
+
+    let [entry, exit] = [body.block(), body.block()];
+
+    body.store(entry, &owner, MirOperand::Copy(parameter));
+    body.end(entry, goto(exit));
+
+    let phase = MirCleanupPhase::LifecycleResolution;
+    let candidate = body.candidate(exit, phase, &owner);
+
+    body.end(exit, RETURN);
+
+    let predicate = MirPatternPredicate::ActiveUnionVariant(variant);
+
+    let plan = MirCleanupPlan::new(
+        [MirExitCleanup::new(
+            [candidate],
+            [MirValueEnd::new(
+                owner.clone(),
+                None,
+                MirEndAction::Matched(MirMatchedEnds::new(
+                    predicate,
+                    [MirValueEnd::new(
+                        member.clone(),
+                        None,
+                        MirEndAction::Cleanup,
+                    )],
+                )),
+            )],
+        )],
+        [],
+    );
+
+    let (_, elaborated, _) = elaborate(body, entry, &plan);
+
+    let (operations, terminator) = block(&elaborated, exit);
+
+    let MirTerminatorKind::PatternBranch { subject, predicate: tested, matched, unmatched } = terminator else {
+        panic!("the ends wait for the pattern test, found {terminator:?}");
+    };
+
+    assert!(operations.is_empty());
+    assert_eq!((subject, tested), (MirOperand::Copy(owner), predicate));
+
+    let (operations, terminator) = block(&elaborated, matched.target());
+
+    assert_eq!(
+        operations,
+        [MirOperationKind::Cleanup { phase, place: member, collection: None }]
+    );
+
+    // The member's end continues in its own block, which joins the unmatched edge.
+    let (operations, terminator) = block(&elaborated, successor(&terminator));
+
+    assert!(operations.is_empty());
+    assert_eq!(successor(&terminator), unmatched.target());
+
+    let (operations, terminator) = block(&elaborated, unmatched.target());
+
+    assert!(operations.is_empty());
+    assert_eq!(block(&elaborated, successor(&terminator)), (Vec::new(), RETURN));
+}
+
+#[test]
+fn an_owner_that_ends_by_its_variants_keeps_its_flags_until_every_variant_was_tested() {
+    let mut body = Body::new();
+    let parameter = body.storage(MirStorageKind::Parameter(0));
+    let owner = body.storage(MirStorageKind::Local);
+
+    let payload = [1, 2].map(|raw| {
+        let variant = UnionVariantSymbolId::from_symbol_id(SymbolId::new(raw));
+        let field = UnionPayloadFieldSymbolId::from_symbol_id(SymbolId::new(raw + 2));
+
+        (
+            variant,
+            owner.project(MirProjectionKind::ActiveUnionPayloadField { variant, field }, body.ty),
+        )
+    });
+
+    let [entry, exit] = [body.block(), body.block()];
+
+    body.store(entry, &owner, MirOperand::Copy(parameter));
+    body.end(entry, goto(exit));
+
+    let candidate = body.candidate(exit, MirCleanupPhase::LifecycleResolution, &owner);
+
+    body.end(exit, RETURN);
+
+    let ends = payload.iter().enumerate().map(|(flag, (variant, member))| {
+        MirValueEnd::new(
+            owner.clone(),
+            None,
+            MirEndAction::Matched(MirMatchedEnds::new(
+                MirPatternPredicate::ActiveUnionVariant(*variant),
+                [MirValueEnd::new(
+                    member.clone(),
+                    Some(flag),
+                    MirEndAction::Cleanup,
+                )],
+            )),
+        )
+    });
+
+    let flags = payload.iter().map(|(_, member)| {
+        MirDropFlag::new(
+            owner.storage(),
+            [MirDropFlagStep::Part(
+                member.projections()[0].kind().clone(),
+            )],
+        )
+    });
+
+    let plan = MirCleanupPlan::new([MirExitCleanup::new([candidate], ends)], flags);
+
+    let (_, elaborated, _) = elaborate(body, entry, &plan);
+
+    // Follow the path on which no variant matches. Only the block after the last test clears the flags.
+    let mut current = exit;
+    let mut tests = 0;
+
+    loop {
+        let (operations, terminator) = block(&elaborated, current);
+
+        current = match terminator {
+            MirTerminatorKind::PatternBranch { unmatched, .. } => {
+                tests += 1;
+
+                unmatched.target()
+            }
+            MirTerminatorKind::Goto(edge) => edge.target(),
+            terminator => {
+                assert_eq!(terminator, RETURN);
+                assert_eq!((tests, operations.len()), (2, 2), "the exit clears both flags at its end");
+
+                break;
+            }
+        };
+
+        assert!(operations.is_empty(), "a variant's test leaves the flags of the other variants");
+    }
 }

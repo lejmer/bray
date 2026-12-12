@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use bray_ir::{
     MirCleanupPhase, MirCleanupPlan, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction, MirExitCleanup,
-    MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId, MirUnit, MirValueEnd,
+    MirMatchedEnds, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
+    MirUnit, MirValueEnd,
 };
 use bray_symbols::{CallableExecutionContract, SemanticValueStoreError, TypeId, UnionVariantSymbolId};
 
@@ -160,29 +161,79 @@ impl ValueEnds<'_> {
                         projections
                             .iter()
                             .any(|projection| paths.child(path, projection.kind()) == Some(*named)),
-                        "{place:?} ends by its parts, but its type lists no part for {named:?}"
+                        "{place:?} ends by its parts, but its type lists no part for {named:?} ({:?}) among {projections:?}",
+                        paths.step(*named)
                     );
                 }
 
-                for projection in projections {
-                    let part = MirPlace::new(
-                        place.storage(),
-                        place.projections().iter().cloned().chain([projection.clone()]),
-                        projection.result_type(),
-                    );
+                // A part that exists only where the value matches a pattern, such as the payload of one union variant,
+                // ends behind a test of that pattern.
+                for group in projections
+                    .chunk_by(|left, right| left.kind().required_pattern() == right.kind().required_pattern())
+                {
+                    let Some(predicate) = group[0].kind().required_pattern() else {
+                        for projection in group {
+                            self.part(at, phase, place, path, *rest, parts, projection, ends)?;
+                        }
 
-                    let named = paths
-                        .child(path, projection.kind())
-                        .and_then(|child| parts.iter().find(|(named, _)| *named == child));
+                        continue;
+                    };
 
-                    match named {
-                        Some((child, cleanup)) => self.resolve(at, phase, &part, *child, cleanup, ends)?,
-                        None => self.whole(at, phase, &part, path, *rest, ends)?,
+                    // A value that is gone has no variant or presence to test, so the test waits for the value's own
+                    // flag. Behind it, the rest of the value is there.
+                    let Some(flag) = self.flag(path, place.storage(), *rest)? else {
+                        continue;
+                    };
+
+                    let mut matched = Vec::new();
+
+                    for projection in group {
+                        self.part(at, phase, place, path, ValueEnd::Always, parts, projection, &mut matched)?;
+                    }
+
+                    if !matched.is_empty() {
+                        ends.push(MirValueEnd::new(
+                            place.clone(),
+                            flag,
+                            MirEndAction::Matched(MirMatchedEnds::new(predicate, matched)),
+                        ));
                     }
                 }
 
                 Ok(())
             }
+        }
+    }
+
+    /// Adds the ends of the part of `place` that `projection` reaches, by its own cleanup when the body names it and
+    /// otherwise with the rest of the value.
+    #[expect(clippy::too_many_arguments, reason = "a part ends in the context of its value")]
+    fn part(
+        &mut self,
+        at: BodyLocation,
+        phase: MirCleanupPhase,
+        place: &MirPlace,
+        path: MovePathId,
+        rest: ValueEnd,
+        parts: &[(MovePathId, PathCleanup)],
+        projection: &MirProjection,
+        ends: &mut Vec<MirValueEnd>,
+    ) -> Result<(), SemanticValueStoreError> {
+        let part = MirPlace::new(
+            place.storage(),
+            place.projections().iter().cloned().chain([projection.clone()]),
+            projection.result_type(),
+        );
+
+        let named = self
+            .facts
+            .move_paths()
+            .child(path, projection.kind())
+            .and_then(|child| parts.iter().find(|(named, _)| *named == child));
+
+        match named {
+            Some((child, cleanup)) => self.resolve(at, phase, &part, *child, cleanup, ends),
+            None => self.whole(at, phase, &part, path, rest, ends),
         }
     }
 
@@ -430,10 +481,12 @@ mod tests {
 
     use bray_ir::{
         MirCleanupPhase, MirCleanupPlan, MirDropFlag, MirDropFlagStep, MirEdge, MirElementEnds, MirEndAction,
-        MirOperand, MirPlace, MirStorageKind, MirUnit, MirValueEnd,
+        MirMatchedEnds, MirOperand, MirPatternPredicate, MirPlace, MirProjectionKind, MirStorageKind, MirUnit,
+        MirValueEnd,
     };
     use bray_symbols::{
         BorrowKind, CallableExecutionContract, CallableExecutionDomain, ExecutionProperty, SymbolOrdinal,
+        UnionPayloadFieldSymbolId, UnionVariantSymbolId,
     };
 
     use super::{CleanupTypes, cleanup_plan};
@@ -554,6 +607,118 @@ mod tests {
         let (_, plan) = plan(body, entry, &types);
 
         assert_eq!(plan.exits()[0].ends(), [end(&kept, None)]);
+    }
+
+    #[test]
+    fn a_union_with_a_moved_payload_member_ends_each_variant_payload_behind_a_test_of_that_variant() {
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+        let owner = body.storage(MirStorageKind::Local);
+        let sink = body.storage(MirStorageKind::Temporary);
+
+        let symbol = |raw| bray_symbols::SymbolId::new(raw);
+
+        let (both, single) = (
+            UnionVariantSymbolId::from_symbol_id(symbol(1)),
+            UnionVariantSymbolId::from_symbol_id(symbol(2)),
+        );
+
+        let member = |variant, field| {
+            owner.project(
+                MirProjectionKind::ActiveUnionPayloadField {
+                    variant,
+                    field: UnionPayloadFieldSymbolId::from_symbol_id(symbol(field)),
+                },
+                body.ty,
+            )
+        };
+
+        let (moved, kept, other) = (member(both, 3), member(both, 4), member(single, 5));
+
+        let entry = body.block();
+
+        body.store(entry, &owner, MirOperand::Copy(parameter));
+        body.store(entry, &sink, MirOperand::Move(moved.clone()));
+        body.cleanup(entry, &owner);
+        body.end(entry, RETURN);
+
+        let parts = [&moved, &kept, &other].map(|part| part.projections()[0].clone());
+
+        let types = CleanupTypes { parts: &|_| parts.to_vec(), ..plain() };
+
+        let (_, plan) = plan(body, entry, &types);
+
+        let matched = |variant, ends: &[MirValueEnd]| {
+            MirValueEnd::new(
+                owner.clone(),
+                None,
+                MirEndAction::Matched(MirMatchedEnds::new(
+                    MirPatternPredicate::ActiveUnionVariant(variant),
+                    ends.iter().cloned(),
+                )),
+            )
+        };
+
+        assert_eq!(
+            plan.exits()[0].ends(),
+            [
+                matched(both, &[end(&kept, None)]),
+                matched(single, &[end(&other, None)])
+            ]
+        );
+    }
+
+    #[test]
+    fn a_nullable_that_may_be_gone_is_tested_only_while_its_own_flag_is_set() {
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+        let owner = body.storage(MirStorageKind::Local);
+        let sink = body.storage(MirStorageKind::Temporary);
+        let value = owner.project(MirProjectionKind::NullableValue, body.ty);
+
+        let [entry, whole, other, partly, join] = [
+            body.block(),
+            body.block(),
+            body.block(),
+            body.block(),
+            body.block(),
+        ];
+
+        body.store(entry, &owner, MirOperand::Copy(parameter.clone()));
+        body.end(entry, branch(&parameter, MirEdge::new(whole, []), MirEdge::new(other, [])));
+        body.store(whole, &sink, MirOperand::Move(owner.clone()));
+        body.end(whole, goto(join));
+        body.end(other, branch(&parameter, MirEdge::new(partly, []), MirEdge::new(join, [])));
+        body.store(partly, &sink, MirOperand::Move(value.clone()));
+        body.end(partly, goto(join));
+        body.cleanup(join, &owner);
+        body.end(join, RETURN);
+
+        let part = value.projections()[0].clone();
+
+        let types = CleanupTypes { parts: &|_| vec![part.clone()], ..plain() };
+
+        let (_, plan) = plan(body, entry, &types);
+
+        assert_eq!(
+            plan.flags(),
+            [
+                MirDropFlag::new(owner.storage(), []),
+                MirDropFlag::new(owner.storage(), [MirDropFlagStep::Part(MirProjectionKind::NullableValue)]),
+            ]
+        );
+
+        assert_eq!(
+            plan.exits()[0].ends(),
+            [MirValueEnd::new(
+                owner.clone(),
+                Some(0),
+                MirEndAction::Matched(MirMatchedEnds::new(
+                    MirPatternPredicate::NullablePresent,
+                    [end(&value, Some(1))],
+                )),
+            )]
+        );
     }
 
     #[test]

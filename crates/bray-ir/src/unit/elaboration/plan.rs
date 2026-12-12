@@ -1,6 +1,6 @@
 use bray_symbols::TypeId;
 
-use crate::{MirOperand, MirOperationId, MirPlace, MirProjectionKind, MirStorageId};
+use crate::{MirOperand, MirOperationId, MirPatternPredicate, MirPlace, MirProjectionKind, MirStorageId};
 
 /// The cleanup that the body check decides for each scope exit of one body.
 ///
@@ -31,8 +31,10 @@ impl MirCleanupPlan {
                 plan.flags.len()
             );
 
-            if let MirEndAction::Elements(elements) = &end.action {
-                pending.extend(elements.ends.iter());
+            match &end.action {
+                MirEndAction::Elements(elements) => pending.extend(elements.ends.iter()),
+                MirEndAction::Matched(matched) => pending.extend(matched.ends.iter()),
+                MirEndAction::Cleanup | MirEndAction::Destroy | MirEndAction::ReleaseStorage => {}
             }
         }
 
@@ -95,6 +97,41 @@ pub enum MirEndAction {
     ReleaseStorage,
     /// The ends of each element of an array, because the body moves some elements out.
     Elements(MirElementEnds),
+    /// The ends of some parts of the value, which exist only where the value matches a pattern, such as the payload of
+    /// one union variant or the contents of a present nullable.
+    Matched(MirMatchedEnds),
+}
+
+impl MirEndAction {
+    /// Returns whether the value ends by the ends of its parts rather than as a whole.
+    pub(super) const fn ends_parts(&self) -> bool {
+        matches!(self, Self::Elements(_) | Self::Matched(_))
+    }
+}
+
+/// The ends of the parts that a value holds only where it matches a pattern.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MirMatchedEnds {
+    predicate: MirPatternPredicate,
+    ends: Box<[MirValueEnd]>,
+}
+
+impl MirMatchedEnds {
+    /// Creates the ends that run where the value matches `predicate`. Their places start where the value's own place
+    /// starts.
+    pub fn new(predicate: MirPatternPredicate, ends: impl IntoIterator<Item = MirValueEnd>) -> Self {
+        Self { predicate, ends: ends.into_iter().collect() }
+    }
+
+    /// Returns the pattern the value matches where the ends run.
+    pub const fn predicate(&self) -> MirPatternPredicate {
+        self.predicate
+    }
+
+    /// Returns the ends, in the order they run.
+    pub fn ends(&self) -> &[MirValueEnd] {
+        &self.ends
+    }
 }
 
 /// How each element of an array ends, from the last element to the first.
