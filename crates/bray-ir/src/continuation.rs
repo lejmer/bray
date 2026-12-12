@@ -1,86 +1,101 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::unit::local_id_remap::MirLocalIdMapping;
 use crate::{MirBlockId, MirPlace, MirStorageId};
 
-/// One checked ownership-end handoff and its disposition-specific continuations.
+/// One exit of a destructor's body that leaves its receiver to the owner, and the cleanup that continues there.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct MirCleanupEntry {
     handoff: MirBlockId,
-    ordinary: MirBlockId,
-    abandoned: MirBlockId,
-    initial: bool,
+    tail: MirBlockId,
 }
 
 impl MirCleanupEntry {
-    /// Records a handoff. Initial entries can be selected directly by the synchronous body.
-    pub const fn new(handoff: MirBlockId, ordinary: MirBlockId, abandoned: MirBlockId, initial: bool) -> Self {
-        Self { handoff, ordinary, abandoned, initial }
+    /// Creates an entry from the block that returns to the owner and the block where the receiver's cleanup starts.
+    pub const fn new(handoff: MirBlockId, tail: MirBlockId) -> Self {
+        Self { handoff, tail }
     }
 
-    /// Returns the block that publishes this ownership-end handoff.
+    /// Returns the block that returns to the owner.
     pub const fn handoff(self) -> MirBlockId {
         self.handoff
     }
-    /// Returns ordinary receiver cleanup.
-    pub const fn ordinary(self) -> MirBlockId {
-        self.ordinary
-    }
-    /// Returns already-abandoned receiver destruction.
-    pub const fn abandoned(self) -> MirBlockId {
-        self.abandoned
-    }
-    /// Returns whether the shared synchronous body can publish this handoff.
-    pub const fn is_initial(self) -> bool {
-        self.initial
-    }
-    /// Returns both disposition-specific roots in a stable order.
-    pub const fn targets(self) -> [MirBlockId; 2] {
-        [self.ordinary, self.abandoned]
+
+    /// Returns the block where the receiver's cleanup starts.
+    pub const fn tail(self) -> MirBlockId {
+        self.tail
     }
 }
 
-/// Checked receiver cleanup resumed by the owner after its synchronous body returns.
-/// The context is caller-owned storage borrowed by the body. Entry zero means the
-/// receiver has no remaining cleanup. Other selectors index the checked entries.
+/// The cleanup of a destructor's receiver, which its owner runs after the body returns.
+///
+/// Inside the unit, control continues from each hand-off into its tail. The body and the tail may share storage, so the
+/// owner keeps a record of it and lends the record to the body. Until that record is laid out, the shared storage
+/// belongs to the unit and no selector exists. The body then stores the number of the entry it leaves through in the
+/// selector. Entries count from one, and zero means that the receiver has no cleanup left.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct MirCleanupContinuation {
-    context: MirStorageId,
-    selector: MirPlace,
+    receiver: MirStorageId,
+    selector: Option<MirPlace>,
     entries: Arc<[MirCleanupEntry]>,
 }
 
 impl MirCleanupContinuation {
-    /// Records the checked body/tail boundary without reinterpreting its operations.
-    pub fn new(context: MirStorageId, selector: MirPlace, entries: impl IntoIterator<Item = MirCleanupEntry>) -> Self {
+    /// Creates the cleanup of the value in `receiver`, before the owner's record is laid out.
+    pub fn new(receiver: MirStorageId, entries: impl IntoIterator<Item = MirCleanupEntry>) -> Self {
         Self {
-            context,
-            selector,
+            receiver,
+            selector: None,
             entries: entries.into_iter().collect(),
         }
     }
 
-    /// Returns the hidden borrowed context parameter retained by every tail entry.
-    pub const fn context(&self) -> MirStorageId {
-        self.context
+    /// Records the place of the entry selector in the laid out record.
+    pub fn with_selector(mut self, selector: MirPlace) -> Self {
+        self.selector = Some(selector);
+
+        self
     }
-    /// Returns the body-published entry selector in the caller-owned context.
-    pub const fn selector(&self) -> &MirPlace {
-        &self.selector
+
+    /// Returns the storage of the receiver, which the body borrows from its owner.
+    pub const fn receiver(&self) -> MirStorageId {
+        self.receiver
     }
-    /// Returns selected handoffs in publication order.
+
+    /// Returns the place of the entry selector in the owner's record, or `None` before the record is laid out.
+    pub const fn selector(&self) -> Option<&MirPlace> {
+        self.selector.as_ref()
+    }
+
+    /// Returns the entries, in the order the selector counts them.
     pub fn entries(&self) -> &[MirCleanupEntry] {
         &self.entries
     }
 
+    /// Returns where control continues after a block that hands the receiver to its owner.
+    pub fn tail(&self, handoff: MirBlockId) -> Option<MirBlockId> {
+        self.entries
+            .iter()
+            .find(|entry| entry.handoff == handoff)
+            .map(|entry| entry.tail)
+    }
+
+    /// Returns the edges from each hand-off to its tail, in the form [`reachable_blocks`](crate::reachable_blocks) takes.
+    pub fn handoffs(&self) -> BTreeMap<MirBlockId, Vec<MirBlockId>> {
+        self.entries.iter().map(|entry| (entry.handoff, vec![entry.tail])).collect()
+    }
+
     pub(crate) fn remap_local_ids(&mut self, mappings: &impl MirLocalIdMapping) {
-        self.context = mappings.storage(self.context);
-        self.selector.remap_local_ids(mappings);
+        self.receiver = mappings.storage(self.receiver);
+
+        if let Some(selector) = &mut self.selector {
+            selector.remap_local_ids(mappings);
+        }
 
         for entry in Arc::make_mut(&mut self.entries) {
             entry.handoff = mappings.block(entry.handoff);
-            entry.ordinary = mappings.block(entry.ordinary);
-            entry.abandoned = mappings.block(entry.abandoned);
+            entry.tail = mappings.block(entry.tail);
         }
     }
 }

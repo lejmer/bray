@@ -52,7 +52,7 @@ impl Lowerer<'_> {
         operation: MirOperationKind,
         result_type: TypeId,
     ) -> Result<MirOperand, LoweringError> {
-        let commit = self.push_operation(current, source, operation, Some(result_type))?;
+        let commit = self.builder.push_operation(current, source, operation, Some(result_type))?;
 
         Ok(commit.result().map(MirOperand::Value).unwrap_or_else(|| {
             panic!(
@@ -183,7 +183,7 @@ impl Lowerer<'_> {
                 let mut kind = storage_kind(&self.input, &identity, self.parameter_positions.get(&id).copied());
 
                 if (identity.borrows_input_storage(self.input.unit().key().kind())
-                    || self.receiver_cleanup.as_ref().is_some_and(|receiver| receiver.identity == id))
+                    || self.receiver_cleanup.as_ref().is_some_and(|receiver| receiver.identity() == id))
                     && let MirStorageKind::Parameter(position) = kind
                 {
                     kind = MirStorageKind::BorrowedParameter(position);

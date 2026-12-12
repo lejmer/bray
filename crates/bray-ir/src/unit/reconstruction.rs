@@ -148,12 +148,7 @@ fn retained_blocks(
     }
 
     if let Some(continuation) = unit.cleanup_continuation() {
-        pending.extend(
-            continuation
-                .entries()
-                .iter()
-                .flat_map(|entry| [entry.handoff(), entry.ordinary(), entry.abandoned()]),
-        );
+        pending.extend(continuation.entries().iter().flat_map(|entry| [entry.handoff(), entry.tail()]));
     }
 
     reachable_with_edits(unit, pending, terminators, omitted_operations, &BTreeMap::new())
@@ -307,8 +302,11 @@ fn retained_storages(
     }
 
     if let Some(continuation) = unit.cleanup_continuation() {
-        retain_storage(unit, &mut retained, continuation.context());
-        retain_storage(unit, &mut retained, continuation.selector().storage());
+        retain_storage(unit, &mut retained, continuation.receiver());
+
+        if let Some(selector) = continuation.selector() {
+            retain_storage(unit, &mut retained, selector.storage());
+        }
     }
 
     retained
@@ -469,7 +467,7 @@ fn rebuild_unit(
         let mut continuation = continuation.clone();
 
         continuation.remap_local_ids(mappings);
-        builder.set_cleanup_continuation(continuation);
+        builder.set_cleanup_continuation(Some(continuation));
     }
 
     Ok(builder.finish(MirLocalIdMapping::block(mappings, unit.entry())))

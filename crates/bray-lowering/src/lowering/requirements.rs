@@ -410,11 +410,11 @@ impl Lowerer<'_> {
 
         // Where an enclosing guard didn't hold, the chain didn't either.
         for (block, value) in [(evaluated, guard), (skipped, held)] {
-            self.set_terminator(
+            self.builder.set_terminator(
                 block,
                 Self::retained_source(source),
                 MirTerminatorKind::Goto(MirEdge::new(joined, [value])),
-            )?;
+            );
         }
 
         let place =
@@ -534,11 +534,11 @@ impl Lowerer<'_> {
     }
 
     fn goto(&mut self, block: MirBlockId, source: &MirSourceAnchor, target: MirBlockId) -> Result<(), LoweringError> {
-        self.set_terminator(
+        self.builder.set_terminator(
             block,
             Self::retained_source(source),
             MirTerminatorKind::Goto(MirEdge::new(target, [])),
-        )?;
+        );
 
         Ok(())
     }
@@ -609,7 +609,7 @@ impl Lowerer<'_> {
                 .semantic_values()
                 .intern_type(bray_symbols::TypeData::Borrow { kind: BorrowKind::Shared, target: place.ty() })?;
 
-            let borrow = self.push_operation(
+            let borrow = self.builder.push_operation(
                 block,
                 Self::retained_source(source),
                 MirOperationKind::Borrow { kind: BorrowKind::Shared, place },
@@ -637,6 +637,7 @@ impl Lowerer<'_> {
         .with_phase_behaviors(std::sync::Arc::new(total));
 
         let value = self
+            .builder
             .push_operation(
                 block,
                 Self::retained_source(source),

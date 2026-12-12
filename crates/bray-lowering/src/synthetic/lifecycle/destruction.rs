@@ -68,13 +68,13 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         source: &MirSourceAnchor,
         body: &DestructionBody,
     ) -> Result<Option<MirPlace>, C::Error> {
-        let Some(tail) = body.unit.cleanup_continuation() else {
+        let Some(selector) = body.unit.cleanup_continuation().map(entry_selector) else {
             return Ok(None);
         };
 
         let storage = body
             .unit
-            .storage(tail.context())
+            .storage(selector.storage())
             .expect("checked body has its record parameter");
 
         let pointer = body.types[&storage.ty()];
@@ -183,16 +183,16 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             MirEdge::new(finish, [])
         };
 
-        let receiver = body
-            .unit
-            .storages_with_ids()
-            .find_map(|(id, storage)| matches!(storage.kind(), MirStorageKind::BorrowedParameter(0)).then_some(id))
-            .expect("a source destructor borrows its consumed receiver storage");
+        let places = BTreeMap::from([
+            (tail.receiver(), place),
+            (entry_selector(tail).storage(), parameter.clone()),
+        ]);
 
-        let places = BTreeMap::from([(receiver, place), (tail.context(), parameter.clone())]);
         let block = self.begin_receiver_resolution(builder, block, source)?;
 
         let disposition = self.abandoned.clone().expect("destruction has its selected disposition");
+
+        let disposition_type = builder.operand_type(&disposition);
 
         let no_tail = if builder.block_kind(block) == builder.block_kind(finish) {
             finish
@@ -232,14 +232,19 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         };
 
         for (entry, abandoned) in variants {
-            // Each disposition owns its selected graph. The source machine body is shared.
+            let abandoned = abandoned.then_some(MirOperand::Immediate {
+                value: MirImmediateValue::Boolean(true),
+                ty: disposition_type,
+            });
+
+            // Each disposition owns its copy of the tail. The source machine body is shared.
             let entries = bray_ir::append_cleanup_continuation(
                 builder,
                 &body.unit,
                 &body.types,
                 &body.callables,
                 places.clone(),
-                abandoned,
+                abandoned.as_ref(),
                 completed.clone(),
                 panicked,
                 cancelled,
@@ -367,12 +372,17 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     }
 }
 
+fn entry_selector(tail: &bray_ir::MirCleanupContinuation) -> &MirPlace {
+    tail.selector()
+        .expect("lowering lays out the owner's record of every destructor")
+}
+
 fn receiver_selector(body: &DestructionBody, parameter: &MirPlace) -> MirPlace {
-    let selector = body
-        .unit
-        .cleanup_continuation()
-        .expect("record belongs to a checked receiver tail")
-        .selector();
+    let selector = entry_selector(
+        body.unit
+            .cleanup_continuation()
+            .expect("record belongs to a checked receiver tail"),
+    );
 
     selector.projections().iter().fold(parameter.clone(), |place, projection| {
         place.project(projection.kind().clone(), body.types[&projection.result_type()])

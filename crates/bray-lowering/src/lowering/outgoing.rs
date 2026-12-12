@@ -11,10 +11,8 @@ impl Lowerer<'_> {
         block: MirBlockId,
         source: &MirSourceAnchor,
     ) -> Result<MirBlockId, LoweringError> {
-        let boolean = self.representation_type(bray_compiler_known::RepresentationRole::ScalarBool)?;
-
-        let entered = self.new_initialization_guard(block, source, boolean, &[], false)?;
-        let admitted = self.new_initialization_guard(block, source, boolean, &[], false)?;
+        let entered = self.new_guard(block, source)?;
+        let admitted = self.new_guard(block, source)?;
 
         self.track_scope_admission(expression, source, Self::retained_place(&admitted));
 
@@ -26,7 +24,7 @@ impl Lowerer<'_> {
         let owner = self.scoped_exit_owner(expression);
         let block = self.admit_outgoing(expression, block, source, owner)?;
 
-        self.set_boolean_guard(block, source, &admitted, true)?;
+        self.set_guard(block, source, &admitted, true)?;
 
         Ok(block)
     }
@@ -48,19 +46,12 @@ impl Lowerer<'_> {
 
         let owner = self.scoped_exit_owner(expression);
 
-        self.guarded_cleanup_region(
-            block,
-            source,
-            Self::retained_place(&guard),
-            Some(Self::retained_place(&guard)),
-            value,
-            |lowerer, block, guard, value| {
-                lowerer.set_boolean_guard(block, source, &guard, false)?;
-                lowerer.discharge_outgoing(block, source, owner)?;
+        self.guarded_region(block, source, &guard, value, |lowerer, block| {
+            lowerer.set_guard(block, source, &guard, false)?;
+            lowerer.discharge_outgoing(block, source, owner)?;
 
-                Ok((block, value))
-            },
-        )
+            Ok(block)
+        })
     }
 
     fn scoped_exit_owner(&self, expression: BoundExpressionId) -> bray_ir::MirOutgoingOwner {
@@ -114,7 +105,7 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
         owner: bray_ir::MirOutgoingOwner,
     ) -> Result<MirBlockId, LoweringError> {
-        self.push_operation(
+        self.builder.push_operation(
             block,
             Self::retained_source(source),
             MirOperationKind::AdmitOutgoing {
@@ -158,7 +149,7 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
         owner: bray_ir::MirOutgoingOwner,
     ) -> Result<(), LoweringError> {
-        self.push_operation(
+        self.builder.push_operation(
             block,
             Self::retained_source(source),
             MirOperationKind::DischargeOutgoing {

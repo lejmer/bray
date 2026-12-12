@@ -418,7 +418,7 @@ impl Lowerer<'_> {
             .ordering_test(representation.less_variant, representation.greater_variant)
             .expect("relational operator retains its Ordering test");
 
-        self.set_terminator(
+        self.builder.set_terminator(
             current,
             source,
             MirTerminatorKind::PatternBranch {
@@ -427,7 +427,7 @@ impl Lowerer<'_> {
                 matched: MirEdge::new(join, [self.boolean_operand(result_type, matched_result)]),
                 unmatched: MirEdge::new(join, [self.boolean_operand(result_type, !matched_result)]),
             },
-        )?;
+        );
 
         Ok((join, MirOperand::Value(result)))
     }

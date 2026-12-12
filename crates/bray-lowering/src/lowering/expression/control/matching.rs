@@ -103,7 +103,8 @@ impl Lowerer<'_> {
             MirTerminatorKind::Goto(MirEdge::new(join, [self.unit_operand(result_type)]))
         };
 
-        self.set_terminator(candidate, Self::retained_source(&source), terminator)?;
+        self.builder
+            .set_terminator(candidate, Self::retained_source(&source), terminator);
 
         self.finish_result_join(current, join, result, source)
     }
@@ -127,7 +128,7 @@ impl Lowerer<'_> {
 
         let body = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             current,
             Self::retained_source(source),
             MirTerminatorKind::Branch {
@@ -135,7 +136,7 @@ impl Lowerer<'_> {
                 then_edge: MirEdge::new(body, []),
                 else_edge: MirEdge::new(unmatched, []),
             },
-        )?;
+        );
 
         Ok(body)
     }

@@ -139,7 +139,6 @@ define_executable_template_fields! {
     ReturnedInput => "returned_input";
     CleanupPhase => "cleanup_phase";
     CleanupContinuation => "cleanup_continuation";
-    CleanupInitialState => "cleanup_initial_state";
     CleanupEntryCount => "cleanup_entry_count";
     PatternPredicate => "pattern_predicate";
     MemoryOperation => "memory_operation";

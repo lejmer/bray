@@ -1,5 +1,5 @@
 mod boundary;
-mod captures;
+mod record;
 
 pub(super) use boundary::ReceiverCleanup;
-pub(super) use captures::finish_receiver_cleanup;
+pub use record::lay_out_receiver_record;

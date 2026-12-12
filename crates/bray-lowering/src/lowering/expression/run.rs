@@ -109,7 +109,7 @@ impl Lowerer<'_> {
 
                 let state = self.next_frame_state()?;
 
-                self.set_terminator(
+                self.builder.set_terminator(
                     current,
                     Self::retained_source(&source),
                     MirTerminatorKind::Suspend {
@@ -125,7 +125,7 @@ impl Lowerer<'_> {
                         registration: self.runtime_reference(RuntimeAbiRole::SuspensionRegistration),
                         wake: self.runtime_reference(RuntimeAbiRole::Wake),
                     },
-                )?;
+                );
 
                 self.frame_states.push(MirFrameState::new(state, dispatch, retention));
 

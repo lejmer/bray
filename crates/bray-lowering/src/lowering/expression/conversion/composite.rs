@@ -150,7 +150,7 @@ impl Lowerer<'_> {
             self.builder
                 .push_block_parameter(join, Self::retained_source(source), conversion.target_type())?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             current,
             Self::retained_source(source),
             MirTerminatorKind::PatternBranch {
@@ -159,7 +159,7 @@ impl Lowerer<'_> {
                 matched: MirEdge::new(matched, []),
                 unmatched: MirEdge::new(absent, []),
             },
-        )?;
+        );
 
         let payload = MirPlace::new(
             place.storage(),
@@ -184,13 +184,13 @@ impl Lowerer<'_> {
             conversion.target_type(),
         )?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             matched,
             Self::retained_source(source),
             MirTerminatorKind::Goto(MirEdge::new(join, [converted])),
-        )?;
+        );
 
-        self.set_terminator(
+        self.builder.set_terminator(
             absent,
             Self::retained_source(source),
             MirTerminatorKind::Goto(MirEdge::new(
@@ -200,7 +200,7 @@ impl Lowerer<'_> {
                     MirImmediateValue::NullableAbsent,
                 )],
             )),
-        )?;
+        );
 
         // The contents moved into the result, and an absent value owns nothing.
         self.input_temporaries.truncate(retained);

@@ -43,7 +43,8 @@ impl Lowerer<'_> {
             .expect("await retains its checked reachability")
             .is_reachable()
         {
-            self.set_terminator(current, Self::retained_source(&source), MirTerminatorKind::Unreachable)?;
+            self.builder
+                .set_terminator(current, Self::retained_source(&source), MirTerminatorKind::Unreachable);
 
             return Ok(LoweredExpression::terminated(source));
         }
@@ -135,7 +136,11 @@ impl Lowerer<'_> {
                     .builder
                     .push_block(Self::retained_source(&source), MirBlockKind::CleanupBroadcast)?;
 
-                self.set_terminator(unreachable, Self::retained_source(&source), MirTerminatorKind::Unreachable)?;
+                self.builder.set_terminator(
+                    unreachable,
+                    Self::retained_source(&source),
+                    MirTerminatorKind::Unreachable,
+                );
 
                 bray_ir::MirCleanupEdge::new(bray_ir::MirCleanupPhase::TaskCancellation, MirEdge::new(unreachable, []))
             }
@@ -169,15 +174,16 @@ impl Lowerer<'_> {
     ) -> Result<(), LoweringError> {
         let cancelled = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             cancelled,
             Self::retained_source(source),
             MirTerminatorKind::CancelCurrentRun { cleanup: cancellation },
-        )?;
+        );
 
         let boolean = self.representation_type(bray_compiler_known::RepresentationRole::ScalarBool)?;
 
         let requested = self
+            .builder
             .push_operation(
                 current,
                 Self::retained_source(source),
@@ -187,7 +193,7 @@ impl Lowerer<'_> {
             .result()
             .expect("frame cancellation observation returns a boolean");
 
-        self.set_terminator(
+        self.builder.set_terminator(
             current,
             Self::retained_source(source),
             MirTerminatorKind::Branch {
@@ -195,7 +201,7 @@ impl Lowerer<'_> {
                 then_edge: MirEdge::new(cancelled, []),
                 else_edge: resume,
             },
-        )?;
+        );
 
         Ok(())
     }

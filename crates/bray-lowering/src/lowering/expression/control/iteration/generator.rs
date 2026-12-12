@@ -115,7 +115,7 @@ impl Lowerer<'_> {
 
             current = completed;
 
-            self.push_operation(
+            self.builder.push_operation(
                 current,
                 Self::retained_source(&source),
                 MirOperationKind::Store {
@@ -191,11 +191,11 @@ impl Lowerer<'_> {
         self.builder
             .push_block_parameter(break_block, Self::retained_source(&iteration.source), result_type)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             break_block,
             Self::retained_source(&iteration.source),
             MirTerminatorKind::Goto(MirEdge::new(iteration.exhausted, [])),
-        )?;
+        );
 
         self.loop_targets.push(LoopTarget {
             syntax: expression.region(),

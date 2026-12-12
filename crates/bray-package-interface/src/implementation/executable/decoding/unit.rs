@@ -222,9 +222,7 @@ pub fn decode_executable_template(
         builder.set_frame_descriptor(frame);
     }
 
-    if let Some(continuation) = cleanup_continuation {
-        builder.set_cleanup_continuation(continuation);
-    }
+    builder.set_cleanup_continuation(cleanup_continuation);
 
     let entry = item(&blocks, ExecutableTemplateField::EntryBlock, entry_slot)?;
 

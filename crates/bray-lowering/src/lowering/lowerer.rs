@@ -10,7 +10,6 @@ use bray_ir::{
 use bray_runtime_interface::{ProtectedFrameAbiVersions, RuntimeAbiRole};
 
 use super::LoweringError;
-use super::initialization::InitializationState;
 use crate::LoweringInput;
 
 #[derive(Clone)]
@@ -66,7 +65,6 @@ pub(super) struct Lowerer<'unit> {
     // Cleanup guards can reserve temporary storage before its producer has been evaluated.
     pub(super) initialized_temporaries: BTreeSet<StorageIdentityId>,
     pub(super) guard_bindings: Vec<BTreeMap<StorageIdentityId, MirPlace>>,
-    pub(super) initialization_guards: BTreeMap<MirStorageId, InitializationState>,
     pub(super) parameter_positions: BTreeMap<StorageIdentityId, u32>,
     /// Whether the guards of each asserted postcondition entry held at entry, in entry order.
     /// An entry outside every guarded group has none.
@@ -147,7 +145,6 @@ impl<'unit> Lowerer<'unit> {
             storages: BTreeMap::new(),
             initialized_temporaries: BTreeSet::new(),
             guard_bindings: Vec::new(),
-            initialization_guards: BTreeMap::new(),
             parameter_positions,
             postcondition_guards: Vec::new(),
             active_scopes: Vec::new(),
@@ -183,9 +180,7 @@ impl<'unit> Lowerer<'unit> {
             .builder
             .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        self.initialize_receiver_cleanup(&source)?;
-
-        self.initialize_receiver_guards(entry, &source)?;
+        self.receiver_cleanup = self.consumed_receiver();
         self.pending_reports = self.allocate_pending_reports(entry, &source, None)?;
 
         let completion = match root {
@@ -221,7 +216,8 @@ impl<'unit> Lowerer<'unit> {
             };
 
             if required_result || !self.is_reachable(entry, block) {
-                self.set_terminator(block, completion.source, MirTerminatorKind::Unreachable)?;
+                self.builder
+                    .set_terminator(block, completion.source, MirTerminatorKind::Unreachable);
             } else if self.input.unit_kind().protected_frame().is_some() {
                 let result_type = self.input.expression_types().callable_result_type().unwrap_or_else(|| {
                     panic!(
@@ -232,7 +228,7 @@ impl<'unit> Lowerer<'unit> {
 
                 let value = completion.value.unwrap_or_else(|| self.unit_operand(result_type));
 
-                self.push_operation(
+                self.builder.push_operation(
                     block,
                     Self::retained_source(&completion.source),
                     MirOperationKind::Async(MirAsyncOperation::PublishTerminalState {
@@ -242,20 +238,20 @@ impl<'unit> Lowerer<'unit> {
                     None,
                 )?;
 
-                self.set_terminator(
+                self.builder.set_terminator(
                     block,
                     completion.source,
                     MirTerminatorKind::Return { value: None, report: None },
-                )?;
+                );
             } else {
-                self.set_terminator(
+                self.builder.set_terminator(
                     block,
                     completion.source,
                     MirTerminatorKind::Return {
                         value: completion.value,
                         report: self.pending_report(),
                     },
-                )?;
+                );
             }
         }
 
@@ -298,10 +294,11 @@ impl<'unit> Lowerer<'unit> {
                 .set_frame_descriptor(descriptor.with_capture_cleanup(self.capture_cleanup));
         }
 
-        let receiver_cleanup = self.receiver_cleanup.take();
-        let unit = self.builder.finish(entry);
+        let receiver = self.receiver_cleanup.and_then(|receiver| receiver.continuation(&self.storages));
 
-        let unit = super::receiver::finish_receiver_cleanup(&self.input, unit, receiver_cleanup, &self.storages)?;
+        self.builder.set_cleanup_continuation(receiver);
+
+        let unit = self.builder.finish(entry);
 
         if let Err(error) = unit.validate() {
             panic!("lowering produced invalid MIR for {:?}: {error}", unit.key());
@@ -315,11 +312,7 @@ impl<'unit> Lowerer<'unit> {
             self.abnormal_cleanup_machine
                 .iter()
                 .flat_map(move |machine| machine.pending_successors(block))
-                .chain(
-                    self.receiver_cleanup
-                        .iter()
-                        .flat_map(move |receiver| receiver.pending_successors(block)),
-                )
+                .chain(self.receiver_cleanup.as_ref().and_then(|receiver| receiver.tail(block)))
         })
     }
 
@@ -480,121 +473,6 @@ mod tests {
 
         assert!(message.contains("MissingExpressionType"));
         assert!(message.contains(&format!("{missing:?}")));
-    }
-
-    #[test]
-    fn only_the_consuming_successor_clears_a_cleanup_guard() {
-        use bray_ir::{
-            MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirPlace, MirSourceAnchor, MirStorageKind,
-        };
-
-        let fixture = lowering_fixture(95, BoundOperator::Add);
-        let mut lowerer = super::Lowerer::new(fixture.input());
-        let source = MirSourceAnchor::from(fixture.unit.key().source());
-
-        let ty = fixture
-            .values
-            .intern_type(TypeData::tuple([]))
-            .expect("fixture type must be interned");
-
-        let entry = lowerer
-            .builder
-            .push_block(source.clone(), MirBlockKind::Ordinary)
-            .expect("fixture block must fit its identity space");
-
-        let consumed = lowerer
-            .builder
-            .push_block(source.clone(), MirBlockKind::Ordinary)
-            .expect("fixture block must fit its identity space");
-
-        let retained = lowerer
-            .builder
-            .push_block(source.clone(), MirBlockKind::Ordinary)
-            .expect("fixture block must fit its identity space");
-
-        let storage = lowerer
-            .builder
-            .push_storage(source.clone(), MirStorageKind::Local, ty)
-            .expect("fixture storage must fit its identity space");
-
-        let flag = lowerer
-            .builder
-            .push_storage(source.clone(), MirStorageKind::Local, ty)
-            .expect("fixture storage must fit its identity space");
-
-        lowerer.initialization_guards.insert(
-            storage,
-            super::super::initialization::InitializationState {
-                guard: MirPlace::new(flag, [], ty),
-                parts: Default::default(),
-            },
-        );
-
-        let parameter = lowerer
-            .builder
-            .push_block_parameter(consumed, source.clone(), ty)
-            .expect("fixture block parameter must fit its identity space");
-
-        lowerer
-            .set_terminator(
-                entry,
-                source.clone(),
-                MirTerminatorKind::Branch {
-                    condition: MirOperand::Immediate { value: MirImmediateValue::Boolean(true), ty },
-                    then_edge: MirEdge::new(consumed, [MirOperand::Move(MirPlace::new(storage, [], ty))]),
-                    else_edge: MirEdge::new(retained, []),
-                },
-            )
-            .expect("fixture `set_terminator` call must succeed");
-
-        lowerer
-            .set_terminator(
-                consumed,
-                source.clone(),
-                MirTerminatorKind::Return {
-                    value: Some(MirOperand::Value(parameter)),
-                    report: None,
-                },
-            )
-            .expect("fixture `set_terminator` call must succeed");
-
-        lowerer
-            .set_terminator(retained, source, MirTerminatorKind::Return { value: None, report: None })
-            .expect("fixture `set_terminator` call must succeed");
-
-        let mir = lowerer.builder.finish(entry);
-
-        let MirTerminatorKind::Branch { then_edge, else_edge, .. } =
-            mir.block(entry).expect("fixture MIR block must exist").terminator().kind()
-        else {
-            panic!("expected branch")
-        };
-
-        assert_ne!(then_edge.target(), consumed);
-        assert_eq!(else_edge.target(), retained);
-
-        assert!(mir.block(entry).expect("fixture MIR block must exist").operations().is_empty());
-
-        assert!(
-            mir.block(retained)
-                .expect("fixture MIR block must exist")
-                .operations()
-                .is_empty()
-        );
-
-        let bridge = mir.block(then_edge.target()).expect("fixture MIR block must exist");
-
-        assert_eq!(bridge.operations().len(), 1);
-
-        assert!(
-            matches!(mir.operation(bridge.operations()[0]).expect("fixture MIR operation must exist").kind(), MirOperationKind::Store {
-            destination, value: MirOperand::Immediate { value: MirImmediateValue::Boolean(false), .. }, ..
-        } if destination.storage() == flag)
-        );
-
-        assert!(
-            matches!(bridge.terminator().kind(), MirTerminatorKind::Goto(edge) if edge.target() == consumed && matches!(edge.arguments(), [MirOperand::Value(_)]))
-        );
     }
 
     #[test]

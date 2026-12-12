@@ -65,7 +65,7 @@ impl Lowerer<'_> {
 
         let grow = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             current,
             Self::retained_source(source),
             MirTerminatorKind::Branch {
@@ -73,7 +73,7 @@ impl Lowerer<'_> {
                 then_edge: MirEdge::new(ready, []),
                 else_edge: MirEdge::new(grow, []),
             },
-        )?;
+        );
 
         let capacity = self.generator_growth_capacity(expression, grow, source, &capacity)?;
 
@@ -81,15 +81,15 @@ impl Lowerer<'_> {
 
         let grown = self.grow_generator_buffer(expression, grown, source, &buffer, element, capacity)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             grown,
             Self::retained_source(source),
             MirTerminatorKind::Goto(MirEdge::new(ready, [])),
-        )?;
+        );
 
         let buffer_type = buffer.ty();
 
-        self.push_operation(
+        self.builder.push_operation(
             ready,
             Self::retained_source(source),
             MirOperationKind::Memory(Box::new(MirMemoryOperation::new(
@@ -151,7 +151,7 @@ impl Lowerer<'_> {
 
         let available = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             block,
             Self::retained_source(source),
             MirTerminatorKind::Branch {
@@ -159,7 +159,7 @@ impl Lowerer<'_> {
                 then_edge: MirEdge::new(failure, []),
                 else_edge: MirEdge::new(available, []),
             },
-        )?;
+        );
 
         self.generator_layout_failure(expression, failure, source, MirPanicCause::MemoryLayoutSizeOverflow)?;
 
@@ -183,7 +183,7 @@ impl Lowerer<'_> {
             .builder
             .push_block_parameter(join, Self::retained_source(source), integer)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             available,
             Self::retained_source(source),
             MirTerminatorKind::Branch {
@@ -191,7 +191,7 @@ impl Lowerer<'_> {
                 then_edge: MirEdge::new(join, [four]),
                 else_edge: MirEdge::new(larger, []),
             },
-        )?;
+        );
 
         let remaining = self.push_typed_value_operation(
             expression,
@@ -221,7 +221,7 @@ impl Lowerer<'_> {
 
         let exact = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             larger,
             Self::retained_source(source),
             MirTerminatorKind::Branch {
@@ -229,7 +229,7 @@ impl Lowerer<'_> {
                 then_edge: MirEdge::new(doubled, []),
                 else_edge: MirEdge::new(exact, []),
             },
-        )?;
+        );
 
         for (block, additional) in [
             (doubled, MirOperand::Copy(Self::retained_place(capacity))),
@@ -247,11 +247,11 @@ impl Lowerer<'_> {
                 integer,
             )?;
 
-            self.set_terminator(
+            self.builder.set_terminator(
                 block,
                 Self::retained_source(source),
                 MirTerminatorKind::Goto(MirEdge::new(join, [grown])),
-            )?;
+            );
         }
 
         Ok((join, MirOperand::Value(result)))
@@ -350,7 +350,7 @@ impl Lowerer<'_> {
 
         let borrowed = self.generator_buffer_borrow(expression, block, source, Self::retained_place(&replacement))?;
 
-        self.push_operation(
+        self.builder.push_operation(
             block,
             Self::retained_source(source),
             MirOperationKind::Memory(Box::new(MirMemoryOperation::new(
@@ -367,7 +367,7 @@ impl Lowerer<'_> {
 
         // Relocation has retired the old initialized prefix. Release only its
         // empty backing; no element lifecycle can suspend at this construction step.
-        self.push_operation(
+        self.builder.push_operation(
             block,
             Self::retained_source(source),
             MirOperationKind::Memory(Box::new(MirMemoryOperation::new(
@@ -392,7 +392,7 @@ impl Lowerer<'_> {
             CallOutcome::Runtime,
         )?;
 
-        self.push_operation(
+        self.builder.push_operation(
             block,
             Self::retained_source(source),
             MirOperationKind::Memory(Box::new(MirMemoryOperation::new(
@@ -461,7 +461,7 @@ impl Lowerer<'_> {
 
         let failure = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             block,
             Self::retained_source(source),
             MirTerminatorKind::Branch {
@@ -469,7 +469,7 @@ impl Lowerer<'_> {
                 then_edge: MirEdge::new(ready, []),
                 else_edge: MirEdge::new(failure, []),
             },
-        )?;
+        );
 
         let overflow = self.push_typed_value_operation(
             expression,
@@ -487,7 +487,7 @@ impl Lowerer<'_> {
 
         let alignment_failure = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             failure,
             Self::retained_source(source),
             MirTerminatorKind::Branch {
@@ -495,7 +495,7 @@ impl Lowerer<'_> {
                 then_edge: MirEdge::new(size_failure, []),
                 else_edge: MirEdge::new(alignment_failure, []),
             },
-        )?;
+        );
 
         self.generator_layout_failure(expression, size_failure, source, MirPanicCause::MemoryLayoutSizeOverflow)?;
 

@@ -126,7 +126,7 @@ impl Lowerer<'_> {
                 ty,
             )?;
 
-            self.push_operation(
+            self.builder.push_operation(
                 current,
                 Self::retained_source(source),
                 MirOperationKind::Store {

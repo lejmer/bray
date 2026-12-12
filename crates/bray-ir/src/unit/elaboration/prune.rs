@@ -188,14 +188,6 @@ impl<'unit> CollectionStates<'unit> {
             }
         }
 
-        if let Some(continuation) = self.unit.cleanup_continuation() {
-            for entry in continuation.entries() {
-                self.enter_anywhere(entry.handoff());
-                self.enter_anywhere(entry.ordinary());
-                self.enter_anywhere(entry.abandoned());
-            }
-        }
-
         while let Some(block) = self.pending.pop_front() {
             self.visit(block);
         }
@@ -286,6 +278,11 @@ impl<'unit> CollectionStates<'unit> {
         }
 
         terminator.for_each_successor(|target| self.enter(target, &states));
+
+        // The owner keeps the states a hand-off leaves behind until it runs the receiver's cleanup.
+        if let Some(tail) = unit.cleanup_continuation().and_then(|cleanup| cleanup.tail(block)) {
+            self.enter(tail, &states);
+        }
     }
 
     /// Applies the effects of a block's operations on the collection states.
@@ -411,6 +408,14 @@ fn joined_exits(unit: &MirUnit, omitted: &BTreeSet<MirOperationId>) -> BTreeMap<
         while edge.arguments().is_empty() && visited.insert(edge.target()) {
             let target = unit.block(edge.target()).expect("an edge reaches a block of its body");
 
+            // Control continues in the receiver's cleanup only from the block that hands it off.
+            if unit
+                .cleanup_continuation()
+                .is_some_and(|cleanup| cleanup.tail(edge.target()).is_some())
+            {
+                break;
+            }
+
             if !target.parameters().is_empty() || target.operations().iter().any(|id| !omitted.contains(id)) {
                 break;
             }
@@ -464,9 +469,10 @@ mod tests {
     use super::prune_cleanup;
     use crate::test_support::{test_constant_values, test_target, test_type};
     use crate::{
-        MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase,
-        MirEdge, MirOperand, MirOperationKind, MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageKind,
-        MirStoreKind, MirSwitchCase, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
+        MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCleanupCollection, MirCleanupContinuation, MirCleanupEdge,
+        MirCleanupEntry, MirCleanupPhase, MirEdge, MirOperand, MirOperationKind, MirPlace, MirRuntimeReference,
+        MirSourceAnchor, MirStorageKind, MirStoreKind, MirSwitchCase, MirTerminatorKind, MirUnit, MirUnitBuilder,
+        MirUnitKind,
     };
 
     const RETURN: MirTerminatorKind = MirTerminatorKind::Return { value: None, report: None };
@@ -632,5 +638,47 @@ mod tests {
         let unit = Exit::new().finish(true);
 
         assert_eq!(prune(unit.clone()), unit);
+    }
+
+    #[test]
+    fn a_hand_off_that_does_nothing_itself_keeps_the_cleanup_behind_it() {
+        let mut exit = Exit::new();
+
+        let receiver = exit
+            .builder
+            .push_storage(exit.source.clone(), MirStorageKind::BorrowedParameter(0), exit.owner.ty())
+            .expect("storage fits");
+
+        let [entry, handoff, tail] = std::array::from_fn(|_| exit.block(MirBlockKind::Ordinary));
+
+        exit.end(entry, MirTerminatorKind::Goto(MirEdge::new(handoff, [])));
+        exit.end(handoff, RETURN);
+
+        exit.push(
+            tail,
+            MirOperationKind::Destroy {
+                place: MirPlace::new(receiver, [], exit.owner.ty()),
+                collection: None,
+                abandoned: None,
+            },
+        );
+
+        exit.end(tail, RETURN);
+
+        exit.builder.set_cleanup_continuation(Some(MirCleanupContinuation::new(
+            receiver,
+            [MirCleanupEntry::new(handoff, tail)],
+        )));
+
+        let pruned = prune(exit.builder.finish(entry));
+        let continuation = pruned.cleanup_continuation().expect("the receiver still has its cleanup");
+
+        let [handed] = continuation.entries() else {
+            panic!("the hand-off remains: {continuation:?}");
+        };
+
+        let cleanup = pruned.block(handed.tail()).expect("the tail remains");
+
+        assert_eq!(cleanup.operations().len(), 1);
     }
 }

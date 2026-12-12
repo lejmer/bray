@@ -26,7 +26,7 @@ impl Lowerer<'_> {
 
                 let place = MirPlace::new(storage, [], ty);
 
-                self.push_operation(
+                self.builder.push_operation(
                     block,
                     Self::retained_source(&source),
                     MirOperationKind::Store {
@@ -67,7 +67,7 @@ impl Lowerer<'_> {
             }
         };
 
-        let borrowed = self.push_operation(
+        let borrowed = self.builder.push_operation(
             block,
             Self::retained_source(&source),
             MirOperationKind::Borrow { kind: BorrowKind::Shared, place },
@@ -76,7 +76,7 @@ impl Lowerer<'_> {
 
         let value = borrowed.result().expect("value-producing MIR operation must publish a result");
 
-        self.push_operation(
+        self.builder.push_operation(
             block,
             source,
             MirOperationKind::Store {

@@ -614,11 +614,9 @@ impl MirUnitBuilder {
         }
     }
 
-    /// Installs the selected receiver cleanup entries produced with this body.
-    pub fn set_cleanup_continuation(&mut self, continuation: crate::MirCleanupContinuation) {
-        assert!(self.cleanup_continuation.is_none(), "cleanup continuation is installed once");
-
-        self.cleanup_continuation = Some(continuation);
+    /// Sets the cleanup of the receiver that this body hands to its owner, if any.
+    pub fn set_cleanup_continuation(&mut self, continuation: Option<crate::MirCleanupContinuation>) {
+        self.cleanup_continuation = continuation;
     }
 
     /// Marks the last effect of a block as a cleanup candidate: the cleanup of an owner whose scope ends there, or of

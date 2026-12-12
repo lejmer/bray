@@ -46,7 +46,7 @@ impl Lowerer<'_> {
             .builder
             .push_address_storage(Self::retained_source(&source), address_type, original)?;
 
-        self.push_operation(
+        self.builder.push_operation(
             block,
             Self::retained_source(&source),
             MirOperationKind::Store {
@@ -82,7 +82,7 @@ impl Lowerer<'_> {
             && self
                 .receiver_cleanup
                 .as_ref()
-                .is_some_and(|receiver| self.storages.get(&receiver.identity) == Some(&destination.storage()));
+                .is_some_and(|receiver| self.storages.get(&receiver.identity()) == Some(&destination.storage()));
 
         let phases = self.input_cleanup_phases(destination.ty());
 
@@ -109,7 +109,7 @@ impl Lowerer<'_> {
         let replacement = MirPlace::new(storage, [], destination.ty());
 
         // Materialize reads and ownership transfers before old-value cleanup can modify their source.
-        self.push_operation(
+        self.builder.push_operation(
             block,
             Self::retained_source(source),
             MirOperationKind::Store {
@@ -139,14 +139,14 @@ impl Lowerer<'_> {
             broadcast
         };
 
-        self.set_terminator(
+        self.builder.set_terminator(
             broadcast,
             Self::retained_source(source),
             MirTerminatorKind::ContinueCleanup(MirCleanupEdge::new(
                 MirCleanupPhase::LifecycleResolution,
                 MirEdge::new(lifecycle, []),
             )),
-        )?;
+        );
 
         let lifecycle = if phases.includes_lifecycle() {
             self.push_cleanup_candidates(
@@ -193,11 +193,11 @@ impl Lowerer<'_> {
 
         let installed = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             lifecycle,
             Self::retained_source(source),
             MirTerminatorKind::Goto(MirEdge::new(installed, [])),
-        )?;
+        );
 
         let panicked = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
@@ -210,7 +210,8 @@ impl Lowerer<'_> {
         if may_cancel {
             self.finish_cancellation(cancelled, source, expression.into(), Some(outcome.report()))?;
         } else {
-            self.set_terminator(cancelled, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
+            self.builder
+                .set_terminator(cancelled, Self::retained_source(source), MirTerminatorKind::Unreachable);
         }
 
         Ok(completed)
@@ -223,7 +224,7 @@ impl Lowerer<'_> {
         destination: MirPlace,
         value: MirOperand,
     ) -> Result<(), LoweringError> {
-        self.push_operation(
+        self.builder.push_operation(
             block,
             Self::retained_source(source),
             MirOperationKind::Store { kind: MirStoreKind::Assign, destination, value },

@@ -65,7 +65,7 @@ impl Lowerer<'_> {
 
         let pointer = MirPlace::new(storage, [], call.result());
 
-        self.push_operation(
+        self.builder.push_operation(
             block,
             Self::retained_source(source),
             MirOperationKind::Store {
@@ -142,7 +142,10 @@ impl Lowerer<'_> {
                     .clone()
                     .with_signature_cancellation(CallableAbi::Bray),
             ),
-            |operation, result| self.push_operation(block, Self::retained_source(source), operation, result),
+            |operation, result| {
+                self.builder
+                    .push_operation(block, Self::retained_source(source), operation, result)
+            },
         )?;
 
         Ok(MirOperand::Value(value))

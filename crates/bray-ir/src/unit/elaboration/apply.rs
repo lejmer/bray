@@ -156,7 +156,10 @@ impl Elaboration<'_> {
                     source: owner.source().clone(),
                     entries,
                     below,
-                    set: matches!(owner.kind(), MirStorageKind::Parameter(_)),
+                    set: matches!(
+                        owner.kind(),
+                        MirStorageKind::Parameter(_) | MirStorageKind::BorrowedParameter(_)
+                    ),
                     initialize: true,
                 }
             })

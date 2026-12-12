@@ -250,7 +250,7 @@ impl Lowerer<'_> {
 
                 let place = MirPlace::new(place.storage(), projections, place_type);
 
-                let commit = lowerer.push_operation(
+                let commit = lowerer.builder.push_operation(
                     current,
                     Self::retained_source(&source),
                     MirOperationKind::Borrow { kind, place },

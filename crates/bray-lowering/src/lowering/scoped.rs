@@ -115,7 +115,11 @@ impl Lowerer<'_> {
                         .clone()
                         .with_signature_cancellation(callable_type.abi()),
                 ),
-                |operation, ty| lowerer.push_operation(current, Self::retained_source(&source), operation, ty),
+                |operation, ty| {
+                    lowerer
+                        .builder
+                        .push_operation(current, Self::retained_source(&source), operation, ty)
+                },
             )?;
 
             if let Some(owner) = entry_owner {
@@ -208,19 +212,19 @@ impl Lowerer<'_> {
                         suspends,
                     )?;
                 } else {
-                    lowerer.set_terminator(
+                    lowerer.builder.set_terminator(
                         error,
                         Self::retained_source(&source),
                         bray_ir::MirTerminatorKind::Unreachable,
-                    )?;
+                    );
                 }
 
                 if !can_enter {
-                    lowerer.set_terminator(
+                    lowerer.builder.set_terminator(
                         success,
                         Self::retained_source(&source),
                         bray_ir::MirTerminatorKind::Unreachable,
-                    )?;
+                    );
 
                     return Ok(LoweredExpression::terminated(source));
                 }
@@ -260,11 +264,11 @@ impl Lowerer<'_> {
             (error, failure)
         };
 
-        self.set_terminator(
+        self.builder.set_terminator(
             error,
             Self::retained_source(source),
             bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(completion, [failure])),
-        )?;
+        );
 
         Ok(())
     }
@@ -288,7 +292,7 @@ impl Lowerer<'_> {
 
         let place = self.place_for_access(access, false)?;
 
-        self.push_operation(
+        self.builder.push_operation(
             block,
             Self::retained_source(source),
             MirOperationKind::Store {
@@ -329,7 +333,7 @@ impl Lowerer<'_> {
         let place = self.place_for_access(access, false)?;
         let source = self.expression_source(expression);
 
-        self.push_operation(
+        self.builder.push_operation(
             current,
             Self::retained_source(&source),
             MirOperationKind::Store {
@@ -348,7 +352,7 @@ impl Lowerer<'_> {
                 .entered,
         );
 
-        self.set_boolean_guard(current, &source, &guard, true)?;
+        self.set_guard(current, &source, &guard, true)?;
         self.mark_scope_entered(expression);
 
         let Some(SemanticSelection::ScopedUse(scoped)) = self.input.semantic_selections().expression(expression) else {
@@ -410,12 +414,10 @@ impl Lowerer<'_> {
             .map(|state| Self::retained_place(&state.entered))
             .expect("scoped entry retains its protocol guard");
 
-        let clear = Self::retained_place(&guard);
-
         let block = self
-            .guarded_cleanup_region(block, source, place, Some(guard), None, |lowerer, block, place, value| {
+            .guarded_region(block, source, &guard, None, |lowerer, block| {
                 // Clear protocol activity before invoking user code, independently of capability destruction.
-                lowerer.set_boolean_guard(block, source, &clear, false)?;
+                lowerer.set_guard(block, source, &guard, false)?;
 
                 let mut continuations = Vec::new();
 
@@ -443,7 +445,11 @@ impl Lowerer<'_> {
                             .clone()
                             .with_signature_cancellation(callable_type.abi()),
                     ),
-                    |operation, ty| lowerer.push_operation(block, Self::retained_source(source), operation, ty),
+                    |operation, ty| {
+                        lowerer
+                            .builder
+                            .push_operation(block, Self::retained_source(source), operation, ty)
+                    },
                 )?;
 
                 let mut block = block;
@@ -474,11 +480,11 @@ impl Lowerer<'_> {
                         .builder
                         .push_block(Self::retained_source(source), lowerer.builder.block_kind(block))?;
 
-                    lowerer.set_terminator(
+                    lowerer.builder.set_terminator(
                         success,
                         Self::retained_source(source),
                         bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(joined, [])),
-                    )?;
+                    );
 
                     // Only an ordinary exit carries its exit node, and only there does a failed
                     // exit call replace the pending result.
@@ -496,11 +502,11 @@ impl Lowerer<'_> {
 
                             Some(lowerer.replace_scoped_result(error, source, pending, failure, expression)?)
                         } else {
-                            lowerer.set_terminator(
+                            lowerer.builder.set_terminator(
                                 error,
                                 Self::retained_source(source),
                                 bray_ir::MirTerminatorKind::Unreachable,
-                            )?;
+                            );
 
                             None
                         }
@@ -527,27 +533,27 @@ impl Lowerer<'_> {
                     };
 
                     if let Some(error) = error {
-                        lowerer.set_terminator(
+                        lowerer.builder.set_terminator(
                             error,
                             Self::retained_source(source),
                             bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(joined, [])),
-                        )?;
+                        );
                     }
 
                     block = joined;
                 }
 
                 for continuation in continuations.into_iter().rev() {
-                    lowerer.set_terminator(
+                    lowerer.builder.set_terminator(
                         block,
                         Self::retained_source(source),
                         bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(continuation, [])),
-                    )?;
+                    );
 
                     block = continuation;
                 }
 
-                Ok((block, value))
+                Ok(block)
             })?
             .0;
 
@@ -585,7 +591,7 @@ impl Lowerer<'_> {
             "the replacement stages the complete pending result"
         );
 
-        self.push_operation(
+        self.builder.push_operation(
             error,
             Self::retained_source(source),
             MirOperationKind::Store {
@@ -598,7 +604,7 @@ impl Lowerer<'_> {
 
         let failure = self.construct_result(error, source, pending.ty(), false, failure)?;
 
-        self.push_operation(
+        self.builder.push_operation(
             error,
             Self::retained_source(source),
             MirOperationKind::Store {
@@ -668,7 +674,7 @@ impl Lowerer<'_> {
     ) -> Result<(), LoweringError> {
         let unit = self.representation_type(RepresentationRole::Unit)?;
 
-        self.push_operation(
+        self.builder.push_operation(
             block,
             Self::retained_source(source),
             MirOperationKind::Call(bray_ir::MirCall::protocol(

@@ -61,11 +61,11 @@ define_mir_validation_rules! {
     RuntimeRoleMismatch => "runtime_role_mismatch";
     /// A unit that is not synchronous has a cleanup continuation.
     CleanupContinuationUnitKind => "cleanup_continuation_unit_kind";
-    /// The cleanup continuation context is not the second parameter storage.
-    CleanupContinuationContext => "cleanup_continuation_context";
-    /// The cleanup continuation selector reads another storage than its context.
+    /// The cleanup continuation receiver is not the borrowed first parameter storage.
+    CleanupContinuationReceiver => "cleanup_continuation_receiver";
+    /// The cleanup continuation selector is not in the second parameter storage.
     CleanupSelectorStorage => "cleanup_selector_storage";
-    /// The cleanup continuation selector is not a tuple field behind a dereference of its context.
+    /// The cleanup continuation selector is not a tuple field behind a dereference of its parameter.
     CleanupSelectorProjection => "cleanup_selector_projection";
     /// The cleanup continuation has no entries.
     CleanupContinuationEmpty => "cleanup_continuation_empty";

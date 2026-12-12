@@ -2,13 +2,13 @@ use std::collections::BTreeSet;
 
 use bray_ir::{MirBlock, MirBlockId, MirOperation, MirOperationId, MirSuccessor, MirTerminatorKind, MirUnit};
 
-use super::facts::{BodyFacts, block_index};
+use super::facts::{BodyFacts, block_index, receiver_tail};
 
 /// One forward analysis over a body's control flow.
 ///
 /// The state at a block's entry joins the states of every edge that reaches it. A join must be monotone over a finite
 /// domain, so the solver converges by height without widening. A broadcast block starts with the states in which the
-/// frame can be suspended.
+/// frame can be suspended. The cleanup of a destructor's receiver starts with the state its hand-off leaves.
 pub trait ForwardAnalysis {
     /// What the analysis knows at one point of the body.
     type State: Clone;
@@ -198,6 +198,10 @@ pub fn solve_forward<A: ForwardAnalysis>(unit: &MirUnit, facts: &BodyFacts, anal
             analysis.apply_edge(&mut incoming, block, &successor);
             enter(successor.target(), &incoming);
         });
+
+        if let Some(tail) = receiver_tail(unit, block) {
+            enter(tail, &state);
+        }
     }
 
     ForwardResults { entries }
@@ -250,7 +254,7 @@ fn visit_backward<A: BackwardAnalysis>(
     mut visit: impl FnMut(BodyLocation, &A::State),
 ) -> A::State {
     let block_data = body_block(unit, block);
-    let mut state = leaving_state(analysis, block_data, entries);
+    let mut state = leaving_state(unit, analysis, block, entries);
 
     let suspend = |state: &mut A::State, location| {
         if let Some(broadcast) = facts.broadcast(location) {
@@ -276,21 +280,33 @@ fn visit_backward<A: BackwardAnalysis>(
 }
 
 /// Joins the states of every edge a block can take, or returns the exit state when it leaves the body.
-fn leaving_state<A: BackwardAnalysis>(analysis: &A, block: &MirBlock, entries: &[A::State]) -> A::State {
+fn leaving_state<A: BackwardAnalysis>(
+    unit: &MirUnit,
+    analysis: &A,
+    block: MirBlockId,
+    entries: &[A::State],
+) -> A::State {
+    if let Some(tail) = receiver_tail(unit, block) {
+        return entries[block_index(tail)].clone();
+    }
+
     let mut state = None;
 
-    block.terminator().kind().for_each_successor_edge(|successor| {
-        let mut incoming = entries[block_index(successor.target())].clone();
+    body_block(unit, block)
+        .terminator()
+        .kind()
+        .for_each_successor_edge(|successor| {
+            let mut incoming = entries[block_index(successor.target())].clone();
 
-        analysis.apply_edge(&mut incoming, &successor);
+            analysis.apply_edge(&mut incoming, &successor);
 
-        match &mut state {
-            Some(state) => {
-                analysis.join(state, &incoming);
+            match &mut state {
+                Some(state) => {
+                    analysis.join(state, &incoming);
+                }
+                None => state = Some(incoming),
             }
-            None => state = Some(incoming),
-        }
-    });
+        });
 
     state.unwrap_or_else(|| analysis.exit())
 }

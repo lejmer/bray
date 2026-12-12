@@ -194,15 +194,19 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         };
 
         self.wire.write_u32(1);
-        self.wire.write_u32(continuation.context().slot());
-        self.place(continuation.selector())?;
+        self.wire.write_u32(continuation.receiver().slot());
+
+        self.place(
+            continuation
+                .selector()
+                .expect("lowering lays out the owner's record of every destructor"),
+        )?;
+
         write_count(&mut self.wire, continuation.entries().len());
 
         for entry in continuation.entries() {
             self.wire.write_u32(entry.handoff().slot());
-            self.wire.write_u32(entry.ordinary().slot());
-            self.wire.write_u32(entry.abandoned().slot());
-            self.wire.write_u32(u32::from(entry.is_initial()));
+            self.wire.write_u32(entry.tail().slot());
         }
 
         Ok(())

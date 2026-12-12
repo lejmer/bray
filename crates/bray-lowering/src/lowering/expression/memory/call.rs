@@ -184,7 +184,8 @@ impl Lowerer<'_> {
         current = completed;
 
         if diverges {
-            self.set_terminator(current, Self::retained_source(&source), MirTerminatorKind::Unreachable)?;
+            self.builder
+                .set_terminator(current, Self::retained_source(&source), MirTerminatorKind::Unreachable);
 
             return Ok(LoweredExpression::terminated(source));
         }
@@ -224,7 +225,7 @@ impl Lowerer<'_> {
         ) {
             let result = memory.result_type();
 
-            let commit = self.push_operation(
+            let commit = self.builder.push_operation(
                 block,
                 Self::retained_source(source),
                 MirOperationKind::Memory(Box::new(memory)),
@@ -243,7 +244,7 @@ impl Lowerer<'_> {
 
             let place = bray_ir::MirPlace::new(storage, [], *ty);
 
-            self.push_operation(
+            self.builder.push_operation(
                 block,
                 Self::retained_source(source),
                 MirOperationKind::Store {
@@ -286,7 +287,7 @@ impl Lowerer<'_> {
             (bray_ir::MirCleanupPhase::TaskCancellation, Some(lifecycle)),
             (bray_ir::MirCleanupPhase::LifecycleResolution, None),
         ] {
-            self.push_operation(
+            self.builder.push_operation(
                 current,
                 Self::retained_source(source),
                 match phase {
@@ -303,21 +304,21 @@ impl Lowerer<'_> {
             current = outcome.check(&mut self.builder, current, source, false)?;
 
             if let Some(next) = next {
-                self.set_terminator(
+                self.builder.set_terminator(
                     current,
                     Self::retained_source(source),
                     MirTerminatorKind::ContinueCleanup(bray_ir::MirCleanupEdge::new(
                         bray_ir::MirCleanupPhase::LifecycleResolution,
                         bray_ir::MirEdge::new(next, []),
                     )),
-                )?;
+                );
 
                 current = next;
             }
         }
 
         if matches!(memory.kind(), CheckedMemoryOperationKind::RawBufferReplace { .. }) {
-            self.push_operation(
+            self.builder.push_operation(
                 current,
                 Self::retained_source(source),
                 MirOperationKind::Memory(Box::new(MirMemoryOperation::new(

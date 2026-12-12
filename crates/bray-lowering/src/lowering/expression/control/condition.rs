@@ -106,7 +106,7 @@ impl Lowerer<'_> {
             },
         };
 
-        self.set_terminator(current, condition.source, terminator)?;
+        self.builder.set_terminator(current, condition.source, terminator);
 
         Ok(true)
     }
@@ -168,7 +168,8 @@ impl Lowerer<'_> {
         source: &bray_ir::MirSourceAnchor,
     ) -> Result<(), LoweringError> {
         for block in blocks {
-            self.set_terminator(*block, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
+            self.builder
+                .set_terminator(*block, Self::retained_source(source), MirTerminatorKind::Unreachable);
         }
 
         Ok(())
@@ -208,11 +209,11 @@ impl Lowerer<'_> {
         for (block, value) in [(matched, true), (unmatched, false)] {
             let value = Self::immediate_operand(ty, MirImmediateValue::Boolean(value));
 
-            self.set_terminator(
+            self.builder.set_terminator(
                 block,
                 Self::retained_source(&source),
                 MirTerminatorKind::Goto(MirEdge::new(join, [value])),
-            )?;
+            );
         }
 
         let (continuation, completed_result, _) = self.push_result_join(id, expression.origin())?;

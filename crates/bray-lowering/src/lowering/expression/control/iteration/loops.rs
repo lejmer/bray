@@ -93,7 +93,7 @@ impl Lowerer<'_> {
             _ => panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id),
         };
 
-        self.set_terminator(
+        self.builder.set_terminator(
             iteration.item,
             Self::retained_source(&iteration.source),
             MirTerminatorKind::Branch {
@@ -101,9 +101,9 @@ impl Lowerer<'_> {
                 then_edge,
                 else_edge,
             },
-        )?;
+        );
 
-        self.set_terminator(
+        self.builder.set_terminator(
             iteration.exhausted,
             Self::retained_source(&iteration.source),
             MirTerminatorKind::Goto(MirEdge::new(
@@ -115,7 +115,7 @@ impl Lowerer<'_> {
                     ),
                 ],
             )),
-        )?;
+        );
 
         Ok(LoweredExpression::continuing(
             join,
