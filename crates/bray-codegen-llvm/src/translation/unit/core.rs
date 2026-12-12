@@ -336,7 +336,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             super::forwarding::local_outcome_aliases(unit, is_report)
         };
 
-        let unobservable_shields = super::shield::unobservable_shields(unit, |operation| {
+        let unobservable_shields = bray_ir::unobservable_shields(unit, |operation| {
             request.mappings().operation(instance.key(), operation).is_some_and(|mapping| {
                 mapping
                     .helpers()

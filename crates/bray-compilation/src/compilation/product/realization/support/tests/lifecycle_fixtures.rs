@@ -22,6 +22,22 @@ pub(super) fn generated_lifecycle(
         .expect("generated lifecycle MIR must realize")
 }
 
+/// Returns a frame body with the lifecycle work of its value ends composed into the frame.
+pub(in crate::compilation) fn composed_lifecycle(compilation: &Compilation, mir: &MirUnit) -> MirUnit {
+    let cancellation = CancellationToken::new();
+
+    let context = crate::compilation::product::realization::synthetic::CompilationSyntheticLoweringContext::new(
+        compilation,
+        None,
+        &cancellation,
+    )
+    .expect("the synthetic lowering context is valid");
+
+    bray_lowering::expand_lifecycle_continuations(&context, mir)
+        .expect("the lifecycle work of the body lowers")
+        .expect("the body ends a value whose lifecycle can suspend")
+}
+
 pub(super) fn reachable_cleanup_operations(mir: &MirUnit, entry: bray_ir::MirBlockId) -> Vec<&MirOperationKind> {
     let mut operations = std::collections::BTreeMap::new();
 

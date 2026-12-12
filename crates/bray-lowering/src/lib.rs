@@ -30,7 +30,7 @@ pub use input::{
     AssertedPostcondition, AssertedPostconditions, ClauseCheck, DeclarationPreconditions, EntryCheck,
     ErasedRequirementReports, LoweringInput,
 };
-pub use lowering::{LoweringError, elaborate_cleanup, lower_execution_requirements, lower_unit};
+pub use lowering::{LoweringError, elaborate_cleanup, lower_execution_requirements, lower_unit, prune_cleanup};
 pub use predicate::{PredicateLoweringContext, lower_predicate};
 pub use realization::{
     ConcreteMirContext, InlineSignature, InlineSitePolicy, InliningContext, inline_concrete_mir,

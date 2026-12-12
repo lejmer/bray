@@ -241,7 +241,6 @@ const fn format_english_executable_template_field(field: DiagnosticExecutableTem
         Field::TaskTerminalState => "task terminal state",
         Field::ExecutionLane => "execution lane",
         Field::ExecutionLaneCount => "execution lane count",
-        Field::FrameRetentionStorageCount => "retained frame storage count",
         Field::RequestCancellation => "cancellation request flag",
         Field::AwaitedCompletion => "awaited completion",
         Field::Terminator => "block exit kind",

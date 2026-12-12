@@ -98,7 +98,6 @@ define_mir_validation_rules! {
     /// The frame completion storage type differs from the frame result type.
     FrameCompletionType => "frame_completion_type";
     /// The completion state does not retain the frame completion storage.
-    FrameCompletionRetention => "frame_completion_retention";
     /// A frame retention requests completion cleanup, but the frame has no completion state.
     RetentionCompletionCleanup => "retention_completion_cleanup";
     /// An operation names another frame than the unit's protected frame.

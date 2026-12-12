@@ -13,3 +13,12 @@ pub fn elaborate_cleanup(
 ) -> Result<MirUnit, MirCapacityError> {
     bray_ir::elaborate_cleanup(MirConstructionCapability::obtain(), unit, plan, scalars)
 }
+
+/// Removes the cleanup control flow of an elaborated body that cannot run or has no effect.
+///
+/// # Errors
+///
+/// Returns an error when the reduced body does not fit its identity spaces.
+pub fn prune_cleanup(unit: MirUnit) -> Result<MirUnit, MirCapacityError> {
+    bray_ir::prune_cleanup(MirConstructionCapability::obtain(), unit)
+}

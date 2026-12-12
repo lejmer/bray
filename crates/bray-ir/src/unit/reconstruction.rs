@@ -297,10 +297,11 @@ fn retained_storages(
         });
     }
 
-    if let Some(descriptor) = unit.frame_descriptor() {
-        for state in descriptor.states() {
-            for storage in state.retention().initialized_storages() {
-                retain_storage(unit, &mut retained, *storage);
+    // A frame that owns its completed result keeps that result's slot.
+    if unit.frame_descriptor().is_some_and(|frame| frame.completion_state().is_some()) {
+        for (storage, data) in unit.storages_with_ids() {
+            if matches!(data.kind(), crate::MirStorageKind::FrameCompletion) {
+                retain_storage(unit, &mut retained, storage);
             }
         }
     }
@@ -967,7 +968,7 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        let completion = builder
+        builder
             .push_storage(source.clone(), MirStorageKind::FrameCompletion, ty)
             .unwrap_or_else(|error| panic!("result storage must be valid: {error:?}"));
 
@@ -979,15 +980,11 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        let retained_storage = builder
-            .push_storage(source.clone(), MirStorageKind::Temporary, ty)
-            .expect("fixture storage must fit its identity space");
-
         let place = crate::MirPlace::new(storage, [], ty);
 
         let collection =
             crate::MirCleanupCollection::new(place.clone(), place.clone()).with_retention(Some(std::sync::Arc::new(
-                crate::MirFrameRetention::new(retained_broadcast, [], [retained_storage])
+                crate::MirFrameRetention::new(retained_broadcast, [])
                     .with_affinity(bray_runtime_interface::ProtectedFrameAffinity::MainThread),
             )));
 
@@ -1008,12 +1005,12 @@ mod tests {
             ty,
             Some(MirFrameStateId::new(2)),
             [
-                MirFrameState::new(MirFrameStateId::new(0), entry, crate::MirFrameRetention::new(entry, [], [])),
-                MirFrameState::new(MirFrameStateId::new(1), resume, crate::MirFrameRetention::new(resume, [], [])),
+                MirFrameState::new(MirFrameStateId::new(0), entry, crate::MirFrameRetention::new(entry, [])),
+                MirFrameState::new(MirFrameStateId::new(1), resume, crate::MirFrameRetention::new(resume, [])),
                 MirFrameState::new(
                     MirFrameStateId::new(2),
                     external_resume,
-                    crate::MirFrameRetention::new(broadcast, [], [storage, completion])
+                    crate::MirFrameRetention::new(broadcast, [])
                         .with_completion_cleanup(true)
                         .with_operation_requirements([
                             vec![bray_runtime_interface::ExecutionLaneRequirement::Compute],
@@ -1041,7 +1038,6 @@ mod tests {
         .expect("fixture `reconstruct_with_edits` call must succeed");
 
         assert_eq!(mappings.block(retained_broadcast), None);
-        assert_eq!(mappings.storage(retained_storage), None);
         assert_eq!(rebuilt.validate(), Ok(()));
     }
 

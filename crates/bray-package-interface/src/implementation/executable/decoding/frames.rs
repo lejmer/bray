@@ -34,14 +34,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             }
         }
 
-        let storage_count = self.count(ExecutableTemplateField::FrameRetentionStorageCount)?;
-        let mut storages = self.items(storage_count)?;
-
-        for _ in 0..storage_count {
-            storages.push(self.storage_id()?);
-        }
-
-        Ok(bray_ir::MirFrameRetention::new(broadcast, [], storages)
+        Ok(bray_ir::MirFrameRetention::new(broadcast, [])
             .with_operation_requirements(requirements)
             .with_affinity(affinity)
             .with_completion_cleanup(completion_cleanup))

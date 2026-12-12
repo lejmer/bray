@@ -269,10 +269,6 @@ fn validate_frame_descriptor(unit: &MirUnit) -> Result<(), MirValidationError> {
             if value.ty() != descriptor.result_type() {
                 return Err(storage_site.error(Rule::FrameCompletionType));
             }
-
-            if !retention.initialized_storages().contains(&storage) {
-                return Err(storage_site.error(Rule::FrameCompletionRetention).about(state));
-            }
         }
         (None, None) => {}
         (Some(state), None) => return Err(site.error(Rule::CompletionStateWithoutStorage).about(state)),
@@ -310,10 +306,6 @@ pub(super) fn validate_frame_retention(
     }
 
     find_block(unit, retention.broadcast(), site)?;
-
-    for storage in retention.initialized_storages() {
-        find_storage(unit, *storage, site)?;
-    }
 
     Ok(())
 }

@@ -39,6 +39,8 @@ pub(in crate::compilation) use names::{generated_identity, generated_symbol_name
 pub(in crate::compilation::product) use storage::{NativeCallableEffects, ProductStaticHostEntry};
 pub(super) use support::closed_array_length;
 #[cfg(test)]
+pub(in crate::compilation) use support::composed_lifecycle;
+#[cfg(test)]
 pub(in crate::compilation::product) use symbols::NativeBoundaryMapping;
 
 pub(in crate::compilation::product) use support::codegen_checker_error;

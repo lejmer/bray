@@ -50,10 +50,9 @@ fn construction_inputs_survive_a_later_await() {
 
         let mir = lowered_mir(&result);
 
-        let first = mir
-            .operations()
-            .iter()
-            .find_map(|operation| {
+        let (constructed, first) = mir
+            .operations_with_ids()
+            .find_map(|(id, operation)| {
                 let first = match operation.kind() {
                     MirOperationKind::Construct(construction) if construction.inputs().len() == 2 => {
                         construction.inputs()[0].value()
@@ -68,18 +67,28 @@ fn construction_inputs_survive_a_later_await() {
                     return None;
                 };
 
-                Some(first.storage())
+                Some((id, first.storage()))
             })
             .expect("the final construction must consume its retained input");
 
-        let frame = mir.frame_descriptor().expect("async construction has a frame");
+        let evaluated = mir
+            .operations_with_ids()
+            .find(|(_, operation)| {
+                matches!(operation.kind(), MirOperationKind::Store { destination, .. } if destination.storage() == first)
+            })
+            .map(|(id, _)| id)
+            .expect("the first input is stored once it is evaluated");
 
-        assert!(
-            frame
-                .states()
+        let block_of = |operation| {
+            mir.blocks()
                 .iter()
-                .skip(1)
-                .any(|state| state.retention().initialized_storages().contains(&first)),
+                .position(|block| block.operations().contains(&operation))
+                .expect("an operation belongs to a block")
+        };
+
+        assert_ne!(
+            block_of(evaluated),
+            block_of(constructed),
             "the initialized {input_type} input must survive the later await"
         );
     }
@@ -104,8 +113,6 @@ fn async_callables_lower_to_protected_frames_and_explicit_suspension() {
 
     assert_eq!(frame.states().len(), 2);
     assert!(frame.completion_state().is_none());
-
-    assert!(!frame.states()[1].retention().initialized_storages().is_empty());
 
     assert!(mir.operations().iter().any(|operation| matches!(
         operation.kind(),
@@ -628,16 +635,10 @@ fn completed_frame_result_has_its_own_cleanup_state() {
         .find(|entry| entry.state() == state)
         .expect("fixture lookup must find its expected value");
 
-    let [storage] = completion.retention().initialized_storages() else {
-        panic!("completion owns just its result");
-    };
-
-    assert!(matches!(
-        mir.storage(*storage).expect("fixture `storage` call must succeed").kind(),
-        bray_ir::MirStorageKind::FrameCompletion
-    ));
-
-    assert!(!frame.states()[0].retention().initialized_storages().contains(storage));
+    let (storage, _) = mir
+        .storages_with_ids()
+        .find(|(_, storage)| matches!(storage.kind(), bray_ir::MirStorageKind::FrameCompletion))
+        .expect("the frame keeps its completed result");
 
     assert!(
         matches!(mir.block(completion.entry()).expect("fixture MIR block must exist").terminator().kind(),
@@ -646,7 +647,7 @@ fn completed_frame_result_has_its_own_cleanup_state() {
 
     assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, .. }
-            if place.storage() == *storage)));
+            if place.storage() == storage)));
 }
 
 #[test]

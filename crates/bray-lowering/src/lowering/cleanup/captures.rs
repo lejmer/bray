@@ -11,19 +11,9 @@ use crate::lowering::lowerer::Lowerer;
 
 impl Lowerer<'_> {
     pub(in crate::lowering) fn initial_frame_retention(&self) -> MirFrameRetention {
-        let initialized = self.storages.iter().filter_map(|(identity, storage)| {
-            self.input
-                .storage_plan()
-                .identity(*identity)
-                .expect("lowered capture retains its checked identity")
-                .is_initialized_at_entry()
-                .then_some(*storage)
-        });
-
         MirFrameRetention::new(
             self.initial_broadcast.expect("protected frame retains its capture broadcast"),
             self.execution_lane_requirements(),
-            initialized,
         )
         .with_affinity(self.frame_affinity())
     }

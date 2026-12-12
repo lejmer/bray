@@ -1374,8 +1374,8 @@ mod tests {
                         wire.write_u32(*state);
                         wire.write_u32(*entry);
 
-                        // Retention: broadcast block, affinity 0, no completion cleanup, no lanes, no storages.
-                        for word in [*entry, 0, 0, 0, 0, 0, 0] {
+                        // Retention: broadcast block, affinity 0, no completion cleanup, no lanes.
+                        for word in [*entry, 0, 0, 0, 0, 0] {
                             wire.write_u32(word);
                         }
                     }

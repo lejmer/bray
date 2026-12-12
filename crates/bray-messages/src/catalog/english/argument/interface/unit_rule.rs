@@ -71,9 +71,6 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         Rule::FrameCompletionType => {
             "declares a frame completion storage whose type differs from the protected frame result type"
         }
-        Rule::FrameCompletionRetention => {
-            "names a frame completion state that does not keep the frame completion storage"
-        }
         Rule::RetentionCompletionCleanup => {
             "keeps frame completion cleanup although its protected frame layout names no frame completion state"
         }

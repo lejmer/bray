@@ -331,67 +331,6 @@ impl Lowerer<'_> {
         Ok(MirFrameStateId::new(state))
     }
 
-    pub(super) fn retained_storages(
-        &mut self,
-        subjects: &[BoundDependencySubject],
-    ) -> Result<Vec<bray_ir::MirStorageId>, LoweringError> {
-        let mut storages = Vec::new();
-
-        for subject in subjects {
-            let identity = match subject {
-                BoundDependencySubject::Storage(identity) => *identity,
-                BoundDependencySubject::StorageAccess(access) => {
-                    self.input.storage_plan().root_identity(*access).unwrap_or_else(|| {
-                        panic!("lowering contract violation: MissingStorageIdentity {value:?}", value = *access)
-                    })
-                }
-                BoundDependencySubject::BorrowCapability(_)
-                | BoundDependencySubject::ScopedCapability(_)
-                | BoundDependencySubject::ImplementationWitness(_)
-                | BoundDependencySubject::ImplementationRequirement(_)
-                | BoundDependencySubject::ProductStatic(_)
-                | BoundDependencySubject::ExactThreadStatic(_)
-                | BoundDependencySubject::LifecycleObligation(_) => continue,
-            };
-
-            let storage = self.input.storage_plan().identity(identity).unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingStorageIdentityRecord {value:?}",
-                    value = identity
-                )
-            });
-
-            // Static dependencies retain their product or thread owner, not frame-local storage.
-            if matches!(storage, bray_bound_tree::StorageIdentity::Static(_)) {
-                continue;
-            }
-
-            let ty = self.storage_identity_type(identity);
-            let origin = bray_bound_tree::BoundNodeOrigin::source(self.input.unit().key().source());
-
-            storages.push(self.place_for_identity(identity, ty, origin)?.storage());
-        }
-
-        // Inputs already evaluated for a pending call or construction survive later awaits.
-        storages.extend(self.input_temporaries.iter().map(|input| input.place.storage()));
-
-        // Entry initializes every guard, including guards for values created after resumption.
-        storages.extend(self.initialization_guards.values().flat_map(|state| {
-            std::iter::once(state.guard.storage()).chain(state.parts.iter().map(|part| part.guard.storage()))
-        }));
-
-        storages.extend(
-            self.scoped_guards
-                .values()
-                .flat_map(|state| [state.entered.storage(), state.admitted.storage()]),
-        );
-
-        storages.sort_unstable();
-        storages.dedup();
-
-        Ok(storages)
-    }
-
     pub(super) fn frame_affinity(&self) -> bray_runtime_interface::ProtectedFrameAffinity {
         frame_affinity(self.input.frame_dependencies())
     }

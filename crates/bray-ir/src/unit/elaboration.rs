@@ -2,6 +2,7 @@ mod apply;
 mod ends;
 mod flags;
 mod plan;
+mod prune;
 #[cfg(test)]
 mod tests;
 
@@ -10,3 +11,4 @@ pub use plan::{
     MirCleanupPlan, MirCleanupScalars, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction, MirExitCleanup,
     MirMatchedEnds, MirValueEnd,
 };
+pub use prune::prune_cleanup;

@@ -9,3 +9,5 @@ mod represented;
 mod runtime_contracts;
 mod targets;
 mod type_fixtures;
+
+pub(in crate::compilation) use lifecycle_fixtures::composed_lifecycle;

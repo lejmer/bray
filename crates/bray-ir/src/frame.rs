@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use bray_base::{shared_slice, sorted_unique_shared_slice};
+use bray_base::shared_slice;
 use bray_runtime_interface::{
     ExecutionLaneRequirement, ProtectedAsyncFrameId, ProtectedFrameAbiVersions, ProtectedFrameAffinity,
     RuntimeAbiVersion,
@@ -47,22 +47,16 @@ pub struct MirFrameRetention {
     affinity: ProtectedFrameAffinity,
     completion_cleanup: bool,
     lane_requirements: [&'static [ExecutionLaneRequirement]; 3],
-    initialized_storages: Arc<[MirStorageId]>,
 }
 
 impl MirFrameRetention {
-    /// Retains the checked broadcast entry, execution requirements and live storage.
-    pub fn new(
-        broadcast: MirBlockId,
-        lane_requirements: impl IntoIterator<Item = ExecutionLaneRequirement>,
-        initialized_storages: impl IntoIterator<Item = MirStorageId>,
-    ) -> Self {
+    /// Retains the checked broadcast entry and execution requirements.
+    pub fn new(broadcast: MirBlockId, lane_requirements: impl IntoIterator<Item = ExecutionLaneRequirement>) -> Self {
         Self {
             broadcast,
             affinity: ProtectedFrameAffinity::Movable,
             completion_cleanup: false,
             lane_requirements: [ExecutionLaneRequirement::set(lane_requirements), &[], &[]],
-            initialized_storages: sorted_unique_shared_slice(initialized_storages),
         }
     }
 
@@ -123,15 +117,6 @@ impl MirFrameRetention {
 
     pub(crate) fn remap_local_ids(&mut self, mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping) {
         self.broadcast = mappings.block(self.broadcast);
-
-        for storage in Arc::make_mut(&mut self.initialized_storages) {
-            *storage = mappings.storage(*storage);
-        }
-    }
-
-    /// Returns storages known to be initialized when this state is entered.
-    pub fn initialized_storages(&self) -> &[MirStorageId] {
-        &self.initialized_storages
     }
 }
 
@@ -347,7 +332,7 @@ mod tests {
                 .is_err()
         );
 
-        let state = MirFrameState::new(MirFrameStateId::new(0), entry, crate::MirFrameRetention::new(entry, [], []));
+        let state = MirFrameState::new(MirFrameStateId::new(0), entry, crate::MirFrameRetention::new(entry, []));
 
         assert!(
             std::panic::catch_unwind(|| {
@@ -357,7 +342,7 @@ mod tests {
         );
 
         let non_contiguous =
-            MirFrameState::new(MirFrameStateId::new(1), entry, crate::MirFrameRetention::new(entry, [], []));
+            MirFrameState::new(MirFrameStateId::new(1), entry, crate::MirFrameRetention::new(entry, []));
 
         assert!(
             std::panic::catch_unwind(|| {

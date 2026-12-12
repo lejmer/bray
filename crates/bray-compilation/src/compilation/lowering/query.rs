@@ -244,6 +244,7 @@ impl Compilation {
         })?;
 
         let mir = self.elaborate_lowered_cleanup(mir, key, cancellation)?;
+        let mir = bray_lowering::prune_cleanup(mir).map_err(FactQueryError::MirCapacity)?;
 
         if let Some(profile) = self.state.fact_runtime.profile() {
             profile.record_metric(bray_profile::ProfileMetricKind::MirUnits, 1);

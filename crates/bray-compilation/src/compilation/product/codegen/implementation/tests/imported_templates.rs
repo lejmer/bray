@@ -420,12 +420,11 @@ fn imported_completed_results_retain_concrete_cleanup_lanes() {
         assert!(state.retention().is_completion_cleanup());
 
         assert!(
-            state.retention().initialized_storages().iter().any(|storage| {
-                instance
-                    .mir()
-                    .storage(*storage)
-                    .is_some_and(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::FrameCompletion))
-            }),
+            instance
+                .mir()
+                .storages()
+                .iter()
+                .any(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::FrameCompletion)),
             "imported generic cleanup retains its completed owner storage"
         );
 

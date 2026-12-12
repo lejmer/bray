@@ -6,6 +6,7 @@ pub(crate) mod local_id_remap;
 mod model;
 pub(crate) mod reconstruction;
 mod reverse_loop;
+mod shields;
 mod splice;
 mod substitution;
 mod validation;
@@ -13,7 +14,7 @@ mod validation;
 pub use builder::MirUnitBuilder;
 pub use elaboration::{
     MirCleanupPlan, MirCleanupScalars, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction, MirExitCleanup,
-    MirMatchedEnds, MirValueEnd, elaborate_cleanup,
+    MirMatchedEnds, MirValueEnd, elaborate_cleanup, prune_cleanup,
 };
 pub use error::MirCapacityError;
 pub use kind::MirUnitKind;
@@ -23,5 +24,6 @@ pub use model::{
 };
 pub use reconstruction::{MirReconstructionMappings, reachable_blocks, reconstruct_reachable, reconstruct_with_edits};
 pub use reverse_loop::MirReverseLoop;
+pub use shields::unobservable_shields;
 pub use splice::{MirInlineParameters, append_cleanup_continuation, inline_call};
 pub use validation::{MirValidationError, MirValidationSite, MirValidationSubject};
