@@ -20,6 +20,6 @@ mod requirements;
 mod scoped;
 
 pub use asynchronous::lower_execution_requirements;
-pub use elaboration::{elaborate_cleanup, elaborated_cleanup_parts};
+pub use elaboration::elaborate_cleanup;
 pub use error::LoweringError;
 pub use lowerer::lower_unit;

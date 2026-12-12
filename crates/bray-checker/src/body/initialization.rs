@@ -24,6 +24,9 @@ pub enum InitializationStatus {
 pub struct InitializationState {
     maybe_initialized: DenseSet<MovePathId>,
     maybe_uninitialized: DenseSet<MovePathId>,
+    /// The paths that may hold a value while the path directly around them doesn't, or the other way around. Two paths
+    /// that may each be initialized and uninitialized can still always agree, which the other sets don't tell.
+    maybe_apart: DenseSet<MovePathId>,
 }
 
 impl InitializationState {
@@ -31,6 +34,7 @@ impl InitializationState {
         Self {
             maybe_initialized: DenseSet::empty(paths.len()),
             maybe_uninitialized: DenseSet::empty(paths.len()),
+            maybe_apart: DenseSet::empty(paths.len()),
         }
     }
 
@@ -57,29 +61,67 @@ impl InitializationState {
         (self.maybe_initialized.contains(path), self.maybe_uninitialized.contains(path))
     }
 
-    fn initialize(&mut self, paths: &MovePaths, path: MovePathId) {
+    /// Returns whether a path and every part of it hold a value on the same control-flow paths.
+    pub(super) fn holds_together(&self, paths: &MovePaths, path: MovePathId) -> bool {
+        let mut together = true;
+
+        paths.for_each_in(path, |part| together &= part == path || !self.maybe_apart.contains(part));
+
+        together
+    }
+
+    /// Gives a path and every part of it one state.
+    fn replace(&mut self, paths: &MovePaths, path: MovePathId, initialized: bool) {
+        let apart = self.differs_around(paths, path, initialized);
+
         paths.for_each_in(path, |part| {
-            self.maybe_initialized.insert(part);
-            self.maybe_uninitialized.remove(part);
+            self.maybe_initialized.set(part, initialized);
+            self.maybe_uninitialized.set(part, !initialized);
+            self.maybe_apart.set(part, part == path && apart);
         });
     }
 
-    /// Adds what an effect that may reach a path leaves, without removing what the path held.
-    fn gain(&mut self, path: MovePathId, initialized: bool, uninitialized: bool) {
-        if initialized {
-            self.maybe_initialized.insert(path);
+    /// Adds the state an effect leaves in a path and every part of it when it reaches them, without removing what they
+    /// held.
+    fn gain(&mut self, paths: &MovePaths, path: MovePathId, initialized: bool) {
+        // The effect reaches the parts whenever it reaches the path, so they differ from it only where they already did.
+        if self.differs_around(paths, path, initialized) {
+            self.maybe_apart.insert(path);
         }
 
-        if uninitialized {
+        paths.for_each_in(path, |part| self.gain_own(part, initialized));
+    }
+
+    /// Adds the state an effect leaves in some part of a path that the body doesn't name.
+    fn gain_inside(&mut self, paths: &MovePaths, path: MovePathId, initialized: bool) {
+        if self.differs_around(paths, path, initialized) {
+            self.maybe_apart.insert(path);
+        }
+
+        for part in paths.children(path) {
+            self.maybe_apart.insert(*part);
+        }
+
+        self.gain_own(path, initialized);
+    }
+
+    fn gain_own(&mut self, path: MovePathId, initialized: bool) {
+        if initialized {
+            self.maybe_initialized.insert(path);
+        } else {
             self.maybe_uninitialized.insert(path);
         }
     }
 
-    fn uninitialize(&mut self, paths: &MovePaths, path: MovePathId) {
-        paths.for_each_in(path, |part| {
-            self.maybe_initialized.remove(part);
-            self.maybe_uninitialized.insert(part);
-        });
+    /// Returns whether the path directly around `path` may have another state than `initialized`.
+    fn differs_around(&self, paths: &MovePaths, path: MovePathId, initialized: bool) -> bool {
+        paths.parent(path).is_some_and(|around| {
+            if initialized {
+                self.maybe_uninitialized.contains(around)
+            } else {
+                self.maybe_initialized.contains(around)
+            }
+        })
     }
 }
 
@@ -108,17 +150,16 @@ impl<'body> InitializationAnalysis<'body> {
     ) {
         let paths = self.facts.move_paths();
 
-        let (initialized, uninitialized) = match effect {
-            MirPlaceEffect::Move | MirPlaceEffect::End => (false, true),
-            MirPlaceEffect::Initialize | MirPlaceEffect::Assign => (true, false),
+        let initialized = match effect {
+            MirPlaceEffect::Move | MirPlaceEffect::End => false,
+            MirPlaceEffect::Initialize | MirPlaceEffect::Assign => true,
             MirPlaceEffect::Read | MirPlaceEffect::Borrow(_) | MirPlaceEffect::Update => return,
         };
 
         let tracked = paths.reach(storage, projections, |path, reach| match reach {
-            PathReach::Exactly if initialized => state.initialize(paths, path),
-            PathReach::Exactly => state.uninitialize(paths, path),
-            PathReach::Maybe => paths.for_each_in(path, |part| state.gain(part, initialized, uninitialized)),
-            PathReach::MaybeInside => state.gain(path, initialized, uninitialized),
+            PathReach::Exactly => state.replace(paths, path, initialized),
+            PathReach::Maybe => state.gain(paths, path, initialized),
+            PathReach::MaybeInside => state.gain_inside(paths, path, initialized),
         });
 
         // A place behind a dereference is never moved, and a slice is a view that holds no value of its own.
@@ -145,11 +186,7 @@ impl ForwardAnalysis for InitializationAnalysis<'_> {
         let mut state = InitializationState::unreached(paths);
 
         for (storage, data) in self.unit.storages_with_ids() {
-            if starts_initialized(data.kind()) {
-                state.initialize(paths, paths.root(storage));
-            } else {
-                state.uninitialize(paths, paths.root(storage));
-            }
+            state.replace(paths, paths.root(storage), starts_initialized(data.kind()));
         }
 
         state
@@ -173,8 +210,9 @@ impl ForwardAnalysis for InitializationAnalysis<'_> {
     fn join(&self, state: &mut Self::State, _: MirBlockId, incoming: &Self::State) -> bool {
         let initialized = state.maybe_initialized.union_with(&incoming.maybe_initialized);
         let uninitialized = state.maybe_uninitialized.union_with(&incoming.maybe_uninitialized);
+        let apart = state.maybe_apart.union_with(&incoming.maybe_apart);
 
-        initialized || uninitialized
+        initialized || uninitialized || apart
     }
 }
 

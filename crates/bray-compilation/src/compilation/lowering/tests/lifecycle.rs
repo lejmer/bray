@@ -3861,3 +3861,117 @@ fn a_consumed_box_releases_only_its_storage() {
 
     assert!(!ends.is_empty() && ends.iter().all(|released| *released), "{mir:?}");
 }
+
+#[test]
+fn a_partly_moved_union_ends_its_payload_only_where_the_variant_is_active() {
+    assert_parts_end_only_where_they_exist(
+        r#"
+        module app;
+        struct Guard { finalize() {} }
+        union Pair
+        {
+            Both(pos first: Guard, pos second: Guard);
+            Neither;
+        }
+        func sink(pos value: Guard) {}
+        func open(pos owner: Pair)
+        {
+            match consume owner { case Pair.Both(first, _) { sink(first); } case Pair.Neither {} }
+        }
+        "#,
+    );
+}
+
+#[test]
+fn a_partly_moved_nullable_ends_its_value_only_where_it_is_present() {
+    assert_parts_end_only_where_they_exist(
+        r#"
+        module app;
+        struct Guard { finalize() {} }
+        func sink(pos value: Guard) {}
+        func open(pos owner: Guard?)
+        {
+            match consume owner { case ?value { sink(value); } case none {} }
+        }
+        "#,
+    );
+}
+
+/// Checks that `open` ends parts of its first parameter, and that every path to such an end passes the matched edge of
+/// a test of the pattern that the part needs, such as the active variant of a union payload member.
+fn assert_parts_end_only_where_they_exist(source: &str) {
+    let compilation = compilation(source);
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+
+    let lowered = crate::test_support::source_function_lowering(&compilation, "open");
+    let mir = lowered_mir(&lowered);
+
+    assert_eq!(mir.validate(), Ok(()));
+
+    let owner = mir
+        .storages_with_ids()
+        .find(|(_, storage)| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))
+        .map(|(id, _)| id)
+        .expect("`owner` has its parameter storage");
+
+    let part_ends = mir
+        .blocks_with_ids()
+        .flat_map(|(block, data)| data.operations().iter().map(move |operation| (block, *operation)))
+        .filter_map(
+            |(block, operation)| match mir.operation(operation).expect("a listed operation exists").kind() {
+                MirOperationKind::Cleanup { place, .. } | MirOperationKind::Destroy { place, .. }
+                    if place.storage() == owner =>
+                {
+                    let first = place.projections().first()?;
+
+                    Some((block, first.kind().required_pattern()?))
+                }
+                _ => None,
+            },
+        )
+        .collect::<Vec<_>>();
+
+    assert!(!part_ends.is_empty(), "`open` ends parts of `owner`: {mir:?}");
+
+    for (block, pattern) in part_ends {
+        let mut reached = BTreeSet::new();
+        let mut pending = vec![mir.entry()];
+
+        while let Some(next) = pending.pop() {
+            if !reached.insert(next) {
+                continue;
+            }
+
+            let data = mir.block(next).expect("a successor belongs to the body");
+
+            for operation in data.operations() {
+                mir.operation(*operation)
+                    .expect("a listed operation exists")
+                    .kind()
+                    .for_each_retained_block(|retained| pending.push(retained));
+            }
+
+            match data.terminator().kind() {
+                MirTerminatorKind::PatternBranch {
+                    subject: bray_ir::MirOperand::Copy(subject),
+                    predicate,
+                    unmatched,
+                    ..
+                } if subject.storage() == owner && subject.projections().is_empty() && *predicate == pattern => {
+                    pending.push(unmatched.target());
+                }
+                terminator => terminator.for_each_successor(|successor| pending.push(successor)),
+            }
+        }
+
+        assert!(
+            !reached.contains(&block),
+            "a part of `owner` that needs {pattern:?} ends in {block:?}, which a path reaches without that test: {mir:?}"
+        );
+    }
+}

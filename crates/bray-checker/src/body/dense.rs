@@ -48,6 +48,15 @@ impl<I: DenseIndex> DenseSet<I> {
         self.words[word] &= !bit;
     }
 
+    /// Adds or removes `item`.
+    pub fn set(&mut self, item: I, contained: bool) {
+        if contained {
+            self.insert(item);
+        } else {
+            self.remove(item);
+        }
+    }
+
     /// Adds every member of `other` and returns whether the set changed.
     pub fn union_with(&mut self, other: &Self) -> bool {
         assert_eq!(self.words.len(), other.words.len(), "dense sets of one body share their domain");
