@@ -31,9 +31,9 @@ The expression has the form:
 Array generator source resolution follows [Iteration source resolution](iteration-source-resolution.md).
 
 The pattern is checked against the source element type and must be irrefutable for that type. It can introduce one or
-more bindings. Each iteration creates fresh bindings scoped to the iteration body, which are not visible in the source expression.
-The bindings are destroyed or ended at the end of each iteration according to ownership, borrowing, destruction, and
-finalization rules.
+more bindings. Each iteration creates fresh bindings scoped to the iteration body, which are not visible in the source
+expression. The bindings are destroyed or ended at the end of each iteration according to ownership, borrowing,
+destruction, and finalization rules.
 
 The iteration body is a block expression in yield-capable array-generator context. A `yield` supplies an element to the
 nearest enclosing array generator region.

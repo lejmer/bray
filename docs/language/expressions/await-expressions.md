@@ -1,6 +1,7 @@
 # Await expressions
 
-Syntax follows the [expression roots and precedence structure grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
+Syntax follows the [expression roots and precedence structure
+grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
 
 An await expression consumes an async computation into the current task.
 

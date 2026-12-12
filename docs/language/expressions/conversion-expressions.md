@@ -1,6 +1,7 @@
 # Conversion expressions
 
-Syntax follows the [expression roots and precedence structure grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
+Syntax follows the [expression roots and precedence structure
+grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
 
 A **conversion expression** explicitly converts a source expression to a target type.
 
@@ -183,7 +184,8 @@ The participating `CheckedConvertTo<Target>` implementation selects `E` through 
 The standard library provides `std.numeric.IntegerCheckedConversion` for integer sources and targets. Consumers make
 that implementation, the source and target `std.numeric.Integer` and `std.numeric.IntegerBits` implementations,
 and the target `std.numeric.IntegerFromBits` implementation visible with `using` declarations.
-It selects the compiler-known `ConversionError` type and returns `ConversionError.OutOfRange` when the value does not fit.
+It selects the compiler-known `ConversionError` type and returns `ConversionError.OutOfRange` when the value does not
+fit.
 
 Other fallible conversions may select their own error types.
 
@@ -277,8 +279,8 @@ Fallible conversion calls do not create implicit conversions for calls, assignme
 construction, or pattern matching.
 
 After selection, the compiler checks that the source value or access path satisfies the conversion contract's type,
-ownership, initialization, effect, and capability requirements. Values created or consumed by the conversion retain their
-destruction and finalization obligations under [expression ownership](expression-ownership.md).
+ownership, initialization, effect, and capability requirements. Values created or consumed by the conversion retain
+their destruction and finalization obligations under [expression ownership](expression-ownership.md).
 
 A conversion expression can require conditions declared by the selected conversion contract.
 

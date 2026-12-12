@@ -1,10 +1,11 @@
 # Literal expressions
 
 [Lexical grammar](../lexical-grammar.md#numeric-literals) defines numeric token spelling.
-[Character](../lexical-grammar.md#character-literals) and [string](../lexical-grammar.md#string-literals) sections define
-their token spelling and escapes.
+[Character](../lexical-grammar.md#character-literals) and [string](../lexical-grammar.md#string-literals) sections
+define their token spelling and escapes.
 
-Syntax follows the [expression roots and precedence structure grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
+Syntax follows the [expression roots and precedence structure
+grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
 
 A **literal expression** directly denotes a literal value written in source text.
 

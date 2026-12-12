@@ -10,7 +10,8 @@ The block-level declaration forms are:
 Local binding declarations introduce local bindings.
 
 Local binding declaration rules are defined in
-[Local binding declarations inside block expressions](../expressions/local-binding-declarations-inside-block-expressions.md).
+[Local binding declarations inside block
+expressions](../expressions/local-binding-declarations-inside-block-expressions.md).
 
 A block-level constant declaration introduces a named compile-time value scoped to the block region.
 

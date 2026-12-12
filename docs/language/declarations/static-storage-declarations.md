@@ -396,8 +396,8 @@ A product with runtime storage follows this order:
 4. Close new source entry, foreign entry, callback entry, and native-thread attachment for the teardown set.
 5. Check cleanup eligibility against in-flight runs and external roots reaching domains in the teardown set.
 6. Clean each eligible attachment domain on its exact thread, drain its dependent incidents and complete detachment.
-7. Clean eligible product domains, draining dependent incidents before releasing the dependencies they need. Each consumer
-   domain completes before a provider domain it retains.
+7. Clean eligible product domains, draining dependent incidents before releasing the dependencies they need. Each
+   consumer domain completes before a provider domain it retains.
 8. Drain any remaining cleanup incidents while their required services and providers remain available.
 9. Shut down runtime lanes, platform services, loaders, and host resources that static cleanup could require.
 
@@ -431,9 +431,9 @@ native thread.
 
 Product teardown closes new attachments. Existing attachments prevent terminal release until their exact-thread cleanup
 and detachment complete. A blocked shutdown attempt preserves pending ownership and the services required for that work.
-If a foreign host abandons an attachment or ends a thread without satisfying its detach contract, graceful product unload
-cannot claim to have completed.
-Catastrophic process or host termination remains outside source lifecycle guarantees.
+If a foreign host abandons an attachment or ends a thread without satisfying its detach contract, graceful product
+unload cannot claim to have completed. Catastrophic process or host termination remains outside source lifecycle
+guarantees.
 
 ## Cleanup failures
 

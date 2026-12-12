@@ -33,9 +33,10 @@ async main is driven as a host-owned root task on the distinguished main-thread 
 source-owned tasks, threads, processes, budgets, and cleanup incidents before terminal publication.
 
 Host shutdown then maps the terminal record, drains reports and closes entry. Cleanup eligibility follows in-flight
-entries and external dependencies. A blocked explicit attempt returns with the caller's unresolved shutdown owner and preserves admitted
-resident fallback. Eligible cleanup follows dependency order and structural ties on the required exact thread, then
-ends runtime infrastructure and process-scoped resources. Every provider dependency retains code and statics together.
+entries and external dependencies. A blocked explicit attempt returns with the caller's unresolved shutdown owner and
+preserves admitted resident fallback. Eligible cleanup follows dependency order and structural ties on the required
+exact thread, then ends runtime infrastructure and process-scoped resources. Every provider dependency retains code and
+statics together.
 
 The executable product selects one conforming runtime. `std.thread.Thread<T>`, `std.process.Process<T>`, parallel
 algorithms, channels, synchronization, checkpoints, timers, and concurrent combinators remain ordinary standard-library

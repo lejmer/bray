@@ -62,8 +62,8 @@ pkg.api.Type;
 The left side resolves to a module, package, type, value, or access path.
 
 A named path into another logical module requires a matching `using` declaration, including paths within the current
-package. A fully qualified path identifies its target but does not declare the dependency. Local `internal` and `trusted`
-do not supply a missing dependency declaration.
+package. A fully qualified path identifies its target but does not declare the dependency. Local `internal` and
+`trusted` do not supply a missing dependency declaration.
 
 References within the current logical module need no self-import. See
 [Using declarations](../modules-and-packages/using-declarations.md) for path coverage and split-module scope.

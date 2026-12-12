@@ -468,7 +468,8 @@ Observing a path expression preserves ownership.
 
 Borrowing a path expression creates a borrow of the reached storage.
 
-Mutably borrowing a path expression requires mutation authority and [borrow compatibility](../ownership-and-borrowing/borrow-rules.md).
+Mutably borrowing a path expression requires mutation authority and [borrow
+compatibility](../ownership-and-borrowing/borrow-rules.md).
 
 Moving from a path expression moves the reached value when the reached value is owned and the type is not copied
 instead.

@@ -137,9 +137,9 @@ A **non-local completion** exits the current expression region through a control
 
 A **condition** is a proposition guaranteed by the language rules at a particular program point.
 
-A **predicate** is a named contract-level relation. A **predicate expression** is an expression checked in the restricted
-context used for predicate bodies and contract conditions. The distinction and permitted operations are defined in
-[predicates and predicate expressions](contracts-and-trust/predicates-and-predicate-expressions.md).
+A **predicate** is a named contract-level relation. A **predicate expression** is an expression checked in the
+restricted context used for predicate bodies and contract conditions. The distinction and permitted operations are
+defined in [predicates and predicate expressions](contracts-and-trust/predicates-and-predicate-expressions.md).
 
 A **contract** is a caller-visible semantic obligation or guarantee attached to a declaration, type, trait,
 implementation, or lifecycle operation.
@@ -158,9 +158,10 @@ A **capability** is named authority to perform an operation that ordinary safe B
 authority.
 
 Contract, predicate, flow-sensitive contract reasoning, trusted-capability, trusted-obligation, witness-value, and
-trust-boundary rules are defined in [contract clauses](contracts-and-trust/contract-clauses.md), [contract reasoning](contracts-and-trust/contract-reasoning.md),
-[trusted caller obligations](contracts-and-trust/trusted-caller-obligations.md), and
-[trust boundaries](contracts-and-trust/trust-boundaries.md).
+trust-boundary rules are defined in [contract clauses](contracts-and-trust/contract-clauses.md), [contract
+reasoning](contracts-and-trust/contract-reasoning.md), [trusted caller
+obligations](contracts-and-trust/trusted-caller-obligations.md), and [trust
+boundaries](contracts-and-trust/trust-boundaries.md).
 
 ---
 

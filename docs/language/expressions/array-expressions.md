@@ -55,7 +55,8 @@ Each inner array expression is checked against `[i32; 2]`.
 
 Each inner array expression follows the same array-expression rules recursively.
 
-Every supplied element expression must satisfy [value type acceptance](expression-context.md#value-type-acceptance) for the array element type.
+Every supplied element expression must satisfy [value type acceptance](expression-context.md#value-type-acceptance) for
+the array element type.
 
 An array expression is fully initialized when every element is fully initialized.
 

@@ -62,7 +62,12 @@ trusted func copy_bytes_unchecked(
     requires(
         trusted core.memory.valid_write(pointer = destination, count = count),
         trusted core.memory.valid_read(pointer = source, count = count),
-        trusted core.memory.non_overlapping(left = destination, left_count = count, right = source, right_count = count),
+        trusted core.memory.non_overlapping(
+            left = destination,
+            left_count = count,
+            right = source,
+            right_count = count,
+        ),
     )
     uses(raw_memory)
 {

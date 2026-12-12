@@ -7,8 +7,9 @@ the conditions a target must satisfy before module bodies are checked.
 
 ## Target-gated module contributions
 
-[Module contribution gates](../targets-layout-abi-and-raw-memory/target-constraints-and-gates.md#module-contribution-gates)
-defines `@target(...)` selection. For example:
+[Module contribution
+gates](../targets-layout-abi-and-raw-memory/target-constraints-and-gates.md#module-contribution-gates) defines
+`@target(...)` selection. For example:
 
 ```bray
 @target(target.atomic.U64)

@@ -1,6 +1,7 @@
 # Assertion expressions
 
-Syntax follows the [expression roots and precedence structure grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
+Syntax follows the [expression roots and precedence structure
+grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
 
 An **assertion expression** checks an ordinary boolean condition at runtime.
 
@@ -12,7 +13,8 @@ The syntax is:
 
 The condition is an expression that must produce `bool`.
 
-The message, when present, must satisfy [value type acceptance](expression-context.md#value-type-acceptance) for `string`.
+The message, when present, must satisfy [value type acceptance](expression-context.md#value-type-acceptance) for
+`string`.
 
 Examples:
 
@@ -54,9 +56,9 @@ Condition-context rules are defined in [Contract reasoning](../contracts-and-tru
 An assertion expression does not satisfy trusted caller obligations and does not grant trusted implementation
 capabilities.
 
-The assertion's condition and any evaluated message retain their ordinary type, ownership, borrowing, mutation-authority,
-effect, capability, and trusted-obligation requirements under [expression context](expression-context.md). Successful
-assertions refine conditions under the contract reasoning rules above.
+The assertion's condition and any evaluated message retain their ordinary type, ownership, borrowing,
+mutation-authority, effect, capability, and trusted-obligation requirements under [expression
+context](expression-context.md). Successful assertions refine conditions under the contract reasoning rules above.
 
 ## Navigation
 

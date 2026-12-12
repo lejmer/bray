@@ -57,9 +57,10 @@ carries body effects, capabilities, execution requirements, and lifecycle behavi
 A static function call participates in overload resolution when the path resolves to an overload declaration.
 
 A static function call first selects exactly one callable through path resolution, argument mapping and
-[argument type matching](arguments.md#argument-type-matching), explicit generic substitution and static constraints, target availability, and overload resolution.
-Ordinary call checking then validates ownership, borrowing, mutation authority, dependency contracts, capabilities,
-effects, trusted obligations, and contract guarantees for that selected callable.
+[argument type matching](arguments.md#argument-type-matching), explicit generic substitution and static constraints,
+target availability, and overload resolution. Ordinary call checking then validates ownership, borrowing, mutation
+authority, dependency contracts, capabilities, effects, trusted obligations, and contract guarantees for that selected
+callable.
 
 Static callee path resolution is a checking step and has no runtime evaluation order.
 

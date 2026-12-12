@@ -38,9 +38,10 @@ while let Some(value) = iterator.next() && ready(value)
 }
 ```
 
-A failed match or false boolean operand is natural loop exhaustion. It selects `else` when present and contributes the same result and
-ownership state as an ordinary false condition. Failed attempts introduce no bindings. Body bindings are unavailable
-in `else`, the next initializer, and after the loop. `continue` starts a new attempt and `break` bypasses `else`.
+A failed match or false boolean operand is natural loop exhaustion. It selects `else` when present and contributes the
+same result and ownership state as an ordinary false condition. Failed attempts introduce no bindings. Body bindings are
+unavailable in `else`, the next initializer, and after the loop. `continue` starts a new attempt and `break` bypasses
+`else`.
 
 The condition expression must have type `bool`.
 
@@ -83,8 +84,8 @@ An else body that completes naturally contributes `unit`.
 If a while expression has result type `unit`, a false-condition exit without an else body is valid.
 
 If a while expression has a result type other than `unit`, each reachable normal exit must use `break` to supply a value
-that satisfies [value type acceptance](expression-context.md#value-type-acceptance) for that result type. A path that ends
-in a `never` expression supplies no value.
+that satisfies [value type acceptance](expression-context.md#value-type-acceptance) for that result type. A path that
+ends in a `never` expression supplies no value.
 
 An else body is required when the while expression result type is not `unit` and the false-condition path is reachable.
 

@@ -18,7 +18,8 @@ break;
 
 The operand of `break value` is evaluated exactly once.
 
-The break value must satisfy [value type acceptance](expression-context.md#value-type-acceptance) for the target region's result type.
+The break value must satisfy [value type acceptance](expression-context.md#value-type-acceptance) for the target
+region's result type.
 
 `break;` is shorthand for `break unit;`.
 

@@ -87,8 +87,8 @@ because one external symbol cannot identify multiple closed substitutions.
 An immutable exported static keeps its ordinary Bray access surface. Foreign mutation violates its ABI contract.
 
 An exported `static mut` declares storage that foreign code may mutate. It is valid only as a trusted native-symbol
-declaration in a trusted module, and source references produce `DataPointer<T>` rather than an ordinary safe access path.
-Bray code uses the same trusted raw-memory and synchronization rules as any other externally mutable storage.
+declaration in a trusted module, and source references produce `DataPointer<T>` rather than an ordinary safe access
+path. Bray code uses the same trusted raw-memory and synchronization rules as any other externally mutable storage.
 Interior-mutation types remain the ordinary choice for mutable product statics that are not exposed as native data
 symbols.
 

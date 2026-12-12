@@ -1,6 +1,7 @@
 # With expressions
 
-Syntax follows the [expression roots and precedence structure grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
+Syntax follows the [expression roots and precedence structure
+grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
 
 A **with expression** enters scoped lifecycle behavior for a resource and evaluates a body while the scoped capability
 is active.

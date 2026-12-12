@@ -13,7 +13,8 @@ borrowing, mutation authority, destruction, finalization, contracts, and layout.
 
 Named types have identity, while structural forms produce types under their type-form rules. Product types define
 named-field structure. Bodyless structs are structurally opaque and are incomplete unless an explicit size and
-alignment provide complete opaque storage. A final `[T; ..]` field gives a `@layout(c)` product flexible trailing storage.
+alignment provide complete opaque storage. A final `[T; ..]` field gives a `@layout(c)` product flexible trailing
+storage.
 
 Union types define closed alternatives with one semantic active variant. `@layout(c, tag = none)` provides overlapping
 C storage without a represented tag while retaining that semantic active variant.

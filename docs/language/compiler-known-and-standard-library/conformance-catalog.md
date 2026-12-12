@@ -175,8 +175,8 @@ The reserved compiler-known paths are:
 
 The atomic and target-control declarations follow their
 [atomic operation](../async-and-concurrency/atomic-operation-contracts.md) and
-[target-control](../targets-layout-abi-and-raw-memory/target-control-and-inline-assembly.md) rules. Naming a support type
-does not make an operation available on an unsupported target.
+[target-control](../targets-layout-abi-and-raw-memory/target-control-and-inline-assembly.md) rules. Naming a support
+type does not make an operation available on an unsupported target.
 
 No compiler-known declaration is owned by the `std` package. The `std` root is reserved exclusively for ordinary
 standard-library packages and their declarations.
@@ -288,7 +288,8 @@ The exact `std.memory` signatures and contracts are defined by
 [the standard-library memory surface](../targets-layout-abi-and-raw-memory/standard-library-memory-surface.md),
 [layout helpers](../targets-layout-abi-and-raw-memory/layout-helpers.md), and
 [raw allocation and buffers](../targets-layout-abi-and-raw-memory/raw-allocation-and-buffers.md), and
-[uninitialized storage and anchored borrows](../targets-layout-abi-and-raw-memory/uninitialized-storage-and-anchored-borrows.md).
+[uninitialized storage and anchored
+borrows](../targets-layout-abi-and-raw-memory/uninitialized-storage-and-anchored-borrows.md).
 
 The raw-pointer declarations are available only when the target provides raw memory.
 

@@ -70,8 +70,8 @@ Borrowed lookup does not allocate or copy the queried value. Stored keys cannot 
 Mutable map iteration permits value mutation while keeping keys shared. Hash iteration order is unspecified.
 
 Ordered collections require a consistent, transitive total key ordering. They iterate in ascending order unless reverse
-traversal is explicit. Range bounds distinguish inclusion and exclusion. Lookup, insertion, and removal are logarithmic, including
-for already sorted input. Removal transfers owned values where the operation's result provides them.
+traversal is explicit. Range bounds distinguish inclusion and exclusion. Lookup, insertion, and removal are logarithmic,
+including for already sorted input. Removal transfers owned values where the operation's result provides them.
 
 ## Hashing and ordering
 

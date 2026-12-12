@@ -1,6 +1,7 @@
 # Borrow expressions
 
-Syntax follows the [expression roots and precedence structure grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
+Syntax follows the [expression roots and precedence structure
+grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
 
 A **borrow expression** creates a non-owning access path to reached storage.
 
@@ -39,7 +40,8 @@ exclusivity.
 returning, reborrowing, nesting, and lifetime validity for borrow values.
 
 [Contract and borrow validity](../ownership-and-borrowing/contract-and-borrow-validity.md) defines preservation through
-observation and invalidation through mutation, movement, destruction, reinitialization, finalization, or capability loss.
+observation and invalidation through mutation, movement, destruction, reinitialization, finalization, or capability
+loss.
 
 ## Navigation
 

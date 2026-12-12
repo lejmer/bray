@@ -90,8 +90,9 @@ Exhaustive handling of a closed union accounts for every variant.
 
 Coverage checking for unions uses the union's closed variant set.
 
-Normal exits after union variant matching follow [result type merging](../expressions/expression-results.md#result-type-merge)
-and [flow-state merging](../expressions/expression-results.md#flow-state-merge).
+Normal exits after union variant matching follow [result type
+merging](../expressions/expression-results.md#result-type-merge) and [flow-state
+merging](../expressions/expression-results.md#flow-state-merge).
 
 ## Navigation
 

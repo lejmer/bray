@@ -6,8 +6,8 @@ Copying creates a separate value with the same abstract value as the source and 
 not move from the source access path, which remains initialized and usable under its previous ownership and capability
 state.
 
-A copy cannot fail, call user-defined code, perform I/O, allocate source-visible resources, access raw memory, or require
-trusted caller obligations.
+A copy cannot fail, call user-defined code, perform I/O, allocate source-visible resources, access raw memory, or
+require trusted caller obligations.
 
 Any operation that can fail, allocate source-visible resources, perform domain-specific duplication, preserve identity,
 duplicate external resources, or run user-defined behavior is an explicit named operation such as `clone`, `duplicate`,

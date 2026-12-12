@@ -15,7 +15,8 @@ unavailable C mapping contributes no approximate replacement type.
 Borrowed and owned C strings have separate types. Narrow strings preserve raw byte units and do not assume UTF-8 until
 text conversion is requested. `OwnedNarrowString.from_bytes` copies raw units, `from_utf8` names text encoding, and
 `BorrowedNarrowString.to_string` decodes UTF-8. The wide forms use the target's `WCHAR` representation to choose UTF-16
-or UTF-32 for text conversion. Invalid encoding and interior NUL units produce `StringError` rather than replacement text.
+or UTF-32 for text conversion. Invalid encoding and interior NUL units produce `StringError` rather than replacement
+text.
 
 Borrowed narrow views provide `as_bytes` and `as_bytes_with_nul`. Wide views provide `as_units` and
 `as_units_with_nul`. Owned strings expose dependent views through `as_borrowed`. Borrowing a raw pointer retains that
@@ -42,7 +43,8 @@ contract. Typed lookup therefore remains a trusted boundary.
 `close` mutably borrows the library. Success establishes completion. On failure, it retains any module still owned by
 the platform so the caller can retry or transfer it. `is_complete` exposes that state through checked postconditions.
 `into_handle` consumes the owner to transfer native ownership. Active symbol borrows prevent closing or transferring the
-library. Loaded Bray providers also obey [product lifetime rules](../modules-and-packages/library-and-executable-products.md).
+library. Loaded Bray providers also obey [product lifetime
+rules](../modules-and-packages/library-and-executable-products.md).
 
 Dynamic loading is conditional on `target.platform.dynamic_loading`. Public value and error types can remain usable in
 generic signatures even when open and lookup are unavailable. Runtime loading does not add declarations to the compiler
@@ -57,8 +59,8 @@ already entered invocations before context destruction. Concurrent and reentrant
 
 ## Target-specific modules
 
-`std.os.windows`, `std.os.linux`, and `std.os.darwin` provide exact target-specific declarations, constants, handles, and
-raw operations. Target gates select their contributions, and unsupported targets receive no fallback module. Numeric
+`std.os.windows`, `std.os.linux`, and `std.os.darwin` provide exact target-specific declarations, constants, handles,
+and raw operations. Target gates select their contributions, and unsupported targets receive no fallback module. Numeric
 similarity between native values does not make resource types interchangeable. Portable service wrappers keep these
 representations out of their public contracts.
 
