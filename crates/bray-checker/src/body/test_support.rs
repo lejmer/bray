@@ -1,5 +1,7 @@
 //! A small builder of MIR bodies for the body check's tests.
 
+use std::sync::Arc;
+
 use bray_ir::{
     MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirProjectionKind,
     MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind, MirValueId,
@@ -9,7 +11,11 @@ use bray_symbols::{BorrowKind, TypeId};
 use super::dataflow::{BodyLocation, solve_forward};
 use super::facts::BodyFacts;
 use super::initialization::{InitializationAnalysis, InitializationState};
+use super::obligations::BodyClauses;
 use super::paths::{MovePathId, MovePaths};
+
+/// A body whose declaration and callees state no contract.
+pub(super) const NO_CLAUSES: BodyClauses<'static> = BodyClauses { body: &[], inputs: 0, callee: &|_| Arc::new([]) };
 
 pub(super) struct Body {
     pub(super) builder: MirUnitBuilder,
@@ -86,12 +92,17 @@ impl Body {
     }
 
     pub(super) fn borrow(&mut self, block: MirBlockId, kind: BorrowKind, place: &MirPlace) -> MirValueId {
+        let ty = self
+            .values
+            .intern_type(bray_symbols::TypeData::Borrow { kind, target: self.ty })
+            .expect("the borrow type interns");
+
         self.builder
             .push_operation(
                 block,
                 self.source.clone(),
                 MirOperationKind::Borrow { kind, place: place.clone() },
-                Some(self.ty),
+                Some(ty),
             )
             .expect("test operation fits")
             .result()
