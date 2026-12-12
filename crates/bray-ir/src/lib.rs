@@ -36,7 +36,7 @@ pub use bray_bound_tree::{
     BoundUnitKey, ConstructionInputId, ConstructionTarget, ConversionTarget, PatternOperation, PatternPredicate,
     PatternProjection, SelectedConversion,
 };
-pub use continuation::{MirCleanupContinuation, MirCleanupEntry};
+pub use continuation::MirCleanupContinuation;
 pub use control::{
     MirCallFailureEdge, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase, MirCleanupState, MirEdge,
     MirInlineAssemblyTerminator, MirPatternPredicate, MirRunResultEdges, MirRunResultVariants, MirSuspensionKind,
@@ -59,15 +59,16 @@ pub use reference::{
     MirCallableSelection, MirDefaultOwner, MirFieldReference, MirRuntimeReference, MirTraitViewEntry,
 };
 pub use source::{MirSourceAnchor, MirSourceOrigin};
-pub use storage::{MirPlace, MirProjection, MirProjectionKind, MirStorage, MirStorageKind};
+pub use storage::{MirPlace, MirProjection, MirProjectionKind, MirStorage, MirStorageKind, named_place};
 pub use target::MirTargetContract;
 pub use unit::{
     MirCapacityError, MirCleanupPlan, MirCleanupReport, MirCleanupReports, MirCleanupScalars, MirDropFlag,
     MirDropFlagStep, MirElementEnds, MirEndAction, MirExecutableTemplateId, MirExitCleanup, MirGeneratedLifecycleKey,
     MirGeneratedLifecycleRole, MirImportedExecutableKey, MirInlineParameters, MirMatchedEnds,
     MirReconstructionMappings, MirReverseLoop, MirUnit, MirUnitBuilder, MirUnitKey, MirUnitKind, MirValidationError,
-    MirValidationSite, MirValidationSubject, MirValueEnd, append_cleanup_continuation, elaborate_cleanup, inline_call,
-    prune_cleanup, reachable_blocks, reconstruct_reachable, reconstruct_with_edits, unobservable_shields,
+    MirValidationSite, MirValidationSubject, MirValueEnd, ReachOwnedTarget, append_cleanup_continuation,
+    elaborate_cleanup, inline_call, prune_cleanup, reachable_blocks, reconstruct_reachable, reconstruct_with_edits,
+    unobservable_shields,
 };
 pub use value::{MirImmediateValue, MirOperand, MirValue, MirValueOrigin};
 pub use walk::{MirVisitControl, MirVisitor, for_each_operation_storage, for_each_terminator_storage, walk_mir_unit};

@@ -1,4 +1,4 @@
-use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions};
+use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole};
 use bray_symbols::{SymbolId, TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId};
 use bray_testing::test_bound_unit;
 
@@ -8,10 +8,11 @@ use super::{
 };
 use crate::test_support::{test_constant_value, test_other_type, test_target, test_type};
 use crate::{
-    MirBlockId, MirBlockKind, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase, MirEdge, MirFrameDescriptor,
-    MirFrameRetention, MirFrameState, MirFrameStateId, MirImmediateValue, MirOperand, MirOperationId, MirOperationKind,
-    MirPatternPredicate, MirPlace, MirProjectionKind, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind,
-    MirUnit, MirUnitBuilder, MirUnitKind,
+    MirAsyncOperation, MirBlockId, MirBlockKind, MirCallFailureEdge, MirCleanupCollection, MirCleanupEdge,
+    MirCleanupPhase, MirEdge, MirFrameDescriptor, MirFrameReference, MirFrameRetention, MirFrameState, MirFrameStateId,
+    MirImmediateValue, MirOperand, MirOperationId, MirOperationKind, MirPatternPredicate, MirPlace, MirProjectionKind,
+    MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
+    MirUnitKind,
 };
 
 struct Body {
@@ -107,7 +108,23 @@ fn elaborate(body: Body, entry: MirBlockId, plan: &MirCleanupPlan) -> (MirUnit, 
         one: length,
     };
 
-    let elaborated = elaborate_cleanup(capability, &unit, plan, &scalars).expect("the elaborated body fits");
+    let reach_target = |builder: &mut MirUnitBuilder, block: MirBlockId, source: &MirSourceAnchor, owner: &MirPlace| {
+        let pointer = builder.push_storage(source.clone(), MirStorageKind::Temporary, owner.ty())?;
+        let pointer = MirPlace::new(pointer, [], owner.ty());
+
+        let store = MirOperationKind::Store {
+            kind: MirStoreKind::Initialize,
+            destination: pointer.clone(),
+            value: MirOperand::Copy(owner.project(MirProjectionKind::OwnedStorage, owner.ty())),
+        };
+
+        builder.push_operation(block, source.clone(), store, None)?;
+
+        Ok(pointer.project(MirProjectionKind::Dereference, owner.ty()))
+    };
+
+    let elaborated =
+        elaborate_cleanup(capability, &unit, plan, &scalars, &reach_target).expect("the elaborated body fits");
 
     // Interface encoding and reconstruction rebuild each block from the unit's operation order.
     for (block, data) in elaborated.blocks_with_ids() {
@@ -207,16 +224,11 @@ fn an_exit_ends_its_values_in_order_and_runs_a_flagged_end_only_while_its_flag_i
 
     let (operations, _) = block(&elaborated, entry);
 
-    // Each block's stores follow its own effects: the flag starts clear, then the store to `maybe` sets it.
-    assert_eq!(
-        operations[2..],
-        [
-            flag_store(&flag, false, MirStoreKind::Initialize),
-            flag_store(&flag, true, MirStoreKind::Assign),
-        ]
-    );
-
-    assert_eq!(block(&elaborated, moving).0[1], flag_store(&flag, false, MirStoreKind::Assign));
+    // The flag starts clear, the store to `maybe` sets it, and the move out of `maybe` clears it.
+    assert_eq!(operations.len(), 4);
+    assert_eq!(operations[0], flag_store(&flag, false, MirStoreKind::Initialize));
+    assert_eq!(operations[3], flag_store(&flag, true, MirStoreKind::Assign));
+    assert_eq!(block(&elaborated, moving).0[0], flag_store(&flag, false, MirStoreKind::Assign));
 
     let (operations, terminator) = block(&elaborated, exit);
 
@@ -413,7 +425,7 @@ fn a_move_on_one_branch_edge_clears_the_flag_where_that_edge_arrives() {
 
     let (unit, elaborated, flag) = elaborate(body, entry, &plan);
 
-    assert_eq!(block(&elaborated, moving).0[1], flag_store(&flag, false, MirStoreKind::Assign));
+    assert_eq!(block(&elaborated, moving).0[0], flag_store(&flag, false, MirStoreKind::Assign));
     assert!(block(&elaborated, staying).0.is_empty());
 
     assert_eq!(
@@ -502,13 +514,10 @@ fn a_flagged_task_cancellation_keeps_its_phase_and_its_flag() {
         "task cancellation leaves the flag to the lifecycle resolution that ends the value"
     );
 
-    assert_eq!(
-        block(&elaborated, entry).0[1..],
-        [
-            flag_store(&flag, false, MirStoreKind::Initialize),
-            flag_store(&flag, true, MirStoreKind::Assign),
-        ]
-    );
+    let (operations, _) = block(&elaborated, entry);
+
+    assert_eq!(operations[0], flag_store(&flag, false, MirStoreKind::Initialize));
+    assert_eq!(operations[2], flag_store(&flag, true, MirStoreKind::Assign));
 }
 
 #[test]
@@ -522,8 +531,9 @@ fn an_array_ends_each_element_behind_the_flag_entry_that_follows_a_move_at_a_run
 
     let [entry, exit] = [body.block(), body.block()];
 
-    body.store(entry, &array, MirOperand::Copy(initial));
+    body.store(entry, &array, MirOperand::Copy(initial.clone()));
     body.store(entry, &sink, MirOperand::Move(picked));
+    body.store(entry, &index, MirOperand::Copy(initial));
     body.end(entry, goto(exit));
 
     let candidate = body.candidate(exit, MirCleanupPhase::LifecycleResolution, &array);
@@ -563,26 +573,21 @@ fn an_array_ends_each_element_behind_the_flag_entry_that_follows_a_move_at_a_run
         _ => None,
     };
 
-    // The move clears the entry of the element it moved, through a copy of the index taken after the block's effects.
+    // The move clears the entry of the element it moves, before the body changes the index.
     let (operations, _) = block(&elaborated, entry);
 
-    let copy = operations
-        .iter()
-        .find_map(|operation| match operation {
-            MirOperationKind::Store { destination, value: MirOperand::Copy(read), .. } if read == &index => {
-                Some(destination.storage())
-            }
-            _ => None,
-        })
-        .expect("the block copies the index");
-
     assert!(matches!(
-        operations.last(),
-        Some(MirOperationKind::Store {
-            destination,
-            value: MirOperand::Immediate { value: MirImmediateValue::Boolean(false), .. },
-            ..
-        }) if entry_of(destination) == Some(copy)
+        operations.as_slice(),
+        [
+            ..,
+            MirOperationKind::Store {
+                destination,
+                value: MirOperand::Immediate { value: MirImmediateValue::Boolean(false), .. },
+                ..
+            },
+            MirOperationKind::Store { destination: moved, value: MirOperand::Move(_), .. },
+            MirOperationKind::Store { destination: changed, .. },
+        ] if entry_of(destination) == Some(index.storage()) && moved == &sink && changed == &index
     ));
 
     // The exit reads the array's length and runs a loop whose element end reads the entry the loop counter picks.
@@ -626,6 +631,161 @@ fn an_array_ends_each_element_behind_the_flag_entry_that_follows_a_move_at_a_run
             MirOperationKind::Store { destination, .. },
             MirOperationKind::Cleanup { place, .. }
         ] if entry_of(destination) == Some(counter) && place.storage() == array.storage() && at_counter(place)
+    ));
+}
+
+#[test]
+fn nothing_stands_between_an_operation_and_its_outcome_check_and_a_returned_input_sets_its_flag() {
+    let mut body = Body::new();
+    let owner = body.storage(MirStorageKind::Parameter(0));
+    let report = body.storage(MirStorageKind::Temporary);
+
+    let [entry, completed, panicked, cancelled] = [body.block(), body.block(), body.block(), body.block()];
+
+    let abi = body.builder.target().runtime_abi();
+    let runtime = |role| MirRuntimeReference::new(role, abi);
+
+    let start = MirOperationKind::Async(MirAsyncOperation::StartTask {
+        frame: MirFrameReference::Erased,
+        value: MirOperand::Move(owner.clone()),
+        allocation: runtime(RuntimeAbiRole::TaskAllocation),
+        start: runtime(RuntimeAbiRole::TaskStart),
+    });
+
+    body.builder
+        .push_operation(entry, body.source.clone(), start.clone(), Some(body.ty))
+        .expect("operation fits");
+
+    body.end(
+        entry,
+        MirTerminatorKind::CheckCallOutcome {
+            completed: MirEdge::new(completed, []),
+            panicked: MirCallFailureEdge::new(panicked, report.clone()),
+            cancelled: MirCallFailureEdge::new(cancelled, report),
+            completed_report: None,
+            returned_input: Some(owner.storage()),
+        },
+    );
+
+    for block in [completed, panicked, cancelled] {
+        body.end(block, RETURN);
+    }
+
+    let plan = MirCleanupPlan::new([], [MirDropFlag::new(owner.storage(), [])]);
+
+    let (_, elaborated, flag) = elaborate(body, entry, &plan);
+
+    let (operations, _) = block(&elaborated, entry);
+
+    assert_eq!(
+        operations,
+        [
+            flag_store(&flag, true, MirStoreKind::Initialize),
+            flag_store(&flag, false, MirStoreKind::Assign),
+            start,
+        ]
+    );
+
+    assert!(block(&elaborated, completed).0.is_empty());
+
+    for failed in [panicked, cancelled] {
+        assert_eq!(block(&elaborated, failed).0, [flag_store(&flag, true, MirStoreKind::Assign)]);
+    }
+}
+
+#[test]
+fn what_is_left_of_an_owned_target_ends_through_a_pointer_and_its_flag_follows_moves_behind_one() {
+    let mut body = Body::new();
+    let owner = body.storage(MirStorageKind::Parameter(0));
+    let sink = body.storage(MirStorageKind::Local);
+    let field = MirProjectionKind::TupleField(0);
+
+    let pointer = body
+        .builder
+        .push_address_storage(
+            body.source.clone(),
+            body.ty,
+            owner.project(MirProjectionKind::OwnedTarget, body.ty),
+        )
+        .expect("storage fits");
+
+    let moved = MirPlace::new(pointer, [], body.ty)
+        .project(MirProjectionKind::Dereference, body.ty)
+        .project(field.clone(), body.ty);
+
+    let entry = body.block();
+    let exit = body.block();
+
+    body.store(entry, &sink, MirOperand::Move(moved));
+    body.end(entry, goto(exit));
+
+    let candidate = body.candidate(exit, MirCleanupPhase::LifecycleResolution, &owner);
+
+    body.end(exit, RETURN);
+
+    let part = MirPlace::new(owner.storage(), [], body.ty).project(field.clone(), body.ty);
+
+    let plan = MirCleanupPlan::new(
+        [MirExitCleanup::new(
+            [candidate],
+            [
+                MirValueEnd::new(
+                    owner.clone(),
+                    None,
+                    MirEndAction::OwnedTarget(Box::new([MirValueEnd::new(part, Some(0), MirEndAction::Cleanup)])),
+                ),
+                MirValueEnd::new(owner.clone(), None, MirEndAction::ReleaseStorage),
+            ],
+        )],
+        [MirDropFlag::new(
+            owner.storage(),
+            [MirProjectionKind::OwnedTarget, field.clone()].map(MirDropFlagStep::Part),
+        )],
+    );
+
+    let (unit, elaborated, _) = elaborate(body, entry, &plan);
+
+    let mut added = elaborated.storages_with_ids().skip(unit.storages().len());
+
+    let (flag, flag_storage) = added.next().expect("the flag is the first new storage");
+
+    let flag = MirPlace::new(flag, [], flag_storage.ty());
+
+    let (reached, _) = added.next().expect("the exit makes a pointer to the target");
+
+    let (operations, _) = block(&elaborated, entry);
+
+    assert_eq!(
+        operations[operations.len() - 2],
+        flag_store(&flag, false, MirStoreKind::Assign),
+        "the move behind the pointer clears the flag of the part it moved"
+    );
+
+    let (reach, terminator) = block(&elaborated, exit);
+
+    assert!(
+        matches!(reach.as_slice(), [MirOperationKind::Store { destination, .. }] if destination.storage() == reached)
+    );
+
+    let MirTerminatorKind::Branch { condition, then_edge, .. } = terminator else {
+        panic!("the part's flag decides its end: {terminator:?}");
+    };
+
+    assert_eq!(condition, MirOperand::Copy(flag.clone()));
+
+    let (operations, _) = block(&elaborated, then_edge.target());
+
+    assert!(matches!(
+        operations.as_slice(),
+        [cleared, MirOperationKind::Cleanup { place, .. }]
+            if cleared == &flag_store(&flag, false, MirStoreKind::Assign)
+                && place.storage() == reached
+                && matches!(place.projections(), [pointer, part]
+                    if pointer.kind() == &MirProjectionKind::Dereference && part.kind() == &field)
+    ));
+
+    assert!(elaborated.operations().iter().any(
+        |operation| matches!(operation.kind(), MirOperationKind::ReleaseOwnedStorage { place, .. } if place == &owner)
     ));
 }
 

@@ -136,6 +136,11 @@ impl MirOperationKind {
                 visit_place(place, MirPlaceEffect::End, &mut visit);
             }
             Self::Async(operation) => visit_async_operation(operation, &mut visit),
+            Self::Memory(memory) => {
+                if let (Some(place), Some(effect)) = (memory.accessed(), memory.pointee_effect()) {
+                    visit_place(place, effect, &mut visit);
+                }
+            }
             Self::AnonymousCallable(_)
             | Self::DeclaredCallable(_)
             | Self::TraitView { .. }
@@ -149,7 +154,6 @@ impl MirOperationKind {
             | Self::NullableQuery(_)
             | Self::PatternProjection { .. }
             | Self::Call(_)
-            | Self::Memory(_)
             | Self::Text(_)
             | Self::PanicReport(_)
             | Self::AdmitOutgoing { .. }

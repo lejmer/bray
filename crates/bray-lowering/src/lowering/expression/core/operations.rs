@@ -183,7 +183,7 @@ impl Lowerer<'_> {
                 let mut kind = storage_kind(&self.input, &identity, self.parameter_positions.get(&id).copied());
 
                 if (identity.borrows_input_storage(self.input.unit().key().kind())
-                    || self.receiver_cleanup.as_ref().is_some_and(|receiver| receiver.identity() == id))
+                    || self.consumed_receiver == Some(id))
                     && let MirStorageKind::Parameter(position) = kind
                 {
                     kind = MirStorageKind::BorrowedParameter(position);

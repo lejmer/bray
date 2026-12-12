@@ -320,6 +320,29 @@ impl MirUnit {
         self
     }
 
+    /// Records the places of the body that raw memory operations reach through their pointers.
+    pub fn with_accessed_places(
+        mut self,
+        _capability: bray_mir_construction::MirConstructionCapability,
+        places: impl IntoIterator<Item = (MirOperationId, crate::MirPlace)>,
+    ) -> Self {
+        let operations = Arc::make_mut(&mut self.operations);
+
+        for (id, place) in places {
+            let operation = id.to_index().and_then(|index| operations.get_mut(index));
+
+            let Some(crate::MirOperationKind::Memory(memory)) = operation.map(|operation| &mut operation.kind) else {
+                panic!("{id:?} is a raw memory operation of {:?}", self.key);
+            };
+
+            assert!(memory.pointee_effect().is_some(), "{id:?} moves or stores one value");
+
+            memory.set_accessed(Some(place));
+        }
+
+        self
+    }
+
     /// Returns the entry block.
     pub const fn entry(&self) -> MirBlockId {
         self.entry

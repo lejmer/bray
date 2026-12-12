@@ -4,7 +4,7 @@ use bray_base::shared_slice;
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_symbols::TypeId;
 
-use crate::{MirCallableReference, MirOperand};
+use crate::{MirCallableReference, MirOperand, MirPlace, MirPlaceEffect};
 
 /// Compiler-provided UTF-8 text behavior selected for one call.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -99,6 +99,7 @@ pub struct MirMemoryOperation {
     operand_types: Arc<[TypeId]>,
     result_type: Option<TypeId>,
     inline_assembly_symbols: Arc<[MirCallableReference]>,
+    accessed: Option<MirPlace>,
 }
 
 impl MirMemoryOperation {
@@ -115,6 +116,7 @@ impl MirMemoryOperation {
             operand_types: shared_slice(operand_types),
             result_type,
             inline_assembly_symbols: Arc::from([]),
+            accessed: None,
         }
     }
 
@@ -140,6 +142,28 @@ impl MirMemoryOperation {
     /// Returns native runtime dependencies of the selected memory behavior.
     pub fn runtime_roles(&self) -> impl Iterator<Item = bray_runtime_interface::RuntimeAbiRole> {
         self.atomic_word_runtime_role().into_iter()
+    }
+
+    /// Returns how the operation changes whether the storage behind its pointer, its first operand, holds a value.
+    /// `None` means that it leaves that as it is, or that it reaches no single value.
+    pub const fn pointee_effect(&self) -> Option<MirPlaceEffect> {
+        if self.kind.moving_read_type().is_some() {
+            Some(MirPlaceEffect::Move)
+        } else if self.kind.is_raw_write() {
+            Some(MirPlaceEffect::Initialize)
+        } else {
+            None
+        }
+    }
+
+    /// Returns the place of the body that the operation's pointer addresses, when the body check found it. The operation
+    /// moves that place's value out or stores a value in it.
+    pub const fn accessed(&self) -> Option<&MirPlace> {
+        self.accessed.as_ref()
+    }
+
+    pub(crate) fn set_accessed(&mut self, accessed: Option<MirPlace>) {
+        self.accessed = accessed;
     }
 
     /// Returns the checked memory behavior.

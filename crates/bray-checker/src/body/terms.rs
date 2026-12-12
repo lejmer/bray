@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bray_bound_tree::{BoundOperator, StorageProjection};
+use bray_bound_tree::{BoundOperator, CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirCallTarget, MirCleanupPhase, MirFieldReference, MirOperand, MirOperation,
-    MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId,
-    MirStorageKind, MirSuccessor, MirTerminatorKind, MirUnaryOperator, MirUnit, MirUnitId, MirValueId,
+    MirBinaryOperator, MirBlockId, MirCallTarget, MirCleanupPhase, MirFieldReference, MirMemoryOperation, MirOperand,
+    MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind,
+    MirStorageId, MirStorageKind, MirSuccessor, MirTerminatorKind, MirUnaryOperator, MirUnit, MirUnitId, MirValueId,
 };
 use bray_symbols::{ConstantValueId, ConstantValueKind, SemanticValueStore, SymbolOrdinal, TypeData, TypeId};
 
@@ -31,6 +31,8 @@ pub enum BodyValueName {
     Joined(MirBlockId, MovePathId),
     /// A borrow of what a move path holds. It names the place and not its contents, which the path's own term says.
     Borrow(MovePathId),
+    /// A raw pointer to a move path. It names the place and not its contents, as a borrow does.
+    Address(MovePathId),
 }
 
 /// The term of each storage and value at one point of a body. `None` marks a point no path reached yet.
@@ -131,13 +133,14 @@ impl<'body> TermAnalysis<'body> {
     }
 
     fn opaque_value(&self, value: MirValueId) -> ExecutionCondition {
-        let ty = self
-            .unit
+        body_value(BodyValueName::Value(value), self.value_type(value))
+    }
+
+    fn value_type(&self, value: MirValueId) -> TypeId {
+        self.unit
             .value(value)
             .unwrap_or_else(|| panic!("{value:?} belongs to its body"))
-            .ty();
-
-        body_value(BodyValueName::Value(value), ty)
+            .ty()
     }
 
     fn path_value(&self, name: BodyValueName, path: MovePathId) -> ExecutionCondition {
@@ -154,6 +157,7 @@ impl<'body> TermAnalysis<'body> {
                 vec![self.operand(state, operand)],
             )),
             MirOperationKind::Borrow { place, .. } => self.borrow(place, result),
+            MirOperationKind::Memory(memory) => self.address(state, memory, result),
             _ => None,
         };
 
@@ -163,15 +167,28 @@ impl<'body> TermAnalysis<'body> {
     /// Returns the term of a borrow of a place that terms can name. A raw pointer to the place isn't a borrow of it.
     fn borrow(&self, place: &MirPlace, result: MirValueId) -> Option<ExecutionCondition> {
         let path = self.facts.move_paths().exact(place.storage(), place.projections())?;
-
-        let ty = self
-            .unit
-            .value(result)
-            .unwrap_or_else(|| panic!("{result:?} belongs to its body"))
-            .ty();
+        let ty = self.value_type(result);
 
         matches!(self.constants.type_data(ty), TypeData::Borrow { .. })
             .then(|| body_value(BodyValueName::Borrow(path), ty))
+    }
+
+    /// Returns the term of a raw pointer made from a borrow of a place that terms can name.
+    fn address(
+        &self,
+        state: &TermState,
+        memory: &MirMemoryOperation,
+        result: MirValueId,
+    ) -> Option<ExecutionCondition> {
+        let CheckedMemoryOperationKind::Address { .. } = memory.kind() else {
+            return None;
+        };
+
+        let path = borrowed_path(&self.operand(state, &memory.operands()[0]))?;
+
+        let ty = self.value_type(result);
+
+        Some(body_value(BodyValueName::Address(path), ty))
     }
 
     /// Whether an operand may hold a reference.
@@ -523,6 +540,14 @@ impl<'body> BodyTerms<'body> {
     /// Returns the term of an operand before the effects of a location.
     pub fn operand_at(&self, location: BodyLocation, operand: &MirOperand) -> ExecutionCondition {
         self.state_at(location, |state| self.analysis.operand(state, operand))
+    }
+
+    /// Returns the move path that a raw pointer addresses before the effects of a location, when the body knows it.
+    pub(super) fn addressed_at(&self, location: BodyLocation, pointer: &MirOperand) -> Option<MovePathId> {
+        match self.operand_at(location, pointer).kind() {
+            ExecutionConditionKind::BodyValue(BodyValueName::Address(path), _) => Some(*path),
+            _ => None,
+        }
     }
 
     /// Returns what a contract says of a call's argument when the call starts and when it completes. An argument that

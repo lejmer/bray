@@ -183,33 +183,25 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         self.edge(case.edge())
     }
 
-    pub(super) fn cleanup_continuation(
-        &mut self,
-        unit: &MirUnit,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    pub(super) fn cleanup_continuation(&mut self, unit: &MirUnit) {
         let Some(continuation) = unit.cleanup_continuation() else {
             self.wire.write_u32(0);
 
-            return Ok(());
+            return;
         };
 
-        self.wire.write_u32(1);
+        self.wire.write_u32(if continuation.record().is_some() {
+            2
+        } else {
+            1
+        });
+
         self.wire.write_u32(continuation.receiver().slot());
+        self.wire.write_u32(continuation.tail().slot());
 
-        self.place(
-            continuation
-                .selector()
-                .expect("lowering lays out the owner's record of every destructor"),
-        )?;
-
-        write_count(&mut self.wire, continuation.entries().len());
-
-        for entry in continuation.entries() {
-            self.wire.write_u32(entry.handoff().slot());
-            self.wire.write_u32(entry.tail().slot());
+        if let Some(record) = continuation.record() {
+            self.wire.write_u32(record.slot());
         }
-
-        Ok(())
     }
 
     pub(super) fn cleanup_phase(&mut self, phase: MirCleanupPhase) {

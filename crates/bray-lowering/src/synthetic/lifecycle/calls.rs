@@ -250,10 +250,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         place: MirPlace,
         callable: bray_bound_tree::LifecycleCallable,
     ) -> Result<(bray_ir::MirBlockId, bray_ir::MirValueId), C::Error> {
-        if callable.callable.definition().callable_symbol().kind() == bray_symbols::SymbolKind::Destructor {
-            return self.push_destruction_body(builder, block, source, place, callable);
-        }
-
         let result = callable.result;
 
         let reports = result.execution() == CallableExecution::Synchronous

@@ -12,6 +12,7 @@ mod liveness;
 mod loans;
 mod obligations;
 mod paths;
+mod raw;
 mod terms;
 #[cfg(test)]
 mod test_support;
@@ -28,4 +29,5 @@ pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{Loan, LoanAnalysis, LoanConflict, LoanId, LoanState, Loans, loan_conflicts};
 pub use obligations::{BodyClauses, FinalizerPromise, Obligations};
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
+pub use raw::{has_raw_accesses, raw_accesses};
 pub use terms::{BodyTerms, BodyValueName, TermAnalysis, TermState};

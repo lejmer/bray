@@ -33,6 +33,7 @@ impl MirCleanupPlan {
 
             match &end.action {
                 MirEndAction::Elements(elements) => pending.extend(elements.ends.iter()),
+                MirEndAction::OwnedTarget(ends) => pending.extend(ends),
                 MirEndAction::Matched(matched) => pending.extend(matched.ends.iter()),
                 MirEndAction::Cleanup | MirEndAction::Destroy | MirEndAction::ReleaseStorage => {}
             }
@@ -93,8 +94,11 @@ pub enum MirEndAction {
     Cleanup,
     /// Only the destruction, because the value's finalizer step has nothing to do.
     Destroy,
-    /// Only the release of an owned indirection's storage, because its target was moved out.
+    /// Only the release of an owned indirection's storage, because its target was moved out or has ended by its parts.
     ReleaseStorage,
+    /// The ends of what is left of an owned indirection's target, because the body moves parts of it out. Their places
+    /// start at the target: their storage is the owner's, and their projections continue from the target.
+    OwnedTarget(Box<[MirValueEnd]>),
     /// The ends of each element of an array, because the body moves some elements out.
     Elements(MirElementEnds),
     /// The ends of some parts of the value, which exist only where the value matches a pattern, such as the payload of
@@ -105,7 +109,7 @@ pub enum MirEndAction {
 impl MirEndAction {
     /// Returns whether the value ends by the ends of its parts rather than as a whole.
     pub(super) const fn ends_parts(&self) -> bool {
-        matches!(self, Self::Elements(_) | Self::Matched(_))
+        matches!(self, Self::Elements(_) | Self::Matched(_) | Self::OwnedTarget(_))
     }
 }
 

@@ -52,21 +52,6 @@ fn partially_moved_box_projects_through_policy_and_releases_on_reachable_exits()
     let compilation = compilation(declarations);
     let key = source_function_body_key(&compilation, "boxed");
 
-    let analysis = compilation
-        .async_analysis(key.clone())
-        .expect("fixture callable must complete async analysis");
-
-    let release_instances = analysis
-        .value()
-        .storage_requirements()
-        .iter()
-        .flat_map(|requirement| requirement.parts().into_iter().flatten())
-        .filter_map(bray_bound_tree::StorageCleanupPart::release)
-        .map(|call| call.callable())
-        .collect::<Vec<_>>();
-
-    assert_eq!(release_instances.len(), 1, "{analysis:?}");
-
     let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
     let mir = crate::test_support::lowered_mir(&lowered);
@@ -85,9 +70,7 @@ fn partially_moved_box_projects_through_policy_and_releases_on_reachable_exits()
             if block.operations().iter().any(|id| {
                 matches!(
                     mir.operation(*id).expect("cleanup operation must exist").kind(),
-                    MirOperationKind::Call(call)
-                        if matches!(call.target(), bray_ir::MirCallTarget::Direct(reference)
-                            if release_instances.contains(&reference.instance()))
+                    MirOperationKind::ReleaseOwnedStorage { .. }
                 )
             }) {
                 return true;
@@ -102,7 +85,6 @@ fn partially_moved_box_projects_through_policy_and_releases_on_reachable_exits()
     let mut normal = false;
     let mut body_panic = false;
     let mut body_cancellation = false;
-    let mut checked_release = false;
 
     for block in mir.blocks() {
         match block.terminator().kind() {
@@ -110,29 +92,16 @@ fn partially_moved_box_projects_through_policy_and_releases_on_reachable_exits()
                 normal |= reaches_release(edge.edge().target());
             }
             MirTerminatorKind::CheckCallOutcome { panicked, cancelled, .. } => {
-                let release_call = block.operations().iter().any(|operation| {
-                    matches!(
-                        mir.operation(*operation).expect("checked call operation exists").kind(),
-                        MirOperationKind::Call(call) if call.is_cleanup()
-                            && matches!(call.target(), bray_ir::MirCallTarget::Direct(reference)
-                                if release_instances.contains(&reference.instance()))
-                    )
-                });
-
-                if release_call {
-                    checked_release = true;
-                } else {
-                    body_panic |= reaches_release(panicked.target());
-                    body_cancellation |= reaches_release(cancelled.target());
-                }
+                body_panic |= reaches_release(panicked.target());
+                body_cancellation |= reaches_release(cancelled.target());
             }
             _ => {}
         }
     }
 
     assert!(
-        normal && body_panic && !body_cancellation && checked_release,
-        "release reachability: normal={normal}, body_panic={body_panic}, body_cancellation={body_cancellation}, checked_release={checked_release}; {mir:?}"
+        normal && body_panic && !body_cancellation,
+        "release reachability: normal={normal}, body_panic={body_panic}, body_cancellation={body_cancellation}; {mir:?}"
     );
 
     assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),

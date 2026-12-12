@@ -44,47 +44,16 @@ fn validate_cleanup_continuation(unit: &MirUnit) -> Result<(), MirValidationErro
         return Err(site.error(Rule::CleanupContinuationReceiver).about(continuation.receiver()));
     }
 
-    if let Some(selector) = continuation.selector() {
-        if !matches!(
-            find_storage(unit, selector.storage(), site)?.kind(),
-            MirStorageKind::Parameter(1)
-        ) {
-            return Err(site.error(Rule::CleanupSelectorStorage).about(selector.storage()));
-        }
-
-        if !matches!(selector.projections(), [first, second]
-            if matches!(first.kind(), crate::MirProjectionKind::Dereference)
-                && matches!(second.kind(), crate::MirProjectionKind::TupleField(_)))
-        {
-            return Err(site.error(Rule::CleanupSelectorProjection));
-        }
+    if let Some(record) = continuation.record()
+        && !matches!(find_storage(unit, record, site)?.kind(), MirStorageKind::Parameter(1))
+    {
+        return Err(site.error(Rule::CleanupRecordStorage).about(record));
     }
 
-    if continuation.entries().is_empty() {
-        return Err(site.error(Rule::CleanupContinuationEmpty));
-    }
+    find_block(unit, continuation.tail(), site)?;
 
-    let mut entries = std::collections::BTreeSet::new();
-
-    for cleanup in continuation.entries() {
-        if !matches!(
-            find_block(unit, cleanup.handoff(), site)?.terminator().kind(),
-            crate::MirTerminatorKind::Return { value: None, .. }
-        ) {
-            return Err(site.error(Rule::CleanupHandoffReturn).about(cleanup.handoff()));
-        }
-
-        let tail = cleanup.tail();
-
-        find_block(unit, tail, site)?;
-
-        if tail == unit.entry() {
-            return Err(site.error(Rule::CleanupTargetEntry).about(tail));
-        }
-
-        if !entries.insert(tail) {
-            return Err(site.error(Rule::CleanupTargetDuplicate).about(tail));
-        }
+    if continuation.tail() == unit.entry() {
+        return Err(site.error(Rule::CleanupTargetEntry).about(continuation.tail()));
     }
 
     Ok(())

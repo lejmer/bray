@@ -1,59 +1,32 @@
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 use crate::unit::local_id_remap::MirLocalIdMapping;
-use crate::{MirBlockId, MirPlace, MirStorageId};
+use crate::{MirBlockId, MirStorageId, MirUnit, reachable_blocks};
 
-/// One exit of a destructor's body that leaves its receiver to the owner, and the cleanup that continues there.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub struct MirCleanupEntry {
-    handoff: MirBlockId,
-    tail: MirBlockId,
-}
-
-impl MirCleanupEntry {
-    /// Creates an entry from the block that returns to the owner and the block where the receiver's cleanup starts.
-    pub const fn new(handoff: MirBlockId, tail: MirBlockId) -> Self {
-        Self { handoff, tail }
-    }
-
-    /// Returns the block that returns to the owner.
-    pub const fn handoff(self) -> MirBlockId {
-        self.handoff
-    }
-
-    /// Returns the block where the receiver's cleanup starts.
-    pub const fn tail(self) -> MirBlockId {
-        self.tail
-    }
-}
-
-/// The cleanup of a destructor's receiver, which its owner runs after the body returns.
+/// The cleanup of a destructor's receiver, which its owner runs after the body ends.
 ///
-/// Inside the unit, control continues from each hand-off into its tail. The body and the tail may share storage, so the
-/// owner keeps a record of it and lends the record to the body. Until that record is laid out, the shared storage
-/// belongs to the unit and no selector exists. The body then stores the number of the entry it leaves through in the
-/// selector. Entries count from one, and zero means that the receiver has no cleanup left.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+/// Every exit of the body continues at the same tail, also one that leaves with a panic or a cancellation. The owner
+/// takes that outcome the way it takes the outcome of every call, and the tail's cleanup reports to the owner.
+///
+/// The body and the tail may share storage, such as the drop flag of a part that only some exits moved out. The owner
+/// keeps that storage in a record, which the body borrows as its second parameter. Until the record is laid out, the
+/// storage belongs to the unit. A unit that shares none has no record.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct MirCleanupContinuation {
     receiver: MirStorageId,
-    selector: Option<MirPlace>,
-    entries: Arc<[MirCleanupEntry]>,
+    tail: MirBlockId,
+    record: Option<MirStorageId>,
 }
 
 impl MirCleanupContinuation {
-    /// Creates the cleanup of the value in `receiver`, before the owner's record is laid out.
-    pub fn new(receiver: MirStorageId, entries: impl IntoIterator<Item = MirCleanupEntry>) -> Self {
-        Self {
-            receiver,
-            selector: None,
-            entries: entries.into_iter().collect(),
-        }
+    /// Creates the cleanup of the value in `receiver`, which starts at `tail`, before the owner's record is laid out.
+    pub const fn new(receiver: MirStorageId, tail: MirBlockId) -> Self {
+        Self { receiver, tail, record: None }
     }
 
-    /// Records the place of the entry selector in the laid out record.
-    pub fn with_selector(mut self, selector: MirPlace) -> Self {
-        self.selector = Some(selector);
+    /// Records the parameter through which the body borrows the owner's record.
+    pub const fn with_record(mut self, record: Option<MirStorageId>) -> Self {
+        self.record = record;
 
         self
     }
@@ -63,39 +36,41 @@ impl MirCleanupContinuation {
         self.receiver
     }
 
-    /// Returns the place of the entry selector in the owner's record, or `None` before the record is laid out.
-    pub const fn selector(&self) -> Option<&MirPlace> {
-        self.selector.as_ref()
+    /// Returns the block where the receiver's cleanup starts.
+    pub const fn tail(&self) -> MirBlockId {
+        self.tail
     }
 
-    /// Returns the entries, in the order the selector counts them.
-    pub fn entries(&self) -> &[MirCleanupEntry] {
-        &self.entries
-    }
-
-    /// Returns where control continues after a block that hands the receiver to its owner.
-    pub fn tail(&self, handoff: MirBlockId) -> Option<MirBlockId> {
-        self.entries
-            .iter()
-            .find(|entry| entry.handoff == handoff)
-            .map(|entry| entry.tail)
-    }
-
-    /// Returns the edges from each hand-off to its tail, in the form [`reachable_blocks`](crate::reachable_blocks) takes.
-    pub fn handoffs(&self) -> BTreeMap<MirBlockId, Vec<MirBlockId>> {
-        self.entries.iter().map(|entry| (entry.handoff, vec![entry.tail])).collect()
+    /// Returns the parameter through which the body borrows the owner's record, if the two share storage.
+    pub const fn record(&self) -> Option<MirStorageId> {
+        self.record
     }
 
     pub(crate) fn remap_local_ids(&mut self, mappings: &impl MirLocalIdMapping) {
         self.receiver = mappings.storage(self.receiver);
+        self.tail = mappings.block(self.tail);
+        self.record = self.record.map(|record| mappings.storage(record));
+    }
+}
 
-        if let Some(selector) = &mut self.selector {
-            selector.remap_local_ids(mappings);
-        }
+impl MirUnit {
+    /// Returns the edges from each block where a destructor's body ends to the cleanup of its receiver, in the form
+    /// [`reachable_blocks`] takes. The unit of any other body has none.
+    pub fn receiver_handoffs(&self) -> BTreeMap<MirBlockId, Vec<MirBlockId>> {
+        let Some(continuation) = self.cleanup_continuation() else {
+            return BTreeMap::new();
+        };
 
-        for entry in Arc::make_mut(&mut self.entries) {
-            entry.handoff = mappings.block(entry.handoff);
-            entry.tail = mappings.block(entry.tail);
-        }
+        reachable_blocks(self, [self.entry()], &BTreeMap::new())
+            .into_iter()
+            .filter(|block| {
+                self.block(*block)
+                    .expect("a reachable block belongs to its unit")
+                    .terminator()
+                    .kind()
+                    .leaves_unit()
+            })
+            .map(|block| (block, vec![continuation.tail()]))
+            .collect()
     }
 }

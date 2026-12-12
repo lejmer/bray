@@ -638,27 +638,4 @@ impl Lowerer<'_> {
 
         Ok((completed, value.expect("completed scoped exit retains its result")))
     }
-
-    pub(super) fn cleanup_shield(
-        &mut self,
-        block: MirBlockId,
-        source: &MirSourceAnchor,
-        role: bray_runtime_interface::RuntimeAbiRole,
-    ) -> Result<(), LoweringError> {
-        let unit = self.representation_type(RepresentationRole::Unit)?;
-
-        self.builder.push_operation(
-            block,
-            Self::retained_source(source),
-            MirOperationKind::Call(bray_ir::MirCall::protocol(
-                bray_ir::MirCallTarget::Runtime(self.runtime_reference(role)),
-                BoundCallResult::Immediate(unit),
-                [],
-                [],
-            )),
-            Some(unit),
-        )?;
-
-        Ok(())
-    }
 }

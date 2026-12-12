@@ -5,20 +5,21 @@ use bray_symbols::TypeId;
 use super::super::local_id_remap::{MirLocalIdMapping, remap_operation, remap_terminator};
 use super::mapping::{LocalIds, copy_unit_layout, predict_results};
 use crate::{
-    MirBlockId, MirCapacityError, MirCleanupPhase, MirEdge, MirOperand, MirOperationKind, MirPlace, MirStorageId,
-    MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
+    MirBlockId, MirCapacityError, MirCleanupCollection, MirCleanupPhase, MirEdge, MirOperand, MirOperationKind,
+    MirPlace, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
 };
 
-/// Appends the cleanup of a destructor's receiver to the owner that ran the destructor's body, and returns where each
-/// value of the entry selector continues.
+/// Appends the cleanup of a destructor's receiver to the owner that ran the destructor's body, and returns the block
+/// where it starts.
 ///
-/// `places` names the owner's places for the receiver and for the record the body borrowed. The failure exits take one
-/// report. The tail's ordinary blocks continue `region`, the kind of the block that enters them. The destructor is
-/// compiled once for both dispositions, so its tail ends the receiver's parts the ordinary way. When the receiver is
-/// abandoned, `abandoned` is the disposition argument that its parts are destroyed with instead.
+/// `places` names the owner's places for the receiver and for the record the body borrowed. The cleanup reports to the
+/// owner's `collection` and continues at `completed`. Its ordinary blocks continue `region`, the kind of the block that
+/// enters them. The destructor is compiled once for both dispositions, so its tail ends the receiver's parts the
+/// ordinary way. When the receiver is abandoned, `abandoned` is the disposition argument that its parts are destroyed
+/// with instead.
 #[expect(
     clippy::too_many_arguments,
-    reason = "the receiver boundary retains its unit, disposition, substitutions and existing outcome exits"
+    reason = "the receiver's cleanup joins its unit, substitutions and places with the owner's collection and exit"
 )]
 pub fn append_cleanup_continuation(
     builder: &mut MirUnitBuilder,
@@ -27,31 +28,17 @@ pub fn append_cleanup_continuation(
     callables: &BTreeMap<crate::MirCallableReference, crate::MirCallableReference>,
     places: BTreeMap<MirStorageId, MirPlace>,
     abandoned: Option<&MirOperand>,
-    completed: MirEdge,
-    panicked: MirBlockId,
-    cancelled: MirBlockId,
-    retention: Option<&std::sync::Arc<crate::MirFrameRetention>>,
+    collection: &MirCleanupCollection,
+    completed: MirBlockId,
     region: crate::MirBlockKind,
-) -> Result<BTreeMap<u32, MirBlockId>, MirCapacityError> {
+) -> Result<MirBlockId, MirCapacityError> {
     builder.retain_checked_sources();
 
-    let descriptor = unit
+    let continuation = unit
         .cleanup_continuation()
-        .expect("a destructor that borrows a record hands over its receiver");
+        .expect("the destructor leaves its receiver to its owner");
 
-    let handoffs = descriptor.handoffs();
-    let body = crate::reachable_blocks(unit, [unit.entry()], &BTreeMap::new());
-
-    // The body can leave only through an entry it reaches without passing another entry's tail.
-    let entered = descriptor
-        .entries()
-        .iter()
-        .zip(1_u32..)
-        .filter(|(entry, _)| body.contains(&entry.handoff()))
-        .map(|(entry, number)| (number, entry.tail()))
-        .collect::<Vec<_>>();
-
-    let blocks = crate::reachable_blocks(unit, entered.iter().map(|(_, tail)| *tail), &handoffs);
+    let blocks = crate::reachable_blocks(unit, [continuation.tail()], &BTreeMap::new());
     let mut ids = LocalIds::new(unit, concrete_types);
 
     ids.places = places;
@@ -97,35 +84,27 @@ pub fn append_cleanup_continuation(
         region,
     )?;
 
-    let output_unit = completed.target().unit();
     let mut next_value = builder.value_count();
 
-    predict_results(unit, &mut ids, blocks.iter().copied(), None, &mut next_value, output_unit)?;
+    predict_results(unit, &mut ids, blocks.iter().copied(), None, &mut next_value, completed.unit())?;
 
     for id in &blocks {
         let block = unit.block(*id).expect("tail block exists");
 
         for operation in block.operations() {
             let operation = unit.operation(*operation).expect("tail operation exists");
-
-            // Appended handoffs are direct edges. Only the shared body publishes a selector.
-            if matches!(operation.kind(), MirOperationKind::Store { destination, .. } if Some(destination) == descriptor.selector())
-            {
-                continue;
-            }
-
             let mut kind = operation.kind().clone();
 
             remap_operation(&mut kind, &ids);
 
             if let Some(abandoned) = abandoned
-                && ends_receiver(operation.kind(), descriptor.receiver())
+                && ends_receiver(operation.kind(), continuation.receiver())
             {
                 kind = abandoned_end(kind, abandoned);
             }
 
-            if let Some(Some(collection)) = kind.cleanup_collection_slot() {
-                collection.retention = retention.cloned();
+            if let Some(slot) = kind.cleanup_collection_slot() {
+                *slot = Some(Box::new(collection.clone()));
             }
 
             let result = operation
@@ -145,39 +124,19 @@ pub fn append_cleanup_continuation(
 
         remap_terminator(&mut terminal, &ids);
 
-        let terminal = if let Some(next) = handoffs.get(id) {
-            MirTerminatorKind::Goto(MirEdge::new(ids.block(next[0]), []))
-        } else {
-            match terminal {
-                MirTerminatorKind::Return { value: None, report } => {
-                    let edge = if let Some(report) = report {
-                        assert_eq!(
-                            completed.arguments().len(),
-                            1,
-                            "a report-producing receiver tail requires its caller's report destination"
-                        );
+        if terminal.leaves_unit() {
+            assert!(
+                matches!(terminal, MirTerminatorKind::Return { value: None, report: None }),
+                "the cleanup of a receiver reports through its owner's collection: {terminal:?}"
+            );
 
-                        MirEdge::new(completed.target(), [report])
-                    } else {
-                        completed.clone()
-                    };
-
-                    MirTerminatorKind::Goto(edge)
-                }
-                MirTerminatorKind::PropagatePanic { report, .. } => {
-                    MirTerminatorKind::Goto(MirEdge::new(panicked, [report]))
-                }
-                MirTerminatorKind::PropagateCancellation { report, .. } => {
-                    MirTerminatorKind::Goto(MirEdge::new(cancelled, [report]))
-                }
-                other => other,
-            }
-        };
+            terminal = MirTerminatorKind::Goto(MirEdge::new(completed, []));
+        }
 
         builder.set_terminator(ids.block(*id), block.terminator().source().clone(), terminal);
     }
 
-    Ok(entered.into_iter().map(|(number, tail)| (number, ids.block(tail))).collect())
+    Ok(ids.block(continuation.tail()))
 }
 
 /// Returns whether an operation ends the receiver or a part of it.
@@ -214,8 +173,8 @@ mod tests {
     use super::append_cleanup_continuation;
     use crate::test_support::{test_target, test_type};
     use crate::{
-        MirBlockKind, MirCleanupContinuation, MirCleanupEntry, MirEdge, MirImmediateValue, MirOperand,
-        MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnitBuilder, MirUnitKind,
+        MirBlockKind, MirCleanupCollection, MirCleanupContinuation, MirImmediateValue, MirOperand, MirOperationKind,
+        MirPlace, MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnitBuilder, MirUnitKind,
     };
 
     const RETURN: MirTerminatorKind = MirTerminatorKind::Return { value: None, report: None };
@@ -240,13 +199,13 @@ mod tests {
         let [receiver, local] = [MirStorageKind::BorrowedParameter(0), MirStorageKind::Local]
             .map(|kind| destructor.push_storage(source.clone(), kind, ty).expect("storage fits"));
 
-        let [handoff, tail] = std::array::from_fn(|_| {
+        let [entry, tail] = std::array::from_fn(|_| {
             destructor
                 .push_block(source.clone(), MirBlockKind::Ordinary)
                 .expect("block fits")
         });
 
-        destructor.set_terminator(handoff, source.clone(), RETURN);
+        destructor.set_terminator(entry, source.clone(), RETURN);
 
         for storage in [receiver, local] {
             let place = MirPlace::new(storage, [], ty);
@@ -263,48 +222,49 @@ mod tests {
 
         destructor.set_terminator(tail, source.clone(), RETURN);
 
-        destructor.set_cleanup_continuation(Some(MirCleanupContinuation::new(
-            receiver,
-            [MirCleanupEntry::new(handoff, tail)],
-        )));
+        destructor.set_cleanup_continuation(Some(MirCleanupContinuation::new(receiver, tail)));
 
-        let destructor = destructor.finish(handoff);
+        let destructor = destructor.finish(entry);
 
         let abandoned = MirOperand::Immediate { value: MirImmediateValue::Boolean(true), ty };
 
         for argument in [None, Some(&abandoned)] {
             let mut owner = builder();
 
-            let value = owner
-                .push_storage(source.clone(), MirStorageKind::Local, ty)
-                .expect("storage fits");
+            let [value, state, report] = std::array::from_fn(|_| {
+                owner
+                    .push_storage(source.clone(), MirStorageKind::Local, ty)
+                    .expect("storage fits")
+            });
+
+            let collection = MirCleanupCollection::new(MirPlace::new(state, [], ty), MirPlace::new(report, [], ty));
 
             let next = owner.push_block(source.clone(), MirBlockKind::Ordinary).expect("block fits");
 
-            let entries = append_cleanup_continuation(
+            let entry = append_cleanup_continuation(
                 &mut owner,
                 &destructor,
                 &BTreeMap::new(),
                 &BTreeMap::new(),
                 BTreeMap::from([(receiver, MirPlace::new(value, [], ty))]),
                 argument,
-                MirEdge::new(next, []),
+                &collection,
                 next,
-                next,
-                None,
                 MirBlockKind::Ordinary,
             )
             .expect("the cleanup fits");
 
             owner.set_terminator(next, source.clone(), RETURN);
 
-            let owner = owner.finish(entries[&1]);
+            let owner = owner.finish(entry);
 
             let ends = owner
                 .operations()
                 .iter()
                 .map(|operation| match operation.kind() {
-                    MirOperationKind::Destroy { place, abandoned, .. } => {
+                    MirOperationKind::Destroy { place, abandoned, collection: reported } => {
+                        assert_eq!(reported.as_deref(), Some(&collection), "the cleanup reports to the owner");
+
                         (place.storage() == value, abandoned.as_ref())
                     }
                     other => panic!("only destructions were appended: {other:?}"),

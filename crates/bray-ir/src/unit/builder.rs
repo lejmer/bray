@@ -408,10 +408,16 @@ impl MirUnitBuilder {
         Ok(id)
     }
 
-    /// Forgets which places pointer storages address, once the body check has read them.
+    /// Forgets which places pointers address, once the body check has read them.
     pub(crate) fn forget_addresses(&mut self) {
         for storage in &mut self.storages {
             storage.forget_address();
+        }
+
+        for operation in &mut self.operations {
+            if let crate::MirOperationKind::Memory(memory) = &mut operation.kind {
+                memory.set_accessed(None);
+            }
         }
     }
 

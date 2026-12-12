@@ -63,18 +63,10 @@ define_mir_validation_rules! {
     CleanupContinuationUnitKind => "cleanup_continuation_unit_kind";
     /// The cleanup continuation receiver is not the borrowed first parameter storage.
     CleanupContinuationReceiver => "cleanup_continuation_receiver";
-    /// The cleanup continuation selector is not in the second parameter storage.
-    CleanupSelectorStorage => "cleanup_selector_storage";
-    /// The cleanup continuation selector is not a tuple field behind a dereference of its parameter.
-    CleanupSelectorProjection => "cleanup_selector_projection";
-    /// The cleanup continuation has no entries.
-    CleanupContinuationEmpty => "cleanup_continuation_empty";
-    /// A cleanup handoff block does not return without a value.
-    CleanupHandoffReturn => "cleanup_handoff_return";
-    /// A cleanup continuation entry targets the unit entry block.
+    /// The cleanup continuation record is not the second parameter storage.
+    CleanupRecordStorage => "cleanup_record_storage";
+    /// The cleanup continuation starts at the unit entry block.
     CleanupTargetEntry => "cleanup_target_entry";
-    /// Cleanup continuation entries target the same block more than once.
-    CleanupTargetDuplicate => "cleanup_target_duplicate";
     /// A protected frame unit has no frame descriptor.
     ProtectedFrameWithoutLayout => "protected_frame_without_layout";
     /// A frame construct appears in a unit without a frame descriptor.

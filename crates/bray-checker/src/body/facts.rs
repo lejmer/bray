@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use hashbrown::HashMap;
 
 use bray_ir::{MirBlockId, MirOperationId, MirTerminatorKind, MirUnit};
@@ -13,15 +15,19 @@ pub struct BodyFacts {
     predecessors: Box<[Box<[MirBlockId]>]>,
     dominators: Box<[usize]>,
     operation_blocks: HashMap<MirOperationId, MirBlockId>,
-    broadcasts: HashMap<BodyLocation, MirBlockId>,
+    edges: ImplicitEdges,
     move_paths: MovePaths,
 }
 
 impl BodyFacts {
     /// Computes the facts of one body.
     pub fn new(unit: &MirUnit) -> Self {
-        let broadcasts = broadcasts(unit);
-        let order = reverse_postorder(unit, &broadcasts);
+        let edges = ImplicitEdges {
+            broadcasts: broadcasts(unit),
+            handoffs: unit.receiver_handoffs(),
+        };
+
+        let order = reverse_postorder(unit, &edges);
         let mut positions = vec![None; unit.blocks().len()].into_boxed_slice();
 
         let mut predecessors = vec![Vec::new(); unit.blocks().len()];
@@ -29,7 +35,7 @@ impl BodyFacts {
         for (position, block) in order.iter().enumerate() {
             positions[block_index(*block)] = Some(position);
 
-            successors(unit, &broadcasts, *block).into_iter().for_each(|successor| {
+            edges.successors(unit, *block).into_iter().for_each(|successor| {
                 let incoming: &mut Vec<_> = &mut predecessors[block_index(successor)];
 
                 if incoming.last() != Some(block) {
@@ -50,7 +56,7 @@ impl BodyFacts {
             positions,
             dominators,
             operation_blocks,
-            broadcasts,
+            edges,
             predecessors: predecessors.into_iter().map(Vec::into_boxed_slice).collect(),
             move_paths: MovePaths::new(unit),
         }
@@ -107,12 +113,59 @@ impl BodyFacts {
     /// Returns the block that cancels the tasks a frame owns while it is suspended at a location. The frame can suspend
     /// at a `Suspend` terminator, and inside an operation whose cleanup may have to wait.
     pub fn broadcast(&self, location: BodyLocation) -> Option<MirBlockId> {
-        self.broadcasts.get(&location).copied()
+        self.edges.broadcasts.get(&location).copied()
+    }
+
+    /// Returns the block where the owner of a destructor's receiver continues after the body ends in `block`.
+    pub fn receiver_tail(&self, block: MirBlockId) -> Option<MirBlockId> {
+        self.edges.receiver_tail(block)
     }
 
     /// Returns the body's move paths.
     pub const fn move_paths(&self) -> &MovePaths {
         &self.move_paths
+    }
+}
+
+/// The control flow that a body's terminators don't name.
+#[derive(Clone, Debug)]
+struct ImplicitEdges {
+    /// The block that cancels the tasks of a frame suspended at a location.
+    broadcasts: HashMap<BodyLocation, MirBlockId>,
+    /// The cleanup of a destructor's receiver, after each block that ends the body.
+    handoffs: BTreeMap<MirBlockId, Vec<MirBlockId>>,
+}
+
+impl ImplicitEdges {
+    fn receiver_tail(&self, block: MirBlockId) -> Option<MirBlockId> {
+        self.handoffs.get(&block).map(|tail| tail[0])
+    }
+
+    /// Returns the blocks that can run after a block or while the frame is suspended in it.
+    fn successors(&self, unit: &MirUnit, block: MirBlockId) -> Vec<MirBlockId> {
+        let mut successors = Vec::new();
+
+        let data = unit
+            .block(block)
+            .unwrap_or_else(|| panic!("successor {block:?} belongs to the checked body"));
+
+        data.terminator()
+            .kind()
+            .for_each_successor(|successor| successors.push(successor));
+
+        successors.extend(self.receiver_tail(block));
+
+        if !self.broadcasts.is_empty() {
+            let suspensions = data
+                .operations()
+                .iter()
+                .map(|operation| BodyLocation::Operation(*operation))
+                .chain([BodyLocation::Terminator(block)]);
+
+            successors.extend(suspensions.filter_map(|location| self.broadcasts.get(&location).copied()));
+        }
+
+        successors
     }
 }
 
@@ -198,42 +251,10 @@ fn broadcasts(unit: &MirUnit) -> HashMap<BodyLocation, MirBlockId> {
     broadcasts
 }
 
-/// Returns the block where the owner of a destructor's receiver continues its cleanup after `block` hands it over.
-pub(super) fn receiver_tail(unit: &MirUnit, block: MirBlockId) -> Option<MirBlockId> {
-    unit.cleanup_continuation()?.tail(block)
-}
-
-/// Returns the blocks that can run after a block or while the frame is suspended in it.
-fn successors(unit: &MirUnit, broadcasts: &HashMap<BodyLocation, MirBlockId>, block: MirBlockId) -> Vec<MirBlockId> {
-    let mut successors = Vec::new();
-
-    let data = unit
-        .block(block)
-        .unwrap_or_else(|| panic!("successor {block:?} belongs to the checked body"));
-
-    data.terminator()
-        .kind()
-        .for_each_successor(|successor| successors.push(successor));
-
-    successors.extend(receiver_tail(unit, block));
-
-    if !broadcasts.is_empty() {
-        let suspensions = data
-            .operations()
-            .iter()
-            .map(|operation| BodyLocation::Operation(*operation))
-            .chain([BodyLocation::Terminator(block)]);
-
-        successors.extend(suspensions.filter_map(|location| broadcasts.get(&location).copied()));
-    }
-
-    successors
-}
-
-fn reverse_postorder(unit: &MirUnit, broadcasts: &HashMap<BodyLocation, MirBlockId>) -> Box<[MirBlockId]> {
+fn reverse_postorder(unit: &MirUnit, edges: &ImplicitEdges) -> Box<[MirBlockId]> {
     let mut visited = vec![false; unit.blocks().len()];
     let mut postorder = Vec::with_capacity(unit.blocks().len());
-    let mut stack = vec![(unit.entry(), successors(unit, broadcasts, unit.entry()), 0)];
+    let mut stack = vec![(unit.entry(), edges.successors(unit, unit.entry()), 0)];
 
     visited[block_index(unit.entry())] = true;
 
@@ -248,7 +269,7 @@ fn reverse_postorder(unit: &MirUnit, broadcasts: &HashMap<BodyLocation, MirBlock
         *position += 1;
 
         if !std::mem::replace(&mut visited[block_index(successor)], true) {
-            stack.push((successor, successors(unit, broadcasts, successor), 0));
+            stack.push((successor, edges.successors(unit, successor), 0));
         }
     }
 

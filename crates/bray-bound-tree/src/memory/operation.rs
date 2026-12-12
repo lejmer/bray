@@ -495,6 +495,11 @@ impl CheckedMemoryOperationKind {
         }
     }
 
+    /// Returns whether the operation stores one value in raw storage.
+    pub const fn is_raw_write(&self) -> bool {
+        matches!(self, Self::Write { .. } | Self::VolatileWrite { .. })
+    }
+
     /// Returns whether every atomic ordering carried by this operation is legal for its role.
     pub const fn has_valid_atomic_ordering(&self) -> bool {
         match self {

@@ -194,8 +194,8 @@ mod tests {
             "edge_argument_type at the terminator of block 3, concerning block 7"
         );
 
-        let error = MirValidationSite::Unit.error(DiagnosticMirValidationRule::CleanupContinuationEmpty);
+        let error = MirValidationSite::Unit.error(DiagnosticMirValidationRule::CleanupTargetEntry);
 
-        assert_eq!(error.to_string(), "cleanup_continuation_empty at the unit");
+        assert_eq!(error.to_string(), "cleanup_target_entry at the unit");
     }
 }

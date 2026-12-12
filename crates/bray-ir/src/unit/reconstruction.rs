@@ -4,7 +4,7 @@ use bray_mir_construction::MirConstructionCapability;
 
 use crate::{
     MirBlockId, MirCapacityError, MirFrameDescriptor, MirOperationId, MirStorageId, MirTerminatorKind, MirUnit,
-    MirUnitBuilder, MirValueId, MirValueOrigin,
+    MirUnitBuilder, MirValueId,
 };
 
 use super::local_id_remap::{MirLocalIdMapping, remap_operation, remap_terminator};
@@ -79,7 +79,8 @@ impl MirLocalIdMapping for MirReconstructionMappings {
 /// Rebuilds one unit from its entry and externally resumable frame entries.
 ///
 /// Reconstruction preserves every operation in a surviving block. It does not decide whether an
-/// operation is pure or whether an ownership or cleanup effect can be removed.
+/// operation is pure or whether an ownership or cleanup effect can be removed. The rebuilt unit numbers its operations and
+/// values block by block, in the order each block lists them.
 pub fn reconstruct_reachable(
     capability: MirConstructionCapability,
     unit: &MirUnit,
@@ -103,26 +104,13 @@ pub fn reconstruct_with_edits(
         panic!("MIR reconstruction requires a valid unit for {:?}: {error}", unit.key());
     }
 
-    let retained_blocks = retained_blocks(unit, terminators, omitted_operations);
-    let operation_owners = operation_owners(unit);
-
-    let retained_operations = retained_operations(unit, &retained_blocks, &operation_owners, omitted_operations);
-
-    let retained_values = retained_values(unit, &retained_blocks, &retained_operations);
-
-    let retained_storages = retained_storages(unit, &retained_blocks, &retained_operations, terminators);
-
-    let mut mappings = build_mappings(
-        unit,
-        &retained_blocks,
-        &retained_operations,
-        &retained_storages,
-        &retained_values,
-    );
+    let blocks = retained_blocks(unit, terminators, omitted_operations);
+    let storages = retained_storages(unit, &blocks, omitted_operations, terminators);
+    let mut mappings = build_mappings(unit, &blocks, &storages, omitted_operations);
 
     mappings.aliases = value_aliases.clone();
 
-    let reconstructed = rebuild_unit(unit, &mappings, &operation_owners, terminators)?;
+    let reconstructed = rebuild_unit(unit, &mappings, terminators)?;
 
     if let Err(error) = reconstructed.validate() {
         panic!("MIR reconstruction must produce a valid unit for {:?}: {error}", unit.key());
@@ -148,7 +136,7 @@ fn retained_blocks(
     }
 
     if let Some(continuation) = unit.cleanup_continuation() {
-        pending.extend(continuation.entries().iter().flat_map(|entry| [entry.handoff(), entry.tail()]));
+        pending.push(continuation.tail());
     }
 
     reachable_with_edits(unit, pending, terminators, omitted_operations, &BTreeMap::new())
@@ -220,45 +208,10 @@ fn reachable_with_edits(
     retained
 }
 
-fn retained_operations(
-    unit: &MirUnit,
-    blocks: &[bool],
-    owners: &[MirBlockId],
-    omitted: &BTreeSet<MirOperationId>,
-) -> Vec<bool> {
-    owners
-        .iter()
-        .enumerate()
-        .map(|(slot, owner)| {
-            let index = local_index(unit, owner.unit(), owner.to_index(), blocks.len(), "block");
-
-            blocks[index] && !omitted.contains(&operation_id(unit, slot))
-        })
-        .collect()
-}
-
-fn retained_values(unit: &MirUnit, blocks: &[bool], operations: &[bool]) -> Vec<bool> {
-    unit.values()
-        .iter()
-        .map(|value| match value.origin() {
-            MirValueOrigin::BlockParameter(block) => {
-                let index = local_index(unit, block.unit(), block.to_index(), blocks.len(), "block");
-
-                blocks[index]
-            }
-            MirValueOrigin::Operation(operation) => {
-                let index = local_index(unit, operation.unit(), operation.to_index(), operations.len(), "operation");
-
-                operations[index]
-            }
-        })
-        .collect()
-}
-
 fn retained_storages(
     unit: &MirUnit,
     blocks: &[bool],
-    operations: &[bool],
+    omitted_operations: &BTreeSet<MirOperationId>,
     terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
 ) -> Vec<bool> {
     let mut retained = vec![false; unit.storages().len()];
@@ -269,7 +222,7 @@ fn retained_storages(
         }
 
         for operation in block.operations() {
-            if !operations[local_index(unit, operation.unit(), operation.to_index(), operations.len(), "operation")] {
+            if omitted_operations.contains(operation) {
                 continue;
             }
 
@@ -304,8 +257,8 @@ fn retained_storages(
     if let Some(continuation) = unit.cleanup_continuation() {
         retain_storage(unit, &mut retained, continuation.receiver());
 
-        if let Some(selector) = continuation.selector() {
-            retain_storage(unit, &mut retained, selector.storage());
+        if let Some(record) = continuation.record() {
+            retain_storage(unit, &mut retained, record);
         }
     }
 
@@ -321,43 +274,100 @@ fn retain_storage(unit: &MirUnit, retained: &mut [bool], storage: MirStorageId) 
 fn build_mappings(
     unit: &MirUnit,
     blocks: &[bool],
-    operations: &[bool],
     storages: &[bool],
-    values: &[bool],
+    omitted_operations: &BTreeSet<MirOperationId>,
 ) -> MirReconstructionMappings {
+    let mut operations = Numbering::new(unit.operations().len());
+    let mut values = Numbering::new(unit.values().len());
+
+    for (block, _) in unit.blocks().iter().zip(blocks).filter(|(_, retained)| **retained) {
+        for parameter in block.parameters() {
+            values.push(local_index(
+                unit,
+                parameter.unit(),
+                parameter.to_index(),
+                unit.values().len(),
+                "value",
+            ));
+        }
+
+        for operation in block.operations() {
+            if omitted_operations.contains(operation) {
+                continue;
+            }
+
+            operations.push(local_index(
+                unit,
+                operation.unit(),
+                operation.to_index(),
+                unit.operations().len(),
+                "operation",
+            ));
+
+            let data = unit.operation(*operation).expect("surviving MIR operation must resolve");
+
+            if let Some(result) = data.result() {
+                values.push(local_index(
+                    unit,
+                    result.unit(),
+                    result.to_index(),
+                    unit.values().len(),
+                    "value",
+                ));
+            }
+        }
+    }
+
     MirReconstructionMappings {
         unit: unit.unit(),
         blocks: compact_mapping(blocks, |slot| MirBlockId::from_slot(unit.unit(), slot)),
-        operations: compact_mapping(operations, |slot| MirOperationId::from_slot(unit.unit(), slot)),
+        operations: operations.finish(|slot| MirOperationId::from_slot(unit.unit(), slot)),
         storages: compact_mapping(storages, |slot| MirStorageId::from_slot(unit.unit(), slot)),
-        values: compact_mapping(values, |slot| MirValueId::from_slot(unit.unit(), slot)),
+        values: values.finish(|slot| MirValueId::from_slot(unit.unit(), slot)),
         aliases: BTreeMap::new(),
     }
 }
 
+/// The new slots of a local table's surviving nodes, in the order they are numbered.
+struct Numbering {
+    slots: Vec<Option<u32>>,
+    next: u32,
+}
+
+impl Numbering {
+    fn new(length: usize) -> Self {
+        Self { slots: vec![None; length], next: 0 }
+    }
+
+    fn push(&mut self, old: usize) {
+        let previous = self.slots[old].replace(self.next);
+
+        assert!(previous.is_none(), "a MIR node belongs to exactly one block");
+
+        self.next = self
+            .next
+            .checked_add(1)
+            .expect("validated MIR table size must fit local identities");
+    }
+
+    fn finish<T>(self, from_slot: impl Fn(u32) -> T) -> Vec<Option<T>> {
+        self.slots.into_iter().map(|slot| slot.map(&from_slot)).collect()
+    }
+}
+
 fn compact_mapping<T>(retained: &[bool], from_slot: impl Fn(u32) -> T) -> Vec<Option<T>> {
-    let mut next = 0_u32;
+    let mut numbering = Numbering::new(retained.len());
 
-    retained
-        .iter()
-        .map(|retained| {
-            if !retained {
-                return None;
-            }
+    for (old, _) in retained.iter().enumerate().filter(|(_, retained)| **retained) {
+        numbering.push(old);
+    }
 
-            let mapped = from_slot(next);
-
-            next = next.checked_add(1).expect("validated MIR table size must fit local identities");
-
-            Some(mapped)
-        })
-        .collect()
+    numbering.finish(from_slot)
 }
 
 fn rebuild_unit(
     unit: &MirUnit,
     mappings: &MirReconstructionMappings,
-    operation_owners: &[MirBlockId],
     terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
 ) -> Result<MirUnit, MirCapacityError> {
     let mut builder = MirUnitBuilder::for_reconstruction(unit);
@@ -392,55 +402,47 @@ fn rebuild_unit(
         assert_eq!(actual, expected, "MIR storage reconstruction order changed");
     }
 
-    let mut next_operation = 0;
-
-    for (index, value) in unit.values().iter().enumerate() {
-        let old = MirValueId::from_slot(
-            unit.unit(),
-            u32::try_from(index).expect("validated MIR value slot must fit its identity"),
-        );
-
-        let Some(expected) = mappings.value(old) else {
+    for (old, block) in unit.blocks_with_ids() {
+        let Some(mapped) = mappings.block(old) else {
             continue;
         };
 
-        match value.origin() {
-            MirValueOrigin::BlockParameter(block) => {
-                let actual = builder.push_block_parameter(
-                    MirLocalIdMapping::block(mappings, block),
-                    value.source().clone(),
-                    value.ty(),
-                )?;
+        for parameter in block.parameters() {
+            let value = unit.value(*parameter).expect("a surviving MIR block parameter must resolve");
+            let actual = builder.push_block_parameter(mapped, value.source().clone(), value.ty())?;
 
-                assert_eq!(actual, expected, "MIR value reconstruction order changed");
-            }
-            MirValueOrigin::Operation(operation) => {
-                let stop = operation.to_index().expect("validated MIR operation must have a local slot");
+            assert_eq!(
+                Some(actual),
+                mappings.value(*parameter),
+                "MIR value reconstruction order changed"
+            );
+        }
 
-                push_operations_before(unit, mappings, operation_owners, &mut builder, &mut next_operation, stop)?;
+        for operation in block.operations() {
+            let Some(expected) = mappings.operation(*operation) else {
+                continue;
+            };
 
-                let commit = push_operation(unit, mappings, operation_owners, &mut builder, stop, Some(value.ty()))?
-                    .expect("operation defining a surviving MIR value must be retained");
+            let data = unit.operation(*operation).expect("surviving MIR operation must resolve");
+            let mut kind = data.kind().clone();
 
-                assert_eq!(
-                    commit.result(),
-                    Some(expected),
-                    "MIR operation result reconstruction order changed"
-                );
+            remap_operation(&mut kind, mappings);
 
-                next_operation = stop + 1;
-            }
+            let result = data
+                .result()
+                .map(|result| unit.value(result).expect("a surviving MIR operation result must resolve").ty());
+
+            let commit = builder.push_operation(mapped, data.source().clone(), kind, result)?;
+
+            assert_eq!(commit.operation(), expected, "MIR operation reconstruction order changed");
+
+            assert_eq!(
+                commit.result(),
+                data.result().and_then(|result| mappings.value(result)),
+                "MIR operation result reconstruction order changed"
+            );
         }
     }
-
-    push_operations_before(
-        unit,
-        mappings,
-        operation_owners,
-        &mut builder,
-        &mut next_operation,
-        unit.operations().len(),
-    )?;
 
     for (old, block) in unit.blocks_with_ids() {
         let Some(mapped) = mappings.block(old) else {
@@ -463,97 +465,13 @@ fn rebuild_unit(
     }
 
     if let Some(continuation) = unit.cleanup_continuation() {
-        // The rebuilt artifact owns its descriptor while sharing immutable paths.
-        let mut continuation = continuation.clone();
+        let mut continuation = *continuation;
 
         continuation.remap_local_ids(mappings);
         builder.set_cleanup_continuation(Some(continuation));
     }
 
     Ok(builder.finish(MirLocalIdMapping::block(mappings, unit.entry())))
-}
-
-fn operation_owners(unit: &MirUnit) -> Vec<MirBlockId> {
-    let mut owners = vec![None; unit.operations().len()];
-
-    for (block, body) in unit.blocks_with_ids() {
-        for operation in body.operations() {
-            let index = local_index(unit, operation.unit(), operation.to_index(), owners.len(), "operation");
-
-            assert!(
-                owners[index].replace(block).is_none(),
-                "MIR operation must belong to exactly one block"
-            );
-        }
-    }
-
-    owners
-        .into_iter()
-        .map(|owner| owner.expect("every MIR operation must belong to a block"))
-        .collect()
-}
-
-fn push_operations_before(
-    unit: &MirUnit,
-    mappings: &MirReconstructionMappings,
-    owners: &[MirBlockId],
-    builder: &mut MirUnitBuilder,
-    next: &mut usize,
-    stop: usize,
-) -> Result<(), MirCapacityError> {
-    while *next < stop {
-        let operation = &unit.operations()[*next];
-
-        if operation.result().is_some() && mappings.operation(operation_id(unit, *next)).is_some() {
-            panic!("MIR operation result must be reconstructed at its value slot");
-        }
-
-        let _ = push_operation(unit, mappings, owners, builder, *next, None)?;
-
-        *next += 1;
-    }
-
-    Ok(())
-}
-
-fn push_operation(
-    unit: &MirUnit,
-    mappings: &MirReconstructionMappings,
-    owners: &[MirBlockId],
-    builder: &mut MirUnitBuilder,
-    index: usize,
-    result_type: Option<bray_symbols::TypeId>,
-) -> Result<Option<crate::MirOperationCommit>, MirCapacityError> {
-    let old = operation_id(unit, index);
-
-    let Some(expected) = mappings.operation(old) else {
-        return Ok(None);
-    };
-
-    let operation = &unit.operations()[index];
-    let mut kind = operation.kind().clone();
-
-    remap_operation(&mut kind, mappings);
-
-    let owner = owners[index];
-
-    let commit = builder.push_operation(
-        MirLocalIdMapping::block(mappings, owner),
-        operation.source().clone(),
-        kind,
-        result_type,
-    )?;
-
-    assert_eq!(commit.operation(), expected, "MIR operation reconstruction order changed");
-
-    Ok(Some(commit))
-}
-
-fn operation_id(unit: &MirUnit, index: usize) -> MirOperationId {
-    MirOperationId::from_slot(
-        unit.unit(),
-        u32::try_from(index).expect("validated MIR operation slot must fit its identity"),
-    )
 }
 
 fn local_index(unit: &MirUnit, owner: crate::MirUnitId, index: Option<usize>, length: usize, kind: &str) -> usize {

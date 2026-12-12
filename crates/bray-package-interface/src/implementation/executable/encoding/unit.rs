@@ -199,7 +199,7 @@ fn encode_unit<C: ExecutableTemplateEncodeContext>(
     }
 
     encoder.frame_descriptor(unit)?;
-    encoder.cleanup_continuation(unit)?;
+    encoder.cleanup_continuation(unit);
 
     // Codegen content is only hashed, so it needs no reference header.
     if purpose == EncodingPurpose::CodegenContent {

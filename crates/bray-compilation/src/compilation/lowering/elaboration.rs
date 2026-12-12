@@ -2,9 +2,10 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
-use bray_bound_tree::{BoundUnitKey, BoundUnitKind, LifecycleCallable};
+use bray_bound_tree::{BoundUnitKey, BoundUnitKind, LifecycleCallable, StoragePlan};
 use bray_checker::body::{
-    BodyClauses, BodyFacts, BodyTerms, CleanupTypes, FinalizerPromise, Obligations, cleanup_plan,
+    BodyClauses, BodyFacts, BodyTerms, CleanupTypes, FinalizerPromise, Obligations, cleanup_plan, has_raw_accesses,
+    raw_accesses,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
@@ -13,9 +14,9 @@ use bray_ir::{
 };
 use bray_symbols::{
     BorrowKind, CallableContractClause, CallableInstanceData, CallablePredicateContractsQuery, CallableSymbolId,
-    ConstantValueData, ConstantValueKind, DeclaredStorageShape, ExecutionProperty, IntegerConstant, NamedTypeSymbolId,
-    SemanticValueStore, SemanticValueStoreError, StructSymbolId, SymbolOrdinal, SymbolQueryRequest,
-    TypeAssociatedLifecycleSlot, TypeData, TypeId,
+    ConstantValueData, ConstantValueKind, DeclaredCopyContract, DeclaredStorageShape, ExecutionProperty,
+    IntegerConstant, NamedTypeSymbolId, SemanticValueStore, SemanticValueStoreError, StructSymbolId, SymbolOrdinal,
+    SymbolQueryRequest, TypeAssociatedLifecycleSlot, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -27,6 +28,7 @@ impl Compilation {
         &self,
         mir: MirUnit,
         key: &BoundUnitKey,
+        storage: &StoragePlan,
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, FactQueryError> {
         if mir.cleanup_candidates().is_empty() {
@@ -34,7 +36,6 @@ impl Compilation {
         }
 
         let constants = self.semantic_value_store()?;
-        let facts = BodyFacts::new(&mir);
         let mut carriers = HashMap::new();
 
         for ty in mir
@@ -48,6 +49,17 @@ impl Compilation {
 
         let carries_borrows = |ty: TypeId| carriers[&ty];
 
+        let mir = if has_raw_accesses(&mir) {
+            let facts = BodyFacts::new(&mir);
+            let terms = BodyTerms::new(&mir, &facts, constants, &carries_borrows);
+            let accesses = raw_accesses(&mir, &facts, &terms);
+
+            bray_lowering::record_raw_accesses(mir, accesses)
+        } else {
+            mir
+        };
+
+        let facts = BodyFacts::new(&mir);
         let terms = BodyTerms::new(&mir, &facts, constants, &carries_borrows);
 
         // A value that ends by its parts is a destructor's receiver or one the body moves parts out of, so only those
@@ -84,6 +96,35 @@ impl Compilation {
         };
 
         let needs_cleanup = |ty: TypeId| may_need_cleanup(constants, self.available_compiler_known_symbols(), ty);
+
+        for operation in mir.operations() {
+            if !matches!(
+                operation.kind(),
+                MirOperationKind::Store { .. }
+                    | MirOperationKind::Aggregate(_)
+                    | MirOperationKind::Construct(_)
+                    | MirOperationKind::Convert { .. }
+                    | MirOperationKind::Call(_)
+            ) {
+                continue;
+            }
+
+            let mut copied = Vec::new();
+
+            operation.kind().for_each_operand(|operand| {
+                if let MirOperand::Copy(place) = operand {
+                    copied.push(place.ty());
+                }
+            });
+
+            for ty in copied {
+                assert!(
+                    self.may_copy(ty, cancellation)?,
+                    "{key:?} copies a value that only one owner may end, operation: {:?}",
+                    operation.kind()
+                );
+            }
+        }
 
         let mut owners = parts_of
             .values()
@@ -177,7 +218,39 @@ impl Compilation {
 
         let scalars = MirCleanupScalars { flag, zero: integer(0)?, one: integer(1)? };
 
-        bray_lowering::elaborate_cleanup(&mir, &plan, &scalars).map_err(FactQueryError::MirCapacity)
+        bray_lowering::elaborate_cleanup(&mir, &plan, &scalars, constants, storage).map_err(FactQueryError::MirCapacity)
+    }
+
+    /// Returns whether a body may take a copy of a value, which leaves it two owners that both end it. Only a generator
+    /// or a declared type without a copy contract rules that out here.
+    fn may_copy(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        Ok(match values.type_data(ty) {
+            TypeData::Generator(_) => false,
+            TypeData::Nullable(element) | TypeData::Array { element, .. } => self.may_copy(*element, cancellation)?,
+            TypeData::Tuple(elements) => {
+                for element in elements.iter() {
+                    if !self.may_copy(*element, cancellation)? {
+                        return Ok(false);
+                    }
+                }
+
+                true
+            }
+            TypeData::Named { definition, .. }
+                if self
+                    .available_compiler_known_symbols()
+                    .type_representation(values, ty)
+                    .is_none() =>
+            {
+                self.declared_type_representation_with_cancellation(*definition, cancellation)?
+                    .value()
+                    .copy_contract()
+                    != DeclaredCopyContract::Absent
+            }
+            _ => true,
+        })
     }
 
     /// Lays out what a destructor's body shares with the cleanup of its receiver, which the receiver's owner runs.
@@ -186,10 +259,7 @@ impl Compilation {
             return Ok(mir);
         }
 
-        let selector = self.scalar_type(RepresentationRole::ScalarU32)?;
-
-        bray_lowering::lay_out_receiver_record(mir, self.semantic_value_store()?, selector)
-            .map_err(super::query::lowering_error)
+        bray_lowering::lay_out_receiver_record(mir, self.semantic_value_store()?).map_err(super::query::lowering_error)
     }
 
     pub(super) fn scalar_type(&self, role: RepresentationRole) -> Result<TypeId, FactQueryError> {

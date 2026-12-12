@@ -139,12 +139,7 @@ impl Lowerer<'_> {
             .source_anchor()
             .syntax();
 
-        let depth = self.active_scopes.len();
-
-        self.active_scopes
-            .push(bray_bound_tree::StorageScope::AbandonedTransfer { transfer: result_id.into(), value: owner });
-
-        self.track_generator_input(&source, access, Self::retained_place(&destination), range);
+        self.track_generator_input(&source, Self::retained_place(&destination), range);
 
         self.yield_targets.push(YieldTarget::Generator {
             syntax: result_syntax,
@@ -156,7 +151,6 @@ impl Lowerer<'_> {
         let iteration = self.lower_expression(iteration_id, current);
 
         self.yield_targets.pop();
-        self.active_scopes.truncate(depth);
         self.input_temporaries.truncate(retained);
 
         let Some(completed) = iteration?.block else {

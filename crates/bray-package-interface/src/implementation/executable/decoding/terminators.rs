@@ -191,22 +191,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
         match read_u32(&mut self.reader, field)? {
             0 => Ok(None),
-            1 => {
-                let receiver = self.storage_id()?;
-                let selector = self.place()?;
-                let count = self.count(ExecutableTemplateField::CleanupEntryCount)?;
-                let mut entries = self.items(count)?;
+            tag @ (1 | 2) => {
+                let continuation = bray_ir::MirCleanupContinuation::new(self.storage_id()?, self.block_id()?);
+                let record = (tag == 2).then(|| self.storage_id()).transpose()?;
 
-                for _ in 0..count {
-                    let handoff = self.block_id()?;
-                    let tail = self.block_id()?;
-
-                    entries.push(bray_ir::MirCleanupEntry::new(handoff, tail));
-                }
-
-                Ok(Some(
-                    bray_ir::MirCleanupContinuation::new(receiver, entries).with_selector(selector),
-                ))
+                Ok(Some(continuation.with_record(record)))
             }
             other => Err(unknown_tag(field, other)),
         }
