@@ -158,9 +158,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirTerminatorKind::TakeCallReport { completed, report } => {
                 self.translate_normal_call_report(completed, report)?;
             }
-            MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
-                self.translate_call_panic(block, completed, completed_report.as_ref(), panicked, cancelled)?
-            }
+            MirTerminatorKind::CheckCallOutcome {
+                completed, panicked, cancelled, completed_report, ..
+            } => self.translate_call_panic(block, completed, completed_report.as_ref(), panicked, cancelled)?,
         }
 
         Ok(())

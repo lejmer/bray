@@ -133,6 +133,7 @@ impl Lowerer<'_> {
         conversion: &SelectedConversion,
         child: &SelectedConversion,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
+        let retained = self.input_temporaries.len();
         let stored = self.materialize_owned_input(current, source, operand, conversion.source_type())?;
 
         let MirOperand::Move(place) = stored else {
@@ -172,8 +173,6 @@ impl Lowerer<'_> {
 
         let payload = self.materialize_owned_input(matched, source, MirOperand::Move(payload), child.source_type())?;
 
-        self.set_storage_initialized(matched, source, &place, false)?;
-
         let (matched, converted) =
             self.convert_operand(expression, matched, Self::retained_source(source), payload, child)?;
 
@@ -191,8 +190,6 @@ impl Lowerer<'_> {
             MirTerminatorKind::Goto(MirEdge::new(join, [converted])),
         )?;
 
-        self.set_storage_initialized(absent, source, &place, false)?;
-
         self.set_terminator(
             absent,
             Self::retained_source(source),
@@ -204,6 +201,9 @@ impl Lowerer<'_> {
                 )],
             )),
         )?;
+
+        // The contents moved into the result, and an absent value owns nothing.
+        self.input_temporaries.truncate(retained);
 
         Ok((join, MirOperand::Value(result)))
     }

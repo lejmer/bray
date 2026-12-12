@@ -8,8 +8,7 @@ use bray_symbols::TypeId;
 
 /// Composes a child into its existing run and consumes its outcome after resumption.
 /// A missing completion type abandons inactive captures without producing a result.
-/// The caller supplies established retention and cancellation state, and transfers
-/// any source initialization guard before handing over the future operand.
+/// The caller supplies established retention and cancellation state.
 #[expect(
     clippy::too_many_arguments,
     reason = "composition retains the enclosing frame, checked state and exact child completion"
@@ -165,6 +164,7 @@ pub(crate) fn check_call_outcome(
             completed: MirEdge::new(completed, value),
             panicked: MirCallFailureEdge::new(panicked, report.clone()),
             cancelled: MirCallFailureEdge::new(cancelled, report),
+            returned_input: None,
             completed_report,
         },
     );

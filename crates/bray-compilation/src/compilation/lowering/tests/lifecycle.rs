@@ -2475,7 +2475,7 @@ fn failed_later_inputs_await_initialized_temporary_finalizers() {
 
         let mut pending = vec![failed];
         let mut seen = BTreeSet::new();
-        let mut composed = false;
+        let mut finalized = false;
 
         while let Some(id) = pending.pop() {
             if !seen.insert(id) {
@@ -2484,19 +2484,26 @@ fn failed_later_inputs_await_initialized_temporary_finalizers() {
 
             let block = mir.block(id).expect("fixture MIR block must exist");
 
-            composed |= block.operations().iter().any(|id| {
+            finalized |= block.operations().iter().any(|id| {
+                let operation = mir.operation(*id).expect("fixture `iter` call must succeed").kind();
+
                 matches!(
-                    mir.operation(*id).expect("fixture `iter` call must succeed").kind(),
-                    MirOperationKind::Async(bray_ir::MirAsyncOperation::ComposeAwaitedFrame { .. })
-                )
+                    operation,
+                    MirOperationKind::Cleanup {
+                        phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                        ..
+                    }
+                ) && operation
+                    .cleanup_collection()
+                    .is_some_and(|collection| collection.retention().is_some())
             });
 
             block.terminator().kind().for_each_successor(|target| pending.push(target));
         }
 
         assert!(
-            composed,
-            "failed later input must compose the initialized input's async finalizer"
+            finalized,
+            "failed later input must end the initialized input by a cleanup that can await its finalizer"
         );
     }
 }
@@ -2615,7 +2622,18 @@ fn temporary_and_unconsumed_results_reuse_unconditional_completion() {
 
             assert_eq!(mir.validate(), Ok(()));
 
-            let creates_finalizer = mir.operations().iter().any(|operation| {
+            // The body check ends the input. Lowering ends the result itself.
+            let runs_finalizer = mir.operations().iter().any(|operation| {
+                if matches!(
+                    operation.kind(),
+                    MirOperationKind::Cleanup {
+                        phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                        ..
+                    }
+                ) {
+                    return true;
+                }
+
                 let MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
                     initializer: bray_ir::MirFrameInitializer::Callable(call),
                     ..
@@ -2628,7 +2646,7 @@ fn temporary_and_unconsumed_results_reuse_unconditional_completion() {
                     if matches!(callable.instance().definition().symbol(), bray_symbols::AnySymbolId::Finalizer(_)))
             });
 
-            assert_eq!(creates_finalizer, !completed, "{name}: {source}");
+            assert_eq!(runs_finalizer, !completed, "{name}: {source}");
         }
     }
 }

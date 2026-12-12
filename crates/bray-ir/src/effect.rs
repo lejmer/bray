@@ -1,8 +1,8 @@
 use bray_symbols::BorrowKind;
 
 use crate::{
-    MirAsyncOperation, MirBlockId, MirCleanupPhase, MirEdge, MirHostOperation, MirOperand, MirOperationKind, MirPlace,
-    MirProjection, MirStorageId, MirStoreKind, MirTerminatorKind,
+    MirAsyncOperation, MirBlockId, MirCallFailureEdge, MirCleanupPhase, MirEdge, MirHostOperation, MirOperand,
+    MirOperationKind, MirPlace, MirProjection, MirStorageId, MirStoreKind, MirTerminatorKind,
 };
 
 /// How an operation, a terminator or an edge acts on one storage place.
@@ -30,11 +30,17 @@ pub struct MirSuccessor<'unit> {
     target: MirBlockId,
     arguments: &'unit [MirOperand],
     written: Option<&'unit MirPlace>,
+    returned: Option<MirStorageId>,
 }
 
 impl<'unit> MirSuccessor<'unit> {
     const fn block(target: MirBlockId) -> Self {
-        Self { target, arguments: &[], written: None }
+        Self {
+            target,
+            arguments: &[],
+            written: None,
+            returned: None,
+        }
     }
 
     fn edge(edge: &'unit MirEdge) -> Self {
@@ -42,6 +48,14 @@ impl<'unit> MirSuccessor<'unit> {
             target: edge.target(),
             arguments: edge.arguments(),
             written: None,
+            returned: None,
+        }
+    }
+
+    const fn failure(edge: &'unit MirCallFailureEdge, returned: Option<MirStorageId>) -> Self {
+        Self {
+            returned,
+            ..Self::block(edge.target()).writing(edge.report())
         }
     }
 
@@ -61,8 +75,8 @@ impl<'unit> MirSuccessor<'unit> {
         self.arguments
     }
 
-    /// Visits the effects that happen only on this edge: the edge arguments it reads or moves, and the outcome
-    /// report a call writes for this successor.
+    /// Visits the effects that happen only on this edge: the edge arguments it reads or moves, the outcome report a
+    /// call writes for this successor, and the input that a failed operation hands back.
     pub fn for_each_place_effect(&self, mut visit: impl FnMut(MirStorageId, &[MirProjection], MirPlaceEffect)) {
         for argument in self.arguments {
             argument.for_each_operand(|operand| visit_operand(operand, &mut visit));
@@ -70,6 +84,10 @@ impl<'unit> MirSuccessor<'unit> {
 
         if let Some(place) = self.written {
             visit_place(place, MirPlaceEffect::Initialize, &mut visit);
+        }
+
+        if let Some(storage) = self.returned {
+            visit(storage, &[], MirPlaceEffect::Initialize);
         }
     }
 }
@@ -188,12 +206,18 @@ impl MirTerminatorKind {
                 visit(MirSuccessor::edge(edges.cancelled().edge()));
             }
             Self::TakeCallReport { completed, report } => visit(MirSuccessor::edge(completed).writing(report)),
-            Self::CheckCallOutcome { completed, completed_report, panicked, cancelled } => {
+            Self::CheckCallOutcome {
+                completed,
+                completed_report,
+                panicked,
+                cancelled,
+                returned_input,
+            } => {
                 let completed = MirSuccessor::edge(completed);
 
                 visit(completed_report.as_ref().map_or(completed, |report| completed.writing(report)));
-                visit(MirSuccessor::block(panicked.target()).writing(panicked.report()));
-                visit(MirSuccessor::block(cancelled.target()).writing(cancelled.report()));
+                visit(MirSuccessor::failure(panicked, *returned_input));
+                visit(MirSuccessor::failure(cancelled, *returned_input));
             }
             Self::BeginCleanup(cleanup)
             | Self::ContinueCleanup(cleanup)
@@ -309,12 +333,13 @@ mod tests {
     }
 
     #[test]
-    fn a_call_outcome_writes_each_report_only_on_its_own_edge() {
+    fn a_call_outcome_writes_each_report_and_hands_back_an_input_only_on_failure() {
         let terminator = MirTerminatorKind::CheckCallOutcome {
             completed: MirEdge::new(block(1), [MirOperand::Move(place(0))]),
             completed_report: None,
             panicked: MirCallFailureEdge::new(block(2), place(1)),
             cancelled: MirCallFailureEdge::new(block(3), place(2)),
+            returned_input: Some(place(4).storage()),
         };
 
         let mut successors = Vec::new();
@@ -330,8 +355,20 @@ mod tests {
             successors,
             [
                 (1, vec![(0, MirPlaceEffect::Move)]),
-                (2, vec![(1, MirPlaceEffect::Initialize)]),
-                (3, vec![(2, MirPlaceEffect::Initialize)]),
+                (
+                    2,
+                    vec![
+                        (1, MirPlaceEffect::Initialize),
+                        (4, MirPlaceEffect::Initialize)
+                    ]
+                ),
+                (
+                    3,
+                    vec![
+                        (2, MirPlaceEffect::Initialize),
+                        (4, MirPlaceEffect::Initialize)
+                    ]
+                ),
             ]
         );
     }

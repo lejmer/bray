@@ -839,6 +839,7 @@ mod tests {
                 completed: MirEdge::new(completed, []),
                 panicked: MirCallFailureEdge::new(panicked, report.clone()),
                 cancelled: MirCallFailureEdge::new(cancelled, other),
+                returned_input: None,
                 completed_report: None,
             },
         );
@@ -903,6 +904,7 @@ mod tests {
                 completed: MirEdge::new(completed, []),
                 panicked: MirCallFailureEdge::new(panicked, report.clone()),
                 cancelled: MirCallFailureEdge::new(cancelled, report.clone()),
+                returned_input: None,
                 completed_report: None,
             },
             MirTerminatorKind::Return { value: None, report: None },

@@ -843,6 +843,7 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
         panicked,
         cancelled,
         completed_report: None,
+        returned_input: None,
     } = generated
         .block(call_block)
         .expect("fixture MIR block must exist")

@@ -135,6 +135,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 } else {
                     None
                 },
+                returned_input: read_bool(&mut self.reader, ExecutableTemplateField::ReturnedInput)?
+                    .then(|| self.storage_id())
+                    .transpose()?,
             }),
             other => Err(unknown_tag(field, other)),
         }

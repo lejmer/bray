@@ -55,7 +55,9 @@ pub fn inline_call(
     let last = call_block.operations().last() == Some(&site);
 
     let (mut continuation, report, failure) = match call_block.terminator().kind() {
-        MirTerminatorKind::CheckCallOutcome { completed, completed_report, panicked, cancelled } if last => (
+        MirTerminatorKind::CheckCallOutcome {
+            completed, completed_report, panicked, cancelled, ..
+        } if last => (
             MirTerminatorKind::Goto(completed.clone()),
             completed_report.as_ref(),
             Some((panicked, cancelled)),

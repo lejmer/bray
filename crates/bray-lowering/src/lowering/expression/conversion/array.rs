@@ -62,7 +62,6 @@ impl Lowerer<'_> {
 
         if checked {
             self.track_array_input(
-                current,
                 source,
                 Self::retained_place(&input),
                 child.source_type(),
@@ -70,15 +69,14 @@ impl Lowerer<'_> {
                     MirOperand::Copy(Self::retained_place(&next)),
                     MirOperand::Copy(Self::retained_place(&length)),
                 ],
-            )?;
+            );
 
             self.track_array_input(
-                current,
                 source,
                 Self::retained_place(&output),
                 child.target_type(),
                 [zero, MirOperand::Copy(Self::retained_place(&initialized))],
-            )?;
+            );
         }
 
         let condition = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;

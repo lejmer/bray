@@ -254,6 +254,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 completed: MirEdge::new(completed, [bray_ir::MirOperand::Value(value)]),
                 panicked: bray_ir::MirCallFailureEdge::new(panicked, report.clone()),
                 cancelled: bray_ir::MirCallFailureEdge::new(cancelled, report.clone()),
+                returned_input: None,
                 completed_report: normal_report,
             },
         );

@@ -339,7 +339,9 @@ fn collect_terminator_types(terminator: &MirTerminatorKind, types: &mut BTreeSet
             collect_edge_types(completed, types);
             collect_place_types(report, types);
         }
-        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
+        MirTerminatorKind::CheckCallOutcome {
+            completed, panicked, cancelled, completed_report, ..
+        } => {
             collect_edge_types(completed, types);
 
             if let Some(report) = completed_report {

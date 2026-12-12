@@ -18,10 +18,6 @@ impl Lowerer<'_> {
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let source = self.expression_source(id);
 
-        if let MirOperand::Move(place) = &value {
-            self.set_storage_initialized(block, &source, place, false)?;
-        }
-
         let mut lowering = GeneratorIterationLowerer {
             values: self.input.semantic_values(),
             symbols: self.input.available_compiler_known_symbols(),

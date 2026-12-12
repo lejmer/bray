@@ -134,6 +134,7 @@ define_executable_template_fields! {
     BranchAlternateCount => "Number of alternate branch targets.";
     SuspensionKind => "Suspension category.";
     CompletedReport => "Completed-call report presence.";
+    ReturnedInput => "Presence of the input a failed call hands back.";
     CleanupPhase => "Cleanup phase.";
     CleanupContinuation => "Cleanup continuation presence.";
     CleanupInitialState => "Initial state flag of a cleanup entry.";

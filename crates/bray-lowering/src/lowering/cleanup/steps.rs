@@ -39,6 +39,13 @@ enum CleanupOperation<Temporary> {
     Temporary(Temporary),
 }
 
+impl<Temporary> CleanupOperation<Temporary> {
+    /// Takes a run of owners whose cleanup the body check decides, or returns `None` when the run is empty.
+    fn candidates(run: &mut Vec<MirPlace>) -> Option<Self> {
+        (!run.is_empty()).then(|| Self::Candidates(std::mem::take(run).into()))
+    }
+}
+
 impl<Temporary: Clone> CleanupStep<Temporary> {
     pub(super) fn without_occurrence(&self) -> Self {
         Self {
@@ -50,11 +57,8 @@ impl<Temporary: Clone> CleanupStep<Temporary> {
 
 impl CleanupStep {
     /// Returns the step that ends owners as the body check decides, or `None` without owners.
-    pub(super) fn candidates(owners: Vec<MirPlace>) -> Option<Self> {
-        (!owners.is_empty()).then(|| Self {
-            occurrence: None,
-            operation: CleanupOperation::Candidates(owners.into()),
-        })
+    pub(super) fn candidates(mut owners: Vec<MirPlace>) -> Option<Self> {
+        CleanupOperation::candidates(&mut owners).map(|operation| Self { occurrence: None, operation })
     }
 
     pub(super) fn abandonment(
@@ -219,16 +223,29 @@ impl Lowerer<'_> {
                 0
             };
 
+            // Consecutive values become one run of candidates, as a scope's owners do.
+            let mut run = Vec::new();
+
             while let Some(temporary) = temporaries.next_if(|temporary| temporary.scope_depth >= depth) {
-                if temporary.planned_access.is_none() && temporary.requires_cleanup(phase) {
-                    visit(
-                        self,
-                        CleanupStep {
-                            occurrence,
-                            operation: CleanupOperation::Temporary(temporary),
-                        },
-                    )?;
+                if temporary.planned_access.is_some() || !temporary.requires_cleanup(phase) {
+                    continue;
                 }
+
+                if temporary.is_value() {
+                    run.push(Self::retained_place(&temporary.place));
+
+                    continue;
+                }
+
+                let candidates = CleanupOperation::candidates(&mut run);
+
+                for operation in candidates.into_iter().chain([CleanupOperation::Temporary(temporary)]) {
+                    visit(self, CleanupStep { occurrence, operation })?;
+                }
+            }
+
+            if let Some(operation) = CleanupOperation::candidates(&mut run) {
+                visit(self, CleanupStep { occurrence, operation })?;
             }
 
             let Some(scope) = scope else {
@@ -287,8 +304,9 @@ impl Lowerer<'_> {
                 None => self.place_for_access(access, false)?,
             };
 
-            let operation = if let Some(temporary) =
-                pending_inputs.iter().find(|temporary| temporary.planned_access == Some(access))
+            let operation = if let Some(temporary) = pending_inputs
+                .iter()
+                .find(|temporary| temporary.planned_access == Some(access) && !temporary.is_value())
             {
                 CleanupOperation::Temporary(temporary)
             } else if self
@@ -303,16 +321,11 @@ impl Lowerer<'_> {
                 continue;
             };
 
-            if !run.is_empty() {
-                operations.push(CleanupOperation::Candidates(std::mem::take(&mut run).into()));
-            }
-
+            operations.extend(CleanupOperation::candidates(&mut run));
             operations.push(operation);
         }
 
-        if !run.is_empty() {
-            operations.push(CleanupOperation::Candidates(run.into()));
-        }
+        operations.extend(CleanupOperation::candidates(&mut run));
 
         Ok(operations)
     }

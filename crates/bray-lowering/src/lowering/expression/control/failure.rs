@@ -416,6 +416,12 @@ impl Lowerer<'_> {
 
         let cancelled = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
+        let returned_input = self
+            .builder
+            .last_operation(current)
+            .and_then(|operation| operation.kind().returned_input())
+            .map(bray_ir::MirPlace::storage);
+
         self.set_terminator(
             current,
             Self::retained_source(source),
@@ -423,6 +429,7 @@ impl Lowerer<'_> {
                 completed: MirEdge::new(completed, [Self::retained_operand(value)]),
                 panicked: MirCallFailureEdge::new(panicked, Self::retained_place(&report)),
                 cancelled: MirCallFailureEdge::new(cancelled, Self::retained_place(&report)),
+                returned_input,
                 completed_report: outcome.as_ref().map(|_| Self::retained_place(&report)),
             },
         )?;

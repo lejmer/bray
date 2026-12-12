@@ -289,6 +289,14 @@ impl MirOperationKind {
         }
     }
 
+    /// Returns the place whose value the failure edges of this operation hand back.
+    pub fn returned_input(&self) -> Option<&MirPlace> {
+        match self.input_preserved_on_rejection()? {
+            MirOperand::Move(place) => Some(place),
+            _ => None,
+        }
+    }
+
     /// Whether this operation introduces an owning cleanup boundary, including retained incident destruction.
     pub fn owns_cleanup_collection(&self) -> bool {
         match self {

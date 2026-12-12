@@ -89,11 +89,6 @@ impl Lowerer<'_> {
 
         let expression = occurrence.expression().expect("checked value operation has its source owner");
 
-        let preserved = operation.input_preserved_on_rejection().and_then(|operand| match operand {
-            MirOperand::Move(place) => Some(Self::retained_place(place)),
-            _ => None,
-        });
-
         let admission = operation.input_preserved_on_rejection().is_some();
 
         let may_propagate_panic = admission
@@ -131,10 +126,6 @@ impl Lowerer<'_> {
 
             (completed, value.expect("normal call retains its result"))
         };
-
-        if let Some(place) = preserved {
-            self.set_storage_initialized(completed, &source, &place, false)?;
-        }
 
         Ok((completed, value))
     }

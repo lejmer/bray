@@ -833,6 +833,7 @@ mod tests {
                 completed_report: None,
                 panicked: MirCallFailureEdge::new(panicked, report.clone()),
                 cancelled: MirCallFailureEdge::new(cancelled, report),
+                returned_input: None,
             },
         );
 

@@ -73,8 +73,7 @@ impl Lowerer<'_> {
 
         // Take the child's outcome before observing a new cancellation request.
         // Publish the completed value in its checked output slot before the new
-        // cancellation edge. Its initialization guard distinguishes this path
-        // from cancellation before the child produced a result.
+        // cancellation edge, so that a cancellation from here on ends the value.
         let completed = self.materialize_temporary(
             id,
             LoweredExpression::continuing(block, Some(value), Self::retained_source(&source)),
@@ -144,12 +143,6 @@ impl Lowerer<'_> {
         };
 
         let state = MirFrameState::new(self.next_frame_state()?, resume, retention);
-
-        // Composition consumes the future. Keep source initialization guards in the
-        // owning lowerer before shared emission transfers it to the parent frame.
-        if let MirOperand::Move(place) = &frame_value {
-            self.set_storage_initialized(current, &source, place, false)?;
-        }
 
         let value = crate::continuation::await_frame(
             &mut self.builder,
