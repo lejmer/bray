@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator;
 use bray_ir::{
-    MirBlock, MirBlockId, MirCall, MirCallArgument, MirOperand, MirOperationId, MirOperationKind, MirPatternPredicate,
-    MirPlace, MirStorageKind, MirSwitchCase, MirTerminatorKind, MirUnit,
+    MirBlock, MirBlockId, MirCall, MirCallArgument, MirCallReportEdge, MirOperand, MirOperationId, MirOperationKind,
+    MirPatternPredicate, MirPlace, MirStorageKind, MirSwitchCase, MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{
     CallableContractClause, CallableContractClauseKind, CallableExecutionContract, ConstantTermData, ConstantValueData,
@@ -41,8 +41,9 @@ pub struct FinalizerPromise {
 ///
 /// An obligation slices its facts from the MIR on demand. Each branch edge that every path to it takes says that the
 /// branch condition held or failed. Each call that every path to it starts says that the callee's `requires` held, and
-/// one that every path to it completes says that its `ensures` held. Terms name values by definitions that dominate their uses, so such a fact still holds where the
-/// obligation is. The same goes for the body's own `requires`, which name what its parameters held when it started.
+/// one that every path to it completes says that its `ensures` held. Terms name values by definitions that dominate
+/// their uses, so such a fact still holds where the obligation is. The same goes for the body's own `requires`, which
+/// name what its parameters held when it started.
 pub struct Obligations<'body> {
     unit: &'body MirUnit,
     facts: &'body BodyFacts,
@@ -193,12 +194,37 @@ impl<'body> Obligations<'body> {
     fn completes(&self, block: MirBlockId, operation: MirOperationId, next: Option<MirBlockId>) -> bool {
         let data = self.block(block);
 
-        match data.terminator().kind() {
-            MirTerminatorKind::CheckCallOutcome { completed, .. } if data.operations().last() == Some(&operation) => {
-                next == Some(completed.target()) && self.facts.predecessors(completed.target()) == [block]
-            }
-            _ => true,
+        let MirTerminatorKind::CheckCallOutcome { completed, reported, panicked, cancelled, .. } =
+            data.terminator().kind()
+        else {
+            return true;
+        };
+
+        if data.operations().last() != Some(&operation) {
+            return true;
         }
+
+        let Some(next) = next else {
+            return false;
+        };
+
+        // A call that leaves a report has completed too, and its path joins the plain completion later.
+        let completions =
+            || std::iter::once(completed.target()).chain(reported.as_deref().map(MirCallReportEdge::target));
+
+        let completes = |predecessor: &MirBlockId| {
+            if *predecessor == block {
+                return completions().any(|target| target == next)
+                    && ![panicked.target(), cancelled.target()].contains(&next);
+            }
+
+            completions().any(|target| {
+                (target == next || self.facts.predecessors(target) == [block])
+                    && self.facts.dominates(target, *predecessor)
+            })
+        };
+
+        self.facts.predecessors(next).iter().all(completes)
     }
 
     /// Adds what a call says: its callee's `requires` held, whether proven or asserted, and once the call has completed,
@@ -469,7 +495,7 @@ mod tests {
 
     use bray_bound_tree::BoundOperator;
     use bray_ir::{
-        MirBinaryOperator, MirBlockId, MirCallFailureEdge, MirEdge, MirOperand, MirStorageKind, MirSwitchCase,
+        MirBinaryOperator, MirBlockId, MirCallReportEdge, MirEdge, MirOperand, MirStorageKind, MirSwitchCase,
         MirTerminatorKind,
     };
     use num_bigint::BigInt;
@@ -820,7 +846,7 @@ mod tests {
         let parameter = body.storage(MirStorageKind::Parameter(0));
         let report = body.storage(MirStorageKind::Local);
 
-        let [entry, completed, panicked, cancelled] = [body.block(), body.block(), body.block(), body.block()];
+        let [entry, completed, reported, joined, panicked, cancelled] = std::array::from_fn(|_| body.block());
 
         let zero = body.constant(0);
         let read = MirOperand::Copy(parameter);
@@ -830,14 +856,18 @@ mod tests {
             entry,
             MirTerminatorKind::CheckCallOutcome {
                 completed: MirEdge::new(completed, []),
-                completed_report: None,
-                panicked: MirCallFailureEdge::new(panicked, report.clone()),
-                cancelled: MirCallFailureEdge::new(cancelled, report),
+                reported: Some(Box::new(MirCallReportEdge::new(MirEdge::new(reported, []), report.clone()))),
+                panicked: MirCallReportEdge::new(MirEdge::new(panicked, []), report.clone()),
+                cancelled: MirCallReportEdge::new(MirEdge::new(cancelled, []), report),
                 returned_input: None,
             },
         );
 
-        for block in [completed, panicked, cancelled] {
+        for block in [completed, reported] {
+            body.end(block, MirTerminatorKind::Goto(MirEdge::new(joined, [])));
+        }
+
+        for block in [joined, panicked, cancelled] {
             body.end(block, RETURN);
         }
 
@@ -859,6 +889,8 @@ mod tests {
 
         for (block, returned) in [
             (completed, Some(true)),
+            (reported, Some(true)),
+            (joined, Some(true)),
             (panicked, None),
             (cancelled, None),
             (entry, None),
