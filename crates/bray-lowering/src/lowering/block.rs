@@ -72,8 +72,7 @@ impl Lowerer<'_> {
                 _ => panic!("protected source frame has a callable body"),
             };
 
-            self.initial_broadcast =
-                Some(self.frame_broadcast(&source, bray_bound_tree::BoundExecutionSite::Node(body.into()), true)?);
+            self.initial_broadcast = Some(self.capture_broadcast(&source)?);
 
             self.capture_cleanup = self.frame_capture_cleanup(&source)?;
 

@@ -873,6 +873,89 @@ mod tests {
     }
 
     #[test]
+    fn a_suspended_frame_cancels_the_tasks_of_the_owners_that_hold_a_value_there() {
+        let mut body = Body::frame();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+        let sink = body.storage(MirStorageKind::Temporary);
+
+        let [held, moved, later] = [
+            body.storage(MirStorageKind::Local),
+            body.storage(MirStorageKind::Local),
+            body.storage(MirStorageKind::Local),
+        ];
+
+        let [entry, broadcast, resumed] = [body.block(), body.block(), body.block()];
+
+        body.store(entry, &held, MirOperand::Copy(parameter.clone()));
+        body.store(entry, &moved, MirOperand::Copy(parameter.clone()));
+        body.store(entry, &sink, MirOperand::Move(moved.clone()));
+        body.suspend(entry, broadcast, resumed);
+
+        for owner in [&held, &moved, &later] {
+            body.cleanup_in(broadcast, MirCleanupPhase::TaskCancellation, owner);
+        }
+
+        body.end(broadcast, RETURN);
+        body.store(resumed, &later, MirOperand::Copy(parameter));
+        body.end(resumed, RETURN);
+
+        let (_, plan) = plan(body, entry, &plain());
+
+        assert_eq!(plan.exits()[0].ends(), [end(&held, None)]);
+        assert_eq!(plan.flags(), []);
+    }
+
+    #[test]
+    fn a_broadcast_during_an_exit_cancels_only_the_owners_the_exit_has_not_ended_yet() {
+        let broadcast_ends = |owners: usize| {
+            let mut body = Body::frame();
+            let parameter = body.storage(MirStorageKind::Parameter(0));
+
+            let owners = (0..owners).map(|_| body.storage(MirStorageKind::Local)).collect::<Vec<_>>();
+
+            let [entry, broadcast] = [body.block(), body.block()];
+
+            for owner in &owners {
+                body.store(entry, owner, MirOperand::Copy(parameter.clone()));
+            }
+
+            for owner in &owners {
+                body.suspending_cleanup(entry, owner, broadcast);
+                body.cleanup_in(broadcast, MirCleanupPhase::TaskCancellation, owner);
+            }
+
+            body.end(entry, RETURN);
+            body.end(broadcast, RETURN);
+
+            let (unit, plan) = plan(body, entry, &plain());
+
+            let candidates = unit.block(broadcast).expect("the broadcast block exists").operations();
+
+            let ends = plan
+                .exits()
+                .iter()
+                .find(|exit| exit.candidates() == candidates)
+                .expect("the broadcast has a plan")
+                .ends()
+                .to_vec();
+
+            (owners, ends)
+        };
+
+        let (_, ends) = broadcast_ends(1);
+
+        assert_eq!(ends, [], "the only owner is ending when the frame suspends");
+
+        let (owners, ends) = broadcast_ends(2);
+
+        assert_eq!(
+            ends,
+            [end(&owners[1], Some(0)), end(&owners[0], Some(1))],
+            "the exit's order is not decided here, so either owner may still wait for its turn"
+        );
+    }
+
+    #[test]
     fn a_finalizer_whose_step_has_nothing_to_do_is_complete_only_where_lifecycle_resolution_runs_it() {
         let mut body = Body::new();
         let parameter = body.storage(MirStorageKind::Parameter(0));

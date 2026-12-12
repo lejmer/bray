@@ -1,7 +1,10 @@
 use super::control::CleanupDestination;
+use super::steps::CleanupStep;
 use bray_bound_tree::BoundExecutionSite;
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirBlockId, MirBlockKind, MirCleanupPhase, MirEdge, MirOperand, MirSourceAnchor, MirTerminatorKind};
+use bray_ir::{
+    MirBlockId, MirBlockKind, MirCleanupPhase, MirEdge, MirOperand, MirPlace, MirSourceAnchor, MirTerminatorKind,
+};
 
 use crate::cleanup_outcome::CleanupOutcome;
 use crate::lowering::LoweringError;
@@ -14,7 +17,7 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
         occurrence: BoundExecutionSite,
     ) -> Result<bray_ir::MirFrameRetention, LoweringError> {
-        let broadcast = self.frame_broadcast(source, occurrence, false)?;
+        let broadcast = self.frame_broadcast(source, occurrence)?;
 
         Ok(bray_ir::MirFrameRetention::new(broadcast, self.execution_lane_requirements())
             .with_affinity(self.frame_affinity())
@@ -103,7 +106,7 @@ impl Lowerer<'_> {
             Some(&place),
         )?;
 
-        let broadcast = self.frame_broadcast(source, occurrence, false)?;
+        let broadcast = self.frame_broadcast(source, occurrence)?;
 
         let state = self.next_frame_state()?;
 
@@ -121,60 +124,86 @@ impl Lowerer<'_> {
         Ok(Some(state))
     }
 
-    pub(in crate::lowering) fn frame_broadcast(
+    /// Builds the block that cancels the tasks in a frame's captures before the frame first runs. Every capture holds a
+    /// value there, and the body has set no drop flag yet, so the body check has nothing to decide.
+    pub(in crate::lowering) fn capture_broadcast(
+        &mut self,
+        source: &MirSourceAnchor,
+    ) -> Result<MirBlockId, LoweringError> {
+        let places = self
+            .entry_owners(MirCleanupPhase::TaskCancellation)
+            .into_iter()
+            .map(|access| self.place_for_access(access, false))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let steps = places
+            .iter()
+            .map(|place| CleanupStep::abandonment(place, None, source))
+            .collect();
+
+        self.push_broadcast(source, steps)
+    }
+
+    /// Builds the block that cancels the tasks a frame owns while it is suspended at `occurrence`. Like an exit, it lists
+    /// every owner of the active scopes, and also the values that an exit is carrying out while its cleanup runs. The body
+    /// check decides which of them hold a value there.
+    fn frame_broadcast(
         &mut self,
         source: &MirSourceAnchor,
         occurrence: BoundExecutionSite,
-        initial: bool,
+    ) -> Result<MirBlockId, LoweringError> {
+        let phase = MirCleanupPhase::TaskCancellation;
+
+        let steps = if let Some(place) = self.completion_cleanup.as_ref().map(Self::retained_place) {
+            // The body is over, so only its result is left.
+            self.input_cleanup_phases(place.ty())
+                .filter(|phases| phases.includes_cancellation())
+                .map(|_| CleanupStep::abandonment(&place, None, source))
+                .into_iter()
+                .collect()
+        } else {
+            let scopes = self.exit_scopes(0..self.active_scopes.len(), occurrence.node());
+            let temporaries = self.input_cleanup(InputExit::All);
+
+            let mut steps = self.abnormal_cleanup_steps(source, phase, &scopes, &temporaries, None)?;
+
+            steps.extend(CleanupStep::candidates(self.transfers_with_cancellation()));
+
+            steps
+        };
+
+        self.push_broadcast(source, steps)
+    }
+
+    /// Returns the places that carry values out of scopes, in the order lowering created them, where a value may own
+    /// tasks.
+    fn transfers_with_cancellation(&self) -> Vec<MirPlace> {
+        let mut transfers = self
+            .cleanup_transfer_places
+            .values()
+            .filter(|place| {
+                self.input_cleanup_phases(place.ty())
+                    .is_some_and(|phases| phases.includes_cancellation())
+            })
+            .map(Self::retained_place)
+            .collect::<Vec<_>>();
+
+        transfers.sort_unstable_by_key(MirPlace::storage);
+
+        transfers
+    }
+
+    /// Builds a broadcast block that runs the steps and returns their outcome to the code that requested it.
+    fn push_broadcast(
+        &mut self,
+        source: &MirSourceAnchor,
+        steps: Vec<CleanupStep>,
     ) -> Result<MirBlockId, LoweringError> {
         let entry = self
             .builder
             .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
-        let captures = if initial {
-            self.entry_owners(MirCleanupPhase::TaskCancellation)
-        } else {
-            Vec::new()
-        };
-
-        let accesses = if initial || self.completion_cleanup.is_some() {
-            &[][..]
-        } else {
-            self.input
-                .suspension(occurrence)
-                .unwrap_or_else(|| {
-                    panic!(
-                        "suspended frame retains checked broadcast obligations: occurrence={occurrence:?}, unit={:?}",
-                        self.input.unit().key()
-                    )
-                })
-                .cancellation_broadcast()
-        };
-
-        let mut owners = captures.into_iter().chain(accesses.iter().rev().copied()).peekable();
-
-        let temporaries = if initial {
-            Vec::new()
-        } else {
-            self.input_cleanup(InputExit::All)
-        };
-
-        let mut temporaries = temporaries
-            .iter()
-            .rev()
-            .filter(|temporary| temporary.requires_cleanup(MirCleanupPhase::TaskCancellation))
-            .peekable();
-
-        let completion = self
-            .completion_cleanup
-            .as_ref()
-            .filter(|place| {
-                self.input_cleanup_phases(place.ty())
-                    .is_some_and(|phases| phases.includes_cancellation())
-            })
-            .map(Self::retained_place);
-
-        if owners.peek().is_none() && temporaries.peek().is_none() && completion.is_none() {
+        if steps.is_empty() {
             self.set_terminator(
                 entry,
                 Self::retained_source(source),
@@ -193,37 +222,8 @@ impl Lowerer<'_> {
         let previous = self.cleanup_outcome.replace(outcome);
         let mut block = entry;
 
-        if let Some(place) = completion {
-            block = self
-                .push_guarded_cleanup(block, source, MirCleanupPhase::TaskCancellation, place, None, None, false, None)?
-                .0;
-        }
-
-        for temporary in temporaries {
-            block = self.push_input_cleanup_temporary(block, MirCleanupPhase::TaskCancellation, temporary)?;
-        }
-
-        for access in owners {
-            block = if initial {
-                let place = self.place_for_access(access, false)?;
-
-                // Captures are wholly initialized before the owner is published.
-                // The body's guards have not executed in an inactive frame.
-                self.push_guarded_cleanup(
-                    block,
-                    source,
-                    MirCleanupPhase::TaskCancellation,
-                    place,
-                    None,
-                    None,
-                    false,
-                    None,
-                )?
-                .0
-            } else {
-                self.push_cleanup_access(block, source, MirCleanupPhase::TaskCancellation, access, false, None)?
-                    .0
-            };
+        for step in steps {
+            block = self.push_cleanup_step(block, source, MirCleanupPhase::TaskCancellation, step, None)?;
         }
 
         self.set_terminator(

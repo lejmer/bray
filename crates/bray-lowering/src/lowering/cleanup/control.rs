@@ -463,20 +463,6 @@ impl<'unit> Lowerer<'unit> {
         }
     }
 
-    pub(in crate::lowering) fn push_cleanup_access(
-        &mut self,
-        block: MirBlockId,
-        source: &MirSourceAnchor,
-        phase: MirCleanupPhase,
-        access: bray_bound_tree::StorageAccessId,
-        completed: bool,
-        value: Option<(bray_ir::MirValueId, TypeId)>,
-    ) -> Result<(MirBlockId, Option<(bray_ir::MirValueId, TypeId)>), LoweringError> {
-        let place = self.place_for_access(access, false)?;
-
-        self.push_cleanup_place(block, source, phase, access, place, completed, value)
-    }
-
     #[expect(
         clippy::too_many_arguments,
         reason = "one access cleanup depends on phase and completion and threads the pending exit value through"

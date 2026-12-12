@@ -450,7 +450,7 @@ pub fn loan_conflicts(
 
         loan_results.replay(&loan_analysis, unit, *block, |_, state| held.push(state.clone()));
 
-        liveness_results.replay(&liveness_analysis, unit, *block, |location, state| {
+        liveness_results.replay(&liveness_analysis, unit, facts, *block, |location, state| {
             live.push((location, state.clone()))
         });
 

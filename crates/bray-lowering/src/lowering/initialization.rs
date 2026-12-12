@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundNodeOrigin, StorageCleanupPart, StorageCleanupProjectionKind};
@@ -27,82 +26,55 @@ pub(super) struct InitializedPart {
 }
 
 impl Lowerer<'_> {
-    pub(super) fn initialize_cleanup_guards(
+    /// Guards a destructor's receiver and its separately ended parts. The destructor's tail ends what is left of them.
+    pub(super) fn initialize_receiver_guards(
         &mut self,
         entry: MirBlockId,
         source: &MirSourceAnchor,
     ) -> Result<(), LoweringError> {
-        let accesses = self.input.initialization_guards().collect::<BTreeSet<_>>();
-
-        if accesses.is_empty() {
+        let Some(identity) = self.receiver_cleanup.as_ref().map(|receiver| receiver.identity) else {
             return Ok(());
-        }
+        };
+
+        let storage = self.input.storage_plan();
+
+        let (Some(ty), Some(access)) = (
+            storage.storage_type(identity),
+            storage.root_access(identity).and_then(|access| storage.access(access)),
+        ) else {
+            panic!("the receiver {identity:?} of a checked destructor has a type and a root access");
+        };
 
         let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
+        let place = self.place_for_identity(identity, ty, BoundNodeOrigin::source(access.source()))?;
+        let guard = self.new_initialization_guard(entry, source, boolean, &[], true)?;
+        let mut parts = Vec::new();
 
-        for access in accesses {
-            let storage = self.input.storage_plan();
+        for part in self.input.cleanup_parts(identity).into_iter().flatten() {
+            let mut array_types = Vec::new();
+            let mut element = boolean;
 
-            let identity = storage.root_identity(access).unwrap_or_else(|| {
-                panic!("lowering contract violation: MissingStorageIdentity {value:?}", value = access)
-            });
+            for projection in part.projections().iter().rev() {
+                if let StorageCleanupProjectionKind::ArrayElements(length) = projection.projection() {
+                    element = self.input.semantic_values().intern_type(TypeData::Array { element, length })?;
 
-            let record = storage.identity(identity).unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingStorageIdentityRecord {value:?}",
-                    value = identity
-                )
-            });
-
-            let access = storage.access(access).unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingStorageAccessRecord {value:?}",
-                    value = access
-                )
-            });
-
-            let initialized = record.is_initialized_at_entry();
-
-            let ty = storage.storage_type(identity).unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingStorageIdentityRecord {value:?}",
-                    value = identity
-                )
-            });
-
-            let place = self.place_for_identity(identity, ty, BoundNodeOrigin::source(access.source()))?;
-
-            let guard = self.new_initialization_guard(entry, source, boolean, &[], initialized)?;
-            let mut parts = Vec::new();
-
-            if let Some(checked) = self.input.cleanup_parts(identity) {
-                for part in checked {
-                    let mut array_types = Vec::new();
-                    let mut element = boolean;
-
-                    for projection in part.projections().iter().rev() {
-                        if let StorageCleanupProjectionKind::ArrayElements(length) = projection.projection() {
-                            element = self.input.semantic_values().intern_type(TypeData::Array { element, length })?;
-
-                            array_types.push(element);
-                        }
-                    }
-
-                    array_types.reverse();
-
-                    let flag = self.new_initialization_guard(entry, source, boolean, &array_types, initialized)?;
-
-                    parts.push(InitializedPart {
-                        plan: part.clone(),
-                        guard: flag,
-                        array_types: array_types.into(),
-                    });
+                    array_types.push(element);
                 }
             }
 
-            self.initialization_guards
-                .insert(place.storage(), InitializationState { guard, parts: parts.into() });
+            array_types.reverse();
+
+            let flag = self.new_initialization_guard(entry, source, boolean, &array_types, true)?;
+
+            parts.push(InitializedPart {
+                plan: part.clone(),
+                guard: flag,
+                array_types: array_types.into(),
+            });
         }
+
+        self.initialization_guards
+            .insert(place.storage(), InitializationState { guard, parts: parts.into() });
 
         Ok(())
     }

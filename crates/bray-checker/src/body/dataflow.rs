@@ -7,7 +7,8 @@ use super::facts::{BodyFacts, block_index};
 /// One forward analysis over a body's control flow.
 ///
 /// The state at a block's entry joins the states of every edge that reaches it. A join must be monotone over a finite
-/// domain, so the solver converges by height without widening.
+/// domain, so the solver converges by height without widening. A broadcast block starts with the states in which the
+/// frame can be suspended.
 pub trait ForwardAnalysis {
     /// What the analysis knows at one point of the body.
     type State: Clone;
@@ -34,7 +35,8 @@ pub trait ForwardAnalysis {
 /// One backward analysis over a body's control flow.
 ///
 /// The state where a block leaves joins the states of every edge it can take. Each transfer turns the state after a
-/// step into the state before it. The same convergence rules as for forward analyses apply.
+/// step into the state before it. Where the frame can suspend, what its broadcast block needs is needed as well. The
+/// same convergence rules as for forward analyses apply.
 pub trait BackwardAnalysis {
     /// What the analysis knows at one point of the body.
     type State: Clone;
@@ -120,23 +122,15 @@ impl<S: Clone> BackwardResults<S> {
         &self,
         analysis: &A,
         unit: &MirUnit,
+        facts: &BodyFacts,
         block: MirBlockId,
         mut visit: impl FnMut(BodyLocation, &S),
     ) {
-        let block_data = body_block(unit, block);
-        let mut state = leaving_state(analysis, block_data, &self.entries);
+        let mut states = Vec::with_capacity(body_block(unit, block).operations().len() + 1);
 
-        analysis.apply_terminator(&mut state, block_data.terminator().kind());
-
-        let mut states = Vec::with_capacity(block_data.operations().len() + 1);
-
-        states.push((BodyLocation::Terminator(block), state.clone()));
-
-        for operation in block_data.operations().iter().rev() {
-            analysis.apply_operation(&mut state, *operation, body_operation(unit, *operation));
-
-            states.push((BodyLocation::Operation(*operation), state.clone()));
-        }
+        visit_backward(unit, facts, analysis, &self.entries, block, |location, state| {
+            states.push((location, state.clone()));
+        });
 
         for (location, state) in states.iter().rev() {
             visit(*location, state);
@@ -159,26 +153,61 @@ pub fn solve_forward<A: ForwardAnalysis>(unit: &MirUnit, facts: &BodyFacts, anal
         let block_data = body_block(unit, block);
         let mut state = entries[block_index(block)].clone();
 
-        for operation in block_data.operations() {
-            analysis.apply_operation(&mut state, *operation, body_operation(unit, *operation));
+        let mut enter = |target, incoming: &A::State| {
+            if analysis.join(&mut entries[block_index(target)], target, incoming) {
+                pending.insert(reachable_position(facts, target));
+            }
+        };
+
+        for run in block_data
+            .operations()
+            .chunk_by(|left, right| share_broadcast(facts, *left, *right))
+        {
+            let broadcast = facts.broadcast(BodyLocation::Operation(run[0]));
+
+            if let (Some(broadcast), [_, _, ..]) = (broadcast, run) {
+                // Elaboration still decides the order of these ends, so each may run while the others have or haven't.
+                for operation in run {
+                    let mut suspended = state.clone();
+
+                    analysis.apply_operation(&mut suspended, *operation, body_operation(unit, *operation));
+                    enter(broadcast, &suspended);
+                }
+            }
+
+            for operation in run {
+                analysis.apply_operation(&mut state, *operation, body_operation(unit, *operation));
+            }
+
+            if let Some(broadcast) = broadcast {
+                enter(broadcast, &state);
+            }
         }
 
         let terminator = block_data.terminator().kind();
 
         analysis.apply_terminator(&mut state, block, terminator);
 
+        if let Some(broadcast) = facts.broadcast(BodyLocation::Terminator(block)) {
+            enter(broadcast, &state);
+        }
+
         terminator.for_each_successor_edge(|successor| {
             let mut incoming = state.clone();
 
             analysis.apply_edge(&mut incoming, block, &successor);
-
-            if analysis.join(&mut entries[block_index(successor.target())], successor.target(), &incoming) {
-                pending.insert(reachable_position(facts, successor.target()));
-            }
+            enter(successor.target(), &incoming);
         });
     }
 
     ForwardResults { entries }
+}
+
+/// Whether two consecutive operations can suspend the frame with the same broadcast, as the ends of one exit do.
+fn share_broadcast(facts: &BodyFacts, left: MirOperationId, right: MirOperationId) -> bool {
+    let broadcast = facts.broadcast(BodyLocation::Operation(left));
+
+    broadcast.is_some() && broadcast == facts.broadcast(BodyLocation::Operation(right))
 }
 
 /// Solves a backward analysis over the blocks the body's entry reaches.
@@ -195,14 +224,7 @@ pub fn solve_backward<A: BackwardAnalysis>(
 
     while let Some(position) = pending.pop_last() {
         let block = facts.order()[position];
-        let block_data = body_block(unit, block);
-        let mut state = leaving_state(analysis, block_data, &entries);
-
-        analysis.apply_terminator(&mut state, block_data.terminator().kind());
-
-        for operation in block_data.operations().iter().rev() {
-            analysis.apply_operation(&mut state, *operation, body_operation(unit, *operation));
-        }
+        let state = visit_backward(unit, facts, analysis, &entries, block, |_, _| {});
 
         if analysis.join(&mut entries[block_index(block)], &state) {
             pending.extend(
@@ -215,6 +237,42 @@ pub fn solve_backward<A: BackwardAnalysis>(
     }
 
     BackwardResults { entries }
+}
+
+/// Visits the state before a block's terminator and before each of its operations, from the last to the first, and
+/// returns the state at the block's entry.
+fn visit_backward<A: BackwardAnalysis>(
+    unit: &MirUnit,
+    facts: &BodyFacts,
+    analysis: &A,
+    entries: &[A::State],
+    block: MirBlockId,
+    mut visit: impl FnMut(BodyLocation, &A::State),
+) -> A::State {
+    let block_data = body_block(unit, block);
+    let mut state = leaving_state(analysis, block_data, entries);
+
+    let suspend = |state: &mut A::State, location| {
+        if let Some(broadcast) = facts.broadcast(location) {
+            analysis.join(state, &entries[block_index(broadcast)]);
+        }
+    };
+
+    let terminator = BodyLocation::Terminator(block);
+
+    suspend(&mut state, terminator);
+    analysis.apply_terminator(&mut state, block_data.terminator().kind());
+    visit(terminator, &state);
+
+    for operation in block_data.operations().iter().rev() {
+        let location = BodyLocation::Operation(*operation);
+
+        analysis.apply_operation(&mut state, *operation, body_operation(unit, *operation));
+        suspend(&mut state, location);
+        visit(location, &state);
+    }
+
+    state
 }
 
 /// Joins the states of every edge a block can take, or returns the exit state when it leaves the body.

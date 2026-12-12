@@ -48,8 +48,6 @@ where
 
     let (storage_requirements, cleanup_types, cleanup_diagnostics) = prepare_cleanup(cleanup_shapes);
 
-    let broadcast_owners = broadcast_owners(&storage_requirements, storage);
-
     let mut diagnostics = DiagnosticBag::new();
 
     let mut suspensions = BTreeMap::<bray_bound_tree::BoundExecutionSite, AsyncSuspensionPoint>::new();
@@ -118,17 +116,7 @@ where
 
                 is_recovered |= syntax_recovered;
 
-                let suspension = AsyncSuspensionPoint::new(
-                    occurrence,
-                    kind,
-                    calls,
-                    retained,
-                    suspension_state
-                        .initialization()
-                        .live()
-                        .filter_map(|identity| broadcast_owners.get(&identity).copied()),
-                    syntax_recovered,
-                );
+                let suspension = AsyncSuspensionPoint::new(occurrence, kind, calls, retained, syntax_recovered);
 
                 // Deferred calls share immutable checked contracts across the exit paths.
                 suspensions
@@ -156,7 +144,6 @@ where
             flow,
             liveness,
             storage,
-            &broadcast_owners,
         ) {
             frame_dependencies.extend(suspension.retained_subjects().iter().copied());
             suspensions.insert(suspension.occurrence(), suspension);
@@ -193,7 +180,6 @@ fn cleanup_suspensions<'a>(
     flow: &'a StorageFlow,
     liveness: &'a Liveness,
     storage: &'a StoragePlan,
-    broadcast_owners: &'a BTreeMap<bray_bound_tree::StorageIdentityId, bray_bound_tree::StorageAccessId>,
 ) -> impl Iterator<Item = AsyncSuspensionPoint> + 'a {
     calls.into_iter().filter_map(|(exit, calls)| {
         let occurrence = bray_bound_tree::BoundExecutionSite::Cleanup(exit);
@@ -213,10 +199,6 @@ fn cleanup_suspensions<'a>(
             AsyncSuspensionKind::Cleanup,
             calls,
             retained,
-            state
-                .initialization()
-                .live()
-                .filter_map(|identity| broadcast_owners.get(&identity).copied()),
             false,
         ))
     })
@@ -264,29 +246,6 @@ fn cleanup_deferred_calls(
     }
 
     calls
-}
-
-fn broadcast_owners(
-    requirements: &[bray_bound_tree::AsyncStorageRequirement],
-    storage: &StoragePlan,
-) -> BTreeMap<bray_bound_tree::StorageIdentityId, bray_bound_tree::StorageAccessId> {
-    requirements
-        .iter()
-        .filter_map(|requirement| {
-            let bray_bound_tree::AsyncStorageCleanupRequirement::Cleanup(phases) = requirement.cleanup() else {
-                return None;
-            };
-
-            (requirement.owner().is_some() && phases.includes_cancellation()).then(|| {
-                (
-                    requirement.identity(),
-                    storage
-                        .root_access(requirement.identity())
-                        .expect("owned cancellation storage retains its root access"),
-                )
-            })
-        })
-        .collect()
 }
 
 fn check_selected_async_operations<C>(

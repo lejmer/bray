@@ -28,6 +28,7 @@ rustc_apfloat = "0.2.3"
 bray-bound-tree = { path = "../bray-bound-tree", features = ["test-support"] }
 bray-mir-construction = { path = "../bray-mir-construction" }
 bray-parser = { path = "../bray-parser" }
+bray-runtime-interface = { path = "../bray-runtime-interface" }
 bray-symbols = { path = "../bray-symbols", features = ["test-support"] }
 bray-testing = { path = "../bray-testing", features = ["mir-unit"] }
 bray-target = { path = "../bray-target", features = ["test-support"] }

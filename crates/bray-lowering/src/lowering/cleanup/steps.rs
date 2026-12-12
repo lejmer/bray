@@ -49,6 +49,14 @@ impl<Temporary: Clone> CleanupStep<Temporary> {
 }
 
 impl CleanupStep {
+    /// Returns the step that ends owners as the body check decides, or `None` without owners.
+    pub(super) fn candidates(owners: Vec<MirPlace>) -> Option<Self> {
+        (!owners.is_empty()).then(|| Self {
+            occurrence: None,
+            operation: CleanupOperation::Candidates(owners.into()),
+        })
+    }
+
     pub(super) fn abandonment(
         place: &MirPlace,
         occurrence: Option<BoundExecutionSite>,
@@ -368,14 +376,6 @@ impl Lowerer<'_> {
         };
 
         let collection = outcome.with_retention(retention).collection();
-
-        // Lowering's own guards still say which owners hold a value for the cleanups it does itself. The candidates
-        // stay consecutive, so the guards change first.
-        if phase == MirCleanupPhase::LifecycleResolution {
-            for owner in owners {
-                self.set_storage_initialized(block, source, owner, false)?;
-            }
-        }
 
         for owner in owners {
             self.builder.push_operation(
