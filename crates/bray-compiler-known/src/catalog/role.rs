@@ -548,6 +548,7 @@ mod tests {
             (ImplementationHook::BlockingExecution, "BlockingExecution"),
             (ImplementationHook::ComputeExecution, "ComputeExecution"),
             (ImplementationHook::MainThreadExecution, "MainThreadExecution"),
+            (ImplementationHook::SameThreadExecution, "SameThreadExecution"),
         ] {
             let declarations = roles
                 .implementation_declarations(hook)

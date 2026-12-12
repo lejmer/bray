@@ -3,10 +3,10 @@ use std::sync::Arc;
 
 use bray_bound_tree::{
     AsyncCleanupPhases, AsyncStorageCleanupRequirement, AsyncSuspensionPoint, AsyncTaskOperationKind,
-    BoundDependencySubject, BoundExpressionId, BoundUnit, BoundUnitId, BoundUnitKind, CheckedAsync,
-    CheckedBodyBehavior, CheckedControlFlow, CheckedDependencyContracts, CheckedExpressionTypes, CheckedLiteralValues,
-    CheckedPatterns, CheckedRefinements, CheckedSemanticSelections, Liveness, StorageAccessId, StorageExitDecision,
-    StorageFlow, StorageIdentityId, StoragePlan, StorageScope,
+    BoundExpressionId, BoundUnit, BoundUnitId, BoundUnitKind, CheckedAsync, CheckedBodyBehavior, CheckedControlFlow,
+    CheckedDependencyContracts, CheckedExpressionTypes, CheckedLiteralValues, CheckedPatterns, CheckedRefinements,
+    CheckedSemanticSelections, Liveness, StorageAccessId, StorageExitDecision, StorageFlow, StorageIdentityId,
+    StoragePlan, StorageScope,
 };
 use bray_ir::{MirOperand, MirTargetContract, MirUnitBuilder, MirUnitKind};
 use bray_symbols::{AvailableCompilerKnownSymbols, SemanticValueStore};
@@ -276,11 +276,6 @@ impl<'unit> LoweringInput<'unit> {
         self.completed.contains(&bray_bound_tree::CompletedFinalizer::Type(ty))
     }
 
-    /// Returns frame dependencies in the order published by checked async analysis.
-    pub fn frame_dependencies(&self) -> &[BoundDependencySubject] {
-        self.async_analysis.frame_dependencies()
-    }
-
     /// Returns the checked suspension plan for one suspending expression.
     pub fn suspension(
         &self,
@@ -481,7 +476,6 @@ mod tests {
 
         assert!(std::ptr::eq(input.dependency_contracts(), &analysis.dependencies));
 
-        assert!(input.frame_dependencies().is_empty());
         assert!(std::ptr::eq(input.body_behavior(), &analysis.behavior));
         assert!(std::ptr::eq(input.semantic_values(), &analysis.values));
 
@@ -787,7 +781,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("empty dependency contracts must validate: {error:?}"));
 
-        let async_analysis = CheckedAsync::try_new(unit.unit(), unit.key().kind(), [], [], [], [], [], false)
+        let async_analysis = CheckedAsync::try_new(unit.unit(), unit.key().kind(), [], [], [], [], false)
             .unwrap_or_else(|error| panic!("empty async analysis must validate: {error:?}"));
 
         let behavior =

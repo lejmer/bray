@@ -171,6 +171,7 @@ pub const fn lane_capability(lane: ExecutionLaneRequirement) -> RuntimeCapabilit
         ExecutionLaneRequirement::Blocking => RuntimeCapability::BlockingLanes,
         ExecutionLaneRequirement::Compute => RuntimeCapability::ComputeLanes,
         ExecutionLaneRequirement::MainThread => RuntimeCapability::MainThreadLane,
+        ExecutionLaneRequirement::SameThread => RuntimeCapability::LocalLanes,
     }
 }
 

@@ -156,6 +156,7 @@ where
         | ImplementationHook::BlockingExecution
         | ImplementationHook::ComputeExecution
         | ImplementationHook::MainThreadExecution
+        | ImplementationHook::SameThreadExecution
         | ImplementationHook::CurrentRunCancellationObservation
         | ImplementationHook::CurrentRunCancellationPropagation
         | ImplementationHook::NativeThreadExecution

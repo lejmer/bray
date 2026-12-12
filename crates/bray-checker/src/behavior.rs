@@ -306,7 +306,6 @@ mod tests {
         let async_analysis = CheckedAsync::try_new(
             unit_id,
             unit.key().kind(),
-            [],
             [AsyncSuspensionPoint::new(
                 expressions[2],
                 bray_bound_tree::AsyncSuspensionKind::Await { operand: expressions[1] },

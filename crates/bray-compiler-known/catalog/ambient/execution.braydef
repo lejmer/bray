@@ -79,6 +79,12 @@ scope Ambient at ambient {
         surface { Cancelled; }
     }
 
+    declaration SameThreadExecution {
+        implementation SameThreadExecution;
+
+        surface { trusted predicate same_thread_execution(); }
+    }
+
     declaration Task {
         representation Task;
 

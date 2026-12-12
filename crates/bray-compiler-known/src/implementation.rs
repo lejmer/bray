@@ -196,6 +196,8 @@ define_catalog_enum! {
         ComputeExecution => "ComputeExecution",
         /// Tests whether execution is on the distinguished initial thread.
         MainThreadExecution => "MainThreadExecution",
+        /// Tests whether the computation stays on one thread until it completes.
+        SameThreadExecution => "SameThreadExecution",
         /// Observes whether cancellation is requested for the current run.
         CurrentRunCancellationObservation => "CurrentRunCancellationObservation",
         /// Propagates cancellation to the current run boundary.
@@ -338,11 +340,11 @@ impl ImplementationHook {
         matches!(self, Self::RangeNext | Self::GeneratorSharedNext | Self::GeneratorMoveNext)
     }
 
-    /// Whether this predicate describes the current runtime execution lane.
+    /// Whether this predicate describes where the current computation runs.
     pub const fn is_execution_requirement(self) -> bool {
         matches!(
             self,
-            Self::BlockingExecution | Self::ComputeExecution | Self::MainThreadExecution
+            Self::BlockingExecution | Self::ComputeExecution | Self::MainThreadExecution | Self::SameThreadExecution
         )
     }
 
@@ -459,6 +461,7 @@ mod tests {
             ImplementationHook::BlockingExecution,
             ImplementationHook::ComputeExecution,
             ImplementationHook::MainThreadExecution,
+            ImplementationHook::SameThreadExecution,
             ImplementationHook::CurrentRunCancellationObservation,
             ImplementationHook::CurrentRunCancellationPropagation,
             ImplementationHook::NativeThreadExecution,

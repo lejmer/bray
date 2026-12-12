@@ -898,11 +898,12 @@ mod tests {
 
         let place = crate::MirPlace::new(storage, [], ty);
 
-        let collection =
-            crate::MirCleanupCollection::new(place.clone(), place.clone()).with_retention(Some(std::sync::Arc::new(
-                crate::MirFrameRetention::new(retained_broadcast, [])
-                    .with_affinity(bray_runtime_interface::ProtectedFrameAffinity::MainThread),
-            )));
+        let collection = crate::MirCleanupCollection::new(place.clone(), place.clone()).with_retention(Some(
+            std::sync::Arc::new(crate::MirFrameRetention::new(
+                retained_broadcast,
+                [bray_runtime_interface::ExecutionLaneRequirement::SameThread],
+            )),
+        ));
 
         let cleanup_operation = builder
             .push_operation(

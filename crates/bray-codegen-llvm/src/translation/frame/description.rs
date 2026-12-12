@@ -160,17 +160,16 @@ pub(super) fn translate_state_callback<'context>(
         {
             let selected = context.append_basic_block(function, "frame.operation.known");
 
-            let lane_requirements = u64::from(crate::native::activation::lane_bits(lanes));
-
-            let affinity = if lanes.contains(&bray_runtime_interface::ExecutionLaneRequirement::MainThread) {
-                bray_runtime_interface::ProtectedFrameAffinity::MainThread.code()
-            } else {
-                state.retention().affinity().code()
-            };
+            let (affinity, lane_requirements) = crate::native::activation::frame_placement(lanes);
 
             builder.position_at_end(selected);
 
-            crate::native::return_frame_state(context, &builder, u64::from(affinity), lane_requirements)?;
+            crate::native::return_frame_state(
+                context,
+                &builder,
+                u64::from(affinity.code()),
+                u64::from(lane_requirements),
+            )?;
 
             // Abandonment selects cancellation before this switch. Other resolution,
             // result movement and empty backing release execute no source cleanup.

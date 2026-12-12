@@ -310,7 +310,6 @@ pub enum AsyncAnalysisBuildError {
 pub struct CheckedAsync {
     unit: BoundUnitId,
     kind: BoundUnitKind,
-    frame_dependencies: Arc<[BoundDependencySubject]>,
     suspensions: Arc<[AsyncSuspensionPoint]>,
     task_operations: Arc<[AsyncTaskOperation]>,
     storage_requirements: Arc<[AsyncStorageRequirement]>,
@@ -321,38 +320,30 @@ pub struct CheckedAsync {
 impl CheckedAsync {
     /// Validates and creates one immutable async analysis table.
     /// Storage requirements must be in identity order.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "async analysis validates independent tables against one source unit identity"
-    )]
     pub fn try_new(
         unit: BoundUnitId,
         kind: BoundUnitKind,
-        frame_dependencies: impl IntoIterator<Item = BoundDependencySubject>,
         suspensions: impl IntoIterator<Item = AsyncSuspensionPoint>,
         task_operations: impl IntoIterator<Item = AsyncTaskOperation>,
         storage_requirements: impl Into<Arc<[AsyncStorageRequirement]>>,
         cleanup_types: impl IntoIterator<Item = crate::StorageCleanupType>,
         is_recovered: bool,
     ) -> Result<Self, AsyncAnalysisBuildError> {
-        let frame_dependencies = sorted_unique_shared_slice(frame_dependencies);
         let mut suspensions = suspensions.into_iter().collect::<Vec<_>>();
         let mut task_operations = task_operations.into_iter().collect::<Vec<_>>();
         let storage_requirements = storage_requirements.into();
         let cleanup_types = shared_slice(cleanup_types);
 
-        if frame_dependencies.iter().any(|subject| !subject.is_valid_for(unit))
-            || suspensions.iter().any(|suspension| {
-                suspension.occurrence().node().unit() != unit
-                    || match suspension.kind() {
-                        AsyncSuspensionKind::Await { operand } => operand.unit() != unit,
-                        AsyncSuspensionKind::Yield | AsyncSuspensionKind::ScopedCall | AsyncSuspensionKind::Cleanup => {
-                            false
-                        }
+        if suspensions.iter().any(|suspension| {
+            suspension.occurrence().node().unit() != unit
+                || match suspension.kind() {
+                    AsyncSuspensionKind::Await { operand } => operand.unit() != unit,
+                    AsyncSuspensionKind::Yield | AsyncSuspensionKind::ScopedCall | AsyncSuspensionKind::Cleanup => {
+                        false
                     }
-                    || suspension.retained_subjects().iter().any(|subject| !subject.is_valid_for(unit))
-            })
-            || task_operations.iter().any(|operation| operation.expression().unit() != unit)
+                }
+                || suspension.retained_subjects().iter().any(|subject| !subject.is_valid_for(unit))
+        }) || task_operations.iter().any(|operation| operation.expression().unit() != unit)
             || storage_requirements.iter().any(|requirement| {
                 requirement.identity().unit() != unit
                     || requirement.owner().is_some_and(|owner| owner.unit() != unit)
@@ -392,7 +383,6 @@ impl CheckedAsync {
         Ok(Self {
             unit,
             kind,
-            frame_dependencies,
             suspensions: suspensions.into(),
             task_operations: task_operations.into(),
             storage_requirements,
@@ -409,11 +399,6 @@ impl CheckedAsync {
     /// Returns the checked unit category.
     pub const fn kind(&self) -> BoundUnitKind {
         self.kind
-    }
-
-    /// Returns every semantic subject retained by the async frame.
-    pub fn frame_dependencies(&self) -> &[BoundDependencySubject] {
-        &self.frame_dependencies
     }
 
     /// Returns suspension points in occurrence order.
@@ -478,7 +463,7 @@ mod tests {
     };
 
     #[test]
-    fn checked_async_normalizes_frame_dependencies_and_indexes_operations() {
+    fn checked_async_indexes_its_operations() {
         let unit = BoundUnitId::new(7);
         let await_expression = BoundExpressionId::from_slot(unit, 2);
         let operand = BoundExpressionId::from_slot(unit, 1);
@@ -497,19 +482,10 @@ mod tests {
         let start = AsyncTaskOperation::new(operand, AsyncTaskOperationKind::Start);
         let join = AsyncTaskOperation::new(join_expression, AsyncTaskOperationKind::Join);
 
-        let analysis = CheckedAsync::try_new(
-            unit,
-            BoundUnitKind::CallableBody,
-            [dependency, dependency],
-            [suspension],
-            [join, start],
-            [],
-            [],
-            false,
-        )
-        .unwrap_or_else(|error| panic!("unit-local analysis must build: {error:?}"));
+        let analysis =
+            CheckedAsync::try_new(unit, BoundUnitKind::CallableBody, [suspension], [join, start], [], [], false)
+                .unwrap_or_else(|error| panic!("unit-local analysis must build: {error:?}"));
 
-        assert_eq!(analysis.frame_dependencies(), &[dependency]);
         assert_eq!(analysis.task_operations(), &[start, join]);
         assert_eq!(analysis.task_operation(operand), Some(AsyncTaskOperationKind::Start));
         assert_eq!(analysis.suspension(await_expression.into()), analysis.suspensions().first());
@@ -522,7 +498,7 @@ mod tests {
         let point = AsyncSuspensionPoint::new(occurrence, AsyncSuspensionKind::Yield, [], [], false);
 
         let analysis =
-            CheckedAsync::try_new(unit, BoundUnitKind::CallableBody, [], [point.clone(), point], [], [], [], false);
+            CheckedAsync::try_new(unit, BoundUnitKind::CallableBody, [point.clone(), point], [], [], [], false);
 
         assert_eq!(analysis, Err(super::AsyncAnalysisBuildError::DuplicateSuspension));
     }
@@ -544,7 +520,7 @@ mod tests {
             .map(|identity| AsyncStorageRequirement::new(identity, None, false, AsyncStorageCleanupRequirement::None));
 
         let analysis =
-            CheckedAsync::try_new(unit, BoundUnitKind::CallableBody, [], [], [], requirements.clone(), [], false)
+            CheckedAsync::try_new(unit, BoundUnitKind::CallableBody, [], [], requirements.clone(), [], false)
                 .expect("fixture checked async must be valid");
 
         assert_eq!(analysis.storage_requirements(), &requirements);
@@ -582,7 +558,7 @@ mod tests {
             let shape = crate::StorageCleanupType::new(ty, crate::AsyncStorageCleanupRequirement::None)
                 .with_components([projection], None, false);
 
-            let result = CheckedAsync::try_new(unit, BoundUnitKind::CallableBody, [], [], [], [], [shape], false);
+            let result = CheckedAsync::try_new(unit, BoundUnitKind::CallableBody, [], [], [], [shape], false);
 
             if component_unit == unit {
                 assert_eq!(

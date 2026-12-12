@@ -26,6 +26,8 @@ pub(in crate::native) fn frame_state(
             ExecutionLaneRequirement::Blocking => NativeLaneRequirements::BLOCKING,
             ExecutionLaneRequirement::Compute => NativeLaneRequirements::COMPUTE,
             ExecutionLaneRequirement::MainThread => NativeLaneRequirements::MAIN_THREAD,
+            // The affinity states that the frame stays on its origin thread.
+            ExecutionLaneRequirement::SameThread => return false,
         };
 
         requirements & flag.bits() != 0

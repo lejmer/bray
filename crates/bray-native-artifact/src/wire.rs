@@ -223,6 +223,7 @@ enum LaneWire {
     Blocking,
     Compute,
     MainThread,
+    SameThread,
 }
 
 impl LaneWire {
@@ -231,6 +232,7 @@ impl LaneWire {
             ExecutionLaneRequirement::Blocking => Self::Blocking,
             ExecutionLaneRequirement::Compute => Self::Compute,
             ExecutionLaneRequirement::MainThread => Self::MainThread,
+            ExecutionLaneRequirement::SameThread => Self::SameThread,
         }
     }
 
@@ -239,6 +241,7 @@ impl LaneWire {
             Self::Blocking => ExecutionLaneRequirement::Blocking,
             Self::Compute => ExecutionLaneRequirement::Compute,
             Self::MainThread => ExecutionLaneRequirement::MainThread,
+            Self::SameThread => ExecutionLaneRequirement::SameThread,
         }
     }
 }

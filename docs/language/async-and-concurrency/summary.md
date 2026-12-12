@@ -20,9 +20,9 @@ before awaiting any of them, then resolves them through ordinary reverse lifecyc
 Cancellation is cooperative, cleanup is shielded, and abnormal cleanup can fall back from failed graceful finalization
 to infallible destruction. Noncooperative work can delay scope exit indefinitely.
 
-`blocking_execution()`, `compute_execution()`, and `main_thread_execution()` are ambient execution-context predicates.
-Async invocation defers them into the computation, direct await checks the current lane, and start selects a compatible
-lane.
+`blocking_execution()`, `compute_execution()`, `main_thread_execution()`, and `same_thread_execution()` are ambient
+execution-context predicates. Async invocation defers them into the computation, direct await checks the current lane,
+and start selects a compatible lane.
 
 Async frames are opaque compiler-managed values. Direct await does not semantically require task allocation or scheduler
 mediation. Task-owned storage begins at `start()`. Recursive suspended depth can require dynamic storage without source

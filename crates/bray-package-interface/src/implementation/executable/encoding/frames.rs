@@ -57,8 +57,6 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     pub(super) fn frame_retention(&mut self, retention: &bray_ir::MirFrameRetention) {
         self.wire.write_u32(retention.broadcast().slot());
 
-        self.wire.write_u32(retention.affinity().code());
-
         self.wire.write_u32(u32::from(retention.is_completion_cleanup()));
 
         for requirements in retention.operation_requirements() {
@@ -75,6 +73,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             bray_runtime_interface::ExecutionLaneRequirement::Blocking => 0,
             bray_runtime_interface::ExecutionLaneRequirement::Compute => 1,
             bray_runtime_interface::ExecutionLaneRequirement::MainThread => 2,
+            bray_runtime_interface::ExecutionLaneRequirement::SameThread => 3,
         });
     }
 

@@ -18,7 +18,6 @@ impl Lowerer<'_> {
         let broadcast = self.frame_broadcast(source)?;
 
         Ok(bray_ir::MirFrameRetention::new(broadcast, self.execution_lane_requirements())
-            .with_affinity(self.frame_affinity())
             .with_completion_cleanup(self.completion_cleanup.is_some()))
     }
 
@@ -115,7 +114,6 @@ impl Lowerer<'_> {
             state,
             entry,
             bray_ir::MirFrameRetention::new(broadcast, self.execution_lane_requirements())
-                .with_affinity(self.frame_affinity())
                 .with_completion_cleanup(true),
         ));
 

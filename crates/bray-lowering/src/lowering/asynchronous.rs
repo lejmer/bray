@@ -1,6 +1,5 @@
 use bray_bound_tree::{
-    AsyncSuspensionKind, AsyncTaskOperationKind, BoundAwaitExpression, BoundCallResult, BoundDependencySubject,
-    BoundExpressionId,
+    AsyncSuspensionKind, AsyncTaskOperationKind, BoundAwaitExpression, BoundCallResult, BoundExpressionId,
 };
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{
@@ -349,20 +348,6 @@ impl Lowerer<'_> {
 
         Ok(MirFrameStateId::new(state))
     }
-
-    pub(super) fn frame_affinity(&self) -> bray_runtime_interface::ProtectedFrameAffinity {
-        frame_affinity(self.input.frame_dependencies())
-    }
-}
-fn frame_affinity(dependencies: &[BoundDependencySubject]) -> bray_runtime_interface::ProtectedFrameAffinity {
-    if dependencies
-        .iter()
-        .any(|subject| matches!(subject, BoundDependencySubject::ExactThreadStatic(_)))
-    {
-        bray_runtime_interface::ProtectedFrameAffinity::OriginThread
-    } else {
-        bray_runtime_interface::ProtectedFrameAffinity::Movable
-    }
 }
 
 fn call_receiver(call: &MirCall, expression: BoundExpressionId) -> MirOperand {
@@ -383,7 +368,7 @@ fn call_receiver(call: &MirCall, expression: BoundExpressionId) -> MirOperand {
         })
 }
 
-/// Lowers established execution predicates to native lane requirements.
+/// Lowers established execution predicates to runtime requirements.
 pub fn lower_execution_requirements(
     known: &bray_symbols::AvailableCompilerKnownSymbols,
     requirements: impl IntoIterator<Item = bray_symbols::CallableExecutionRequirement>,
@@ -394,44 +379,8 @@ pub fn lower_execution_requirements(
             Some(ImplementationHook::BlockingExecution) => ExecutionLaneRequirement::Blocking,
             Some(ImplementationHook::ComputeExecution) => ExecutionLaneRequirement::Compute,
             Some(ImplementationHook::MainThreadExecution) => ExecutionLaneRequirement::MainThread,
+            Some(ImplementationHook::SameThreadExecution) => ExecutionLaneRequirement::SameThread,
             hook => panic!("checked execution requirement has no lane: {hook:?}"),
         })
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use bray_bound_tree::{BoundDependencySubject, BoundUnitId, BoundUnitKind, CheckedAsync};
-    use bray_runtime_interface::ProtectedFrameAffinity;
-    use bray_symbols::{StaticSymbolId, SymbolId};
-
-    use super::frame_affinity;
-
-    #[test]
-    fn exact_thread_static_dependencies_pin_the_protected_frame() {
-        let unit = BoundUnitId::new(91);
-        let root = StaticSymbolId::from_symbol_id(SymbolId::new(7));
-
-        let pinned = CheckedAsync::try_new(
-            unit,
-            BoundUnitKind::CallableBody,
-            [BoundDependencySubject::ExactThreadStatic(root)],
-            [],
-            [],
-            [],
-            [],
-            false,
-        )
-        .unwrap_or_else(|error| panic!("pinned async analysis must validate: {error:?}"));
-
-        let movable = CheckedAsync::try_new(unit, BoundUnitKind::CallableBody, [], [], [], [], [], false)
-            .unwrap_or_else(|error| panic!("movable async analysis must validate: {error:?}"));
-
-        assert_eq!(
-            frame_affinity(pinned.frame_dependencies()),
-            ProtectedFrameAffinity::OriginThread
-        );
-
-        assert_eq!(frame_affinity(movable.frame_dependencies()), ProtectedFrameAffinity::Movable);
-    }
 }

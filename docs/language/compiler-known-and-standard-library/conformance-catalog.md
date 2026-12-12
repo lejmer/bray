@@ -65,7 +65,8 @@ The always-available compiler-known predicate entries are:
 
 - `blocking_execution()`,
 - `compute_execution()`,
-- `main_thread_execution()`.
+- `main_thread_execution()`,
+- `same_thread_execution()`.
 
 The compiler-provided inherent async member entries are:
 

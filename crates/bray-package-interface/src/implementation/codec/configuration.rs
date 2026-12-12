@@ -370,15 +370,7 @@ pub(super) fn write_runtime_requirements(encoder: &mut WireEncoder, requirements
     write_ordinals(encoder, RuntimeAbiRole::ALL, requirements.roles());
     write_ordinals(encoder, RuntimeCapability::ALL, requirements.capabilities());
 
-    write_ordinals(
-        encoder,
-        [
-            ExecutionLaneRequirement::Blocking,
-            ExecutionLaneRequirement::Compute,
-            ExecutionLaneRequirement::MainThread,
-        ],
-        requirements.lanes(),
-    );
+    write_ordinals(encoder, ExecutionLaneRequirement::ALL, requirements.lanes());
 }
 
 pub(in crate::implementation) fn runtime_requirements_identity<'a>(
@@ -446,15 +438,7 @@ pub(super) fn read_runtime_requirements(
     let roles = read_ordinals(reader, budget, RuntimeAbiRole::ALL)?;
     let capabilities = read_ordinals(reader, budget, RuntimeCapability::ALL)?;
 
-    let lanes = read_ordinals(
-        reader,
-        budget,
-        [
-            ExecutionLaneRequirement::Blocking,
-            ExecutionLaneRequirement::Compute,
-            ExecutionLaneRequirement::MainThread,
-        ],
-    )?;
+    let lanes = read_ordinals(reader, budget, ExecutionLaneRequirement::ALL)?;
 
     Ok(RuntimeRequirements::new(
         runtime,

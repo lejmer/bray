@@ -1754,7 +1754,6 @@ mod tests {
             [],
             [],
             [],
-            [],
             types
                 .entries()
                 .iter()

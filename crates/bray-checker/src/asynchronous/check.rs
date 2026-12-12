@@ -53,7 +53,6 @@ where
     let mut suspensions = BTreeMap::<bray_bound_tree::BoundExecutionSite, AsyncSuspensionPoint>::new();
 
     let mut task_operations = BTreeMap::new();
-    let mut frame_dependencies = BTreeSet::new();
 
     let mut is_recovered = false;
 
@@ -101,8 +100,6 @@ where
 
                 let retained = liveness.retained_suspension_subjects(storage, occurrence, suspension_state);
 
-                frame_dependencies.extend(retained.iter().copied());
-
                 if matches!(kind, AsyncSuspensionKind::Await { .. } | AsyncSuspensionKind::ScopedCall) {
                     check_await_dependencies(
                         request,
@@ -145,7 +142,6 @@ where
             liveness,
             storage,
         ) {
-            frame_dependencies.extend(suspension.retained_subjects().iter().copied());
             suspensions.insert(suspension.occurrence(), suspension);
         }
     }
@@ -159,7 +155,6 @@ where
     let analysis = CheckedAsync::try_new(
         request.unit().unit(),
         request.unit().key().kind(),
-        frame_dependencies,
         suspensions.into_values(),
         task_operations.into_values(),
         storage_requirements,

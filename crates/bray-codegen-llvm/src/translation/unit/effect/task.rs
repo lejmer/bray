@@ -228,11 +228,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }),
         );
 
-        let requirements = self
-            .types
-            .context()
-            .i32_type()
-            .const_int(u64::from(crate::native::activation::lane_bits(requirements)), false);
+        let (affinity, lanes) = crate::native::activation::frame_placement(requirements);
 
         let cancellation =
             crate::mapping::frame::cleanup_callback(self.module, self.request.mappings(), cancellation, self.types)?
@@ -277,33 +273,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let glue = self.allocate_temporary(glue_type, "observation.glue")?;
 
-        let affinity =
-            llvm(self.builder.build_select(
-                llvm(self.builder.build_int_compare(
-                    inkwell::IntPredicate::NE,
-                    llvm(self.builder.build_and(
-                        requirements,
-                        context.i32_type().const_int(4, false),
-                        "observation.main",
-                    ))?,
-                    context.i32_type().const_zero(),
-                    "observation.main.required",
-                ))?,
-                context.i32_type().const_int(2, false),
-                context.i32_type().const_zero(),
-                "observation.affinity",
-            ))?;
-
-        let state =
-            llvm(
-                self.builder
-                    .build_insert_value(state_type.const_zero(), affinity, 0, "observation.affinity.state"),
-            )?;
-
-        let state = llvm(
-            self.builder
-                .build_insert_value(state, requirements, 1, "observation.requirements"),
-        )?;
+        let state = state_type.const_named_struct(&[
+            context.i32_type().const_int(u64::from(affinity.code()), false).into(),
+            context.i32_type().const_int(u64::from(lanes), false).into(),
+        ]);
 
         let provider = crate::mapping::provider::key(self.module, &self.builder, self.types)?;
         let mut value = glue_type.const_zero();
@@ -315,7 +288,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             destruction.into(),
             quiesce_storage.into(),
             lifecycle_storage.into(),
-            state.into_struct_value().into(),
+            state.into(),
             provider.into(),
         ];
 

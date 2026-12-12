@@ -118,7 +118,6 @@ define_executable_template_fields! {
     FrameStateCount => "Number of frame states.";
     FrameCompletionState => "Frame completion state.";
     FrameCaptureCleanup => "Frame capture-cleanup states.";
-    FrameAffinity => "Protected frame affinity.";
     FrameCompletionCleanup => "Frame completion-cleanup flag.";
     FrameInitializer => "Frame initializer category.";
     FrameComposition => "Frame composition category.";

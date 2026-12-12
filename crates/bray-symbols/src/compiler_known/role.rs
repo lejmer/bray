@@ -675,6 +675,7 @@ mod tests {
             (ImplementationHook::BlockingExecution, "BlockingExecution"),
             (ImplementationHook::ComputeExecution, "ComputeExecution"),
             (ImplementationHook::MainThreadExecution, "MainThreadExecution"),
+            (ImplementationHook::SameThreadExecution, "SameThreadExecution"),
         ] {
             assert_eq!(
                 roles.implementation_symbols::<PredicateSymbolId>(hook).collect::<Vec<_>>(),

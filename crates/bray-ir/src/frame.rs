@@ -3,8 +3,7 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_runtime_interface::{
-    ExecutionLaneRequirement, ProtectedAsyncFrameId, ProtectedFrameAbiVersions, ProtectedFrameAffinity,
-    RuntimeAbiVersion,
+    ExecutionLaneRequirement, ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiVersion,
 };
 use bray_symbols::TypeId;
 
@@ -44,7 +43,6 @@ impl MirFrameComposition {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct MirFrameRetention {
     broadcast: MirBlockId,
-    affinity: ProtectedFrameAffinity,
     completion_cleanup: bool,
     lane_requirements: [&'static [ExecutionLaneRequirement]; 3],
 }
@@ -54,7 +52,6 @@ impl MirFrameRetention {
     pub fn new(broadcast: MirBlockId, lane_requirements: impl IntoIterator<Item = ExecutionLaneRequirement>) -> Self {
         Self {
             broadcast,
-            affinity: ProtectedFrameAffinity::Movable,
             completion_cleanup: false,
             lane_requirements: [ExecutionLaneRequirement::set(lane_requirements), &[], &[]],
         }
@@ -63,13 +60,6 @@ impl MirFrameRetention {
     /// Returns the checked entry that only broadcasts initialized task obligations.
     pub const fn broadcast(&self) -> MirBlockId {
         self.broadcast
-    }
-
-    /// Retains the exact thread-affinity required by this frame state.
-    pub const fn with_affinity(mut self, affinity: ProtectedFrameAffinity) -> Self {
-        self.affinity = affinity;
-
-        self
     }
 
     /// Extends a checked continuation with the broadcast entry for its selected cleanup work.
@@ -89,11 +79,6 @@ impl MirFrameRetention {
     /// Returns whether this state executes completed-result disposal.
     pub const fn is_completion_cleanup(&self) -> bool {
         self.completion_cleanup
-    }
-
-    /// Returns the checked thread-affinity for this frame state.
-    pub const fn affinity(&self) -> ProtectedFrameAffinity {
-        self.affinity
     }
 
     /// Returns checked execution-lane requirements in canonical order.

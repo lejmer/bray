@@ -3,7 +3,7 @@ use bray_runtime_interface::ExecutionLaneRequirement;
 use bray_symbols::TypeData;
 
 use super::support::lowered_mir;
-use crate::test_support::{BLOCKING_ASYNC_REQUIREMENT_SOURCE, compilation, source_callable_body_key};
+use crate::test_support::{compilation, source_callable_body_key};
 
 const ASYNC_LOWERING_SOURCE: &str = r#"
 module app;
@@ -269,23 +269,36 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
 }
 
 #[test]
-fn async_callable_frames_retain_declared_execution_lanes() {
-    let compilation = compilation(BLOCKING_ASYNC_REQUIREMENT_SOURCE);
+fn async_callable_frames_retain_declared_execution_requirements() {
+    for (clause, expected) in [
+        ("", &[][..]),
+        ("requires(blocking_execution())", &[ExecutionLaneRequirement::Blocking]),
+        ("requires(compute_execution())", &[ExecutionLaneRequirement::Compute]),
+        ("requires(main_thread_execution())", &[ExecutionLaneRequirement::MainThread]),
+        ("requires(same_thread_execution())", &[ExecutionLaneRequirement::SameThread]),
+    ] {
+        let function = compilation(&format!("module app; async func work() {clause} {{}}"));
 
-    let result = compilation
-        .lowered_unit(source_callable_body_key(&compilation))
-        .unwrap_or_else(|error| panic!("blocking async MIR must publish: {error:?}"));
+        let lambda = compilation(&format!(
+            "module app; func make() {{ let work = async lambda() {clause} {{}}; }}"
+        ));
 
-    let frame = lowered_mir(&result)
-        .frame_descriptor()
-        .unwrap_or_else(|| panic!("async callable must publish a frame descriptor"));
+        let body = lambda
+            .bound_unit(source_callable_body_key(&lambda))
+            .expect("the body of the lambda's owner binds");
 
-    assert!(
-        frame
-            .states()
-            .iter()
-            .all(|state| { state.retention().lane_requirements() == [ExecutionLaneRequirement::Blocking] })
-    );
+        for (compilation, key) in [
+            (&function, source_callable_body_key(&function)),
+            (&lambda, body.value().nested_units()[0].clone()),
+        ] {
+            let result = compilation.lowered_unit(key).expect("the async body lowers");
+            let frame = lowered_mir(&result).frame_descriptor().expect("an async callable has a frame");
+
+            for state in frame.states() {
+                assert_eq!(state.retention().lane_requirements(), expected, "{clause}");
+            }
+        }
+    }
 }
 
 #[test]

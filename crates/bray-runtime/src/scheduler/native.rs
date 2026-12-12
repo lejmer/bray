@@ -262,6 +262,8 @@ impl BrayScheduler {
                     ExecutionLaneRequirement::Blocking => 1,
                     ExecutionLaneRequirement::Compute => 2,
                     ExecutionLaneRequirement::MainThread => 4,
+                    // The affinity states that the frame stays on its origin thread.
+                    ExecutionLaneRequirement::SameThread => 0,
                 }
             }),
             origin: origin.raw(),

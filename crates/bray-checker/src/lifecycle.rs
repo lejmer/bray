@@ -213,31 +213,38 @@ pub fn invocation_execution_requirements(
     // Declared source requirements are available before body-effect inference.
     // Imported callable signatures already include their phase requirements.
     if phases.execution() == bray_symbols::CallableExecution::Synchronous {
-        for condition in phases
-            .invocation()
-            .predicate_requirements()
-            .iter()
-            .filter_map(|predicate| predicate.condition())
-        {
-            let term = values.constant_term_data(condition);
-
-            let bray_symbols::ConstantTermData::PredicateCall { predicate, .. } = term else {
-                continue;
-            };
-
-            let declaration = predicate.definition().into_any();
-
-            if known
-                .symbol_implementation(declaration)
-                .is_some_and(|hook| hook.is_execution_requirement())
-            {
-                requirements.insert(bray_symbols::CallableExecutionRequirement::new(declaration));
-            }
-        }
+        requirements.extend(declared_execution_requirements(values, known, phases));
     }
 
     // Deferred lifecycle execution is dispatched in its own described child frame.
     requirements
+}
+
+/// Returns the execution requirements in the `requires` clauses of a callable type. The body of an async callable
+/// runs under them, not its invocation.
+pub fn declared_execution_requirements(
+    values: &SemanticValueStore,
+    known: &bray_symbols::AvailableCompilerKnownSymbols,
+    phases: &bray_symbols::CallablePhaseBehaviors,
+) -> impl Iterator<Item = bray_symbols::CallableExecutionRequirement> {
+    phases
+        .invocation()
+        .predicate_requirements()
+        .iter()
+        .filter_map(|predicate| predicate.condition())
+        .filter_map(|condition| {
+            let bray_symbols::ConstantTermData::PredicateCall { predicate, .. } = values.constant_term_data(condition)
+            else {
+                return None;
+            };
+
+            let declaration = predicate.definition().into_any();
+
+            known
+                .symbol_implementation(declaration)
+                .is_some_and(|hook| hook.is_execution_requirement())
+                .then(|| bray_symbols::CallableExecutionRequirement::new(declaration))
+        })
 }
 
 /// The certified disposition of a selected finalizer at an ownership end.

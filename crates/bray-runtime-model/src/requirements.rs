@@ -1,4 +1,4 @@
-/// Execution-lane predicate that reachable code requires the product to satisfy.
+/// Execution predicate that reachable code requires the product to satisfy.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum ExecutionLaneRequirement {
     /// Execution may perform blocking work.
@@ -7,11 +7,18 @@ pub enum ExecutionLaneRequirement {
     Compute,
     /// Execution must occur on the distinguished process main thread.
     MainThread,
+    /// Execution must stay on one thread until it completes.
+    SameThread,
 }
 
 impl ExecutionLaneRequirement {
     /// Every execution-lane requirement in stable order.
-    pub const ALL: [Self; 3] = [Self::Blocking, Self::Compute, Self::MainThread];
+    pub const ALL: [Self; 4] = [
+        Self::Blocking,
+        Self::Compute,
+        Self::MainThread,
+        Self::SameThread,
+    ];
 
     /// Returns the sorted, deduplicated requirement set using shared immutable storage.
     pub fn set(values: impl IntoIterator<Item = Self>) -> &'static [Self] {
@@ -20,6 +27,7 @@ impl ExecutionLaneRequirement {
                 Self::Blocking => 1,
                 Self::Compute => 2,
                 Self::MainThread => 4,
+                Self::SameThread => 8,
             }
         });
 
@@ -31,8 +39,16 @@ impl ExecutionLaneRequirement {
             4 => &[Self::MainThread],
             5 => &[Self::Blocking, Self::MainThread],
             6 => &[Self::Compute, Self::MainThread],
-            7 => &Self::ALL,
-            _ => unreachable!("the closed execution requirements occupy three bits"),
+            7 => &[Self::Blocking, Self::Compute, Self::MainThread],
+            8 => &[Self::SameThread],
+            9 => &[Self::Blocking, Self::SameThread],
+            10 => &[Self::Compute, Self::SameThread],
+            11 => &[Self::Blocking, Self::Compute, Self::SameThread],
+            12 => &[Self::MainThread, Self::SameThread],
+            13 => &[Self::Blocking, Self::MainThread, Self::SameThread],
+            14 => &[Self::Compute, Self::MainThread, Self::SameThread],
+            15 => &Self::ALL,
+            _ => unreachable!("the closed execution requirements occupy four bits"),
         }
     }
 }
@@ -97,7 +113,7 @@ mod tests {
 
     #[test]
     fn requirement_sets_are_sorted_deduplicated_and_shared() {
-        for mask in 0_u8..8 {
+        for mask in 0_u8..16 {
             let expected: Vec<_> = ExecutionLaneRequirement::ALL
                 .into_iter()
                 .enumerate()
