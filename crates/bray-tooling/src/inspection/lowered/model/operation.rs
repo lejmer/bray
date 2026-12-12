@@ -354,6 +354,11 @@ fn operation_parts(
 
             "release_buffer"
         }
+        MirOperationKind::ReleaseOwnedStorage { place, .. } => {
+            parts.place("place", place, context)?;
+
+            "release_owned_storage"
+        }
         MirOperationKind::Destroy { place, abandoned, .. } => {
             parts.place("place", place, context)?;
 

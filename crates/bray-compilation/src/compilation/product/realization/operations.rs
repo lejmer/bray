@@ -291,6 +291,7 @@ impl Compilation {
             | MirHelperReference::StaticFinalize(_)
             | MirHelperReference::Destroy(_, _)
             | MirHelperReference::ReleaseBuffer(_)
+            | MirHelperReference::ReleaseOwnedStorage(_)
             | MirHelperReference::Cleanup { .. }
             | MirHelperReference::LifecycleFrame { .. } => {
                 if self.codegen_lifecycle_is_trivial(&concrete_reference, cancellation)? {
@@ -337,6 +338,9 @@ impl Compilation {
                 Some(owner),
                 cancellation,
             )?),
+            MirHelperReference::ReleaseOwnedStorage(ty) => MirHelperReference::ReleaseOwnedStorage(
+                self.concrete_codegen_type(*ty, substitution, Some(owner), cancellation)?,
+            ),
             MirHelperReference::Cleanup { phase, ty } => MirHelperReference::Cleanup {
                 phase: *phase,
                 ty: self.concrete_codegen_type(*ty, substitution, Some(owner), cancellation)?,

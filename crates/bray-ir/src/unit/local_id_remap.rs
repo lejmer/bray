@@ -69,6 +69,7 @@ pub(super) fn remap_operation(operation: &mut MirOperationKind, mappings: &impl 
         MirOperationKind::Borrow { place, .. }
         | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
+        | MirOperationKind::ReleaseOwnedStorage { place, .. }
         | MirOperationKind::Cleanup { place, .. } => place.remap_local_ids(mappings),
         MirOperationKind::Destroy { place, abandoned, .. } => {
             place.remap_local_ids(mappings);

@@ -107,5 +107,6 @@ fn projection_kind(projection: &MirProjectionKind, symbols: &SymbolGraph) -> (&'
         }
         MirProjectionKind::NullableValue => ("nullable_value", None),
         MirProjectionKind::OwnedStorage => ("owned_storage", None),
+        MirProjectionKind::OwnedTarget => ("owned_target", None),
     }
 }

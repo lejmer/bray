@@ -65,6 +65,9 @@ pub(super) fn validate_place(
             | MirProjectionKind::ActiveUnionPayloadElement { .. }
             | MirProjectionKind::NullableValue
             | MirProjectionKind::OwnedStorage => {}
+            MirProjectionKind::OwnedTarget => {
+                panic!("{place:?} reaches an owned target, which only an addressed place names")
+            }
         }
 
         expected_type = projection.result_type();

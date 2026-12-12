@@ -120,6 +120,8 @@ pub enum MirHelperReference {
     Destroy(TypeId, MirDestructionDisposition),
     /// Resolve buffer contents without ending the borrowed buffer owner's allowance.
     ReleaseBuffer(TypeId),
+    /// Release an owned indirection's storage after its target has been moved out.
+    ReleaseOwnedStorage(TypeId),
     /// Run one checked cleanup phase for a value of the retained type.
     Cleanup {
         /// Cleanup phase being executed.
@@ -164,6 +166,7 @@ impl MirHelperReference {
             | Self::StaticFinalize(_)
             | Self::Destroy(_, _)
             | Self::ReleaseBuffer(_)
+            | Self::ReleaseOwnedStorage(_)
             | Self::Cleanup { .. }
             | Self::LifecycleFrame { .. }
             | Self::CreateFrame(_)
@@ -180,6 +183,7 @@ impl MirHelperReference {
             | Self::StaticFinalize(ty)
             | Self::Destroy(ty, _)
             | Self::ReleaseBuffer(ty)
+            | Self::ReleaseOwnedStorage(ty)
             | Self::Cleanup { ty, .. }
             | Self::LifecycleFrame { ty, .. } => Some(*ty),
             Self::AnonymousCallable(_)
@@ -217,6 +221,7 @@ impl MirHelperReference {
             | Self::StaticFinalize(_)
             | Self::Destroy(_, _)
             | Self::ReleaseBuffer(_)
+            | Self::ReleaseOwnedStorage(_)
             | Self::Cleanup { .. }
             | Self::LifecycleFrame { .. }
             | Self::CreateFrame(_) => None,
@@ -273,6 +278,9 @@ impl MirOperationKind {
             }
             Self::Quiesce { place, .. } => helpers.push(MirHelperReference::Quiesce(place.ty())),
             Self::ReleaseBuffer { place, .. } => helpers.push(MirHelperReference::ReleaseBuffer(place.ty())),
+            Self::ReleaseOwnedStorage { place, .. } => {
+                helpers.push(MirHelperReference::ReleaseOwnedStorage(place.ty()))
+            }
             Self::Destroy { place, abandoned, .. } => helpers.push(MirHelperReference::Destroy(
                 place.ty(),
                 MirDestructionDisposition::from_argument(abandoned.as_ref()),

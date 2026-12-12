@@ -119,6 +119,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => {
                         unreachable!("buffer release selects its raw-buffer representation")
                     }
+                    bray_ir::MirGeneratedLifecycleRole::ReleaseOwnedStorage => {
+                        unreachable!("owned storage release selects its owned indirection representation")
+                    }
                     bray_ir::MirGeneratedLifecycleRole::StaticFinalize => {
                         unreachable!("inactive computations have no whole-value finalizer")
                     }
@@ -437,7 +440,8 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             bray_ir::MirGeneratedLifecycleRole::Cleanup(phase) => {
                 MirOperationKind::Cleanup { collection: None, phase, place: child }
             }
-            bray_ir::MirGeneratedLifecycleRole::StaticFinalize => {
+            bray_ir::MirGeneratedLifecycleRole::StaticFinalize
+            | bray_ir::MirGeneratedLifecycleRole::ReleaseOwnedStorage => {
                 panic!("lifecycle cleanup sequence does not support role {role:?}")
             }
         };

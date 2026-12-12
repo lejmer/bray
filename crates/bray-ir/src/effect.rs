@@ -111,6 +111,7 @@ impl MirOperationKind {
                 visit_place(place, MirPlaceEffect::Update, &mut visit);
             }
             Self::Destroy { place, .. }
+            | Self::ReleaseOwnedStorage { place, .. }
             | Self::Cleanup {
                 phase: MirCleanupPhase::LifecycleResolution, place, ..
             } => {

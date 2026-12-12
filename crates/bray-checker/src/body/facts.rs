@@ -1,6 +1,10 @@
+use std::borrow::Cow;
+
 use hashbrown::HashMap;
 
-use bray_ir::{MirBlockId, MirOperationId, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirUnit};
+use bray_ir::{
+    MirBlockId, MirOperationId, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirUnit,
+};
 use bray_symbols::TypeId;
 
 use super::dataflow::BodyLocation;
@@ -22,9 +26,10 @@ impl DenseIndex for MovePathId {
 
 /// The parts of a body's storage that can be moved and initialized one at a time.
 ///
-/// Every storage is a root path. A projection that selects a fixed part of a value, such as a field or a tuple element,
-/// extends a path. A dereference, an index or a slice ends it: storage behind a reference is initialized because of the
-/// reference's type, and a dynamically selected element isn't a part the check can track by itself.
+/// Every storage is a root path. A projection that selects a fixed part of a value, such as a field, a tuple element or
+/// the target of an owned indirection, extends a path. A dereference, an index or a slice ends it: storage behind a
+/// reference is initialized because of the reference's type, and a dynamically selected element isn't a part the check
+/// can track by itself. A place behind a pointer that lowering made to reach a place names the place it addresses.
 #[derive(Clone, Debug)]
 pub struct MovePaths {
     children: Vec<Vec<MovePathId>>,
@@ -32,6 +37,7 @@ pub struct MovePaths {
     types: Vec<TypeId>,
     roots: Box<[MovePathId]>,
     steps: HashMap<(MovePathId, MirProjectionKind), MovePathId>,
+    addresses: HashMap<MirStorageId, MirPlace>,
 }
 
 impl MovePaths {
@@ -42,6 +48,10 @@ impl MovePaths {
             types: Vec::new(),
             roots: Box::new([]),
             steps: HashMap::new(),
+            addresses: unit
+                .storages_with_ids()
+                .filter_map(|(id, storage)| storage.addresses().map(|addressed| (id, addressed.clone())))
+                .collect(),
         };
 
         let roots = unit.storages().iter().map(|storage| paths.push(None, storage.ty())).collect();
@@ -91,6 +101,8 @@ impl MovePaths {
 
     /// Returns the path a place names exactly, or `None` when the place lies behind a dereference, an index or a slice.
     pub fn exact(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<MovePathId> {
+        let (storage, projections) = self.addressed(storage, projections);
+
         projections.iter().try_fold(self.root(storage), |path, projection| {
             is_structural(projection.kind()).then(|| {
                 self.steps
@@ -142,7 +154,32 @@ impl MovePaths {
         path
     }
 
+    /// Returns the place a place names, following each pointer that lowering made to reach a place.
+    fn addressed<'place>(
+        &self,
+        storage: MirStorageId,
+        projections: &'place [MirProjection],
+    ) -> (MirStorageId, Cow<'place, [MirProjection]>) {
+        let mut place = (storage, Cow::Borrowed(projections));
+
+        while let Some(addressed) = place
+            .1
+            .first()
+            .filter(|projection| projection.kind() == &MirProjectionKind::Dereference)
+            .and_then(|_| self.addresses.get(&place.0))
+        {
+            let projections = addressed.projections().iter().chain(&place.1[1..]).cloned().collect();
+
+            place = (addressed.storage(), Cow::Owned(projections));
+        }
+
+        place
+    }
+
     fn register(&mut self, storage: MirStorageId, projections: &[MirProjection]) {
+        let (storage, projections) = self.addressed(storage, projections);
+
+        let projections = projections.into_owned();
         let mut path = self.root(storage);
 
         for projection in projections.iter().take_while(|projection| is_structural(projection.kind())) {
@@ -367,7 +404,8 @@ pub(super) const fn is_structural(projection: &MirProjectionKind) -> bool {
         | MirProjectionKind::ActiveUnionPayloadField { .. }
         | MirProjectionKind::ActiveUnionPayloadElement { .. }
         | MirProjectionKind::NullableValue
-        | MirProjectionKind::OwnedStorage => true,
+        | MirProjectionKind::OwnedStorage
+        | MirProjectionKind::OwnedTarget => true,
         MirProjectionKind::Dereference | MirProjectionKind::Index(_) | MirProjectionKind::Slice { .. } => false,
     }
 }

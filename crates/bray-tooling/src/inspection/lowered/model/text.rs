@@ -87,6 +87,7 @@ pub(super) const fn generated_lifecycle_role(role: bray_ir::MirGeneratedLifecycl
         bray_ir::MirGeneratedLifecycleRole::StaticFinalize => "static_finalize",
         bray_ir::MirGeneratedLifecycleRole::Destroy(_) => "destroy",
         bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => "release_buffer",
+        bray_ir::MirGeneratedLifecycleRole::ReleaseOwnedStorage => "release_owned_storage",
         bray_ir::MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::TaskCancellation) => "cleanup_task_cancellation",
         bray_ir::MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::LifecycleResolution) => {
             "cleanup_lifecycle_resolution"

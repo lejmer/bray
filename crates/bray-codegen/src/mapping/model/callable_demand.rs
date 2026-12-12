@@ -127,6 +127,7 @@ fn operation_callable_instances(
         | MirOperationKind::Text(_)
         | MirOperationKind::PanicReport(_)
         | MirOperationKind::ReleaseBuffer { .. }
+        | MirOperationKind::ReleaseOwnedStorage { .. }
         | MirOperationKind::Quiesce { .. }
         | MirOperationKind::Destroy { .. }
         | MirOperationKind::Cleanup { .. }

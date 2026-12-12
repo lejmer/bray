@@ -110,9 +110,20 @@ pub(super) fn copy_unit_layout<'unit>(
     for (old, storage) in storages {
         let mapped = match ids.places.get(&old) {
             Some(place) => place.storage(),
-            None => {
-                builder.push_storage(storage.source().clone(), storage_kind(storage.kind()), ids.ty(storage.ty()))?
-            }
+            None => match storage.addresses() {
+                Some(addressed) => {
+                    let mut addressed = addressed.clone();
+
+                    addressed.remap_local_ids(ids);
+
+                    builder.push_address_storage(storage.source().clone(), ids.ty(storage.ty()), addressed)?
+                }
+                None => builder.push_storage(
+                    storage.source().clone(),
+                    storage_kind(storage.kind()),
+                    ids.ty(storage.ty()),
+                )?,
+            },
         };
 
         ids.storages[old.to_index().expect("valid storage")] = Some(mapped);

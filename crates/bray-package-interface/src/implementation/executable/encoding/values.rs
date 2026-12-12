@@ -67,6 +67,9 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         projection: &MirProjectionKind,
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match projection {
+            MirProjectionKind::OwnedTarget => {
+                panic!("cleanup elaboration forgets addressed places before a template is exported")
+            }
             MirProjectionKind::Dereference => self.wire.write_u32(0),
             MirProjectionKind::Field(field) => {
                 self.wire.write_u32(1);

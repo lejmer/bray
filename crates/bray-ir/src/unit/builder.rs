@@ -5,9 +5,9 @@ use bray_symbols::TypeId;
 
 use crate::{
     MirBlock, MirBlockId, MirBlockKind, MirFrameDescriptor, MirHelperReference, MirOperation, MirOperationCommit,
-    MirOperationId, MirOperationKind, MirSourceAnchor, MirSourceOrigin, MirStorage, MirStorageId, MirStorageKind,
-    MirTargetContract, MirTerminator, MirTerminatorKind, MirUnit, MirUnitId, MirUnitKey, MirUnitKind, MirValue,
-    MirValueId, MirValueOrigin,
+    MirOperationId, MirOperationKind, MirPlace, MirSourceAnchor, MirSourceOrigin, MirStorage, MirStorageId,
+    MirStorageKind, MirTargetContract, MirTerminator, MirTerminatorKind, MirUnit, MirUnitId, MirUnitKey, MirUnitKind,
+    MirValue, MirValueId, MirValueOrigin,
 };
 
 use super::MirCapacityError;
@@ -381,9 +381,43 @@ impl MirUnitBuilder {
 
         let id = MirStorageId::from_slot(self.unit, compact_slot(self.storages.len())?);
 
-        self.storages.push(MirStorage::new(source, kind, ty));
+        self.storages.push(MirStorage::new(source, kind, ty, None));
 
         Ok(id)
+    }
+
+    /// Adds a temporary that holds a pointer to `addressed`, a place rooted in an earlier storage.
+    pub fn push_address_storage(
+        &mut self,
+        source: MirSourceAnchor,
+        ty: TypeId,
+        addressed: MirPlace,
+    ) -> Result<MirStorageId, MirCapacityError> {
+        self.assert_source(&source);
+
+        let id = MirStorageId::from_slot(self.unit, compact_slot(self.storages.len())?);
+
+        assert!(
+            addressed.storage().slot() < id.slot(),
+            "pointer {id:?} addresses {addressed:?}, which is rooted in a later storage"
+        );
+
+        self.storages
+            .push(MirStorage::new(source, MirStorageKind::Temporary, ty, Some(addressed)));
+
+        Ok(id)
+    }
+
+    /// Forgets which places pointer storages address, once the body check has read them.
+    pub(crate) fn forget_addresses(&mut self) {
+        for storage in &mut self.storages {
+            storage.forget_address();
+        }
+    }
+
+    /// Returns the place that a pointer storage addresses.
+    pub fn addressed_place(&self, storage: MirStorageId) -> Option<&MirPlace> {
+        self.storages[storage.to_index().expect("allocated storage has a local slot")].addresses()
     }
 
     /// Adds one operation and its optional result value to a block.

@@ -168,6 +168,11 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.place(place)?;
                 self.cleanup_collection(operation.cleanup_collection())?;
             }
+            MirOperationKind::ReleaseOwnedStorage { place, .. } => {
+                self.wire.write_u32(33);
+                self.place(place)?;
+                self.cleanup_collection(operation.cleanup_collection())?;
+            }
             MirOperationKind::Quiesce { place, .. } => {
                 self.wire.write_u32(25);
                 self.place(place)?;

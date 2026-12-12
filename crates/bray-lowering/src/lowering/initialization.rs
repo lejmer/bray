@@ -456,7 +456,7 @@ pub(super) fn part_guard_for_place(
     for (planned, actual) in part.plan.projections().iter().zip(place.projections()) {
         match planned.projection() {
             StorageCleanupProjectionKind::OwnedTarget(_) => {
-                if actual.kind() != &MirProjectionKind::Dereference {
+                if actual.kind() != &MirProjectionKind::OwnedTarget {
                     return None;
                 }
             }

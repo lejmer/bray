@@ -87,19 +87,29 @@ impl MirExitCleanup {
     }
 }
 
+/// What the end of a value runs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MirEndAction {
+    /// The exit's cleanup phase of the whole value.
+    Cleanup,
+    /// Only the destruction, because the value's finalizer step has nothing to do.
+    Destroy,
+    /// Only the release of an owned indirection's storage, because its target was moved out.
+    ReleaseStorage,
+}
+
 /// The end of one value at a scope exit.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MirValueEnd {
     place: MirPlace,
     flag: Option<usize>,
-    complete: bool,
+    action: MirEndAction,
 }
 
 impl MirValueEnd {
     /// Creates the end of the value in `place`. A flagged value ends only where its drop flag says it holds one.
-    /// A complete value's finalizer step has nothing to do, so only its destruction runs.
-    pub const fn new(place: MirPlace, flag: Option<usize>, complete: bool) -> Self {
-        Self { place, flag, complete }
+    pub const fn new(place: MirPlace, flag: Option<usize>, action: MirEndAction) -> Self {
+        Self { place, flag, action }
     }
 
     /// Returns the place whose value ends.
@@ -112,9 +122,9 @@ impl MirValueEnd {
         self.flag
     }
 
-    /// Returns whether the value's finalizer step is already complete.
-    pub const fn complete(&self) -> bool {
-        self.complete
+    /// Returns what the end runs.
+    pub const fn action(&self) -> MirEndAction {
+        self.action
     }
 }
 
@@ -122,9 +132,10 @@ impl MirValueEnd {
 ///
 /// The plan replaces every cleanup candidate of the body. Each exit's candidates must be consecutive cleanups of one phase, of different storages, at the end of their block's effects, and
 /// the block's terminator must read no SSA value, so the exit can continue in a new block. Each value end becomes the
-/// last effect of its own block, in the exit's phase and collection. A complete lifecycle end becomes a destruction. A flagged end runs only on the branch where its drop flag is set. Each drop flag is a
+/// last effect of its own block, in the exit's phase and collection. A lifecycle end runs its action: the cleanup phase, a destruction, or a storage release. A flagged end runs only on the branch where its drop flag is set. Each drop flag is a
 /// boolean of `flag_type` that starts set for a parameter's value and clear otherwise, and follows every effect on its
-/// place or a place around it.
+/// place or a place around it. The checked body no longer states which places its pointers address, so later passes may
+/// forward or drop an owner freely.
 pub fn elaborate_cleanup(
     capability: MirConstructionCapability,
     unit: &MirUnit,
@@ -132,6 +143,8 @@ pub fn elaborate_cleanup(
     flag_type: TypeId,
 ) -> Result<MirUnit, MirCapacityError> {
     let mut builder = MirUnitBuilder::for_expansion(capability, unit);
+
+    builder.forget_addresses();
 
     // Elaboration adds no frame state, so an async body keeps its layout.
     if let Some(descriptor) = unit.frame_descriptor() {
@@ -524,18 +537,16 @@ impl Elaboration<'_> {
             let place = end.place().clone();
 
             assert!(
-                phase == MirCleanupPhase::LifecycleResolution || !end.complete(),
-                "only a lifecycle resolution can skip a complete finalizer step"
+                phase == MirCleanupPhase::LifecycleResolution || end.action() == MirEndAction::Cleanup,
+                "only a lifecycle resolution can skip a finalizer step or release storage alone"
             );
 
-            let operation = if end.complete() {
-                MirOperationKind::Destroy {
-                    collection: collection.clone(),
-                    place,
-                    abandoned: None,
-                }
-            } else {
-                MirOperationKind::Cleanup { phase, place, collection: collection.clone() }
+            let collection = collection.clone();
+
+            let operation = match end.action() {
+                MirEndAction::Cleanup => MirOperationKind::Cleanup { phase, place, collection },
+                MirEndAction::Destroy => MirOperationKind::Destroy { collection, place, abandoned: None },
+                MirEndAction::ReleaseStorage => MirOperationKind::ReleaseOwnedStorage { place, collection },
             };
 
             // A lifecycle resolution ends the value, so the flags of its place and the places inside it clear first.
@@ -602,7 +613,7 @@ mod tests {
     use bray_symbols::TypeId;
     use bray_testing::test_bound_unit;
 
-    use super::{MirCleanupPlan, MirExitCleanup, MirValueEnd, elaborate_cleanup};
+    use super::{MirCleanupPlan, MirEndAction, MirExitCleanup, MirValueEnd, elaborate_cleanup};
     use crate::test_support::{test_other_type, test_target, test_type};
     use crate::{
         MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirImmediateValue, MirOperand,
@@ -780,8 +791,8 @@ mod tests {
             [MirExitCleanup::new(
                 candidates,
                 [
-                    MirValueEnd::new(maybe.clone(), Some(0), false),
-                    MirValueEnd::new(kept.clone(), None, true),
+                    MirValueEnd::new(maybe.clone(), Some(0), MirEndAction::Cleanup),
+                    MirValueEnd::new(kept.clone(), None, MirEndAction::Destroy),
                 ],
             )],
             [maybe.clone()],
@@ -867,7 +878,11 @@ mod tests {
         let plan = MirCleanupPlan::new(
             [MirExitCleanup::new(
                 [candidate],
-                [MirValueEnd::new(owner.clone(), Some(0), false)],
+                [MirValueEnd::new(
+                    owner.clone(),
+                    Some(0),
+                    MirEndAction::Cleanup,
+                )],
             )],
             [owner],
         );
@@ -930,7 +945,11 @@ mod tests {
         let plan = MirCleanupPlan::new(
             [MirExitCleanup::new(
                 candidates,
-                [MirValueEnd::new(owner.clone(), Some(0), false)],
+                [MirValueEnd::new(
+                    owner.clone(),
+                    Some(0),
+                    MirEndAction::Cleanup,
+                )],
             )],
             [owner],
         );
@@ -1003,7 +1022,11 @@ mod tests {
         let plan = MirCleanupPlan::new(
             [MirExitCleanup::new(
                 [candidate],
-                [MirValueEnd::new(owner.clone(), Some(0), false)],
+                [MirValueEnd::new(
+                    owner.clone(),
+                    Some(0),
+                    MirEndAction::Cleanup,
+                )],
             )],
             [owner.clone()],
         );

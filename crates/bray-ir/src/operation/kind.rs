@@ -189,6 +189,15 @@ pub enum MirOperationKind {
         /// Enclosing outcome collection, or one owned by this boundary.
         collection: Option<Box<crate::MirCleanupCollection>>,
     },
+    /// Release an owned indirection's storage after its target has been moved out.
+    ///
+    /// The target is not cleaned. Only the storage policy's selected release runs.
+    ReleaseOwnedStorage {
+        /// Owned indirection whose storage is released.
+        place: MirPlace,
+        /// Enclosing collection, or a collection owned by this call boundary.
+        collection: Option<Box<crate::MirCleanupCollection>>,
+    },
     /// Destroy a storage place after its value is no longer live.
     Destroy {
         /// Storage whose initialized remainder is destroyed.
@@ -286,6 +295,7 @@ impl MirOperationKind {
             Self::Async(MirAsyncOperation::TransferCleanupIncident { .. }) => true,
             Self::Quiesce { collection, .. }
             | Self::ReleaseBuffer { collection, .. }
+            | Self::ReleaseOwnedStorage { collection, .. }
             | Self::Destroy { collection, .. }
             | Self::Cleanup { collection, .. } => collection.is_none(),
             _ => false,
@@ -297,6 +307,7 @@ impl MirOperationKind {
         match self {
             Self::Quiesce { collection, .. }
             | Self::ReleaseBuffer { collection, .. }
+            | Self::ReleaseOwnedStorage { collection, .. }
             | Self::Destroy { collection, .. }
             | Self::Cleanup { collection, .. } => collection.as_deref(),
             _ => None,
@@ -307,6 +318,7 @@ impl MirOperationKind {
         match self {
             Self::Quiesce { collection, .. }
             | Self::ReleaseBuffer { collection, .. }
+            | Self::ReleaseOwnedStorage { collection, .. }
             | Self::Destroy { collection, .. }
             | Self::Cleanup { collection, .. } => Some(collection),
             _ => None,

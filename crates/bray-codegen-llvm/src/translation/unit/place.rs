@@ -115,6 +115,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
             MirProjectionKind::NullableValue => self.nullable_value_pointer(pointer, source_type, &kind),
             MirProjectionKind::OwnedStorage => Ok(pointer),
+            MirProjectionKind::OwnedTarget => {
+                panic!("owned target {projection:?} is named only by an addressed place, never by a translated place")
+            }
             MirProjectionKind::Field(_) | MirProjectionKind::TupleField(_) => {
                 panic!(
                     "field projection {projection:?} requires aggregate representation, got {kind:?} for {source_type:?}"

@@ -182,6 +182,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 None
             }
             MirOperationKind::ReleaseBuffer { place, .. }
+            | MirOperationKind::ReleaseOwnedStorage { place, .. }
             | MirOperationKind::Quiesce { place, .. }
             | MirOperationKind::Cleanup { place, .. } => {
                 self.translate_lifecycle_helper(id, place, None)?;

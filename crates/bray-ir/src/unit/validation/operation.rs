@@ -98,6 +98,7 @@ pub(super) fn validate_operation(
         MirOperationKind::Borrow { place, .. }
         | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
+        | MirOperationKind::ReleaseOwnedStorage { place, .. }
         | MirOperationKind::Cleanup { place, .. } => {
             validate_place(unit, place, block, Some(id))?;
         }
@@ -213,6 +214,7 @@ fn allows_operation(block_kind: MirBlockKind, kind: &MirOperationKind) -> bool {
         MirOperationKind::Async(_) => block_kind == MirBlockKind::Ordinary,
         MirOperationKind::Host(_) => block_kind == MirBlockKind::Ordinary,
         MirOperationKind::ReleaseBuffer { .. }
+        | MirOperationKind::ReleaseOwnedStorage { .. }
         | MirOperationKind::Quiesce { .. }
         | MirOperationKind::Destroy { .. } => block_kind != MirBlockKind::CleanupBroadcast,
         MirOperationKind::Cleanup { phase, .. } => match phase {
@@ -288,6 +290,7 @@ fn validate_operation_result(
             | MirOperationKind::TakeIncomingReport { .. }
             | MirOperationKind::SuppressReport { .. }
             | MirOperationKind::ReleaseBuffer { .. }
+            | MirOperationKind::ReleaseOwnedStorage { .. }
             | MirOperationKind::Quiesce { .. }
             | MirOperationKind::Destroy { .. }
             | MirOperationKind::Cleanup { .. }

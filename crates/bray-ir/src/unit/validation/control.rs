@@ -323,6 +323,7 @@ fn validate_call_outcome_check(
             | crate::MirOperationKind::Cleanup { .. }
             | crate::MirOperationKind::Quiesce { .. }
             | crate::MirOperationKind::ReleaseBuffer { .. }
+            | crate::MirOperationKind::ReleaseOwnedStorage { .. }
             | crate::MirOperationKind::Destroy { .. } => true,
             _ => false,
         });
