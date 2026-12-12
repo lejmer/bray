@@ -219,7 +219,7 @@ impl Lowerer<'_> {
             selection.element_type(),
         );
 
-        self.push_operation(
+        self.builder.push_operation(
             current,
             Self::retained_source(&source),
             MirOperationKind::Store {
@@ -234,11 +234,11 @@ impl Lowerer<'_> {
             .builder
             .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             current,
             Self::retained_source(&source),
             MirTerminatorKind::Goto(MirEdge::new(header, [])),
-        )?;
+        );
 
         let (completed, next_value) = self.next_iteration_value(id, header, &cursor, &selection, step_type)?;
 
@@ -254,7 +254,7 @@ impl Lowerer<'_> {
             .builder
             .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        self.push_operation(
+        self.builder.push_operation(
             completed,
             Self::retained_source(&source),
             MirOperationKind::Store {
@@ -265,7 +265,7 @@ impl Lowerer<'_> {
             None,
         )?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             completed,
             Self::retained_source(&source),
             MirTerminatorKind::PatternBranch {
@@ -274,7 +274,7 @@ impl Lowerer<'_> {
                 matched: MirEdge::new(item, []),
                 unmatched: MirEdge::new(exhausted, []),
             },
-        )?;
+        );
 
         Ok(Some(Iteration { header, item, exhausted, element, source }))
     }
@@ -378,7 +378,7 @@ impl Lowerer<'_> {
                 .semantic_values()
                 .intern_type(bray_symbols::TypeData::Borrow { kind, target: ty })?;
 
-            let commit = lowerer.push_operation(
+            let commit = lowerer.builder.push_operation(
                 current,
                 Self::retained_source(&source),
                 MirOperationKind::Borrow { kind, place },

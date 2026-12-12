@@ -34,7 +34,7 @@ impl Lowerer<'_> {
         operand: MirOperand,
         result_type: TypeId,
     ) -> Result<MirOperand, LoweringError> {
-        let commit = self.push_operation(
+        let commit = self.builder.push_operation(
             current,
             source,
             MirOperationKind::Aggregate(MirAggregate::new(MirAggregateKind::NullablePresent, [operand])),

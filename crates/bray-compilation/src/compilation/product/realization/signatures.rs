@@ -251,9 +251,13 @@ impl Compilation {
         let context = unit
             .cleanup_continuation()
             .map(|continuation| {
-                let context = unit.storage(continuation.context()).expect("checked destructor context exists");
+                let selector = continuation
+                    .selector()
+                    .expect("lowering lays out the owner's record of every destructor");
 
-                self.concrete_codegen_type(context.ty(), instance.substitution(), Some(instance), cancellation)
+                let record = unit.storage(selector.storage()).expect("checked destructor record exists");
+
+                self.concrete_codegen_type(record.ty(), instance.substitution(), Some(instance), cancellation)
             })
             .transpose()?;
 

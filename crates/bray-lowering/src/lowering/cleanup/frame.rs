@@ -204,11 +204,11 @@ impl Lowerer<'_> {
             .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
         if steps.is_empty() {
-            self.set_terminator(
+            self.builder.set_terminator(
                 entry,
                 Self::retained_source(source),
                 MirTerminatorKind::Return { value: None, report: None },
-            )?;
+            );
 
             return Ok(entry);
         }
@@ -226,11 +226,11 @@ impl Lowerer<'_> {
             block = self.push_cleanup_step(block, source, MirCleanupPhase::TaskCancellation, step, None)?;
         }
 
-        self.set_terminator(
+        self.builder.set_terminator(
             block,
             Self::retained_source(source),
             MirTerminatorKind::Goto(MirEdge::new(finish, [])),
-        )?;
+        );
 
         self.cleanup_outcome = previous;
 
@@ -273,11 +273,11 @@ impl Lowerer<'_> {
 
         let completed = outcome.dispatch(&mut self.builder, finish, source, panicked, cancelled, &mut None)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             completed,
             Self::retained_source(source),
             MirTerminatorKind::Return { value: None, report: None },
-        )?;
+        );
 
         // The retained descriptor shares immutable paths with subsequent state entries.
         self.broadcast_outcome = Some((outcome.clone(), finish));

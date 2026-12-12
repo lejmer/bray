@@ -360,7 +360,7 @@ impl<'unit> Lowerer<'unit> {
             }
         };
 
-        self.push_operation(
+        self.builder.push_operation(
             block,
             Self::retained_source(source),
             MirOperationKind::Async(MirAsyncOperation::PublishTerminalState {
@@ -370,11 +370,11 @@ impl<'unit> Lowerer<'unit> {
             None,
         )?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             block,
             Self::retained_source(source),
             MirTerminatorKind::Return { value: None, report: None },
-        )?;
+        );
 
         self.terminal_state_blocks.insert(terminal, block);
 
@@ -402,7 +402,8 @@ impl<'unit> Lowerer<'unit> {
                 .is_some_and(|scope| !self.input.exit_is_reachable(*scope, exit))
         {
             // Constant propagation can leave a syntactic branch that no checked path reaches.
-            self.set_terminator(current, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
+            self.builder
+                .set_terminator(current, Self::retained_source(source), MirTerminatorKind::Unreachable);
 
             return Ok(());
         }
@@ -463,153 +464,6 @@ impl<'unit> Lowerer<'unit> {
         }
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one access cleanup depends on phase and completion and threads the pending exit value through"
-    )]
-    pub(in crate::lowering) fn push_cleanup_place(
-        &mut self,
-        block: MirBlockId,
-        source: &MirSourceAnchor,
-        phase: MirCleanupPhase,
-        access: bray_bound_tree::StorageAccessId,
-        place: bray_ir::MirPlace,
-        completed: bool,
-        value: Option<(bray_ir::MirValueId, TypeId)>,
-    ) -> Result<(MirBlockId, Option<(bray_ir::MirValueId, TypeId)>), LoweringError> {
-        if phase == MirCleanupPhase::LifecycleResolution
-            && self.receiver_cleanup.as_ref().is_some_and(|receiver| {
-                receiver.mode.is_none() && self.storages.get(&receiver.identity) == Some(&place.storage())
-            })
-        {
-            assert!(value.is_none(), "implicit receiver cleanup has no pending expression result");
-
-            return self
-                .defer_receiver_cleanup(block, source, access, place, completed)
-                .map(|block| (block, None));
-        }
-
-        let cleanup_source = self.cleanup_source(access);
-        let state = self.initialization_guards.get(&place.storage());
-        let guard = state.map(|state| Self::retained_place(&state.guard));
-
-        let parts = state.map(|state| std::sync::Arc::clone(&state.parts)).unwrap_or_default();
-
-        if parts.is_empty() {
-            return self.push_guarded_cleanup(block, &cleanup_source, phase, place, guard, None, completed, value);
-        }
-
-        self.guarded_cleanup_region(block, source, place, guard, value, |lowerer, block, place, value| {
-            lowerer.push_part_cleanup(
-                block,
-                &cleanup_source,
-                phase,
-                crate::lowering::arrays::CleanupPartCursor::new(access, place, parts, 0),
-                value,
-            )
-        })
-    }
-
-    pub(super) fn cleanup_source(&self, access: bray_bound_tree::StorageAccessId) -> MirSourceAnchor {
-        let source = self
-            .input
-            .storage_plan()
-            .access(access)
-            .unwrap_or_else(|| panic!("lowering cleanup contract violated: missing storage access {access:?}"))
-            .source();
-
-        self.source(bray_bound_tree::BoundNodeOrigin::source(source))
-    }
-
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "guarded cleanup retains the independent guard, release protocol, completion state, and result"
-    )]
-    pub(in crate::lowering) fn push_guarded_cleanup(
-        &mut self,
-        block: MirBlockId,
-        source: &MirSourceAnchor,
-        phase: MirCleanupPhase,
-        place: bray_ir::MirPlace,
-        guard: Option<bray_ir::MirPlace>,
-        release: Option<bray_bound_tree::StorageProtocolCall>,
-        completed: bool,
-        value: Option<(bray_ir::MirValueId, TypeId)>,
-    ) -> Result<(MirBlockId, Option<(bray_ir::MirValueId, TypeId)>), LoweringError> {
-        self.guarded_cleanup_region(block, source, place, guard, value, |lowerer, block, place, value| {
-            let owner = place.ty();
-
-            let block = lowerer.push_cleanup_action(block, source, phase, place, release, completed)?;
-
-            if release.is_some() {
-                lowerer.discharge_outgoing_owner(block, source, owner)?;
-            }
-
-            Ok((block, value))
-        })
-    }
-
-    pub(in crate::lowering) fn guarded_cleanup_region(
-        &mut self,
-        block: MirBlockId,
-        source: &MirSourceAnchor,
-        place: bray_ir::MirPlace,
-        guard: Option<bray_ir::MirPlace>,
-        value: Option<(bray_ir::MirValueId, TypeId)>,
-        body: impl FnOnce(
-            &mut Self,
-            MirBlockId,
-            bray_ir::MirPlace,
-            Option<(bray_ir::MirValueId, TypeId)>,
-        ) -> Result<(MirBlockId, Option<(bray_ir::MirValueId, TypeId)>), LoweringError>,
-    ) -> Result<(MirBlockId, Option<(bray_ir::MirValueId, TypeId)>), LoweringError> {
-        if let Some(guard) = guard {
-            let kind = self.builder.block_kind(block);
-
-            let perform = self.builder.push_block(Self::retained_source(source), kind)?;
-
-            let continuation = self.builder.push_block(Self::retained_source(source), kind)?;
-
-            let forwarded = value.map(|(value, ty)| (MirOperand::Value(value), ty));
-            let perform_value = self.cleanup_parameter(perform, source, forwarded.as_ref())?;
-
-            let continuation_value = self.cleanup_parameter(continuation, source, forwarded.as_ref())?;
-
-            self.set_terminator(
-                block,
-                Self::retained_source(source),
-                MirTerminatorKind::Branch {
-                    condition: MirOperand::Copy(guard),
-                    then_edge: MirEdge::new(perform, value.map(|(value, _)| MirOperand::Value(value))),
-                    else_edge: MirEdge::new(continuation, value.map(|(value, _)| MirOperand::Value(value))),
-                },
-            )?;
-
-            let (perform, perform_value) = self.guard_cleanup_payloads(
-                perform,
-                continuation,
-                source,
-                &place,
-                perform_value.zip(value.map(|(_, ty)| ty)),
-            )?;
-
-            let (perform, perform_value) = body(self, perform, place, perform_value)?;
-
-            self.set_terminator(
-                perform,
-                Self::retained_source(source),
-                MirTerminatorKind::Goto(MirEdge::new(
-                    continuation,
-                    perform_value.map(|(value, _)| MirOperand::Value(value)),
-                )),
-            )?;
-
-            return Ok((continuation, continuation_value.zip(value.map(|(_, ty)| ty))));
-        }
-
-        body(self, block, place, value)
-    }
-
     pub(in crate::lowering) fn cleanup_parameter(
         &mut self,
         block: MirBlockId,
@@ -634,14 +488,14 @@ impl<'unit> Lowerer<'unit> {
             .builder
             .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             current,
             Self::retained_source(source),
             MirTerminatorKind::BeginCleanup(MirCleanupEdge::new(
                 MirCleanupPhase::TaskCancellation,
                 MirEdge::new(broadcast, []),
             )),
-        )?;
+        );
 
         Ok(broadcast)
     }
@@ -671,14 +525,14 @@ impl<'unit> Lowerer<'unit> {
 
                 let lifecycle_value = self.cleanup_parameter(lifecycle, source, value.as_ref())?;
 
-                self.set_terminator(
+                self.builder.set_terminator(
                     cancellation,
                     Self::retained_source(source),
                     MirTerminatorKind::ContinueCleanup(MirCleanupEdge::new(
                         MirCleanupPhase::LifecycleResolution,
                         MirEdge::new(lifecycle, cancellation_value.map(MirOperand::Value)),
                     )),
-                )?;
+                );
 
                 self.set_destination(lifecycle, source, destination, lifecycle_value.map(MirOperand::Value))?;
 
@@ -693,7 +547,7 @@ impl<'unit> Lowerer<'unit> {
                     CleanupEntry::Ordinary(_) => unreachable!(),
                 };
 
-                self.set_terminator(current, Self::retained_source(source), terminator)?;
+                self.builder.set_terminator(current, Self::retained_source(source), terminator);
 
                 Ok(())
             }
@@ -744,7 +598,7 @@ impl<'unit> Lowerer<'unit> {
             },
         };
 
-        self.set_terminator(block, Self::retained_source(source), terminator)?;
+        self.builder.set_terminator(block, Self::retained_source(source), terminator);
 
         Ok(())
     }

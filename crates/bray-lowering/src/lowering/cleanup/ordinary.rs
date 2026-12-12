@@ -45,7 +45,7 @@ impl Lowerer<'_> {
 
                 let place = self.cleanup_transfer_place(source, kind, ty)?;
 
-                self.push_operation(
+                self.builder.push_operation(
                     current,
                     Self::retained_source(source),
                     MirOperationKind::Store {
@@ -172,7 +172,9 @@ impl Lowerer<'_> {
             ),
         ] {
             if !possible {
-                self.set_terminator(block, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
+                self.builder
+                    .set_terminator(block, Self::retained_source(source), MirTerminatorKind::Unreachable);
+
                 continue;
             }
 
@@ -213,11 +215,11 @@ impl Lowerer<'_> {
         // The exit's cleanup is over, so what follows runs like the code before it.
         let next = self.builder.push_block(Self::retained_source(source), continued)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             completed,
             Self::retained_source(source),
             MirTerminatorKind::Goto(MirEdge::new(next, [])),
-        )?;
+        );
 
         Ok(next)
     }

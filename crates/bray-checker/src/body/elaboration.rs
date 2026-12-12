@@ -19,9 +19,10 @@ use super::paths::{MovePathId, PathStep};
 pub struct CleanupTypes<'body> {
     /// What a type's finalizer promises. `None` means that the type has no finalizer, or one that always has to run.
     pub finalizer: &'body dyn Fn(TypeId) -> Option<FinalizerPromise>,
-    /// The parts of a value of a type that end by themselves when the value ends by its parts. A type whose parts need
-    /// no cleanup lists none.
+    /// The parts of a value of a type that end by themselves when the value ends by its parts, in declaration order.
     pub parts: &'body dyn Fn(TypeId) -> Vec<MirProjection>,
+    /// Whether the end of a value of a type may do anything.
+    pub needs_cleanup: &'body dyn Fn(TypeId) -> bool,
     /// Whether a value of a type can contain a borrow. Owners of other types never wait for each other.
     pub carries_borrows: &'body dyn Fn(TypeId) -> bool,
     /// The boolean type of a drop flag entry.
@@ -76,9 +77,19 @@ pub fn cleanup_plan(
                     decided = run
                         .iter()
                         .map(|(_, place)| {
-                            paths
-                                .holding(place.storage(), place.projections())
-                                .map(|path| (path, PathCleanup::decide(paths, state, path)))
+                            paths.holding(place.storage(), place.projections()).map(|path| {
+                                let cleanup = PathCleanup::decide(paths, state, path);
+
+                                // The destructor of the receiver is this body.
+                                if unit
+                                    .cleanup_continuation()
+                                    .is_some_and(|continuation| continuation.receiver() == place.storage())
+                                {
+                                    (path, cleanup.by_parts())
+                                } else {
+                                    (path, cleanup)
+                                }
+                            })
                         })
                         .collect();
                 }
@@ -152,7 +163,10 @@ impl ValueEnds<'_> {
                     return self.owned_target_moved(phase, place, path, *rest, parts, ends);
                 }
 
-                let projections = (self.types.parts)(place.ty());
+                // The last declared part ends first, as when the whole value is destroyed.
+                let mut projections = (self.types.parts)(place.ty());
+
+                projections.reverse();
 
                 for (named, _) in parts {
                     assert!(
@@ -217,6 +231,10 @@ impl ValueEnds<'_> {
         projection: &MirProjection,
         ends: &mut Vec<MirValueEnd>,
     ) -> Result<(), SemanticValueStoreError> {
+        if !(self.types.needs_cleanup)(projection.result_type()) {
+            return Ok(());
+        }
+
         let part = MirPlace::new(
             place.storage(),
             place.projections().iter().cloned().chain([projection.clone()]),
@@ -478,9 +496,9 @@ mod tests {
     use std::sync::Arc;
 
     use bray_ir::{
-        MirCleanupPhase, MirCleanupPlan, MirDropFlag, MirDropFlagStep, MirEdge, MirElementEnds, MirEndAction,
-        MirMatchedEnds, MirOperand, MirPatternPredicate, MirPlace, MirProjectionKind, MirStorageKind, MirUnit,
-        MirValueEnd,
+        MirBlockId, MirCleanupContinuation, MirCleanupEntry, MirCleanupPhase, MirCleanupPlan, MirDropFlag,
+        MirDropFlagStep, MirEdge, MirElementEnds, MirEndAction, MirMatchedEnds, MirOperand, MirPatternPredicate,
+        MirPlace, MirProjectionKind, MirStorageKind, MirUnit, MirValueEnd,
     };
     use bray_symbols::{
         BorrowKind, CallableExecutionContract, CallableExecutionDomain, ExecutionProperty, SymbolOrdinal,
@@ -513,6 +531,7 @@ mod tests {
         CleanupTypes {
             finalizer: &|_| None,
             parts: &|_| Vec::new(),
+            needs_cleanup: &|_| true,
             carries_borrows: &|_| true,
             flag: values
                 .intern_type(bray_symbols::TypeData::tuple([]))
@@ -608,6 +627,113 @@ mod tests {
     }
 
     #[test]
+    fn the_remaining_parts_of_a_value_end_from_the_last_declared_to_the_first() {
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+        let owner = body.storage(MirStorageKind::Local);
+        let sink = body.storage(MirStorageKind::Temporary);
+
+        let (first, moved, last) = (body.part(&owner, 0), body.part(&owner, 1), body.part(&owner, 2));
+
+        let entry = body.block();
+
+        body.store(entry, &owner, MirOperand::Copy(parameter));
+        body.store(entry, &sink, MirOperand::Move(moved.clone()));
+        body.cleanup(entry, &owner);
+        body.end(entry, RETURN);
+
+        let parts = [&first, &moved, &last].map(|part| part.projections()[0].clone());
+        let types = CleanupTypes { parts: &|_| parts.to_vec(), ..plain() };
+
+        let (_, plan) = plan(body, entry, &types);
+
+        assert_eq!(plan.exits()[0].ends(), [end(&last, None), end(&first, None)]);
+    }
+
+    /// A destructor that moves the first part of its receiver out where `condition` holds, and then hands it off.
+    fn destructor(moves: bool) -> (Body, MirBlockId, [MirPlace; 3]) {
+        let mut body = Body::new();
+        let receiver = body.storage(MirStorageKind::BorrowedParameter(0));
+        let condition = body.storage(MirStorageKind::Parameter(1));
+        let sink = body.storage(MirStorageKind::Temporary);
+
+        let parts = [0, 1, 2].map(|ordinal| body.part(&receiver, ordinal));
+
+        let [entry, moved, handoff, tail] = std::array::from_fn(|_| body.block());
+
+        body.end(entry, branch(&condition, MirEdge::new(moved, []), MirEdge::new(handoff, [])));
+
+        if moves {
+            body.store(moved, &sink, MirOperand::Move(parts[0].clone()));
+        }
+
+        body.end(moved, goto(handoff));
+        body.end(handoff, RETURN);
+        body.cleanup(tail, &receiver);
+        body.end(tail, RETURN);
+
+        body.builder.set_cleanup_continuation(Some(MirCleanupContinuation::new(
+            receiver.storage(),
+            [MirCleanupEntry::new(handoff, tail)],
+        )));
+
+        (body, entry, parts)
+    }
+
+    #[test]
+    fn a_destructor_ends_its_receiver_by_its_parts_and_never_runs_itself() {
+        let (body, entry, places) = destructor(false);
+
+        let parts = places.each_ref().map(|part| part.projections()[0].clone());
+        let types = CleanupTypes { parts: &|_| parts.to_vec(), ..plain() };
+
+        let (_, plan) = plan(body, entry, &types);
+
+        let [first, second, third] = &places;
+
+        assert_eq!(plan.exits()[0].ends(), [end(third, None), end(second, None), end(first, None)]);
+
+        assert!(plan.flags().is_empty());
+    }
+
+    #[test]
+    fn a_part_the_body_may_have_moved_out_of_its_receiver_ends_behind_a_flag_in_the_tail() {
+        let (body, entry, places) = destructor(true);
+
+        let parts = places.each_ref().map(|part| part.projections()[0].clone());
+        let types = CleanupTypes { parts: &|_| parts.to_vec(), ..plain() };
+
+        let (_, plan) = plan(body, entry, &types);
+
+        let [first, second, third] = &places;
+
+        assert_eq!(
+            plan.exits()[0].ends(),
+            [end(third, None), end(second, None), end(first, Some(0))]
+        );
+
+        assert_eq!(plan.flags().len(), 1);
+    }
+
+    #[test]
+    fn parts_that_need_no_cleanup_are_not_ended() {
+        let (body, entry, places) = destructor(true);
+
+        let parts = places.each_ref().map(|part| part.projections()[0].clone());
+
+        let types = CleanupTypes {
+            parts: &|_| parts.to_vec(),
+            needs_cleanup: &|_| false,
+            ..plain()
+        };
+
+        let (_, plan) = plan(body, entry, &types);
+
+        assert!(plan.exits()[0].ends().is_empty());
+        assert!(plan.flags().is_empty());
+    }
+
+    #[test]
     fn a_union_with_a_moved_payload_member_ends_each_variant_payload_behind_a_test_of_that_variant() {
         let mut body = Body::new();
         let parameter = body.storage(MirStorageKind::Parameter(0));
@@ -660,8 +786,8 @@ mod tests {
         assert_eq!(
             plan.exits()[0].ends(),
             [
-                matched(both, &[end(&kept, None)]),
-                matched(single, &[end(&other, None)])
+                matched(single, &[end(&other, None)]),
+                matched(both, &[end(&kept, None)])
             ]
         );
     }

@@ -353,7 +353,7 @@ impl Lowerer<'_> {
 
         let place = self.place_for_identity(identity, ty, origin)?;
 
-        self.push_operation(
+        self.builder.push_operation(
             block,
             Self::retained_source(source),
             bray_ir::MirOperationKind::Store {
@@ -607,8 +607,7 @@ impl Lowerer<'_> {
         let cursor = MirOperand::Copy(Self::retained_place(&cleanup.counter));
         let projected = place.project(bray_ir::MirProjectionKind::Index(cursor), element);
 
-        let (completed, _) =
-            self.push_guarded_cleanup(cleanup.body, source, phase, projected, None, None, false, None)?;
+        let completed = self.push_cleanup_action(cleanup.body, source, phase, projected)?;
 
         cleanup.close(&mut self.builder, completed, source, None);
 

@@ -37,7 +37,8 @@ impl Lowerer<'_> {
 
         let completion = self.lower_pattern_bindings(pattern, subject, bindings)?;
 
-        self.set_terminator(completion, source, MirTerminatorKind::Goto(MirEdge::new(matched, [])))?;
+        self.builder
+            .set_terminator(completion, source, MirTerminatorKind::Goto(MirEdge::new(matched, [])));
 
         Ok(())
     }
@@ -164,7 +165,7 @@ impl Lowerer<'_> {
 
         let destination = self.place_for_identity(identity, checked.input_type(), origin)?;
 
-        self.push_operation(
+        self.builder.push_operation(
             current,
             self.source(origin),
             MirOperationKind::Store { kind: MirStoreKind::Initialize, destination, value },
@@ -207,17 +208,18 @@ impl Lowerer<'_> {
 
             self.store_direct_pattern_bindings(pattern, &pattern_node, Self::retained_operand(&subject), completion)?;
 
-            self.set_terminator(
+            self.builder.set_terminator(
                 completion,
                 Self::retained_source(&source),
                 MirTerminatorKind::Goto(MirEdge::new(matched, [])),
-            )?;
+            );
 
             candidate = next;
         }
 
         if pattern_node.children().is_empty() {
-            self.set_terminator(current, source, MirTerminatorKind::Goto(MirEdge::new(unmatched, [])))?;
+            self.builder
+                .set_terminator(current, source, MirTerminatorKind::Goto(MirEdge::new(unmatched, [])));
         }
 
         Ok(())
@@ -253,7 +255,8 @@ impl Lowerer<'_> {
             }
 
             if pattern_node.children().is_empty() {
-                self.set_terminator(current, source, MirTerminatorKind::Goto(MirEdge::new(unmatched, [])))?;
+                self.builder
+                    .set_terminator(current, source, MirTerminatorKind::Goto(MirEdge::new(unmatched, [])));
             }
 
             return Ok(());
@@ -289,7 +292,7 @@ impl Lowerer<'_> {
         };
 
         if let Some(predicate) = check.test() {
-            self.set_terminator(
+            self.builder.set_terminator(
                 current,
                 Self::retained_source(&source),
                 MirTerminatorKind::PatternBranch {
@@ -298,7 +301,7 @@ impl Lowerer<'_> {
                     matched: MirEdge::new(children_entry, []),
                     unmatched: MirEdge::new(unmatched, []),
                 },
-            )?;
+            );
         }
 
         let subject = if projects_after_test && !pattern_node.children().is_empty() {
@@ -323,7 +326,8 @@ impl Lowerer<'_> {
         }
 
         if check.test().is_none() && pattern_node.children().is_empty() {
-            self.set_terminator(current, source, MirTerminatorKind::Goto(MirEdge::new(matched, [])))?;
+            self.builder
+                .set_terminator(current, source, MirTerminatorKind::Goto(MirEdge::new(matched, [])));
         }
 
         Ok(())
@@ -393,7 +397,7 @@ impl Lowerer<'_> {
             );
         }
 
-        let result = self.push_operation(
+        let result = self.builder.push_operation(
             current,
             source,
             MirOperationKind::PatternProjection { subject, projection, operation },
@@ -425,8 +429,12 @@ impl Lowerer<'_> {
                     _ => panic!("lowering contract violation: UnsupportedPattern {value:?}", value = pattern),
                 };
 
-                let result =
-                    self.push_operation(current, source, MirOperationKind::Borrow { kind, place }, Some(result_type))?;
+                let result = self.builder.push_operation(
+                    current,
+                    source,
+                    MirOperationKind::Borrow { kind, place },
+                    Some(result_type),
+                )?;
 
                 Ok(result.result().map(MirOperand::Value).unwrap_or_else(|| {
                     panic!("lowering contract violation: UnsupportedPattern {value:?}", value = pattern)
@@ -517,7 +525,7 @@ impl Lowerer<'_> {
                         binding_type.ty(),
                     )?
                 } else {
-                    let commit = self.push_operation(
+                    let commit = self.builder.push_operation(
                         current,
                         self.source(origin),
                         MirOperationKind::PatternProjection { subject, projection, operation },
@@ -553,7 +561,7 @@ impl Lowerer<'_> {
             StorageBinding::Access(access) => self.place_for_access(access, true)?,
         };
 
-        self.push_operation(
+        self.builder.push_operation(
             current,
             self.source(origin),
             MirOperationKind::Store { kind: MirStoreKind::Initialize, destination, value },
@@ -591,7 +599,7 @@ impl Lowerer<'_> {
 
                 let source = self.source(self.pattern(pattern).origin());
 
-                let result = self.push_operation(
+                let result = self.builder.push_operation(
                     current,
                     source,
                     MirOperationKind::Borrow { kind, place },

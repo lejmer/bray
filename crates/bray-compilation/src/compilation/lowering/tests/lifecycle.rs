@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::BoundUnitKind;
-use bray_ir::{MirOperationKind, MirTerminatorKind};
+use bray_ir::{MirOperationKind, MirTerminatorKind, MirUnit};
 
 use super::support::{destructor_body_key, lowered_mir};
 use crate::test_support::{compilation, source_function_body_key, source_type_callable_member_body_key};
@@ -2652,7 +2652,7 @@ fn temporary_and_unconsumed_results_reuse_unconditional_completion() {
 }
 
 #[test]
-fn destructor_abandonment_applies_only_to_implicit_receiver_parts() {
+fn a_destructor_ends_its_locals_itself_and_leaves_its_receiver_to_the_tail() {
     let source = r#"
         module app;
 
@@ -2676,7 +2676,7 @@ fn destructor_abandonment_applies_only_to_implicit_receiver_parts() {
     let compilation = compilation(source);
 
     // Select the destructor containing the local owner. The empty Child destructor has no such storage.
-    let candidates = compilation
+    let units = compilation
         .declared_unit_keys_for_test()
         .expect("fixture declarations must resolve their units")
         .into_iter()
@@ -2684,29 +2684,16 @@ fn destructor_abandonment_applies_only_to_implicit_receiver_parts() {
             key.kind() == BoundUnitKind::CallableBody
                 && key.declared_owner().kind() == bray_symbols::SymbolKind::Destructor
         })
-        .collect::<Vec<_>>();
-
-    let units = candidates
-        .into_iter()
         .map(|key| compilation.lowered_unit(key).expect("fixture callable must lower successfully"))
         .collect::<Vec<_>>();
 
     let mir = units
         .iter()
         .map(|unit| lowered_mir(unit))
-        .find(|mir| {
-            mir.operations()
-                .iter()
-                .any(|operation| matches!(operation.kind(), MirOperationKind::Destroy { abandoned: Some(_), .. }))
-        })
-        .expect("the represented receiver tail retains abandonment");
+        .find(|mir| mir.cleanup_continuation().is_some())
+        .expect("a destructor leaves the parts of its receiver to its owner");
 
-    let receiver = mir
-        .storages_with_ids()
-        .find_map(|(id, storage)| matches!(storage.kind(), bray_ir::MirStorageKind::BorrowedParameter(0)).then_some(id))
-        .expect("the consuming body borrows the caller's receiver storage");
-
-    let tail = mir.cleanup_continuation().expect("receiver cleanup is a caller-owned tail");
+    let tail = mir.cleanup_continuation().expect("the selected body has a tail");
 
     let body = mir
         .synchronous_body(bray_mir_construction::MirConstructionCapability::obtain())
@@ -2715,29 +2702,121 @@ fn destructor_abandonment_applies_only_to_implicit_receiver_parts() {
     assert_eq!(mir.validate(), Ok(()));
     assert_eq!(body.validate(), Ok(()));
     assert!(body.cleanup_continuation().is_none());
-    assert!(tail.entries().iter().any(|entry| entry.is_initial()));
 
-    assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
-        MirOperationKind::Destroy { place, abandoned: Some(bray_ir::MirOperand::Immediate {
-            value: bray_ir::MirImmediateValue::Boolean(true), .. }), .. } if place.storage() == receiver)));
+    let ends = |unit: &MirUnit, blocks: &BTreeSet<bray_ir::MirBlockId>| {
+        blocks
+            .iter()
+            .flat_map(|block| unit.block(*block).expect("fixture MIR block must exist").operations())
+            .filter_map(|operation| {
+                match unit.operation(*operation).expect("fixture MIR operation must exist").kind() {
+                    MirOperationKind::Destroy { place, .. } | MirOperationKind::Cleanup { place, .. } => {
+                        Some(matches!(
+                            unit.storage(place.storage()).expect("fixture MIR storage must exist").kind(),
+                            bray_ir::MirStorageKind::BorrowedParameter(0)
+                        ))
+                    }
+                    _ => None,
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+
+    let source = bray_ir::reachable_blocks(&body, [body.entry()], &BTreeMap::new());
+
+    let receiver = bray_ir::reachable_blocks(mir, tail.entries().iter().map(|entry| entry.tail()), &tail.handoffs());
+
+    let source = ends(&body, &source);
+    let receiver = ends(mir, &receiver);
+
+    assert!(!source.is_empty() && source.iter().all(|receiver| !receiver), "{source:?}");
 
     assert!(
-        body.operations().iter().any(|operation| match operation.kind() {
-            MirOperationKind::Destroy {
-                place,
-                abandoned: None | Some(bray_ir::MirOperand::Value(_)),
-                ..
-            }
-            | MirOperationKind::Cleanup { place, .. } => !matches!(
-                body.storage(place.storage())
-                    .expect("fixture `storage` call must succeed")
-                    .kind(),
-                bray_ir::MirStorageKind::BorrowedParameter(0)
-            ),
-            _ => false,
-        }),
-        "ordinary local cleanup stays in the synchronous source body"
+        !receiver.is_empty() && receiver.iter().all(|receiver| *receiver),
+        "{receiver:?}"
     );
+}
+
+#[test]
+fn a_destructor_tells_the_owner_which_parts_of_its_receiver_it_moved_out() {
+    let application = compilation(
+        r#"
+        module app;
+        struct Child { finalize() {} }
+        struct Owner
+        {
+            first: Child;
+            last: Child;
+            mut flag: bool;
+
+            destruct()
+            {
+                if self.flag
+                {
+                    let local = self.first;
+                }
+            }
+        }
+    "#,
+    );
+
+    assert!(
+        !application.check_diagnostics().has_errors(),
+        "{:?}",
+        application.check_diagnostics()
+    );
+
+    let lowered = application
+        .lowered_unit(destructor_body_key(&application))
+        .expect("fixture destructor must lower successfully");
+
+    let mir = lowered_mir(&lowered);
+
+    let tail = mir
+        .cleanup_continuation()
+        .expect("the destructor leaves its receiver to its owner");
+
+    let record = tail.selector().expect("the owner's record is laid out").storage();
+
+    assert_eq!(mir.validate(), Ok(()));
+
+    let body = bray_ir::reachable_blocks(mir, [mir.entry()], &BTreeMap::new());
+
+    let receiver = bray_ir::reachable_blocks(mir, tail.entries().iter().map(|entry| entry.tail()), &tail.handoffs());
+
+    let flags = receiver
+        .iter()
+        .filter_map(
+            |block| match mir.block(*block).expect("fixture MIR block must exist").terminator().kind() {
+                MirTerminatorKind::Branch { condition: bray_ir::MirOperand::Copy(flag), .. } => Some(flag),
+                _ => None,
+            },
+        )
+        .collect::<Vec<_>>();
+
+    let [flag] = flags[..] else {
+        panic!("only the part that may be gone is tested: {flags:?}");
+    };
+
+    assert_eq!(flag.storage(), record);
+
+    let clears = |blocks: &BTreeSet<bray_ir::MirBlockId>| {
+        blocks
+            .iter()
+            .flat_map(|block| mir.block(*block).expect("fixture MIR block must exist").operations())
+            .filter(|operation| {
+                matches!(
+                    mir.operation(**operation).expect("fixture MIR operation must exist").kind(),
+                    MirOperationKind::Store {
+                        destination,
+                        value: bray_ir::MirOperand::Immediate { value: bray_ir::MirImmediateValue::Boolean(false), .. },
+                        ..
+                    } if destination == flag
+                )
+            })
+            .count()
+    };
+
+    assert_eq!(clears(&body), 1, "the body clears the flag where it moves the part out");
 }
 
 #[test]
@@ -3072,7 +3151,7 @@ fn destructor_receiver_tail_collects_inactive_future_incidents() {
 }
 
 #[test]
-fn destructor_receiver_tail_resolves_inactive_futures_as_structural_disposal() {
+fn a_destructor_tail_leaves_how_an_inactive_future_ends_to_the_owner() {
     let application = compilation(INACTIVE_FUTURE_DESTRUCTOR_TAIL);
 
     assert!(
@@ -3090,41 +3169,24 @@ fn destructor_receiver_tail_resolves_inactive_futures_as_structural_disposal() {
     let mir = lowered_mir(&lowered);
 
     let receiver = mir
-        .storages_with_ids()
-        .find_map(|(id, storage)| matches!(storage.kind(), bray_ir::MirStorageKind::BorrowedParameter(0)).then_some(id))
-        .expect("the consuming body borrows the caller's receiver storage");
+        .cleanup_continuation()
+        .expect("the destructor leaves its receiver to its owner")
+        .receiver();
 
-    let tail = |place: &bray_ir::MirPlace| place.storage() == receiver;
-
-    // The ordinary tail resolves the inactive future directly. Only abandonment
-    // destroys it after quiescence has retained its captures.
+    // The owner resolves the future in its own way, so the tail only names its end.
     assert!(mir.operations().iter().any(|operation| matches!(
-        operation.kind(),
-        MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveInactiveFrame {
-            frame: bray_ir::MirOperand::Move(place),
-            ..
-        }) if tail(place)
-    )));
-
-    assert!(!mir.operations().iter().any(|operation| matches!(
         operation.kind(),
         MirOperationKind::Cleanup {
             phase: bray_ir::MirCleanupPhase::LifecycleResolution,
             place,
             ..
-        } if tail(place)
+        } if place.storage() == receiver
     )));
 
-    assert!(mir.operations().iter().any(|operation| matches!(
+    assert!(!mir.operations().iter().any(|operation| matches!(
         operation.kind(),
-        MirOperationKind::Destroy {
-            place,
-            abandoned: Some(bray_ir::MirOperand::Immediate {
-                value: bray_ir::MirImmediateValue::Boolean(true),
-                ..
-            }),
-            ..
-        } if tail(place)
+        MirOperationKind::Destroy { abandoned: Some(_), .. }
+            | MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveInactiveFrame { .. })
     )));
 }
 
@@ -3358,36 +3420,19 @@ fn destructor_receiver_tail_retains_normal_completion() {
             "{source}"
         );
 
-        for abandoned in [false, true] {
-            let selected = |entry: &bray_ir::MirCleanupEntry| {
-                if abandoned {
-                    entry.abandoned()
-                } else {
-                    entry.ordinary()
-                }
-            };
+        let handoffs = tail.handoffs();
+        let reachable = bray_ir::reachable_blocks(mir, [mir.entry()], &handoffs);
 
-            let handoffs = tail
-                .entries()
-                .iter()
-                .map(|entry| (entry.handoff(), vec![selected(entry)]))
-                .collect::<BTreeMap<_, _>>();
-
-            let roots = tail.entries().iter().filter(|entry| entry.is_initial()).map(selected);
-
-            let reachable = bray_ir::reachable_blocks(mir, roots, &handoffs);
-
-            assert!(
-                reachable.into_iter().any(|id| {
-                    !handoffs.contains_key(&id)
-                        && matches!(
-                            mir.block(id).expect("fixture MIR block must exist").terminator().kind(),
-                            MirTerminatorKind::Return { value: None, .. }
-                        )
-                }),
-                "normal receiver cleanup returns after its deferred handoff, abandoned={abandoned}"
-            );
-        }
+        assert!(
+            reachable.into_iter().any(|id| {
+                !handoffs.contains_key(&id)
+                    && matches!(
+                        mir.block(id).expect("fixture MIR block must exist").terminator().kind(),
+                        MirTerminatorKind::Return { value: None, .. }
+                    )
+            }),
+            "normal receiver cleanup returns after its deferred handoff"
+        );
     }
 }
 
@@ -3881,6 +3926,69 @@ fn a_consumed_box_releases_only_its_storage() {
         .collect::<Vec<_>>();
 
     assert!(!ends.is_empty() && ends.iter().all(|released| *released), "{mir:?}");
+}
+
+#[test]
+fn the_remaining_fields_of_a_partly_moved_value_end_in_reverse_declaration_order() {
+    let compilation = compilation(
+        r#"
+        module app;
+        struct Guard { finalize() {} }
+        struct Owner { first: Guard; moved: Guard; last: Guard; }
+        func sink(pos value: Guard) {}
+        func open(pos owner: Owner) { sink(owner.moved); }
+        "#,
+    );
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+
+    let lowered = crate::test_support::source_function_lowering(&compilation, "open");
+    let mir = lowered_mir(&lowered);
+
+    let mut ended = Vec::new();
+    let mut reached = BTreeSet::new();
+    let mut next = Some(mir.entry());
+
+    // Both remaining fields end on the path where nothing fails.
+    while let Some(block) = next.filter(|block| reached.insert(*block)) {
+        let data = mir.block(block).expect("a successor belongs to the body");
+
+        for operation in data.operations() {
+            if let MirOperationKind::Cleanup {
+                phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                place,
+                ..
+            } = mir.operation(*operation).expect("a listed operation exists").kind()
+                && let [field] = place.projections()
+            {
+                ended.push(field.kind().clone());
+            }
+        }
+
+        // The first successor of every terminator is the path without a failure.
+        next = None;
+
+        data.terminator().kind().for_each_successor(|successor| {
+            next.get_or_insert(successor);
+        });
+    }
+
+    let fields = ended
+        .iter()
+        .map(|kind| match kind {
+            bray_ir::MirProjectionKind::Field(bray_ir::MirFieldReference::Struct(field)) => *field,
+            kind => panic!("a field of `Owner` ends, found {kind:?}"),
+        })
+        .collect::<Vec<_>>();
+
+    assert!(
+        matches!(fields.as_slice(), [last, first] if last > first),
+        "`last` ends before `first`: {fields:?}"
+    );
 }
 
 #[test]

@@ -58,7 +58,11 @@ impl Lowerer<'_> {
         let source = self.source(block.origin());
 
         if !self.input.storage_flow().is_block_reachable(id) {
-            self.set_terminator(current, Self::retained_source(&source), bray_ir::MirTerminatorKind::Unreachable)?;
+            self.builder.set_terminator(
+                current,
+                Self::retained_source(&source),
+                bray_ir::MirTerminatorKind::Unreachable,
+            );
 
             return Ok(LoweredExpression::terminated(source));
         }

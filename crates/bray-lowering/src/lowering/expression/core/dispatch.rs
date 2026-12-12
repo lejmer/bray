@@ -210,7 +210,11 @@ impl Lowerer<'_> {
                     || matches!(expression, BoundExpression::Await(_)))
                     && !self.invocation_completes(id.into()))
         {
-            self.set_terminator(current, Self::retained_source(&lowered.source), MirTerminatorKind::Unreachable)?;
+            self.builder.set_terminator(
+                current,
+                Self::retained_source(&lowered.source),
+                MirTerminatorKind::Unreachable,
+            );
 
             return Ok(LoweredExpression::terminated(lowered.source));
         }
@@ -232,7 +236,8 @@ impl Lowerer<'_> {
             return Ok(false);
         }
 
-        self.set_terminator(current, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
+        self.builder
+            .set_terminator(current, Self::retained_source(source), MirTerminatorKind::Unreachable);
 
         Ok(true)
     }

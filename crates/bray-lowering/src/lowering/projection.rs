@@ -58,45 +58,12 @@ pub(super) fn static_projection_kind(projection: StorageProjection) -> Option<Mi
     }
 }
 
-pub(super) fn static_cleanup_projection_kind(
-    projection: bray_bound_tree::StorageCleanupProjectionKind,
-) -> Option<MirProjectionKind> {
-    use bray_bound_tree::StorageCleanupProjectionKind;
-
-    match projection {
-        StorageCleanupProjectionKind::Component(component) => static_projection_kind(component),
-        StorageCleanupProjectionKind::UnionPayloadElement { variant, ordinal } => {
-            Some(MirProjectionKind::ActiveUnionPayloadElement { variant, ordinal })
-        }
-        StorageCleanupProjectionKind::OwnedTarget(_) | StorageCleanupProjectionKind::ArrayElements(_) => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{projected_pattern_place, static_projection_kind};
     use bray_bound_tree::{PatternProjection, StorageProjection};
     use bray_ir::{MirOperand, MirPlace, MirProjection, MirProjectionKind, MirStorageId, MirUnitId};
     use bray_symbols::SymbolOrdinal;
-
-    #[test]
-    fn hidden_union_cleanup_members_preserve_variant_and_ordinal_without_source_access() {
-        let variant = bray_symbols::UnionVariantSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7));
-
-        let ordinal = SymbolOrdinal::new(3);
-
-        let projection = bray_bound_tree::StorageCleanupProjectionKind::UnionPayloadElement { variant, ordinal };
-
-        assert_eq!(
-            super::static_cleanup_projection_kind(projection),
-            Some(MirProjectionKind::ActiveUnionPayloadElement { variant, ordinal })
-        );
-
-        assert!(!projection.contains(StorageProjection::ActiveUnionPayloadField {
-            variant,
-            field: bray_symbols::UnionPayloadFieldSymbolId::from_symbol_id(bray_symbols::SymbolId::new(8)),
-        }));
-    }
 
     #[test]
     fn cleanup_places_retain_static_projection_paths() {

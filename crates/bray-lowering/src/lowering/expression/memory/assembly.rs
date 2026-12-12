@@ -63,7 +63,7 @@ impl Lowerer<'_> {
             .builder
             .push_block_parameter(normal, Self::retained_source(source), *output_type)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             current,
             Self::retained_source(source),
             MirTerminatorKind::InlineAssembly(Box::new(MirInlineAssemblyTerminator::new(
@@ -77,7 +77,7 @@ impl Lowerer<'_> {
                 alternates,
                 symbols.iter().copied(),
             ))),
-        )?;
+        );
 
         Ok(Some(LoweredExpression::continuing(
             normal,
@@ -241,7 +241,8 @@ impl Lowerer<'_> {
             let (completed, _) =
                 self.push_checked_call(expression, alternate, Self::retained_source(source), call, callable.result())?;
 
-            self.set_terminator(completed, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
+            self.builder
+                .set_terminator(completed, Self::retained_source(source), MirTerminatorKind::Unreachable);
 
             alternates.push(alternate);
         }

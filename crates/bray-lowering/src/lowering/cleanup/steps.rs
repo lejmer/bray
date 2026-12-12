@@ -1,7 +1,7 @@
 use std::borrow::Borrow;
 use std::sync::Arc;
 
-use bray_bound_tree::{AnyBoundNodeId, BoundExecutionSite, StorageAccessId, StorageScope};
+use bray_bound_tree::{AnyBoundNodeId, BoundExecutionSite, StorageScope};
 use bray_ir::{MirBlockId, MirCleanupPhase, MirEdge, MirOperationKind, MirPlace, MirSourceAnchor, MirTerminatorKind};
 
 use super::ordinary::OrdinaryExit;
@@ -29,11 +29,8 @@ enum CleanupOperation<Temporary> {
         place: MirPlace,
         source: MirSourceAnchor,
     },
-    /// A destructor's receiver, whose remaining parts the destructor's tail ends.
-    Receiver {
-        access: StorageAccessId,
-        place: MirPlace,
-    },
+    /// The receiver of the destructor being lowered, which its owner ends.
+    Receiver(MirPlace),
     /// Owners whose cleanup the body check decides.
     Candidates(Arc<[MirPlace]>),
     Temporary(Temporary),
@@ -81,7 +78,7 @@ impl CleanupStep<&InputTemporary> {
         let operation = match self.operation {
             CleanupOperation::ScopedExit(expression) => CleanupOperation::ScopedExit(expression),
             CleanupOperation::Place { place, source } => CleanupOperation::Place { place, source },
-            CleanupOperation::Receiver { access, place } => CleanupOperation::Receiver { access, place },
+            CleanupOperation::Receiver(place) => CleanupOperation::Receiver(place),
             CleanupOperation::Candidates(owners) => CleanupOperation::Candidates(owners),
             CleanupOperation::Temporary(temporary) => CleanupOperation::Temporary(temporary.clone()),
         };
@@ -309,12 +306,13 @@ impl Lowerer<'_> {
                 .find(|temporary| temporary.planned_access == Some(access) && !temporary.is_value())
             {
                 CleanupOperation::Temporary(temporary)
-            } else if self
-                .receiver_cleanup
-                .as_ref()
-                .is_some_and(|receiver| receiver.identity == identity)
+            } else if phase == MirCleanupPhase::LifecycleResolution
+                && self
+                    .receiver_cleanup
+                    .as_ref()
+                    .is_some_and(|receiver| receiver.identity() == identity)
             {
-                CleanupOperation::Receiver { access, place }
+                CleanupOperation::Receiver(place)
             } else {
                 run.push(place);
 
@@ -409,11 +407,11 @@ impl Lowerer<'_> {
             .builder
             .push_block(Self::retained_source(source), self.builder.block_kind(block))?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             block,
             Self::retained_source(source),
             MirTerminatorKind::Goto(MirEdge::new(continuation, [])),
-        )?;
+        );
 
         Ok(continuation)
     }
@@ -434,12 +432,10 @@ impl Lowerer<'_> {
 
                 self.push_scope_exit(entry, source, expression, exit, pending)
             }
-            CleanupOperation::Place { place, source } => self
-                .push_guarded_cleanup(entry, &source, phase, place, None, None, false, None)
-                .map(|(block, _)| block),
-            CleanupOperation::Receiver { access, place } => self
-                .push_cleanup_place(entry, source, phase, access, place, false, None)
-                .map(|(block, _)| block),
+            CleanupOperation::Place { place, source } => self.push_cleanup_action(entry, &source, phase, place),
+            CleanupOperation::Receiver(place) => self
+                .hand_off_receiver(entry, source)
+                .and_then(|tail| self.push_cleanup_candidates(tail, source, phase, &[place])),
             CleanupOperation::Candidates(owners) => self.push_cleanup_candidates(entry, source, phase, &owners),
             CleanupOperation::Temporary(temporary) => {
                 self.push_input_cleanup_temporary(entry, phase, temporary.borrow())

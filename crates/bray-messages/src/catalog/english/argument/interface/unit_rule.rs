@@ -33,14 +33,12 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         }
         Rule::RuntimeRoleMismatch => "uses a runtime entry point with a different role than this use requires",
         Rule::CleanupContinuationUnitKind => "declares a cleanup continuation in a template that is not synchronous",
-        Rule::CleanupContinuationContext => {
-            "declares a cleanup continuation whose context is not the second parameter storage"
+        Rule::CleanupContinuationReceiver => {
+            "declares a cleanup continuation whose receiver is not the borrowed first parameter storage"
         }
-        Rule::CleanupSelectorStorage => {
-            "declares a cleanup continuation selector that reads a different storage than its context"
-        }
+        Rule::CleanupSelectorStorage => "declares a cleanup continuation selector outside the second parameter storage",
         Rule::CleanupSelectorProjection => {
-            "declares a cleanup continuation selector that is not a tuple field behind a dereference of its context"
+            "declares a cleanup continuation selector that is not a tuple field behind a dereference of its parameter"
         }
         Rule::CleanupContinuationEmpty => "declares a cleanup continuation without entries",
         Rule::CleanupHandoffReturn => "declares a cleanup handoff block that does not end by returning without a value",

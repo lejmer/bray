@@ -14,8 +14,8 @@ use bray_ir::{
 use bray_symbols::{
     BorrowKind, CallableContractClause, CallableInstanceData, CallablePredicateContractsQuery, CallableSymbolId,
     ConstantValueData, ConstantValueKind, DeclaredStorageShape, ExecutionProperty, IntegerConstant, NamedTypeSymbolId,
-    SemanticValueStoreError, StructSymbolId, SymbolOrdinal, SymbolQueryRequest, TypeAssociatedLifecycleSlot, TypeData,
-    TypeId,
+    SemanticValueStore, SemanticValueStoreError, StructSymbolId, SymbolOrdinal, SymbolQueryRequest,
+    TypeAssociatedLifecycleSlot, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -50,9 +50,18 @@ impl Compilation {
 
         let terms = BodyTerms::new(&mir, &facts, constants, &carries_borrows);
 
-        // A value that ends by its parts is one the body moves parts out of, so only those types need their parts.
+        // A value that ends by its parts is a destructor's receiver or one the body moves parts out of, so only those
+        // types need their parts.
         let paths = facts.move_paths();
         let mut moved_out = BTreeSet::new();
+
+        if let Some(continuation) = mir.cleanup_continuation() {
+            moved_out.insert(
+                mir.storage(continuation.receiver())
+                    .expect("a destructor has storage for its receiver")
+                    .ty(),
+            );
+        }
 
         for (storage, _) in mir.storages_with_ids() {
             paths.for_each_in(paths.root(storage), |path| {
@@ -73,6 +82,8 @@ impl Compilation {
                 panic!("the body check asks for the parts of {ty:?} only when the body moves parts out of it")
             })
         };
+
+        let needs_cleanup = |ty: TypeId| may_need_cleanup(constants, self.available_compiler_known_symbols(), ty);
 
         let mut owners = parts_of
             .values()
@@ -128,16 +139,7 @@ impl Compilation {
         let clauses = BodyClauses { body: &body, inputs, callee: &callee };
         let obligations = Obligations::new(&mir, &facts, &terms, constants, clauses);
 
-        let scalar = |role: RepresentationRole| {
-            let symbol = self
-                .available_compiler_known_symbols()
-                .representation_symbol::<StructSymbolId>(role)
-                .unwrap_or_else(|| panic!("lowered bodies with cleanup have the compiler-known {role:?}"));
-
-            constants.intern_non_generic_named_type(NamedTypeSymbolId::Struct(symbol))
-        };
-
-        let flag = scalar(RepresentationRole::ScalarBool).map_err(FactQueryError::SemanticValueStore)?;
+        let flag = self.scalar_type(RepresentationRole::ScalarBool)?;
 
         let flags = |array: TypeId, entry: TypeId| -> Result<TypeId, SemanticValueStoreError> {
             let TypeData::Array { length, .. } = constants.type_data(array) else {
@@ -152,6 +154,7 @@ impl Compilation {
         let types = CleanupTypes {
             finalizer: &finalizer,
             parts: &parts,
+            needs_cleanup: &needs_cleanup,
             carries_borrows: &carries_borrows,
             flag,
             flags: &flags,
@@ -160,7 +163,7 @@ impl Compilation {
 
         let plan = cleanup_plan(&mir, &facts, &obligations, &types).map_err(FactQueryError::SemanticValueStore)?;
 
-        let length = scalar(RepresentationRole::ScalarUsize).map_err(FactQueryError::SemanticValueStore)?;
+        let length = self.scalar_type(RepresentationRole::ScalarUsize)?;
 
         let integer = |value| {
             constants
@@ -175,6 +178,29 @@ impl Compilation {
         let scalars = MirCleanupScalars { flag, zero: integer(0)?, one: integer(1)? };
 
         bray_lowering::elaborate_cleanup(&mir, &plan, &scalars).map_err(FactQueryError::MirCapacity)
+    }
+
+    /// Lays out what a destructor's body shares with the cleanup of its receiver, which the receiver's owner runs.
+    pub(super) fn lay_out_receiver_record(&self, mir: MirUnit) -> Result<MirUnit, FactQueryError> {
+        if mir.cleanup_continuation().is_none() {
+            return Ok(mir);
+        }
+
+        let selector = self.scalar_type(RepresentationRole::ScalarU32)?;
+
+        bray_lowering::lay_out_receiver_record(mir, self.semantic_value_store()?, selector)
+            .map_err(super::query::lowering_error)
+    }
+
+    fn scalar_type(&self, role: RepresentationRole) -> Result<TypeId, FactQueryError> {
+        let symbol = self
+            .available_compiler_known_symbols()
+            .representation_symbol::<StructSymbolId>(role)
+            .unwrap_or_else(|| panic!("lowered bodies with cleanup have the compiler-known {role:?}"));
+
+        self.semantic_value_store()?
+            .intern_non_generic_named_type(NamedTypeSymbolId::Struct(symbol))
+            .map_err(FactQueryError::SemanticValueStore)
     }
 
     /// Returns what the declaration of a type's finalizer promises. A finalizer that never promises to be pure and total always runs, so it has none here.
@@ -382,16 +408,7 @@ impl Compilation {
             | TypeData::Nullable(element) => self.carries_borrows(*element, visiting, known)?,
             TypeData::OwnedIndirection { target, .. } => self.carries_borrows(*target, visiting, known)?,
             TypeData::Named { definition, substitution } => match available.type_representation(values, ty) {
-                Some(role) if role.numeric_kind().is_some() => false,
-                Some(
-                    RepresentationRole::Unit
-                    | RepresentationRole::Never
-                    | RepresentationRole::ScalarBool
-                    | RepresentationRole::ScalarChar
-                    | RepresentationRole::RawPointer
-                    | RepresentationRole::FunctionPointer
-                    | RepresentationRole::DevicePointer,
-                ) => false,
+                Some(role) if is_plain(role) => false,
                 Some(role @ (RepresentationRole::Atomic | RepresentationRole::Uninit)) => {
                     let element = available
                         .unary_representation_argument(values, role, ty)
@@ -471,4 +488,34 @@ impl Compilation {
 
         Ok(carries)
     }
+}
+
+/// Whether the end of a value of a type may do anything. Only types that clearly need no cleanup are ruled out.
+fn may_need_cleanup(
+    values: &SemanticValueStore,
+    symbols: &bray_symbols::AvailableCompilerKnownSymbols,
+    ty: TypeId,
+) -> bool {
+    match values.type_data(ty) {
+        TypeData::Borrow { .. } | TypeData::ExactInteger { .. } | TypeData::Callable(_) => false,
+        TypeData::Tuple(elements) => elements.iter().any(|element| may_need_cleanup(values, symbols, *element)),
+        TypeData::Array { element, .. } | TypeData::Nullable(element) => may_need_cleanup(values, symbols, *element),
+        TypeData::Named { .. } => !symbols.type_representation(values, ty).is_some_and(is_plain),
+        _ => true,
+    }
+}
+
+/// Whether values of a compiler-known type hold neither a borrow nor anything to clean up.
+const fn is_plain(role: RepresentationRole) -> bool {
+    role.numeric_kind().is_some()
+        || matches!(
+            role,
+            RepresentationRole::Unit
+                | RepresentationRole::Never
+                | RepresentationRole::ScalarBool
+                | RepresentationRole::ScalarChar
+                | RepresentationRole::RawPointer
+                | RepresentationRole::FunctionPointer
+                | RepresentationRole::DevicePointer
+        )
 }

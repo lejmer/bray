@@ -8,60 +8,18 @@ use crate::lowering::LoweringError;
 use crate::lowering::lowerer::Lowerer;
 
 impl Lowerer<'_> {
-    pub(super) fn push_cleanup_action(
+    /// Ends one phase of the value in `place` inside the current collection.
+    pub(in crate::lowering) fn push_cleanup_action(
         &mut self,
         block: MirBlockId,
         source: &MirSourceAnchor,
         phase: MirCleanupPhase,
         place: MirPlace,
-        release: Option<bray_bound_tree::StorageProtocolCall>,
-        completed: bool,
-    ) -> Result<MirBlockId, LoweringError> {
-        if let Some(abandoned) = self
-            .receiver_cleanup
-            .as_ref()
-            .and_then(|receiver| receiver.mode)
-            && phase == MirCleanupPhase::LifecycleResolution
-            && release.is_none()
-            // An ordinary tail resolves an inactive future as structural disposal does.
-            // Abandonment destroys the future that quiescence already retained.
-            && (abandoned
-                || self.type_representation(place.ty())
-                    != Some(bray_compiler_known::RepresentationRole::Future))
-        {
-            let operation = if abandoned || completed || self.input.type_finalizer_is_complete(place.ty()) {
-                MirOperationKind::Destroy {
-                    collection: None,
-                    place,
-                    abandoned: Some(MirOperand::Immediate {
-                        value: bray_ir::MirImmediateValue::Boolean(abandoned),
-                        ty: self.representation_type(bray_compiler_known::RepresentationRole::ScalarBool)?,
-                    }),
-                }
-            } else {
-                MirOperationKind::Cleanup { phase, place, collection: None }
-            };
-
-            return self.resolve_structural_cleanup(block, source, operation);
-        }
-
-        self.push_ordinary_cleanup_action(block, source, phase, place, release, completed)
-    }
-
-    fn push_ordinary_cleanup_action(
-        &mut self,
-        block: MirBlockId,
-        source: &MirSourceAnchor,
-        phase: MirCleanupPhase,
-        place: MirPlace,
-        release: Option<bray_bound_tree::StorageProtocolCall>,
-        completed: bool,
     ) -> Result<MirBlockId, LoweringError> {
         let owner = place.ty();
-        let completed = completed || self.input.type_finalizer_is_complete(owner);
+        let completed = self.input.type_finalizer_is_complete(owner);
 
-        if release.is_none()
-            && phase == MirCleanupPhase::LifecycleResolution
+        if phase == MirCleanupPhase::LifecycleResolution
             && self.type_representation(owner) == Some(bray_compiler_known::RepresentationRole::Future)
         {
             return if self.cleanup_suspension().is_some() {
@@ -81,8 +39,7 @@ impl Lowerer<'_> {
             };
         }
 
-        if release.is_none()
-            && !completed
+        if !completed
             && phase == MirCleanupPhase::LifecycleResolution
             && let Some(callable) = self.input.cleanup_type(owner).and_then(|ty| ty.finalizer())
             && (callable.result.execution() == bray_symbols::CallableExecution::Synchronous
@@ -90,17 +47,6 @@ impl Lowerer<'_> {
                 || self.input.semantic_values().type_is_concrete(owner))
         {
             return self.push_finalizer(block, source, place, callable);
-        }
-
-        if let Some(release) = release {
-            self.set_storage_initialized(block, source, &place, false)?;
-            self.push_storage_protocol_call(block, source, &place, release, true)?;
-
-            // Without a collection, nothing can observe the release's failure here.
-            return match &self.cleanup_outcome {
-                Some(outcome) => Ok(outcome.check(&mut self.builder, block, source, false)?),
-                None => Ok(block),
-            };
         }
 
         self.resolve_structural_cleanup(
@@ -144,7 +90,8 @@ impl Lowerer<'_> {
             MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveInactiveFrame { .. })
         );
 
-        self.push_operation(block, Self::retained_source(source), operation, None)?;
+        self.builder
+            .push_operation(block, Self::retained_source(source), operation, None)?;
 
         let completed = outcome.check(&mut self.builder, block, source, reports)?;
 
@@ -221,7 +168,7 @@ impl Lowerer<'_> {
             true,
             None,
             callable.phase_behaviors.clone(),
-            |operation, ty| self.push_operation(block, Self::retained_source(source), operation, ty),
+            |operation, ty| self.builder.push_operation(block, Self::retained_source(source), operation, ty),
         )?;
 
         let (block, value) = match invocation {
@@ -270,7 +217,7 @@ impl Lowerer<'_> {
 
         // Keep the owner broadcastable throughout finalizer mutation. Destruction
         // retires its guard only after every finalizer outcome has reached this point.
-        self.push_operation(
+        self.builder.push_operation(
             block,
             Self::retained_source(source),
             MirOperationKind::Destroy {
@@ -302,11 +249,11 @@ impl Lowerer<'_> {
             .builder
             .push_block(Self::retained_source(source), self.builder.block_kind(block))?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             impossible,
             Self::retained_source(source),
             bray_ir::MirTerminatorKind::Unreachable,
-        )?;
+        );
 
         let completed = outcome.dispatch(&mut self.builder, block, source, impossible, impossible, value)?;
 

@@ -12,6 +12,13 @@ use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, Publish
 
 type LoweredUnitComputation = (DiagnosticResult<Option<LoweredUnit>>, Box<[bray_binder::BinderDependency]>);
 
+pub(super) fn lowering_error(error: LoweringError) -> FactQueryError {
+    match error {
+        LoweringError::SemanticValue(error) => FactQueryError::SemanticValueStore(error),
+        LoweringError::MirCapacity(error) => FactQueryError::MirCapacity(error),
+    }
+}
+
 impl Compilation {
     /// Returns the lowering result and dependency diagnostics for one checked semantic unit.
     pub fn lowered_unit(
@@ -238,13 +245,11 @@ impl Compilation {
             span.finish(crate::profile::result_outcome(&result));
         }
 
-        let mir = result.map_err(|error| match error {
-            LoweringError::SemanticValue(error) => FactQueryError::SemanticValueStore(error),
-            LoweringError::MirCapacity(error) => FactQueryError::MirCapacity(error),
-        })?;
+        let mir = result.map_err(lowering_error)?;
 
         let mir = self.elaborate_lowered_cleanup(mir, key, cancellation)?;
         let mir = bray_lowering::prune_cleanup(mir).map_err(FactQueryError::MirCapacity)?;
+        let mir = self.lay_out_receiver_record(mir)?;
 
         if let Some(profile) = self.state.fact_runtime.profile() {
             profile.record_metric(bray_profile::ProfileMetricKind::MirUnits, 1);

@@ -34,7 +34,8 @@ impl Lowerer<'_> {
         if self.is_reachable(entry, join) {
             Ok(LoweredExpression::continuing(join, Some(MirOperand::Value(result)), source))
         } else {
-            self.set_terminator(join, Self::retained_source(&source), MirTerminatorKind::Unreachable)?;
+            self.builder
+                .set_terminator(join, Self::retained_source(&source), MirTerminatorKind::Unreachable);
 
             Ok(LoweredExpression::terminated(source))
         }
@@ -52,7 +53,8 @@ impl Lowerer<'_> {
 
         let value = completion.value.unwrap_or_else(|| self.unit_operand(result_type));
 
-        self.set_terminator(block, completion.source, MirTerminatorKind::Goto(MirEdge::new(join, [value])))?;
+        self.builder
+            .set_terminator(block, completion.source, MirTerminatorKind::Goto(MirEdge::new(join, [value])));
 
         Ok(())
     }
@@ -66,7 +68,8 @@ impl Lowerer<'_> {
             return Ok(());
         };
 
-        self.set_terminator(block, completion.source, MirTerminatorKind::Goto(MirEdge::new(target, [])))?;
+        self.builder
+            .set_terminator(block, completion.source, MirTerminatorKind::Goto(MirEdge::new(target, [])));
 
         Ok(())
     }

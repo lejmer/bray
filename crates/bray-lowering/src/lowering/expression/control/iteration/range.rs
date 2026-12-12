@@ -94,7 +94,7 @@ impl Lowerer<'_> {
             .builder
             .push_block_parameter(join, Self::retained_source(&source), result_type)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             current,
             Self::retained_source(&source),
             MirTerminatorKind::RangeIterate {
@@ -103,7 +103,7 @@ impl Lowerer<'_> {
                 item,
                 exhausted: MirEdge::new(exhausted, []),
             },
-        )?;
+        );
 
         let present = self.push_nullable_present(
             id,
@@ -113,19 +113,19 @@ impl Lowerer<'_> {
             result_type,
         )?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             item,
             Self::retained_source(&source),
             MirTerminatorKind::Goto(MirEdge::new(join, [present])),
-        )?;
+        );
 
         let absent = Self::immediate_operand(result_type, MirImmediateValue::NullableAbsent);
 
-        self.set_terminator(
+        self.builder.set_terminator(
             exhausted,
             Self::retained_source(&source),
             MirTerminatorKind::Goto(MirEdge::new(join, [absent])),
-        )?;
+        );
 
         Ok(LoweredExpression::continuing(join, Some(MirOperand::Value(result)), source))
     }

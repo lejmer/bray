@@ -251,7 +251,6 @@ const fn format_english_executable_template_field(field: DiagnosticExecutableTem
         Field::ReturnedInput => "returned input",
         Field::CleanupPhase => "cleanup phase",
         Field::CleanupContinuation => "cleanup continuation",
-        Field::CleanupInitialState => "cleanup entry initial-state flag",
         Field::CleanupEntryCount => "cleanup entry count",
         Field::PatternPredicate => "pattern predicate",
         Field::MemoryOperation => "memory operation kind",

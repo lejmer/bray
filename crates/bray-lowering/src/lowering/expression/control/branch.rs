@@ -218,11 +218,11 @@ impl Lowerer<'_> {
             _ => panic!("lowering contract violation: operator {operator:?} is invalid for {id:?}"),
         };
 
-        self.set_terminator(
+        self.builder.set_terminator(
             current,
             Self::retained_source(&source),
             MirTerminatorKind::Branch { condition: left, then_edge, else_edge },
-        )?;
+        );
 
         let right = self.lower_expression(*right_id, right_entry)?;
 
@@ -234,11 +234,11 @@ impl Lowerer<'_> {
                 );
             };
 
-            self.set_terminator(
+            self.builder.set_terminator(
                 right_block,
                 Self::retained_source(&source),
                 MirTerminatorKind::Goto(MirEdge::new(join, [right])),
-            )?;
+            );
         }
 
         Ok(LoweredExpression::continuing(join, Some(MirOperand::Value(result)), source))

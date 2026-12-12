@@ -84,7 +84,7 @@ impl Lowerer<'_> {
 
         let failure = self.builder.push_block(Self::retained_source(source), kind)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             current,
             Self::retained_source(source),
             MirTerminatorKind::Branch {
@@ -92,7 +92,7 @@ impl Lowerer<'_> {
                 then_edge: MirEdge::new(success, []),
                 else_edge: MirEdge::new(failure, []),
             },
-        )?;
+        );
 
         Ok((success, failure))
     }
@@ -248,11 +248,11 @@ impl Lowerer<'_> {
         if let Some(block) = completion.block {
             let value = completion.value.unwrap_or_else(|| self.unit_operand(*success_type));
 
-            self.set_terminator(
+            self.builder.set_terminator(
                 block,
                 Self::retained_source(&source),
                 MirTerminatorKind::Goto(MirEdge::new(success, [value])),
-            )?;
+            );
         }
 
         let mut success_result = Some(MirOperand::Value(success_value));
@@ -271,19 +271,19 @@ impl Lowerer<'_> {
             success_result.expect("successful catch retains its value"),
         )?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             success,
             Self::retained_source(&source),
             MirTerminatorKind::Goto(MirEdge::new(join, [success_result])),
-        )?;
+        );
 
         let error_result = self.construct_result(handler, &source, result_type, false, MirOperand::Value(report))?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             handler,
             Self::retained_source(&source),
             MirTerminatorKind::Goto(MirEdge::new(join, [error_result])),
-        )?;
+        );
 
         self.finish_result_join(current, join, result, source)
     }
@@ -313,7 +313,7 @@ impl Lowerer<'_> {
         cause: MirPanicCause,
         report_type: TypeId,
     ) -> Result<MirOperand, LoweringError> {
-        let commit = self.push_operation(
+        let commit = self.builder.push_operation(
             current,
             Self::retained_source(source),
             MirOperationKind::PanicReport(cause),
@@ -422,7 +422,7 @@ impl Lowerer<'_> {
             .and_then(|operation| operation.kind().returned_input())
             .map(bray_ir::MirPlace::storage);
 
-        self.set_terminator(
+        self.builder.set_terminator(
             current,
             Self::retained_source(source),
             MirTerminatorKind::CheckCallOutcome {
@@ -432,7 +432,7 @@ impl Lowerer<'_> {
                 returned_input,
                 completed_report: outcome.as_ref().map(|_| Self::retained_place(&report)),
             },
-        )?;
+        );
 
         let checked_protocol = matches!(outcome_kind, CallOutcome::Selected)
             && matches!(
@@ -475,13 +475,15 @@ impl Lowerer<'_> {
                 report_type,
             )?;
         } else {
-            self.set_terminator(panicked, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
+            self.builder
+                .set_terminator(panicked, Self::retained_source(source), MirTerminatorKind::Unreachable);
         }
 
         if may_cancel {
             self.finish_cancellation(cancelled, source, exit, Some(MirOperand::Move(report)))?;
         } else {
-            self.set_terminator(cancelled, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
+            self.builder
+                .set_terminator(cancelled, Self::retained_source(source), MirTerminatorKind::Unreachable);
         }
 
         let mut result = Some(MirOperand::Value(result));
@@ -510,7 +512,7 @@ impl Lowerer<'_> {
             (representation.error_variant, representation.error_field)
         };
 
-        let commit = self.push_operation(
+        let commit = self.builder.push_operation(
             current,
             Self::retained_source(source),
             MirOperationKind::Construct(MirConstruction::new(

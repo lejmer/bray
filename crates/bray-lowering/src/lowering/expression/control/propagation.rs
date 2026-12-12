@@ -87,7 +87,7 @@ impl Lowerer<'_> {
 
         let (absent, _) = self.propagation_branch(&source, operand_type)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             current,
             Self::retained_source(&source),
             MirTerminatorKind::PatternBranch {
@@ -96,7 +96,7 @@ impl Lowerer<'_> {
                 matched: MirEdge::new(present, [Self::retained_operand(&operand)]),
                 unmatched: MirEdge::new(absent, [Self::retained_operand(&operand)]),
             },
-        )?;
+        );
 
         let value = self.project_pattern_value(
             id,
@@ -200,7 +200,7 @@ impl Lowerer<'_> {
         let (branch, [(success, success_value), (error, error_value)]) =
             crate::operand::branch_result(&mut self.builder, current, source, value, types, representation)?;
 
-        self.set_terminator(current, Self::retained_source(source), branch)?;
+        self.builder.set_terminator(current, Self::retained_source(source), branch);
 
         Ok((success, success_value, error, error_value))
     }
@@ -253,7 +253,7 @@ impl Lowerer<'_> {
 
         let (cancelled, _) = self.propagation_branch(&source, operand_type)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             current,
             Self::retained_source(&source),
             MirTerminatorKind::PatternBranch {
@@ -262,9 +262,9 @@ impl Lowerer<'_> {
                 matched: MirEdge::new(completed, [Self::retained_operand(&operand)]),
                 unmatched: MirEdge::new(incomplete, [operand]),
             },
-        )?;
+        );
 
-        self.set_terminator(
+        self.builder.set_terminator(
             incomplete,
             Self::retained_source(&source),
             MirTerminatorKind::PatternBranch {
@@ -273,7 +273,7 @@ impl Lowerer<'_> {
                 matched: MirEdge::new(cancelled, [Self::retained_operand(&incomplete_operand)]),
                 unmatched: MirEdge::new(panicked, [incomplete_operand]),
             },
-        )?;
+        );
 
         let value = self.project_pattern_value(
             id,
@@ -395,7 +395,7 @@ impl Lowerer<'_> {
             return Ok(MirOperand::Move(place));
         }
 
-        let commit = self.push_operation(
+        let commit = self.builder.push_operation(
             current,
             Self::retained_source(source),
             MirOperationKind::PatternProjection {

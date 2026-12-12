@@ -198,6 +198,11 @@ fn broadcasts(unit: &MirUnit) -> HashMap<BodyLocation, MirBlockId> {
     broadcasts
 }
 
+/// Returns the block where the owner of a destructor's receiver continues its cleanup after `block` hands it over.
+pub(super) fn receiver_tail(unit: &MirUnit, block: MirBlockId) -> Option<MirBlockId> {
+    unit.cleanup_continuation()?.tail(block)
+}
+
 /// Returns the blocks that can run after a block or while the frame is suspended in it.
 fn successors(unit: &MirUnit, broadcasts: &HashMap<BodyLocation, MirBlockId>, block: MirBlockId) -> Vec<MirBlockId> {
     let mut successors = Vec::new();
@@ -209,6 +214,8 @@ fn successors(unit: &MirUnit, broadcasts: &HashMap<BodyLocation, MirBlockId>, bl
     data.terminator()
         .kind()
         .for_each_successor(|successor| successors.push(successor));
+
+    successors.extend(receiver_tail(unit, block));
 
     if !broadcasts.is_empty() {
         let suspensions = data

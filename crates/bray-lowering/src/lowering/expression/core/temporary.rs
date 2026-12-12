@@ -177,7 +177,7 @@ impl Lowerer<'_> {
             return Ok(LoweredExpression::continuing(current, Some(value), lowered.source));
         }
 
-        self.push_operation(
+        self.builder.push_operation(
             current,
             Self::retained_source(&lowered.source),
             MirOperationKind::Store {
@@ -210,7 +210,7 @@ impl Lowerer<'_> {
 
         let place = MirPlace::new(storage, [], ty);
 
-        self.push_operation(
+        self.builder.push_operation(
             current,
             Self::retained_source(&source),
             MirOperationKind::Store {

@@ -320,7 +320,7 @@ impl Lowerer<'_> {
 
         if let Some((owner, value)) = initial_value {
             if !value.reads_from(&place) {
-                self.push_operation(
+                self.builder.push_operation(
                     current,
                     self.expression_source(owner),
                     MirOperationKind::Store {

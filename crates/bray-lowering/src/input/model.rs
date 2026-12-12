@@ -337,16 +337,6 @@ impl<'unit> LoweringInput<'unit> {
             .cleanup_may_fail(bray_bound_tree::StorageExitPoint::new(scope, exit), kind)
     }
 
-    /// Returns the checked represented-part partition borrowed from async analysis.
-    pub(crate) fn cleanup_parts(
-        &self,
-        identity: StorageIdentityId,
-    ) -> Option<&'unit [bray_bound_tree::StorageCleanupPart]> {
-        self.async_analysis
-            .storage_requirement(identity)
-            .and_then(bray_bound_tree::AsyncStorageRequirement::parts)
-    }
-
     pub(crate) fn cleanup_type(&self, ty: bray_symbols::TypeId) -> Option<&bray_bound_tree::StorageCleanupType> {
         self.async_analysis.cleanup_types().iter().find(|shape| shape.ty() == ty)
     }

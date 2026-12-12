@@ -173,7 +173,7 @@ impl Lowerer<'_> {
                         element_type,
                     );
 
-                    self.push_operation(
+                    self.builder.push_operation(
                         current,
                         Self::retained_source(&source),
                         MirOperationKind::Store {
@@ -198,7 +198,7 @@ impl Lowerer<'_> {
                         count.ty(),
                     )?;
 
-                    self.push_operation(
+                    self.builder.push_operation(
                         current,
                         Self::retained_source(&source),
                         MirOperationKind::Store {

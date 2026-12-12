@@ -38,23 +38,26 @@ fn validate_cleanup_continuation(unit: &MirUnit) -> Result<(), MirValidationErro
     }
 
     if !matches!(
-        find_storage(unit, continuation.context(), site)?.kind(),
-        MirStorageKind::Parameter(1)
+        find_storage(unit, continuation.receiver(), site)?.kind(),
+        MirStorageKind::BorrowedParameter(0)
     ) {
-        return Err(site.error(Rule::CleanupContinuationContext).about(continuation.context()));
+        return Err(site.error(Rule::CleanupContinuationReceiver).about(continuation.receiver()));
     }
 
-    if continuation.selector().storage() != continuation.context() {
-        return Err(site
-            .error(Rule::CleanupSelectorStorage)
-            .about(continuation.selector().storage()));
-    }
+    if let Some(selector) = continuation.selector() {
+        if !matches!(
+            find_storage(unit, selector.storage(), site)?.kind(),
+            MirStorageKind::Parameter(1)
+        ) {
+            return Err(site.error(Rule::CleanupSelectorStorage).about(selector.storage()));
+        }
 
-    if !matches!(continuation.selector().projections(), [first, second]
-        if matches!(first.kind(), crate::MirProjectionKind::Dereference)
-            && matches!(second.kind(), crate::MirProjectionKind::TupleField(_)))
-    {
-        return Err(site.error(Rule::CleanupSelectorProjection));
+        if !matches!(selector.projections(), [first, second]
+            if matches!(first.kind(), crate::MirProjectionKind::Dereference)
+                && matches!(second.kind(), crate::MirProjectionKind::TupleField(_)))
+        {
+            return Err(site.error(Rule::CleanupSelectorProjection));
+        }
     }
 
     if continuation.entries().is_empty() {
@@ -71,16 +74,16 @@ fn validate_cleanup_continuation(unit: &MirUnit) -> Result<(), MirValidationErro
             return Err(site.error(Rule::CleanupHandoffReturn).about(cleanup.handoff()));
         }
 
-        for entry in cleanup.targets() {
-            find_block(unit, entry, site)?;
+        let tail = cleanup.tail();
 
-            if entry == unit.entry() {
-                return Err(site.error(Rule::CleanupTargetEntry).about(entry));
-            }
+        find_block(unit, tail, site)?;
 
-            if !entries.insert(entry) {
-                return Err(site.error(Rule::CleanupTargetDuplicate).about(entry));
-            }
+        if tail == unit.entry() {
+            return Err(site.error(Rule::CleanupTargetEntry).about(tail));
+        }
+
+        if !entries.insert(tail) {
+            return Err(site.error(Rule::CleanupTargetDuplicate).about(tail));
         }
     }
 

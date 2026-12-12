@@ -50,6 +50,15 @@ impl PathCleanup {
 
         Self::Parts { rest: value_end(own, path), parts }
     }
+
+    /// Returns the cleanup of a value whose own lifecycle behavior already runs, as that of a destructor's receiver
+    /// does. Only its parts are left to end.
+    pub fn by_parts(self) -> Self {
+        match self {
+            Self::Whole(rest) => Self::Parts { rest, parts: Box::default() },
+            parts @ Self::Parts { .. } => parts,
+        }
+    }
 }
 
 fn value_end((initialized, uninitialized): (bool, bool), path: MovePathId) -> ValueEnd {

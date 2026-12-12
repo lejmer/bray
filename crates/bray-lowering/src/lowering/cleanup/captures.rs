@@ -101,7 +101,9 @@ impl Lowerer<'_> {
                 MirOperationKind::Quiesce { place, collection: None }
             };
 
-            self.push_operation(block, Self::retained_source(source), operation, None)?;
+            self.builder
+                .push_operation(block, Self::retained_source(source), operation, None)?;
+
             block = outcome.check(&mut self.builder, block, source, false)?;
         }
 

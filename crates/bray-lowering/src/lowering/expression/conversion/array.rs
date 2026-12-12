@@ -1,9 +1,11 @@
-use bray_bound_tree::{BoundExpressionId, SelectedConversion};
+use bray_bound_tree::{BoundExpressionId, CheckedMemoryOperationKind, SelectedConversion};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirProjection,
-    MirProjectionKind, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind,
+    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirMemoryOperation, MirOperand, MirOperationKind, MirPlace,
+    MirProjection, MirProjectionKind, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind,
 };
+
+use bray_symbols::{BorrowKind, TypeData, TypeId};
 
 use crate::lowering::{LoweringError, lowerer::Lowerer};
 
@@ -85,11 +87,11 @@ impl Lowerer<'_> {
 
         let completed = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             current,
             Self::retained_source(source),
             MirTerminatorKind::Goto(MirEdge::new(condition, [])),
-        )?;
+        );
 
         let nonempty = self.push_typed_value_operation(
             expression,
@@ -103,7 +105,7 @@ impl Lowerer<'_> {
             boolean,
         )?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             condition,
             Self::retained_source(source),
             MirTerminatorKind::Branch {
@@ -111,7 +113,7 @@ impl Lowerer<'_> {
                 then_edge: MirEdge::new(body, []),
                 else_edge: MirEdge::new(completed, []),
             },
-        )?;
+        );
 
         let element = MirPlace::new(
             input.storage(),
@@ -138,7 +140,7 @@ impl Lowerer<'_> {
                 integer,
             )?;
 
-            self.push_operation(
+            self.builder.push_operation(
                 body,
                 Self::retained_source(source),
                 MirOperationKind::Store {
@@ -163,7 +165,7 @@ impl Lowerer<'_> {
             child.target_type(),
         );
 
-        self.push_operation(
+        self.builder.push_operation(
             continued,
             Self::retained_source(source),
             MirOperationKind::Store {
@@ -186,7 +188,7 @@ impl Lowerer<'_> {
             integer,
         )?;
 
-        self.push_operation(
+        self.builder.push_operation(
             continued,
             Self::retained_source(source),
             MirOperationKind::Store {
@@ -197,12 +199,64 @@ impl Lowerer<'_> {
             None,
         )?;
 
-        self.set_terminator(
+        self.builder.set_terminator(
             continued,
             Self::retained_source(source),
             MirTerminatorKind::Goto(MirEdge::new(condition, [])),
-        )?;
+        );
 
         Ok((completed, MirOperand::Move(output)))
+    }
+
+    fn sequence_length(
+        &mut self,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        place: &MirPlace,
+    ) -> Result<MirOperand, LoweringError> {
+        let usize_type = self.representation_type(RepresentationRole::ScalarUsize)?;
+
+        let borrow_type = self
+            .input
+            .semantic_values()
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: place.ty() })?;
+
+        let borrowed = self.push_cleanup_value(
+            block,
+            source,
+            MirOperationKind::Borrow {
+                kind: BorrowKind::Shared,
+                place: Self::retained_place(place),
+            },
+            borrow_type,
+        )?;
+
+        self.push_cleanup_value(
+            block,
+            source,
+            MirOperationKind::Memory(Box::new(MirMemoryOperation::new(
+                CheckedMemoryOperationKind::SequenceLength,
+                [borrowed],
+                [borrow_type],
+                Some(usize_type),
+            ))),
+            usize_type,
+        )
+    }
+
+    fn push_cleanup_value(
+        &mut self,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        kind: MirOperationKind,
+        ty: TypeId,
+    ) -> Result<MirOperand, LoweringError> {
+        let commit = self
+            .builder
+            .push_operation(block, Self::retained_source(source), kind, Some(ty))?;
+
+        Ok(MirOperand::Value(
+            commit.result().expect("value-producing MIR operation must publish a result"),
+        ))
     }
 }
