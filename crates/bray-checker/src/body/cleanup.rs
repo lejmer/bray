@@ -22,7 +22,7 @@ pub enum ValueEnd {
 /// before the scope ends, so a value that ends by its parts has none.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PathCleanup {
-    /// Every part shares the path's state, so the value ends as a whole.
+    /// Every part holds a value exactly where the path does, so the value ends as a whole.
     Whole(ValueEnd),
     /// Parts the body names separately end by themselves. The rest of the value follows the path's own state.
     Parts {
@@ -37,11 +37,8 @@ impl PathCleanup {
     /// Decides the cleanup of a path from the initialization state where its scope ends.
     pub fn decide(paths: &MovePaths, state: &InitializationState, path: MovePathId) -> Self {
         let own = state.own_state(path);
-        let mut uniform = true;
 
-        paths.for_each_in(path, |part| uniform &= state.own_state(part) == own);
-
-        if uniform {
+        if state.holds_together(paths, path) {
             return Self::Whole(value_end(own, path));
         }
 
@@ -239,6 +236,69 @@ mod tests {
                 rest: ValueEnd::Flagged,
                 parts: Box::new([(moved, PathCleanup::Whole(ValueEnd::Never))]),
             }
+        );
+    }
+
+    #[test]
+    fn a_value_moved_whole_kept_or_moved_by_a_part_ends_by_its_parts_where_the_paths_join() {
+        // After the join both the owner and its part may be there or gone, but not on the same paths.
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+        let owner = body.storage(MirStorageKind::Local);
+        let sink = body.storage(MirStorageKind::Temporary);
+        let part = body.part(&owner, 0);
+
+        let [entry, whole, other, partly, join] = [
+            body.block(),
+            body.block(),
+            body.block(),
+            body.block(),
+            body.block(),
+        ];
+
+        body.store(entry, &owner, MirOperand::Copy(parameter.clone()));
+        body.end(entry, branch(&parameter, MirEdge::new(whole, []), MirEdge::new(other, [])));
+        body.store(whole, &sink, MirOperand::Move(owner.clone()));
+        body.end(whole, goto(join));
+        body.end(other, branch(&parameter, MirEdge::new(partly, []), MirEdge::new(join, [])));
+        body.store(partly, &sink, MirOperand::Move(part.clone()));
+        body.end(partly, goto(join));
+        body.end(join, RETURN);
+
+        let unit = body.finish(entry);
+        let moved = path(&unit, join, &part);
+
+        assert_eq!(
+            cleanup(&unit, join, &owner),
+            PathCleanup::Parts {
+                rest: ValueEnd::Flagged,
+                parts: Box::new([(moved, PathCleanup::Whole(ValueEnd::Flagged))]),
+            }
+        );
+    }
+
+    #[test]
+    fn a_value_whose_moved_part_is_reinitialized_ends_whole_behind_its_flag() {
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+        let owner = body.storage(MirStorageKind::Local);
+        let sink = body.storage(MirStorageKind::Temporary);
+        let part = body.part(&owner, 0);
+
+        let [entry, whole, partly, join] = [body.block(), body.block(), body.block(), body.block()];
+
+        body.store(entry, &owner, MirOperand::Copy(parameter.clone()));
+        body.end(entry, branch(&parameter, MirEdge::new(whole, []), MirEdge::new(partly, [])));
+        body.store(whole, &sink, MirOperand::Move(owner.clone()));
+        body.end(whole, goto(join));
+        body.store(partly, &sink, MirOperand::Move(part.clone()));
+        body.store(partly, &part, MirOperand::Copy(parameter));
+        body.end(partly, goto(join));
+        body.end(join, RETURN);
+
+        assert_eq!(
+            cleanup(&body.finish(entry), join, &owner),
+            PathCleanup::Whole(ValueEnd::Flagged)
         );
     }
 
