@@ -221,7 +221,7 @@ impl Lowerer<'_> {
         let zero = crate::operand::integer_constant(self.input.semantic_values(), usize_type, 0)?;
         let one = crate::operand::integer_constant(self.input.semantic_values(), usize_type, 1)?;
 
-        let cleanup = crate::cleanup_loop::ReverseCleanupLoop::new(
+        let cleanup = bray_ir::MirReverseLoop::new(
             &mut self.builder,
             block,
             source,
@@ -255,7 +255,7 @@ impl Lowerer<'_> {
             completed,
             source,
             completed_value.map(|(value, _)| MirOperand::Value(value)),
-        )?;
+        );
 
         Ok((cleanup.continuation, cleanup.continuation_value.zip(value.map(|(_, ty)| ty))))
     }

@@ -1,8 +1,8 @@
 use bray_ir::MirStorageId;
 
-use super::facts::{MovePathId, MovePaths};
 use super::initialization::InitializationState;
 use super::loans::{LoanState, Loans};
+use super::paths::{MovePathId, MovePaths};
 
 /// Whether a value ends when its owner's scope ends.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -115,8 +115,9 @@ mod tests {
 
     use super::{PathCleanup, ValueEnd, cleanup_order};
     use crate::body::dataflow::{BodyLocation, solve_forward};
-    use crate::body::facts::{BodyFacts, MovePathId};
+    use crate::body::facts::BodyFacts;
     use crate::body::loans::{LoanAnalysis, Loans};
+    use crate::body::paths::MovePathId;
     use crate::body::test_support::{Body, RETURN, branch, exact_path, goto, initialization_before_terminator};
 
     fn cleanup(unit: &MirUnit, block: MirBlockId, owner: &MirPlace) -> PathCleanup {

@@ -4,8 +4,11 @@ use std::sync::Arc;
 use bray_bound_tree::StorageCleanupType;
 use bray_checker::body::{BodyFacts, BodyTerms, CleanupTypes, Obligations, cleanup_plan};
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirProjection, MirUnit};
-use bray_symbols::{DeclaredStorageShape, NamedTypeSymbolId, StructSymbolId, TypeData, TypeId};
+use bray_ir::{MirCleanupScalars, MirOperand, MirProjection, MirUnit};
+use bray_symbols::{
+    BorrowKind, ConstantValueData, ConstantValueKind, DeclaredStorageShape, IntegerConstant, NamedTypeSymbolId,
+    SemanticValueStoreError, StructSymbolId, TypeData, TypeId,
+};
 
 use super::super::Compilation;
 use crate::fact::FactQueryError;
@@ -47,24 +50,53 @@ impl Compilation {
 
         let carries_borrows = |ty: TypeId| carriers[&ty];
 
+        let scalar = |role: RepresentationRole| {
+            let symbol = self
+                .available_compiler_known_symbols()
+                .representation_symbol::<StructSymbolId>(role)
+                .unwrap_or_else(|| panic!("lowered bodies with cleanup have the compiler-known {role:?}"));
+
+            constants.intern_non_generic_named_type(NamedTypeSymbolId::Struct(symbol))
+        };
+
+        let flag = scalar(RepresentationRole::ScalarBool).map_err(FactQueryError::SemanticValueStore)?;
+
+        let flags = |array: TypeId, entry: TypeId| -> Result<TypeId, SemanticValueStoreError> {
+            let TypeData::Array { length, .. } = constants.type_data(array) else {
+                panic!("a body names the elements of a fixed array only, not of {array:?}");
+            };
+
+            constants.intern_type(TypeData::Array { element: entry, length: *length })
+        };
+
+        let borrow = |target: TypeId| constants.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target });
+
         let types = CleanupTypes {
             finalizer: &|_| None,
             parts: &parts,
             carries_borrows: &carries_borrows,
+            flag,
+            flags: &flags,
+            borrow: &borrow,
         };
 
         let plan = cleanup_plan(&mir, &facts, &obligations, &types).map_err(FactQueryError::SemanticValueStore)?;
 
-        let flag = self
-            .available_compiler_known_symbols()
-            .representation_symbol::<StructSymbolId>(RepresentationRole::ScalarBool)
-            .expect("lowered bodies with cleanup have the compiler-known boolean");
+        let length = scalar(RepresentationRole::ScalarUsize).map_err(FactQueryError::SemanticValueStore)?;
 
-        let flag = constants
-            .intern_non_generic_named_type(NamedTypeSymbolId::Struct(flag))
-            .map_err(FactQueryError::SemanticValueStore)?;
+        let integer = |value| {
+            constants
+                .intern_constant_value(ConstantValueData::new(
+                    length,
+                    ConstantValueKind::Integer(IntegerConstant::from_u64(value)),
+                ))
+                .map(|value| MirOperand::Constant { value, ty: length })
+                .map_err(FactQueryError::SemanticValueStore)
+        };
 
-        bray_lowering::elaborate_cleanup(&mir, &plan, flag).map_err(FactQueryError::MirCapacity)
+        let scalars = MirCleanupScalars { flag, zero: integer(0)?, one: integer(1)? };
+
+        bray_lowering::elaborate_cleanup(&mir, &plan, &scalars).map_err(FactQueryError::MirCapacity)
     }
 
     /// Whether a value of a type can contain a borrow, as the result dependencies of calls need it. Types whose structure

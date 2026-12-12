@@ -7,8 +7,9 @@ use bray_ir::{
 use bray_symbols::{BorrowKind, TypeId};
 
 use super::dataflow::{BodyLocation, solve_forward};
-use super::facts::{BodyFacts, MovePathId, MovePaths};
+use super::facts::BodyFacts;
 use super::initialization::{InitializationAnalysis, InitializationState};
+use super::paths::{MovePathId, MovePaths};
 
 pub(super) struct Body {
     pub(super) builder: MirUnitBuilder,
@@ -142,6 +143,16 @@ impl Body {
 
     pub(super) fn part(&self, place: &MirPlace, ordinal: u32) -> MirPlace {
         place.project(MirProjectionKind::TupleField(ordinal), self.ty)
+    }
+
+    /// Returns the element of an array at a fixed position from the start.
+    pub(super) fn element(&self, place: &MirPlace, position: u32) -> MirPlace {
+        place.project(MirProjectionKind::ElementFromStart(position), self.ty)
+    }
+
+    /// Returns the element of an array at the index that `index` holds.
+    pub(super) fn index(&self, place: &MirPlace, index: &MirPlace) -> MirPlace {
+        place.project(MirProjectionKind::Index(MirOperand::Copy(index.clone())), self.ty)
     }
 
     pub(super) fn constant(&self, value: i64) -> MirOperand {

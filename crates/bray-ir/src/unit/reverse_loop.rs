@@ -1,22 +1,38 @@
-use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirCapacityError, MirEdge, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor,
-    MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnitBuilder, MirValueId,
-};
 use bray_symbols::TypeId;
 
-/// Visits an initialized range in reverse order while forwarding a pending scope-exit value.
-pub(crate) struct ReverseCleanupLoop {
+use crate::{
+    MirBinaryOperator, MirBlockId, MirEdge, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind,
+    MirStoreKind, MirTerminatorKind, MirUnitBuilder, MirValueId,
+};
+
+use super::MirCapacityError;
+
+/// A loop that visits the indices of a range from its end to its start while forwarding a pending scope-exit value.
+///
+/// The body block sees the counter already lowered to the index it visits. A body that closes the loop continues with
+/// the next lower index, and the continuation block runs once the counter reaches the start.
+pub struct MirReverseLoop {
     condition: MirBlockId,
-    pub(crate) body: MirBlockId,
-    pub(crate) continuation: MirBlockId,
-    pub(crate) counter: MirPlace,
-    pub(crate) body_value: Option<MirValueId>,
-    pub(crate) continuation_value: Option<MirValueId>,
+    /// The block that visits one index.
+    pub body: MirBlockId,
+    /// The block that runs after the last index.
+    pub continuation: MirBlockId,
+    /// The storage that holds the visited index in the body.
+    pub counter: MirPlace,
+    /// The pending value in the body, when the loop forwards one.
+    pub body_value: Option<MirValueId>,
+    /// The pending value in the continuation, when the loop forwards one.
+    pub continuation_value: Option<MirValueId>,
 }
 
-// Instructions retain shared provenance and counter paths while the loop keeps their identities.
-impl ReverseCleanupLoop {
-    pub(crate) fn new(
+impl MirReverseLoop {
+    /// Starts a loop at the end of `start` over the indices below `length`. `constants` are the integers zero and one
+    /// of the length's type.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a new block, storage or value does not fit its identity space.
+    pub fn new(
         builder: &mut MirUnitBuilder,
         start: MirBlockId,
         source: &MirSourceAnchor,
@@ -119,20 +135,19 @@ impl ReverseCleanupLoop {
         })
     }
 
-    pub(crate) fn close(
+    /// Ends a body path at `block` and continues with the next lower index.
+    pub fn close(
         &self,
         builder: &mut MirUnitBuilder,
         block: MirBlockId,
         source: &MirSourceAnchor,
         pending: Option<MirOperand>,
-    ) -> Result<(), MirCapacityError> {
+    ) {
         builder.set_terminator(
             block,
             source.clone(),
             MirTerminatorKind::Goto(MirEdge::new(self.condition, pending)),
         );
-
-        Ok(())
     }
 }
 
@@ -154,12 +169,13 @@ fn push_value(
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::ReverseCleanupLoop;
-    use bray_ir::{
+    use bray_symbols::{ConstantValueData, ConstantValueKind, IntegerConstant, SemanticValueStore, TypeData};
+
+    use super::MirReverseLoop;
+    use crate::{
         MirBinaryOperator, MirBlockKind, MirOperand, MirOperationKind, MirSourceAnchor, MirTerminatorKind, MirUnit,
         MirUnitBuilder, MirUnitKind, MirValueId,
     };
-    use bray_symbols::{ConstantValueKind, SemanticValueStore, TypeData};
 
     #[test]
     fn reverse_cleanup_handles_empty_prefixes_and_forwards_pending_values() {
@@ -172,23 +188,28 @@ mod tests {
 
                 let ty = values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
-                let constant = |value| {
-                    crate::operand::integer_constant(&values, ty, value)
-                        .expect("fixture `crate::operand::integer_constant` call must succeed")
+                let constant = |value| MirOperand::Constant {
+                    value: values
+                        .intern_constant_value(ConstantValueData::new(
+                            ty,
+                            ConstantValueKind::Integer(IntegerConstant::from_u64(value)),
+                        ))
+                        .expect("fixture constant must be interned"),
+                    ty,
                 };
 
                 let mut builder = MirUnitBuilder::for_bound(
                     bray_mir_construction::MirConstructionCapability::obtain(),
                     bound.identity(),
                     MirUnitKind::Synchronous,
-                    bray_testing::test_mir_target(),
+                    crate::test_support::test_target(),
                 );
 
                 let entry = builder
                     .push_block(source.clone(), MirBlockKind::Ordinary)
                     .expect("fixture block must fit its identity space");
 
-                let cleanup = ReverseCleanupLoop::new(
+                let cleanup = MirReverseLoop::new(
                     &mut builder,
                     entry,
                     &source,
@@ -199,9 +220,7 @@ mod tests {
                 )
                 .expect("fixture reverse cleanup loop must be valid");
 
-                cleanup
-                    .close(&mut builder, cleanup.body, &source, cleanup.body_value.map(MirOperand::Value))
-                    .expect("fixture `close` call must succeed");
+                cleanup.close(&mut builder, cleanup.body, &source, cleanup.body_value.map(MirOperand::Value));
 
                 builder.set_terminator(
                     cleanup.continuation,
@@ -222,11 +241,7 @@ mod tests {
         }
     }
 
-    fn evaluate_loop(
-        unit: &MirUnit,
-        values: &SemanticValueStore,
-        cleanup: &ReverseCleanupLoop,
-    ) -> (Vec<u64>, Option<u64>) {
+    fn evaluate_loop(unit: &MirUnit, values: &SemanticValueStore, cleanup: &MirReverseLoop) -> (Vec<u64>, Option<u64>) {
         let mut block = unit.entry();
         let mut temporaries = BTreeMap::new();
         let mut stored = BTreeMap::new();

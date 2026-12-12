@@ -86,16 +86,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let outcome = self.cleanup_outcome(builder, block, source)?;
 
-        let cleanup = crate::cleanup_loop::ReverseCleanupLoop::new(
-            builder,
-            block,
-            source,
-            length,
-            boolean,
-            [constant(0)?, constant(1)?],
-            None,
-        )
-        .map_err(|cause| self.capacity_error(cause))?;
+        let cleanup =
+            bray_ir::MirReverseLoop::new(builder, block, source, length, boolean, [constant(0)?, constant(1)?], None)
+                .map_err(|cause| self.capacity_error(cause))?;
 
         let retained = if progress.is_none()
             && self.frame.is_some()
@@ -150,9 +143,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let completed =
             self.push_child_lifecycle_operation(builder, cleanup.body, source, role, child, &retained, retirement)?;
 
-        cleanup
-            .close(builder, completed, source, None)
-            .map_err(|cause| self.capacity_error(cause))?;
+        cleanup.close(builder, completed, source, None);
 
         self.finish_cleanup_outcome(builder, cleanup.continuation, source, &outcome, &mut None)
     }
