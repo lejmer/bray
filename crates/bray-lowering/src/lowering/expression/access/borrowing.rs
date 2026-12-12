@@ -43,8 +43,7 @@ impl Lowerer<'_> {
             ordinal: bray_symbols::SymbolOrdinal::new(0),
         };
 
-        let (current, operand) =
-            self.consume_staged_input(input, receiver.expression(), current, source, operand, true)?;
+        let (current, operand) = self.consume_staged_input(input, current, source, operand, true)?;
 
         let operand = self.materialize_call_input(input, current, source, operand, ty)?;
 
@@ -85,7 +84,7 @@ impl Lowerer<'_> {
 
         let operand = lowered.value.expect("selected argument produces its evaluated value");
 
-        let (current, operand) = self.consume_staged_input(input, *expression, current, source, operand, true)?;
+        let (current, operand) = self.consume_staged_input(input, current, source, operand, true)?;
 
         let (current, operand) =
             self.convert_operand(call, current, Self::retained_source(source), operand, conversion)?;
@@ -217,33 +216,27 @@ impl Lowerer<'_> {
         result_type: TypeId,
         source: bray_ir::MirSourceAnchor,
     ) -> Result<LoweredExpression, LoweringError> {
-        let decision = self.storage_decision(access_expression.into(), |purpose| {
+        let plan = self.storage_access_plan(access_expression.into(), |purpose| {
             purpose == StorageAccessPurpose::Borrow(kind)
         });
 
         let storage = self.input.storage_plan();
 
         let access = storage
-            .access(decision.access())
+            .access(plan.access())
             .and_then(|access| match access.root() {
                 bray_bound_tree::StorageAccessRoot::Borrow(capability) => Some(capability),
                 _ => None,
             })
             .and_then(|id| storage.borrow_capability(id))
             .filter(|borrow| borrow.occurrence() == Some(access_expression.into()))
-            .map_or(decision.access(), |borrow| borrow.access());
+            .map_or(plan.access(), |borrow| borrow.access());
 
         self.lower_materialized_access_place_with(
             initialization_expression,
             access,
             current,
             |lowerer, current, place| {
-                assert_eq!(
-                    decision.status(),
-                    bray_bound_tree::StorageOperationStatus::Valid,
-                    "executed borrow must be reachable: {access_expression:?}"
-                );
-
                 let mut projections = place.projections().to_vec();
 
                 let place_type = lowerer.append_reached_dereference(place.ty(), target, &mut projections);

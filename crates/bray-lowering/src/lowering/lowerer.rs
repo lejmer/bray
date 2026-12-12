@@ -3,11 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_bound_tree::{BoundCallableBodyKind, BoundNodeOrigin, BoundUnitRoot, StorageIdentity, StorageIdentityId};
 use bray_declarations::SyntaxAnchor;
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirBlockKind, MirFrameDescriptor, MirFrameState, MirFrameStateId, MirOperand,
-    MirOperationKind, MirPlace, MirSourceAnchor, MirStorageId, MirTaskTerminalState, MirTerminatorKind, MirUnit,
-    MirUnitBuilder,
+    MirBlockId, MirBlockKind, MirFrameDescriptor, MirFrameState, MirFrameStateId, MirOperand, MirPlace,
+    MirSourceAnchor, MirStorageId, MirTerminatorKind, MirUnit, MirUnitBuilder,
 };
-use bray_runtime_interface::{ProtectedFrameAbiVersions, RuntimeAbiRole};
+use bray_runtime_interface::ProtectedFrameAbiVersions;
 
 use super::LoweringError;
 use crate::LoweringInput;
@@ -53,7 +52,7 @@ pub(super) struct LoopTarget {
 pub(super) struct CatchTarget {
     pub(super) block: MirBlockId,
     pub(super) success: MirBlockId,
-    pub(super) reports: Option<crate::cleanup_outcome::CleanupOutcome>,
+    pub(super) reports: crate::cleanup_outcome::CleanupOutcome,
     pub(super) report_type: bray_symbols::TypeId,
     pub(super) scope_depth: usize,
 }
@@ -180,7 +179,7 @@ impl<'unit> Lowerer<'unit> {
             .builder
             .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        self.pending_reports = self.allocate_pending_reports(entry, &source, None)?;
+        self.pending_reports = Some(self.allocate_pending_reports(entry, &source)?);
 
         let completion = match root {
             BoundUnitRoot::CallableBody { body, .. } | BoundUnitRoot::AnonymousCallable { body, .. } => {
@@ -227,30 +226,9 @@ impl<'unit> Lowerer<'unit> {
 
                 let value = completion.value.unwrap_or_else(|| self.unit_operand(result_type));
 
-                self.builder.push_operation(
-                    block,
-                    Self::retained_source(&completion.source),
-                    MirOperationKind::Async(MirAsyncOperation::PublishTerminalState {
-                        state: MirTaskTerminalState::Completed { value, report: self.pending_report() },
-                        runtime: self.runtime_reference(RuntimeAbiRole::TerminalPublication),
-                    }),
-                    None,
-                )?;
-
-                self.builder.set_terminator(
-                    block,
-                    completion.source,
-                    MirTerminatorKind::Return { value: None, report: None },
-                );
+                self.publish_completion(block, &completion.source, value)?;
             } else {
-                self.builder.set_terminator(
-                    block,
-                    completion.source,
-                    MirTerminatorKind::Return {
-                        value: completion.value,
-                        report: self.pending_report(),
-                    },
-                );
+                self.return_completed(block, &completion.source, completion.value)?;
             }
         }
 
@@ -369,21 +347,22 @@ const fn is_parameter_identity(identity: &StorageIdentity) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
     use bray_bound_tree::{
-        AnyBoundNodeId, BoundArgument, BoundBinaryExpression, BoundBlock, BoundBlockItem, BoundCallExpression,
-        BoundCallResult, BoundCallableBody, BoundCallableTarget, BoundControlTransferExpression,
-        BoundControlTransferKind, BoundDependencyContract, BoundErrorExpression, BoundExpression, BoundExpressionId,
-        BoundLiteralExpression, BoundLiteralKind, BoundNameExpression, BoundOperator, BoundReferenceTarget,
-        BoundResolvedCall, BoundStructuredExpression, BoundStructuredExpressionKind, BoundTreeBuilder, BoundUnit,
-        BoundUnitId, BoundUnitRoot, CheckedAsync, CheckedBodyBehavior, CheckedControlFlow, CheckedDependencyContracts,
-        CheckedExpressionTypes, CheckedLiteralValueEntry, CheckedLiteralValues, CheckedMemoryOperation,
-        CheckedMemoryOperationKind, CheckedMemoryOperations, CheckedPatterns, CheckedRefinements,
-        CheckedSemanticSelections, ControlCompletion, ControlCompletionKind, ExpressionTypeEntry, ExpressionTypeResult,
-        ExpressionTypeStatus, InlineAssemblyContract, Liveness, MemoryAddressKind, MemoryCopyKind,
-        MemoryLayoutQueryKind, MemoryOffsetUnit, MemoryOperationDecision, MemoryOperationStatus, MemoryOrder,
-        MemoryReadKind, OperatorTarget, SelectedArgument, SelectedCall, SelectedConversion, SelectedOperation,
-        SelectedPropagation, SelectedPropagationBoundary, SemanticSelection, SemanticSelectionEntry,
-        StorageExitDecision, StorageFlow, StoragePlanBuilder, VolatileAddressSpace,
+        BoundArgument, BoundBinaryExpression, BoundBlock, BoundBlockItem, BoundCallExpression, BoundCallResult,
+        BoundCallableBody, BoundCallableTarget, BoundControlTransferExpression, BoundControlTransferKind,
+        BoundDependencyContract, BoundErrorExpression, BoundExpression, BoundExpressionId, BoundLiteralExpression,
+        BoundLiteralKind, BoundNameExpression, BoundOperator, BoundReferenceTarget, BoundResolvedCall,
+        BoundStructuredExpression, BoundStructuredExpressionKind, BoundTreeBuilder, BoundUnit, BoundUnitId,
+        BoundUnitRoot, CheckedAsync, CheckedBodyBehavior, CheckedDependencyContracts, CheckedExpressionTypes,
+        CheckedLiteralValueEntry, CheckedLiteralValues, CheckedMemoryOperation, CheckedMemoryOperationKind,
+        CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections, ExpressionTypeEntry, ExpressionTypeResult,
+        ExpressionTypeStatus, InlineAssemblyContract, MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind,
+        MemoryOffsetUnit, MemoryOrder, MemoryReadKind, OperatorTarget, SelectedArgument, SelectedCall,
+        SelectedConversion, SelectedOperation, SelectedPropagation, SelectedPropagationBoundary, SemanticSelection,
+        SemanticSelectionEntry, StoragePlanBuilder, VolatileAddressSpace,
     };
     use bray_ir::{MirBinaryOperator, MirCallArgument, MirOperationKind, MirTerminatorKind, MirUnitKind};
     use bray_symbols::testing::available_compiler_known_symbols;
@@ -436,10 +415,7 @@ mod tests {
 
     #[test]
     fn lowering_publishes_selected_binary_operations_and_returns() {
-        let fixture = lowering_fixture(80, BoundOperator::Add);
-        let input = fixture.input();
-
-        let mir = lower_unit(input).unwrap_or_else(|error| panic!("checked synchronous unit must lower: {error:?}"));
+        let mir = lowering_fixture(80, BoundOperator::Add).lower_pruned();
 
         assert_eq!(mir.blocks().len(), 1);
         assert_eq!(mir.operations().len(), 1);
@@ -769,15 +745,8 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("true literal must validate: {error:?}"));
 
-        let fixture = lowering_fixture_from_parts(
-            unit,
-            types,
-            selections,
-            literals,
-            values,
-            &[condition, while_expression],
-            [ControlCompletionKind::Divergence],
-        );
+        let fixture =
+            lowering_fixture_from_parts(unit, types, selections, literals, values, &[condition, while_expression]);
 
         let mir = lower_unit(fixture.input()).unwrap_or_else(|error| panic!("constant loop must lower: {error:?}"));
 
@@ -796,10 +765,7 @@ mod tests {
 
     #[test]
     fn lowering_makes_short_circuit_control_flow_explicit() {
-        let fixture = lowering_fixture(81, BoundOperator::LogicalAnd);
-        let input = fixture.input();
-
-        let mir = lower_unit(input).unwrap_or_else(|error| panic!("checked short-circuit unit must lower: {error:?}"));
+        let mir = lowering_fixture(81, BoundOperator::LogicalAnd).lower_pruned();
 
         assert_eq!(mir.blocks().len(), 3);
         assert!(mir.operations().is_empty());
@@ -816,11 +782,7 @@ mod tests {
 
     #[test]
     fn lowering_branches_before_projecting_nullable_propagation() {
-        let fixture = nullable_propagation_fixture(82);
-        let input = fixture.input();
-
-        let mir =
-            lower_unit(input).unwrap_or_else(|error| panic!("checked nullable propagation must lower: {error:?}"));
+        let mir = nullable_propagation_fixture(82).lower_pruned();
 
         let (present, absent) =
             bray_testing::nullable_presence_branch(&mir).expect("nullable propagation branches on presence");
@@ -980,18 +942,10 @@ mod tests {
             CheckedLiteralValues::try_new(&unit, &types, &values, test_mir_target().machine().pointer_width_bits(), [])
                 .unwrap_or_else(|error| panic!("empty literal values must validate: {error:?}"));
 
-        let fixture = lowering_fixture_from_parts(
-            unit,
-            types,
-            selections,
-            literals,
-            values,
-            &[reference, return_expression],
-            [ControlCompletionKind::Return],
-        );
+        let fixture =
+            lowering_fixture_from_parts(unit, types, selections, literals, values, &[reference, return_expression]);
 
-        let mir =
-            lower_unit(fixture.input()).unwrap_or_else(|error| panic!("declared callable value must lower: {error:?}"));
+        let mir = fixture.lower_pruned();
 
         assert!(matches!(
             mir.operations()[0].kind(),
@@ -1058,7 +1012,7 @@ mod tests {
 
             let kind = kind(pointee);
 
-            let operations = CheckedMemoryOperations::try_new(
+            fixture.memory = CheckedMemoryOperations::try_new(
                 fixture.unit.unit(),
                 fixture.unit.key().kind(),
                 [CheckedMemoryOperation::new(
@@ -1069,17 +1023,6 @@ mod tests {
                 false,
             )
             .unwrap_or_else(|error| panic!("checked memory operation must validate: {error:?}"));
-
-            fixture.storage_flow = fixture
-                .storage_flow
-                .with_memory_operations(
-                    &operations,
-                    [MemoryOperationDecision::new(
-                        expression,
-                        MemoryOperationStatus::Valid,
-                    )],
-                )
-                .unwrap_or_else(|error| panic!("memory flow must validate: {error:?}"));
 
             let mir =
                 lower_unit(fixture.input()).unwrap_or_else(|error| panic!("checked memory call must lower: {error:?}"));
@@ -1196,36 +1139,50 @@ mod tests {
 
     struct LoweringFixture {
         unit: BoundUnit,
-        control_flow: CheckedControlFlow,
         types: CheckedExpressionTypes,
         patterns: CheckedPatterns,
         selections: CheckedSemanticSelections,
         literals: CheckedLiteralValues,
         storage: bray_bound_tree::StoragePlan,
-        liveness: Liveness,
-        refinements: CheckedRefinements,
-        storage_flow: StorageFlow,
+        memory: CheckedMemoryOperations,
         dependencies: CheckedDependencyContracts,
         async_analysis: CheckedAsync,
         behavior: CheckedBodyBehavior,
         values: SemanticValueStore,
+        declarations: BTreeMap<CallableInstanceData, crate::InvokedDeclaration>,
     }
 
     impl LoweringFixture {
+        /// Lowers the body without the cleanup control flow that it cannot reach.
+        fn lower_pruned(&self) -> bray_ir::MirUnit {
+            let mir = lower_unit(self.input()).unwrap_or_else(|error| panic!("checked unit must lower: {error:?}"));
+
+            let state = available_compiler_known_symbols()
+                .representation_symbol::<bray_symbols::StructSymbolId>(
+                    bray_compiler_known::RepresentationRole::ScalarU32,
+                )
+                .expect("the cleanup state has a scalar type");
+
+            let state = self
+                .values
+                .intern_non_generic_named_type(bray_symbols::NamedTypeSymbolId::Struct(state))
+                .unwrap_or_else(|error| panic!("cleanup state type must intern: {error:?}"));
+
+            crate::prune_cleanup(mir, &self.values, state, &|_| bray_ir::MirCleanupReport::Failure)
+                .unwrap_or_else(|error| panic!("pruned unit must fit: {error:?}"))
+        }
+
         fn input(&self) -> LoweringInput<'_> {
             let target = test_mir_target();
 
             LoweringInput::new(
                 &self.unit,
                 None,
-                &self.control_flow,
                 &self.types,
                 &self.patterns,
                 &self.literals,
-                &self.refinements,
+                &self.memory,
                 &self.storage,
-                &self.liveness,
-                &self.storage_flow,
                 &self.dependencies,
                 &self.selections,
                 available_compiler_known_symbols(),
@@ -1236,7 +1193,7 @@ mod tests {
                 &[],
                 MirUnitKind::Synchronous,
                 target,
-                &crate::input::EMPTY_DECLARATION_PRECONDITIONS,
+                &self.declarations,
             )
         }
     }
@@ -1382,18 +1339,6 @@ mod tests {
             [],
         ));
 
-        let completion_sites = selected
-            .inputs()
-            .filter(|input| input.default_provider().is_some())
-            .map(|input| {
-                let ordinal = selected
-                    .input_ordinal(input.root())
-                    .expect("the checked default has an input ordinal");
-
-                bray_bound_tree::BoundExecutionSite::CallInput { expression: call, ordinal }
-            })
-            .collect::<Vec<_>>();
-
         let selections =
             CheckedSemanticSelections::try_new(&unit, &types, [SemanticSelectionEntry::new(call, selected)])
                 .unwrap_or_else(|error| panic!("test call selection must validate: {error:?}"));
@@ -1416,35 +1361,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test literal values must validate: {error:?}"));
 
-        let mut fixture = lowering_fixture_from_parts(
-            unit,
-            types,
-            selections,
-            literals,
-            values,
-            &expressions,
-            [ControlCompletionKind::Return],
-        );
-
-        let completions = completion_sites
-            .iter()
-            .enumerate()
-            .map(|(index, _)| {
-                let operation = bray_bound_tree::AnalysisOperationId::new(
-                    call.unit(),
-                    u32::try_from(index).expect("fixture completion index fits u32"),
-                );
-
-                (
-                    (operation, bray_bound_tree::StorageOutcomeRows::default()),
-                    bray_bound_tree::StorageCompletion::default(),
-                )
-            })
-            .collect();
-
-        fixture.storage_flow = fixture.storage_flow.with_operation_completions(completions, |operation| {
-            completion_sites[operation.to_index().expect("fixture operation has an index")]
-        });
+        let fixture = lowering_fixture_from_parts(unit, types, selections, literals, values, &expressions);
 
         (fixture, ty)
     }
@@ -1537,15 +1454,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test literal values must validate: {error:?}"));
 
-        lowering_fixture_from_parts(
-            unit,
-            types,
-            selections,
-            literals,
-            values,
-            &expressions,
-            [ControlCompletionKind::Return],
-        )
+        lowering_fixture_from_parts(unit, types, selections, literals, values, &expressions)
     }
 
     fn nullable_propagation_fixture(unit_id: u32) -> LoweringFixture {
@@ -1661,18 +1570,7 @@ mod tests {
 
         let expressions = [operand, propagation, return_value, return_expression];
 
-        lowering_fixture_from_parts(
-            unit,
-            types,
-            selections,
-            literals,
-            values,
-            &expressions,
-            [
-                ControlCompletionKind::Propagation,
-                ControlCompletionKind::Return,
-            ],
-        )
+        lowering_fixture_from_parts(unit, types, selections, literals, values, &expressions)
     }
 
     fn lowering_fixture_from_parts(
@@ -1682,57 +1580,28 @@ mod tests {
         literals: CheckedLiteralValues,
         values: SemanticValueStore,
         expressions: &[BoundExpressionId],
-        completion: impl IntoIterator<Item = ControlCompletionKind>,
     ) -> LoweringFixture {
-        let control_flow =
-            CheckedControlFlow::new(unit.unit(), unit.key().kind(), ControlCompletion::from_kinds(completion));
-
         let patterns = CheckedPatterns::new(unit.unit(), unit.key().kind(), [], [], [], []);
         let storage = fixture_value_storage(&unit, &types, &selections, &values, expressions);
 
-        let exit_nodes = unit
-            .tree()
-            .expressions()
-            .map(|(expression, _)| AnyBoundNodeId::Expression(expression))
-            .chain(unit.tree().blocks().map(|(block, _)| AnyBoundNodeId::Block(block)))
-            .filter(|node| unit.view().node_is_recovered(*node) == Some(false))
-            .collect::<Vec<_>>();
+        let memory = CheckedMemoryOperations::try_new(unit.unit(), unit.key().kind(), [], false)
+            .unwrap_or_else(|error| panic!("empty memory operations must validate: {error:?}"));
 
-        let scope_exits = unit
-            .tree()
-            .blocks()
-            .flat_map(|(scope, _)| exit_nodes.iter().copied().map(move |exit| (scope, exit)))
-            .collect::<Vec<_>>();
+        let declarations = selections
+            .entries()
+            .iter()
+            .filter_map(|entry| match entry.selection() {
+                SemanticSelection::Call(call) => match call.target() {
+                    BoundCallableTarget::Declaration(callable) => {
+                        let behaviors = Arc::new(call.phase_behaviors().clone());
 
-        let storage_flow = StorageFlow::try_new(
-            unit.unit(),
-            unit.key().kind(),
-            storage.access_plans().iter().map(|plan| {
-                bray_bound_tree::StorageOperationDecision::new(
-                    *plan,
-                    if plan.purpose() == bray_bound_tree::StorageAccessPurpose::ValueTransfer {
-                        bray_bound_tree::StorageAccessPurpose::Move
-                    } else {
-                        plan.purpose()
-                    },
-                    None,
-                    bray_bound_tree::StorageOperationStatus::Valid,
-                )
-            }),
-            [],
-            unit.tree().blocks().map(|(block, _)| block),
-            scope_exits
-                .iter()
-                .map(|(scope, exit)| StorageExitDecision::new((*scope).into(), *exit, Default::default(), [], false)),
-            false,
-        )
-        .unwrap_or_else(|error| panic!("empty storage flow must validate: {error:?}"));
-
-        let liveness = Liveness::try_new(unit.unit(), unit.key().kind(), [], [], [], [], [], false)
-            .unwrap_or_else(|error| panic!("empty liveness must validate: {error:?}"));
-
-        let refinements = CheckedRefinements::try_new(unit.unit(), unit.key().kind(), [], false)
-            .unwrap_or_else(|error| panic!("empty refinements must validate: {error:?}"));
+                        Some((callable, crate::InvokedDeclaration::new(behaviors, [], None)))
+                    }
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
 
         let dependencies = CheckedDependencyContracts::try_new(
             &unit,
@@ -1772,19 +1641,17 @@ mod tests {
 
         LoweringFixture {
             unit,
-            control_flow,
             types,
             patterns,
             selections,
             literals,
             storage,
-            liveness,
-            refinements,
-            storage_flow,
+            memory,
             dependencies,
             async_analysis,
             behavior,
             values,
+            declarations,
         }
     }
 

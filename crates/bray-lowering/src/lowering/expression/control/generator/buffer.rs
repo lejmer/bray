@@ -314,7 +314,7 @@ impl Lowerer<'_> {
             panic!("generator accumulation retains a borrow of its owner");
         };
 
-        let block = self.admit_outgoing_owner(expression, block, source, owner)?;
+        let block = self.admit_outgoing_owner(block, source, owner)?;
 
         let retained = self.input_temporaries.len();
 
@@ -334,15 +334,8 @@ impl Lowerer<'_> {
             ),
         )?;
 
-        let (block, replacement) = self.finish_typed_call_panic_check(
-            expression,
-            block,
-            source,
-            &replacement,
-            owner,
-            Some(owner),
-            CallOutcome::Runtime,
-        )?;
+        let (block, replacement) =
+            self.finish_typed_call_panic_check(block, source, &replacement, owner, Some(owner), CallOutcome::Runtime)?;
 
         let MirOperand::Move(replacement) = self.materialize_owned_input(block, source, replacement, owner)? else {
             panic!("generator growth retains its replacement owner until publication");
@@ -382,15 +375,8 @@ impl Lowerer<'_> {
         let unit = self.representation_type(RepresentationRole::Unit)?;
         let completed = self.unit_operand(unit);
 
-        let (block, _) = self.finish_typed_call_panic_check(
-            expression,
-            block,
-            source,
-            &completed,
-            unit,
-            None,
-            CallOutcome::Runtime,
-        )?;
+        let (block, _) =
+            self.finish_typed_call_panic_check(block, source, &completed, unit, None, CallOutcome::Runtime)?;
 
         self.builder.push_operation(
             block,

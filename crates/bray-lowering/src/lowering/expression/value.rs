@@ -161,7 +161,7 @@ impl Lowerer<'_> {
                             };
 
                             let (continuation, value) =
-                                self.consume_staged_input(occurrence, expression, continuation, &source, value, true)?;
+                                self.consume_staged_input(occurrence, continuation, &source, value, true)?;
 
                             let (continuation, value) = self.convert_operand(
                                 id,
@@ -240,10 +240,7 @@ impl Lowerer<'_> {
                                 ordinal: bray_symbols::SymbolOrdinal::new(ordinal),
                             };
 
-                            let Some((continued, value)) = self.lower_default_value(site, block, &source, call, ty)?
-                            else {
-                                return Ok(LoweredExpression::terminated(source));
-                            };
+                            let (continued, value) = self.lower_default_value(site, block, &source, call, ty)?;
 
                             block = continued;
 
@@ -272,7 +269,7 @@ impl Lowerer<'_> {
                 .collect::<Vec<_>>();
 
             self.lower_declared_requirements(
-                id.into(),
+                id,
                 block,
                 &source,
                 bray_ir::MirCallableReference::new(callable, bray_symbols::CallableAbi::Bray),
@@ -284,7 +281,7 @@ impl Lowerer<'_> {
         };
 
         let owner_type = self.expression_type(id);
-        let block = self.admit_outgoing_owner(id, block, &source, owner_type)?;
+        let block = self.admit_outgoing_owner(block, &source, owner_type)?;
 
         let value = self.push_value_operation(
             id,
@@ -295,7 +292,6 @@ impl Lowerer<'_> {
 
         let (block, value) = if matches!(target, ConstructionTarget::TypeForm { .. }) {
             self.finish_typed_call_panic_check(
-                id,
                 block,
                 &source,
                 &value,

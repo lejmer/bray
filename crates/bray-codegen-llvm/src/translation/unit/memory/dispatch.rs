@@ -348,7 +348,7 @@ mod tests {
         TargetAddressSpaceKind,
     };
     use bray_ir::{
-        MirAggregate, MirAggregateKind, MirBlockKind, MirCallFailureEdge, MirEdge, MirHelperReference,
+        MirAggregate, MirAggregateKind, MirBlockKind, MirCallReportEdge, MirEdge, MirHelperReference,
         MirMemoryOperation, MirOperand, MirOperationCommit, MirOperationKind, MirPlace, MirSourceAnchor,
         MirStandardLibraryHelper, MirStorageKind, MirTargetContract, MirTerminatorKind, MirUnitBuilder, MirUnitKind,
         MirValueId,
@@ -1370,10 +1370,16 @@ mod tests {
             source.clone(),
             MirTerminatorKind::CheckCallOutcome {
                 completed: MirEdge::new(completed, []),
-                panicked: MirCallFailureEdge::new(panicked, MirPlace::new(report, [], types.allocation)),
-                cancelled: MirCallFailureEdge::new(cancelled, MirPlace::new(report, [], types.allocation)),
+                panicked: MirCallReportEdge::new(
+                    MirEdge::new(panicked, []),
+                    MirPlace::new(report, [], types.allocation),
+                ),
+                cancelled: MirCallReportEdge::new(
+                    MirEdge::new(cancelled, []),
+                    MirPlace::new(report, [], types.allocation),
+                ),
                 returned_input: None,
-                completed_report: None,
+                reported: None,
             },
         );
 

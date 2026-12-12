@@ -56,13 +56,6 @@ pub enum MirOutgoingOwner {
 /// One explicit MIR operation.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum MirOperationKind {
-    /// Move the completed incoming outcome's owned report after an inlined call returns.
-    TakeIncomingReport {
-        /// Caller-owned destination for the report; the incoming context becomes empty.
-        destination: MirPlace,
-        /// Explicit normal return report, published only when it owns resources.
-        normal_report: Option<MirOperand>,
-    },
     /// Attach an owned incident report to a retained report in place.
     SuppressReport {
         /// Retained report that receives the incident; it may be empty.

@@ -78,13 +78,13 @@ impl Lowerer<'_> {
             // lifecycle, so the republished owner needs no allowance to admit or discharge.
             released_receiver |= matches!(kind, CheckedMemoryOperationKind::Deallocate)
                 && self
-                    .find_storage_decision_matching(input, |plan| {
+                    .find_storage_plan_matching(input, |plan| {
                         plan.purpose() == bray_bound_tree::StorageAccessPurpose::Move
                     })
-                    .is_some_and(|decision| self.moves_destructor_receiver(decision.access()));
+                    .is_some_and(|plan| self.moves_destructor_receiver(plan.access()));
 
             let (continuation, operand) =
-                self.consume_staged_input(input, *expression, current, &source, operand, !released_receiver)?;
+                self.consume_staged_input(input, current, &source, operand, !released_receiver)?;
 
             current = continuation;
 
@@ -172,7 +172,7 @@ impl Lowerer<'_> {
             .with_inline_assembly_symbols(inline_assembly_symbols);
 
         if let Some(owner) = admitted_owner {
-            current = self.admit_outgoing_owner(id, current, &source, owner)?;
+            current = self.admit_outgoing_owner(current, &source, owner)?;
         }
 
         if let Some(owner) = released_owner {
@@ -197,7 +197,6 @@ impl Lowerer<'_> {
 
         if check_outcome {
             let (completed, value) = self.finish_typed_call_panic_check(
-                id,
                 current,
                 &source,
                 &value,

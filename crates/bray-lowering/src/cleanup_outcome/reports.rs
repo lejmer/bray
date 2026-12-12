@@ -1,13 +1,16 @@
 use super::model::CleanupOutcome;
 use crate::continuation::{forward_cleanup_edge, forward_cleanup_result};
 use bray_ir::{
-    MirBlockId, MirCapacityError, MirCleanupState, MirEdge, MirOperand, MirOperationKind, MirRuntimeReference,
-    MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
+    MirBlockId, MirCallReportEdge, MirCapacityError, MirCleanupState, MirEdge, MirOperand, MirOperationKind, MirPlace,
+    MirRuntimeReference, MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 
+/// The block in which a body completes, its copy of the result and the report that leaves with it.
+pub(crate) type Completion = (MirBlockId, Option<MirOperand>, Option<MirOperand>);
+
 impl CleanupOutcome {
-    /// Forwards normal incidents to the collection selected by checked ownership flow.
+    /// Forwards normal incidents to the collection that outlives this one.
     pub(crate) fn forward_incidents(
         &self,
         builder: &mut MirUnitBuilder,
@@ -16,24 +19,15 @@ impl CleanupOutcome {
         target: Option<&Self>,
         value: &mut Option<MirOperand>,
     ) -> Result<MirBlockId, MirCapacityError> {
-        let completed = builder.push_block(source.clone(), builder.block_kind(block))?;
-        let transfer = builder.push_block(source.clone(), builder.block_kind(block))?;
+        let incoming = value.take();
 
-        let incoming = MirEdge::new(completed, value.take());
+        let [(completed, returned), (transfer, transferred)] =
+            self.split_incidents(builder, block, source, incoming)?;
 
-        let (to_transfer, from_transfer) = forward_cleanup_edge(builder, source, transfer, &incoming)?;
+        // Both blocks name the same operand when it wasn't handed to them.
+        let from_transfer = MirEdge::new(completed, transferred.filter(|value| returned.as_ref() != Some(value)));
 
-        let (to_completed, from_completed) = forward_cleanup_edge(builder, source, completed, &incoming)?;
-
-        *value = from_completed.arguments().first().cloned();
-
-        self.switch(
-            builder,
-            block,
-            source,
-            [(MirCleanupState::Incidents, to_transfer)],
-            to_completed,
-        );
+        *value = returned;
 
         match target {
             Some(target) => target.retain_report(
@@ -53,37 +47,135 @@ impl CleanupOutcome {
         Ok(completed)
     }
 
-    /// Retains a normal report already transferred into the incoming slot.
-    pub(crate) fn retain_completed_report(
+    /// Moves the incidents of this collection beneath the report of a failure that leaves with them.
+    pub(crate) fn join_failure(
         &self,
         builder: &mut MirUnitBuilder,
         block: MirBlockId,
         source: &MirSourceAnchor,
-        value: &mut Option<MirOperand>,
+        failure: &MirPlace,
     ) -> Result<MirBlockId, MirCapacityError> {
-        let completed = builder.push_block(source.clone(), builder.block_kind(block))?;
-        let edge = forward_cleanup_result(builder, source, completed, value)?;
+        let incidents = builder.push_block(source.clone(), builder.block_kind(block))?;
+        let joined = builder.push_block(source.clone(), builder.block_kind(block))?;
 
-        self.retain_failure(builder, block, source, edge, MirCleanupState::Incidents)?;
+        self.switch(
+            builder,
+            block,
+            source,
+            [(MirCleanupState::Incidents, MirEdge::new(incidents, []))],
+            MirEdge::new(joined, []),
+        );
 
-        Ok(completed)
+        builder.push_operation(
+            incidents,
+            source.clone(),
+            MirOperationKind::SuppressReport {
+                report: failure.clone(),
+                incident: self.report.clone(),
+                runtime: MirRuntimeReference::new(RuntimeAbiRole::PanicReportSuppression, self.runtime_abi),
+            },
+            None,
+        )?;
+
+        builder.set_terminator(incidents, source.clone(), MirTerminatorKind::Goto(MirEdge::new(joined, [])));
+
+        Ok(joined)
     }
 
-    /// Transfers a normal-only invocation outcome without checking impossible failures.
-    pub(crate) fn take_completed_report(
+    /// Returns the ways in which a body completes after `block` when its calls reported into `pending`.
+    pub(crate) fn completions(
+        pending: Option<&Self>,
+        builder: &mut MirUnitBuilder,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        value: Option<MirOperand>,
+    ) -> Result<Vec<Completion>, MirCapacityError> {
+        let Some(pending) = pending else {
+            return Ok(vec![(block, value, None)]);
+        };
+
+        let [silent, reporting] = pending.split_incidents(builder, block, source, value)?;
+
+        Ok(vec![
+            (silent.0, silent.1, None),
+            (reporting.0, reporting.1, Some(pending.report())),
+        ])
+    }
+
+    /// Separates a block whose collection holds no report from one whose collection holds incidents, each with its own
+    /// copy of `value`.
+    pub(crate) fn split_incidents(
+        &self,
+        builder: &mut MirUnitBuilder,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        value: Option<MirOperand>,
+    ) -> Result<[(MirBlockId, Option<MirOperand>); 2], MirCapacityError> {
+        let kind = builder.block_kind(block);
+        let silent = builder.push_block(source.clone(), kind)?;
+        let reporting = builder.push_block(source.clone(), kind)?;
+
+        let [mut silent_value, mut reporting_value] = [value.clone(), value];
+
+        // Both blocks start right here, so only a value that belongs to `block` has to be handed to them.
+        let mut local = false;
+
+        if let Some(value) = &silent_value {
+            value.for_each_operand(|operand| local |= matches!(operand, MirOperand::Value(_)));
+        }
+
+        let mut forward = |target, value: &mut Option<MirOperand>| {
+            if local {
+                forward_cleanup_result(builder, source, target, value)
+            } else {
+                Ok(MirEdge::new(target, []))
+            }
+        };
+
+        let to_silent = forward(silent, &mut silent_value)?;
+        let to_reporting = forward(reporting, &mut reporting_value)?;
+
+        self.switch(builder, block, source, [(MirCleanupState::Incidents, to_reporting)], to_silent);
+
+        Ok([(silent, silent_value), (reporting, reporting_value)])
+    }
+
+    /// Creates the edge of a completed call that left a report. The report joins this collection before control
+    /// continues along `completed`.
+    pub(crate) fn report_edge(
+        &self,
+        builder: &mut MirUnitBuilder,
+        source: &MirSourceAnchor,
+        completed: &MirEdge,
+    ) -> Result<MirCallReportEdge, MirCapacityError> {
+        let reported = builder.push_block(source.clone(), builder.block_kind(completed.target()))?;
+
+        let (incoming, outgoing) = forward_cleanup_edge(builder, source, reported, completed)?;
+
+        self.retain_failure(builder, reported, source, outgoing, MirCleanupState::Incidents)?;
+
+        Ok(MirCallReportEdge::new(incoming, self.incoming_report(builder, source)?))
+    }
+
+    /// Checks only for a report after an invocation that can neither panic nor be cancelled.
+    pub(crate) fn check_completed_report(
         &self,
         builder: &mut MirUnitBuilder,
         block: MirBlockId,
         source: &MirSourceAnchor,
         value: &mut Option<MirOperand>,
     ) -> Result<MirBlockId, MirCapacityError> {
-        let report = self.incoming_report(builder, source)?;
-        let reported = builder.push_block(source.clone(), builder.block_kind(block))?;
-        let completed = forward_cleanup_result(builder, source, reported, value)?;
+        let target = builder.push_block(source.clone(), builder.block_kind(block))?;
+        let completed = forward_cleanup_result(builder, source, target, value)?;
+        let reported = self.report_edge(builder, source, &completed)?;
 
-        builder.set_terminator(block, source.clone(), MirTerminatorKind::TakeCallReport { completed, report });
+        builder.set_terminator(
+            block,
+            source.clone(),
+            MirTerminatorKind::CheckCallReport { completed, reported },
+        );
 
-        self.retain_completed_report(builder, reported, source, value)
+        Ok(target)
     }
 
     /// Joins an explicitly propagated tail report through the same checked-call policy.

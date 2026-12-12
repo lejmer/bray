@@ -98,22 +98,16 @@ impl CleanupOutcome {
             Some(MirOperationKind::Call(call)) if !call.may_enter_current_run_cancellation()
         );
 
-        let (completed, mut value) = check_call_outcome(
+        let (completed, value) = check_call_outcome(
             builder,
             block,
             source,
             panicked,
             cancelled,
-            incoming_report.clone(),
-            reports.then(|| incoming_report.clone()),
+            incoming_report,
+            reports.then_some(self),
             value,
         )?;
-
-        let completed = if reports {
-            self.retain_completed_report(builder, completed, source, &mut value)?
-        } else {
-            completed
-        };
 
         if cancels {
             self.retain_failure(

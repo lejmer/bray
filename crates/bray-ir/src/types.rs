@@ -60,16 +60,6 @@ impl MirUnit {
                 }
             });
 
-            if let MirTerminatorKind::CheckCallOutcome { panicked, cancelled, completed_report, .. } = &terminator {
-                for report in [panicked.report(), cancelled.report()].into_iter().chain(completed_report) {
-                    report.for_each_operand(|operand| {
-                        if let MirOperand::ConstantTerm { term, .. } = operand {
-                            terms.insert(*term);
-                        }
-                    });
-                }
-            }
-
             let _ = terminator.try_for_each_edge_mut::<()>(|edge| {
                 for argument in edge.arguments() {
                     argument.for_each_operand(|operand| {
@@ -114,13 +104,6 @@ fn collect_operation_types(operation: &MirOperationKind, types: &mut BTreeSet<Ty
         MirOperationKind::Store { destination, value, .. } => {
             collect_place_types(destination, types);
             collect_operand_types(value, types);
-        }
-        MirOperationKind::TakeIncomingReport { destination, normal_report } => {
-            collect_place_types(destination, types);
-
-            if let Some(report) = normal_report {
-                collect_operand_types(report, types);
-            }
         }
         MirOperationKind::SuppressReport { report, incident, .. } => {
             collect_place_types(report, types);
@@ -335,21 +318,16 @@ fn collect_terminator_types(terminator: &MirTerminatorKind, types: &mut BTreeSet
             collect_cleanup_edge_types(edges.panicked(), types);
             collect_cleanup_edge_types(edges.cancelled(), types);
         }
-        MirTerminatorKind::TakeCallReport { completed, report } => {
+        MirTerminatorKind::CheckCallReport { completed, reported } => {
             collect_edge_types(completed, types);
-            collect_place_types(report, types);
+            collect_report_edge_types(reported, types);
         }
-        MirTerminatorKind::CheckCallOutcome {
-            completed, panicked, cancelled, completed_report, ..
-        } => {
+        MirTerminatorKind::CheckCallOutcome { completed, reported, panicked, cancelled, .. } => {
             collect_edge_types(completed, types);
 
-            if let Some(report) = completed_report {
-                collect_place_types(report, types);
+            for edge in reported.as_deref().into_iter().chain([panicked, cancelled]) {
+                collect_report_edge_types(edge, types);
             }
-
-            collect_place_types(cancelled.report(), types);
-            collect_place_types(panicked.report(), types);
         }
         MirTerminatorKind::BeginCleanup(edge) | MirTerminatorKind::ContinueCleanup(edge) => {
             collect_cleanup_edge_types(edge, types)
@@ -489,6 +467,11 @@ fn collect_panic_types(cause: &MirPanicCause, types: &mut BTreeSet<TypeId>) {
 
 fn collect_edge_types(edge: &MirEdge, types: &mut BTreeSet<TypeId>) {
     collect_operands_types(edge.arguments(), types);
+}
+
+fn collect_report_edge_types(edge: &crate::MirCallReportEdge, types: &mut BTreeSet<TypeId>) {
+    collect_place_types(edge.report(), types);
+    collect_edge_types(edge.edge(), types);
 }
 
 fn collect_cleanup_edge_types(edge: &MirCleanupEdge, types: &mut BTreeSet<TypeId>) {

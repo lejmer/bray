@@ -394,7 +394,7 @@ fn discard_pattern_reads_parameter_initializer() {
 }
 
 #[test]
-fn value_producing_blocks_lower_through_a_result_join() {
+fn a_block_that_yields_once_lowers_to_its_value() {
     let compilation = compilation(concat!(
         "module app;\n",
         "func main() -> bool\n",
@@ -414,13 +414,12 @@ fn value_producing_blocks_lower_through_a_result_join() {
 
     let mir = lowered_mir(&lowered);
 
-    assert_eq!(mir.blocks().len(), 2);
-
-    assert!(matches!(mir.blocks()[0].terminator().kind(), MirTerminatorKind::Goto(_)));
+    // Nothing else reaches the join, so the yielded constant is returned directly.
+    assert_eq!(mir.blocks().len(), 1);
 
     assert!(matches!(
-        mir.blocks()[1].terminator().kind(),
-        MirTerminatorKind::Return { value: Some(MirOperand::Value(_)), .. }
+        mir.blocks()[0].terminator().kind(),
+        MirTerminatorKind::Return { value: Some(MirOperand::Constant { .. }), .. }
     ));
 }
 

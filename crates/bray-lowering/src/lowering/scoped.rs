@@ -79,14 +79,8 @@ impl Lowerer<'_> {
                 MirOperand::Move(Self::retained_place(&place)),
             )];
 
-            let current = lowerer.lower_declared_requirements(
-                BoundExecutionSite::ScopedEnter(expression),
-                current,
-                &source,
-                callable,
-                &arguments,
-                None,
-            )?;
+            let current =
+                lowerer.lower_declared_requirements(expression, current, &source, callable, &arguments, None)?;
 
             let current = lowerer.admit_scoped_exit(expression, current, &source)?;
 
@@ -96,7 +90,7 @@ impl Lowerer<'_> {
             });
 
             let current = match &entry_owner {
-                Some(owner) => lowerer.admit_outgoing(expression, current, &source, owner.clone())?,
+                Some(owner) => lowerer.admit_outgoing(current, &source, owner.clone())?,
                 None => current,
             };
 
@@ -109,12 +103,7 @@ impl Lowerer<'_> {
                 invocation_result,
                 false,
                 None,
-                std::sync::Arc::new(
-                    callable_type
-                        .phase_behaviors()
-                        .clone()
-                        .with_signature_cancellation(callable_type.abi()),
-                ),
+                std::sync::Arc::new(callable_type.phase_behaviors().clone()),
                 |operation, ty| {
                     lowerer
                         .builder
@@ -128,7 +117,6 @@ impl Lowerer<'_> {
 
             let (current, value) = if matches!(invocation_result, BoundCallResult::Immediate(_)) {
                 lowerer.finish_typed_call_panic_check(
-                    BoundExecutionSite::ScopedEnter(expression),
                     current,
                     &source,
                     &MirOperand::Value(value),
@@ -151,7 +139,6 @@ impl Lowerer<'_> {
                 let value = awaited.value.expect("scope entry await publishes its completion");
 
                 lowerer.finish_typed_call_panic_check(
-                    BoundExecutionSite::ScopedEnter(expression),
                     current,
                     &source,
                     &value,
@@ -163,66 +150,18 @@ impl Lowerer<'_> {
                 (current, value)
             };
 
-            if lowerer.terminate_noncompleting_invocation(
-                BoundExecutionSite::ScopedEnter(expression),
-                current,
-                &source,
-            )? {
-                return Ok(LoweredExpression::terminated(source));
-            }
-
             let (current, value) = if result != capability_type {
                 let (success, capability, error, failure) =
                     lowerer.branch_result_value(current, &source, value, result)?;
 
-                let representation = lowerer
-                    .input
-                    .available_compiler_known_symbols()
-                    .result_representation()
-                    .expect("fallible entry has its checked Result representation");
-
-                let occurrence = BoundExecutionSite::ScopedEnter(expression);
-
-                let reached = |variant| {
-                    lowerer
-                        .input
-                        .storage_flow()
-                        .completion(bray_bound_tree::StorageMutation::ScopedResult { occurrence, variant })
-                        .is_some()
-                };
-
-                let [can_enter, can_fail] = [
-                    representation.success_variant(),
-                    representation.error_variant(),
-                ]
-                .map(reached);
-
-                if can_fail {
-                    lowerer.lower_scoped_entry_error(
-                        expression,
-                        error,
-                        &source,
-                        failure,
-                        (completion, completion_type),
-                        suspends,
-                    )?;
-                } else {
-                    lowerer.builder.set_terminator(
-                        error,
-                        Self::retained_source(&source),
-                        bray_ir::MirTerminatorKind::Unreachable,
-                    );
-                }
-
-                if !can_enter {
-                    lowerer.builder.set_terminator(
-                        success,
-                        Self::retained_source(&source),
-                        bray_ir::MirTerminatorKind::Unreachable,
-                    );
-
-                    return Ok(LoweredExpression::terminated(source));
-                }
+                lowerer.lower_scoped_entry_error(
+                    expression,
+                    error,
+                    &source,
+                    failure,
+                    (completion, completion_type),
+                    suspends,
+                )?;
 
                 (success, capability)
             } else {
@@ -409,6 +348,7 @@ impl Lowerer<'_> {
                 lowerer.set_guard(block, source, &guard, false)?;
 
                 let mut continuations = Vec::new();
+                let reports = callable_type.phase_behaviors().body().may_report_completion();
 
                 let block = lowerer.lower_scoped_exit_requirements(
                     expression,
@@ -428,12 +368,7 @@ impl Lowerer<'_> {
                     invocation_result,
                     true,
                     None,
-                    std::sync::Arc::new(
-                        callable_type
-                            .phase_behaviors()
-                            .clone()
-                            .with_signature_cancellation(callable_type.abi()),
-                    ),
+                    std::sync::Arc::new(callable_type.phase_behaviors().clone()),
                     |operation, ty| {
                         lowerer
                             .builder
@@ -453,7 +388,7 @@ impl Lowerer<'_> {
                 }
 
                 (block, completion) =
-                    lowerer.check_scoped_exit_call(expression, block, source, &mut continuations, true, completion)?;
+                    lowerer.check_scoped_exit_call(block, source, &mut continuations, reports, completion)?;
 
                 if lowerer.type_representation(result) == Some(RepresentationRole::Result) {
                     let (success, _, error, failure) =
@@ -613,19 +548,12 @@ impl Lowerer<'_> {
 
     pub(super) fn check_scoped_exit_call(
         &mut self,
-        expression: BoundExpressionId,
         block: MirBlockId,
         source: &MirSourceAnchor,
         continuations: &mut Vec<MirBlockId>,
-        selected_outcome: bool,
+        reports: bool,
         value: MirOperand,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
-        let reports = selected_outcome
-            && self
-                .input
-                .storage_flow()
-                .completion_reports(BoundExecutionSite::ScopedExit(expression));
-
         let outcome = self
             .cleanup_outcome
             .as_ref()

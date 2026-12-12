@@ -57,16 +57,6 @@ impl Lowerer<'_> {
 
         let source = self.source(block.origin());
 
-        if !self.input.storage_flow().is_block_reachable(id) {
-            self.builder.set_terminator(
-                current,
-                Self::retained_source(&source),
-                bray_ir::MirTerminatorKind::Unreachable,
-            );
-
-            return Ok(LoweredExpression::terminated(source));
-        }
-
         self.active_scopes.push(id.into());
 
         if self.active_scopes.len() == 1 && self.input.unit_kind().protected_frame().is_some() {

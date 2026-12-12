@@ -125,22 +125,27 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 item: self.block_id()?,
                 exhausted: self.edge()?,
             }),
-            18 => Ok(MirTerminatorKind::TakeCallReport { completed: self.edge()?, report: self.place()? }),
+            18 => Ok(MirTerminatorKind::CheckCallReport {
+                completed: self.edge()?,
+                reported: self.report_edge()?,
+            }),
             17 => Ok(MirTerminatorKind::CheckCallOutcome {
                 completed: self.edge()?,
-                panicked: bray_ir::MirCallFailureEdge::new(self.block_id()?, self.place()?),
-                cancelled: bray_ir::MirCallFailureEdge::new(self.block_id()?, self.place()?),
-                completed_report: if read_bool(&mut self.reader, ExecutableTemplateField::CompletedReport)? {
-                    Some(self.place()?)
-                } else {
-                    None
-                },
+                reported: read_bool(&mut self.reader, ExecutableTemplateField::CompletedReport)?
+                    .then(|| self.report_edge().map(Box::new))
+                    .transpose()?,
+                panicked: self.report_edge()?,
+                cancelled: self.report_edge()?,
                 returned_input: read_bool(&mut self.reader, ExecutableTemplateField::ReturnedInput)?
                     .then(|| self.storage_id())
                     .transpose()?,
             }),
             other => Err(unknown_tag(field, other)),
         }
+    }
+
+    fn report_edge(&mut self) -> Result<bray_ir::MirCallReportEdge, ExecutableTemplateDecodeError> {
+        Ok(bray_ir::MirCallReportEdge::new(self.edge()?, self.place()?))
     }
 
     fn edge(&mut self) -> Result<MirEdge, ExecutableTemplateDecodeError> {

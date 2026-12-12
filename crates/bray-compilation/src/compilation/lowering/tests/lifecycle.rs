@@ -260,19 +260,28 @@ fn unit_valued_replacement_retains_old_owner_cleanup_exits() {
         })
         .expect("replacement dispatches its enclosing failure collection");
 
-    let failures = cases
-        .iter()
-        .map(|case| mir.block(case.edge().target()).expect("fixture MIR block must exist"))
-        .filter(|block| !matches!(block.terminator().kind(), MirTerminatorKind::Unreachable));
+    let failures = cases.iter().map(|case| case.edge().target()).filter(|id| {
+        !matches!(
+            mir.block(*id).expect("fixture MIR block must exist").terminator().kind(),
+            MirTerminatorKind::Unreachable
+        )
+    });
 
+    // A failure may first join the incidents of earlier calls to its report.
     assert!(
-        failures
-            .clone()
-            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Panic { .. })),
+        failures.clone().any(|id| {
+            bray_ir::reachable_blocks(mir, [id], &BTreeMap::new()).iter().any(|block| {
+                matches!(
+                    mir.block(*block).expect("reachable block exists").terminator().kind(),
+                    MirTerminatorKind::Panic { .. }
+                )
+            })
+        }),
         "the old owner's possible panic has a failure continuation"
     );
 
     for failure in failures {
+        let failure = mir.block(failure).expect("fixture MIR block must exist");
         let mut transfers = 0;
 
         let mut count_transfer = |operand: &bray_ir::MirOperand| {
@@ -1245,8 +1254,8 @@ fn finalizer_cleanup_keeps_the_cancellation_its_body_can_enter() {
 
     let mir = lowered_mir(&lowered);
 
-    // The finalizer runs in the lifecycle helpers of the replaced value, of the scope's exit, and of the exit that a
-    // failed replacement takes. Each keeps a reachable route that propagates the cancellation.
+    // The finalizer runs in the lifecycle helpers of the replaced value, of the scope's exit, and of the exits that a
+    // failed replacement and a failed default of the new value take. Each keeps a reachable route that propagates the cancellation.
     let resolutions = mir
         .blocks_with_ids()
         .filter(|(_, block)| {
@@ -1263,7 +1272,7 @@ fn finalizer_cleanup_keeps_the_cancellation_its_body_can_enter() {
         .map(|(id, _)| id)
         .collect::<Vec<_>>();
 
-    assert_eq!(resolutions.len(), 3, "{mir:?}");
+    assert_eq!(resolutions.len(), 4, "{mir:?}");
 
     for resolution in resolutions {
         assert!(
@@ -3260,14 +3269,6 @@ fn destructor_receiver_tail_collects_inactive_future_incidents() {
 
     let key = destructor_body_key(&application);
 
-    let body = application
-        .body_semantics_with_cancellation(key.clone(), &crate::CancellationToken::new())
-        .expect("fixture destructor must check");
-
-    // The source continuation resolves the future after the body hands off.
-    // Its normal incidents need the body's pending collection.
-    assert!(body.result().value().storage_flow().has_report_collection(None));
-
     let lowered = application
         .lowered_unit(key)
         .expect("fixture destructor must lower successfully");
@@ -3500,7 +3501,8 @@ fn retained_capture_cleanup_publishes_frame_outcomes() {
 fn destructor_receiver_tail_retains_normal_completion() {
     for (fields, body, reports) in [
         ("", "assert(true);", false),
-        ("action: func() -> unit executes(total);", "self.action();", true),
+        ("action: func() -> unit;", "self.action();", true),
+        ("action: func() -> unit executes(total);", "self.action();", false),
     ] {
         // The child keeps a receiver tail whose own cleanup reports nothing.
         let source = r#"

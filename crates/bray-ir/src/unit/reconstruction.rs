@@ -110,7 +110,20 @@ pub fn reconstruct_with_edits(
 
     mappings.aliases = value_aliases.clone();
 
-    let reconstructed = rebuild_unit(unit, &mappings, terminators)?;
+    let runs = unit
+        .blocks_with_ids()
+        .filter(|(block, _)| mappings.block(*block).is_some())
+        .map(|(block, _)| vec![block])
+        .collect::<Vec<_>>();
+
+    let reconstructed = rebuild_unit(
+        unit,
+        &runs,
+        |storage| mappings.storage(storage).is_some(),
+        omitted_operations,
+        terminators,
+        &mappings,
+    )?;
 
     if let Err(error) = reconstructed.validate() {
         panic!("MIR reconstruction must produce a valid unit for {:?}: {error}", unit.key());
@@ -365,29 +378,29 @@ fn compact_mapping<T>(retained: &[bool], from_slot: impl Fn(u32) -> T) -> Vec<Op
     numbering.finish(from_slot)
 }
 
-fn rebuild_unit(
+/// Rebuilds `unit` with one block for each run of `runs`.
+///
+/// `mappings` names every surviving node by the identity it receives: blocks in the order of the runs, and operations
+/// and values run by run in the order the blocks list them.
+pub(super) fn rebuild_unit(
     unit: &MirUnit,
-    mappings: &MirReconstructionMappings,
+    runs: &[Vec<MirBlockId>],
+    storages: impl Fn(MirStorageId) -> bool,
+    omitted_operations: &BTreeSet<MirOperationId>,
     terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
+    mappings: &impl MirLocalIdMapping,
 ) -> Result<MirUnit, MirCapacityError> {
     let mut builder = MirUnitBuilder::for_reconstruction(unit);
 
     // Every rebuilt node owns its source anchor independently of the input snapshot.
-    for (old, block) in unit.blocks_with_ids() {
-        let Some(expected) = mappings.block(old) else {
-            continue;
-        };
+    for run in runs {
+        let first = unit.block(run[0]).expect("a surviving MIR block must resolve");
+        let actual = builder.push_block(first.source().clone(), first.kind())?;
 
-        let actual = builder.push_block(block.source().clone(), block.kind())?;
-
-        assert_eq!(actual, expected, "MIR block reconstruction order changed");
+        assert_eq!(actual, mappings.block(run[0]), "MIR block reconstruction order changed");
     }
 
-    for (old, storage) in unit.storages_with_ids() {
-        let Some(expected) = mappings.storage(old) else {
-            continue;
-        };
-
+    for (old, storage) in unit.storages_with_ids().filter(|(old, _)| storages(*old)) {
         let actual = match storage.addresses() {
             Some(addressed) => {
                 let mut addressed = addressed.clone();
@@ -399,30 +412,26 @@ fn rebuild_unit(
             None => builder.push_storage(storage.source().clone(), storage.kind().clone(), storage.ty())?,
         };
 
-        assert_eq!(actual, expected, "MIR storage reconstruction order changed");
+        assert_eq!(actual, mappings.storage(old), "MIR storage reconstruction order changed");
     }
 
-    for (old, block) in unit.blocks_with_ids() {
-        let Some(mapped) = mappings.block(old) else {
-            continue;
-        };
+    for run in runs {
+        let mapped = mappings.block(run[0]);
+        let first = unit.block(run[0]).expect("a surviving MIR block must resolve");
 
-        for parameter in block.parameters() {
+        for parameter in first.parameters() {
             let value = unit.value(*parameter).expect("a surviving MIR block parameter must resolve");
             let actual = builder.push_block_parameter(mapped, value.source().clone(), value.ty())?;
 
-            assert_eq!(
-                Some(actual),
-                mappings.value(*parameter),
-                "MIR value reconstruction order changed"
-            );
+            assert_eq!(actual, mappings.value(*parameter), "MIR value reconstruction order changed");
         }
 
-        for operation in block.operations() {
-            let Some(expected) = mappings.operation(*operation) else {
-                continue;
-            };
+        let operations = run
+            .iter()
+            .flat_map(|block| unit.block(*block).expect("a surviving MIR block must resolve").operations())
+            .filter(|operation| !omitted_operations.contains(operation));
 
+        for operation in operations {
             let data = unit.operation(*operation).expect("surviving MIR operation must resolve");
             let mut kind = data.kind().clone();
 
@@ -434,26 +443,20 @@ fn rebuild_unit(
 
             let commit = builder.push_operation(mapped, data.source().clone(), kind, result)?;
 
-            assert_eq!(commit.operation(), expected, "MIR operation reconstruction order changed");
-
             assert_eq!(
                 commit.result(),
-                data.result().and_then(|result| mappings.value(result)),
+                data.result().map(|result| mappings.value(result)),
                 "MIR operation result reconstruction order changed"
             );
         }
-    }
 
-    for (old, block) in unit.blocks_with_ids() {
-        let Some(mapped) = mappings.block(old) else {
-            continue;
-        };
-
-        let mut kind = terminators.get(&old).unwrap_or_else(|| block.terminator().kind()).clone();
+        let last = *run.last().expect("a run holds at least one block");
+        let terminator = unit.block(last).expect("a surviving MIR block must resolve").terminator();
+        let mut kind = terminators.get(&last).unwrap_or_else(|| terminator.kind()).clone();
 
         remap_terminator(&mut kind, mappings);
 
-        builder.set_terminator(mapped, block.terminator().source().clone(), kind);
+        builder.set_terminator(mapped, terminator.source().clone(), kind);
     }
 
     if let Some(descriptor) = unit.frame_descriptor() {
@@ -471,7 +474,7 @@ fn rebuild_unit(
         builder.set_cleanup_continuation(Some(continuation));
     }
 
-    Ok(builder.finish(MirLocalIdMapping::block(mappings, unit.entry())))
+    Ok(builder.finish(mappings.block(unit.entry())))
 }
 
 fn local_index(unit: &MirUnit, owner: crate::MirUnitId, index: Option<usize>, length: usize, kind: &str) -> usize {

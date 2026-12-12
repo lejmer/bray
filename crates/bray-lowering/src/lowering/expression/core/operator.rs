@@ -1,6 +1,6 @@
 use bray_bound_tree::{
     BoundAssignmentOperator, BoundCallResult, BoundExpressionId, BoundOperator, ConversionTarget, OperatorTarget,
-    SelectedConversion, StorageAccessPurpose, StorageOperationStatus,
+    SelectedConversion, StorageAccessPurpose,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
@@ -443,9 +443,9 @@ impl Lowerer<'_> {
             panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
-        let decision = self.storage_decision(id.into(), |purpose| purpose == StorageAccessPurpose::Write);
+        let plan = self.storage_access_plan(id.into(), |purpose| purpose == StorageAccessPurpose::Write);
 
-        let (current, destination) = match self.lower_access_place(*destination_id, decision.access(), current)? {
+        let (current, destination) = match self.lower_access_place(*destination_id, plan.access(), current)? {
             super::super::access::LoweredPlace::Continuing { block, place } => (block, place),
             super::super::access::LoweredPlace::Terminated(completion) => {
                 return Ok(completion);
@@ -476,14 +476,6 @@ impl Lowerer<'_> {
         let Some(current) = value.block else {
             return Ok(value);
         };
-
-        // The write occurs after the replacement value returns. Destination evaluation can
-        // continue even when a non-returning replacement makes the write unreachable.
-        assert_eq!(
-            decision.status(),
-            StorageOperationStatus::Valid,
-            "executed access must be reachable: {destination_id:?}"
-        );
 
         let Some(mut value) = value.value else {
             panic!(
@@ -583,10 +575,6 @@ impl Lowerer<'_> {
             current,
             Self::retained_source(&source),
         )?;
-
-        if self.terminate_noncompleting_invocation(id.into(), current, &source)? {
-            return Ok(LoweredExpression::terminated(source));
-        }
 
         Ok(LoweredExpression::continuing(current, Some(value), source))
     }

@@ -25,9 +25,9 @@ impl Lowerer<'_> {
             IterationSourceMode::Move => return self.lower_expression(expression, current),
         };
 
-        let decision = self.storage_decision(invocation, |purpose| purpose == StorageAccessPurpose::Borrow(kind));
+        let plan = self.storage_access_plan(invocation, |purpose| purpose == StorageAccessPurpose::Borrow(kind));
 
-        self.lower_materialized_access_place_with(expression, decision.access(), current, |lowerer, current, place| {
+        self.lower_materialized_access_place_with(expression, plan.access(), current, |lowerer, current, place| {
             let source = lowerer.expression_source(expression);
 
             Ok(LoweredExpression::continuing(current, Some(MirOperand::Copy(place)), source))

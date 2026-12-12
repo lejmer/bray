@@ -238,6 +238,12 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
         self.may_unwind
     }
 
+    /// Returns whether this phase can complete normally and still leave a report of a cleanup incident to its caller.
+    /// Every cleanup of `total` execution resolves, and `pure` execution owns no run that could leave an incident.
+    pub fn may_report_completion(&self) -> bool {
+        self.execution_properties.is_empty()
+    }
+
     /// Returns whether execution can enter cancellation for its current run.
     pub const fn current_run_cancellation(&self) -> CurrentRunCancellation {
         self.current_run_cancellation
@@ -354,28 +360,9 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
         self
     }
 
-    /// Replaces the invocation's current-run cancellation while retaining its other contracts.
-    pub fn with_invocation_current_run_cancellation(mut self, cancellation: CurrentRunCancellation) -> Self {
-        Arc::make_mut(&mut self.invocation).current_run_cancellation = cancellation;
-
-        self
-    }
-
-    /// Returns the cancellation that a selected signature establishes before its body is checked.
-    /// Only a total Bray invocation, or a foreign one, excludes current-run cancellation.
-    pub fn with_signature_cancellation(self, abi: crate::CallableAbi) -> Self {
-        let total = self
-            .invocation
-            .execution_properties()
-            .contains(&crate::ExecutionProperty::Total);
-
-        let cancellation = if abi == crate::CallableAbi::Bray && !total {
-            CurrentRunCancellation::MayEnter
-        } else {
-            CurrentRunCancellation::NotEntered
-        };
-
-        self.with_invocation_current_run_cancellation(cancellation)
+    /// Returns the behavior of the phase that executes the body.
+    pub fn body(&self) -> &CallablePhaseBehavior<I> {
+        self.deferred_execution().unwrap_or(self.invocation())
     }
 
     /// Returns behavior retained until deferred async execution.

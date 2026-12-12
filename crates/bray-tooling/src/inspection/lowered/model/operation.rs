@@ -203,13 +203,6 @@ fn operation_parts(
 
             "store"
         }
-        MirOperationKind::TakeIncomingReport { destination, normal_report } => {
-            parts.place("destination", destination, context)?;
-
-            parts.optional_operand("normal_report", normal_report.as_ref(), context)?;
-
-            "take_incoming_report"
-        }
         MirOperationKind::SuppressReport { report, incident, runtime } => {
             report_suppression_parts(report, incident, *runtime, parts, context)?;
 

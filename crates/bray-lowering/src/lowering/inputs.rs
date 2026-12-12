@@ -77,7 +77,7 @@ impl Lowerer<'_> {
         selection: &bray_bound_tree::SelectedCall,
         argument: &SelectedArgument,
         arguments: &mut Vec<MirCallArgument>,
-    ) -> Result<Option<MirBlockId>, LoweringError> {
+    ) -> Result<MirBlockId, LoweringError> {
         let SelectedArgument::Default { parameter, ordinal, provider, ty } = argument else {
             panic!("selected default input retains its provider and parameter");
         };
@@ -136,9 +136,7 @@ impl Lowerer<'_> {
 
         let site = bray_bound_tree::BoundExecutionSite::CallInput { expression: id, ordinal: input };
 
-        let Some((current, value)) = self.lower_default_value(site, current, source, default, *ty)? else {
-            return Ok(None);
-        };
+        let (current, value) = self.lower_default_value(site, current, source, default, *ty)?;
 
         arguments.push(MirCallArgument::Explicit {
             parameter: Some(*parameter),
@@ -146,7 +144,7 @@ impl Lowerer<'_> {
             value,
         });
 
-        Ok(Some(current))
+        Ok(current)
     }
 
     pub(super) fn lower_default_value(
@@ -156,23 +154,21 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
         call: MirCall,
         ty: TypeId,
-    ) -> Result<Option<(MirBlockId, MirOperand)>, LoweringError> {
+    ) -> Result<(MirBlockId, MirOperand), LoweringError> {
+        let expression = site.expression().expect("a call input belongs to its call");
+
         let (current, value) = self.push_checked_value_operation(
-            site,
+            expression,
             current,
             Self::retained_source(source),
             MirOperationKind::Call(call),
             ty,
         )?;
 
-        if self.terminate_noncompleting_invocation(site, current, source)? {
-            return Ok(None);
-        }
-
         let ty = self.builder.operand_type(&value);
         let value = self.materialize_call_input(site, current, source, value, ty)?;
 
-        Ok(Some((current, value)))
+        Ok((current, value))
     }
 
     fn default_callable_owner(
@@ -256,7 +252,6 @@ impl Lowerer<'_> {
     pub(super) fn consume_staged_input(
         &mut self,
         input: bray_bound_tree::BoundExecutionSite,
-        expression: BoundExpressionId,
         block: MirBlockId,
         source: &MirSourceAnchor,
         value: MirOperand,
@@ -264,7 +259,7 @@ impl Lowerer<'_> {
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         use bray_bound_tree::StorageAccessPurpose;
 
-        let Some(decision) = self.find_storage_decision_matching(input, |plan| {
+        let Some(plan) = self.find_storage_plan_matching(input, |plan| {
             matches!(
                 plan.purpose(),
                 StorageAccessPurpose::ValueTransfer | StorageAccessPurpose::Move | StorageAccessPurpose::Copy,
@@ -277,7 +272,7 @@ impl Lowerer<'_> {
             return Ok((block, value));
         };
 
-        if decision.purpose() != StorageAccessPurpose::Move
+        if self.input.storage_plan().effective_purpose(plan) != StorageAccessPurpose::Move
             || matches!(
                 self.input.semantic_values().type_data(place.ty()),
                 bray_symbols::TypeData::Borrow { .. }
@@ -286,8 +281,8 @@ impl Lowerer<'_> {
             return Ok((block, MirOperand::Copy(place)));
         }
 
-        let block = if admits_receiver && self.moves_destructor_receiver(decision.access()) {
-            self.admit_outgoing_owner(expression, block, source, place.ty())?
+        let block = if admits_receiver && self.moves_destructor_receiver(plan.access()) {
+            self.admit_outgoing_owner(block, source, place.ty())?
         } else {
             block
         };

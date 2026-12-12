@@ -47,20 +47,20 @@ impl Lowerer<'_> {
     ) -> Result<LoweredExpression, LoweringError> {
         let expression_type = self.expression_type(expression);
 
-        let decision = self
-            .find_storage_decision_reaching(expression, expression_type, |purpose| {
+        let plan = self
+            .find_storage_plan_reaching(expression, expression_type, |purpose| {
                 matches!(
                     purpose,
                     StorageAccessPurpose::Copy | StorageAccessPurpose::Move | StorageAccessPurpose::ValueTransfer
                 )
             })
             .or_else(|| {
-                self.find_storage_decision_reaching(expression, expression_type, |purpose| {
+                self.find_storage_plan_reaching(expression, expression_type, |purpose| {
                     purpose == StorageAccessPurpose::Read
                 })
             })
             .or_else(|| {
-                self.find_storage_decision_reaching(expression, expression_type, |purpose| {
+                self.find_storage_plan_reaching(expression, expression_type, |purpose| {
                     matches!(
                         purpose,
                         StorageAccessPurpose::Member
@@ -72,13 +72,14 @@ impl Lowerer<'_> {
             })
             .unwrap_or_else(|| panic!("lowering contract violation: MissingStorageAccess {expression:?}"));
 
+        let purpose = self.input.storage_plan().effective_purpose(plan);
         let source = self.expression_source(expression);
 
-        self.lower_access_place_with(expression, decision.access(), current, |lowerer, block, mut place| {
+        self.lower_access_place_with(expression, plan.access(), current, |lowerer, block, mut place| {
             let entry_borrow = lowerer
                 .input
                 .storage_plan()
-                .root_identity(decision.access())
+                .root_identity(plan.access())
                 .and_then(|identity| lowerer.input.storage_plan().identity(identity))
                 .is_some_and(|identity| {
                     matches!(
@@ -112,7 +113,7 @@ impl Lowerer<'_> {
 
             let borrowed = matches!(lowerer.input.semantic_values().type_data(place.ty()), TypeData::Borrow { .. });
 
-            let block = if decision.purpose() == StorageAccessPurpose::Move
+            let block = if purpose == StorageAccessPurpose::Move
                 && !borrowed
                 && bray_bound_tree::storage_expression_republishes_destructor_receiver(
                     lowerer.input.unit(),
@@ -121,12 +122,12 @@ impl Lowerer<'_> {
                 )
                 .is_some()
             {
-                lowerer.admit_outgoing_owner(expression, block, &source, place.ty())?
+                lowerer.admit_outgoing_owner(block, &source, place.ty())?
             } else {
                 block
             };
 
-            let operand = match decision.purpose() {
+            let operand = match purpose {
                 StorageAccessPurpose::Move if borrowed => MirOperand::Copy(place),
                 StorageAccessPurpose::Move => MirOperand::Move(place),
                 StorageAccessPurpose::Read
@@ -139,7 +140,7 @@ impl Lowerer<'_> {
                 _ => {
                     panic!(
                         "lowering contract violation: UnsupportedStorageAccess {value:?}",
-                        value = decision.access()
+                        value = plan.access()
                     );
                 }
             };

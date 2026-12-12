@@ -55,13 +55,6 @@ pub(super) fn remap_operation(operation: &mut MirOperationKind, mappings: &impl 
             destination.remap_local_ids(mappings);
             value.remap_local_ids(mappings);
         }
-        MirOperationKind::TakeIncomingReport { destination, normal_report } => {
-            destination.remap_local_ids(mappings);
-
-            if let Some(report) = normal_report {
-                report.remap_local_ids(mappings);
-            }
-        }
         MirOperationKind::SuppressReport { report, incident, .. } => {
             report.remap_local_ids(mappings);
             incident.remap_local_ids(mappings);
@@ -204,26 +197,21 @@ pub(super) fn remap_terminator(terminator: &mut MirTerminatorKind, mappings: &im
             remap_cleanup_edge(&mut edges.panicked, mappings);
             remap_cleanup_edge(&mut edges.cancelled, mappings);
         }
-        MirTerminatorKind::TakeCallReport { completed, report } => {
+        MirTerminatorKind::CheckCallReport { completed, reported } => {
             remap_edge(completed, mappings);
-            report.remap_local_ids(mappings);
+            remap_report_edge(reported, mappings);
         }
         MirTerminatorKind::CheckCallOutcome {
             completed,
+            reported,
             panicked,
             cancelled,
-            completed_report,
             returned_input,
         } => {
             remap_edge(completed, mappings);
 
-            if let Some(report) = completed_report {
-                report.remap_local_ids(mappings);
-            }
-
-            for failure in [panicked, cancelled] {
-                failure.target = mappings.block(failure.target);
-                failure.report.remap_local_ids(mappings);
+            for edge in reported.as_deref_mut().into_iter().chain([panicked, cancelled]) {
+                remap_report_edge(edge, mappings);
             }
 
             *returned_input = returned_input.map(|storage| mappings.storage(storage));
@@ -307,6 +295,11 @@ fn remap_edge(edge: &mut MirEdge, mappings: &impl MirLocalIdMapping) {
     for argument in Arc::make_mut(&mut edge.arguments) {
         argument.remap_local_ids(mappings);
     }
+}
+
+pub(super) fn remap_report_edge(edge: &mut crate::MirCallReportEdge, mappings: &impl MirLocalIdMapping) {
+    remap_edge(&mut edge.edge, mappings);
+    edge.report.remap_local_ids(mappings);
 }
 
 fn remap_cleanup_edge(cleanup: &mut MirCleanupEdge, mappings: &impl MirLocalIdMapping) {

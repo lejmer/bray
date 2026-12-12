@@ -56,5 +56,9 @@ pub fn prune_cleanup(
 
     let reports = MirCleanupReports { of: reports, incidents };
 
-    Ok(bray_ir::prune_cleanup(MirConstructionCapability::obtain(), unit, &reports)?)
+    Ok(bray_ir::prune_cleanup(
+        MirConstructionCapability::obtain(),
+        unit,
+        Some(&reports),
+    )?)
 }

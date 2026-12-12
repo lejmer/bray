@@ -75,7 +75,7 @@ impl Lowerer<'_> {
             return Ok(lowered);
         }
 
-        if let Some(operation) = self.input.storage_flow().checked_memory_operation(id) {
+        if let Some(operation) = self.input.memory_operation(id) {
             return self.lower_memory_call(id, current, source, &selection, operation);
         }
 
@@ -172,14 +172,8 @@ impl Lowerer<'_> {
         for argument in selection.arguments() {
             match argument {
                 argument @ SelectedArgument::Default { .. } => {
-                    let continuation =
+                    current =
                         self.lower_default_call_input(id, current, &source, selection, argument, &mut arguments)?;
-
-                    let Some(continuation) = continuation else {
-                        return Ok(LoweredExpression::terminated(source));
-                    };
-
-                    current = continuation;
                 }
                 SelectedArgument::Explicit { parameter, ordinal, .. } => {
                     let lowered = self.lower_selected_argument_input(id, argument, current, &source)?;
@@ -207,7 +201,7 @@ impl Lowerer<'_> {
             target.expect("selected call retains its invocation target")
         };
 
-        let call = self.selected_mir_call(id, selection, target, arguments);
+        let call = self.selected_mir_call(selection, target, arguments);
 
         let (current, value) = self.lower_call_operation(id, current, Self::retained_source(&source), call)?;
 
@@ -216,7 +210,6 @@ impl Lowerer<'_> {
 
     fn selected_mir_call(
         &self,
-        expression: BoundExpressionId,
         selection: &bray_bound_tree::SelectedCall,
         target: MirCallTarget,
         arguments: Vec<MirCallArgument>,
@@ -226,9 +219,7 @@ impl Lowerer<'_> {
             target,
             selection.resolution().result(),
             arguments,
-            selection.phase_behaviors().clone().with_invocation_may_unwind(
-                !self.input.call_cannot_unwind(expression) && selection.phase_behaviors().invocation().may_unwind(),
-            ),
+            selection.phase_behaviors().clone(),
             selection.contract().cloned(),
             selection.resolution().implementation_witnesses().iter().copied(),
             selection.resolution().trait_dispatch(),

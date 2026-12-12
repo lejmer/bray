@@ -1,5 +1,5 @@
 use super::super::mapping::{LocalIds, concrete_type, copy_unit_layout, predict_results};
-use super::control::{copy_inline_body, copy_operation, store};
+use super::control::{InlineExits, copy_inline_body, copy_operation, store};
 use super::values::InlineValues;
 use crate::unit::local_id_remap::{MirLocalIdMapping, remap_terminator};
 use crate::{
@@ -52,20 +52,23 @@ pub fn inline_call(
         return Ok(None);
     };
 
+    let result = operation.result().map(|value| (value, call.result().ty()));
     let last = call_block.operations().last() == Some(&site);
 
-    let (mut continuation, report, failure) = match call_block.terminator().kind() {
-        MirTerminatorKind::CheckCallOutcome {
-            completed, completed_report, panicked, cancelled, ..
-        } if last => (
+    let (mut continuation, exits) = match call_block.terminator().kind() {
+        MirTerminatorKind::CheckCallOutcome { completed, reported, panicked, cancelled, .. } if last => (
             MirTerminatorKind::Goto(completed.clone()),
-            completed_report.as_ref(),
-            Some((panicked, cancelled)),
+            InlineExits {
+                result,
+                reported: reported.as_deref(),
+                failure: Some((panicked, cancelled)),
+            },
         ),
-        MirTerminatorKind::TakeCallReport { completed, report } if last => {
-            (MirTerminatorKind::Goto(completed.clone()), Some(report), None)
-        }
-        kind if !call.may_propagate_panic() => (kind.clone(), None, None),
+        MirTerminatorKind::CheckCallReport { completed, reported } if last => (
+            MirTerminatorKind::Goto(completed.clone()),
+            InlineExits { result, reported: Some(reported), failure: None },
+        ),
+        kind if !call.may_propagate_panic() => (kind.clone(), InlineExits { result, reported: None, failure: None }),
         _ => return Ok(None),
     };
 
@@ -77,21 +80,11 @@ pub fn inline_call(
         })
         .collect::<BTreeMap<_, _>>();
 
-    let result_type = operation.result().map(|_| call.result().ty());
-
     let Some(conversions) = matched_arguments(caller, callee, call, &parameters, concrete_types, caller_types) else {
         return Ok(None);
     };
 
-    if !body_is_compatible(
-        caller,
-        callee,
-        call_block.kind(),
-        result_type,
-        concrete_types,
-        report,
-        failure.is_some(),
-    ) {
+    if !body_is_compatible(caller, callee, call_block.kind(), concrete_types, exits) {
         return Ok(None);
     }
 
@@ -109,9 +102,9 @@ pub fn inline_call(
 
     let join = builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
 
-    if let Some(result) = operation.result() {
+    if let Some((result, ty)) = result {
         caller_ids.values[result.to_index().expect("valid result")] =
-            Some(builder.push_block_parameter(join, source.clone(), result_type.expect("call result type"))?);
+            Some(builder.push_block_parameter(join, source.clone(), ty)?);
     }
 
     let scalar_inputs = if scalar_parameters {
@@ -124,7 +117,7 @@ pub fn inline_call(
         caller,
         callee,
         (site, call_block),
-        (join, &mut continuation),
+        join,
         &scalar_inputs,
         &callee_ids,
         &mut builder,
@@ -148,7 +141,7 @@ pub fn inline_call(
         for id in block.operations() {
             if *id == site {
                 // Evaluate every argument exactly once before entering the callee. The saved
-                // caller values survive all callee blocks, including report-only failure edges.
+                // caller values survive all callee blocks.
                 entry_arguments = initialize_parameters(
                     caller,
                     callee,
@@ -159,16 +152,6 @@ pub fn inline_call(
                     &mut builder,
                     scalar_parameters,
                 )?;
-
-                for (value, place) in &values.spills {
-                    store(
-                        &mut builder,
-                        destination,
-                        &source,
-                        place.clone(),
-                        MirOperand::Value(caller_ids.value(*value)),
-                    )?;
-                }
 
                 entry_arguments.extend(
                     values
@@ -197,15 +180,7 @@ pub fn inline_call(
         builder.set_terminator(caller_ids.block(old), block.terminator().source().clone(), kind);
     }
 
-    copy_inline_body(
-        callee,
-        &mut callee_ids,
-        &mut builder,
-        (join, report),
-        failure,
-        &mut caller_ids,
-        &values,
-    )?;
+    copy_inline_body(callee, &mut callee_ids, &mut builder, join, exits, &mut caller_ids, &values)?;
 
     values.map_caller(&mut caller_ids, values.continuation.values().copied());
 
@@ -410,10 +385,8 @@ fn body_is_compatible(
     caller: &MirUnit,
     callee: &MirUnit,
     kind: MirBlockKind,
-    result: Option<TypeId>,
     types: &BTreeMap<TypeId, TypeId>,
-    normal_report: Option<&MirPlace>,
-    has_failure: bool,
+    exits: InlineExits<'_>,
 ) -> bool {
     matches!(caller.kind(), MirUnitKind::Synchronous)
         && matches!(callee.kind(), MirUnitKind::Synchronous)
@@ -431,13 +404,16 @@ fn body_is_compatible(
             .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Return { .. }))
         && callee.blocks().iter().all(|block| match block.terminator().kind() {
             MirTerminatorKind::Return { value, report } => {
-                (report.is_none() || normal_report.is_some())
-                    && value
-                        .as_ref()
-                        .map(|value| concrete_type(callee.operand_type(value).expect("return type"), types))
-                        == result
+                (report.is_none() || exits.reported.is_some())
+                    && value.as_ref().is_none_or(|value| {
+                        let returned = concrete_type(callee.operand_type(value).expect("return type"), types);
+
+                        exits.result.is_some_and(|(_, ty)| returned == ty)
+                    })
             }
-            MirTerminatorKind::PropagatePanic { .. } | MirTerminatorKind::PropagateCancellation { .. } => has_failure,
+            MirTerminatorKind::PropagatePanic { .. } | MirTerminatorKind::PropagateCancellation { .. } => {
+                exits.failure.is_some()
+            }
             MirTerminatorKind::RangeIterate { .. }
             | MirTerminatorKind::Suspend { .. }
             | MirTerminatorKind::ForwardRunResult { .. }

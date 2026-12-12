@@ -110,7 +110,7 @@ pub(super) fn validate_terminator(
             validate_cleanup_start(unit, block_id, edges.panicked())?;
             validate_cleanup_start(unit, block_id, edges.cancelled())?;
         }
-        MirTerminatorKind::TakeCallReport { completed, report } => {
+        MirTerminatorKind::CheckCallReport { completed, reported } => {
             if !block
                 .operations()
                 .last()
@@ -127,23 +127,19 @@ pub(super) fn validate_terminator(
             }
 
             validate_local_edge(unit, block_id, block.kind(), completed)?;
-            validate_place(unit, report, block_id, None)?;
+            validate_report_edge(unit, block_id, block.kind(), reported)?;
         }
         MirTerminatorKind::CheckCallOutcome {
             completed,
+            reported,
             panicked,
             cancelled,
-            completed_report,
             returned_input,
         } => {
             validate_call_outcome_check(unit, block_id, block, completed, *returned_input)?;
 
-            for failure in [panicked, cancelled] {
-                validate_call_failure_edge(unit, block_id, block.kind(), failure)?;
-            }
-
-            if let Some(report) = completed_report {
-                validate_place(unit, report, block_id, None)?;
+            for edge in reported.as_deref().into_iter().chain([panicked, cancelled]) {
+                validate_report_edge(unit, block_id, block.kind(), edge)?;
             }
         }
         MirTerminatorKind::BeginCleanup(edge) => {
@@ -186,7 +182,7 @@ pub(super) fn validate_terminator(
                 | MirTerminatorKind::InlineAssembly(_)
                 | MirTerminatorKind::ContinueCleanup(_)
                 | MirTerminatorKind::CheckCallOutcome { .. }
-                | MirTerminatorKind::TakeCallReport { .. }
+                | MirTerminatorKind::CheckCallReport { .. }
                 | MirTerminatorKind::Return { value: None, report: None }
                 | MirTerminatorKind::Unreachable
                 | MirTerminatorKind::PropagatePanic { .. }
@@ -278,25 +274,16 @@ fn validate_iteration_item(
     Ok(())
 }
 
-fn validate_call_failure_edge(
+fn validate_report_edge(
     unit: &MirUnit,
     source: MirBlockId,
     source_kind: MirBlockKind,
-    edge: &crate::MirCallFailureEdge,
+    edge: &crate::MirCallReportEdge,
 ) -> Result<(), MirValidationError> {
-    let site = MirValidationSite::Terminator(source);
+    validate_local_edge(unit, source, source_kind, edge.edge())?;
+    validate_place(unit, edge.report(), source, None)?;
 
-    let block = find_block(unit, edge.target(), site)?;
-
-    if block.kind() != source_kind {
-        return Err(site.error(Rule::CallFailureTargetKind).about(edge.target()));
-    }
-
-    if !block.parameters().is_empty() {
-        return Err(site.error(Rule::CallFailureTargetParameters).about(edge.target()));
-    }
-
-    validate_place(unit, edge.report(), source, None)
+    Ok(())
 }
 
 fn validate_call_outcome_check(

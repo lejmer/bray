@@ -592,8 +592,8 @@ impl Lowerer<'_> {
             return self.transferred_operand(*inner, MirOperand::Move(place));
         }
 
-        let decision = self
-            .find_storage_decision_matching(AnyBoundNodeId::Pattern(pattern).into(), |plan| {
+        let plan = self
+            .find_storage_plan_matching(AnyBoundNodeId::Pattern(pattern).into(), |plan| {
                 matches!(
                     plan.purpose(),
                     StorageAccessPurpose::Copy | StorageAccessPurpose::Move | StorageAccessPurpose::ValueTransfer
@@ -605,7 +605,7 @@ impl Lowerer<'_> {
             })
             .unwrap_or_else(|| panic!("a consuming pattern must have a planned transfer, pattern: {pattern:?}"));
 
-        if decision.purpose() == StorageAccessPurpose::Copy {
+        if self.input.storage_plan().effective_purpose(plan) == StorageAccessPurpose::Copy {
             MirOperand::Copy(place)
         } else {
             MirOperand::Move(place)

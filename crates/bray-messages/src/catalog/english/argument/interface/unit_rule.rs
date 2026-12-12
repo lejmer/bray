@@ -79,7 +79,6 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
             "refers to an anonymous function body that belongs to something other than an anonymous function"
         }
         Rule::StoreType => "stores a value whose type differs from its destination type",
-        Rule::IncomingReportType => "takes an incoming report whose type differs from its destination type",
         Rule::SuppressReportType => "suppresses a report whose type differs from its incident type",
         Rule::SuppressReportAliasing => "uses the same place for a suppressed report and its incident",
         Rule::NullableQueryOperandType => "tests a nullable operand whose type differs from the declared operand type",
@@ -166,8 +165,6 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         Rule::CallOutcomeWithoutFallibleOperation => {
             "checks a call outcome in a block whose last operation cannot panic"
         }
-        Rule::CallFailureTargetKind => "sends a failed call to a block of a different kind than the calling block",
-        Rule::CallFailureTargetParameters => "sends a failed call to a block that has parameters",
         Rule::CallFailureReturnedInput => {
             "hands back a different input after a failed call than the one the call leaves with its caller"
         }

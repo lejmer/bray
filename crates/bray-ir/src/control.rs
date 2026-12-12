@@ -222,25 +222,30 @@ pub struct MirCleanupEdge {
     pub(crate) edge: MirEdge,
 }
 
-/// Failure successor of one synchronous Bray call, retaining its report ownership.
+/// Successor of one synchronous Bray call that left a report, which the edge hands to the caller.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct MirCallFailureEdge {
-    pub(crate) target: MirBlockId,
+pub struct MirCallReportEdge {
+    pub(crate) edge: MirEdge,
     pub(crate) report: MirPlace,
 }
 
-impl MirCallFailureEdge {
-    /// Creates a failure successor that stores the propagated report before transfer.
-    pub const fn new(target: MirBlockId, report: MirPlace) -> Self {
-        Self { target, report }
+impl MirCallReportEdge {
+    /// Creates a successor that stores the call's report before the transfer.
+    pub const fn new(edge: MirEdge, report: MirPlace) -> Self {
+        Self { edge, report }
     }
 
-    /// Returns the block entered after storing the propagated report.
+    /// Returns the transfer that follows the stored report.
+    pub const fn edge(&self) -> &MirEdge {
+        &self.edge
+    }
+
+    /// Returns the block entered after storing the report.
     pub const fn target(&self) -> MirBlockId {
-        self.target
+        self.edge.target()
     }
 
-    /// Returns the caller-owned destination for the propagated report.
+    /// Returns the caller-owned destination for the report.
     pub const fn report(&self) -> &MirPlace {
         &self.report
     }
@@ -481,22 +486,22 @@ pub enum MirTerminatorKind {
         edges: MirRunResultEdges,
     },
     /// Transfer a normal report after a call proved unable to unwind.
-    TakeCallReport {
-        /// Continuation receiving the ordinary call result.
+    CheckCallReport {
+        /// Continuation after the call completed without a report.
         completed: MirEdge,
-        /// Destination receiving the call's owned report.
-        report: crate::MirPlace,
+        /// Continuation after the call completed and left a report.
+        reported: MirCallReportEdge,
     },
     /// Continue after a call with distinct normal, panic, and cancellation paths.
     CheckCallOutcome {
-        /// Normal continuation after the call completed.
+        /// Continuation after the call completed without a report.
         completed: MirEdge,
-        /// Destination for an owned report accompanying normal completion, when observed.
-        completed_report: Option<crate::MirPlace>,
+        /// Continuation after the call completed and left a report, when it may leave one.
+        reported: Option<Box<MirCallReportEdge>>,
         /// Abnormal continuation receiving the propagated panic report.
-        panicked: MirCallFailureEdge,
+        panicked: MirCallReportEdge,
         /// Cancellation continuation after ownership transferred into the call.
-        cancelled: MirCallFailureEdge,
+        cancelled: MirCallReportEdge,
         /// Storage whose value both failure continuations get back, because a failed task admission keeps no input.
         returned_input: Option<MirStorageId>,
     },
@@ -587,7 +592,20 @@ impl MirTerminatorKind {
                 visit(&mut edges.panicked.edge)?;
                 visit(&mut edges.cancelled.edge)?;
             }
-            Self::CheckCallOutcome { completed, .. } | Self::TakeCallReport { completed, .. } => visit(completed)?,
+            Self::CheckCallReport { completed, reported } => {
+                visit(completed)?;
+                visit(&mut reported.edge)?;
+            }
+            Self::CheckCallOutcome { completed, reported, panicked, cancelled, .. } => {
+                visit(completed)?;
+
+                if let Some(reported) = reported {
+                    visit(&mut reported.edge)?;
+                }
+
+                visit(&mut panicked.edge)?;
+                visit(&mut cancelled.edge)?;
+            }
             Self::BeginCleanup(cleanup)
             | Self::ContinueCleanup(cleanup)
             | Self::Panic { cleanup, .. }
@@ -631,8 +649,19 @@ impl MirTerminatorKind {
                 visit(&edges.panicked.edge);
                 visit(&edges.cancelled.edge);
             }
-            Self::CheckCallOutcome { completed, .. } | Self::TakeCallReport { completed, .. } => {
+            Self::CheckCallReport { completed, reported } => {
                 visit(completed);
+                visit(&reported.edge);
+            }
+            Self::CheckCallOutcome { completed, reported, panicked, cancelled, .. } => {
+                visit(completed);
+
+                if let Some(reported) = reported {
+                    visit(&reported.edge);
+                }
+
+                visit(&panicked.edge);
+                visit(&cancelled.edge);
             }
             Self::BeginCleanup(cleanup)
             | Self::ContinueCleanup(cleanup)
@@ -692,7 +721,7 @@ impl MirTerminatorKind {
             | Self::Suspend { .. }
             | Self::ForwardRunResult { .. }
             | Self::CheckCallOutcome { .. }
-            | Self::TakeCallReport { .. }
+            | Self::CheckCallReport { .. }
             | Self::BeginCleanup(_)
             | Self::ContinueCleanup(_)
             | Self::Panic { .. }

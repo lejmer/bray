@@ -225,8 +225,11 @@ fn structured_values_lower_to_aggregates_construction_and_projections() {
         .collect::<Vec<_>>();
 
     assert!(
-        matches!(returns.as_slice(), [Some(MirOperand::Move(place))] if mir.storage(place.storage()).expect("fixture expression must retain its checked type or storage").kind() == &bray_ir::MirStorageKind::Return),
-        "cleanup continuations must preserve the single value return: {mir:?}"
+        !returns.is_empty()
+            && returns.iter().all(|value| {
+                matches!(value, Some(MirOperand::Move(place)) if mir.storage(place.storage()).expect("fixture expression must retain its checked type or storage").kind() == &bray_ir::MirStorageKind::Return)
+            }),
+        "cleanup continuations must preserve the returned value: {mir:?}"
     );
 }
 

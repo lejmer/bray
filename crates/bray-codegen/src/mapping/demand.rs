@@ -85,13 +85,6 @@ fn collect_operation_values(operation: &MirOperationKind, demands: &mut Constant
             collect_place_values(destination, demands);
             collect_operand_value(value, demands);
         }
-        MirOperationKind::TakeIncomingReport { destination, normal_report } => {
-            collect_place_values(destination, demands);
-
-            if let Some(report) = normal_report {
-                collect_operand_value(report, demands);
-            }
-        }
         MirOperationKind::SuppressReport { report, incident, .. } => {
             collect_place_values(report, demands);
             collect_place_values(incident, demands);
@@ -200,21 +193,16 @@ fn collect_terminator_values(terminator: &MirTerminatorKind, demands: &mut Const
             collect_cleanup_edge_values(edges.panicked(), demands);
             collect_cleanup_edge_values(edges.cancelled(), demands);
         }
-        MirTerminatorKind::TakeCallReport { completed, report } => {
+        MirTerminatorKind::CheckCallReport { completed, reported } => {
             collect_edge_values(completed, demands);
-            collect_place_values(report, demands);
+            collect_report_edge_values(reported, demands);
         }
-        MirTerminatorKind::CheckCallOutcome {
-            completed, panicked, cancelled, completed_report, ..
-        } => {
+        MirTerminatorKind::CheckCallOutcome { completed, reported, panicked, cancelled, .. } => {
             collect_edge_values(completed, demands);
 
-            if let Some(report) = completed_report {
-                collect_place_values(report, demands);
+            for edge in reported.as_deref().into_iter().chain([panicked, cancelled]) {
+                collect_report_edge_values(edge, demands);
             }
-
-            collect_place_values(panicked.report(), demands);
-            collect_place_values(cancelled.report(), demands);
         }
         MirTerminatorKind::BeginCleanup(edge) | MirTerminatorKind::ContinueCleanup(edge) => {
             collect_cleanup_edge_values(edge, demands);
@@ -318,6 +306,11 @@ fn collect_edge_values(edge: &MirEdge, demands: &mut ConstantDemands) {
     collect_operands(edge.arguments(), demands);
 }
 
+fn collect_report_edge_values(edge: &bray_ir::MirCallReportEdge, demands: &mut ConstantDemands) {
+    collect_place_values(edge.report(), demands);
+    collect_edge_values(edge.edge(), demands);
+}
+
 fn collect_cleanup_edge_values(edge: &MirCleanupEdge, demands: &mut ConstantDemands) {
     collect_edge_values(edge.edge(), demands);
 }
@@ -370,7 +363,7 @@ fn collect_operand_value(operand: &MirOperand, demands: &mut ConstantDemands) {
 #[cfg(test)]
 mod tests {
     use bray_ir::{
-        MirBlockId, MirCallFailureEdge, MirEdge, MirOperand, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
+        MirBlockId, MirCallReportEdge, MirEdge, MirOperand, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
         MirTerminatorKind, MirUnitId,
     };
     use bray_symbols::{ConstantValueData, ConstantValueKind, SemanticValueStore, TypeData};
@@ -403,10 +396,10 @@ mod tests {
 
         let terminator = MirTerminatorKind::CheckCallOutcome {
             completed: MirEdge::new(MirBlockId::from_slot(unit, 1), []),
-            panicked: MirCallFailureEdge::new(MirBlockId::from_slot(unit, 2), report(constants[0])),
-            cancelled: MirCallFailureEdge::new(MirBlockId::from_slot(unit, 3), report(constants[1])),
+            panicked: MirCallReportEdge::new(MirEdge::new(MirBlockId::from_slot(unit, 2), []), report(constants[0])),
+            cancelled: MirCallReportEdge::new(MirEdge::new(MirBlockId::from_slot(unit, 3), []), report(constants[1])),
             returned_input: None,
-            completed_report: None,
+            reported: None,
         };
 
         let mut demands = super::demanded_constants([]);

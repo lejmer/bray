@@ -69,7 +69,7 @@ impl Lowerer<'_> {
 
             (Some(count), Some((element_type, range)))
         } else {
-            current = self.admit_outgoing_owner(result_id, current, &source, result_type)?;
+            current = self.admit_outgoing_owner(current, &source, result_type)?;
 
             let integer = self.representation_type(RepresentationRole::ScalarUsize)?;
             let zero = crate::operand::integer_constant(self.input.semantic_values(), integer, 0)?;
@@ -104,7 +104,6 @@ impl Lowerer<'_> {
             )?;
 
             let (completed, empty) = self.finish_typed_call_panic_check(
-                result_id,
                 current,
                 &source,
                 &empty,

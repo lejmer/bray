@@ -28,6 +28,21 @@ pub fn expand_lifecycle_continuations<C: SyntheticLoweringContext + ?Sized>(
         return Ok(None);
     }
 
+    // A cleanup expands into the blocks that follow it, so one that another operation follows would never expand.
+    for block in unit.blocks() {
+        let mut operations = block
+            .operations()
+            .iter()
+            .map(|operation| unit.operation(*operation).expect("a block lists operations of its body"))
+            .skip_while(|operation| selected_cleanup(operation.kind()).is_none());
+
+        assert!(
+            operations.all(|operation| selected_cleanup(operation.kind()).is_some()),
+            "cleanup that can suspend must end its block in {:?}",
+            unit.key()
+        );
+    }
+
     let mut lowerer = SyntheticLowerer {
         context,
         abandoned: None,

@@ -108,6 +108,11 @@ impl CleanupOutcome {
         self
     }
 
+    /// Returns the place of the collected report.
+    pub(crate) const fn report_place(&self) -> &MirPlace {
+        &self.report
+    }
+
     pub(crate) fn report(&self) -> MirOperand {
         // The move operand owns its path while this builder retains the storage identity.
         MirOperand::Move(self.report.clone())

@@ -333,8 +333,7 @@ impl MirOperationKind {
                     ty: *error,
                 });
             }
-            Self::TakeIncomingReport { .. }
-            | Self::SuppressReport { .. }
+            Self::SuppressReport { .. }
             | Self::Store { .. }
             | Self::Borrow { .. }
             | Self::Unary { .. }

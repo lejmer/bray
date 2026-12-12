@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperationKind, MirPlace, MirStorageId, MirStoreKind, MirTerminatorKind, MirUnit,
+    MirBlockId, MirCallReportEdge, MirOperand, MirOperationKind, MirPlace, MirStorageId, MirStoreKind,
+    MirTerminatorKind, MirUnit,
 };
 
 /// The report storage that every failure propagation of a unit moves to its caller,
@@ -207,24 +208,19 @@ pub(in crate::translation::unit) fn local_outcome_aliases(
 
         let terminator = block.terminator().kind();
 
-        let receiving: Vec<(MirStorageId, MirBlockId)> = match terminator {
-            MirTerminatorKind::CheckCallOutcome {
-                completed, panicked, cancelled, completed_report, ..
-            } => [
-                (Some(panicked.report()), panicked.target()),
-                (Some(cancelled.report()), cancelled.target()),
-                (completed_report.as_ref(), completed.target()),
-            ]
-            .into_iter()
-            .filter_map(|(report, target)| {
-                report.filter(|report| whole(report)).map(|report| (report.storage(), target))
-            })
-            .collect(),
-            MirTerminatorKind::TakeCallReport { completed, report } if whole(report) => {
-                vec![(report.storage(), completed.target())]
+        let edges: Vec<&MirCallReportEdge> = match terminator {
+            MirTerminatorKind::CheckCallOutcome { reported, panicked, cancelled, .. } => {
+                [panicked, cancelled].into_iter().chain(reported.as_deref()).collect()
             }
+            MirTerminatorKind::CheckCallReport { reported, .. } => vec![reported],
             _ => Vec::new(),
         };
+
+        let receiving: Vec<(MirStorageId, MirBlockId)> = edges
+            .into_iter()
+            .filter(|edge| whole(edge.report()))
+            .map(|edge| (edge.report().storage(), edge.target()))
+            .collect();
 
         let receivers: BTreeSet<_> = receiving.iter().map(|(storage, _)| *storage).collect();
 
@@ -309,7 +305,7 @@ fn consumed_before_calls(unit: &MirUnit, start: MirBlockId, storage: MirStorageI
 
         if matches!(
             terminator,
-            MirTerminatorKind::CheckCallOutcome { .. } | MirTerminatorKind::TakeCallReport { .. }
+            MirTerminatorKind::CheckCallOutcome { .. } | MirTerminatorKind::CheckCallReport { .. }
         ) {
             return false;
         }

@@ -38,7 +38,7 @@ pub use bray_bound_tree::{
 };
 pub use continuation::MirCleanupContinuation;
 pub use control::{
-    MirCallFailureEdge, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase, MirCleanupState, MirEdge,
+    MirCallReportEdge, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase, MirCleanupState, MirEdge,
     MirInlineAssemblyTerminator, MirPatternPredicate, MirRunResultEdges, MirRunResultVariants, MirSuspensionKind,
     MirSwitchCase, MirTerminator, MirTerminatorKind,
 };

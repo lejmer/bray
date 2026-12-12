@@ -124,3 +124,8 @@ pub(in super::super) fn generated_artifacts_of_kind_with_options(
         })
         .collect()
 }
+
+/// Returns the text of each block of LLVM IR whose name starts with `name`.
+pub(in super::super) fn ir_blocks<'ir>(ir: &'ir str, name: &str) -> Vec<&'ir str> {
+    ir.split("\n\n").filter(|block| block.starts_with(name)).collect()
+}

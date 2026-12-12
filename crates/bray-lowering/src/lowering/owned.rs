@@ -84,12 +84,7 @@ pub(super) fn reach_owned_target(
         BoundCallResult::Immediate(call.result()),
         false,
         None,
-        std::sync::Arc::new(
-            signature
-                .phase_behaviors()
-                .clone()
-                .with_signature_cancellation(CallableAbi::Bray),
-        ),
+        std::sync::Arc::new(signature.phase_behaviors().clone()),
         |operation, result| builder.push_operation(block, source.clone(), operation, result),
     )?;
 

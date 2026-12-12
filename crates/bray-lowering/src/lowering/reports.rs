@@ -1,69 +1,42 @@
-use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId};
-use bray_ir::{MirBlockId, MirCleanupState, MirOperand, MirSourceAnchor};
+use bray_bound_tree::AnyBoundNodeId;
+use bray_ir::{MirBlockId, MirOperand, MirPlace, MirSourceAnchor};
 
-use crate::cleanup_outcome::{CleanupFailure, CleanupOutcome};
+use crate::cleanup_outcome::{CleanupFailure, CleanupOutcome, Completion};
 use crate::lowering::cleanup::CleanupDestination;
 use crate::lowering::{LoweringError, lowerer::Lowerer};
 
 impl Lowerer<'_> {
-    pub(in crate::lowering) fn completion_report_outcome(
-        &self,
-        occurrence: bray_bound_tree::BoundExecutionSite,
-    ) -> Option<&CleanupOutcome> {
-        if !self.input.storage_flow().completion_reports(occurrence) {
-            return None;
-        }
-
-        Some(
-            self.catch_targets
-                .last()
-                .map_or(self.pending_reports.as_ref(), |catch| catch.reports.as_ref())
-                .unwrap_or_else(|| {
-                    panic!("report-producing completion retains its checked collection: {occurrence:?}")
-                }),
-        )
-    }
-
-    pub(in crate::lowering) fn take_completion_report(
-        &mut self,
-        occurrence: bray_bound_tree::BoundExecutionSite,
-        block: MirBlockId,
-        source: &MirSourceAnchor,
-        value: &mut Option<MirOperand>,
-    ) -> Result<MirBlockId, LoweringError> {
-        // This view shares only the selected collection's immutable storage identities.
-        let outcome = self.completion_report_outcome(occurrence).cloned();
-
-        match outcome {
-            Some(outcome) => outcome
-                .take_completed_report(&mut self.builder, block, source, value)
-                .map_err(Into::into),
-            None => Ok(block),
-        }
+    /// Returns the collection that keeps the reports of completed calls until the body or the enclosing catch ends.
+    pub(in crate::lowering) fn report_collection(&self) -> &CleanupOutcome {
+        self.catch_targets
+            .last()
+            .map(|catch| &catch.reports)
+            .or(self.pending_reports.as_ref())
+            .expect("a body creates its report collection before its first call")
     }
 
     pub(super) fn allocate_pending_reports(
         &mut self,
         block: MirBlockId,
         source: &MirSourceAnchor,
-        boundary: Option<BoundExpressionId>,
-    ) -> Result<Option<CleanupOutcome>, LoweringError> {
-        if !self.input.storage_flow().has_report_collection(boundary) {
-            return Ok(None);
-        }
-
+    ) -> Result<CleanupOutcome, LoweringError> {
         let outcome = self.allocate_cleanup_outcome(source)?;
 
-        outcome.initialize_pending(&mut self.builder, block, source)?;
+        outcome.reset(&mut self.builder, block, source)?;
 
-        Ok(Some(outcome))
+        Ok(outcome)
     }
 
-    pub(super) fn pending_report(&self) -> Option<MirOperand> {
-        self.pending_reports
-            .as_ref()
-            .filter(|_| self.completion_cleanup.is_none())
-            .map(CleanupOutcome::report)
+    /// Returns the ways in which the body completes after `block`.
+    pub(super) fn completions(
+        &mut self,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        value: Option<MirOperand>,
+    ) -> Result<Vec<Completion>, LoweringError> {
+        let pending = self.pending_reports.as_ref().filter(|_| self.completion_cleanup.is_none());
+
+        CleanupOutcome::completions(pending, &mut self.builder, block, source, value).map_err(Into::into)
     }
 
     pub(super) fn forward_cleanup_incidents(
@@ -73,18 +46,14 @@ impl Lowerer<'_> {
         outcome: &CleanupOutcome,
         value: &mut Option<MirOperand>,
     ) -> Result<MirBlockId, LoweringError> {
-        let target = if self.completion_cleanup.is_some() {
-            None
-        } else {
-            self.catch_targets
-                .last()
-                .map_or(self.pending_reports.as_ref(), |catch| catch.reports.as_ref())
-        };
+        // The collection shares its storage paths while the blocks that fill it are built.
+        let target = self.completion_cleanup.is_none().then(|| self.report_collection().clone());
 
         outcome
-            .forward_incidents(&mut self.builder, block, source, target, value)
+            .forward_incidents(&mut self.builder, block, source, target.as_ref(), value)
             .map_err(Into::into)
     }
+
     pub(in crate::lowering) fn set_ordinary_destination(
         &mut self,
         block: MirBlockId,
@@ -110,15 +79,15 @@ impl Lowerer<'_> {
         let target = if start == 0 {
             self.pending_reports.as_ref()
         } else {
-            self.catch_targets[start - 1].reports.as_ref()
+            Some(&self.catch_targets[start - 1].reports)
         };
 
         let mut block = block;
 
         for catch in &self.catch_targets[start..] {
-            if let Some(reports) = &catch.reports {
-                block = reports.forward_incidents(&mut self.builder, block, source, target, &mut value)?;
-            }
+            block = catch
+                .reports
+                .forward_incidents(&mut self.builder, block, source, target, &mut value)?;
         }
 
         self.set_destination(block, source, destination, value)
@@ -136,23 +105,32 @@ impl Lowerer<'_> {
         }
     }
 
-    pub(in crate::lowering) fn has_pending_failure_reports(
-        &self,
+    /// Moves the incidents of every collection that a failure leaves behind beneath the report of that failure.
+    pub(in crate::lowering) fn join_pending_failure(
+        &mut self,
+        mut block: MirBlockId,
+        source: &MirSourceAnchor,
+        failure: &MirPlace,
         destination: CleanupDestination,
         panicking: bool,
-    ) -> bool {
+    ) -> Result<MirBlockId, LoweringError> {
         if self.completion_cleanup.is_some() {
-            return false;
+            return Ok(block);
         }
 
         let target = self.pending_failure_target(destination, panicking);
+        let body = self.pending_reports.as_ref().filter(|_| target.is_none());
 
-        (target.is_none() && self.pending_reports.is_some())
-            || self.catch_targets[target.unwrap_or(0)..]
-                .iter()
-                .any(|catch| catch.reports.is_some())
+        let catches = self.catch_targets[target.unwrap_or(0)..].iter().map(|catch| &catch.reports);
+
+        for reports in body.into_iter().chain(catches) {
+            block = reports.join_failure(&mut self.builder, block, source, failure)?;
+        }
+
+        Ok(block)
     }
 
+    /// Starts the collection of a cleanup with the failure that caused it.
     pub(in crate::lowering) fn seed_pending_failure(
         &mut self,
         outcome: &CleanupOutcome,
@@ -163,65 +141,14 @@ impl Lowerer<'_> {
     ) -> Result<MirBlockId, LoweringError> {
         let panicking = matches!(failure, CleanupFailure::Panic(_));
 
-        if !self.has_pending_failure_reports(destination, panicking) {
-            match failure {
-                CleanupFailure::Panic(report) => outcome.initialize_panic(&mut self.builder, block, source, report)?,
-                CleanupFailure::Cancellation(report) => {
-                    outcome.initialize_cancellation(&mut self.builder, block, source, report)?
-                }
-            }
-
-            return Ok(block);
-        }
-
-        let target = self.pending_failure_target(destination, panicking);
-
-        let (state, report) = match failure {
-            CleanupFailure::Panic(report) => (MirCleanupState::Panicked, report),
-            CleanupFailure::Cancellation(report) => (
-                MirCleanupState::Cancelled,
-                report.unwrap_or(bray_ir::MirOperand::Immediate {
-                    value: bray_ir::MirImmediateValue::EmptyPanicReport,
-                    ty: self.builder.operand_type(&outcome.report()),
-                }),
-            ),
-        };
-
-        // The failure seeds the outcome first, so its report moves straight into the slot.
-        // Pending incidents then join it as suppressed entries, as they would have absorbed
-        // it, without carrying the failure report across the incident transfer.
-        let completed = self
-            .builder
-            .push_block(Self::retained_source(source), self.builder.block_kind(block))?;
-
-        outcome.retain_report(
-            &mut self.builder,
-            block,
-            source,
-            bray_ir::MirEdge::new(completed, []),
-            state,
-            report,
-        )?;
-
-        let mut block = completed;
-        let mut value = None;
-
-        if self.completion_cleanup.is_none()
-            && target.is_none()
-            && let Some(reports) = &self.pending_reports
-        {
-            block = reports.forward_incidents(&mut self.builder, block, source, Some(outcome), &mut value)?;
-        }
-
-        for catch in self.catch_targets[target.unwrap_or(0)..]
-            .iter()
-            .filter(|_| self.completion_cleanup.is_none())
-        {
-            if let Some(reports) = &catch.reports {
-                block = reports.forward_incidents(&mut self.builder, block, source, Some(outcome), &mut value)?;
+        // The report of the failure moves into its slot first, so that incidents join it there.
+        match failure {
+            CleanupFailure::Panic(report) => outcome.initialize_panic(&mut self.builder, block, source, report)?,
+            CleanupFailure::Cancellation(report) => {
+                outcome.initialize_cancellation(&mut self.builder, block, source, report)?
             }
         }
 
-        Ok(block)
+        self.join_pending_failure(block, source, outcome.report_place(), destination, panicking)
     }
 }

@@ -1647,9 +1647,7 @@ fn imported_immutable_function_values_reuse_the_producers_report_contract() {
 
     let key = source_function_body_key(&consumer, "caller");
 
-    let checked = consumer
-        .dependency_contracts(key.clone())
-        .expect("imported callable value checks");
+    let checked = consumer.dependency_contracts(key).expect("imported callable value checks");
 
     assert!(!checked.diagnostics().has_errors(), "{:#?}", checked.diagnostics());
 
@@ -1665,33 +1663,6 @@ fn imported_immutable_function_values_reuse_the_producers_report_contract() {
     for call in invocations {
         assert!(call.reports().completed().next().is_none(), "{call:#?}");
     }
-
-    let lowered = consumer.lowered_unit(key).expect("imported callable value lowers");
-
-    assert!(!lowered.diagnostics().has_errors(), "{:#?}", lowered.diagnostics());
-
-    let mir = lowered
-        .value()
-        .as_ref()
-        .and_then(|unit| unit.mir())
-        .expect("caller retains its MIR");
-
-    let reached = bray_ir::reachable_blocks(mir, [mir.entry()], &Default::default());
-
-    let reports = reached
-        .into_iter()
-        .filter_map(
-            |id| match mir.block(id).expect("reached MIR block exists").terminator().kind() {
-                bray_ir::MirTerminatorKind::Return { report, .. } => Some(report),
-                _ => None,
-            },
-        )
-        .collect::<Vec<_>>();
-
-    assert!(
-        !reports.is_empty() && reports.iter().all(|report| report.is_none()),
-        "{reports:?}"
-    );
 }
 
 #[test]

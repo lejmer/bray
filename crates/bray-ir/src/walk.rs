@@ -132,13 +132,6 @@ impl MirOperationKind {
                 visit_place_operands(destination, &mut visit);
                 visit_operand(value, &mut visit);
             }
-            Self::TakeIncomingReport { destination, normal_report } => {
-                visit_place_operands(destination, &mut visit);
-
-                if let Some(report) = normal_report {
-                    visit_operand(report, &mut visit);
-                }
-            }
             Self::SuppressReport { report, incident, .. } => {
                 visit_place_operands(report, &mut visit);
                 visit_place_operands(incident, &mut visit);
@@ -325,21 +318,14 @@ impl MirTerminatorKind {
                 }
             }
             Self::ForwardRunResult { result, .. } => visit_operand(result, &mut visit),
-            Self::TakeCallReport { report, .. } => visit_place_operands(report, &mut visit),
+            Self::CheckCallReport { reported, .. } => visit_place_operands(reported.report(), &mut visit),
             Self::Panic { report, .. }
             | Self::PropagatePanic { report, .. }
             | Self::PropagateCancellation { report, .. } => visit_operand(report, &mut visit),
             Self::RangeIterate { cursor, .. } => visit_place_operands(cursor, &mut visit),
-            Self::CheckCallOutcome { panicked, cancelled, completed_report, .. } => {
-                for report in [
-                    Some(panicked.report()),
-                    Some(cancelled.report()),
-                    completed_report.as_ref(),
-                ]
-                .into_iter()
-                .flatten()
-                {
-                    visit_place_operands(report, &mut visit);
+            Self::CheckCallOutcome { reported, panicked, cancelled, .. } => {
+                for edge in [panicked, cancelled].into_iter().chain(reported.as_deref()) {
+                    visit_place_operands(edge.report(), &mut visit);
                 }
             }
             Self::Goto(_)
@@ -394,8 +380,7 @@ pub fn for_each_operation_storage(operation: &MirOperationKind, mut visit: impl 
     }
 
     match operation {
-        MirOperationKind::TakeIncomingReport { destination, .. }
-        | MirOperationKind::Store { destination, .. }
+        MirOperationKind::Store { destination, .. }
         | MirOperationKind::Borrow { place: destination, .. }
         | MirOperationKind::Quiesce { place: destination, .. }
         | MirOperationKind::ReleaseBuffer { place: destination, .. }
@@ -485,25 +470,25 @@ pub fn for_each_terminator_storage(terminator: &MirTerminatorKind, mut visit: im
             visit_edge_storage(edges.panicked().edge(), &mut visit);
             visit_edge_storage(edges.cancelled().edge(), &mut visit);
         }
-        MirTerminatorKind::TakeCallReport { completed, report } => {
+        MirTerminatorKind::CheckCallReport { completed, reported } => {
             visit_edge_storage(completed, &mut visit);
-            visit(report.storage());
+            visit_edge_storage(reported.edge(), &mut visit);
+            visit(reported.report().storage());
         }
         MirTerminatorKind::CheckCallOutcome {
             completed,
+            reported,
             panicked,
             cancelled,
-            completed_report,
             returned_input,
         } => {
             visit_edge_storage(completed, &mut visit);
 
-            if let Some(report) = completed_report {
-                visit(report.storage());
+            for edge in reported.as_deref().into_iter().chain([panicked, cancelled]) {
+                visit_edge_storage(edge.edge(), &mut visit);
+                visit(edge.report().storage());
             }
 
-            visit(panicked.report().storage());
-            visit(cancelled.report().storage());
             returned_input.iter().copied().for_each(&mut visit);
         }
         MirTerminatorKind::BeginCleanup(cleanup)
@@ -558,7 +543,7 @@ mod tests {
     #[test]
     fn call_failure_report_storage_includes_projection_selectors() {
         use crate::{
-            MirBlockId, MirCallFailureEdge, MirEdge, MirOperand, MirPlace, MirProjection, MirProjectionKind,
+            MirBlockId, MirCallReportEdge, MirEdge, MirOperand, MirPlace, MirProjection, MirProjectionKind,
             MirStorageId, MirTerminatorKind, MirUnitId,
         };
 
@@ -579,10 +564,10 @@ mod tests {
 
         let terminator = MirTerminatorKind::CheckCallOutcome {
             completed: MirEdge::new(MirBlockId::from_slot(unit, 1), []),
-            panicked: MirCallFailureEdge::new(MirBlockId::from_slot(unit, 2), report.clone()),
-            cancelled: MirCallFailureEdge::new(MirBlockId::from_slot(unit, 3), report),
+            panicked: MirCallReportEdge::new(MirEdge::new(MirBlockId::from_slot(unit, 2), []), report.clone()),
+            cancelled: MirCallReportEdge::new(MirEdge::new(MirBlockId::from_slot(unit, 3), []), report),
             returned_input: None,
-            completed_report: None,
+            reported: None,
         };
 
         let mut storages = Vec::new();
@@ -639,10 +624,19 @@ mod tests {
 
         let terminator = crate::MirTerminatorKind::CheckCallOutcome {
             completed: crate::MirEdge::new(crate::MirBlockId::from_slot(unit, 0), []),
-            panicked: crate::MirCallFailureEdge::new(crate::MirBlockId::from_slot(unit, 1), report.clone()),
-            cancelled: crate::MirCallFailureEdge::new(crate::MirBlockId::from_slot(unit, 2), report.clone()),
+            panicked: crate::MirCallReportEdge::new(
+                crate::MirEdge::new(crate::MirBlockId::from_slot(unit, 1), []),
+                report.clone(),
+            ),
+            cancelled: crate::MirCallReportEdge::new(
+                crate::MirEdge::new(crate::MirBlockId::from_slot(unit, 2), []),
+                report.clone(),
+            ),
             returned_input: None,
-            completed_report: Some(report.clone()),
+            reported: Some(Box::new(crate::MirCallReportEdge::new(
+                crate::MirEdge::new(crate::MirBlockId::from_slot(unit, 3), []),
+                report.clone(),
+            ))),
         };
 
         visited.clear();

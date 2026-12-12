@@ -27,7 +27,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             source,
             borrowed,
             borrow.result.ty(),
-            self.context.callable_completion_reports(borrow.callable)?,
+            borrow.phase_behaviors.invocation().may_report_completion(),
         )?;
 
         let temporary = builder

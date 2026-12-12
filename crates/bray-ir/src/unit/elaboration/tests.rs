@@ -4,11 +4,11 @@ use bray_testing::test_bound_unit;
 
 use super::{
     MirCleanupPlan, MirCleanupScalars, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction, MirExitCleanup,
-    MirMatchedEnds, MirValueEnd, elaborate_cleanup,
+    MirMatchedEnds, MirValueEnd, elaborate_cleanup, merge::merge_blocks,
 };
 use crate::test_support::{test_constant_value, test_other_type, test_target, test_type};
 use crate::{
-    MirAsyncOperation, MirBlockId, MirBlockKind, MirCallFailureEdge, MirCleanupCollection, MirCleanupEdge,
+    MirAsyncOperation, MirBlockId, MirBlockKind, MirCallReportEdge, MirCleanupCollection, MirCleanupEdge,
     MirCleanupPhase, MirEdge, MirFrameDescriptor, MirFrameReference, MirFrameRetention, MirFrameState, MirFrameStateId,
     MirImmediateValue, MirOperand, MirOperationId, MirOperationKind, MirPatternPredicate, MirPlace, MirProjectionKind,
     MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
@@ -660,9 +660,9 @@ fn nothing_stands_between_an_operation_and_its_outcome_check_and_a_returned_inpu
         entry,
         MirTerminatorKind::CheckCallOutcome {
             completed: MirEdge::new(completed, []),
-            panicked: MirCallFailureEdge::new(panicked, report.clone()),
-            cancelled: MirCallFailureEdge::new(cancelled, report),
-            completed_report: None,
+            panicked: MirCallReportEdge::new(MirEdge::new(panicked, []), report.clone()),
+            cancelled: MirCallReportEdge::new(MirEdge::new(cancelled, []), report),
+            reported: None,
             returned_input: Some(owner.storage()),
         },
     );
@@ -943,4 +943,95 @@ fn an_owner_that_ends_by_its_variants_keeps_its_flags_until_every_variant_was_te
 
         assert!(operations.is_empty(), "a variant's test leaves the flags of the other variants");
     }
+}
+
+#[test]
+fn a_run_of_blocks_becomes_one_block_and_keeps_the_order_in_which_it_reads_storage() {
+    let mut body = Body::new();
+
+    let owner = body.storage(MirStorageKind::Temporary);
+    let entry = body.block();
+    let middle = body.block();
+    let last = body.block();
+
+    let value = body
+        .builder
+        .push_block_parameter(middle, body.source.clone(), body.ty)
+        .expect("parameter fits");
+
+    let returned = body
+        .builder
+        .push_block_parameter(last, body.source.clone(), body.ty)
+        .expect("parameter fits");
+
+    let first = MirOperand::Constant { value: test_constant_value(), ty: body.ty };
+
+    body.store(entry, &owner, first.clone());
+
+    body.end(entry, MirTerminatorKind::Goto(MirEdge::new(middle, [first.clone()])));
+
+    body.store(middle, &owner, MirOperand::Value(value));
+
+    body.end(
+        middle,
+        MirTerminatorKind::Goto(MirEdge::new(last, [MirOperand::Move(owner.clone())])),
+    );
+
+    body.end(
+        last,
+        MirTerminatorKind::Return {
+            value: Some(MirOperand::Value(returned)),
+            report: None,
+        },
+    );
+
+    let joined = merge_blocks(body.builder.finish(entry)).expect("joined body fits");
+    let stores = joined.operations().len();
+
+    assert_eq!(joined.blocks().len(), 1);
+    assert_eq!(stores, 2);
+
+    assert!(joined.operations().iter().all(|operation| matches!(
+        operation.kind(),
+        MirOperationKind::Store { value, .. } if *value == first
+    )));
+
+    assert_eq!(
+        joined.blocks()[0].terminator().kind(),
+        &MirTerminatorKind::Return { value: Some(MirOperand::Move(owner)), report: None }
+    );
+}
+
+#[test]
+fn a_value_read_from_storage_is_not_carried_past_a_write_to_it() {
+    let mut body = Body::new();
+
+    let owner = body.storage(MirStorageKind::Temporary);
+    let entry = body.block();
+    let last = body.block();
+
+    let read = body
+        .builder
+        .push_block_parameter(last, body.source.clone(), body.ty)
+        .expect("parameter fits");
+
+    let constant = MirOperand::Constant { value: test_constant_value(), ty: body.ty };
+
+    body.store(entry, &owner, constant.clone());
+
+    body.end(
+        entry,
+        MirTerminatorKind::Goto(MirEdge::new(last, [MirOperand::Copy(owner.clone())])),
+    );
+
+    body.store(last, &owner, constant);
+
+    body.end(
+        last,
+        MirTerminatorKind::Return { value: Some(MirOperand::Value(read)), report: None },
+    );
+
+    let joined = merge_blocks(body.builder.finish(entry)).expect("unchanged body fits");
+
+    assert_eq!(joined.blocks().len(), 2);
 }
