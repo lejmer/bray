@@ -318,25 +318,6 @@ impl<'unit> LoweringInput<'unit> {
         }
     }
 
-    /// Whether the async analysis reaches an exit of a scope. It plans the frame retention of reachable exits only.
-    pub(crate) fn exit_is_reachable(&self, scope: StorageScope, exit: bray_bound_tree::AnyBoundNodeId) -> bool {
-        self.storage_flow
-            .exit(bray_bound_tree::StorageExitPoint::new(scope, exit))
-            .is_some()
-    }
-
-    /// Whether the cleanup of a scope at an exit can fail with a failure kind. The async analysis plans the frame
-    /// retention of a failure route only where this holds.
-    pub(crate) fn cleanup_may_fail(
-        &self,
-        scope: StorageScope,
-        exit: bray_bound_tree::AnyBoundNodeId,
-        kind: bray_symbols::DependencyFailureKind,
-    ) -> bool {
-        self.storage_flow
-            .cleanup_may_fail(bray_bound_tree::StorageExitPoint::new(scope, exit), kind)
-    }
-
     pub(crate) fn cleanup_type(&self, ty: bray_symbols::TypeId) -> Option<&bray_bound_tree::StorageCleanupType> {
         self.async_analysis.cleanup_types().iter().find(|shape| shape.ty() == ty)
     }

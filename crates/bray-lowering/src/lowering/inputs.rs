@@ -562,15 +562,7 @@ impl Lowerer<'_> {
                 .discharge_scoped_exit(block, &temporary.source, expression, None)
                 .map(|(block, _)| block),
             InputCleanup::ScopedUse(expression) => {
-                let previous = self
-                    .cleanup_occurrence
-                    .replace(bray_bound_tree::BoundExecutionSite::ScopedExit(expression));
-
-                let result = self.push_scope_exit(block, &temporary.source, expression, None, None);
-
-                self.cleanup_occurrence = previous;
-
-                result
+                self.push_scope_exit(block, &temporary.source, expression, None, None)
             }
             InputCleanup::Array { element, ref first, ref end, .. } => {
                 self.push_array_input_cleanup(block, phase, temporary, element, [first, end])

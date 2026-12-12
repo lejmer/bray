@@ -141,13 +141,8 @@ impl Lowerer<'_> {
             };
 
             let (current, value) = if suspends {
-                let awaited = lowerer.lower_awaited_frame(
-                    BoundExecutionSite::ScopedEnter(expression),
-                    value,
-                    Some(result),
-                    current,
-                    Self::retained_source(&source),
-                )?;
+                let awaited =
+                    lowerer.lower_awaited_frame(value, Some(result), current, Self::retained_source(&source))?;
 
                 let current = awaited
                     .block
@@ -303,12 +298,7 @@ impl Lowerer<'_> {
             None,
         )?;
 
-        let (continued, value) = self.continue_committed_frame(
-            BoundExecutionSite::ScopedEnter(expression),
-            block,
-            source,
-            Some(MirOperand::Move(place)),
-        )?;
+        let (continued, value) = self.continue_committed_frame(block, source, Some(MirOperand::Move(place)))?;
 
         Ok((continued, value.expect("continued scoped entry publishes its error")))
     }
@@ -362,8 +352,7 @@ impl Lowerer<'_> {
         let current = if matches!(scoped.enter_result(), BoundCallResult::LazyFuture(_)) {
             self.active_scopes.push(body.into());
 
-            let continuation =
-                self.continue_committed_frame(BoundExecutionSite::ScopedEnter(expression), current, &source, None);
+            let continuation = self.continue_committed_frame(current, &source, None);
 
             self.active_scopes.pop();
 
@@ -456,13 +445,7 @@ impl Lowerer<'_> {
                 let mut completion = MirOperand::Value(call);
 
                 if matches!(invocation_result, BoundCallResult::LazyFuture(_)) {
-                    let awaited = lowerer.lower_awaited_frame(
-                        BoundExecutionSite::ScopedExit(expression),
-                        completion,
-                        Some(result),
-                        block,
-                        Self::retained_source(source),
-                    )?;
+                    let awaited = lowerer.lower_shielded_frame(completion, Some(result), block, source)?;
 
                     block = awaited.block.expect("shielded scope exit resumes to its cleanup dispatcher");
 
@@ -494,22 +477,10 @@ impl Lowerer<'_> {
                             expression,
                             Some(exit),
                         ) {
-                        let scope = bray_bound_tree::StorageScope::ScopedResultReplacement(expression);
+                        let pending =
+                            pending.expect("normal fallible with completion retains its pending result storage");
 
-                        if lowerer.input.exit_is_reachable(scope, exit) {
-                            let pending =
-                                pending.expect("normal fallible with completion retains its pending result storage");
-
-                            Some(lowerer.replace_scoped_result(error, source, pending, failure, expression)?)
-                        } else {
-                            lowerer.builder.set_terminator(
-                                error,
-                                Self::retained_source(source),
-                                bray_ir::MirTerminatorKind::Unreachable,
-                            );
-
-                            None
-                        }
+                        lowerer.replace_scoped_result(error, source, pending, failure, expression)?
                     } else {
                         // The nested incident shares the enclosing outcome's storage paths.
                         let outcome = lowerer
@@ -517,28 +488,30 @@ impl Lowerer<'_> {
                             .clone()
                             .expect("a scope exit runs inside its exit's collection");
 
-                        let retention = lowerer.lifecycle_retention(source, invocation_result)?;
+                        // Cancelling the tasks that the retained error owns can suspend.
+                        let suspends = lowerer.input.unit_kind().protected_frame().is_some()
+                            && lowerer
+                                .input_cleanup_phases(lowerer.builder.operand_type(&failure))
+                                .is_some_and(|phases| phases.includes_cancellation());
+
+                        let retention = lowerer.lifecycle_retention(source, invocation_result, suspends)?;
 
                         let outcome = outcome.with_retention(retention);
 
-                        let error = outcome.retain_incident(
+                        outcome.retain_incident(
                             &mut lowerer.builder,
                             error,
                             source,
                             failure,
                             (callable, invocation_result),
-                        )?;
-
-                        Some(error)
+                        )?
                     };
 
-                    if let Some(error) = error {
-                        lowerer.builder.set_terminator(
-                            error,
-                            Self::retained_source(source),
-                            bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(joined, [])),
-                        );
-                    }
+                    lowerer.builder.set_terminator(
+                        error,
+                        Self::retained_source(source),
+                        bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(joined, [])),
+                    );
 
                     block = joined;
                 }

@@ -24,6 +24,7 @@ trusted func deallocate(
     pos bytes: usize,
     pos align: usize,
 ) -> unit
+    executes(total)
 {
 }
 "#;

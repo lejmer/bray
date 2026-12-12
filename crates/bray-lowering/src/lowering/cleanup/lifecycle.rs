@@ -22,14 +22,13 @@ impl Lowerer<'_> {
         if phase == MirCleanupPhase::LifecycleResolution
             && self.type_representation(owner) == Some(bray_compiler_known::RepresentationRole::Future)
         {
-            return if self.cleanup_suspension().is_some() {
+            return if self.input.unit_kind().protected_frame().is_some() {
                 self.push_inactive_cleanup(block, source, place)
             } else {
-                // Checking admits the selected captures at this synchronous boundary,
-                // including deferred generic instances. Preserve that choice in imported MIR.
                 self.resolve_structural_cleanup(
                     block,
                     source,
+                    owner,
                     MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveInactiveFrame {
                         frame: MirOperand::Move(place),
                         runtime: self
@@ -43,8 +42,7 @@ impl Lowerer<'_> {
             && phase == MirCleanupPhase::LifecycleResolution
             && let Some(callable) = self.input.cleanup_type(owner).and_then(|ty| ty.finalizer())
             && (callable.result.execution() == bray_symbols::CallableExecution::Synchronous
-                || self.input.unit_kind().protected_frame().is_some()
-                || self.input.semantic_values().type_is_concrete(owner))
+                || self.input.unit_kind().protected_frame().is_some())
         {
             return self.push_finalizer(block, source, place, callable);
         }
@@ -52,6 +50,7 @@ impl Lowerer<'_> {
         self.resolve_structural_cleanup(
             block,
             source,
+            owner,
             if completed && phase == MirCleanupPhase::LifecycleResolution {
                 MirOperationKind::Destroy { collection: None, place, abandoned: None }
             } else {
@@ -64,6 +63,7 @@ impl Lowerer<'_> {
         &mut self,
         block: MirBlockId,
         source: &MirSourceAnchor,
+        owner: bray_symbols::TypeId,
         operation: MirOperationKind,
     ) -> Result<MirBlockId, LoweringError> {
         let local = self.cleanup_outcome.is_none();
@@ -80,7 +80,7 @@ impl Lowerer<'_> {
         ) {
             None
         } else {
-            self.cleanup_retention(source)?
+            self.cleanup_retention(source, self.end_may_suspend(owner))?
         };
 
         let outcome = outcome.with_retention(retention);
@@ -108,10 +108,6 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
         place: MirPlace,
     ) -> Result<MirBlockId, LoweringError> {
-        let occurrence = self
-            .cleanup_occurrence
-            .expect("inactive capture cleanup retains its ownership-end occurrence");
-
         let local = self.cleanup_outcome.is_none();
 
         let outcome = match &self.cleanup_outcome {
@@ -120,8 +116,7 @@ impl Lowerer<'_> {
             None => self.create_cleanup_outcome(block, source)?,
         };
 
-        let awaited =
-            self.lower_awaited_frame(occurrence, MirOperand::Move(place), None, block, Self::retained_source(source))?;
+        let awaited = self.lower_shielded_frame(MirOperand::Move(place), None, block, source)?;
 
         let block = awaited.block.expect("inactive capture cleanup resumes its enclosing owner");
 
@@ -174,16 +169,11 @@ impl Lowerer<'_> {
         let (block, value) = match invocation {
             bray_bound_tree::BoundCallResult::Immediate(_) => (block, MirOperand::Value(value)),
             bray_bound_tree::BoundCallResult::LazyFuture(_) => {
-                let occurrence = self
-                    .cleanup_occurrence
-                    .expect("async finalization retains its ownership-end occurrence");
-
-                let awaited = self.lower_awaited_frame(
-                    occurrence,
+                let awaited = self.lower_shielded_frame(
                     MirOperand::Value(value),
                     Some(invocation.completion_type()),
                     block,
-                    Self::retained_source(source),
+                    source,
                 )?;
 
                 (
@@ -193,7 +183,7 @@ impl Lowerer<'_> {
             }
         };
 
-        let retention = self.lifecycle_retention(source, invocation)?;
+        let retention = self.lifecycle_retention(source, invocation, self.end_may_suspend(place.ty()))?;
 
         let outcome = outcome.with_retention(retention);
 

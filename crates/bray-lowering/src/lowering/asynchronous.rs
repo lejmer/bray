@@ -59,8 +59,7 @@ impl Lowerer<'_> {
 
         let completion = self.expression_type(id);
 
-        let awaited =
-            self.lower_awaited_frame(id.into(), frame, Some(completion), current, Self::retained_source(&source))?;
+        let awaited = self.lower_awaited_frame(frame, Some(completion), current, Self::retained_source(&source))?;
 
         let (block, value) = self.finish_typed_call_panic_check(
             id,
@@ -82,20 +81,19 @@ impl Lowerer<'_> {
 
         let value = completed.value.expect("await completion retains its produced value");
 
-        let (resume, value) = self.continue_committed_frame(id.into(), block, &source, Some(value))?;
+        let (resume, value) = self.continue_committed_frame(block, &source, Some(value))?;
 
         Ok(LoweredExpression::continuing(resume, value, source))
     }
 
     pub(super) fn continue_committed_frame(
         &mut self,
-        occurrence: bray_bound_tree::BoundExecutionSite,
         block: MirBlockId,
         source: &MirSourceAnchor,
         mut value: Option<MirOperand>,
     ) -> Result<(MirBlockId, Option<MirOperand>), LoweringError> {
-        let retention = self.frame_retention(source, occurrence)?;
-        let cancellation = self.suspension_cleanup_edge(source, occurrence.node(), retention)?;
+        let retention = self.frame_retention(source)?;
+        let cancellation = self.suspension_cleanup_edge(source, retention)?;
 
         let resume = self
             .builder
@@ -108,44 +106,66 @@ impl Lowerer<'_> {
         Ok((resume, value))
     }
 
+    /// Awaits a child frame. A cancellation of this frame that arrives meanwhile leaves every active scope.
     pub(super) fn lower_awaited_frame(
         &mut self,
-        occurrence: bray_bound_tree::BoundExecutionSite,
         frame_value: MirOperand,
         completion: Option<bray_symbols::TypeId>,
         current: MirBlockId,
         source: MirSourceAnchor,
     ) -> Result<LoweredExpression, LoweringError> {
+        let retention = self.frame_retention(&source)?;
+        let cancellation = self.suspension_cleanup_edge(&source, retention.clone())?;
+
+        self.drive_frame(frame_value, completion, current, source, retention, cancellation)
+    }
+
+    /// Awaits a child frame inside a cleanup, whose shield holds back a cancellation of this frame until the cleanup ends.
+    pub(super) fn lower_shielded_frame(
+        &mut self,
+        frame_value: MirOperand,
+        completion: Option<bray_symbols::TypeId>,
+        current: MirBlockId,
+        source: &MirSourceAnchor,
+    ) -> Result<LoweredExpression, LoweringError> {
+        let retention = self.frame_retention(source)?;
+
+        let unreachable = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
+
+        self.builder
+            .set_terminator(unreachable, Self::retained_source(source), MirTerminatorKind::Unreachable);
+
+        let cancellation =
+            bray_ir::MirCleanupEdge::new(bray_ir::MirCleanupPhase::TaskCancellation, MirEdge::new(unreachable, []));
+
+        self.drive_frame(
+            frame_value,
+            completion,
+            current,
+            Self::retained_source(source),
+            retention,
+            cancellation,
+        )
+    }
+
+    fn drive_frame(
+        &mut self,
+        frame_value: MirOperand,
+        completion: Option<bray_symbols::TypeId>,
+        current: MirBlockId,
+        source: MirSourceAnchor,
+        retention: bray_ir::MirFrameRetention,
+        cancellation: bray_ir::MirCleanupEdge,
+    ) -> Result<LoweredExpression, LoweringError> {
         let Some(parent) = self.input.unit_kind().protected_frame() else {
-            panic!(
-                "lowering contract violation: AwaitOutsideProtectedFrame {value:?}",
-                value = occurrence
-            );
+            panic!("lowering contract violation: AwaitOutsideProtectedFrame {source:?}");
         };
 
         let resume = self
             .builder
             .push_block(Self::retained_source(&source), self.builder.block_kind(current))?;
-
-        let retention = self.frame_retention(&source, occurrence)?;
-
-        let cancellation = match occurrence {
-            bray_bound_tree::BoundExecutionSite::ScopedExit(_) | bray_bound_tree::BoundExecutionSite::Cleanup(_) => {
-                // The cleanup dispatcher establishes the shield before driving this child.
-                let unreachable = self
-                    .builder
-                    .push_block(Self::retained_source(&source), MirBlockKind::CleanupBroadcast)?;
-
-                self.builder.set_terminator(
-                    unreachable,
-                    Self::retained_source(&source),
-                    MirTerminatorKind::Unreachable,
-                );
-
-                bray_ir::MirCleanupEdge::new(bray_ir::MirCleanupPhase::TaskCancellation, MirEdge::new(unreachable, []))
-            }
-            _ => self.suspension_cleanup_edge(&source, occurrence.node(), retention.clone())?,
-        };
 
         let state = MirFrameState::new(self.next_frame_state()?, resume, retention);
 

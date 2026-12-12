@@ -18,7 +18,10 @@ pub(in crate::lowering) enum CleanupDestination {
     PropagateCancellation,
 }
 enum CleanupEntry {
-    Ordinary(ParameterScopeCleanup),
+    Ordinary {
+        coverage: ParameterScopeCleanup,
+        exit: AnyBoundNodeId,
+    },
     Panic(MirOperand),
     Cancellation(MirOperand),
 }
@@ -104,10 +107,9 @@ impl<'unit> Lowerer<'unit> {
             current,
             source,
             self.active_scopes.len().saturating_sub(1),
-            CleanupEntry::Ordinary(ParameterScopeCleanup::Whole),
+            CleanupEntry::Ordinary { coverage: ParameterScopeCleanup::Whole, exit },
             CleanupDestination::Goto(continuation),
             None,
-            exit,
         )?;
 
         Ok(continuation)
@@ -126,10 +128,9 @@ impl<'unit> Lowerer<'unit> {
             current,
             source,
             scope_depth,
-            CleanupEntry::Ordinary(ParameterScopeCleanup::Whole),
+            CleanupEntry::Ordinary { coverage: ParameterScopeCleanup::Whole, exit },
             CleanupDestination::Goto(target),
             value,
-            exit,
         )
     }
 
@@ -158,10 +159,9 @@ impl<'unit> Lowerer<'unit> {
             current,
             source,
             0,
-            CleanupEntry::Ordinary(ParameterScopeCleanup::Whole),
+            CleanupEntry::Ordinary { coverage: ParameterScopeCleanup::Whole, exit },
             destination,
             value,
-            exit,
         )
     }
 
@@ -188,10 +188,9 @@ impl<'unit> Lowerer<'unit> {
             current,
             source,
             0,
-            CleanupEntry::Ordinary(ParameterScopeCleanup::Locals),
+            CleanupEntry::Ordinary { coverage: ParameterScopeCleanup::Locals, exit },
             CleanupDestination::Goto(continuation),
             value,
-            exit,
         )?;
 
         // Only the parameters remain. The inner scopes, the pending inputs and the catches are
@@ -235,10 +234,9 @@ impl<'unit> Lowerer<'unit> {
                 current,
                 source,
                 0,
-                CleanupEntry::Ordinary(ParameterScopeCleanup::Locals),
+                CleanupEntry::Ordinary { coverage: ParameterScopeCleanup::Locals, exit },
                 CleanupDestination::Goto(continuation),
                 None,
-                exit,
             )?;
 
             continuation
@@ -268,10 +266,6 @@ impl<'unit> Lowerer<'unit> {
         lowered
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "a panic exit carries its report, an optional catch block, and the scope depth and node it unwinds"
-    )]
     pub(in crate::lowering) fn finish_panic(
         &mut self,
         current: MirBlockId,
@@ -280,7 +274,6 @@ impl<'unit> Lowerer<'unit> {
         report_type: TypeId,
         catch: Option<MirBlockId>,
         scope_depth: usize,
-        exit: AnyBoundNodeId,
     ) -> Result<(), LoweringError> {
         let destination = catch.map_or(CleanupDestination::PropagatePanic, CleanupDestination::Goto);
 
@@ -291,7 +284,6 @@ impl<'unit> Lowerer<'unit> {
             CleanupEntry::Panic(Self::retained_operand(&report)),
             destination,
             Some((report, report_type)),
-            exit,
         )
     }
 
@@ -299,7 +291,6 @@ impl<'unit> Lowerer<'unit> {
         &mut self,
         current: MirBlockId,
         source: &MirSourceAnchor,
-        exit: AnyBoundNodeId,
         report: Option<MirOperand>,
     ) -> Result<(), LoweringError> {
         let report_type = self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
@@ -316,7 +307,6 @@ impl<'unit> Lowerer<'unit> {
             CleanupEntry::Cancellation(Self::retained_operand(&report)),
             CleanupDestination::PropagateCancellation,
             Some((report, report_type)),
-            exit,
         )
     }
 
@@ -381,10 +371,6 @@ impl<'unit> Lowerer<'unit> {
         Ok(block)
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "every exit kind ends here with its entry, destination, value, and the scope depth and node it leaves"
-    )]
     fn finish_cleanup(
         &mut self,
         current: MirBlockId,
@@ -393,41 +379,25 @@ impl<'unit> Lowerer<'unit> {
         entry: CleanupEntry,
         destination: CleanupDestination,
         value: Option<(MirOperand, TypeId)>,
-        exit: AnyBoundNodeId,
     ) -> Result<(), LoweringError> {
-        if scope_depth < self.active_scopes.len()
-            && self
-                .active_scopes
-                .last()
-                .is_some_and(|scope| !self.input.exit_is_reachable(*scope, exit))
-        {
-            // Constant propagation can leave a syntactic branch that no checked path reaches.
-            self.builder
-                .set_terminator(current, Self::retained_source(source), MirTerminatorKind::Unreachable);
-
-            return Ok(());
-        }
-
-        let scopes = self.exit_scopes(scope_depth..self.active_scopes.len(), exit);
+        let scopes = self.exit_scopes(scope_depth..self.active_scopes.len());
 
         let input_exit = match &entry {
-            CleanupEntry::Ordinary(_) => InputExit::Scope(scope_depth),
+            CleanupEntry::Ordinary { .. } => InputExit::Scope(scope_depth),
             CleanupEntry::Panic(_) => self.abnormal_input_exit(destination),
             CleanupEntry::Cancellation(_) => InputExit::All,
         };
 
-        if self.input_cleanup(input_exit).is_empty()
-            && scopes.scopes.iter().all(|scope| !self.scope_has_cleanup(*scope))
-        {
+        if self.input_cleanup(input_exit).is_empty() && scopes.iter().all(|scope| !self.scope_has_cleanup(*scope)) {
             match &entry {
-                CleanupEntry::Ordinary(_) => {
+                CleanupEntry::Ordinary { exit, .. } => {
                     return self.set_ordinary_destination(
                         current,
                         source,
                         destination,
                         value.map(|(value, _)| value),
                         scope_depth,
-                        exit,
+                        *exit,
                     );
                 }
                 CleanupEntry::Panic(_) | CleanupEntry::Cancellation(_)
@@ -458,7 +428,7 @@ impl<'unit> Lowerer<'unit> {
                 &scopes,
                 None,
             ),
-            CleanupEntry::Ordinary(coverage) => {
+            CleanupEntry::Ordinary { coverage, exit } => {
                 self.finish_ordinary_cleanup(current, source, destination, value, exit, scope_depth, coverage)
             }
         }
@@ -500,6 +470,7 @@ impl<'unit> Lowerer<'unit> {
         Ok(broadcast)
     }
 
+    /// Leaves with a failure where nothing needs cleanup.
     fn set_direct_exit(
         &mut self,
         current: MirBlockId,
@@ -508,50 +479,43 @@ impl<'unit> Lowerer<'unit> {
         destination: CleanupDestination,
         value: Option<(MirOperand, TypeId)>,
     ) -> Result<(), LoweringError> {
-        match entry {
-            CleanupEntry::Ordinary(_) => {
-                self.set_destination(current, source, destination, value.map(|(value, _)| value))
-            }
-            entry @ (CleanupEntry::Panic(_) | CleanupEntry::Cancellation(_)) => {
-                let cancellation = self
-                    .builder
-                    .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
+        let cancellation = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
-                let lifecycle = self
-                    .builder
-                    .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let lifecycle = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-                let cancellation_value = self.cleanup_parameter(cancellation, source, value.as_ref())?;
+        let cancellation_value = self.cleanup_parameter(cancellation, source, value.as_ref())?;
 
-                let lifecycle_value = self.cleanup_parameter(lifecycle, source, value.as_ref())?;
+        let lifecycle_value = self.cleanup_parameter(lifecycle, source, value.as_ref())?;
 
-                self.builder.set_terminator(
-                    cancellation,
-                    Self::retained_source(source),
-                    MirTerminatorKind::ContinueCleanup(MirCleanupEdge::new(
-                        MirCleanupPhase::LifecycleResolution,
-                        MirEdge::new(lifecycle, cancellation_value.map(MirOperand::Value)),
-                    )),
-                );
+        self.builder.set_terminator(
+            cancellation,
+            Self::retained_source(source),
+            MirTerminatorKind::ContinueCleanup(MirCleanupEdge::new(
+                MirCleanupPhase::LifecycleResolution,
+                MirEdge::new(lifecycle, cancellation_value.map(MirOperand::Value)),
+            )),
+        );
 
-                self.set_destination(lifecycle, source, destination, lifecycle_value.map(MirOperand::Value))?;
+        self.set_destination(lifecycle, source, destination, lifecycle_value.map(MirOperand::Value))?;
 
-                let edge = MirCleanupEdge::new(
-                    MirCleanupPhase::TaskCancellation,
-                    MirEdge::new(cancellation, value.map(|(value, _)| value)),
-                );
+        let edge = MirCleanupEdge::new(
+            MirCleanupPhase::TaskCancellation,
+            MirEdge::new(cancellation, value.map(|(value, _)| value)),
+        );
 
-                let terminator = match entry {
-                    CleanupEntry::Panic(report) => MirTerminatorKind::Panic { report, cleanup: edge },
-                    CleanupEntry::Cancellation(_) => MirTerminatorKind::CancelCurrentRun { cleanup: edge },
-                    CleanupEntry::Ordinary(_) => unreachable!(),
-                };
+        let terminator = match entry {
+            CleanupEntry::Panic(report) => MirTerminatorKind::Panic { report, cleanup: edge },
+            CleanupEntry::Cancellation(_) => MirTerminatorKind::CancelCurrentRun { cleanup: edge },
+            CleanupEntry::Ordinary { .. } => unreachable!("an ordinary exit sets its destination itself"),
+        };
 
-                self.builder.set_terminator(current, Self::retained_source(source), terminator);
+        self.builder.set_terminator(current, Self::retained_source(source), terminator);
 
-                Ok(())
-            }
-        }
+        Ok(())
     }
 
     pub(in crate::lowering) fn set_destination(

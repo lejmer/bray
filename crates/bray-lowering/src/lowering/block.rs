@@ -70,17 +70,11 @@ impl Lowerer<'_> {
         self.active_scopes.push(id.into());
 
         if self.active_scopes.len() == 1 && self.input.unit_kind().protected_frame().is_some() {
-            let body = match self.input.unit().root() {
-                bray_bound_tree::BoundUnitRoot::CallableBody { body, .. }
-                | bray_bound_tree::BoundUnitRoot::AnonymousCallable { body, .. } => body,
-                _ => panic!("protected source frame has a callable body"),
-            };
-
             self.initial_broadcast = Some(self.capture_broadcast(&source)?);
 
             self.capture_cleanup = self.frame_capture_cleanup(&source)?;
 
-            let cancellation = self.suspension_cleanup_edge(&source, body.into(), self.initial_frame_retention())?;
+            let cancellation = self.suspension_cleanup_edge(&source, self.initial_frame_retention())?;
 
             let resume = self
                 .builder

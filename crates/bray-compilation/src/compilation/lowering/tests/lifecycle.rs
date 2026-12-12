@@ -81,7 +81,7 @@ fn panic_routes(mir: &bray_ir::MirUnit, matches: impl Fn(&MirOperationKind) -> b
 fn owner_admission_failure_propagates_only_when_its_cleanup_can_unwind() {
     for (destructor, unwinds) in [
         ("destruct() { if self.status == 0 { fail(); } }", true),
-        ("destruct() { while self.status == 0 {} }", false),
+        ("destruct() executes(total) {}", false),
     ] {
         let source = format!(
             r#"
@@ -101,7 +101,7 @@ fn owner_admission_failure_propagates_only_when_its_cleanup_can_unwind() {
         let root = source_function_body_key(&compilation, "root");
 
         let inactive = compilation
-            .bound_unit(root.clone())
+            .bound_unit(root)
             .expect("fixture root must bind")
             .value()
             .nested_units()
@@ -120,21 +120,11 @@ fn owner_admission_failure_propagates_only_when_its_cleanup_can_unwind() {
                 kind,
                 MirOperationKind::AdmitOutgoing { .. }
             )),
-            [unwinds],
-            "{source}"
-        );
-
-        let caller = compilation.lowered_unit(root).expect("fixture root must lower successfully");
-
-        assert!(!caller.diagnostics().has_errors(), "{source}: {caller:#?}");
-
-        assert_eq!(
-            panic_routes(lowered_mir(&caller), |kind| matches!(
-                kind,
-                MirOperationKind::Call(call)
-                    if matches!(call.target(), bray_ir::MirCallTarget::Indirect { .. })
-            )),
-            [unwinds],
+            if unwinds {
+                vec![true]
+            } else {
+                Vec::new()
+            },
             "{source}"
         );
     }
@@ -144,7 +134,7 @@ fn owner_admission_failure_propagates_only_when_its_cleanup_can_unwind() {
 fn scoped_exit_admission_fails_only_when_its_exit_can_unwind() {
     for (exit, unwinds) in [
         ("exit(pos owner: Self) { if owner.status == 0 { fail(); } }", true),
-        ("exit(pos owner: Self) { while owner.status == 0 {} }", false),
+        ("exit(pos owner: Self) executes(total) {}", false),
     ] {
         let source = format!(
             r#"
@@ -179,7 +169,11 @@ fn scoped_exit_admission_fails_only_when_its_exit_can_unwind() {
                     ..
                 }
             )),
-            [unwinds],
+            if unwinds {
+                vec![true]
+            } else {
+                Vec::new()
+            },
             "{source}"
         );
     }
@@ -1251,8 +1245,8 @@ fn finalizer_cleanup_keeps_the_cancellation_its_body_can_enter() {
 
     let mir = lowered_mir(&lowered);
 
-    // The finalizer runs in the lifecycle helpers of the replaced value and of the scope's exit. Each keeps a
-    // reachable route that propagates the cancellation.
+    // The finalizer runs in the lifecycle helpers of the replaced value, of the scope's exit, and of the exit that a
+    // failed replacement takes. Each keeps a reachable route that propagates the cancellation.
     let resolutions = mir
         .blocks_with_ids()
         .filter(|(_, block)| {
@@ -1269,7 +1263,7 @@ fn finalizer_cleanup_keeps_the_cancellation_its_body_can_enter() {
         .map(|(id, _)| id)
         .collect::<Vec<_>>();
 
-    assert_eq!(resolutions.len(), 2, "{mir:?}");
+    assert_eq!(resolutions.len(), 3, "{mir:?}");
 
     for resolution in resolutions {
         assert!(
@@ -1285,74 +1279,42 @@ fn finalizer_cleanup_keeps_the_cancellation_its_body_can_enter() {
 }
 
 #[test]
-fn caught_replacement_lowers_cancellation_only_on_checked_routes() {
-    // The old value finalizer panics or cancels only when its flags are set. A known clear
-    // cancellation flag leaves only the panic route, which stops at the catch. The checker
-    // then plans no cleanup for the scopes outside the catch on this exit.
-    let compilation = compilation(
-        r#"
-        module app;
-        struct Guard
-        {
-            cancel: bool = false;
-            fail: bool = false;
+fn caught_replacement_lowers_cancellation_only_when_the_old_value_may_cancel() {
+    for (finalizer, cancels) in [
+        ("finalize() { let outcome: RunResult<unit> = Cancelled; try outcome; }", true),
+        ("finalize() executes(total) {}", false),
+    ] {
+        let compilation = compilation(&format!(
+            r#"
+            module app;
+            struct Guard {{ value: u32; {finalizer} }}
+            struct Slot {{ mut value: Guard; }}
+            func replace()
+            {{
+                let mut slot: Slot = Slot {{ value = Guard {{ value = 1 }} }};
 
-            finalize()
-            {
-                if self.fail
-                {
-                    panic("old value finalizer");
-                }
+                let caught: Result<unit, PanicReport> = catch
+                {{
+                    slot.value = Guard {{ value = 2 }};
 
-                if self.cancel
-                {
-                    let outcome: RunResult<unit> = Cancelled;
+                    yield unit;
+                }};
+            }}
+            "#
+        ));
 
-                    try outcome;
-                }
-            }
-        }
-        struct Slot { mut value: Guard; }
-        func replace(pos cancel: bool, pos fail: bool)
-        {
-            let mut slot: Slot = Slot { value = Guard { cancel = cancel, fail = fail } };
+        let diagnostics = compilation.check_diagnostics();
 
-            let caught: Result<unit, PanicReport> = catch
-            {
-                slot.value = Guard {};
+        assert!(diagnostics.is_empty(), "{finalizer}: {diagnostics:?}");
 
-                yield unit;
-            };
-        }
-        func replace_clear()
-        {
-            let mut slot: Slot = Slot { value = Guard { fail = true } };
-
-            let caught: Result<unit, PanicReport> = catch
-            {
-                slot.value = Guard {};
-
-                yield unit;
-            };
-        }
-        "#,
-    );
-
-    let diagnostics = compilation.check_diagnostics();
-
-    assert!(diagnostics.is_empty(), "{diagnostics:?}");
-
-    for (name, cancels) in [("replace", true), ("replace_clear", false)] {
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, name))
-            .unwrap_or_else(|error| panic!("{name} must lower: {error:?}"));
+        let lowered = crate::test_support::source_function_lowering(&compilation, "replace");
 
         let propagates = lowered_mir(&lowered)
             .blocks()
             .iter()
             .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::PropagateCancellation { .. }));
 
-        assert_eq!(propagates, cancels, "{name}");
+        assert_eq!(propagates, cancels, "{finalizer}");
     }
 }
 

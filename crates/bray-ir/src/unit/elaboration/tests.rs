@@ -1,3 +1,4 @@
+use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions};
 use bray_symbols::{SymbolId, TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId};
 use bray_testing::test_bound_unit;
 
@@ -7,9 +8,10 @@ use super::{
 };
 use crate::test_support::{test_constant_value, test_other_type, test_target, test_type};
 use crate::{
-    MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirImmediateValue, MirOperand, MirOperationId,
-    MirOperationKind, MirPatternPredicate, MirPlace, MirProjectionKind, MirSourceAnchor, MirStorageKind, MirStoreKind,
-    MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
+    MirBlockId, MirBlockKind, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase, MirEdge, MirFrameDescriptor,
+    MirFrameRetention, MirFrameState, MirFrameStateId, MirImmediateValue, MirOperand, MirOperationId, MirOperationKind,
+    MirPatternPredicate, MirPlace, MirProjectionKind, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind,
+    MirUnit, MirUnitBuilder, MirUnitKind,
 };
 
 struct Body {
@@ -21,13 +23,17 @@ struct Body {
 
 impl Body {
     fn new() -> Self {
+        Self::of_kind(MirUnitKind::Synchronous)
+    }
+
+    fn of_kind(kind: MirUnitKind) -> Self {
         let bound = test_bound_unit(51);
 
         Self {
             builder: MirUnitBuilder::for_bound(
                 bray_mir_construction::MirConstructionCapability::obtain(),
                 bound.identity(),
-                MirUnitKind::Synchronous,
+                kind,
                 test_target(),
             ),
             source: MirSourceAnchor::from(bound.key().source()),
@@ -241,6 +247,58 @@ fn an_exit_ends_its_values_in_order_and_runs_a_flagged_end_only_while_its_flag_i
     );
 
     assert_eq!(block(&elaborated, successor(&terminator)), (Vec::new(), RETURN));
+}
+
+#[test]
+fn a_cleanup_that_can_suspend_follows_the_stores_of_its_block() {
+    let frame = ProtectedAsyncFrameId::new([51; 32]);
+    let mut body = Body::of_kind(MirUnitKind::ProtectedAsyncFrame(frame));
+    let parameter = body.storage(MirStorageKind::Parameter(0));
+
+    let [owner, sink, state] = [
+        body.storage(MirStorageKind::Local),
+        body.storage(MirStorageKind::Temporary),
+        body.storage(MirStorageKind::Temporary),
+    ];
+
+    let [entry, ending, broadcast] = [body.block(), body.block(), body.block()];
+
+    body.store(entry, &owner, MirOperand::Copy(parameter.clone()));
+    body.end(entry, goto(ending));
+
+    let retention = MirFrameRetention::new(broadcast, []);
+
+    let collection =
+        MirCleanupCollection::new(state, sink.clone()).with_retention(Some(std::sync::Arc::new(retention)));
+
+    let cleanup = MirOperationKind::Destroy {
+        place: owner.clone(),
+        collection: Some(Box::new(collection)),
+        abandoned: None,
+    };
+
+    body.push(ending, cleanup.clone());
+    body.end(ending, RETURN);
+    body.end(broadcast, RETURN);
+
+    let abi = body.builder.target().runtime_abi();
+    let first = MirFrameState::new(MirFrameStateId::new(0), entry, MirFrameRetention::new(broadcast, []));
+
+    let descriptor =
+        MirFrameDescriptor::new(frame, abi, ProtectedFrameAbiVersions::uniform(abi), body.ty, None, [first])
+            .expect("the frame fits");
+
+    body.builder.set_frame_descriptor(descriptor);
+
+    let plan = MirCleanupPlan::new([], [MirDropFlag::new(owner.storage(), [])]);
+
+    let (_, elaborated, flag) = elaborate(body, entry, &plan);
+
+    // The broadcast may run while the owner's end is suspended, and must no longer find the owner there.
+    assert_eq!(
+        block(&elaborated, ending).0,
+        [flag_store(&flag, false, MirStoreKind::Assign), cleanup]
+    );
 }
 
 #[test]

@@ -38,7 +38,7 @@ pub(crate) use result::check_callable_result;
 pub(crate) use storage_flow::{StorageFlowInput, check_storage_flow_with_graph};
 pub use storage_flow::{closed_type_is_copyable, type_is_copyable, type_is_copyable_in_context};
 
-pub(crate) use cleanup::{exclude_infallible_cleanup_edges, scope_cleanup_failure};
+pub(crate) use cleanup::exclude_infallible_cleanup_edges;
 
 #[cfg(test)]
 pub(crate) use build::{ControlFlowGraphBuildOutcome, build_storage_control_flow_graph};

@@ -1,13 +1,32 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use bray_mir_construction::MirConstructionCapability;
-use bray_symbols::ConstantValueId;
+use bray_symbols::{ConstantValueId, TypeId};
 
 use crate::walk::{for_each_operation_storage, for_each_terminator_storage};
 use crate::{
     MirBlockId, MirBlockKind, MirCapacityError, MirEdge, MirOperand, MirOperationId, MirOperationKind, MirStorageId,
     MirStorageKind, MirSwitchCase, MirTerminatorKind, MirUnit, reconstruct_with_edits, unobservable_shields,
 };
+
+/// What ending a value may report to the code that ends it, from the least to the most.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum MirCleanupReport {
+    /// The end always completes without a report.
+    Nothing,
+    /// The end completes, and may retain the errors of finalizers that ran inside it.
+    Incidents,
+    /// The end may also panic or be cancelled.
+    Failure,
+}
+
+/// What the pruning of cleanup control flow needs to know about the values that end.
+pub struct MirCleanupReports<'types> {
+    /// What ending a value of a type may report.
+    pub of: &'types dyn Fn(TypeId) -> MirCleanupReport,
+    /// The state of a collection that only retains incidents.
+    pub incidents: ConstantValueId,
+}
 
 /// Removes the cleanup control flow that cannot run or has no effect in an elaborated body.
 ///
@@ -18,8 +37,12 @@ use crate::{
 /// # Errors
 ///
 /// Returns an error when the reduced body does not fit its identity spaces.
-pub fn prune_cleanup(capability: MirConstructionCapability, unit: MirUnit) -> Result<MirUnit, MirCapacityError> {
-    let routes = CollectionStates::new(&unit).possible_routes();
+pub fn prune_cleanup(
+    capability: MirConstructionCapability,
+    unit: MirUnit,
+    reports: &MirCleanupReports<'_>,
+) -> Result<MirUnit, MirCapacityError> {
+    let routes = CollectionStates::new(&unit, reports).possible_routes();
     let unit = edited(capability, unit, &routes, &BTreeSet::new())?;
 
     let mut omitted = unobservable_shields(&unit, |_| false);
@@ -114,6 +137,19 @@ fn collected(operation: &MirOperationKind) -> BTreeSet<MirStorageId> {
         .collect()
 }
 
+impl MirOperationKind {
+    /// Returns the type of the value that an operation ends, whose end decides what the operation reports.
+    pub const fn ended_type(&self) -> Option<TypeId> {
+        match self {
+            Self::Cleanup { place, .. }
+            | Self::Quiesce { place, .. }
+            | Self::ReleaseBuffer { place, .. }
+            | Self::Destroy { place, .. } => Some(place.ty()),
+            _ => None,
+        }
+    }
+}
+
 /// Returns the storage whose value selects the successor of a switch.
 fn switched(terminator: &MirTerminatorKind) -> Option<MirStorageId> {
     match terminator {
@@ -134,6 +170,7 @@ const UNKNOWN: Held = 1 << 31;
 /// A forward search over the successors that the states of a body's collections allow.
 struct CollectionStates<'unit> {
     unit: &'unit MirUnit,
+    reports: &'unit MirCleanupReports<'unit>,
     /// The position of each collection state in the states of a block.
     positions: BTreeMap<MirStorageId, usize>,
     /// The constants stored to collection states, each at the position of its bit.
@@ -144,7 +181,7 @@ struct CollectionStates<'unit> {
 }
 
 impl<'unit> CollectionStates<'unit> {
-    fn new(unit: &'unit MirUnit) -> Self {
+    fn new(unit: &'unit MirUnit, reports: &'unit MirCleanupReports<'unit>) -> Self {
         let positions = state_storages(unit)
             .into_iter()
             .enumerate()
@@ -157,6 +194,7 @@ impl<'unit> CollectionStates<'unit> {
             .filter_map(|operation| constant_store(operation.kind()))
             .filter(|(storage, _)| positions.contains_key(storage))
             .map(|(_, value)| value)
+            .chain([reports.incidents])
             .collect::<Vec<_>>();
 
         constants.sort_unstable();
@@ -164,6 +202,7 @@ impl<'unit> CollectionStates<'unit> {
 
         Self {
             unit,
+            reports,
             positions,
             constants,
             entries: BTreeMap::new(),
@@ -304,9 +343,15 @@ impl<'unit> CollectionStates<'unit> {
                 continue;
             }
 
+            let reported = match kind.ended_type().map_or(MirCleanupReport::Failure, self.reports.of) {
+                MirCleanupReport::Nothing => continue,
+                MirCleanupReport::Incidents => self.bit(self.reports.incidents),
+                MirCleanupReport::Failure => UNKNOWN,
+            };
+
             for storage in collected(kind) {
                 if let Some(position) = self.positions.get(&storage) {
-                    states[*position] = UNKNOWN;
+                    states[*position] |= reported;
                 }
             }
         }
@@ -466,7 +511,7 @@ mod tests {
     use bray_runtime_interface::RuntimeAbiRole;
     use bray_symbols::ConstantValueId;
 
-    use super::prune_cleanup;
+    use super::{MirCleanupReport, MirCleanupReports, prune_cleanup};
     use crate::test_support::{test_constant_values, test_target, test_type};
     use crate::{
         MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCleanupCollection, MirCleanupContinuation, MirCleanupEdge,
@@ -616,8 +661,24 @@ mod tests {
         }
     }
 
+    /// Prunes a body in which ending a value may report `report`, and the collection's other state is `incidents`.
+    fn prune_with(unit: MirUnit, report: MirCleanupReport, incidents: ConstantValueId) -> MirUnit {
+        let reports = MirCleanupReports { of: &|_| report, incidents };
+
+        prune_cleanup(MirConstructionCapability::obtain(), unit, &reports).expect("the reduced body fits")
+    }
+
     fn prune(unit: MirUnit) -> MirUnit {
-        prune_cleanup(MirConstructionCapability::obtain(), unit).expect("the reduced body fits")
+        let [normal, _] = test_constant_values();
+
+        prune_with(unit, MirCleanupReport::Failure, normal)
+    }
+
+    /// Whether some block chooses between the routes of an exit.
+    fn chooses(unit: &MirUnit) -> bool {
+        unit.blocks()
+            .iter()
+            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Switch { .. }))
     }
 
     #[test]
@@ -638,6 +699,39 @@ mod tests {
         let unit = Exit::new().finish(true);
 
         assert_eq!(prune(unit.clone()), unit);
+    }
+
+    #[test]
+    fn an_end_that_reports_nothing_leaves_only_the_normal_route() {
+        let exit = Exit::new();
+        let normal = exit.normal;
+        let unit = exit.finish(true);
+
+        let pruned = prune_with(unit.clone(), MirCleanupReport::Nothing, normal);
+
+        assert!(chooses(&unit));
+        assert!(!chooses(&pruned));
+
+        assert!(
+            pruned
+                .operations()
+                .iter()
+                .any(|operation| matches!(operation.kind(), MirOperationKind::Destroy { .. })),
+            "the value still ends"
+        );
+    }
+
+    #[test]
+    fn an_end_that_only_retains_incidents_keeps_no_other_route() {
+        let exit = Exit::new();
+
+        let [normal, failed] = [exit.normal, exit.failed];
+
+        let unit = exit.finish(true);
+
+        // The route of `failed` stays only when `failed` is the state that incidents leave.
+        assert!(!chooses(&prune_with(unit.clone(), MirCleanupReport::Incidents, normal)));
+        assert!(chooses(&prune_with(unit, MirCleanupReport::Incidents, failed)));
     }
 
     #[test]

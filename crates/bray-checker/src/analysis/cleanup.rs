@@ -1,4 +1,4 @@
-use bray_bound_tree::{AnyBoundNodeId, StorageExitPoint, StorageIdentityId, StorageScope};
+use bray_bound_tree::{AnyBoundNodeId, StorageIdentityId, StorageScope};
 use bray_symbols::DependencyFailureKind;
 
 use crate::CheckerRequestContext;
@@ -62,34 +62,6 @@ pub(crate) fn exclude_infallible_cleanup_edges(
             })
             .then_some(edge.id())
     }));
-}
-
-pub(crate) fn scope_cleanup_failure(
-    graph: &super::model::ControlFlowGraph,
-    edge: &super::model::AnalysisEdge,
-) -> Option<(StorageExitPoint, DependencyFailureKind)> {
-    use bray_bound_tree::BoundExecutionSite::ScopedExit;
-
-    let kind = match edge.refinement()? {
-        AnalysisRefinement::CleanupOutcome { scope, exit, failure: Some(kind) } => {
-            return Some((StorageExitPoint::new(scope, exit), kind));
-        }
-        AnalysisRefinement::InvocationFailure(ScopedExit(_), kind) => kind,
-        AnalysisRefinement::InvocationEntry { invocation: ScopedExit(_), admitted: false } => {
-            DependencyFailureKind::Panic
-        }
-        _ => return None,
-    };
-
-    let point = graph
-        .block(edge.source())?
-        .operations()
-        .iter()
-        .filter_map(|id| graph.operation(*id))
-        .filter(|operation| operation.is_normal_cleanup())
-        .find_map(|operation| operation.scoped_exit())?;
-
-    Some((point, kind))
 }
 
 impl<C> ControlFlowGraphBuilder<'_, C>

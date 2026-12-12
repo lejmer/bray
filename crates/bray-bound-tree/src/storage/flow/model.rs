@@ -102,7 +102,6 @@ pub struct StorageFlow {
     pub(super) outcome_mutations: std::collections::BTreeMap<crate::StorageMutation, crate::StorageInvalidation>,
     completions: std::collections::BTreeMap<crate::StorageMutation, crate::StorageCompletion>,
     excluded_edges: Arc<[AnalysisEdgeId]>,
-    failing_cleanup: Arc<[(StorageExitPoint, bray_symbols::DependencyFailureKind)]>,
     failed_invocations: Arc<[(crate::BoundExecutionSite, bray_symbols::DependencyFailureKind)]>,
     exits: Arc<[StorageExitDecision]>,
     pub(super) cleanup_entries: std::collections::BTreeMap<
@@ -204,7 +203,6 @@ impl StorageFlow {
             proven_preconditions: Arc::from([]),
             entry_observations: Arc::from([]),
             excluded_edges: Arc::from([]),
-            failing_cleanup: Arc::from([]),
             failed_invocations: Arc::from([]),
             exits: shared_slice(exits),
             cleanup_entries: Default::default(),
@@ -260,16 +258,14 @@ impl StorageFlow {
         self.deferred_calls.values().flatten()
     }
 
-    /// Publishes the edge exclusions used to solve storage flow, its remaining cleanup routes,
-    /// and the invocation failures it reached.
+    /// Publishes the edge exclusions used to solve storage flow and the invocation failures it
+    /// reached.
     pub fn with_exit_reachability(
         mut self,
         excluded_edges: impl IntoIterator<Item = AnalysisEdgeId>,
-        failing_cleanup: impl IntoIterator<Item = (StorageExitPoint, bray_symbols::DependencyFailureKind)>,
         failed_invocations: impl IntoIterator<Item = (crate::BoundExecutionSite, bray_symbols::DependencyFailureKind)>,
     ) -> Self {
         self.excluded_edges = sorted_unique_shared_slice(excluded_edges);
-        self.failing_cleanup = sorted_unique_shared_slice(failing_cleanup);
         self.failed_invocations = sorted_unique_shared_slice(failed_invocations);
 
         self
@@ -278,11 +274,6 @@ impl StorageFlow {
     /// Returns edges omitted from the checked control flow.
     pub fn excluded_edges(&self) -> &[AnalysisEdgeId] {
         &self.excluded_edges
-    }
-
-    /// Returns whether ordinary cleanup can leave this scope abnormally.
-    pub fn cleanup_may_fail(&self, point: StorageExitPoint, kind: bray_symbols::DependencyFailureKind) -> bool {
-        self.failing_cleanup.binary_search(&(point, kind)).is_ok()
     }
 
     /// Publishes resolved observations for task results, invocation failure and ordered cleanup.

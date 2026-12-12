@@ -13,8 +13,8 @@ mod validation;
 
 pub use builder::MirUnitBuilder;
 pub use elaboration::{
-    MirCleanupPlan, MirCleanupScalars, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction, MirExitCleanup,
-    MirMatchedEnds, MirValueEnd, elaborate_cleanup, prune_cleanup,
+    MirCleanupPlan, MirCleanupReport, MirCleanupReports, MirCleanupScalars, MirDropFlag, MirDropFlagStep,
+    MirElementEnds, MirEndAction, MirExitCleanup, MirMatchedEnds, MirValueEnd, elaborate_cleanup, prune_cleanup,
 };
 pub use error::MirCapacityError;
 pub use kind::MirUnitKind;
