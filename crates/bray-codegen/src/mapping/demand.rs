@@ -98,6 +98,7 @@ fn collect_operation_values(operation: &MirOperationKind, demands: &mut Constant
         }
         MirOperationKind::Borrow { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
+        | MirOperationKind::ReleaseOwnedStorage { place, .. }
         | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::Cleanup { place, .. } => collect_place_values(place, demands),
         MirOperationKind::TraitView { operand, .. }
@@ -341,7 +342,8 @@ fn collect_place_values(place: &MirPlace, demands: &mut ConstantDemands) {
             | MirProjectionKind::ActiveUnionPayloadField { .. }
             | MirProjectionKind::ActiveUnionPayloadElement { .. }
             | MirProjectionKind::NullableValue
-            | MirProjectionKind::OwnedStorage => {}
+            | MirProjectionKind::OwnedStorage
+            | MirProjectionKind::OwnedTarget => {}
         }
     }
 }

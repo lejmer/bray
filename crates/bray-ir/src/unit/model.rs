@@ -19,6 +19,8 @@ pub enum MirGeneratedLifecycleRole {
     Destroy(crate::MirDestructionDisposition),
     /// Resolves buffer contents while retaining the live buffer's local allowance.
     ReleaseBuffer,
+    /// Releases an owned indirection's storage without cleaning its moved-out target.
+    ReleaseOwnedStorage,
     /// Runs one checked cleanup phase.
     Cleanup(MirCleanupPhase),
 }
@@ -30,7 +32,9 @@ impl MirGeneratedLifecycleRole {
 
         match self {
             MirGeneratedLifecycleRole::StaticFinalize => LifecyclePhase::Finalize,
-            MirGeneratedLifecycleRole::Destroy(_) | MirGeneratedLifecycleRole::ReleaseBuffer => LifecyclePhase::Destroy,
+            MirGeneratedLifecycleRole::Destroy(_)
+            | MirGeneratedLifecycleRole::ReleaseBuffer
+            | MirGeneratedLifecycleRole::ReleaseOwnedStorage => LifecyclePhase::Destroy,
             MirGeneratedLifecycleRole::Quiesce => LifecyclePhase::Quiesce,
             MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::TaskCancellation) => LifecyclePhase::Cancel,
             MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::LifecycleResolution) => LifecyclePhase::Resolve,
@@ -44,6 +48,7 @@ impl MirGeneratedLifecycleRole {
             MirHelperReference::StaticFinalize(_) => Some(Self::StaticFinalize),
             MirHelperReference::Destroy(_, disposition) => Some(Self::Destroy(*disposition)),
             MirHelperReference::ReleaseBuffer(_) => Some(Self::ReleaseBuffer),
+            MirHelperReference::ReleaseOwnedStorage(_) => Some(Self::ReleaseOwnedStorage),
             MirHelperReference::Cleanup { phase, .. } => Some(Self::Cleanup(*phase)),
             MirHelperReference::LifecycleFrame { role, .. } => Some(*role),
             MirHelperReference::AnonymousCallable(_)

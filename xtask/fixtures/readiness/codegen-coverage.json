@@ -225,6 +225,15 @@
       }
     },
     {
+      "name": "ReleaseOwnedStorage",
+      "disposition": "translated",
+      "production": {
+        "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::ReleaseOwnedStorage"
+      }
+    },
+    {
       "name": "Destroy",
       "disposition": "translated",
       "production": {

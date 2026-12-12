@@ -1,7 +1,7 @@
 use bray_bound_tree::{BoundCallResult, StorageProtocolCall};
 use bray_ir::{
     MirBlockId, MirCallableReference, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
-    MirSourceAnchor, MirStorageKind, MirStoreKind,
+    MirSourceAnchor, MirStoreKind,
 };
 use bray_symbols::{BorrowKind, CallableAbi, TypeData, TypeId};
 
@@ -9,23 +9,22 @@ use super::LoweringError;
 use super::lowerer::Lowerer;
 
 impl Lowerer<'_> {
-    /// Retains the owning path when a protocol returns a pointer into separately allocated storage.
+    /// Returns the place a place names through the pointers lowering made, with each owned target as an `OwnedTarget`
+    /// projection.
     pub(super) fn ownership_place(&self, place: &MirPlace) -> MirPlace {
-        if place
+        let addressed = place
             .projections()
             .first()
-            .is_none_or(|projection| projection.kind() != &MirProjectionKind::Dereference)
-        {
-            return Self::retained_place(place);
-        }
+            .filter(|projection| projection.kind() == &MirProjectionKind::Dereference)
+            .and_then(|_| self.builder.addressed_place(place.storage()));
 
-        let Some(owner) = self.owned_targets.get(&place.storage()) else {
+        let Some(addressed) = addressed else {
             return Self::retained_place(place);
         };
 
         MirPlace::new(
-            owner.storage(),
-            owner
+            addressed.storage(),
+            addressed
                 .projections()
                 .iter()
                 .cloned()
@@ -48,9 +47,21 @@ impl Lowerer<'_> {
     ) -> Result<MirPlace, LoweringError> {
         let value = self.push_storage_protocol_call(block, source, owner, call, false)?;
 
-        let storage =
-            self.builder
-                .push_storage(Self::retained_source(source), MirStorageKind::Temporary, call.result())?;
+        let logical = self.ownership_place(owner);
+
+        let addressed = MirPlace::new(
+            logical.storage(),
+            logical.projections().iter().cloned().chain([MirProjection::new(
+                MirProjectionKind::OwnedTarget,
+                owner.ty(),
+                target,
+            )]),
+            target,
+        );
+
+        let storage = self
+            .builder
+            .push_address_storage(Self::retained_source(source), call.result(), addressed)?;
 
         let pointer = MirPlace::new(storage, [], call.result());
 
@@ -64,20 +75,6 @@ impl Lowerer<'_> {
             },
             None,
         )?;
-
-        let logical = self.ownership_place(owner);
-
-        let logical = MirPlace::new(
-            logical.storage(),
-            logical.projections().iter().cloned().chain([MirProjection::new(
-                MirProjectionKind::Dereference,
-                owner.ty(),
-                target,
-            )]),
-            target,
-        );
-
-        self.owned_targets.insert(storage, logical);
 
         Ok(MirPlace::new(
             storage,

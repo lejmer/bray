@@ -186,6 +186,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
                 builder.set_terminator(end, source.clone(), MirTerminatorKind::Return { value: None, report: None });
             }
+            bray_ir::MirGeneratedLifecycleRole::ReleaseOwnedStorage => {
+                let end = self.push_owned_storage_release(&mut builder, entry, &source, place)?;
+
+                builder.set_terminator(end, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+            }
         }
 
         if matches!(role, bray_ir::MirGeneratedLifecycleRole::Destroy(_)) {

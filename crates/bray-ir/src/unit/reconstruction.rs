@@ -379,7 +379,16 @@ fn rebuild_unit(
             continue;
         };
 
-        let actual = builder.push_storage(storage.source().clone(), storage.kind().clone(), storage.ty())?;
+        let actual = match storage.addresses() {
+            Some(addressed) => {
+                let mut addressed = addressed.clone();
+
+                addressed.remap_local_ids(mappings);
+
+                builder.push_address_storage(storage.source().clone(), storage.ty(), addressed)?
+            }
+            None => builder.push_storage(storage.source().clone(), storage.kind().clone(), storage.ty())?,
+        };
 
         assert_eq!(actual, expected, "MIR storage reconstruction order changed");
     }

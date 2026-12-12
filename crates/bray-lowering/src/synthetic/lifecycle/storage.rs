@@ -327,6 +327,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => {
                     unreachable!("buffer release selects its raw-buffer representation")
                 }
+                bray_ir::MirGeneratedLifecycleRole::ReleaseOwnedStorage => {
+                    unreachable!("owned storage release selects its owned indirection representation")
+                }
                 bray_ir::MirGeneratedLifecycleRole::Destroy(_) => {
                     self.push_lifecycle_operation(
                         builder,
@@ -385,6 +388,44 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         if let Some(release) = release {
             self.push_selected_call(builder, block, source, storage_place, release.clone(), release.result)?;
         }
+
+        let block = outcome
+            .check(builder, block, source, false)
+            .map_err(|cause| self.capacity_error(cause))?;
+
+        self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None)
+    }
+
+    /// Releases the storage of an owned indirection whose target has already been moved out. A storage policy without a
+    /// release has nothing left to do.
+    pub(super) fn push_owned_storage_release(
+        &mut self,
+        builder: &mut MirUnitBuilder,
+        block: bray_ir::MirBlockId,
+        source: &MirSourceAnchor,
+        place: MirPlace,
+    ) -> Result<bray_ir::MirBlockId, C::Error> {
+        let action = self
+            .context
+            .lifecycle_action(place.ty(), bray_bound_tree::LifecyclePhase::Destroy)?;
+
+        let bray_bound_tree::LifecycleAction::Owned { storage, release, .. } = action else {
+            panic!(
+                "owned storage release requires an owned indirection, but {ty:?} selects {action:?}",
+                ty = place.ty()
+            );
+        };
+
+        let Some(release) = release else {
+            return Ok(block);
+        };
+
+        let result = release.result;
+        let storage_place = place.project(MirProjectionKind::OwnedStorage, storage);
+
+        let outcome = self.cleanup_outcome(builder, block, source)?;
+
+        self.push_selected_call(builder, block, source, storage_place, release, result)?;
 
         let block = outcome
             .check(builder, block, source, false)

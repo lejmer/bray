@@ -113,6 +113,7 @@ fn shielded_exits(
                 | MirOperationKind::SuppressReport { .. } => true,
                 MirOperationKind::Quiesce { .. }
                 | MirOperationKind::ReleaseBuffer { .. }
+                | MirOperationKind::ReleaseOwnedStorage { .. }
                 | MirOperationKind::Destroy { .. }
                 | MirOperationKind::Cleanup { .. } => cancellation_free(*operation),
                 _ => false,

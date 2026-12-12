@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use bray_ir::{
-    MirCleanupPhase, MirCleanupPlan, MirExitCleanup, MirOperationId, MirOperationKind, MirPlace, MirProjection,
-    MirUnit, MirValueEnd,
+    MirCleanupPhase, MirCleanupPlan, MirEndAction, MirExitCleanup, MirOperationId, MirOperationKind, MirPlace,
+    MirProjection, MirProjectionKind, MirUnit, MirValueEnd,
 };
 use bray_symbols::{CallableExecutionContract, SemanticValueStoreError, TypeId, UnionVariantSymbolId};
 
@@ -133,6 +133,13 @@ impl ValueEnds<'_> {
             PathCleanup::Whole(end) => self.whole(at, phase, place, (path, place), *end, ends),
             PathCleanup::Parts { rest, parts } => {
                 let paths = self.facts.move_paths();
+
+                if paths.child(path, &MirProjectionKind::OwnedTarget).is_some() {
+                    self.owned_target_moved(phase, place, path, *rest, parts, ends);
+
+                    return Ok(());
+                }
+
                 let projections = (self.types.parts)(place.ty());
 
                 for (named, _) in parts {
@@ -166,6 +173,43 @@ impl ValueEnds<'_> {
         }
     }
 
+    /// Adds the end of an owned indirection whose target the body moves out. Its storage policy value ends by a release
+    /// alone, by its own state when the body names it and otherwise with the rest of the value. Task cancellation has
+    /// nothing left to reach.
+    fn owned_target_moved(
+        &mut self,
+        phase: MirCleanupPhase,
+        place: &MirPlace,
+        path: MovePathId,
+        rest: ValueEnd,
+        parts: &[(MovePathId, PathCleanup)],
+        ends: &mut Vec<MirValueEnd>,
+    ) {
+        let paths = self.facts.move_paths();
+        let target = paths.child(path, &MirProjectionKind::OwnedTarget);
+        let storage = paths.child(path, &MirProjectionKind::OwnedStorage);
+
+        let mut released = rest;
+
+        for (named, cleanup) in parts {
+            match cleanup {
+                PathCleanup::Whole(ValueEnd::Never) if Some(*named) == target => {}
+                PathCleanup::Whole(end) if Some(*named) == storage => released = *end,
+                _ => panic!(
+                    "{place:?} ends with its owned target partly moved ({parts:?}), which needs the target's own cleanup"
+                ),
+            }
+        }
+
+        if phase == MirCleanupPhase::TaskCancellation {
+            return;
+        }
+
+        if let Some(flag) = self.flag((path, place), released) {
+            ends.push(MirValueEnd::new(place.clone(), flag, MirEndAction::ReleaseStorage));
+        }
+    }
+
     /// Adds the end of a value that ends whole. `flagged` is the path and place whose drop flag decides a flagged end:
     /// the value's own, or for a part that ends with the rest of its value, the value's.
     fn whole(
@@ -177,12 +221,19 @@ impl ValueEnds<'_> {
         end: ValueEnd,
         ends: &mut Vec<MirValueEnd>,
     ) -> Result<(), SemanticValueStoreError> {
-        let flag = match end {
-            ValueEnd::Never => return Ok(()),
-            ValueEnd::Always => None,
-            ValueEnd::Flagged => {
-                let (path, owner) = flagged;
+        match self.flag(flagged, end) {
+            Some(flag) => self.push(at, phase, place, flag, ends),
+            None => Ok(()),
+        }
+    }
 
+    /// Returns the drop flag that decides an end, `Some(None)` for an end that always runs, or `None` when the value
+    /// never ends here.
+    fn flag(&mut self, (path, owner): (MovePathId, &MirPlace), end: ValueEnd) -> Option<Option<usize>> {
+        match end {
+            ValueEnd::Never => None,
+            ValueEnd::Always => Some(None),
+            ValueEnd::Flagged => {
                 let count = self.flags.len();
                 let flag = *self.flags.entry(path).or_insert(count);
 
@@ -190,14 +241,11 @@ impl ValueEnds<'_> {
                     self.flag_places.push(owner.clone());
                 }
 
-                Some(flag)
+                Some(Some(flag))
             }
-        };
-
-        self.push(at, phase, place, flag, ends)
+        }
     }
 
-    /// Adds the end of the value in `place`, behind a drop flag when `flag` names one.
     fn push(
         &mut self,
         at: BodyLocation,
@@ -214,7 +262,13 @@ impl ValueEnds<'_> {
             _ => false,
         };
 
-        ends.push(MirValueEnd::new(place.clone(), flag, complete));
+        let action = if complete {
+            MirEndAction::Destroy
+        } else {
+            MirEndAction::Cleanup
+        };
+
+        ends.push(MirValueEnd::new(place.clone(), flag, action));
 
         Ok(())
     }
@@ -269,7 +323,8 @@ mod tests {
     use std::sync::Arc;
 
     use bray_ir::{
-        MirCleanupPhase, MirCleanupPlan, MirEdge, MirOperand, MirPlace, MirStorageKind, MirUnit, MirValueEnd,
+        MirCleanupPhase, MirCleanupPlan, MirEdge, MirEndAction, MirOperand, MirPlace, MirStorageKind, MirUnit,
+        MirValueEnd,
     };
     use bray_symbols::{
         BorrowKind, CallableExecutionContract, CallableExecutionDomain, ExecutionProperty, SymbolOrdinal,
@@ -301,7 +356,7 @@ mod tests {
     };
 
     fn end(place: &MirPlace, flag: Option<usize>) -> MirValueEnd {
-        MirValueEnd::new(place.clone(), flag, false)
+        MirValueEnd::new(place.clone(), flag, MirEndAction::Cleanup)
     }
 
     #[test]
@@ -383,6 +438,44 @@ mod tests {
         let (_, plan) = plan(body, entry, &types);
 
         assert_eq!(plan.exits()[0].ends(), [end(&kept, None)]);
+    }
+
+    #[test]
+    fn an_owned_indirection_whose_target_moves_out_releases_only_its_storage() {
+        let mut body = Body::new();
+        let owner = body.storage(MirStorageKind::Parameter(0));
+        let pointer = body.owned_target_pointer(&owner);
+        let sink = body.storage(MirStorageKind::Temporary);
+
+        let entry = body.block();
+        let behind = body.deref(&pointer);
+
+        body.store(entry, &sink, MirOperand::Move(behind));
+        body.cleanup_in(entry, MirCleanupPhase::TaskCancellation, &owner);
+        body.end(entry, RETURN);
+
+        let (_, cancelled) = plan(body, entry, &PLAIN);
+
+        assert!(cancelled.exits()[0].ends().is_empty());
+
+        let mut resolution = Body::new();
+        let owner = resolution.storage(MirStorageKind::Parameter(0));
+        let pointer = resolution.owned_target_pointer(&owner);
+        let sink = resolution.storage(MirStorageKind::Temporary);
+
+        let entry = resolution.block();
+        let behind = resolution.deref(&pointer);
+
+        resolution.store(entry, &sink, MirOperand::Move(behind));
+        resolution.cleanup(entry, &owner);
+        resolution.end(entry, RETURN);
+
+        let (_, resolved) = plan(resolution, entry, &PLAIN);
+
+        assert_eq!(
+            resolved.exits()[0].ends(),
+            [MirValueEnd::new(owner, None, MirEndAction::ReleaseStorage)]
+        );
     }
 
     #[test]
@@ -485,7 +578,7 @@ mod tests {
             panic!("each phase is its own exit, found {:?}", plan.exits());
         };
 
-        assert!(!cancellation.ends()[0].complete());
-        assert!(resolution.ends()[0].complete());
+        assert_eq!(cancellation.ends()[0].action(), MirEndAction::Cleanup);
+        assert_eq!(resolution.ends()[0].action(), MirEndAction::Destroy);
     }
 }

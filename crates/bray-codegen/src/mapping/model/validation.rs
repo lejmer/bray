@@ -329,6 +329,7 @@ fn operation_runtime_references(
         | MirOperationKind::Text(_)
         | MirOperationKind::PanicReport(_)
         | MirOperationKind::ReleaseBuffer { .. }
+        | MirOperationKind::ReleaseOwnedStorage { .. }
         | MirOperationKind::Quiesce { .. }
         | MirOperationKind::Destroy { .. }
         | MirOperationKind::Cleanup { .. }

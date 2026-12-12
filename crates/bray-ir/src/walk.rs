@@ -146,6 +146,7 @@ impl MirOperationKind {
             Self::Borrow { place, .. }
             | Self::Quiesce { place, .. }
             | Self::ReleaseBuffer { place, .. }
+            | Self::ReleaseOwnedStorage { place, .. }
             | Self::Cleanup { place, .. } => visit_place_operands(place, &mut visit),
             Self::Destroy { place, abandoned, .. } => {
                 visit_place_operands(place, &mut visit);
@@ -376,7 +377,8 @@ fn visit_place_operands(place: &MirPlace, visit: &mut impl FnMut(&MirOperand)) {
             | MirProjectionKind::ActiveUnionPayloadField { .. }
             | MirProjectionKind::ActiveUnionPayloadElement { .. }
             | MirProjectionKind::NullableValue
-            | MirProjectionKind::OwnedStorage => {}
+            | MirProjectionKind::OwnedStorage
+            | MirProjectionKind::OwnedTarget => {}
         }
     }
 }
@@ -403,6 +405,7 @@ pub fn for_each_operation_storage(operation: &MirOperationKind, mut visit: impl 
         | MirOperationKind::Borrow { place: destination, .. }
         | MirOperationKind::Quiesce { place: destination, .. }
         | MirOperationKind::ReleaseBuffer { place: destination, .. }
+        | MirOperationKind::ReleaseOwnedStorage { place: destination, .. }
         | MirOperationKind::Destroy { place: destination, .. }
         | MirOperationKind::Cleanup { place: destination, .. }
         | MirOperationKind::Host(MirHostOperation::MaterializeStatic { place: destination }) => {

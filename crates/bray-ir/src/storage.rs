@@ -42,11 +42,17 @@ pub struct MirStorage {
     source: MirSourceAnchor,
     kind: MirStorageKind,
     ty: TypeId,
+    addresses: Option<MirPlace>,
 }
 
 impl MirStorage {
-    pub(crate) const fn new(source: MirSourceAnchor, kind: MirStorageKind, ty: TypeId) -> Self {
-        Self { source, kind, ty }
+    pub(crate) const fn new(
+        source: MirSourceAnchor,
+        kind: MirStorageKind,
+        ty: TypeId,
+        addresses: Option<MirPlace>,
+    ) -> Self {
+        Self { source, kind, ty, addresses }
     }
 
     /// Returns the source construct associated with this storage.
@@ -62,6 +68,17 @@ impl MirStorage {
     /// Returns the storage's checked type.
     pub const fn ty(&self) -> TypeId {
         self.ty
+    }
+
+    /// Returns the place that this pointer storage addresses, when lowering made the pointer to reach a place. A move
+    /// through the pointer is a move of that place. An `OwnedTarget` projection in it marks the target of an owned
+    /// indirection, which the pointer reaches through the storage policy's borrow.
+    pub const fn addresses(&self) -> Option<&MirPlace> {
+        self.addresses.as_ref()
+    }
+
+    pub(crate) fn forget_address(&mut self) {
+        self.addresses = None;
     }
 }
 
@@ -107,6 +124,9 @@ pub enum MirProjectionKind {
     NullableValue,
     /// Select the storage-policy value represented by owned indirection.
     OwnedStorage,
+    /// Select the target of owned indirection. Only the place that a pointer storage addresses names it, because reaching the target at
+    /// run time takes the storage policy's borrow.
+    OwnedTarget,
 }
 
 /// One projection step with its checked input and result types.
@@ -175,7 +195,8 @@ impl MirPlace {
                 | MirProjectionKind::ActiveUnionPayloadField { .. }
                 | MirProjectionKind::ActiveUnionPayloadElement { .. }
                 | MirProjectionKind::NullableValue
-                | MirProjectionKind::OwnedStorage => {}
+                | MirProjectionKind::OwnedStorage
+                | MirProjectionKind::OwnedTarget => {}
             }
         }
 

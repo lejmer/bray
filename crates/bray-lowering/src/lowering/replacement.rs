@@ -42,10 +42,20 @@ impl Lowerer<'_> {
             address_type,
         )?;
 
-        let address = self.materialize_synthetic_place(block, source, address, address_type)?;
-        let storage = address.storage();
+        let storage = self
+            .builder
+            .push_address_storage(Self::retained_source(&source), address_type, original)?;
 
-        self.owned_targets.insert(storage, original);
+        self.push_operation(
+            block,
+            Self::retained_source(&source),
+            MirOperationKind::Store {
+                kind: MirStoreKind::Initialize,
+                destination: MirPlace::new(storage, [], address_type),
+                value: address,
+            },
+            None,
+        )?;
 
         Ok(MirPlace::new(
             storage,

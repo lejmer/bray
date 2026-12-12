@@ -3811,3 +3811,53 @@ fn discard_spellings_preserve_copy_borrow_and_trusted_expression_rules() {
         );
     }
 }
+
+#[test]
+fn a_consumed_box_releases_only_its_storage() {
+    let compilation = compilation(
+        r#"
+        module app;
+        struct Guard { finalize() {} }
+        func sink(pos value: Guard) {}
+        func open(pos owner: box Guard)
+        {
+            match owner { case box(inner) { sink(inner); } }
+        }
+        "#,
+    );
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+
+    let lowered = crate::test_support::source_function_lowering(&compilation, "open");
+    let mir = lowered_mir(&lowered);
+
+    assert_eq!(mir.validate(), Ok(()));
+
+    let owner = mir
+        .storages_with_ids()
+        .find(|(_, storage)| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))
+        .map(|(id, _)| id)
+        .expect("`owner` has its parameter storage");
+
+    // The pattern moves the guard out of the box, so every exit releases the box's storage without cleaning its target
+    // again.
+    let ends = mir
+        .operations()
+        .iter()
+        .filter_map(|operation| match operation.kind() {
+            MirOperationKind::ReleaseOwnedStorage { place, .. } if place.storage() == owner => Some(true),
+            MirOperationKind::Cleanup { place, .. } | MirOperationKind::Destroy { place, .. }
+                if place.storage() == owner =>
+            {
+                Some(false)
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert!(!ends.is_empty() && ends.iter().all(|released| *released), "{mir:?}");
+}

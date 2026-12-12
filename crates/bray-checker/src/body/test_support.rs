@@ -51,6 +51,18 @@ impl Body {
         MirPlace::new(storage, [], self.ty)
     }
 
+    /// Adds a pointer storage that addresses the target of the owned indirection in `owner`.
+    pub(super) fn owned_target_pointer(&mut self, owner: &MirPlace) -> MirPlace {
+        let target = owner.project(MirProjectionKind::OwnedTarget, self.ty);
+
+        let storage = self
+            .builder
+            .push_address_storage(self.source.clone(), self.ty, target)
+            .expect("test storage fits");
+
+        MirPlace::new(storage, [], self.ty)
+    }
+
     pub(super) fn block(&mut self) -> MirBlockId {
         self.builder
             .push_block(self.source.clone(), MirBlockKind::Ordinary)
