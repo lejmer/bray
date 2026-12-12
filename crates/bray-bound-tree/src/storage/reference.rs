@@ -64,6 +64,24 @@ impl StorageReferencePath {
         })
     }
 
+    /// Returns the access that the borrows read along the path give together, or `None` when the path reads none.
+    /// A mutable borrow behind a shared one gives shared access.
+    pub fn borrow_authority(&self) -> Option<BorrowKind> {
+        self.steps
+            .iter()
+            .filter_map(|step| match step {
+                StorageReferenceStep::ReadBorrow { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .reduce(|authority, mode| {
+                if authority == BorrowKind::Shared {
+                    authority
+                } else {
+                    mode
+                }
+            })
+    }
+
     pub(crate) fn is_valid_for(&self, unit: crate::BoundUnitId) -> bool {
         self.projections.iter().all(|projection| projection.is_valid_for(unit))
     }

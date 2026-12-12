@@ -22,10 +22,6 @@ pub enum StorageOperationStatus {
     Moved,
     /// An active overlapping borrow forbids the operation.
     ConflictingBorrow,
-    /// The operation requires mutation authority that is not available.
-    MissingMutationAuthority,
-    /// The operation requires ownership of storage reached only through a borrow.
-    MissingOwnership,
     /// The variant that declares the selected payload field may be inactive.
     InactiveUnionPayload,
     /// Any other selected substorage is inactive on this control-flow path.

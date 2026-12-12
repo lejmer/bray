@@ -470,9 +470,9 @@ fn mutable_trait_fulfillment_receivers_authorize_field_assignment() {
         .unwrap_or_else(|error| panic!("fulfillment storage flow must publish: {error:?}"));
 
     assert!(
-        flow.value().operations().iter().all(|operation| {
-            operation.status() != bray_bound_tree::StorageOperationStatus::MissingMutationAuthority
-        }),
+        flow.diagnostics()
+            .iter()
+            .all(|diagnostic| diagnostic.kind() != DiagnosticKind::CheckingMissingMutationAuthority),
         "{flow:?}"
     );
 }

@@ -1,4 +1,3 @@
-mod authority;
 mod check;
 mod decision;
 mod memory;

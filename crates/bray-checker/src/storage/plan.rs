@@ -70,7 +70,15 @@ where
     let mut planner = Planner::new(request, declared_types, expressions, patterns, callable_entry);
 
     match planner.plan() {
-        Ok(plan) => CheckerOutcome::complete(plan, planner.diagnostics),
+        Ok(plan) => match super::authority::check_access_authority(request, &plan) {
+            Ok(authority) => {
+                planner.diagnostics.add_range(authority);
+
+                CheckerOutcome::complete(plan, planner.diagnostics)
+            }
+            Err(CheckerQueryError::Cancelled) => CheckerOutcome::Cancelled,
+            Err(CheckerQueryError::Upstream(error)) => CheckerOutcome::UpstreamFailure(error),
+        },
         Err(PlanError::Cancelled) => CheckerOutcome::Cancelled,
         Err(PlanError::Upstream(error)) => CheckerOutcome::UpstreamFailure(error),
     }

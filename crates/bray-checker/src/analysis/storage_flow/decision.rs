@@ -5,8 +5,6 @@ pub(super) const fn diagnostic_kind(status: StorageOperationStatus) -> Option<Di
     match status {
         StorageOperationStatus::Moved => Some(DiagnosticKind::CheckingUseOfMovedStorage),
         StorageOperationStatus::ConflictingBorrow => Some(DiagnosticKind::CheckingConflictingBorrow),
-        StorageOperationStatus::MissingMutationAuthority => Some(DiagnosticKind::CheckingMissingMutationAuthority),
-        StorageOperationStatus::MissingOwnership => Some(DiagnosticKind::CheckingMissingStorageOwnership),
         StorageOperationStatus::InactiveUnionPayload => Some(DiagnosticKind::CheckingInactiveUnionPayload),
         StorageOperationStatus::Unreachable
         | StorageOperationStatus::Valid
@@ -35,12 +33,10 @@ const fn status_rank(status: StorageOperationStatus) -> u8 {
         StorageOperationStatus::Recovered => 2,
         StorageOperationStatus::Uninitialized => 3,
         StorageOperationStatus::Moved => 4,
-        StorageOperationStatus::MissingMutationAuthority => 5,
-        StorageOperationStatus::MissingOwnership => 6,
-        StorageOperationStatus::InactiveUnionPayload => 7,
-        StorageOperationStatus::InactiveProjection => 8,
-        StorageOperationStatus::NotCopyable => 9,
-        StorageOperationStatus::ConflictingBorrow => 10,
+        StorageOperationStatus::InactiveUnionPayload => 5,
+        StorageOperationStatus::InactiveProjection => 6,
+        StorageOperationStatus::NotCopyable => 7,
+        StorageOperationStatus::ConflictingBorrow => 8,
     }
 }
 
@@ -58,14 +54,6 @@ mod tests {
             (
                 StorageOperationStatus::ConflictingBorrow,
                 DiagnosticKind::CheckingConflictingBorrow,
-            ),
-            (
-                StorageOperationStatus::MissingMutationAuthority,
-                DiagnosticKind::CheckingMissingMutationAuthority,
-            ),
-            (
-                StorageOperationStatus::MissingOwnership,
-                DiagnosticKind::CheckingMissingStorageOwnership,
             ),
             (
                 StorageOperationStatus::InactiveUnionPayload,
