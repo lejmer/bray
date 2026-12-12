@@ -778,34 +778,13 @@ mod tests {
             let mir = assert_cleanup_selection(&source, completed);
 
             if completed {
-                let entry = mir.block(mir.entry()).expect("fixture MIR block must exist");
-
-                let bray_ir::MirTerminatorKind::Branch { else_edge, .. } = entry.terminator().kind() else {
-                    panic!("async body entry checks cancellation before executing");
-                };
-
-                // Deferred entry requirements hold on the executing path. Abandonment
-                // before entry must still resolve captures without those assumptions.
-                let mut pending = vec![else_edge.target()];
-                let mut visited = std::collections::BTreeSet::new();
-
-                while let Some(id) = pending.pop() {
-                    if !visited.insert(id) {
-                        continue;
-                    }
-
-                    let block = mir.block(id).expect("fixture MIR block must exist");
-
-                    assert!(
-                        block.operations().iter().all(|id| !matches!(
-                            mir.operation(*id).expect("fixture MIR operation must exist").kind(),
-                            MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame { .. })
-                        )),
-                        "discharged finalizer must not construct a future on the executing path: {source}"
-                    );
-
-                    block.terminator().kind().for_each_successor(|target| pending.push(target));
-                }
+                assert!(
+                    executing_operations(&mir).iter().all(|operation| !matches!(
+                        operation,
+                        MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame { .. })
+                    )),
+                    "discharged finalizer must not construct a future on the executing path: {source}"
+                );
             }
         }
     }
@@ -854,7 +833,10 @@ mod tests {
     #[test]
     fn successful_unit_result_selects_cleanup() {
         for execution in ["", "async "] {
-            for (result, completed) in [("Ok(unit)", true), ("Error(true)", false)] {
+            for (result, promise, completed) in [
+                ("Ok(unit)", "ensures(result matches Ok(_))", true),
+                ("Error(true)", "", false),
+            ] {
                 let source = format!(
                     r#"
                     module app;
@@ -862,6 +844,7 @@ mod tests {
                     {{
                         {execution}finalize() -> Result<unit, bool>
                             executes(pure, total)
+                            {promise}
                         {{
                             return {result};
                         }}
@@ -890,7 +873,7 @@ mod tests {
                         ready: bool;
                         {execution}finalize() -> Result<unit, bool>
                             executes(pure, total)
-                            when(self.ready) {{ executes(pure, total) }}
+                            when(self.ready) {{ executes(pure, total) ensures(result matches Ok(_)) }}
                         {{
                             if self.ready
                             {{
@@ -1525,16 +1508,45 @@ mod tests {
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
-        let destroys_owner = mir
-            .operations()
-            .iter()
-            .any(|operation| matches!(operation.kind(), MirOperationKind::Destroy { place, .. } if place.ty() == ty));
+        // A frame abandoned before it starts destroys its captures whatever their finalizers promise.
+        let destroys_owner = executing_operations(mir).iter().any(|operation| {
+            matches!(operation, MirOperationKind::Destroy { place, abandoned: None, .. } if place.ty() == ty)
+        });
 
-        assert!(
-            destroys_owner,
-            "resolved or abandoned finalization must still destroy its owner: {source}"
+        assert_eq!(
+            destroys_owner, completed,
+            "only a complete finalizer step is skipped, which leaves the destruction of its owner: {source}"
         );
 
         mir.clone()
+    }
+
+    /// Returns the operations a body can reach once it runs. An async body first checks for cancellation, which ends its
+    /// captures as they were when it was called.
+    fn executing_operations(mir: &bray_ir::MirUnit) -> Vec<&MirOperationKind> {
+        let block = |id| mir.block(id).expect("fixture MIR block must exist");
+
+        let mut pending = vec![match block(mir.entry()).terminator().kind() {
+            bray_ir::MirTerminatorKind::Branch { else_edge, .. }
+                if *mir.kind() != bray_ir::MirUnitKind::Synchronous =>
+            {
+                else_edge.target()
+            }
+            _ => mir.entry(),
+        }];
+
+        let mut visited = std::collections::BTreeSet::new();
+
+        while let Some(id) = pending.pop() {
+            if visited.insert(id) {
+                block(id).terminator().kind().for_each_successor(|target| pending.push(target));
+            }
+        }
+
+        visited
+            .into_iter()
+            .flat_map(|id| block(id).operations())
+            .map(|id| mir.operation(*id).expect("fixture MIR operation must exist").kind())
+            .collect()
     }
 }

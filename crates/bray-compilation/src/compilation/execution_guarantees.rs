@@ -2,6 +2,7 @@ mod anonymous;
 mod completion;
 mod condition;
 mod conformance;
+mod declared;
 mod defaults;
 mod dependency;
 mod export;

@@ -1,26 +1,24 @@
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use bray_ir::{
     MirCleanupPhase, MirCleanupPlan, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction, MirExitCleanup,
     MirMatchedEnds, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
     MirUnit, MirValueEnd,
 };
-use bray_symbols::{CallableExecutionContract, SemanticValueStoreError, TypeId, UnionVariantSymbolId};
+use bray_symbols::{SemanticValueStoreError, TypeId};
 
 use super::cleanup::{PathCleanup, ValueEnd, cleanup_order};
 use super::dataflow::{BodyLocation, solve_forward};
 use super::facts::BodyFacts;
 use super::initialization::InitializationAnalysis;
 use super::loans::{LoanAnalysis, Loans};
-use super::obligations::Obligations;
+use super::obligations::{FinalizerPromise, Obligations};
 use super::paths::{MovePathId, PathStep};
 
 /// What cleanup elaboration needs to know about the types whose values end.
 pub struct CleanupTypes<'body> {
-    /// The declared execution contract of a type's finalizer, and the success variant of its `Result` when it returns
-    /// one. `None` means the type has no finalizer.
-    pub finalizer: &'body dyn Fn(TypeId) -> Option<(Arc<CallableExecutionContract>, Option<UnionVariantSymbolId>)>,
+    /// What a type's finalizer promises. `None` means that the type has no finalizer, or one that always has to run.
+    pub finalizer: &'body dyn Fn(TypeId) -> Option<FinalizerPromise>,
     /// The parts of a value of a type that end by themselves when the value ends by its parts. A type whose parts need
     /// no cleanup lists none.
     pub parts: &'body dyn Fn(TypeId) -> Vec<MirProjection>,
@@ -412,12 +410,12 @@ impl ValueEnds<'_> {
     ) -> Result<(), SemanticValueStoreError> {
         // Only a lifecycle resolution runs the finalizer step. Task cancellation reaches into the value either way. An
         // element in a loop has no name the obligations know, so its finalizer step always runs.
-        let complete = match (phase, (self.types.finalizer)(place.ty())) {
-            (MirCleanupPhase::LifecycleResolution, Some((contract, success))) if self.depth == 0 => {
-                self.obligations.finalizer_completes(at, place, &contract, success)?
-            }
-            _ => false,
-        };
+        let complete = phase == MirCleanupPhase::LifecycleResolution
+            && self.depth == 0
+            && match (self.types.finalizer)(place.ty()) {
+                Some(promise) => self.obligations.finalizer_completes(at, place, &promise)?,
+                None => false,
+            };
 
         let action = if complete {
             MirEndAction::Destroy
@@ -491,17 +489,17 @@ mod tests {
 
     use super::{CleanupTypes, cleanup_plan};
     use crate::body::facts::BodyFacts;
-    use crate::body::obligations::Obligations;
+    use crate::body::obligations::{FinalizerPromise, Obligations};
     use crate::body::terms::BodyTerms;
-    use crate::body::test_support::{Body, RETURN, branch, goto};
+    use crate::body::test_support::{Body, NO_CLAUSES, RETURN, branch, goto};
 
     fn plan(body: Body, entry: bray_ir::MirBlockId, types: &CleanupTypes<'_>) -> (MirUnit, MirCleanupPlan) {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false);
 
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, &|_| Arc::new([]));
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES);
 
         let plan = cleanup_plan(&unit, &facts, &obligations, types).expect("test clauses decode");
 
@@ -897,7 +895,7 @@ mod tests {
         });
 
         let types = CleanupTypes {
-            finalizer: &|_| Some((Arc::clone(&contract), None)),
+            finalizer: &|_| Some(FinalizerPromise { contract: Arc::clone(&contract), success: None }),
             ..plain()
         };
 

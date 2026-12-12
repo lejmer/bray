@@ -4,15 +4,15 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundCallableTarget, BoundReferenceTarget};
 use bray_checker::{ExecutionObligation, ExecutionProperty, execution_condition_term};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableExecutionContract, CallableExecutionDomain, CallableExecutionEvidence,
     CallableExecutionObligation, CallableExecutionOrigin, CallableExecutionTarget, CallableSignatureQuery,
     CallableSymbolId, SymbolOrdinal, SymbolQueryRequest,
 };
 
-use crate::compilation::{
-    Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
-};
+use super::declared::evidence_ordinal;
+use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
 type PortableObligation = CallableExecutionObligation<SymbolOrdinal>;
@@ -485,37 +485,16 @@ impl Compilation {
                 .copied()
                 .collect::<Vec<_>>();
 
-            let entry = self.execution_condition_inputs(&owner, &anchors, cancellation)?;
+            let demands = |source: SourceSpan| demanded.contains(&ExecutionObligation::Postcondition(source.into()));
 
-            let clauses = domain
-                .postconditions
-                .iter()
-                .copied()
-                .filter(|post| {
-                    demanded.contains(&ExecutionObligation::Postcondition(
-                        bray_source::SourceSpan::new(post.source_id(), post.range()).into(),
-                    ))
-                })
-                .collect::<Vec<_>>();
+            let (conditions, condition_diagnostics) = self
+                .domain_conditions(&owner, &inputs, &anchors, &domain.postconditions, &demands, cancellation)?
+                .into_parts();
 
-            let posts = self.execution_condition_inputs(&owner, &clauses, cancellation)?;
+            diagnostics.add_range(condition_diagnostics);
 
-            diagnostics.add_range(entry.diagnostics().iter().cloned());
-            diagnostics.add_range(posts.diagnostics().iter().cloned());
-
-            let mut entry_terms = Vec::new();
             let mut post_terms = Vec::new();
             let mut properties = BTreeSet::new();
-
-            for (condition, source) in entry.value() {
-                if let Some(term) = execution_condition_term(values, condition, &inputs, boolean)
-                    .map_err(FactQueryError::SemanticValueStore)?
-                {
-                    entry_terms.push(term);
-                } else {
-                    diagnostics.add(super::failure::unrepresentable_condition_diagnostic(*source));
-                }
-            }
 
             for property in &domain.properties {
                 let obligation = ExecutionObligation::Property(
@@ -538,59 +517,7 @@ impl Compilation {
                 }
             }
 
-            let mut clause_terms = BTreeMap::<_, bray_symbols::ConstantTermId>::new();
-
-            // An asserted entry that the body doesn't prove is checked at runtime. It has no
-            // proof to export.
-            let proven = posts
-                .value()
-                .iter()
-                .filter(|(_, source)| demanded.contains(&ExecutionObligation::Postcondition((*source).into())));
-
-            for (condition, source) in proven {
-                let Some(term) = execution_condition_term(values, condition, &inputs, boolean)
-                    .map_err(FactQueryError::SemanticValueStore)?
-                else {
-                    diagnostics.add(super::failure::unrepresentable_condition_diagnostic(*source));
-
-                    continue;
-                };
-
-                let term = if let Some(previous) = clause_terms.get(source) {
-                    values
-                        .intern_constant_term(bray_symbols::ConstantTermData::Binary {
-                            operation: bray_symbols::ConstantBinaryOperation::LogicalAnd,
-                            left: *previous,
-                            right: term,
-                        })
-                        .map_err(FactQueryError::SemanticValueStore)?
-                } else {
-                    term
-                };
-
-                clause_terms.insert(*source, term);
-            }
-
-            // Asserted entries have their own sources. A clause of only asserted entries holds
-            // trivially.
-            for clause in &clauses {
-                let source = bray_source::SourceSpan::new(clause.source_id(), clause.range());
-
-                if let std::collections::btree_map::Entry::Vacant(entry) = clause_terms.entry(source) {
-                    let term = execution_condition_term(
-                        values,
-                        &bray_checker::ExecutionCondition::boolean(true),
-                        &inputs,
-                        boolean,
-                    )
-                    .map_err(FactQueryError::SemanticValueStore)?
-                    .expect("a Boolean literal is a portable completion condition");
-
-                    entry.insert(term);
-                }
-            }
-
-            for (source, term) in clause_terms {
+            for (source, term) in conditions.postconditions {
                 let post = evidence_ordinal(symbol, post_index)?;
 
                 // The ordinal conversion bounds the counter below usize capacity on supported hosts.
@@ -636,7 +563,7 @@ impl Compilation {
 
             domains.push(CallableExecutionDomain {
                 ordinal,
-                entry: entry_terms.into(),
+                entry: conditions.entry.into(),
                 properties: properties.into_iter().collect(),
                 postconditions: post_terms.into(),
             });
@@ -691,19 +618,6 @@ impl Compilation {
             )
             .collect())
     }
-}
-
-fn evidence_ordinal(symbol: AnySymbolId, index: usize) -> Result<SymbolOrdinal, FactQueryError> {
-    u32::try_from(index).map(SymbolOrdinal::new).map_err(|_| {
-        SemanticQueryFailure::contract(
-            SemanticQueryContext::Symbol(symbol),
-            SemanticQueryViolation::CapacityExceeded {
-                data: SemanticDataKind::ExecutionEvidence,
-                value: index,
-            },
-        )
-        .into()
-    })
 }
 
 fn record_proof_dependencies(

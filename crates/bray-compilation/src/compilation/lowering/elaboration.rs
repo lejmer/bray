@@ -1,28 +1,54 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-use bray_checker::body::{BodyFacts, BodyTerms, CleanupTypes, Obligations, cleanup_plan};
+use bray_binder::SymbolQueryProvider;
+use bray_bound_tree::{BoundUnitKey, BoundUnitKind, LifecycleCallable};
+use bray_checker::body::{
+    BodyClauses, BodyFacts, BodyTerms, CleanupTypes, FinalizerPromise, Obligations, cleanup_plan,
+};
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirCleanupScalars, MirFieldReference, MirOperand, MirProjection, MirProjectionKind, MirUnit};
+use bray_ir::{
+    MirCall, MirCallTarget, MirCleanupScalars, MirFieldReference, MirOperand, MirOperationKind, MirProjection,
+    MirProjectionKind, MirUnit,
+};
 use bray_symbols::{
-    BorrowKind, ConstantValueData, ConstantValueKind, DeclaredStorageShape, IntegerConstant, NamedTypeSymbolId,
-    SemanticValueStoreError, StructSymbolId, SymbolOrdinal, TypeData, TypeId,
+    BorrowKind, CallableContractClause, CallableInstanceData, CallablePredicateContractsQuery, CallableSymbolId,
+    ConstantValueData, ConstantValueKind, DeclaredStorageShape, ExecutionProperty, IntegerConstant, NamedTypeSymbolId,
+    SemanticValueStoreError, StructSymbolId, SymbolOrdinal, SymbolQueryRequest, TypeAssociatedLifecycleSlot, TypeData,
+    TypeId,
 };
 
 use super::super::Compilation;
-use crate::fact::FactQueryError;
+use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     /// Replaces the cleanup candidates of a lowered body with the cleanup that the body check decides.
-    pub(super) fn elaborate_lowered_cleanup(&self, mir: MirUnit) -> Result<MirUnit, FactQueryError> {
+    pub(super) fn elaborate_lowered_cleanup(
+        &self,
+        mir: MirUnit,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<MirUnit, FactQueryError> {
         if mir.cleanup_candidates().is_empty() {
             return Ok(mir);
         }
 
         let constants = self.semantic_value_store()?;
         let facts = BodyFacts::new(&mir);
-        let terms = BodyTerms::new(&mir, &facts, constants);
-        let obligations = Obligations::new(&mir, &facts, &terms, constants, &|_| Arc::new([]));
+        let mut carriers = HashMap::new();
+
+        for ty in mir
+            .storages()
+            .iter()
+            .map(|storage| storage.ty())
+            .chain(mir.values().iter().map(|value| value.ty()))
+        {
+            self.carries_borrows(ty, &mut BTreeSet::new(), &mut carriers)?;
+        }
+
+        let carries_borrows = |ty: TypeId| carriers[&ty];
+
+        let terms = BodyTerms::new(&mir, &facts, constants, &carries_borrows);
 
         // A value that ends by its parts is one the body moves parts out of, so only those types need their parts.
         let paths = facts.move_paths();
@@ -48,18 +74,59 @@ impl Compilation {
             })
         };
 
-        let mut carriers = HashMap::new();
+        let mut owners = parts_of
+            .values()
+            .flatten()
+            .map(MirProjection::result_type)
+            .collect::<BTreeSet<_>>();
 
-        for ty in mir
-            .storages()
-            .iter()
-            .map(|storage| storage.ty())
-            .chain(mir.values().iter().map(|value| value.ty()))
-        {
-            self.carries_borrows(ty, &mut BTreeSet::new(), &mut carriers)?;
+        for candidate in mir.cleanup_candidates() {
+            let operation = mir.operation(*candidate).expect("a candidate belongs to its body");
+
+            let MirOperationKind::Cleanup { place, .. } = operation.kind() else {
+                panic!("cleanup candidate {candidate:?} is a cleanup");
+            };
+
+            owners.insert(place.ty());
+
+            paths.for_each_in(paths.root(place.storage()), |path| {
+                owners.insert(paths.ty(path));
+            });
         }
 
-        let carries_borrows = |ty: TypeId| carriers[&ty];
+        let mut finalizers = HashMap::new();
+
+        for ty in &owners {
+            if let Some(finalizer) = self.completable_finalizer(*ty, cancellation)? {
+                finalizers.insert(*ty, finalizer);
+            }
+        }
+
+        let finalizer = |ty: TypeId| {
+            assert!(
+                owners.contains(&ty),
+                "the body check asks only for finalizers of values that end"
+            );
+
+            finalizers.get(&ty).cloned()
+        };
+
+        // Only the completion of finalizers needs conditions, so other bodies skip their clauses.
+        let (body, inputs, callees) = if finalizers.is_empty() {
+            (Arc::from([]), 0, HashMap::new())
+        } else {
+            let (body, inputs) = self.body_clauses(key, cancellation)?;
+
+            (body, inputs, self.callee_clauses(&mir, cancellation)?)
+        };
+
+        let callee = |call: &MirCall| match call.target() {
+            MirCallTarget::Direct(reference) => Arc::clone(&callees[&reference.instance()]),
+            _ => Arc::from([]),
+        };
+
+        let clauses = BodyClauses { body: &body, inputs, callee: &callee };
+        let obligations = Obligations::new(&mir, &facts, &terms, constants, clauses);
 
         let scalar = |role: RepresentationRole| {
             let symbol = self
@@ -83,7 +150,7 @@ impl Compilation {
         let borrow = |target: TypeId| constants.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target });
 
         let types = CleanupTypes {
-            finalizer: &|_| None,
+            finalizer: &finalizer,
             parts: &parts,
             carries_borrows: &carries_borrows,
             flag,
@@ -108,6 +175,116 @@ impl Compilation {
         let scalars = MirCleanupScalars { flag, zero: integer(0)?, one: integer(1)? };
 
         bray_lowering::elaborate_cleanup(&mir, &plan, &scalars).map_err(FactQueryError::MirCapacity)
+    }
+
+    /// Returns what the declaration of a type's finalizer promises. A finalizer that never promises to be pure and total always runs, so it has none here.
+    fn completable_finalizer(
+        &self,
+        ty: TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<FinalizerPromise>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let symbols = self.available_compiler_known_symbols();
+        let selected = self.selected_lifecycle_signature(ty, TypeAssociatedLifecycleSlot::Finalizer, cancellation)?;
+
+        let Some((callable, signature)) = selected.value() else {
+            return Ok(None);
+        };
+
+        let contract = self.declared_execution_contract(*callable, cancellation)?;
+
+        let completable = contract.domains.iter().any(|domain| {
+            [ExecutionProperty::Pure, ExecutionProperty::Total]
+                .iter()
+                .all(|property| domain.properties.contains(property))
+        });
+
+        if !completable {
+            return Ok(None);
+        }
+
+        let finalizer = LifecycleCallable::from_signature(values, symbols, *callable, signature)
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        let success = symbols
+            .result_payloads(values, finalizer.result.completion_type())
+            .and_then(|_| symbols.result_representation())
+            .map(|result| result.success_variant());
+
+        Ok(Some(FinalizerPromise { contract: Arc::new(contract), success }))
+    }
+
+    /// Returns the clauses of a body's own declaration, and the number of inputs it takes. Only a declared callable
+    /// states any.
+    fn body_clauses(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<(Arc<[CallableContractClause]>, usize), FactQueryError> {
+        if key.kind() != BoundUnitKind::CallableBody {
+            return Ok((Arc::from([]), 0));
+        }
+
+        let owner = self
+            .symbol_graph()?
+            .symbol_for_key(key.declared_owner())
+            .expect("callable body retains its declaration");
+
+        let callable = CallableSymbolId::try_from_any(owner).expect("callable body belongs to a callable");
+        let clauses = self.predicate_clauses(callable, cancellation)?;
+
+        Ok((clauses, self.execution_callable_inputs(owner, cancellation)?.len()))
+    }
+
+    /// Returns the clauses of each declared callable a body calls, for the call's generic arguments.
+    fn callee_clauses(
+        &self,
+        mir: &MirUnit,
+        cancellation: &CancellationToken,
+    ) -> Result<HashMap<CallableInstanceData, Arc<[CallableContractClause]>>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let mut callees = HashMap::new();
+
+        for operation in mir.operations() {
+            let MirOperationKind::Call(call) = operation.kind() else {
+                continue;
+            };
+
+            let MirCallTarget::Direct(reference) = call.target() else {
+                continue;
+            };
+
+            let std::collections::hash_map::Entry::Vacant(entry) = callees.entry(reference.instance()) else {
+                continue;
+            };
+
+            let callable = *entry.key();
+
+            let clauses = self
+                .predicate_clauses(callable.definition().callable_symbol(), cancellation)?
+                .iter()
+                .map(|clause| values.substitute_value(clause, callable.substitution()))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            entry.insert(clauses.into());
+        }
+
+        Ok(callees)
+    }
+
+    fn predicate_clauses(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<[CallableContractClause]>, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
+        let clauses = context
+            .resolve_symbol_query(SymbolQueryRequest::<CallablePredicateContractsQuery>::new(callable))
+            .map_err(crate::compilation::binder::binding_query_error)?;
+
+        Ok(Arc::clone(clauses.value()))
     }
 
     /// Returns the parts that a partly moved value of `ty` ends one by one: the fields of a struct, the elements of a tuple,
