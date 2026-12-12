@@ -1,4 +1,6 @@
+mod authority;
 mod copyability;
+mod diagnostic;
 mod expression;
 pub(crate) mod observation;
 mod pattern;
@@ -7,6 +9,8 @@ mod projection;
 mod protocol;
 mod scope;
 
+pub(crate) use authority::borrowed_access;
+pub(crate) use diagnostic::{diagnostic_storage_access, storage_access_label};
 pub(crate) use plan::plan_storage;
 pub use projection::projected_storage_type;
 pub(crate) use projection::{

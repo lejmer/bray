@@ -12,6 +12,7 @@ mod test_support;
 
 mod support;
 
+mod access_authority;
 mod array_generators;
 mod array_repetition;
 mod associated_constants;

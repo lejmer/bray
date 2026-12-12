@@ -614,12 +614,6 @@ fn storage_flow_rejects_mutation_without_parameter_authority() {
     };
 
     assert!(
-        analysis.value().operations().iter().any(|operation| {
-            operation.status() == bray_bound_tree::StorageOperationStatus::MissingMutationAuthority
-        })
-    );
-
-    assert!(
         analysis
             .diagnostics()
             .by_kind(DiagnosticKind::CheckingMissingMutationAuthority)
@@ -647,12 +641,6 @@ fn storage_flow_rejects_mutable_borrow_without_parameter_authority() {
         Ok(analysis) => analysis,
         Err(error) => panic!("storage-flow checking must publish: {error:?}"),
     };
-
-    assert!(
-        analysis.value().operations().iter().any(|operation| {
-            operation.status() == bray_bound_tree::StorageOperationStatus::MissingMutationAuthority
-        })
-    );
 
     assert!(
         analysis
@@ -708,11 +696,7 @@ fn storage_flow_rejects_mutation_through_shared_borrow_parameter() {
         Err(error) => panic!("storage-flow checking must publish: {error:?}"),
     };
 
-    assert!(
-        analysis.value().operations().iter().any(|operation| {
-            operation.status() == bray_bound_tree::StorageOperationStatus::MissingMutationAuthority
-        })
-    );
+    assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingMissingMutationAuthority);
 }
 
 #[test]

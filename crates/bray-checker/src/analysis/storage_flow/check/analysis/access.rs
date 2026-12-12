@@ -1,7 +1,6 @@
 use bray_bound_tree::{
-    AnyBoundNodeId, BorrowCapabilityId, Refinement, StorageAccessId, StorageAccessPlan, StorageAccessPurpose,
-    StorageAccessRoot, StorageIdentity, StorageIdentityId, StorageOperationStatus, StorageProjection,
-    StorageRelationship,
+    BorrowCapabilityId, Refinement, StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageOperationStatus,
+    StorageProjection, StorageRelationship,
 };
 use bray_symbols::BorrowKind;
 
@@ -149,12 +148,6 @@ where
 
         let access = self.operation_access(plan, purpose);
 
-        if requested == BorrowKind::Mutable && self.storage.projected_borrow_kind(access) == Some(BorrowKind::Shared) {
-            let origin = self.storage.access(access).and_then(|access| access.root().borrow_capability());
-
-            return Some(origin.map_or(BorrowConflict::Unlocated, |borrow| BorrowConflict::Borrows(vec![borrow])));
-        }
-
         let created_borrow = self.storage.borrow_for_plan(plan);
         let authority = self.authorizing_borrow(state, plan, purpose, reached)?;
 
@@ -217,36 +210,10 @@ where
         })
     }
 
-    pub(super) fn has_mutation_authority(&self, access: StorageAccessId) -> bool {
-        let Some(storage_access) = self.storage.access(access) else {
-            return false;
-        };
-
-        if storage_access.root().borrow_capability().is_some() {
-            return self.borrow_chain(access).is_some_and(|borrows| {
-                !borrows.is_empty()
-                    && borrows.iter().all(|borrow| {
-                        self.storage
-                            .borrow_capability(*borrow)
-                            .is_some_and(|borrow| borrow.kind() == BorrowKind::Mutable)
-                    })
-            });
-        }
-
-        match storage_access.root() {
-            StorageAccessRoot::Recovery(_) => false,
-            StorageAccessRoot::Storage(storage) | StorageAccessRoot::OwnedIndirection { storage, .. } => {
-                self.storage.projected_borrow_kind(access) == Some(BorrowKind::Mutable)
-                    || self.owned_storage_is_mutable(storage)
-            }
-            StorageAccessRoot::Borrow(_) | StorageAccessRoot::BorrowedStorage { .. } => false,
-        }
-    }
-
     pub(super) fn operation_access(&self, plan: StorageAccessPlan, purpose: StorageAccessPurpose) -> StorageAccessId {
         match purpose {
             StorageAccessPurpose::Borrow(_) => {
-                self.input.borrowed_access(plan, self.storage).unwrap_or_else(|| plan.access())
+                crate::storage::borrowed_access(self.storage, plan).unwrap_or_else(|| plan.access())
             }
             StorageAccessPurpose::Read
             | StorageAccessPurpose::Write
@@ -276,19 +243,6 @@ where
         let borrow = access.root().borrow_capability()?;
 
         (state.definitely_active_borrows.contains(&borrow) && state.memory.has_borrow(borrow)).then_some(borrow)
-    }
-
-    pub(super) fn access_uses_borrow(&self, access: StorageAccessId) -> bool {
-        let Some(record) = self.storage.access(access) else {
-            return false;
-        };
-
-        self.storage
-            .root_identity(access)
-            .and_then(|root| self.storage.identity(root))
-            .is_some_and(|identity| identity.borrows_input_storage(self.request.unit().key().kind()))
-            || record.root().borrow_capability().is_some()
-            || self.storage.projected_borrow_kind(access).is_some()
     }
 
     pub(super) fn type_is_borrow(&self, ty: bray_symbols::TypeId) -> bool {
@@ -347,44 +301,5 @@ where
 
     pub(super) fn borrow_chain(&self, access: StorageAccessId) -> Option<Vec<BorrowCapabilityId>> {
         borrow_chain_from(self.storage, None, self.storage.access(access)?.root().borrow_capability())
-    }
-
-    pub(super) fn owned_storage_is_mutable(&self, storage: StorageIdentityId) -> bool {
-        match self.storage.identity(storage) {
-            Some(StorageIdentity::LocalOwned(AnyBoundNodeId::Pattern(pattern))) => self
-                .request
-                .view()
-                .pattern(pattern)
-                .is_some_and(bray_bound_tree::BoundPattern::is_mutable),
-            Some(StorageIdentity::Alternative { pattern, .. }) => self
-                .request
-                .view()
-                .pattern(pattern)
-                .is_some_and(bray_bound_tree::BoundPattern::is_mutable),
-            Some(
-                StorageIdentity::Result(_)
-                | StorageIdentity::Temporary(_)
-                | StorageIdentity::Evaluated(_)
-                | StorageIdentity::InvocationInput { .. }
-                | StorageIdentity::CustomIndexBorrow(_)
-                | StorageIdentity::InvocationResult(_)
-                | StorageIdentity::ScopedCapability { .. }
-                | StorageIdentity::ScopedResultReplacement(_)
-                | StorageIdentity::Allocation(_)
-                | StorageIdentity::CompilerCreated(_),
-            ) => true,
-            Some(
-                StorageIdentity::Parameter(_) | StorageIdentity::Receiver(_) | StorageIdentity::AnonymousParameter(_),
-            ) => self.input.storage_is_mutable(storage),
-            Some(
-                StorageIdentity::Static(_)
-                | StorageIdentity::LocalOwned(_)
-                | StorageIdentity::PredicateParameter(_)
-                | StorageIdentity::ContractParameter(_)
-                | StorageIdentity::PostconditionResult(_)
-                | StorageIdentity::Error(_),
-            )
-            | None => false,
-        }
     }
 }

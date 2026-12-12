@@ -103,23 +103,8 @@ where
             return StorageOperationOutcome::status(StorageOperationStatus::Uninitialized);
         }
 
-        let operation_access = self.operation_access(plan, purpose);
-
-        if purpose == StorageAccessPurpose::Move
-            && self.access_uses_borrow(operation_access)
-            && !self.type_is_borrow(access.reached_type())
-        {
-            return StorageOperationOutcome::status(StorageOperationStatus::MissingOwnership);
-        }
-
         if let Some(conflict) = self.borrow_conflict(state, plan, purpose, targets) {
             return StorageOperationOutcome::borrow_conflict(conflict);
-        }
-
-        if let Some(authority_access) = self.input.mutation_authority_access(plan, purpose, self.storage)
-            && (!self.has_mutation_authority(authority_access) || !self.input.fields_allow_mutation(authority_access))
-        {
-            return StorageOperationOutcome::status(StorageOperationStatus::MissingMutationAuthority);
         }
 
         if purpose == StorageAccessPurpose::Copy && !self.storage.copyable_types().contains(&access.reached_type()) {

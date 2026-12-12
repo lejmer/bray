@@ -1,10 +1,10 @@
 use crate::analysis::liveness::OperationEffects;
 use crate::{CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 use bray_bound_tree::{
-    BorrowCapabilityId, BoundDependencySubject, BoundExpressionId, Liveness, StorageAccessId, StorageAccessPlan,
-    StorageAccessPurpose, StorageIdentity, StorageIdentityId, StoragePlan,
+    BorrowCapabilityId, BoundDependencySubject, BoundExpressionId, Liveness, StorageAccessId, StorageAccessPurpose,
+    StorageIdentity, StorageIdentityId, StoragePlan,
 };
-use bray_symbols::{BorrowKind, CallableSignatureQuery};
+use bray_symbols::CallableSignatureQuery;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Default)]
@@ -14,8 +14,6 @@ pub(crate) struct StorageFlowInput {
         BTreeMap<bray_bound_tree::StoragePath, BTreeSet<bray_bound_tree::StoragePath>>,
     expression_places: BTreeMap<BoundExpressionId, Vec<crate::analysis::storage_flow::memory::Place>>,
     definitions: BTreeMap<bray_bound_tree::BoundExecutionSite, Vec<StorageIdentityId>>,
-    mutable_storage: BTreeSet<StorageIdentityId>,
-    immutable_field_accesses: BTreeSet<StorageAccessId>,
     storage_last_uses: BTreeMap<bray_bound_tree::BoundExecutionSite, Vec<StorageIdentityId>>,
     future_accesses: BTreeMap<bray_bound_tree::BoundExecutionSite, Vec<StorageAccessId>>,
     /// Assignments preserving tags, with whether their write domain is limited to contents.
@@ -115,13 +113,10 @@ impl StorageFlowInput {
         types: &bray_bound_tree::CheckedExpressionTypes,
         cleanup: &crate::analysis::guarantee::CleanupPlan,
         memory: &bray_bound_tree::CheckedMemoryOperations,
-    ) -> crate::CheckerQueryResult<(Self, bray_diagnostics::DiagnosticBag), C::UpstreamError>
+    ) -> crate::CheckerQueryResult<Self, C::UpstreamError>
     where
         C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
     {
-        let (mutable_storage, diagnostics) =
-            crate::analysis::storage_flow::authority::mutable_storage(request, storage)?;
-
         // Returned reference origins are needed even when a body has no memory effects.
         // Share the same type-shape preparation with mutation observations.
         let footprint = crate::storage::observation::prepare(request, storage, dependencies)?;
@@ -176,7 +171,6 @@ impl StorageFlowInput {
             opaque_descriptors,
             opaque_values,
             opaque_candidates,
-            mutable_storage,
             ..Self::default()
         };
 
@@ -244,12 +238,9 @@ impl StorageFlowInput {
 
         input.prepare_terminal_ownership(cleanup_shapes, request, storage, dependencies, memory)?;
 
-        input.immutable_field_accesses =
-            crate::analysis::storage_flow::authority::immutable_field_accesses(request, storage, &input)?;
-
         input.cleanup_requirements = std::sync::Arc::clone(&cleanup.requirements);
 
-        Ok((input, diagnostics))
+        Ok(input)
     }
 
     fn prepare_effect_observations<C: CheckerRequestContext + ?Sized>(
@@ -456,59 +447,11 @@ impl StorageFlowInput {
         self.future_accesses.get(&occurrence).map(Vec::as_slice).unwrap_or_default()
     }
 
-    pub(in crate::analysis::storage_flow) fn borrowed_access(
-        &self,
-        plan: StorageAccessPlan,
-        storage: &StoragePlan,
-    ) -> Option<StorageAccessId> {
-        storage
-            .borrow_for_plan(plan)
-            .and_then(|borrow| storage.borrow_capability(borrow))
-            .map(|borrow| {
-                if borrow.occurrence() == Some(plan.occurrence()) {
-                    borrow.access()
-                } else {
-                    // Reusing an input capability still accesses the reached field or element.
-                    plan.access()
-                }
-            })
-    }
-
     pub(in crate::analysis::storage_flow) fn definitions(
         &self,
         occurrence: bray_bound_tree::BoundExecutionSite,
     ) -> &[StorageIdentityId] {
         self.definitions.get(&occurrence).map(Vec::as_slice).unwrap_or_default()
-    }
-
-    pub(in crate::analysis::storage_flow) fn mutation_authority_access(
-        &self,
-        plan: StorageAccessPlan,
-        purpose: StorageAccessPurpose,
-        storage: &StoragePlan,
-    ) -> Option<StorageAccessId> {
-        match purpose {
-            StorageAccessPurpose::Write | StorageAccessPurpose::Assignment => Some(plan.access()),
-            StorageAccessPurpose::Borrow(BorrowKind::Mutable) => self.borrowed_access(plan, storage),
-            StorageAccessPurpose::Read
-            | StorageAccessPurpose::Initialize
-            | StorageAccessPurpose::Copy
-            | StorageAccessPurpose::Move
-            | StorageAccessPurpose::Borrow(BorrowKind::Shared)
-            | StorageAccessPurpose::ValueTransfer
-            | StorageAccessPurpose::Member
-            | StorageAccessPurpose::Index
-            | StorageAccessPurpose::Slice
-            | StorageAccessPurpose::Projection => None,
-        }
-    }
-
-    pub(in crate::analysis::storage_flow) fn fields_allow_mutation(&self, access: StorageAccessId) -> bool {
-        !self.immutable_field_accesses.contains(&access)
-    }
-
-    pub(in crate::analysis::storage_flow) fn storage_is_mutable(&self, storage: StorageIdentityId) -> bool {
-        self.mutable_storage.contains(&storage)
     }
 }
 

@@ -97,7 +97,7 @@ where
         &prepared.cleanup,
     );
 
-    let (mut storage_inputs, preparation_diagnostics) = match StorageFlowInput::prepare(
+    let mut storage_inputs = match StorageFlowInput::prepare(
         &mut cleanup_shapes,
         request,
         storage,
@@ -145,8 +145,6 @@ where
         &dependencies,
         &liveness,
     );
-
-    diagnostics.add_range(preparation_diagnostics);
 
     let (flow, refinements, fallthrough) = complete!(
         diagnostics,
