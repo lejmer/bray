@@ -293,8 +293,8 @@ impl Lowerer<'_> {
             report_type,
         )?;
 
-        self.finish_panic_to_active_catch(id, panicked, &source, report, report_type)?;
-        self.finish_cancellation(cancelled, &source, id.into(), None)?;
+        self.finish_panic_to_active_catch(panicked, &source, report, report_type)?;
+        self.finish_cancellation(cancelled, &source, None)?;
 
         Ok(LoweredExpression::continuing(completed, Some(value), source))
     }

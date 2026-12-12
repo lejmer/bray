@@ -192,7 +192,7 @@ impl Compilation {
             .map_err(super::query::lowering_error)
     }
 
-    fn scalar_type(&self, role: RepresentationRole) -> Result<TypeId, FactQueryError> {
+    pub(super) fn scalar_type(&self, role: RepresentationRole) -> Result<TypeId, FactQueryError> {
         let symbol = self
             .available_compiler_known_symbols()
             .representation_symbol::<StructSymbolId>(role)
@@ -316,7 +316,7 @@ impl Compilation {
     /// Returns the parts that a partly moved value of `ty` ends one by one: the fields of a struct, the elements of a tuple,
     /// the contents of a nullable and the payload members of each union variant. A member without a name is reached by
     /// its position.
-    fn cleanup_parts(&self, ty: TypeId) -> Result<Vec<MirProjection>, FactQueryError> {
+    pub(super) fn cleanup_parts(&self, ty: TypeId) -> Result<Vec<MirProjection>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let part = |kind, result| MirProjection::new(kind, ty, result);
         let position = |index: usize| u32::try_from(index).expect("a value's parts are counted in `u32`");

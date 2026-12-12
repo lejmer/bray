@@ -138,7 +138,7 @@ impl Lowerer<'_> {
 
         let report = self.push_panic_report(exit, failure, source, MirPanicCause::Assertion(message), report_type)?;
 
-        self.finish_panic_to_active_catch(exit, failure, source, report, report_type)
+        self.finish_panic_to_active_catch(failure, source, report, report_type)
     }
 
     /// Returns the string operand of a contract assertion message.
@@ -185,7 +185,7 @@ impl Lowerer<'_> {
 
         let report = self.push_panic_report(id, current, &source, MirPanicCause::Message(message), report_type)?;
 
-        self.finish_panic_to_active_catch(id, current, &source, report, report_type)?;
+        self.finish_panic_to_active_catch(current, &source, report, report_type)?;
 
         Ok(LoweredExpression::terminated(source))
     }
@@ -330,14 +330,11 @@ impl Lowerer<'_> {
 
     pub(in crate::lowering) fn finish_panic_to_active_catch(
         &mut self,
-        exit: impl Into<bray_bound_tree::AnyBoundNodeId>,
         current: MirBlockId,
         source: &bray_ir::MirSourceAnchor,
         report: MirOperand,
         report_type: TypeId,
     ) -> Result<(), LoweringError> {
-        let exit = exit.into();
-
         let target = self
             .catch_targets
             .last()
@@ -348,11 +345,11 @@ impl Lowerer<'_> {
 
         if report_type != expected_report_type {
             panic!(
-                "lowering panic contract violated at {exit:?}: report type {report_type:?} does not match catch type {expected_report_type:?}"
+                "lowering panic contract violated at {source:?}: report type {report_type:?} does not match catch type {expected_report_type:?}"
             );
         }
 
-        self.finish_panic(current, source, report, report_type, catch, scope_depth, exit)
+        self.finish_panic(current, source, report, report_type, catch, scope_depth)
     }
 
     #[expect(
@@ -370,7 +367,6 @@ impl Lowerer<'_> {
         outcome_kind: CallOutcome,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let occurrence = occurrence.into();
-        let exit = occurrence.node();
 
         // The view shares immutable collection paths while failure handlers are constructed.
         let outcome = matches!(outcome_kind, CallOutcome::Selected)
@@ -468,7 +464,6 @@ impl Lowerer<'_> {
 
         if may_panic {
             self.finish_panic_to_active_catch(
-                exit,
                 panicked,
                 source,
                 MirOperand::Move(Self::retained_place(&report)),
@@ -480,7 +475,7 @@ impl Lowerer<'_> {
         }
 
         if may_cancel {
-            self.finish_cancellation(cancelled, source, exit, Some(MirOperand::Move(report)))?;
+            self.finish_cancellation(cancelled, source, Some(MirOperand::Move(report)))?;
         } else {
             self.builder
                 .set_terminator(cancelled, Self::retained_source(source), MirTerminatorKind::Unreachable);

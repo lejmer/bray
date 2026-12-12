@@ -13,6 +13,7 @@ use crate::{AsyncStorageCleanupRequirement, StorageCleanupProjection, StoragePro
 pub struct StorageCleanupType {
     ty: TypeId,
     cleanup: AsyncStorageCleanupRequirement,
+    suspends: bool,
     components: Option<Arc<[StorageCleanupProjection]>>,
     release: Option<StorageProtocolCall>,
     requires_whole_value: bool,
@@ -37,11 +38,19 @@ impl StorageCleanupType {
         Self {
             ty,
             cleanup,
+            suspends: false,
             components: None,
             release: None,
             requires_whole_value: false,
             finalizer: None,
         }
+    }
+
+    /// Records whether ending a whole value may suspend the frame that ends it.
+    pub const fn with_suspension(mut self, suspends: bool) -> Self {
+        self.suspends = suspends;
+
+        self
     }
 
     /// Records all represented components in declaration order and any final policy release.
@@ -67,6 +76,11 @@ impl StorageCleanupType {
     /// Returns the required whole-value cleanup phases.
     pub const fn cleanup(&self) -> AsyncStorageCleanupRequirement {
         self.cleanup
+    }
+
+    /// Returns whether ending a whole value may suspend the frame that ends it.
+    pub const fn suspends(&self) -> bool {
+        self.suspends
     }
 
     /// Returns the complete checked decomposition, when one was requested.

@@ -98,10 +98,6 @@ impl Lowerer<'_> {
             return Ok(block);
         };
 
-        let previous_occurrence = self
-            .cleanup_occurrence
-            .replace(bray_bound_tree::BoundExecutionSite::Cleanup(expression.into()));
-
         let storage =
             self.builder
                 .push_storage(Self::retained_source(source), MirStorageKind::Temporary, destination.ty())?;
@@ -168,26 +164,14 @@ impl Lowerer<'_> {
             )
         });
 
-        // The async analysis plans the frame retention of a cancellation route only where it reaches one.
-        let may_cancel = self.input.storage_flow().invocation_can_fail(
-            bray_bound_tree::BoundExecutionSite::Cleanup(expression.into()),
-            bray_symbols::DependencyFailureKind::Cancellation,
-        );
-
-        let completed = self.finish_replacement_cleanup(expression, lifecycle, source, &outcome, may_cancel)?;
-
-        self.cleanup_occurrence = previous_occurrence;
-
-        Ok(completed)
+        self.finish_replacement_cleanup(lifecycle, source, &outcome)
     }
 
     pub(super) fn finish_replacement_cleanup(
         &mut self,
-        expression: BoundExpressionId,
         lifecycle: MirBlockId,
         source: &MirSourceAnchor,
         outcome: &crate::cleanup_outcome::CleanupOutcome,
-        may_cancel: bool,
     ) -> Result<MirBlockId, LoweringError> {
         let report = self.representation_type(RepresentationRole::PanicReport)?;
 
@@ -205,14 +189,9 @@ impl Lowerer<'_> {
 
         let completed = outcome.dispatch(&mut self.builder, installed, source, panicked, cancelled, &mut None)?;
 
-        self.finish_panic_to_active_catch(expression, panicked, source, outcome.report(), report)?;
+        self.finish_panic_to_active_catch(panicked, source, outcome.report(), report)?;
 
-        if may_cancel {
-            self.finish_cancellation(cancelled, source, expression.into(), Some(outcome.report()))?;
-        } else {
-            self.builder
-                .set_terminator(cancelled, Self::retained_source(source), MirTerminatorKind::Unreachable);
-        }
+        self.finish_cancellation(cancelled, source, Some(outcome.report()))?;
 
         Ok(completed)
     }

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use bray_bound_tree::{AnyBoundNodeId, BoundExecutionSite};
+use bray_bound_tree::StorageScope;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirOperand, MirSourceAnchor, MirStorageKind,
@@ -11,7 +11,7 @@ use bray_symbols::ConstantValueId;
 
 use super::control::{CleanupDestination, TerminalState};
 use super::ordinary::OrdinaryExit;
-use super::steps::{CleanupStep, ExitScopes};
+use super::steps::CleanupStep;
 use crate::cleanup_outcome::{CleanupFailure, CleanupOutcome};
 use crate::lowering::LoweringError;
 use crate::lowering::inputs::{InputExit, InputTemporary};
@@ -24,7 +24,6 @@ pub(in crate::lowering) enum CleanupStart {
     /// deeper than `depth`.
     AfterExit {
         depth: usize,
-        occurrence: BoundExecutionSite,
     },
 }
 
@@ -137,10 +136,9 @@ impl Lowerer<'_> {
     pub(in crate::lowering) fn suspension_cleanup_edge(
         &mut self,
         source: &MirSourceAnchor,
-        exit: AnyBoundNodeId,
         retention: bray_ir::MirFrameRetention,
     ) -> Result<MirCleanupEdge, LoweringError> {
-        let scopes = self.exit_scopes(0..self.active_scopes.len(), exit);
+        let scopes = self.exit_scopes(0..self.active_scopes.len());
 
         let entry = self
             .builder
@@ -162,11 +160,12 @@ impl Lowerer<'_> {
 
         let temporaries = self.input_cleanup(InputExit::All);
 
-        let (lifecycle, _) = self.resolve_cleanup(broadcast, source, &scopes, &temporaries, None)?;
+        let lifecycle = self.resolve_cleanup(broadcast, source, &scopes, &temporaries, None)?;
 
-        let outcome = self.cleanup_outcome.take().unwrap_or_else(|| {
-            panic!("lowering cleanup contract violated: cancellation exit {exit:?} lost its active cleanup outcome")
-        });
+        let outcome = self
+            .cleanup_outcome
+            .take()
+            .expect("the cleanup of a suspension keeps its collection");
 
         let terminal = self.terminal_state_block(source, TerminalState::Cancelled)?;
 
@@ -186,7 +185,7 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
         failure: CleanupFailure,
         destination: CleanupDestination,
-        scopes: &ExitScopes,
+        scopes: &[StorageScope],
         abandoned: Option<&bray_ir::MirPlace>,
     ) -> Result<(), LoweringError> {
         let panicking = matches!(failure, CleanupFailure::Panic(_));
@@ -227,14 +226,14 @@ impl Lowerer<'_> {
         let lifecycle_only = matches!(&start, CleanupStart::Lifecycle);
 
         let lifecycle_steps = match start {
-            CleanupStart::AfterExit { depth, occurrence } => {
+            CleanupStart::AfterExit { depth } => {
                 temporaries.retain(|temporary| temporary.scope_depth <= depth);
 
                 // The undelivered transfer precedes the scopes the exit has not cleaned yet.
                 let mut steps = Vec::new();
 
                 if let Some(place) = abandoned {
-                    steps.push(CleanupStep::abandonment(place, Some(occurrence), source));
+                    steps.push(CleanupStep::abandonment(place, source));
                 }
 
                 steps.extend(self.abnormal_cleanup_steps(
@@ -443,20 +442,10 @@ impl Lowerer<'_> {
         steps: Vec<CleanupStep>,
         mut continuation: MirBlockId,
     ) -> Result<MirBlockId, LoweringError> {
-        // Only a protected frame can suspend during cleanup and needs the exit occurrence.
-        // Elsewhere equal steps from different exits generate the same code and share it.
-        let shares_exits = self.input.unit_kind().protected_frame().is_none();
-
+        // Equal steps that continue at the same step end the same values, so exits share them. A frame that suspends in
+        // one of them still owns only what the rest of the steps end and what lies outside the exit.
         for step in steps.into_iter().rev() {
-            let suffix = AbnormalCleanupSuffix {
-                phase,
-                step: if shares_exits {
-                    step.without_occurrence()
-                } else {
-                    step.clone()
-                },
-                continuation,
-            };
+            let suffix = AbnormalCleanupSuffix { phase, step: step.clone(), continuation };
 
             if let Some(entry) = machine.suffixes.get(&suffix).copied() {
                 continuation = entry;
@@ -639,21 +628,20 @@ impl Lowerer<'_> {
         InputExit::All
     }
 
-    /// Runs both cleanup phases of an exit with the active collection. Returns the end of
-    /// lifecycle resolution and whether the exit has a cleanup step.
+    /// Runs both cleanup phases of an exit with the active collection, and returns the end of lifecycle resolution.
     pub(super) fn resolve_cleanup(
         &mut self,
         broadcast: MirBlockId,
         source: &MirSourceAnchor,
-        scopes: &ExitScopes,
+        scopes: &[StorageScope],
         temporaries: &[InputTemporary],
         ordinary: Option<OrdinaryExit<'_>>,
-    ) -> Result<(MirBlockId, bool), LoweringError> {
+    ) -> Result<MirBlockId, LoweringError> {
         let lifecycle = self
             .builder
             .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let (broadcast, broadcasts) = self.push_cleanup_operations(
+        let broadcast = self.push_cleanup_operations(
             broadcast,
             source,
             MirCleanupPhase::TaskCancellation,
@@ -671,16 +659,14 @@ impl Lowerer<'_> {
             )),
         );
 
-        let (lifecycle, resolves) = self.push_cleanup_operations(
+        self.push_cleanup_operations(
             lifecycle,
             source,
             MirCleanupPhase::LifecycleResolution,
             scopes,
             temporaries,
             ordinary,
-        )?;
-
-        Ok((lifecycle, broadcasts || resolves))
+        )
     }
 
     fn finish_cancelled_cleanup(

@@ -97,7 +97,8 @@ impl Plan {
         cleanup: &BTreeMap<TypeId, BTreeSet<bray_bound_tree::BodyBehaviorCall>>,
     ) {
         for entry in selections.entries() {
-            if let Some(ty) = released_buffer_type(selections, entry.expression(), values)
+            if let bray_bound_tree::SemanticSelection::Call(call) = entry.selection()
+                && let Some(ty) = crate::asynchronous::released_buffer_type(call, values)
                 && let Some(calls) = cleanup.get(&ty)
             {
                 self.expression_cleanup_calls
@@ -230,8 +231,13 @@ pub(super) fn parts<C: CheckerRequestContext + ?Sized>(
             Some((ty, source))
         });
 
-        let released = released_buffer_type(expressions.selections(), id, request.semantic_values())
-            .map(|ty| (ty, expression.origin().source_anchor()));
+        let released = match expressions.selections().expression(id) {
+            Some(bray_bound_tree::SemanticSelection::Call(call)) => {
+                crate::asynchronous::released_buffer_type(call, request.semantic_values())
+                    .map(|ty| (ty, expression.origin().source_anchor()))
+            }
+            _ => None,
+        };
 
         for (ty, source) in arguments.chain(released) {
             if inputs.contains_key(&ty) {
@@ -254,34 +260,4 @@ pub(super) fn parts<C: CheckerRequestContext + ?Sized>(
     }
 
     Ok(inputs)
-}
-
-fn released_buffer_type(
-    selections: &bray_bound_tree::CheckedSemanticSelections,
-    expression: bray_bound_tree::BoundExpressionId,
-    values: &bray_symbols::SemanticValueStore,
-) -> Option<TypeId> {
-    let bray_bound_tree::SemanticSelection::Call(call) = selections.expression(expression)? else {
-        return None;
-    };
-
-    if !matches!(
-        call.implementation_hook(),
-        Some(
-            bray_compiler_known::ImplementationHook::RawBufferRelease
-                | bray_compiler_known::ImplementationHook::RawBufferReplace
-        )
-    ) {
-        return None;
-    }
-
-    let pointer = call.arguments().iter().find_map(|argument| match argument {
-        bray_bound_tree::SelectedArgument::Explicit { ordinal: 0, conversion, .. } => Some(conversion.target_type()),
-        _ => None,
-    })?;
-
-    match values.type_data(pointer) {
-        bray_symbols::TypeData::Borrow { target, .. } => Some(*target),
-        _ => None,
-    }
 }

@@ -92,7 +92,6 @@ pub(super) struct Lowerer<'unit> {
     pub(super) cleanup_outcome: Option<crate::cleanup_outcome::CleanupOutcome>,
     pub(super) pending_reports: Option<crate::cleanup_outcome::CleanupOutcome>,
     pub(super) receiver_cleanup: Option<super::receiver::ReceiverCleanup>,
-    pub(super) cleanup_occurrence: Option<bray_bound_tree::BoundExecutionSite>,
     pub(super) abnormal_cleanup_machine: Option<super::cleanup::AbnormalCleanupMachine>,
     pub(super) terminal_state_blocks: std::collections::HashMap<super::cleanup::TerminalState, MirBlockId>,
     pub(super) cleanup_transfer_places:
@@ -165,7 +164,6 @@ impl<'unit> Lowerer<'unit> {
             cleanup_outcome: None,
             pending_reports: None,
             receiver_cleanup: None,
-            cleanup_occurrence: None,
             abnormal_cleanup_machine: None,
             terminal_state_blocks: std::collections::HashMap::new(),
             cleanup_transfer_places: std::collections::HashMap::new(),
@@ -542,7 +540,6 @@ mod tests {
             .expect("fixture storage must fit its identity space");
 
         let report = MirPlace::new(report_storage, [], report_type);
-        let left = lowerer.exit_scopes(0..0, fixture.unit.root().into());
 
         lowerer
             .finish_abnormal_cleanup(
@@ -551,7 +548,7 @@ mod tests {
                 &source,
                 crate::cleanup_outcome::CleanupFailure::Cancellation(None),
                 crate::lowering::cleanup::CleanupDestination::PropagateCancellation,
-                &left,
+                &[],
                 Some(&shared_place),
             )
             .expect("fixture abnormal cleanup must finish");
@@ -563,7 +560,7 @@ mod tests {
                 &source,
                 crate::cleanup_outcome::CleanupFailure::Cancellation(None),
                 crate::lowering::cleanup::CleanupDestination::Return,
-                &left,
+                &[],
                 Some(&different_place),
             )
             .expect("fixture abnormal cleanup must finish");
@@ -575,7 +572,7 @@ mod tests {
                 &source,
                 crate::cleanup_outcome::CleanupFailure::Cancellation(None),
                 crate::lowering::cleanup::CleanupDestination::PropagateCancellation,
-                &left,
+                &[],
                 Some(&shared_place),
             )
             .expect("fixture abnormal cleanup must finish");
@@ -587,7 +584,7 @@ mod tests {
                 &different_source,
                 crate::cleanup_outcome::CleanupFailure::Cancellation(None),
                 crate::lowering::cleanup::CleanupDestination::PropagateCancellation,
-                &left,
+                &[],
                 Some(&shared_place),
             )
             .expect("fixture abnormal cleanup must finish");
@@ -599,7 +596,7 @@ mod tests {
                 &source,
                 crate::cleanup_outcome::CleanupFailure::Panic(bray_ir::MirOperand::Move(report)),
                 crate::lowering::cleanup::CleanupDestination::PropagatePanic,
-                &left,
+                &[],
                 Some(&shared_place),
             )
             .expect("fixture abnormal cleanup must finish");

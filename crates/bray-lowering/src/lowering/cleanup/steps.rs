@@ -1,7 +1,7 @@
 use std::borrow::Borrow;
 use std::sync::Arc;
 
-use bray_bound_tree::{AnyBoundNodeId, BoundExecutionSite, StorageScope};
+use bray_bound_tree::{AnyBoundNodeId, StorageScope};
 use bray_ir::{MirBlockId, MirCleanupPhase, MirEdge, MirOperationKind, MirPlace, MirSourceAnchor, MirTerminatorKind};
 
 use super::ordinary::OrdinaryExit;
@@ -9,21 +9,8 @@ use crate::lowering::LoweringError;
 use crate::lowering::inputs::InputTemporary;
 use crate::lowering::lowerer::Lowerer;
 
-/// The scopes an exit leaves, innermost first, and the node it leaves them at.
-#[derive(Clone, Debug)]
-pub(in crate::lowering) struct ExitScopes {
-    pub(in crate::lowering) exit: AnyBoundNodeId,
-    pub(in crate::lowering) scopes: Vec<StorageScope>,
-}
-
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub(in crate::lowering) struct CleanupStep<Temporary = InputTemporary> {
-    occurrence: Option<BoundExecutionSite>,
-    operation: CleanupOperation<Temporary>,
-}
-
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-enum CleanupOperation<Temporary> {
+pub(in crate::lowering) enum CleanupStep<Temporary = InputTemporary> {
     ScopedExit(bray_bound_tree::BoundExpressionId),
     Place {
         place: MirPlace,
@@ -36,71 +23,45 @@ enum CleanupOperation<Temporary> {
     Temporary(Temporary),
 }
 
-impl<Temporary> CleanupOperation<Temporary> {
+impl<Temporary> CleanupStep<Temporary> {
     /// Takes a run of owners whose cleanup the body check decides, or returns `None` when the run is empty.
-    fn candidates(run: &mut Vec<MirPlace>) -> Option<Self> {
+    pub(super) fn candidates(run: &mut Vec<MirPlace>) -> Option<Self> {
         (!run.is_empty()).then(|| Self::Candidates(std::mem::take(run).into()))
     }
 }
 
-impl<Temporary: Clone> CleanupStep<Temporary> {
-    pub(super) fn without_occurrence(&self) -> Self {
-        Self {
-            occurrence: None,
-            operation: self.operation.clone(),
-        }
-    }
-}
-
 impl CleanupStep {
-    /// Returns the step that ends owners as the body check decides, or `None` without owners.
-    pub(super) fn candidates(mut owners: Vec<MirPlace>) -> Option<Self> {
-        CleanupOperation::candidates(&mut owners).map(|operation| Self { occurrence: None, operation })
-    }
-
-    pub(super) fn abandonment(
-        place: &MirPlace,
-        occurrence: Option<BoundExecutionSite>,
-        source: &MirSourceAnchor,
-    ) -> Self {
-        Self {
-            occurrence,
-            operation: CleanupOperation::Place {
-                place: Lowerer::retained_place(place),
-                source: Lowerer::retained_source(source),
-            },
+    pub(super) fn abandonment(place: &MirPlace, source: &MirSourceAnchor) -> Self {
+        Self::Place {
+            place: Lowerer::retained_place(place),
+            source: Lowerer::retained_source(source),
         }
     }
 }
 
 impl CleanupStep<&InputTemporary> {
     pub(super) fn into_owned(self) -> CleanupStep {
-        let operation = match self.operation {
-            CleanupOperation::ScopedExit(expression) => CleanupOperation::ScopedExit(expression),
-            CleanupOperation::Place { place, source } => CleanupOperation::Place { place, source },
-            CleanupOperation::Receiver(place) => CleanupOperation::Receiver(place),
-            CleanupOperation::Candidates(owners) => CleanupOperation::Candidates(owners),
-            CleanupOperation::Temporary(temporary) => CleanupOperation::Temporary(temporary.clone()),
-        };
-
-        CleanupStep { occurrence: self.occurrence, operation }
+        match self {
+            CleanupStep::ScopedExit(expression) => CleanupStep::ScopedExit(expression),
+            CleanupStep::Place { place, source } => CleanupStep::Place { place, source },
+            CleanupStep::Receiver(place) => CleanupStep::Receiver(place),
+            CleanupStep::Candidates(owners) => CleanupStep::Candidates(owners),
+            CleanupStep::Temporary(temporary) => CleanupStep::Temporary(temporary.clone()),
+        }
     }
 }
 
 impl Lowerer<'_> {
-    /// Returns the scopes at `depths` of the active scopes, innermost first, that an exit at `exit` leaves.
-    pub(in crate::lowering) fn exit_scopes(&self, depths: std::ops::Range<usize>, exit: AnyBoundNodeId) -> ExitScopes {
+    /// Returns the scopes at `depths` of the active scopes, innermost first.
+    pub(in crate::lowering) fn exit_scopes(&self, depths: std::ops::Range<usize>) -> Vec<StorageScope> {
         let scopes = self.active_scopes.get(depths.clone()).unwrap_or_else(|| {
             panic!(
-                "lowering cleanup contract violated: scope depths {depths:?} exceed {} active scopes for exit {exit:?}",
+                "lowering cleanup contract violated: scope depths {depths:?} exceed {} active scopes",
                 self.active_scopes.len()
             )
         });
 
-        ExitScopes {
-            exit,
-            scopes: scopes.iter().rev().copied().collect(),
-        }
+        scopes.iter().rev().copied().collect()
     }
 
     /// Whether leaving a scope may end an owner or run a with exit.
@@ -124,23 +85,19 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Pushes the steps of one cleanup phase. For an ordinary exit, also returns whether a step
-    /// can panic or cancel.
+    /// Pushes the steps of one cleanup phase.
     pub(super) fn push_cleanup_operations(
         &mut self,
         mut block: MirBlockId,
         source: &MirSourceAnchor,
         phase: MirCleanupPhase,
-        scopes: &ExitScopes,
+        scopes: &[StorageScope],
         temporaries: &[InputTemporary],
         ordinary: Option<OrdinaryExit<'_>>,
-    ) -> Result<(MirBlockId, bool), LoweringError> {
+    ) -> Result<MirBlockId, LoweringError> {
         let coverage = ordinary.map_or(super::ParameterScopeCleanup::Whole, |ordinary| ordinary.coverage);
-        let mut steps = false;
 
         self.visit_cleanup_steps(phase, scopes, temporaries, coverage, |lowerer, step| {
-            steps = true;
-
             let pending_exit = ordinary.map(|ordinary| (ordinary.exit, ordinary.pending));
 
             block = lowerer.push_cleanup_step(block, source, phase, step, pending_exit)?;
@@ -148,27 +105,21 @@ impl Lowerer<'_> {
             Ok(())
         })?;
 
-        Ok((block, steps))
+        Ok(block)
     }
 
     pub(super) fn abnormal_cleanup_steps(
         &mut self,
         source: &MirSourceAnchor,
         phase: MirCleanupPhase,
-        scopes: &ExitScopes,
+        scopes: &[StorageScope],
         temporaries: &[InputTemporary],
         abandoned: Option<&MirPlace>,
     ) -> Result<Vec<CleanupStep>, LoweringError> {
         let mut steps = Vec::new();
 
         if let Some(place) = abandoned {
-            let occurrence = if scopes.scopes.is_empty() {
-                self.cleanup_occurrence
-            } else {
-                Some(BoundExecutionSite::Cleanup(scopes.exit))
-            };
-
-            steps.push(CleanupStep::abandonment(place, occurrence, source));
+            steps.push(CleanupStep::abandonment(place, source));
         }
 
         self.visit_cleanup_steps(phase, scopes, temporaries, super::ParameterScopeCleanup::Whole, |_, step| {
@@ -183,19 +134,16 @@ impl Lowerer<'_> {
     fn visit_cleanup_steps<'input>(
         &mut self,
         phase: MirCleanupPhase,
-        scopes: &ExitScopes,
+        scopes: &[StorageScope],
         pending_inputs: &'input [InputTemporary],
         coverage: super::ParameterScopeCleanup,
         mut visit: impl FnMut(&mut Self, CleanupStep<&'input InputTemporary>) -> Result<(), LoweringError>,
     ) -> Result<(), LoweringError> {
         let mut temporaries = pending_inputs.iter().rev().peekable();
-        let mut occurrence = self.cleanup_occurrence;
 
         // The trailing segment owns inputs outside the selected lexical scopes.
-        for scope in scopes.scopes.iter().copied().map(Some).chain(std::iter::once(None)) {
+        for scope in scopes.iter().copied().map(Some).chain(std::iter::once(None)) {
             let depth = if let Some(scope) = scope {
-                occurrence = Some(BoundExecutionSite::Cleanup(scopes.exit));
-
                 let depth = self
                     .active_scopes
                     .iter()
@@ -206,13 +154,7 @@ impl Lowerer<'_> {
                 if phase == MirCleanupPhase::LifecycleResolution
                     && let Some(expression) = self.scoped_uses.get(&scope).copied()
                 {
-                    visit(
-                        self,
-                        CleanupStep {
-                            occurrence,
-                            operation: CleanupOperation::ScopedExit(expression),
-                        },
-                    )?;
+                    visit(self, CleanupStep::ScopedExit(expression))?;
                 }
 
                 depth
@@ -234,23 +176,23 @@ impl Lowerer<'_> {
                     continue;
                 }
 
-                let candidates = CleanupOperation::candidates(&mut run);
+                let candidates = CleanupStep::candidates(&mut run);
 
-                for operation in candidates.into_iter().chain([CleanupOperation::Temporary(temporary)]) {
-                    visit(self, CleanupStep { occurrence, operation })?;
+                for step in candidates.into_iter().chain([CleanupStep::Temporary(temporary)]) {
+                    visit(self, step)?;
                 }
             }
 
-            if let Some(operation) = CleanupOperation::candidates(&mut run) {
-                visit(self, CleanupStep { occurrence, operation })?;
+            if let Some(step) = CleanupStep::candidates(&mut run) {
+                visit(self, step)?;
             }
 
             let Some(scope) = scope else {
                 break;
             };
 
-            for operation in self.owner_cleanup(scope, phase, coverage, pending_inputs)? {
-                visit(self, CleanupStep { occurrence, operation })?;
+            for step in self.owner_cleanup(scope, phase, coverage, pending_inputs)? {
+                visit(self, step)?;
             }
         }
 
@@ -265,7 +207,7 @@ impl Lowerer<'_> {
         phase: MirCleanupPhase,
         coverage: super::ParameterScopeCleanup,
         pending_inputs: &'input [InputTemporary],
-    ) -> Result<Vec<CleanupOperation<&'input InputTemporary>>, LoweringError> {
+    ) -> Result<Vec<CleanupStep<&'input InputTemporary>>, LoweringError> {
         let mut operations = Vec::new();
         let mut run = Vec::new();
 
@@ -305,25 +247,25 @@ impl Lowerer<'_> {
                 .iter()
                 .find(|temporary| temporary.planned_access == Some(access) && !temporary.is_value())
             {
-                CleanupOperation::Temporary(temporary)
+                CleanupStep::Temporary(temporary)
             } else if phase == MirCleanupPhase::LifecycleResolution
                 && self
                     .receiver_cleanup
                     .as_ref()
                     .is_some_and(|receiver| receiver.identity() == identity)
             {
-                CleanupOperation::Receiver(place)
+                CleanupStep::Receiver(place)
             } else {
                 run.push(place);
 
                 continue;
             };
 
-            operations.extend(CleanupOperation::candidates(&mut run));
+            operations.extend(CleanupStep::candidates(&mut run));
             operations.push(operation);
         }
 
-        operations.extend(CleanupOperation::candidates(&mut run));
+        operations.extend(CleanupStep::candidates(&mut run));
 
         Ok(operations)
     }
@@ -336,9 +278,7 @@ impl Lowerer<'_> {
         phase: MirCleanupPhase,
         scope: StorageScope,
     ) -> Result<MirBlockId, LoweringError> {
-        for operation in self.owner_cleanup(scope, phase, super::ParameterScopeCleanup::Whole, &[])? {
-            let step = CleanupStep::<&InputTemporary> { occurrence: self.cleanup_occurrence, operation };
-
+        for step in self.owner_cleanup(scope, phase, super::ParameterScopeCleanup::Whole, &[])? {
             block = self.push_cleanup_step(block, source, phase, step, None)?;
         }
 
@@ -383,7 +323,11 @@ impl Lowerer<'_> {
 
         let retention = match phase {
             MirCleanupPhase::TaskCancellation => None,
-            MirCleanupPhase::LifecycleResolution => self.cleanup_retention(source)?,
+            MirCleanupPhase::LifecycleResolution => {
+                let suspends = owners.iter().any(|owner| self.end_may_suspend(owner.ty()));
+
+                self.cleanup_retention(source, suspends)?
+            }
         };
 
         let collection = outcome.with_retention(retention).collection();
@@ -424,26 +368,18 @@ impl Lowerer<'_> {
         step: CleanupStep<impl Borrow<InputTemporary>>,
         pending_exit: Option<(AnyBoundNodeId, Option<&MirPlace>)>,
     ) -> Result<MirBlockId, LoweringError> {
-        let previous = std::mem::replace(&mut self.cleanup_occurrence, step.occurrence);
-
-        let result = match step.operation {
-            CleanupOperation::ScopedExit(expression) => {
+        match step {
+            CleanupStep::ScopedExit(expression) => {
                 let (exit, pending) = pending_exit.map_or((None, None), |(exit, pending)| (Some(exit), pending));
 
                 self.push_scope_exit(entry, source, expression, exit, pending)
             }
-            CleanupOperation::Place { place, source } => self.push_cleanup_action(entry, &source, phase, place),
-            CleanupOperation::Receiver(place) => self
+            CleanupStep::Place { place, source } => self.push_cleanup_action(entry, &source, phase, place),
+            CleanupStep::Receiver(place) => self
                 .hand_off_receiver(entry, source)
                 .and_then(|tail| self.push_cleanup_candidates(tail, source, phase, &[place])),
-            CleanupOperation::Candidates(owners) => self.push_cleanup_candidates(entry, source, phase, &owners),
-            CleanupOperation::Temporary(temporary) => {
-                self.push_input_cleanup_temporary(entry, phase, temporary.borrow())
-            }
-        };
-
-        self.cleanup_occurrence = previous;
-
-        result
+            CleanupStep::Candidates(owners) => self.push_cleanup_candidates(entry, source, phase, &owners),
+            CleanupStep::Temporary(temporary) => self.push_input_cleanup_temporary(entry, phase, temporary.borrow()),
+        }
     }
 }

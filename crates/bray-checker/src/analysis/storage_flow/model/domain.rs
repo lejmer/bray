@@ -24,7 +24,6 @@ where
     terminal_outputs: BTreeSet<AnalysisBlockId>,
     entry: Mutex<Option<StorageFlowState>>,
     failure_effects: Mutex<BTreeMap<AnalysisEdgeId, Vec<FailureEdgeEffects>>>,
-    reached_cleanup_edges: Mutex<BTreeSet<AnalysisEdgeId>>,
     cyclic_publications: Mutex<BTreeMap<AnalysisBlockId, (StorageFlowCollector<'analysis, C>, BlockPublication)>>,
     // The first failure to schedule lane propagation, reported with the edge outcomes.
     lane_failure: Mutex<Option<crate::CheckerQueryError<C::UpstreamError>>>,
@@ -73,7 +72,6 @@ where
             terminal_outputs: graph.exits().iter().map(|exit| exit.block()).collect(),
             entry: Mutex::new(Some(entry)),
             failure_effects: Mutex::default(),
-            reached_cleanup_edges: Mutex::default(),
             cyclic_publications: Mutex::default(),
             lane_failure: Mutex::new(None),
             edge_lifetime_ends,
@@ -121,9 +119,6 @@ where
     pub(in crate::analysis::storage_flow) fn into_edge_outcomes(self) -> EdgeOutcomes<C::UpstreamError> {
         (
             self.failure_effects.into_inner().expect("failure effect lock is not poisoned"),
-            self.reached_cleanup_edges
-                .into_inner()
-                .expect("reached cleanup edge lock is not poisoned"),
             self.lane_failure.into_inner().expect("lane failure lock is not poisoned"),
         )
     }
@@ -317,7 +312,6 @@ where
         }
 
         let mut changed = false;
-        let mut reached_edge = false;
         let mut failure_effects = Vec::new();
         let join = ExecutionJoin::incoming_block(self.graph, edge.target());
 
@@ -395,7 +389,6 @@ where
                 continue;
             };
 
-            reached_edge = true;
             failure_effects.extend(performed);
 
             let path = edge_path(
@@ -407,32 +400,6 @@ where
             );
 
             changed |= target.merge(join, path, Cow::Owned(incoming));
-        }
-
-        if matches!(
-            edge.refinement(),
-            Some(
-                crate::analysis::model::AnalysisRefinement::CleanupOutcome { failure: Some(_), .. }
-                    | crate::analysis::model::AnalysisRefinement::InvocationFailure(
-                        bray_bound_tree::BoundExecutionSite::ScopedExit(_),
-                        _
-                    )
-                    | crate::analysis::model::AnalysisRefinement::InvocationEntry {
-                        invocation: bray_bound_tree::BoundExecutionSite::ScopedExit(_),
-                        admitted: false
-                    }
-            )
-        ) {
-            let mut edges = self
-                .reached_cleanup_edges
-                .lock()
-                .expect("reached cleanup edge lock is not poisoned");
-
-            if reached_edge {
-                edges.insert(edge.id());
-            } else {
-                edges.remove(&edge.id());
-            }
         }
 
         if matches!(
@@ -453,10 +420,9 @@ where
     }
 }
 
-/// Failure effects and reached cleanup edges, with any failure to schedule lane propagation.
+/// Failure effects, with any failure to schedule lane propagation.
 pub(in crate::analysis::storage_flow) type EdgeOutcomes<Upstream> = (
     BTreeMap<AnalysisEdgeId, Vec<FailureEdgeEffects>>,
-    BTreeSet<AnalysisEdgeId>,
     Option<crate::CheckerQueryError<Upstream>>,
 );
 

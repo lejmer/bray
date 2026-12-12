@@ -180,7 +180,8 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
                 pending.push((element, false));
             }
 
-            if part.as_ref().is_none_or(|part| part.phases().includes_cancellation()) && self.resolve(*ty)?.quiescence {
+            if part.as_ref().is_none_or(|part| part.phases().includes_cancellation()) && self.resolve(*ty)?.cancellation
+            {
                 return Ok(false);
             }
 
@@ -190,7 +191,7 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
 
             if let Some(lifecycle) = self.pending_finalizer(*ty, completed)? {
                 if lifecycle.result.execution() == bray_symbols::CallableExecution::Asynchronous
-                    || self.resolve(lifecycle.result.completion_type())?.quiescence
+                    || self.resolve(lifecycle.result.completion_type())?.cancellation
                 {
                     return Ok(false);
                 }

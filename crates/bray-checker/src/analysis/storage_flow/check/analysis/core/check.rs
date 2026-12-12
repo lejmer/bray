@@ -113,7 +113,7 @@ where
         publication.merge(records);
     }
 
-    let (failure_effects, reached_cleanup_edges, lane_failure) = domain.into_edge_outcomes();
+    let (failure_effects, lane_failure) = domain.into_edge_outcomes();
 
     if let Some(error) = lane_failure {
         collector.fail_query(error);
@@ -188,15 +188,7 @@ where
     .and_then(|analysis| analysis.with_replacements(replacements))
     .and_then(|analysis| analysis.with_state_targets(targets))
     .expect("durable storage flow must preserve the checked plan's identities")
-    .with_exit_reachability(
-        excluded.iter().copied(),
-        reached_cleanup_edges.into_iter().filter_map(|edge| {
-            let edge = graph.edge(edge).expect("reached cleanup edge belongs to its graph");
-
-            crate::analysis::scope_cleanup_failure(graph, edge)
-        }),
-        failed_invocations,
-    )
+    .with_exit_reachability(excluded.iter().copied(), failed_invocations)
     .with_cleanup_entries(collector.exits.into_entries())
     .with_cleanup_remainders(collector.cleanup_remainders)
     .with_entry_observations(entry_observations)

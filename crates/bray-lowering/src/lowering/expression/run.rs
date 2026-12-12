@@ -55,7 +55,7 @@ impl Lowerer<'_> {
                 Ok(Some(LoweredExpression::continuing(current, Some(value), source)))
             }
             Some(ImplementationHook::CurrentRunCancellationPropagation) => {
-                self.finish_cancellation(current, &source, expression.into(), None)?;
+                self.finish_cancellation(current, &source, None)?;
 
                 Ok(Some(LoweredExpression::terminated(source)))
             }
@@ -96,9 +96,9 @@ impl Lowerer<'_> {
                     .builder
                     .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-                let retention = self.frame_retention(&source, expression.into())?;
+                let retention = self.frame_retention(&source)?;
 
-                let cancellation = self.suspension_cleanup_edge(&source, expression.into(), retention.clone())?;
+                let cancellation = self.suspension_cleanup_edge(&source, retention.clone())?;
 
                 let dispatch = self
                     .builder

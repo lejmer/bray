@@ -203,9 +203,11 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
             _ => return Ok(false),
         };
 
+        let shape = self.resolve(ty)?;
+
         self.cleanup_types.insert(
             ty,
-            bray_bound_tree::StorageCleanupType::new(ty, cleanup).with_components(
+            shape.cleanup_type(ty).with_components(
                 children
                     .iter()
                     .map(|(projection, result)| StorageCleanupProjection::new(*projection, ty, *result)),

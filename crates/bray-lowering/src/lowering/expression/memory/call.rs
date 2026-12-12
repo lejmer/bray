@@ -179,7 +179,7 @@ impl Lowerer<'_> {
             self.discharge_outgoing_owner(current, &source, owner)?;
         }
 
-        let (completed, result) = self.push_memory_call(id, current, &source, memory)?;
+        let (completed, result) = self.push_memory_call(current, &source, memory)?;
 
         current = completed;
 
@@ -214,7 +214,6 @@ impl Lowerer<'_> {
 
     pub(in crate::lowering::expression) fn push_memory_call(
         &mut self,
-        expression: BoundExpressionId,
         block: MirBlockId,
         source: &MirSourceAnchor,
         memory: MirMemoryOperation,
@@ -267,12 +266,8 @@ impl Lowerer<'_> {
 
         let place = arguments[0].project(bray_ir::MirProjectionKind::Dereference, target);
 
-        let previous_occurrence = self
-            .cleanup_occurrence
-            .replace(bray_bound_tree::BoundExecutionSite::Cleanup(expression.into()));
-
         let outcome = self.create_cleanup_outcome(block, source)?;
-        let retention = self.cleanup_retention(source)?;
+        let retention = self.cleanup_retention(source, self.end_may_suspend(target))?;
         let outcome = outcome.with_retention(retention);
 
         let broadcast = self.begin_cleanup_broadcast(block, source)?;
@@ -331,9 +326,7 @@ impl Lowerer<'_> {
             )?;
         }
 
-        let completed = self.finish_replacement_cleanup(expression, current, source, &outcome, true)?;
-
-        self.cleanup_occurrence = previous_occurrence;
+        let completed = self.finish_replacement_cleanup(current, source, &outcome)?;
 
         Ok((completed, None))
     }

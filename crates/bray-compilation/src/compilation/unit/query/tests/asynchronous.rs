@@ -71,6 +71,38 @@ fn async_analysis_follows_deferred_calls_through_local_future_bindings() {
 }
 
 #[test]
+fn cleanup_types_say_whether_an_end_suspends() {
+    for (lifecycle, suspends) in [
+        ("destruct() {}", false),
+        ("finalize() {}", false),
+        ("async finalize() {}", true),
+    ] {
+        let application = compilation(&format!(
+            r#"
+                module app;
+
+                struct Owner {{ value: u32; {lifecycle} }}
+
+                async func main() {{ let owner: Owner = {{ value = 1 }}; }}
+            "#
+        ));
+
+        let key = crate::test_support::source_function_body_key(&application, "main");
+        let analysis = application.async_analysis(key).expect("the owner's cleanup publishes");
+
+        assert!(
+            !analysis.diagnostics().has_errors(),
+            "{lifecycle}: {:?}",
+            analysis.diagnostics()
+        );
+
+        let shapes = analysis.value().cleanup_types();
+
+        assert_eq!(shapes.iter().any(|shape| shape.suspends()), suspends, "{lifecycle}");
+    }
+}
+
+#[test]
 fn implicit_async_cleanup_retains_pending_owners_and_dependencies() {
     for execution in ["async ", ""] {
         let application = compilation(&format!(

@@ -1,6 +1,5 @@
 use super::control::CleanupDestination;
 use super::steps::CleanupStep;
-use bray_bound_tree::BoundExecutionSite;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirBlockId, MirBlockKind, MirCleanupPhase, MirEdge, MirOperand, MirPlace, MirSourceAnchor, MirTerminatorKind,
@@ -15,31 +14,35 @@ impl Lowerer<'_> {
     pub(in crate::lowering) fn frame_retention(
         &mut self,
         source: &MirSourceAnchor,
-        occurrence: BoundExecutionSite,
     ) -> Result<bray_ir::MirFrameRetention, LoweringError> {
-        let broadcast = self.frame_broadcast(source, occurrence)?;
+        let broadcast = self.frame_broadcast(source)?;
 
         Ok(bray_ir::MirFrameRetention::new(broadcast, self.execution_lane_requirements())
             .with_affinity(self.frame_affinity())
             .with_completion_cleanup(self.completion_cleanup.is_some()))
     }
 
-    pub(in crate::lowering) fn cleanup_suspension(&self) -> Option<BoundExecutionSite> {
-        self.cleanup_occurrence.filter(|occurrence| {
-            self.input.unit_kind().protected_frame().is_some()
-                && (self.completion_cleanup.is_some() || self.input.suspension(*occurrence).is_some())
-        })
+    /// Whether ending a value of `ty` here may suspend. Only a frame can, so cleanup elsewhere runs to its end.
+    pub(in crate::lowering) fn end_may_suspend(&self, ty: bray_symbols::TypeId) -> bool {
+        self.input.unit_kind().protected_frame().is_some()
+            && self
+                .input
+                .cleanup_type(ty)
+                .unwrap_or_else(|| panic!("a value of type {ty:?} ends without a checked cleanup shape"))
+                .suspends()
     }
 
+    /// Returns what the frame keeps while a cleanup suspends it, or `None` for a cleanup that can't.
     pub(in crate::lowering) fn cleanup_retention(
         &mut self,
         source: &MirSourceAnchor,
+        suspends: bool,
     ) -> Result<Option<std::sync::Arc<bray_ir::MirFrameRetention>>, LoweringError> {
-        let Some(occurrence) = self.cleanup_suspension() else {
+        if !suspends {
             return Ok(None);
-        };
+        }
 
-        self.frame_retention(source, occurrence)
+        self.frame_retention(source)
             .map(|retention| Some(std::sync::Arc::new(retention)))
     }
 
@@ -47,9 +50,10 @@ impl Lowerer<'_> {
         &mut self,
         source: &MirSourceAnchor,
         invocation: bray_bound_tree::BoundCallResult,
+        suspends: bool,
     ) -> Result<Option<std::sync::Arc<bray_ir::MirFrameRetention>>, LoweringError> {
         match invocation {
-            bray_bound_tree::BoundCallResult::Immediate(_) => self.cleanup_retention(source),
+            bray_bound_tree::BoundCallResult::Immediate(_) => self.cleanup_retention(source, suspends),
             bray_bound_tree::BoundCallResult::LazyFuture(_) => {
                 // The just-published awaited state already owns the exact cleanup retention.
                 Ok(Some(std::sync::Arc::new(
@@ -87,9 +91,6 @@ impl Lowerer<'_> {
 
         self.completion_cleanup = Some(Self::retained_place(&place));
 
-        let occurrence = BoundExecutionSite::Cleanup(self.input.unit().root().into());
-        let previous_occurrence = self.cleanup_occurrence.replace(occurrence);
-
         let entry = self
             .builder
             .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
@@ -102,11 +103,11 @@ impl Lowerer<'_> {
             source,
             crate::cleanup_outcome::CleanupFailure::Cancellation(None),
             CleanupDestination::Goto(cancelled),
-            &self.exit_scopes(0..0, occurrence.node()),
+            &[],
             Some(&place),
         )?;
 
-        let broadcast = self.frame_broadcast(source, occurrence)?;
+        let broadcast = self.frame_broadcast(source)?;
 
         let state = self.next_frame_state()?;
 
@@ -119,7 +120,6 @@ impl Lowerer<'_> {
         ));
 
         self.completion_cleanup = None;
-        self.cleanup_occurrence = previous_occurrence;
 
         Ok(Some(state))
     }
@@ -136,38 +136,31 @@ impl Lowerer<'_> {
             .map(|access| self.place_for_access(access, false))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let steps = places
-            .iter()
-            .map(|place| CleanupStep::abandonment(place, None, source))
-            .collect();
+        let steps = places.iter().map(|place| CleanupStep::abandonment(place, source)).collect();
 
         self.push_broadcast(source, steps)
     }
 
-    /// Builds the block that cancels the tasks a frame owns while it is suspended at `occurrence`. Like an exit, it lists
-    /// every owner of the active scopes, and also the values that an exit is carrying out while its cleanup runs. The body
-    /// check decides which of them hold a value there.
-    fn frame_broadcast(
-        &mut self,
-        source: &MirSourceAnchor,
-        occurrence: BoundExecutionSite,
-    ) -> Result<MirBlockId, LoweringError> {
+    /// Builds the block that cancels the tasks a frame owns while it is suspended here. Like an exit, it lists every
+    /// owner of the active scopes, and also the values that an exit is carrying out while its cleanup runs. The body check
+    /// decides which of them hold a value there.
+    fn frame_broadcast(&mut self, source: &MirSourceAnchor) -> Result<MirBlockId, LoweringError> {
         let phase = MirCleanupPhase::TaskCancellation;
 
         let steps = if let Some(place) = self.completion_cleanup.as_ref().map(Self::retained_place) {
             // The body is over, so only its result is left.
             self.input_cleanup_phases(place.ty())
                 .filter(|phases| phases.includes_cancellation())
-                .map(|_| CleanupStep::abandonment(&place, None, source))
+                .map(|_| CleanupStep::abandonment(&place, source))
                 .into_iter()
                 .collect()
         } else {
-            let scopes = self.exit_scopes(0..self.active_scopes.len(), occurrence.node());
+            let scopes = self.exit_scopes(0..self.active_scopes.len());
             let temporaries = self.input_cleanup(InputExit::All);
 
             let mut steps = self.abnormal_cleanup_steps(source, phase, &scopes, &temporaries, None)?;
 
-            steps.extend(CleanupStep::candidates(self.transfers_with_cancellation()));
+            steps.extend(CleanupStep::candidates(&mut self.transfers_with_cancellation()));
 
             steps
         };

@@ -562,6 +562,6 @@ impl Lowerer<'_> {
         let ty = self.representation_type(RepresentationRole::PanicReport)?;
         let report = self.push_panic_report(expression, block, source, cause, ty)?;
 
-        self.finish_panic_to_active_catch(expression, block, source, report, ty)
+        self.finish_panic_to_active_catch(block, source, report, ty)
     }
 }

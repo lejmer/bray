@@ -18,7 +18,6 @@ pub(crate) struct CleanupShape {
     pub(in crate::asynchronous) lifecycle: bool,
     pub(crate) graceful: bool,
     pub(super) suspending: bool,
-    pub(super) quiescence: bool,
     pub(super) recovered: bool,
 }
 
@@ -28,7 +27,6 @@ impl CleanupShape {
         lifecycle: true,
         graceful: true,
         suspending: true,
-        quiescence: true,
         recovered: false,
     };
 
@@ -37,7 +35,6 @@ impl CleanupShape {
         lifecycle: true,
         graceful: false,
         suspending: false,
-        quiescence: false,
         recovered: false,
     };
 
@@ -51,12 +48,16 @@ impl CleanupShape {
         }
     }
 
+    /// Returns what lowering needs to know about ending a value of `ty`.
+    pub(in crate::asynchronous) fn cleanup_type(self, ty: TypeId) -> StorageCleanupType {
+        StorageCleanupType::new(ty, cleanup_requirement(self)).with_suspension(self.suspending)
+    }
+
     fn merge(&mut self, other: Self) {
         self.cancellation |= other.cancellation;
         self.lifecycle |= other.lifecycle;
         self.graceful |= other.graceful;
         self.suspending |= other.suspending;
-        self.quiescence |= other.quiescence;
         self.recovered |= other.recovered;
     }
 }
@@ -131,26 +132,25 @@ where
         self.resolve(ty).map(|shape| shape.suspending)
     }
 
+    /// Whether cancelling the tasks that a value owns can suspend, which holds for every value that owns tasks.
     pub(crate) fn quiescence_requires_suspension(
         &mut self,
         ty: TypeId,
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
-        self.resolve(ty).map(|shape| shape.quiescence)
+        self.resolve(ty).map(|shape| shape.cancellation)
     }
 
     pub(crate) fn requirement(
         &mut self,
         ty: TypeId,
     ) -> Result<AsyncStorageCleanupRequirement, CheckerQueryError<C::UpstreamError>> {
-        let cleanup = cleanup_requirement(self.resolve(ty)?);
+        let shape = self.resolve(ty)?;
 
         if !self.storage_cleanup_types.contains_key(&ty) {
-            self.cleanup_types
-                .entry(ty)
-                .or_insert_with(|| StorageCleanupType::new(ty, cleanup));
+            self.cleanup_types.entry(ty).or_insert_with(|| shape.cleanup_type(ty));
         }
 
-        Ok(cleanup)
+        Ok(cleanup_requirement(shape))
     }
 
     /// Whether cleanup of `ty` can retain incidents: finalization, quiescence, or a destructor
@@ -159,7 +159,7 @@ where
     pub(crate) fn can_retain_incidents(&mut self, ty: TypeId) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
         let shape = self.resolve(ty)?;
 
-        if shape.graceful || shape.quiescence || shape.suspending || shape.recovered {
+        if shape.graceful || shape.cancellation || shape.suspending || shape.recovered {
             return Ok(true);
         }
 
@@ -262,7 +262,21 @@ where
                         self.requirement(nullable)?;
                     }
                 }
+                bray_bound_tree::SemanticSelection::ScopedUse(scoped) => {
+                    // An exit that fails while another exit runs retains its error.
+                    if let Some(([_, error], _)) = self
+                        .request
+                        .available_compiler_known_symbols()
+                        .result_payloads(self.request.semantic_values(), scoped.exit_result().completion_type())
+                    {
+                        self.requirement(error)?;
+                    }
+                }
                 bray_bound_tree::SemanticSelection::Call(call) => {
+                    if let Some(buffer) = released_buffer_type(call, self.request.semantic_values()) {
+                        self.requirement(buffer)?;
+                    }
+
                     for argument in call.arguments() {
                         match argument {
                             bray_bound_tree::SelectedArgument::Explicit { conversion, .. } => {
@@ -663,6 +677,31 @@ where
         );
 
         Ok(())
+    }
+}
+
+/// Returns the type of the buffer whose elements a call releases.
+pub(crate) fn released_buffer_type(
+    call: &bray_bound_tree::SelectedCall,
+    values: &bray_symbols::SemanticValueStore,
+) -> Option<TypeId> {
+    use bray_compiler_known::ImplementationHook;
+
+    if !matches!(
+        call.implementation_hook(),
+        Some(ImplementationHook::RawBufferRelease | ImplementationHook::RawBufferReplace)
+    ) {
+        return None;
+    }
+
+    let pointer = call.arguments().iter().find_map(|argument| match argument {
+        bray_bound_tree::SelectedArgument::Explicit { ordinal: 0, conversion, .. } => Some(conversion.target_type()),
+        _ => None,
+    })?;
+
+    match values.type_data(pointer) {
+        TypeData::Borrow { target, .. } => Some(*target),
+        _ => None,
     }
 }
 
