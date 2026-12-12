@@ -19,8 +19,8 @@ use super::paths::{MovePathId, PathStep};
 pub struct CleanupTypes<'body> {
     /// What a type's finalizer promises. `None` means that the type has no finalizer, or one that always has to run.
     pub finalizer: &'body dyn Fn(TypeId) -> Option<FinalizerPromise>,
-    /// The parts of a value of a type that end by themselves when the value ends by its parts. A type whose parts need
-    /// no cleanup lists none.
+    /// The parts of a value of a type that end by themselves when the value ends by its parts, in declaration order. A
+    /// type whose parts need no cleanup lists none.
     pub parts: &'body dyn Fn(TypeId) -> Vec<MirProjection>,
     /// Whether a value of a type can contain a borrow. Owners of other types never wait for each other.
     pub carries_borrows: &'body dyn Fn(TypeId) -> bool,
@@ -152,7 +152,10 @@ impl ValueEnds<'_> {
                     return self.owned_target_moved(phase, place, path, *rest, parts, ends);
                 }
 
-                let projections = (self.types.parts)(place.ty());
+                // The last declared part ends first, as when the whole value is destroyed.
+                let mut projections = (self.types.parts)(place.ty());
+
+                projections.reverse();
 
                 for (named, _) in parts {
                     assert!(
@@ -608,6 +611,30 @@ mod tests {
     }
 
     #[test]
+    fn the_remaining_parts_of_a_value_end_from_the_last_declared_to_the_first() {
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+        let owner = body.storage(MirStorageKind::Local);
+        let sink = body.storage(MirStorageKind::Temporary);
+
+        let (first, moved, last) = (body.part(&owner, 0), body.part(&owner, 1), body.part(&owner, 2));
+
+        let entry = body.block();
+
+        body.store(entry, &owner, MirOperand::Copy(parameter));
+        body.store(entry, &sink, MirOperand::Move(moved.clone()));
+        body.cleanup(entry, &owner);
+        body.end(entry, RETURN);
+
+        let parts = [&first, &moved, &last].map(|part| part.projections()[0].clone());
+        let types = CleanupTypes { parts: &|_| parts.to_vec(), ..plain() };
+
+        let (_, plan) = plan(body, entry, &types);
+
+        assert_eq!(plan.exits()[0].ends(), [end(&last, None), end(&first, None)]);
+    }
+
+    #[test]
     fn a_union_with_a_moved_payload_member_ends_each_variant_payload_behind_a_test_of_that_variant() {
         let mut body = Body::new();
         let parameter = body.storage(MirStorageKind::Parameter(0));
@@ -660,8 +687,8 @@ mod tests {
         assert_eq!(
             plan.exits()[0].ends(),
             [
-                matched(both, &[end(&kept, None)]),
-                matched(single, &[end(&other, None)])
+                matched(single, &[end(&other, None)]),
+                matched(both, &[end(&kept, None)])
             ]
         );
     }

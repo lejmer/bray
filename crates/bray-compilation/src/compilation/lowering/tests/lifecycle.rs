@@ -3884,6 +3884,66 @@ fn a_consumed_box_releases_only_its_storage() {
 }
 
 #[test]
+fn the_remaining_fields_of_a_partly_moved_value_end_in_reverse_declaration_order() {
+    let compilation = compilation(
+        r#"
+        module app;
+        struct Guard { finalize() {} }
+        struct Owner { first: Guard; moved: Guard; last: Guard; }
+        func sink(pos value: Guard) {}
+        func open(pos owner: Owner) { sink(owner.moved); }
+        "#,
+    );
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+
+    let lowered = crate::test_support::source_function_lowering(&compilation, "open");
+    let mir = lowered_mir(&lowered);
+
+    let mut ended = Vec::new();
+    let mut reached = BTreeSet::new();
+    let mut next = Some(mir.entry());
+
+    // Both remaining fields end on the path where nothing fails.
+    while let Some(block) = next.filter(|block| reached.insert(*block)) {
+        let data = mir.block(block).expect("a successor belongs to the body");
+
+        for operation in data.operations() {
+            if let MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, .. } =
+                mir.operation(*operation).expect("a listed operation exists").kind()
+                && let [field] = place.projections()
+            {
+                ended.push(field.kind().clone());
+            }
+        }
+
+        // The first successor of every terminator is the path without a failure.
+        next = None;
+
+        data.terminator().kind().for_each_successor(|successor| {
+            next.get_or_insert(successor);
+        });
+    }
+
+    let fields = ended
+        .iter()
+        .map(|kind| match kind {
+            bray_ir::MirProjectionKind::Field(bray_ir::MirFieldReference::Struct(field)) => *field,
+            kind => panic!("a field of `Owner` ends, found {kind:?}"),
+        })
+        .collect::<Vec<_>>();
+
+    assert!(
+        matches!(fields.as_slice(), [last, first] if last > first),
+        "`last` ends before `first`: {fields:?}"
+    );
+}
+
+#[test]
 fn a_partly_moved_union_ends_its_payload_only_where_the_variant_is_active() {
     assert_parts_end_only_where_they_exist(
         r#"
