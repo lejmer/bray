@@ -169,8 +169,6 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
 
     let mir = lowered_mir(&result);
 
-    let frame = mir.frame_descriptor().expect("fixture `frame_descriptor` call must succeed");
-
     let values = compilation
         .semantic_value_store()
         .expect("fixture compilation must provide its semantic value store");
@@ -197,20 +195,20 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
         )
         .collect::<std::collections::BTreeSet<_>>();
 
-    let guards = mir
+    // The moved guard sits two arrays deep, so its drop flag holds one entry for each guard. Every storage of an async
+    // body lives in its frame, so the entries survive the suspension.
+    let flags = mir
         .storages_with_ids()
-        .filter_map(|(id, storage)| {
-            if storage.kind() != &bray_ir::MirStorageKind::Local || !initialized_at_entry.contains(&id) {
-                return None;
+        .filter(|(id, storage)| {
+            if storage.kind() != &bray_ir::MirStorageKind::Temporary || !initialized_at_entry.contains(id) {
+                return false;
             }
 
             let mut ty = storage.ty();
             let mut dimensions = 0;
 
             loop {
-                let data = values.type_data(ty);
-
-                match data {
+                match values.type_data(ty) {
                     TypeData::Array { element, .. } => {
                         ty = *element;
                         dimensions += 1;
@@ -218,37 +216,38 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
                     TypeData::Named {
                         definition: bray_symbols::NamedTypeSymbolId::Struct(definition),
                         ..
-                    } if *definition == boolean => return Some((id, dimensions)),
-                    _ => return None,
+                    } => return *definition == boolean && dimensions == 2,
+                    _ => return false,
                 }
             }
         })
+        .map(|(id, _)| id)
         .collect::<Vec<_>>();
 
+    let [flag] = flags.as_slice() else {
+        panic!("the guards have one drop flag with an entry for each guard: {mir:?}");
+    };
+
+    // Each guard ends only where its entry, picked by the two element loops, says it is still there.
     assert!(
-        guards.iter().any(|(_, dimensions)| *dimensions == 2),
-        "nested array flags must remain represented: {mir:?}"
+        mir.blocks().iter().any(|block| matches!(
+            block.terminator().kind(),
+            MirTerminatorKind::Branch { condition: MirOperand::Copy(entry), .. }
+                if entry.storage() == *flag
+                    && entry.projections().len() == 2
+                    && entry
+                        .projections()
+                        .iter()
+                        .all(|projection| matches!(projection.kind(), bray_ir::MirProjectionKind::Index(_)))
+        )),
+        "a guard's end reads its flag entry: {mir:?}"
     );
 
-    let resumptions = mir
-        .blocks()
-        .iter()
-        .filter_map(|block| match block.terminator().kind() {
-            MirTerminatorKind::Suspend { resume_state, .. } => Some(*resume_state),
-            _ => None,
-        })
-        .collect::<std::collections::BTreeSet<_>>();
-
-    assert!(!resumptions.is_empty());
-
-    for state in frame.states().iter().filter(|state| resumptions.contains(&state.state())) {
-        assert!(
-            guards
-                .iter()
-                .all(|(guard, _)| state.retention().initialized_storages().contains(guard)),
-            "all entry-initialized flags must survive suspension: {frame:?}"
-        );
-    }
+    assert!(
+        mir.blocks()
+            .iter()
+            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Suspend { .. }))
+    );
 
     for block in mir.blocks().iter().filter(|block| {
         block.kind() != bray_ir::MirBlockKind::Ordinary

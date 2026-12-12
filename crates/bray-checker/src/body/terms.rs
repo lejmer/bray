@@ -8,7 +8,8 @@ use bray_symbols::{SemanticValueStore, TypeId};
 
 use super::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults, solve_forward};
 use super::dense::DenseIndex;
-use super::facts::{BodyFacts, MovePathId};
+use super::facts::BodyFacts;
+use super::paths::MovePathId;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Names a value of one MIR body that the proof rules treat as opaque.

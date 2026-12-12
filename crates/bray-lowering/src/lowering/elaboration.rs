@@ -1,18 +1,20 @@
 use bray_bound_tree::{StorageCleanupProjectionKind, StorageCleanupType};
-use bray_ir::{MirCapacityError, MirCleanupPlan, MirProjection, MirUnit};
+use bray_ir::{MirCapacityError, MirCleanupPlan, MirCleanupScalars, MirProjection, MirUnit};
 use bray_mir_construction::MirConstructionCapability;
-use bray_symbols::TypeId;
 
 use super::projection::static_projection_kind;
 
-/// Replaces the cleanup candidates of a lowered body with the value ends of a cleanup plan. Drop flags are booleans of
-/// `flag_type`.
+/// Replaces the cleanup candidates of a lowered body with the value ends of a cleanup plan.
+///
+/// # Errors
+///
+/// Returns an error when the elaborated body does not fit its identity spaces.
 pub fn elaborate_cleanup(
     unit: &MirUnit,
     plan: &MirCleanupPlan,
-    flag_type: TypeId,
+    scalars: &MirCleanupScalars,
 ) -> Result<MirUnit, MirCapacityError> {
-    bray_ir::elaborate_cleanup(MirConstructionCapability::obtain(), unit, plan, flag_type)
+    bray_ir::elaborate_cleanup(MirConstructionCapability::obtain(), unit, plan, scalars)
 }
 
 /// Returns the fields and tuple elements of a value of a cleanup type. When a value is partly moved, cleanup

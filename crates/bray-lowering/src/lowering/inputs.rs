@@ -642,7 +642,7 @@ impl Lowerer<'_> {
 
                 let one = crate::operand::integer_constant(lowerer.input.semantic_values(), integer, 1)?;
 
-                let cleanup = crate::cleanup_loop::ReverseCleanupLoop::new(
+                let cleanup = bray_ir::MirReverseLoop::new(
                     &mut lowerer.builder,
                     block,
                     source,
@@ -667,7 +667,7 @@ impl Lowerer<'_> {
                 let (completed, _) =
                     lowerer.push_guarded_cleanup(cleanup.body, source, phase, projected, None, None, false, None)?;
 
-                cleanup.close(&mut lowerer.builder, completed, source, None)?;
+                cleanup.close(&mut lowerer.builder, completed, source, None);
 
                 Ok((cleanup.continuation, None))
             },

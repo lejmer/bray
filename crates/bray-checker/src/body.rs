@@ -11,6 +11,7 @@ mod initialization;
 mod liveness;
 mod loans;
 mod obligations;
+mod paths;
 mod terms;
 #[cfg(test)]
 mod test_support;
@@ -21,9 +22,10 @@ pub use dataflow::{
 };
 pub use dense::{DenseIndex, DenseSet};
 pub use elaboration::{CleanupTypes, cleanup_plan};
-pub use facts::{BodyFacts, MovePathId, MovePaths};
+pub use facts::BodyFacts;
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{Loan, LoanAnalysis, LoanConflict, LoanId, LoanState, Loans, loan_conflicts};
 pub use obligations::{CallClauses, Obligations};
+pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use terms::{BodyTerms, BodyValueName, TermAnalysis, TermState};

@@ -5,7 +5,8 @@ use bray_ir::{
 
 use super::dataflow::ForwardAnalysis;
 use super::dense::DenseSet;
-use super::facts::{BodyFacts, MovePathId, MovePaths, is_structural};
+use super::facts::BodyFacts;
+use super::paths::{MovePathId, MovePaths, PathReach};
 
 /// Whether a move path holds a value at one point of a body.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -63,6 +64,17 @@ impl InitializationState {
         });
     }
 
+    /// Adds what an effect that may reach a path leaves, without removing what the path held.
+    fn gain(&mut self, path: MovePathId, initialized: bool, uninitialized: bool) {
+        if initialized {
+            self.maybe_initialized.insert(path);
+        }
+
+        if uninitialized {
+            self.maybe_uninitialized.insert(path);
+        }
+    }
+
     fn uninitialize(&mut self, paths: &MovePaths, path: MovePathId) {
         paths.for_each_in(path, |part| {
             self.maybe_initialized.remove(part);
@@ -96,26 +108,28 @@ impl<'body> InitializationAnalysis<'body> {
     ) {
         let paths = self.facts.move_paths();
 
-        let Some(path) = paths.exact(storage, projections) else {
-            // An element picked by a runtime index has no move path, so moving it out would leave its owner looking
-            // whole. A place behind a dereference is never moved.
-            assert!(
-                effect != MirPlaceEffect::Move
-                    || !matches!(
-                        projections.iter().map(MirProjection::kind).find(|kind| !is_structural(kind)),
-                        Some(MirProjectionKind::Index(_) | MirProjectionKind::Slice { .. })
-                    ),
-                "moving out of an element of {storage:?} picked at run time needs per-element drop flags"
-            );
-
-            return;
+        let (initialized, uninitialized) = match effect {
+            MirPlaceEffect::Move | MirPlaceEffect::End => (false, true),
+            MirPlaceEffect::Initialize | MirPlaceEffect::Assign => (true, false),
+            MirPlaceEffect::Read | MirPlaceEffect::Borrow(_) | MirPlaceEffect::Update => return,
         };
 
-        match effect {
-            MirPlaceEffect::Move | MirPlaceEffect::End => state.uninitialize(paths, path),
-            MirPlaceEffect::Initialize | MirPlaceEffect::Assign => state.initialize(paths, path),
-            MirPlaceEffect::Read | MirPlaceEffect::Borrow(_) | MirPlaceEffect::Update => {}
-        }
+        let tracked = paths.reach(storage, projections, |path, reach| match reach {
+            PathReach::Exactly if initialized => state.initialize(paths, path),
+            PathReach::Exactly => state.uninitialize(paths, path),
+            PathReach::Maybe => paths.for_each_in(path, |part| state.gain(part, initialized, uninitialized)),
+            PathReach::MaybeInside => state.gain(path, initialized, uninitialized),
+        });
+
+        // A place behind a dereference is never moved, and a slice is a view that holds no value of its own.
+        assert!(
+            tracked
+                || effect != MirPlaceEffect::Move
+                || !projections
+                    .iter()
+                    .any(|projection| matches!(projection.kind(), MirProjectionKind::Slice { .. })),
+            "moving out of a slice of {storage:?} has no value to move"
+        );
     }
 }
 
@@ -234,6 +248,84 @@ mod tests {
             statuses(&unit, join, &[&local, &moved]),
             [InitializationStatus::Partly, InitializationStatus::Partly]
         );
+    }
+
+    #[test]
+    fn an_element_moved_at_a_fixed_position_leaves_the_other_positions_initialized() {
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+        let array = body.storage(MirStorageKind::Local);
+        let moved = body.storage(MirStorageKind::Temporary);
+
+        let (first, second) = (body.element(&array, 0), body.element(&array, 1));
+
+        let entry = body.block();
+
+        body.store(entry, &array, MirOperand::Copy(parameter));
+        body.store(entry, &moved, MirOperand::Move(first.clone()));
+        body.store(entry, &moved, MirOperand::Move(second.clone()));
+        body.end(entry, RETURN);
+
+        let unit = body.finish(entry);
+
+        initialization_before_terminator(&unit, entry, |paths, state| {
+            let any = paths
+                .elements(exact_path(paths, &array))
+                .expect("an array with named elements has a path for any element");
+
+            assert_eq!(
+                state.status(paths, exact_path(paths, &first)),
+                InitializationStatus::Uninitialized
+            );
+
+            assert_eq!(
+                state.status(paths, exact_path(paths, &second)),
+                InitializationStatus::Uninitialized
+            );
+
+            // Some element is gone, but the elements the body doesn't name are still there.
+            assert_eq!(state.status(paths, any), InitializationStatus::Partly);
+        });
+    }
+
+    #[test]
+    fn an_element_moved_at_a_run_time_index_may_be_any_element() {
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+        let index = body.storage(MirStorageKind::Parameter(1));
+        let array = body.storage(MirStorageKind::Local);
+        let moved = body.storage(MirStorageKind::Temporary);
+
+        let (first, picked) = (body.element(&array, 0), body.index(&array, &index));
+
+        let [entry, written] = [body.block(), body.block()];
+
+        body.store(entry, &array, MirOperand::Copy(parameter.clone()));
+        body.store(entry, &moved, MirOperand::Copy(first.clone()));
+        body.store(entry, &moved, MirOperand::Move(picked.clone()));
+        body.end(entry, goto(written));
+        body.store(written, &array, MirOperand::Copy(parameter));
+        body.end(written, RETURN);
+
+        let unit = body.finish(entry);
+
+        for (block, expected) in [
+            (entry, InitializationStatus::Partly),
+            (written, InitializationStatus::Initialized),
+        ] {
+            initialization_before_terminator(&unit, block, |paths, state| {
+                let any = paths
+                    .holding(picked.storage(), picked.projections())
+                    .expect("an element at a run-time index has the path for any element");
+
+                assert_eq!(paths.exact(picked.storage(), picked.projections()), None);
+                assert_eq!(paths.elements(exact_path(paths, &array)), Some(any));
+
+                // The moved element may be the first one.
+                assert_eq!(state.status(paths, exact_path(paths, &first)), expected);
+                assert_eq!(state.status(paths, any), expected);
+            });
+        }
     }
 
     #[test]
