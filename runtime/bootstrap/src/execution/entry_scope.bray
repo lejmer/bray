@@ -4,7 +4,9 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.memory;
 using core.target;
 using std.memory;
+using internal bray.runtime.bootstrap.entry.control;
 using internal bray.runtime.bootstrap.host;
+using internal bray.runtime.bootstrap.pool;
 
 // This call scope owns the displaced attachment context and its counted view.
 // The enclosing dispatch remains intact while its quota claim is suspended.
@@ -35,16 +37,22 @@ internal struct EntryRestoration
     }
 
     trusted exit(pos owner: Self)
-        requires(trusted entry_scope_owned(owner = &owner.scope))
+        requires(trusted entry_scope_owned(owner = &owner.scope), trusted bray.runtime.bootstrap.pool.protocol_access())
     {
         let isolated = owner.scope.isolated;
+
+        // The cleanup running this exit shields the nested run and ends its shield on the restored one.
+        // An isolated scope therefore hands the shield from one run to the other.
+        if isolated
+        {
+            trusted bray.runtime.bootstrap.entry.control.leave_cleanup();
+        }
+
         let status = trusted finish_entry_scope(owner.scope);
 
         if isolated
         {
-            // The cleanup running this exit shielded the nested root, which has no task.
-            // It ends that shield on the restored run, so the restored run enters it here.
-            _ = trusted task_control(1);
+            trusted bray.runtime.bootstrap.entry.control.enter_cleanup();
         }
 
         _ = trusted std.memory.replace_value<u32>(owner.completion, status);
