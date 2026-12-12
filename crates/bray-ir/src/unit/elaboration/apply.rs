@@ -116,7 +116,7 @@ impl Elaboration<'_> {
     ///
     /// Control leaves a block at its terminator, so a flag matters where a block ends. Each block applies the stores its
     /// effects need after its other effects, in effect order. A cleanup that can suspend the frame lets the frame's
-    /// broadcast read the flags earlier, so no store may wait for the block's end there. An exit's candidates meet this,
+    /// broadcast read the flags earlier, so it ends its block and follows the stores. An exit's candidates meet this,
     /// because each end clears its flags first and has a block of its own. The outcome check of a call must follow the
     /// call, so such a block hands its stores to each successor, which has no other predecessor. The entry block first
     /// sets each flag: set for a parameter's value, clear otherwise.
@@ -173,28 +173,36 @@ impl Elaboration<'_> {
             let mut stores = self.entries.remove(&block).unwrap_or_default();
             let mut operations = Vec::new();
             let mut copies = Copies::default();
+            let mut suspended = None;
 
             for operation in data.operations() {
                 if candidates.contains(operation) {
                     continue;
                 }
 
+                assert!(
+                    suspended.is_none(),
+                    "{operation:?} in {block:?} of {:?} follows a cleanup that can suspend and needs drop flags stored",
+                    self.unit.key()
+                );
+
                 let effect = self.unit.operation(*operation).expect("a block lists operations of its body");
                 let effects = collect(|visit| effect.kind().for_each_place_effect(visit));
 
                 self.stores(builder, block, effect.source(), &effects, &mut stores, &mut copies)?;
 
-                effect.kind().for_each_retained_block(|broadcast| {
-                    assert!(
-                        stores.is_empty(),
-                        "{operation:?} in {block:?} of {:?} can suspend before the block stores its drop flags, which \
-                         {broadcast:?} may read",
-                        self.unit.key()
-                    );
-                });
+                let mut suspends = false;
 
-                operations.push(*operation);
+                effect.kind().for_each_retained_block(|_| suspends = true);
+
+                if suspends && !stores.is_empty() {
+                    suspended = Some((*operation, effect));
+                } else {
+                    operations.push(*operation);
+                }
             }
+
+            let before_suspension = stores.len();
 
             let effects = collect(|visit| terminator.kind().for_each_place_effect(visit));
 
@@ -249,6 +257,20 @@ impl Elaboration<'_> {
                 for store in &stores {
                     operations.extend(store.push(builder, block, self.scalars.flag)?);
                 }
+            }
+
+            if let Some((operation, effect)) = suspended {
+                assert!(
+                    !hands_off && stores.len() == before_suspension,
+                    "{block:?} of {:?} changes no drop flag after {operation:?}, which can suspend",
+                    self.unit.key()
+                );
+
+                // A block lists its operations in the unit's order, so the cleanup moves behind the new stores.
+                let moved = builder.push_operation(block, effect.source().clone(), effect.kind().clone(), None)?;
+
+                builder.remove_operation(operation);
+                operations.push(moved.operation());
             }
 
             // The exit's candidates end the block's effects and follow its stores.
