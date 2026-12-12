@@ -231,7 +231,6 @@ fn operation_runtime_references(
     abi: bray_runtime_interface::RuntimeAbiVersion,
 ) -> impl Iterator<Item = Option<MirRuntimeReference>> {
     let references = match operation {
-        MirOperationKind::TakeIncomingReport { .. } => [None, None, None],
         MirOperationKind::AdmitOutgoing { runtime, .. }
         | MirOperationKind::DischargeOutgoing { runtime, .. }
         | MirOperationKind::SuppressReport { runtime, .. } => [Some(*runtime), None, None],
@@ -388,7 +387,7 @@ fn terminator_runtime_references(
         | MirTerminatorKind::Unreachable
         | MirTerminatorKind::ForwardRunResult { .. }
         | MirTerminatorKind::CheckCallOutcome { .. }
-        | MirTerminatorKind::TakeCallReport { .. }
+        | MirTerminatorKind::CheckCallReport { .. }
         | MirTerminatorKind::BeginCleanup(_)
         | MirTerminatorKind::ContinueCleanup(_)
         | MirTerminatorKind::Panic { .. }

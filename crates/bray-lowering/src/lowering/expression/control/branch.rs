@@ -183,7 +183,7 @@ impl Lowerer<'_> {
 
         let source = self.expression_source(id);
 
-        if let Some(value) = self.known_condition(*left_id, &left) {
+        if let Some(value) = self.known_condition(&left) {
             let short_circuits = match operator {
                 BoundOperator::LogicalOr => value,
                 BoundOperator::LogicalAnd => !value,

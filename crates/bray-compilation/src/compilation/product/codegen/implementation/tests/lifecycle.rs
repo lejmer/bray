@@ -1022,7 +1022,7 @@ fn inactive_generic_captures_retain_synchronous_disposal_in_source_and_imports()
                     }) {
                         assert!(matches!(
                             block.terminator().kind(),
-                            MirTerminatorKind::CheckCallOutcome { completed_report: Some(_), .. }
+                            MirTerminatorKind::CheckCallOutcome { reported: Some(_), .. }
                         ));
                     }
                 }

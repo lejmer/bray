@@ -135,7 +135,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         if completes {
             return if reports {
                 outcome
-                    .take_completed_report(builder, block, source, &mut Some(MirOperand::Value(result)))
+                    .check_completed_report(builder, block, source, &mut Some(MirOperand::Value(result)))
                     .map_err(invalid)
             } else {
                 Ok(block)

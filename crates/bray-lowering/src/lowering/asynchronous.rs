@@ -1,6 +1,4 @@
-use bray_bound_tree::{
-    AsyncSuspensionKind, AsyncTaskOperationKind, BoundAwaitExpression, BoundCallResult, BoundExpressionId,
-};
+use bray_bound_tree::{AsyncTaskOperationKind, BoundAwaitExpression, BoundCallResult, BoundExpressionId};
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirBlockKind, MirCall, MirCallArgument, MirEdge, MirFrameInitializer,
@@ -35,33 +33,11 @@ impl Lowerer<'_> {
 
         let source = self.source(expression.origin());
 
-        if !self
-            .input
-            .storage_flow()
-            .suspension(id)
-            .expect("await retains its checked reachability")
-            .is_reachable()
-        {
-            self.builder
-                .set_terminator(current, Self::retained_source(&source), MirTerminatorKind::Unreachable);
-
-            return Ok(LoweredExpression::terminated(source));
-        }
-
-        let suspension = self.input.suspension(id).expect("checked await retains its suspension");
-
-        assert_eq!(
-            suspension.kind(),
-            AsyncSuspensionKind::Await { operand: expression.operand() },
-            "checked await retains its exact operand"
-        );
-
         let completion = self.expression_type(id);
 
         let awaited = self.lower_awaited_frame(frame, Some(completion), current, Self::retained_source(&source))?;
 
         let (block, value) = self.finish_typed_call_panic_check(
-            id,
             awaited.block.expect("await resumes to its completion"),
             &source,
             &awaited.value.expect("await publishes its completion value"),
@@ -303,7 +279,7 @@ impl Lowerer<'_> {
 
         let block = match &admission {
             // Admission and discharge refer to the same evaluated factory or selected declaration.
-            Some(owner) => self.admit_outgoing(expression, block, &source, owner.clone())?,
+            Some(owner) => self.admit_outgoing(block, &source, owner.clone())?,
             None => block,
         };
 

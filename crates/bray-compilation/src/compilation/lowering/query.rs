@@ -153,11 +153,10 @@ impl Compilation {
 
         let completed = self.completed_unit_cleanup(key, cancellation)?;
 
-        let declaration_preconditions = self.lowering_declaration_preconditions(
-            expressions.result().value().selections(),
-            body.result().value().storage_flow(),
-            cancellation,
-        )?;
+        let invoked_declarations =
+            self.lowering_invoked_declarations(expressions.result().value().selections(), cancellation)?;
+
+        let memory = self.memory_operations_with_cancellation(key.clone(), cancellation)?;
 
         let asserted_postconditions = self.lowering_asserted_postconditions(key, cancellation)?;
 
@@ -171,7 +170,7 @@ impl Compilation {
             body.result().diagnostics(),
             behavior.result().diagnostics(),
             &constant_reference_diagnostics,
-            declaration_preconditions.diagnostics(),
+            invoked_declarations.diagnostics(),
             asserted_postconditions.diagnostics(),
         ]);
 
@@ -199,14 +198,11 @@ impl Compilation {
         let input = LoweringInput::new(
             unit.result().value(),
             observations,
-            control_flow.result().value(),
             expressions.result().value().types(),
             patterns.result().value(),
             expressions.result().value().literals(),
-            body.result().value().refinements(),
+            memory.result().value(),
             storage.result().value(),
-            body.result().value().liveness(),
-            body.result().value().storage_flow(),
             body.result().value().dependencies(),
             expressions.result().value().selections(),
             self.available_compiler_known_symbols(),
@@ -218,7 +214,7 @@ impl Compilation {
             &constant_reference_operands,
             unit_kind,
             target,
-            declaration_preconditions.value(),
+            invoked_declarations.value(),
         );
 
         let runtime_calls = self.runtime_lowering_calls(expressions.result().value().selections(), cancellation)?;
@@ -227,7 +223,6 @@ impl Compilation {
             self.lowering_erased_requirement_reports(expressions.result().value().selections(), cancellation)?;
 
         let input = input
-            .with_unwind(body.result().value().unwind())
             .with_native_static_templates(&native_static_templates)
             .with_runtime_calls(&runtime_calls)
             .with_asserted_postconditions(asserted_postconditions.value().as_ref())

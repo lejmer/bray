@@ -2,14 +2,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_codegen::CodegenFailure;
 use bray_ir::{
-    MirBlockId, MirCallFailureEdge, MirEdge, MirOperand, MirOperationId, MirPlace, MirTerminatorKind, MirUnit,
+    MirBlockId, MirCallReportEdge, MirEdge, MirOperand, MirOperationId, MirPlace, MirTerminatorKind, MirUnit,
 };
 use inkwell::basic_block::BasicBlock;
 use inkwell::context::Context;
 use inkwell::values::{BasicValueEnum, FunctionValue, PhiValue, PointerValue};
 
 use super::core::UnitTranslator;
-use super::support::{extract_value, pointer_value};
+use super::panic::CallExit;
+use super::support::pointer_value;
 
 pub(super) fn reachable_blocks(
     unit: &MirUnit,
@@ -31,8 +32,9 @@ pub(super) fn reachable_blocks(
         };
 
         match block.terminator().kind() {
-            MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, .. } => {
+            MirTerminatorKind::CheckCallOutcome { completed, reported, panicked, cancelled, .. } => {
                 pending.push(completed.target());
+                pending.extend(reported.as_deref().map(MirCallReportEdge::target));
 
                 if !empty_unreachable_target(unit, panicked.target())
                     && (!forwards_call_outcomes || !direct_panic_propagation(unit, panicked))
@@ -78,7 +80,7 @@ pub(super) fn create_blocks<'context>(
         .collect()
 }
 
-pub(super) fn direct_panic_propagation(unit: &MirUnit, edge: &MirCallFailureEdge) -> bool {
+pub(super) fn direct_panic_propagation(unit: &MirUnit, edge: &MirCallReportEdge) -> bool {
     let Some(block) = unit.block(edge.target()) else {
         return false;
     };
@@ -121,7 +123,7 @@ pub(super) fn direct_panic(unit: &MirUnit, terminator: &MirTerminatorKind) -> bo
     } if Some(propagated) == report.as_ref())
 }
 
-pub(super) fn direct_cancellation_propagation(unit: &MirUnit, edge: &MirCallFailureEdge) -> bool {
+pub(super) fn direct_cancellation_propagation(unit: &MirUnit, edge: &MirCallReportEdge) -> bool {
     let Some(block) = unit.block(edge.target()) else {
         return false;
     };
@@ -189,7 +191,8 @@ pub(super) fn checked_call_operations(unit: &MirUnit) -> BTreeSet<MirOperationId
         .filter_map(|block| {
             matches!(
                 block.terminator().kind(),
-                bray_ir::MirTerminatorKind::CheckCallOutcome { .. } | bray_ir::MirTerminatorKind::TakeCallReport { .. }
+                bray_ir::MirTerminatorKind::CheckCallOutcome { .. }
+                    | bray_ir::MirTerminatorKind::CheckCallReport { .. }
             )
             .then(|| block.operations().last().copied())
             .flatten()
@@ -244,19 +247,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(route)
     }
 
-    pub(super) fn route_call_failure(
+    pub(super) fn route_call_exit(
         &mut self,
-        edge: &MirCallFailureEdge,
+        &(edge, exit): &(&MirCallReportEdge, CallExit),
         context: PointerValue<'context>,
-        state: bray_runtime_abi::NativeRunState,
         moved_reports: &[MirPlace],
     ) -> Result<BasicBlock<'context>, CodegenFailure> {
-        let (name, direct) = if state == bray_runtime_abi::NativeRunState::PANICKED {
-            ("call.panicked", direct_panic_propagation(self.unit, edge))
-        } else {
-            assert_eq!(state, bray_runtime_abi::NativeRunState::CANCELLED);
-
-            ("call.cancelled", direct_cancellation_propagation(self.unit, edge))
+        let (name, direct) = match exit {
+            CallExit::Failed(bray_runtime_abi::NativeRunState::PANICKED) => {
+                ("call.panicked", direct_panic_propagation(self.unit, edge))
+            }
+            CallExit::Failed(_) => ("call.cancelled", direct_cancellation_propagation(self.unit, edge)),
+            CallExit::Reported => ("call.reported", false),
         };
 
         let route = self.begin_route(name, moved_reports);
@@ -293,26 +295,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .clone();
 
         self.take_call_report(context, &report)?;
-
-        self.finish_route(edge.target())?;
-
-        Ok(route)
-    }
-
-    pub(super) fn route_call_completion(
-        &mut self,
-        edge: &MirEdge,
-        report: Option<&MirPlace>,
-        context: PointerValue<'context>,
-        moved_reports: &[MirPlace],
-    ) -> Result<BasicBlock<'context>, CodegenFailure> {
-        let route = self.begin_route("call.completed", moved_reports);
-
-        if let Some(report) = report {
-            self.take_completed_call_report(context, report, None)?;
-        }
-
-        self.add_edge_arguments(edge)?;
+        self.add_edge_arguments(edge.edge())?;
         self.finish_route(edge.target())?;
 
         Ok(route)
@@ -323,7 +306,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.panic_report_context.is_some() && !self.frame_broadcast
     }
 
-    /// Publishes an owned report slot by copying it into the empty incoming outcome.
+    /// Publishes the report of a normal return by copying its slot into the empty incoming outcome.
     pub(super) fn publish_normal_report_slot(&mut self, place: &MirPlace) -> Result<(), CodegenFailure> {
         let destination = self
             .panic_report_context
@@ -341,17 +324,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let source = self.place(place)?;
 
-        let owned = crate::translation::panic::report_slot_has_ownership(self.types.context(), &self.builder, source)?;
-
-        let publish = self.types.context().append_basic_block(self.function, "return.report.publish");
-
-        let returned = self.types.context().append_basic_block(self.function, "return.report.complete");
-
-        // Callers supply an empty completed outcome, so only an owned report changes it.
-        llvm(self.builder.build_conditional_branch(owned, publish, returned))?;
-
-        self.builder.position_at_end(publish);
-
         let outcome_type = crate::native::run_outcome_type(self.types.context(), self.request.target());
 
         let report = llvm(self.builder.build_struct_gep(outcome_type, destination, 2, "return.report"))?;
@@ -364,31 +336,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             self.pointer_integer_type().const_int(layout.size(), false),
         ))?;
 
-        crate::translation::panic::clear_report_slot(self.types.context(), &self.builder, source)?;
-
-        llvm(self.builder.build_unconditional_branch(returned))?;
-        self.builder.position_at_end(returned);
-
-        Ok(())
+        crate::translation::panic::clear_report_slot(self.types.context(), &self.builder, source)
     }
 
     pub(super) fn publish_normal_report(&mut self, report: BasicValueEnum<'context>) -> Result<(), CodegenFailure> {
         if let Some(destination) = self.panic_report_context {
-            let owned =
-                crate::translation::panic::report_has_ownership(self.types.context(), &self.builder, |index| {
-                    extract_value(&self.builder, report, index)
-                })?;
-
-            let publish = self.types.context().append_basic_block(self.function, "return.report.publish");
-
-            let returned = self.types.context().append_basic_block(self.function, "return.report.complete");
-
-            // Callers supply an empty completed outcome. An empty normal report is
-            // the same absent publication as a return without a report operand.
-            llvm(self.builder.build_conditional_branch(owned, publish, returned))?;
-
-            self.builder.position_at_end(publish);
-
             let outcome = super::support::native_run_outcome_value(
                 self.types.context(),
                 &self.builder,
@@ -399,8 +351,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             )?;
 
             llvm(self.builder.build_store(destination, outcome))?;
-            llvm(self.builder.build_unconditional_branch(returned))?;
-            self.builder.position_at_end(returned);
         } else {
             assert_ne!(
                 self.signature.abi(),
@@ -418,74 +368,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 report,
             )?;
         }
-
-        Ok(())
-    }
-
-    pub(super) fn take_completed_call_report(
-        &mut self,
-        context: PointerValue<'context>,
-        destination: &MirPlace,
-        normal_report: Option<BasicValueEnum<'context>>,
-    ) -> Result<(), CodegenFailure> {
-        let outcome_type = crate::native::run_outcome_type(self.types.context(), self.request.target());
-
-        let continued = self.types.context().append_basic_block(self.function, "call.report.taken");
-
-        if let Some(report) = normal_report {
-            let owned =
-                crate::translation::panic::report_has_ownership(self.types.context(), &self.builder, |index| {
-                    extract_value(&self.builder, report, index)
-                })?;
-
-            let returned = self.types.context().append_basic_block(self.function, "call.report.returned");
-
-            let incoming = self.types.context().append_basic_block(self.function, "call.report.incoming");
-
-            llvm(self.builder.build_conditional_branch(owned, returned, incoming))?;
-
-            self.builder.position_at_end(returned);
-
-            // Publishing this owner and immediately collecting it has the same
-            // destination and empty outcome, without copying through the context.
-            let rests = self.rests_in_outcome(context, destination);
-            let destination = self.place(destination)?;
-
-            llvm(self.builder.build_store(destination, report))?;
-
-            if rests {
-                self.keep_resident_call_report(context)?;
-            } else {
-                self.clear_outcome_slot(context)?;
-            }
-
-            llvm(self.builder.build_unconditional_branch(continued))?;
-            self.builder.position_at_end(incoming);
-        }
-
-        let report = llvm(self.builder.build_struct_gep(outcome_type, context, 2, "call.completed.report"))?;
-
-        let owned = crate::translation::panic::report_slot_has_ownership(self.types.context(), &self.builder, report)?;
-
-        let transfer = self.types.context().append_basic_block(self.function, "call.report.owned");
-
-        let empty = self.types.context().append_basic_block(self.function, "call.report.empty");
-
-        llvm(self.builder.build_conditional_branch(owned, transfer, empty))?;
-
-        self.builder.position_at_end(transfer);
-        self.take_call_report(context, destination)?;
-        llvm(self.builder.build_unconditional_branch(continued))?;
-        self.builder.position_at_end(empty);
-
-        // An empty completed context already satisfies the next call's entry contract.
-        // Canonicalize the logical report without copying or rewriting that context.
-        let destination = self.place(destination)?;
-
-        crate::translation::panic::clear_report_slot(self.types.context(), &self.builder, destination)?;
-
-        llvm(self.builder.build_unconditional_branch(continued))?;
-        self.builder.position_at_end(continued);
 
         Ok(())
     }
@@ -700,7 +582,7 @@ mod tests {
     use bray_runtime_interface::RuntimeAbiRole;
 
     use super::{
-        MirBlockId, MirCallFailureEdge, MirEdge, MirOperand, MirPlace, MirTerminatorKind, direct_panic_propagation,
+        MirBlockId, MirCallReportEdge, MirEdge, MirOperand, MirPlace, MirTerminatorKind, direct_panic_propagation,
         reachable_blocks,
     };
 
@@ -819,7 +701,10 @@ mod tests {
 
         let unit = builder.finish(entry);
 
-        assert!(!direct_panic_propagation(&unit, &MirCallFailureEdge::new(panicked, projected)));
+        assert!(!direct_panic_propagation(
+            &unit,
+            &MirCallReportEdge::new(MirEdge::new(panicked, []), projected)
+        ));
     }
 
     #[test]
@@ -837,10 +722,10 @@ mod tests {
             source,
             MirTerminatorKind::CheckCallOutcome {
                 completed: MirEdge::new(completed, []),
-                panicked: MirCallFailureEdge::new(panicked, report.clone()),
-                cancelled: MirCallFailureEdge::new(cancelled, other),
+                panicked: MirCallReportEdge::new(MirEdge::new(panicked, []), report.clone()),
+                cancelled: MirCallReportEdge::new(MirEdge::new(cancelled, []), other),
                 returned_input: None,
-                completed_report: None,
+                reported: None,
             },
         );
 
@@ -902,10 +787,10 @@ mod tests {
         let terminators = [
             MirTerminatorKind::CheckCallOutcome {
                 completed: MirEdge::new(completed, []),
-                panicked: MirCallFailureEdge::new(panicked, report.clone()),
-                cancelled: MirCallFailureEdge::new(cancelled, report.clone()),
+                panicked: MirCallReportEdge::new(MirEdge::new(panicked, []), report.clone()),
+                cancelled: MirCallReportEdge::new(MirEdge::new(cancelled, []), report.clone()),
                 returned_input: None,
-                completed_report: None,
+                reported: None,
             },
             MirTerminatorKind::Return { value: None, report: None },
             MirTerminatorKind::PropagatePanic {

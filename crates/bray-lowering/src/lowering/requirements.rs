@@ -1,5 +1,5 @@
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundCallableTarget, BoundExecutionSite, BoundExpressionId, BoundNodeOrigin, SelectedCall,
+    AnyBoundNodeId, BoundCallableTarget, BoundExpressionId, BoundNodeOrigin, SelectedCall,
     SelectedImplementationWitness, StorageIdentity,
 };
 use bray_compiler_known::RepresentationRole;
@@ -22,13 +22,12 @@ impl Lowerer<'_> {
         selection: &SelectedCall,
         values: &[MirOperand],
     ) -> Result<MirBlockId, LoweringError> {
-        if self.input.storage_flow().preconditions_proven(expression.into())
-            || selection
-                .phase_behaviors()
-                .invocation()
-                .predicate_requirements()
-                .iter()
-                .all(|requirement| !requirement.requires_runtime_check())
+        if selection
+            .phase_behaviors()
+            .invocation()
+            .predicate_requirements()
+            .iter()
+            .all(|requirement| !requirement.requires_runtime_check())
         {
             return Ok(block);
         }
@@ -78,14 +77,10 @@ impl Lowerer<'_> {
         selection: &SelectedCall,
         arguments: &[MirCallArgument],
     ) -> Result<MirBlockId, LoweringError> {
-        if self.input.storage_flow().preconditions_proven(expression.into()) {
-            return Ok(block);
-        }
-
         let checks = self.requirement_checks(selection, arguments);
 
         self.lower_requirement_checks(
-            expression.into(),
+            expression,
             block,
             source,
             &checks,
@@ -97,25 +92,22 @@ impl Lowerer<'_> {
 
     pub(in crate::lowering) fn lower_declared_requirements(
         &mut self,
-        site: BoundExecutionSite,
+        expression: BoundExpressionId,
         block: MirBlockId,
         source: &MirSourceAnchor,
         callable: MirCallableReference,
         arguments: &[MirCallArgument],
         receiver: Option<ReceiverMode>,
     ) -> Result<MirBlockId, LoweringError> {
-        if self.input.storage_flow().preconditions_proven(site) {
-            return Ok(block);
-        }
-
         let checks = self.declaration_requirement_checks(callable);
 
-        self.lower_requirement_checks(site, block, source, &checks, arguments, receiver, &[])
+        self.lower_requirement_checks(expression, block, source, &checks, arguments, receiver, &[])
     }
 
+    /// Gives a protocol call the behavior that its callable declares, and checks the declared requirements.
     pub(in crate::lowering) fn lower_protocol_requirements(
         &mut self,
-        site: BoundExecutionSite,
+        expression: BoundExpressionId,
         block: MirBlockId,
         source: &MirSourceAnchor,
         call: MirCall,
@@ -124,18 +116,21 @@ impl Lowerer<'_> {
             return Ok((block, call));
         };
 
-        let Some(preconditions) = self.input.declaration_preconditions(callable.instance().definition()) else {
+        let Some(declaration) = self.input.invoked_declaration(callable.instance()) else {
             return Ok((block, call));
         };
 
-        if self.input.storage_flow().preconditions_proven(site)
-            && self.input.semantic_selections().invoked_callable(site) == Some(callable.instance())
-        {
+        let checks = self.declaration_requirement_checks(*callable);
+        let receiver = declaration.receiver();
+
+        let call = match call.phase_behaviors() {
+            Some(_) => call,
+            None => call.with_phase_behaviors(std::sync::Arc::clone(declaration.behaviors())),
+        };
+
+        if checks.is_empty() {
             return Ok((block, call));
         }
-
-        let checks = self.declaration_requirement_checks(*callable);
-        let receiver = preconditions.receiver();
 
         let call = call.try_map_inputs(|value| {
             let ty = self.builder.operand_type(value);
@@ -144,8 +139,15 @@ impl Lowerer<'_> {
             self.materialize_owned_input(block, source, value.clone(), ty)
         })?;
 
-        let block =
-            self.lower_requirement_checks(site, block, source, &checks, call.arguments(), receiver, call.witnesses())?;
+        let block = self.lower_requirement_checks(
+            expression,
+            block,
+            source,
+            &checks,
+            call.arguments(),
+            receiver,
+            call.witnesses(),
+        )?;
 
         Ok((block, call))
     }
@@ -156,7 +158,7 @@ impl Lowerer<'_> {
     )]
     fn lower_requirement_checks(
         &mut self,
-        site: BoundExecutionSite,
+        expression: BoundExpressionId,
         mut block: MirBlockId,
         source: &MirSourceAnchor,
         checks: &[EntryCheck],
@@ -167,8 +169,6 @@ impl Lowerer<'_> {
         if checks.is_empty() {
             return Ok(block);
         }
-
-        let expression = site.expression().expect("source requirement retains its invocation expression");
 
         let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
 
@@ -199,7 +199,6 @@ impl Lowerer<'_> {
             let condition = self.requirement_value(expression, block, source, &check.predicate, &inputs, witnesses)?;
 
             let (continued, condition) = self.finish_typed_call_panic_check(
-                site,
                 block,
                 source,
                 &condition,
@@ -258,14 +257,6 @@ impl Lowerer<'_> {
         place: &bray_ir::MirPlace,
         continuations: &mut Vec<MirBlockId>,
     ) -> Result<MirBlockId, LoweringError> {
-        if self
-            .input
-            .storage_flow()
-            .preconditions_proven(BoundExecutionSite::ScopedExit(expression))
-        {
-            return Ok(block);
-        }
-
         let checks = self.declaration_requirement_checks(callable);
 
         if checks.is_empty() {
@@ -286,8 +277,7 @@ impl Lowerer<'_> {
 
             let condition = self.requirement_value(expression, block, source, &check.predicate, &inputs, &[])?;
 
-            let (continued, condition) =
-                self.check_scoped_exit_call(expression, block, source, continuations, false, condition)?;
+            let (continued, condition) = self.check_scoped_exit_call(block, source, continuations, false, condition)?;
 
             let (success, failure) = self.branch_on_boolean(continued, source, condition)?;
 
@@ -653,9 +643,10 @@ impl Lowerer<'_> {
     /// Returns the check of each runtime requirement of `callable`.
     fn declaration_requirement_checks(&self, callable: MirCallableReference) -> Vec<EntryCheck> {
         self.input
-            .declaration_preconditions(callable.instance().definition())
-            .into_iter()
-            .flat_map(|preconditions| preconditions.clauses())
+            .invoked_declaration(callable.instance())
+            .unwrap_or_else(|| panic!("lowering knows the declaration of every invoked callable: {callable:?}"))
+            .clauses()
+            .iter()
             .map(|clause| EntryCheck {
                 predicate: MirPredicateReference::Clause { callable, ordinal: clause.ordinal },
                 inputs: std::sync::Arc::clone(&clause.inputs),

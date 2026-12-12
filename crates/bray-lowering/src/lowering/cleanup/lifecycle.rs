@@ -200,9 +200,7 @@ impl Lowerer<'_> {
             &place,
             (MirCallableReference::new(callable.callable, callable.abi), invocation),
             payloads,
-            self.input.dependency_contracts().lifecycle_dependencies()[&callable.callable]
-                .completion_reports()
-                .is_some(),
+            callable.phase_behaviors.body().may_report_completion(),
         )?;
 
         // Keep the owner broadcastable throughout finalizer mutation. Destruction

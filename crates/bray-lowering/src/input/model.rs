@@ -2,11 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    AsyncCleanupPhases, AsyncStorageCleanupRequirement, AsyncSuspensionPoint, AsyncTaskOperationKind,
-    BoundExpressionId, BoundUnit, BoundUnitId, BoundUnitKind, CheckedAsync, CheckedBodyBehavior, CheckedControlFlow,
-    CheckedDependencyContracts, CheckedExpressionTypes, CheckedLiteralValues, CheckedPatterns, CheckedRefinements,
-    CheckedSemanticSelections, Liveness, StorageAccessId, StorageExitDecision, StorageFlow, StorageIdentityId,
-    StoragePlan, StorageScope,
+    AsyncCleanupPhases, AsyncStorageCleanupRequirement, AsyncTaskOperationKind, BoundExpressionId, BoundUnit,
+    BoundUnitId, BoundUnitKind, CheckedAsync, CheckedBodyBehavior, CheckedDependencyContracts, CheckedExpressionTypes,
+    CheckedLiteralValues, CheckedMemoryOperation, CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections,
+    StorageAccessId, StorageIdentityId, StoragePlan, StorageScope,
 };
 use bray_ir::{MirOperand, MirTargetContract, MirUnitBuilder, MirUnitKind};
 use bray_symbols::{AvailableCompilerKnownSymbols, SemanticValueStore};
@@ -21,25 +20,19 @@ use super::storage::temporary_storage_indices;
 /// only the indexes needed by its hot lookup paths instead of certifying those analyses again.
 #[derive(Clone)]
 pub struct LoweringInput<'unit> {
-    unwind: Option<&'unit bray_bound_tree::CheckedUnwind>,
-    declaration_preconditions:
-        &'unit BTreeMap<bray_symbols::CallableDefinitionId, super::requirements::DeclarationPreconditions>,
+    invoked_declarations: &'unit BTreeMap<bray_symbols::CallableInstanceData, super::requirements::InvokedDeclaration>,
     unit: &'unit BoundUnit,
     generator_observations: Option<&'unit bray_bound_tree::GeneratorObservations>,
-    control_flow: &'unit CheckedControlFlow,
     expression_types: &'unit CheckedExpressionTypes,
     patterns: &'unit CheckedPatterns,
     literal_values: &'unit CheckedLiteralValues,
-    refinements: &'unit CheckedRefinements,
+    memory: &'unit CheckedMemoryOperations,
     pub(super) storage: &'unit StoragePlan,
-    liveness: &'unit Liveness,
-    pub(super) storage_flow: &'unit StorageFlow,
     pub(super) temporary_storage: Arc<[(BoundExpressionId, StorageIdentityId)]>,
     dependencies: &'unit CheckedDependencyContracts,
     selections: &'unit CheckedSemanticSelections,
     symbols: &'unit AvailableCompilerKnownSymbols,
     async_analysis: &'unit CheckedAsync,
-    lifecycle_storage: BTreeSet<StorageIdentityId>,
     completed: BTreeSet<bray_bound_tree::CompletedFinalizer>,
     body_behavior: &'unit CheckedBodyBehavior,
     semantic_values: &'unit SemanticValueStore,
@@ -68,22 +61,12 @@ impl<'unit> LoweringInput<'unit> {
             .is_some_and(|observations| observations.eliminates(self.storage, access))
     }
 
-    pub(crate) fn declaration_preconditions(
+    /// Returns what the declaration of a callable that this unit invokes promises and requires.
+    pub(crate) fn invoked_declaration(
         &self,
-        declaration: bray_symbols::CallableDefinitionId,
-    ) -> Option<&super::requirements::DeclarationPreconditions> {
-        self.declaration_preconditions.get(&declaration)
-    }
-
-    /// Borrows the owning analysis's checked unwind results.
-    pub fn with_unwind(mut self, unwind: &'unit bray_bound_tree::CheckedUnwind) -> Self {
-        self.unwind = Some(unwind);
-
-        self
-    }
-
-    pub(crate) fn call_cannot_unwind(&self, expression: BoundExpressionId) -> bool {
-        self.unwind.is_some_and(|unwind| unwind.call_cannot_unwind(expression))
+        callable: bray_symbols::CallableInstanceData,
+    ) -> Option<&super::requirements::InvokedDeclaration> {
+        self.invoked_declarations.get(&callable)
     }
 
     /// Publishes checked semantic inputs and the indexes used directly by lowering.
@@ -94,14 +77,11 @@ impl<'unit> LoweringInput<'unit> {
     pub fn new(
         unit: &'unit BoundUnit,
         generator_observations: Option<&'unit bray_bound_tree::GeneratorObservations>,
-        control_flow: &'unit CheckedControlFlow,
         expression_types: &'unit CheckedExpressionTypes,
         patterns: &'unit CheckedPatterns,
         literal_values: &'unit CheckedLiteralValues,
-        refinements: &'unit CheckedRefinements,
+        memory: &'unit CheckedMemoryOperations,
         storage: &'unit StoragePlan,
-        liveness: &'unit Liveness,
-        storage_flow: &'unit StorageFlow,
         dependencies: &'unit CheckedDependencyContracts,
         selections: &'unit CheckedSemanticSelections,
         symbols: &'unit AvailableCompilerKnownSymbols,
@@ -112,24 +92,19 @@ impl<'unit> LoweringInput<'unit> {
         constant_reference_operands: &'unit [(BoundExpressionId, MirOperand)],
         unit_kind: MirUnitKind,
         target: MirTargetContract,
-        declaration_preconditions: &'unit BTreeMap<
-            bray_symbols::CallableDefinitionId,
-            super::requirements::DeclarationPreconditions,
+        invoked_declarations: &'unit BTreeMap<
+            bray_symbols::CallableInstanceData,
+            super::requirements::InvokedDeclaration,
         >,
     ) -> Self {
-        assert_input_owner(unit, "control-flow", control_flow.unit(), control_flow.kind());
-
         assert_input_owner(unit, "expression types", expression_types.unit(), expression_types.kind());
 
         assert_input_owner(unit, "patterns", patterns.unit(), patterns.kind());
 
         assert_input_owner(unit, "literal values", literal_values.unit(), literal_values.kind());
 
-        assert_input_owner(unit, "refinements", refinements.unit(), refinements.kind());
+        assert_input_owner(unit, "memory operations", memory.unit(), memory.kind());
         assert_input_owner(unit, "storage plan", storage.unit(), storage.kind());
-        assert_input_owner(unit, "liveness", liveness.unit(), liveness.kind());
-
-        assert_input_owner(unit, "storage flow", storage_flow.unit(), storage_flow.kind());
 
         assert_input_owner(unit, "dependency contracts", dependencies.unit(), dependencies.kind());
 
@@ -156,39 +131,20 @@ impl<'unit> LoweringInput<'unit> {
             "source lowering input cannot use an executable-host unit kind"
         );
 
-        let lifecycle_storage = storage_flow
-            .exits()
-            .iter()
-            .flat_map(StorageExitDecision::cleanup_accesses)
-            .filter(|access| {
-                !generator_observations.is_some_and(|observations| observations.eliminates(storage, *access))
-            })
-            .map(|access| {
-                storage
-                    .root_identity(access)
-                    .expect("scheduled scope cleanup retains its storage root")
-            })
-            .collect();
-
         Self {
-            unwind: None,
-            declaration_preconditions,
+            invoked_declarations,
             unit,
             generator_observations,
-            control_flow,
             expression_types,
             patterns,
             literal_values,
-            refinements,
+            memory,
             storage,
-            liveness,
-            storage_flow,
             temporary_storage: temporary_storage_indices(storage),
             dependencies,
             selections,
             symbols,
             async_analysis,
-            lifecycle_storage,
             completed,
             body_behavior,
             semantic_values,
@@ -205,11 +161,6 @@ impl<'unit> LoweringInput<'unit> {
     /// Returns the canonical checked source-shaped semantic unit.
     pub const fn unit(&self) -> &'unit BoundUnit {
         self.unit
-    }
-
-    /// Returns the durable control-flow analysis established for the unit.
-    pub const fn control_flow(&self) -> &'unit CheckedControlFlow {
-        self.control_flow
     }
 
     /// Returns final types for every bound expression occurrence.
@@ -237,19 +188,9 @@ impl<'unit> LoweringInput<'unit> {
         self.storage
     }
 
-    /// Returns durable last-use and lexical lifetime decisions.
-    pub const fn liveness(&self) -> &'unit Liveness {
-        self.liveness
-    }
-
-    /// Returns flow-sensitive analysis available at checked operation occurrences.
-    pub const fn refinements(&self) -> &'unit CheckedRefinements {
-        self.refinements
-    }
-
-    /// Returns checked ownership, movement, and borrow decisions.
-    pub const fn storage_flow(&self) -> &'unit StorageFlow {
-        self.storage_flow
+    /// Returns the selected low-level operation of a call, or `None` for an ordinary call.
+    pub fn memory_operation(&self, expression: BoundExpressionId) -> Option<&'unit CheckedMemoryOperation> {
+        self.memory.operation(expression)
     }
 
     /// Returns normalized dependency contracts for unit-local semantic occurrences.
@@ -274,14 +215,6 @@ impl<'unit> LoweringInput<'unit> {
 
     pub(crate) fn type_finalizer_is_complete(&self, ty: bray_symbols::TypeId) -> bool {
         self.completed.contains(&bray_bound_tree::CompletedFinalizer::Type(ty))
-    }
-
-    /// Returns the checked suspension plan for one suspending expression.
-    pub fn suspension(
-        &self,
-        occurrence: impl Into<bray_bound_tree::BoundExecutionSite>,
-    ) -> Option<&'unit AsyncSuspensionPoint> {
-        self.async_analysis.suspension(occurrence.into())
     }
 
     /// Returns the checked task operation for one selected call.
@@ -317,9 +250,16 @@ impl<'unit> LoweringInput<'unit> {
         self.async_analysis.cleanup_types().iter().find(|shape| shape.ty() == ty)
     }
 
-    /// Returns whether one storage identity participates in any lifecycle phase.
+    /// Returns whether a scope of this unit ends the value of a storage identity.
     pub(crate) fn requires_lifecycle_storage(&self, storage: StorageIdentityId) -> bool {
-        self.lifecycle_storage.contains(&storage)
+        self.async_analysis
+            .storage_requirement(storage)
+            .is_some_and(|requirement| requirement.owner().is_some() && !requirement.transfers())
+            && self.owner_cleanup_phases(storage).is_some()
+            && !self
+                .storage
+                .root_access(storage)
+                .is_some_and(|access| self.elides_generator_storage(access))
     }
 
     /// Adds explicit runtime imports resolved from trusted source bindings.
@@ -441,10 +381,9 @@ mod tests {
     use bray_bound_tree::{
         BoundDependencyContract, BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundStructuredExpression,
         BoundStructuredExpressionKind, BoundTreeBuilder, BoundUnit, CheckedAsync, CheckedBodyBehavior,
-        CheckedControlFlow, CheckedDependencyContracts, CheckedExpressionTypes, CheckedLiteralValues, CheckedPatterns,
-        CheckedRefinements, CheckedSemanticSelections, ControlCompletion, Liveness, StorageAccess,
-        StorageAccessPurpose, StorageAccessRoot, StorageFlow, StorageIdentity, StorageOperationDecision,
-        StorageOperationStatus, StoragePlanBuilder,
+        CheckedDependencyContracts, CheckedExpressionTypes, CheckedLiteralValues, CheckedMemoryOperations,
+        CheckedPatterns, CheckedSemanticSelections, StorageAccess, StorageAccessPurpose, StorageAccessRoot,
+        StorageIdentity, StoragePlanBuilder,
     };
     use bray_symbols::testing::available_compiler_known_symbols;
     use bray_symbols::{CurrentRunCancellation, SemanticValueStore, TypeData};
@@ -456,13 +395,10 @@ mod tests {
     fn input_borrows_the_canonical_unit_and_matching_side_analysis() {
         let unit = test_bound_unit(4);
 
-        let control_flow = CheckedControlFlow::new(unit.unit(), unit.key().kind(), ControlCompletion::default());
-
         let analysis = empty_expression_inputs(&unit);
-        let input = lowering_input(&unit, &control_flow, (&analysis).into());
+        let input = lowering_input(&unit, (&analysis).into());
 
         assert!(std::ptr::eq(input.unit(), &unit));
-        assert!(std::ptr::eq(input.control_flow(), &control_flow));
         assert!(std::ptr::eq(input.expression_types(), &analysis.types));
         assert!(std::ptr::eq(input.patterns(), &analysis.patterns));
 
@@ -470,9 +406,6 @@ mod tests {
 
         assert!(std::ptr::eq(input.literal_values(), &analysis.literals));
         assert!(std::ptr::eq(input.storage_plan(), &analysis.storage));
-        assert!(std::ptr::eq(input.liveness(), &analysis.liveness));
-        assert!(std::ptr::eq(input.refinements(), &analysis.refinements));
-        assert!(std::ptr::eq(input.storage_flow(), &analysis.storage_flow));
 
         assert!(std::ptr::eq(input.dependency_contracts(), &analysis.dependencies));
 
@@ -535,9 +468,7 @@ mod tests {
 
         analysis.storage = storage.finish();
 
-        let control_flow = CheckedControlFlow::new(unit.unit(), unit.key().kind(), ControlCompletion::default());
-
-        let input = lowering_input(&unit, &control_flow, (&analysis).into());
+        let input = lowering_input(&unit, (&analysis).into());
 
         assert_eq!(input.temporary_storage(expression, first_type), None);
 
@@ -620,28 +551,23 @@ mod tests {
 
         analysis.storage = storage.finish();
 
-        let plans = analysis.storage.access_plans();
-
-        let operations = [
-            StorageOperationDecision::new(plans[0], StorageAccessPurpose::Read, None, StorageOperationStatus::Valid),
-            StorageOperationDecision::new(plans[1], StorageAccessPurpose::Write, None, StorageOperationStatus::Valid),
-            StorageOperationDecision::new(plans[2], StorageAccessPurpose::Copy, None, StorageOperationStatus::Valid),
-            StorageOperationDecision::new(plans[3], StorageAccessPurpose::Move, None, StorageOperationStatus::Moved),
-        ];
-
-        analysis.storage_flow = StorageFlow::try_new(unit.unit(), kind, operations, [], [], [], false)
-            .expect("fixture storage flow must be valid");
-
-        let control_flow = CheckedControlFlow::new(unit.unit(), kind, ControlCompletion::default());
-        let input = lowering_input(&unit, &control_flow, (&analysis).into());
+        let input = lowering_input(&unit, (&analysis).into());
         let plans = analysis.storage.access_plans();
 
         assert_eq!(input.storage_plan().node_plans(first.into()).collect::<Vec<_>>(), plans[1..3]);
 
         assert_eq!(input.storage_plan().node_plans(second.into()).collect::<Vec<_>>(), plans[..1]);
 
-        assert_eq!(input.storage_flow().operation(plans[2]), Some(operations[2]));
-        assert_eq!(input.storage_flow().operation(plans[3]), Some(operations[3]));
+        assert_eq!(
+            input
+                .storage_plan()
+                .occurrence_plans(bray_bound_tree::BoundExecutionSite::CallInput {
+                    expression: first,
+                    ordinal: bray_symbols::SymbolOrdinal::new(0),
+                })
+                .collect::<Vec<_>>(),
+            plans[3..]
+        );
     }
 
     #[test]
@@ -670,9 +596,7 @@ mod tests {
         selections: CheckedSemanticSelections,
         literals: CheckedLiteralValues,
         storage: bray_bound_tree::StoragePlan,
-        liveness: Liveness,
-        refinements: CheckedRefinements,
-        storage_flow: StorageFlow,
+        memory: CheckedMemoryOperations,
         dependencies: CheckedDependencyContracts,
         async_analysis: CheckedAsync,
         behavior: CheckedBodyBehavior,
@@ -686,9 +610,7 @@ mod tests {
         selections: &'inputs CheckedSemanticSelections,
         literals: &'inputs CheckedLiteralValues,
         storage: &'inputs bray_bound_tree::StoragePlan,
-        liveness: &'inputs Liveness,
-        refinements: &'inputs CheckedRefinements,
-        storage_flow: &'inputs StorageFlow,
+        memory: &'inputs CheckedMemoryOperations,
         dependencies: &'inputs CheckedDependencyContracts,
         async_analysis: &'inputs CheckedAsync,
         behavior: &'inputs CheckedBodyBehavior,
@@ -703,9 +625,7 @@ mod tests {
                 selections: &analysis.selections,
                 literals: &analysis.literals,
                 storage: &analysis.storage,
-                liveness: &analysis.liveness,
-                refinements: &analysis.refinements,
-                storage_flow: &analysis.storage_flow,
+                memory: &analysis.memory,
                 dependencies: &analysis.dependencies,
                 async_analysis: &analysis.async_analysis,
                 behavior: &analysis.behavior,
@@ -716,20 +636,16 @@ mod tests {
 
     fn lowering_input<'inputs>(
         unit: &'inputs BoundUnit,
-        control_flow: &'inputs CheckedControlFlow,
         analysis: ExpressionInputReferences<'inputs>,
     ) -> LoweringInput<'inputs> {
         LoweringInput::new(
             unit,
             None,
-            control_flow,
             analysis.types,
             analysis.patterns,
             analysis.literals,
-            analysis.refinements,
+            analysis.memory,
             analysis.storage,
-            analysis.liveness,
-            analysis.storage_flow,
             analysis.dependencies,
             analysis.selections,
             available_compiler_known_symbols(),
@@ -740,7 +656,7 @@ mod tests {
             &[],
             bray_ir::MirUnitKind::Synchronous,
             test_mir_target(),
-            &crate::input::EMPTY_DECLARATION_PRECONDITIONS,
+            &crate::input::EMPTY_INVOKED_DECLARATIONS,
         )
     }
 
@@ -759,14 +675,8 @@ mod tests {
 
         let storage = StoragePlanBuilder::new(unit.unit(), unit.key().kind()).finish();
 
-        let storage_flow = StorageFlow::try_new(unit.unit(), unit.key().kind(), [], [], [], [], false)
-            .unwrap_or_else(|error| panic!("empty storage flow must validate: {error:?}"));
-
-        let liveness = Liveness::try_new(unit.unit(), unit.key().kind(), [], [], [], [], [], false)
-            .unwrap_or_else(|error| panic!("empty liveness must validate: {error:?}"));
-
-        let refinements = CheckedRefinements::try_new(unit.unit(), unit.key().kind(), [], false)
-            .unwrap_or_else(|error| panic!("empty refinements must validate: {error:?}"));
+        let memory = CheckedMemoryOperations::try_new(unit.unit(), unit.key().kind(), [], false)
+            .unwrap_or_else(|error| panic!("empty memory operations must validate: {error:?}"));
 
         let dependencies = CheckedDependencyContracts::try_new(
             unit,
@@ -793,9 +703,7 @@ mod tests {
             selections,
             literals,
             storage,
-            liveness,
-            refinements,
-            storage_flow,
+            memory,
             dependencies,
             async_analysis,
             behavior,

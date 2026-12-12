@@ -1,7 +1,7 @@
 use bray_symbols::BorrowKind;
 
 use crate::{
-    MirAsyncOperation, MirBlockId, MirCallFailureEdge, MirCleanupPhase, MirEdge, MirHostOperation, MirOperand,
+    MirAsyncOperation, MirBlockId, MirCallReportEdge, MirCleanupPhase, MirEdge, MirHostOperation, MirOperand,
     MirOperationKind, MirPlace, MirProjection, MirStorageId, MirStoreKind, MirTerminatorKind,
 };
 
@@ -52,17 +52,12 @@ impl<'unit> MirSuccessor<'unit> {
         }
     }
 
-    const fn failure(edge: &'unit MirCallFailureEdge, returned: Option<MirStorageId>) -> Self {
+    fn reported(edge: &'unit MirCallReportEdge, returned: Option<MirStorageId>) -> Self {
         Self {
+            written: Some(edge.report()),
             returned,
-            ..Self::block(edge.target()).writing(edge.report())
+            ..Self::edge(edge.edge())
         }
-    }
-
-    const fn writing(mut self, place: &'unit MirPlace) -> Self {
-        self.written = Some(place);
-
-        self
     }
 
     /// Returns the block this edge reaches.
@@ -112,8 +107,7 @@ impl MirOperationKind {
 
                 visit_place(destination, effect, &mut visit);
             }
-            Self::TakeIncomingReport { destination: place, .. }
-            | Self::Host(MirHostOperation::MaterializeStatic { place }) => {
+            Self::Host(MirHostOperation::MaterializeStatic { place }) => {
                 visit_place(place, MirPlaceEffect::Initialize, &mut visit);
             }
             Self::SuppressReport { report, incident, .. } => {
@@ -209,19 +203,25 @@ impl MirTerminatorKind {
                 visit(MirSuccessor::edge(edges.panicked().edge()));
                 visit(MirSuccessor::edge(edges.cancelled().edge()));
             }
-            Self::TakeCallReport { completed, report } => visit(MirSuccessor::edge(completed).writing(report)),
+            Self::CheckCallReport { completed, reported } => {
+                visit(MirSuccessor::edge(completed));
+                visit(MirSuccessor::reported(reported, None));
+            }
             Self::CheckCallOutcome {
                 completed,
-                completed_report,
+                reported,
                 panicked,
                 cancelled,
                 returned_input,
             } => {
-                let completed = MirSuccessor::edge(completed);
+                visit(MirSuccessor::edge(completed));
 
-                visit(completed_report.as_ref().map_or(completed, |report| completed.writing(report)));
-                visit(MirSuccessor::failure(panicked, *returned_input));
-                visit(MirSuccessor::failure(cancelled, *returned_input));
+                if let Some(reported) = reported {
+                    visit(MirSuccessor::reported(reported, None));
+                }
+
+                visit(MirSuccessor::reported(panicked, *returned_input));
+                visit(MirSuccessor::reported(cancelled, *returned_input));
             }
             Self::BeginCleanup(cleanup)
             | Self::ContinueCleanup(cleanup)
@@ -299,7 +299,7 @@ fn visit_place(
 mod tests {
     use super::MirPlaceEffect;
     use crate::{
-        MirBlockId, MirCallFailureEdge, MirEdge, MirOperand, MirOperationKind, MirPlace, MirStorageId, MirStoreKind,
+        MirBlockId, MirCallReportEdge, MirEdge, MirOperand, MirOperationKind, MirPlace, MirStorageId, MirStoreKind,
         MirTerminatorKind, MirUnitId,
     };
 
@@ -340,9 +340,12 @@ mod tests {
     fn a_call_outcome_writes_each_report_and_hands_back_an_input_only_on_failure() {
         let terminator = MirTerminatorKind::CheckCallOutcome {
             completed: MirEdge::new(block(1), [MirOperand::Move(place(0))]),
-            completed_report: None,
-            panicked: MirCallFailureEdge::new(block(2), place(1)),
-            cancelled: MirCallFailureEdge::new(block(3), place(2)),
+            reported: Some(Box::new(MirCallReportEdge::new(
+                MirEdge::new(block(4), [MirOperand::Move(place(0))]),
+                place(3),
+            ))),
+            panicked: MirCallReportEdge::new(MirEdge::new(block(2), []), place(1)),
+            cancelled: MirCallReportEdge::new(MirEdge::new(block(3), []), place(2)),
             returned_input: Some(place(4).storage()),
         };
 
@@ -359,6 +362,7 @@ mod tests {
             successors,
             [
                 (1, vec![(0, MirPlaceEffect::Move)]),
+                (4, vec![(0, MirPlaceEffect::Move), (3, MirPlaceEffect::Initialize)]),
                 (
                     2,
                     vec![

@@ -98,8 +98,7 @@ fn forward_failure_edges(unit: &MirUnit, forwarded: &mut ForwardedReports) {
     }
 
     for block in unit.blocks() {
-        let MirTerminatorKind::CheckCallOutcome { panicked, cancelled, completed_report, .. } =
-            block.terminator().kind()
+        let MirTerminatorKind::CheckCallOutcome { reported, panicked, cancelled, .. } = block.terminator().kind()
         else {
             continue;
         };
@@ -108,9 +107,9 @@ fn forward_failure_edges(unit: &MirUnit, forwarded: &mut ForwardedReports) {
 
         if !report.projections().is_empty()
             || cancelled.report() != report
-            || completed_report
-                .as_ref()
-                .is_some_and(|completed| completed.storage() == report.storage())
+            || reported
+                .as_deref()
+                .is_some_and(|reported| reported.report().storage() == report.storage())
         {
             continue;
         }

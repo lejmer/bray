@@ -9,27 +9,6 @@ use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::TypeId;
 
 impl CleanupOutcome {
-    /// Initializes retained source reports without shielding ordinary execution.
-    pub(crate) fn initialize_pending(
-        &self,
-        builder: &mut MirUnitBuilder,
-        block: MirBlockId,
-        source: &MirSourceAnchor,
-    ) -> Result<(), MirCapacityError> {
-        self.store_state(builder, block, source, MirCleanupState::Normal)?;
-
-        self.store(
-            builder,
-            block,
-            source,
-            &self.report,
-            MirOperand::Immediate {
-                value: MirImmediateValue::EmptyPanicReport,
-                ty: self.report.ty(),
-            },
-        )
-    }
-
     pub(crate) fn begin(
         &self,
         builder: &mut MirUnitBuilder,

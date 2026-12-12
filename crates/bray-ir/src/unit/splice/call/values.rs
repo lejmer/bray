@@ -1,8 +1,7 @@
 use super::super::mapping::LocalIds;
 use crate::unit::local_id_remap::MirLocalIdMapping;
 use crate::{
-    MirBlockId, MirCapacityError, MirOperand, MirOperationId, MirPlace, MirStorageId, MirStorageKind,
-    MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId,
+    MirBlockId, MirCapacityError, MirOperand, MirOperationId, MirStorageId, MirUnit, MirUnitBuilder, MirValueId,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,7 +10,6 @@ pub(super) struct InlineValues {
     pub(super) parameters: BTreeMap<MirBlockId, BTreeMap<MirStorageId, MirValueId>>,
     pub(super) retained: BTreeMap<MirBlockId, Vec<MirValueId>>,
     pub(super) continuation: BTreeMap<MirValueId, MirValueId>,
-    pub(super) spills: BTreeMap<MirValueId, MirPlace>,
 }
 
 impl InlineValues {
@@ -19,20 +17,19 @@ impl InlineValues {
         caller: &MirUnit,
         callee: &MirUnit,
         site: (MirOperationId, &crate::MirBlock),
-        continuation: (MirBlockId, &mut MirTerminatorKind),
+        join: MirBlockId,
         parameters: &BTreeMap<u32, MirStorageId>,
         ids: &LocalIds<'_>,
         builder: &mut MirUnitBuilder,
     ) -> Result<Self, MirCapacityError> {
         let source = caller.operation(site.0).expect("call operation").source();
-        let retained = continuation_values(caller, site.1, site.0, continuation.1);
+        let retained = continuation_values(caller, site.1, site.0);
 
         let mut values = Self {
             parameter_order: parameters.values().copied().collect(),
             parameters: BTreeMap::new(),
             retained: BTreeMap::new(),
             continuation: BTreeMap::new(),
-            spills: BTreeMap::new(),
         };
 
         for (block, _) in callee.blocks_with_ids() {
@@ -61,23 +58,12 @@ impl InlineValues {
             );
         }
 
-        let has_failure = callee
-            .blocks()
-            .iter()
-            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::CheckCallOutcome { .. }));
-
         for value in retained {
             let ty = caller.value(value).expect("caller value").ty();
 
             values
                 .continuation
-                .insert(value, builder.push_block_parameter(continuation.0, source.clone(), ty)?);
-
-            if has_failure {
-                let storage = builder.push_storage(source.clone(), MirStorageKind::Local, ty)?;
-
-                values.spills.insert(value, MirPlace::new(storage, [], ty));
-            }
+                .insert(value, builder.push_block_parameter(join, source.clone(), ty)?);
         }
 
         Ok(values)
@@ -90,12 +76,7 @@ impl InlineValues {
     }
 }
 
-fn continuation_values(
-    unit: &MirUnit,
-    block: &crate::MirBlock,
-    site: MirOperationId,
-    continuation: &mut MirTerminatorKind,
-) -> BTreeSet<MirValueId> {
+fn continuation_values(unit: &MirUnit, block: &crate::MirBlock, site: MirOperationId) -> BTreeSet<MirValueId> {
     // Expanded effects retain arena identities while inserting work before an old
     // suffix. Only execution order establishes which values exist at this call.
     let available = block
@@ -128,17 +109,15 @@ fn continuation_values(
             .for_each_operand(&mut visit);
     }
 
-    continuation.for_each_input(&mut visit);
+    let terminator = block.terminator().kind();
 
-    continuation
-        .try_for_each_edge_mut::<()>(|edge| {
-            for argument in edge.arguments() {
-                argument.for_each_operand(&mut visit);
-            }
+    terminator.for_each_input(&mut visit);
 
-            Ok(())
-        })
-        .expect("reading continuation edges cannot fail");
+    terminator.for_each_edge(|edge| {
+        for argument in edge.arguments() {
+            argument.for_each_operand(&mut visit);
+        }
+    });
 
     values
 }
@@ -221,10 +200,9 @@ mod tests {
         assert_eq!(unit.validate(), Ok(()));
 
         let block = unit.block(entry).expect("fixture MIR block must exist");
-        let mut continuation = block.terminator().kind().clone();
 
         assert_eq!(
-            continuation_values(&unit, block, site.operation(), &mut continuation),
+            continuation_values(&unit, block, site.operation()),
             BTreeSet::from([prefix.result().expect("fixture `result` call must succeed")]),
         );
     }

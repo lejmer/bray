@@ -59,9 +59,6 @@ pub trait SyntheticLoweringContext {
     /// releases complete without an outcome.
     fn standard_deallocation_completes(&self) -> Result<bool, Self::Error>;
 
-    /// Returns whether this selected callable can transfer a normal owned report.
-    fn callable_completion_reports(&self, callable: CallableInstanceData) -> Result<bool, Self::Error>;
-
     /// Demands the checked body and substitutions for a selected consuming source destructor.
     fn destruction_body(&self, callable: CallableInstanceData) -> Result<std::sync::Arc<DestructionBody>, Self::Error>;
 }

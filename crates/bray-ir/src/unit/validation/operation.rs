@@ -71,15 +71,6 @@ pub(super) fn validate_operation(
                 return Err(site.error(Rule::StoreType));
             }
         }
-        MirOperationKind::TakeIncomingReport { destination, normal_report } => {
-            validate_place(unit, destination, block, Some(id))?;
-
-            if let Some(report) = normal_report
-                && validate_operand(unit, report, block, Some(id))? != destination.ty()
-            {
-                return Err(site.error(Rule::IncomingReportType));
-            }
-        }
         MirOperationKind::SuppressReport { report, incident, runtime } => {
             validate_place(unit, report, block, Some(id))?;
             validate_place(unit, incident, block, Some(id))?;
@@ -224,7 +215,6 @@ fn allows_operation(block_kind: MirBlockKind, kind: &MirOperationKind) -> bool {
         MirOperationKind::AnonymousCallable(_)
         | MirOperationKind::DeclaredCallable(_)
         | MirOperationKind::Store { .. }
-        | MirOperationKind::TakeIncomingReport { .. }
         | MirOperationKind::SuppressReport { .. }
         | MirOperationKind::Borrow { .. }
         | MirOperationKind::TraitView { .. }
@@ -287,7 +277,6 @@ fn validate_operation_result(
         MirOperationKind::AdmitOutgoing { .. }
             | MirOperationKind::DischargeOutgoing { .. }
             | MirOperationKind::Store { .. }
-            | MirOperationKind::TakeIncomingReport { .. }
             | MirOperationKind::SuppressReport { .. }
             | MirOperationKind::ReleaseBuffer { .. }
             | MirOperationKind::ReleaseOwnedStorage { .. }

@@ -1,5 +1,6 @@
+use crate::cleanup_outcome::CleanupOutcome;
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirBlockKind, MirCallFailureEdge, MirCapacityError, MirCleanupEdge, MirCleanupPhase,
+    MirAsyncOperation, MirBlockId, MirBlockKind, MirCallReportEdge, MirCapacityError, MirCleanupEdge, MirCleanupPhase,
     MirEdge, MirFrameReference, MirFrameState, MirOperand, MirOperationKind, MirPlace, MirRuntimeReference,
     MirSourceAnchor, MirStorageKind, MirSuspensionKind, MirTerminatorKind, MirUnitBuilder, MirValueId,
 };
@@ -105,7 +106,7 @@ pub(crate) fn compose_frame(
 /// Routes a cleanup call to its immediate parent's handlers without leaving the broadcast phase implicitly.
 #[expect(
     clippy::too_many_arguments,
-    reason = "call outcome branching needs distinct panic, cancellation, and completed-report destinations"
+    reason = "call outcome branching needs distinct panic, cancellation, and report collections"
 )]
 pub(crate) fn check_call_outcome(
     builder: &mut MirUnitBuilder,
@@ -114,7 +115,7 @@ pub(crate) fn check_call_outcome(
     panicked: MirBlockId,
     cancelled: MirBlockId,
     report: MirPlace,
-    completed_report: Option<MirPlace>,
+    reports: Option<&CleanupOutcome>,
     value: Option<MirOperand>,
 ) -> Result<(MirBlockId, Option<MirOperand>), MirCapacityError> {
     let kind = builder.block_kind(block);
@@ -126,19 +127,21 @@ pub(crate) fn check_call_outcome(
         .map(|value| builder.push_block_parameter(completed, source.clone(), builder.operand_type(value)))
         .transpose()?;
 
+    let edge = MirEdge::new(completed, value);
+
+    let reported = reports
+        .map(|reports| reports.report_edge(builder, source, &edge).map(Box::new))
+        .transpose()?;
+
     if matches!(builder.last_operation(block).map(|operation| operation.kind()),
         Some(bray_ir::MirOperationKind::Call(call)) if call.has_non_unwinding_invocation())
     {
-        let edge = MirEdge::new(completed, value);
+        let terminator = match reported {
+            Some(reported) => MirTerminatorKind::CheckCallReport { completed: edge, reported: *reported },
+            None => MirTerminatorKind::Goto(edge),
+        };
 
-        builder.set_terminator(
-            block,
-            source.clone(),
-            match completed_report {
-                Some(report) => MirTerminatorKind::TakeCallReport { completed: edge, report },
-                None => MirTerminatorKind::Goto(edge),
-            },
-        );
+        builder.set_terminator(block, source.clone(), terminator);
 
         return Ok((completed, parameter.map(MirOperand::Value)));
     }
@@ -161,11 +164,11 @@ pub(crate) fn check_call_outcome(
         block,
         source.clone(),
         MirTerminatorKind::CheckCallOutcome {
-            completed: MirEdge::new(completed, value),
-            panicked: MirCallFailureEdge::new(panicked, report.clone()),
-            cancelled: MirCallFailureEdge::new(cancelled, report),
+            completed: edge,
+            reported,
+            panicked: MirCallReportEdge::new(MirEdge::new(panicked, []), report.clone()),
+            cancelled: MirCallReportEdge::new(MirEdge::new(cancelled, []), report),
             returned_input: None,
-            completed_report,
         },
     );
 

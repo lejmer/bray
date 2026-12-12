@@ -110,8 +110,6 @@ define_mir_validation_rules! {
     AnonymousCallableKind => "anonymous_callable_kind";
     /// A stored value type differs from its destination type.
     StoreType => "store_type";
-    /// A normal incoming report type differs from its destination type.
-    IncomingReportType => "incoming_report_type";
     /// A suppressed report and its incident have different types.
     SuppressReportType => "suppress_report_type";
     /// A suppressed report and its incident are the same place.
@@ -232,10 +230,6 @@ define_mir_validation_rules! {
     CallReportWithoutCall => "call_report_without_call";
     /// A call outcome is checked in a block that does not end with an operation that can panic.
     CallOutcomeWithoutFallibleOperation => "call_outcome_without_fallible_operation";
-    /// A call failure edge targets a block of another kind than its source.
-    CallFailureTargetKind => "call_failure_target_kind";
-    /// A call failure edge targets a block with parameters.
-    CallFailureTargetParameters => "call_failure_target_parameters";
     /// A checked call outcome hands back another input than the one its operation leaves with the caller.
     CallFailureReturnedInput => "call_failure_returned_input";
     /// Cleanup continues from a block that is not a cleanup broadcast block.

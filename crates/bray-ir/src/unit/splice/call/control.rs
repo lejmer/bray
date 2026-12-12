@@ -1,17 +1,30 @@
 use super::super::mapping::LocalIds;
 use super::values::InlineValues;
-use crate::unit::local_id_remap::{MirLocalIdMapping, remap_operation, remap_terminator};
+use bray_symbols::TypeId;
+
+use crate::unit::local_id_remap::{MirLocalIdMapping, remap_operation, remap_report_edge, remap_terminator};
 use crate::{
-    MirBlockId, MirBlockKind, MirCallFailureEdge, MirCapacityError, MirEdge, MirOperand, MirOperationId,
+    MirBlockId, MirCallReportEdge, MirCapacityError, MirEdge, MirImmediateValue, MirOperand, MirOperationId,
     MirOperationKind, MirPlace, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId,
 };
+
+/// The edges of the call site that an inlined body takes instead of returning normally.
+#[derive(Clone, Copy)]
+pub(super) struct InlineExits<'unit> {
+    /// The caller's value for the result of the call, and its type.
+    pub(super) result: Option<(MirValueId, TypeId)>,
+    /// The edge of a normal return that leaves a report.
+    pub(super) reported: Option<&'unit MirCallReportEdge>,
+    /// The edges of a panic and a cancellation.
+    pub(super) failure: Option<(&'unit MirCallReportEdge, &'unit MirCallReportEdge)>,
+}
 
 pub(super) fn copy_inline_body(
     callee: &MirUnit,
     ids: &mut LocalIds<'_>,
     builder: &mut MirUnitBuilder,
-    normal: (MirBlockId, Option<&MirPlace>),
-    failure: Option<(&MirCallFailureEdge, &MirCallFailureEdge)>,
+    join: MirBlockId,
+    exits: InlineExits<'_>,
     caller_ids: &mut LocalIds<'_>,
     values: &InlineValues,
 ) -> Result<(), MirCapacityError> {
@@ -56,11 +69,6 @@ pub(super) fn copy_inline_body(
                 Ok(())
             })
             .expect("edge arguments can be extended");
-
-            if let MirTerminatorKind::CheckCallOutcome { panicked, cancelled, .. } = &mut kind {
-                bridge_failure(builder, panicked, block.terminator().source(), values)?;
-                bridge_failure(builder, cancelled, block.terminator().source(), values)?;
-            }
         }
 
         let kind = inline_outcome(
@@ -68,47 +76,13 @@ pub(super) fn copy_inline_body(
             destination,
             block.terminator().source(),
             kind,
-            (normal.0, normal.1, retained),
-            failure,
+            (join, retained),
+            exits,
             caller_ids,
         )?;
 
         builder.set_terminator(destination, block.terminator().source().clone(), kind);
     }
-
-    Ok(())
-}
-
-fn bridge_failure(
-    builder: &mut MirUnitBuilder,
-    edge: &mut MirCallFailureEdge,
-    source: &crate::MirSourceAnchor,
-    values: &InlineValues,
-) -> Result<(), MirCapacityError> {
-    if values.continuation.is_empty() {
-        return Ok(());
-    }
-
-    assert!(
-        values.parameter_order.is_empty(),
-        "scalar callees have no report-only failure edges"
-    );
-
-    let bridge = builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
-
-    builder.set_terminator(
-        bridge,
-        source.clone(),
-        MirTerminatorKind::Goto(MirEdge::new(
-            edge.target(),
-            values
-                .continuation
-                .keys()
-                .map(|value| MirOperand::Move(values.spills[value].clone())),
-        )),
-    );
-
-    edge.target = bridge;
 
     Ok(())
 }
@@ -158,41 +132,59 @@ fn inline_outcome(
     block: MirBlockId,
     source: &crate::MirSourceAnchor,
     kind: MirTerminatorKind,
-    normal: (MirBlockId, Option<&MirPlace>, &[MirValueId]),
-    failure: Option<(&MirCallFailureEdge, &MirCallFailureEdge)>,
+    normal: (MirBlockId, &[MirValueId]),
+    exits: InlineExits<'_>,
     ids: &LocalIds<'_>,
 ) -> Result<MirTerminatorKind, MirCapacityError> {
-    let (report, edge) = match kind {
-        MirTerminatorKind::Return { value, report } => {
-            if let Some(destination) = normal.1 {
-                let mut destination = destination.clone();
+    // A body without a result returns no operand, where the call still has a value of the unit type.
+    let returned = |value: Option<MirOperand>| {
+        value.or_else(|| {
+            exits
+                .result
+                .map(|(_, ty)| MirOperand::Immediate { value: MirImmediateValue::Unit, ty })
+        })
+    };
 
-                destination.remap_local_ids(ids);
-
-                builder.push_operation(
-                    block,
-                    source.clone(),
-                    MirOperationKind::TakeIncomingReport { destination, normal_report: report },
-                    None,
-                )?;
-            }
-
+    let (report, edge, value) = match kind {
+        MirTerminatorKind::Return { value, report: None } => {
             return Ok(MirTerminatorKind::Goto(MirEdge::new(
                 normal.0,
-                value.into_iter().chain(normal.2.iter().copied().map(MirOperand::Value)),
+                returned(value)
+                    .into_iter()
+                    .chain(normal.1.iter().copied().map(MirOperand::Value)),
             )));
         }
-        MirTerminatorKind::PropagatePanic { report, .. } => (report, failure.expect("checked panic exit").0),
+        MirTerminatorKind::Return { value, report: Some(report) } => {
+            (report, exits.reported.expect("checked report exit"), returned(value))
+        }
+        MirTerminatorKind::PropagatePanic { report, .. } => {
+            (report, exits.failure.expect("checked panic exit").0, None)
+        }
         MirTerminatorKind::PropagateCancellation { report, .. } => {
-            (report, failure.expect("checked cancellation exit").1)
+            (report, exits.failure.expect("checked cancellation exit").1, None)
         }
         kind => return Ok(kind),
     };
 
-    let mut destination = edge.report().clone();
+    // The edge belongs to the caller, so its copy here names this block's copies of the caller's values.
+    let mut edge = edge.clone();
 
-    destination.remap_local_ids(ids);
-    store(builder, block, source, destination, report)?;
+    remap_report_edge(&mut edge, ids);
+    store(builder, block, source, edge.report().clone(), report)?;
 
-    Ok(MirTerminatorKind::Goto(MirEdge::new(ids.block(edge.target()), [])))
+    // The call's result has no value of its own on an exit that skips the join.
+    let returned = exits
+        .result
+        .map(|(result, _)| ids.value(result))
+        .zip(value)
+        .into_iter()
+        .collect();
+
+    let arguments = edge.edge().arguments().iter().cloned().map(|mut argument| {
+        argument.substitute_values(&returned);
+
+        argument
+    });
+
+    Ok(MirTerminatorKind::Goto(MirEdge::new(edge.target(), arguments)))
 }

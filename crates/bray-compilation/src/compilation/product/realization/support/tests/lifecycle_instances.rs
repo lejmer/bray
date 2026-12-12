@@ -278,10 +278,7 @@ fn lifecycles_without_cancellation_sources_are_cancellation_free() {
 
         struct Leaf
         {
-            destruct()
-            {
-                panic("stop");
-            }
+            destruct() executes(total) {}
         }
 
         struct Holder

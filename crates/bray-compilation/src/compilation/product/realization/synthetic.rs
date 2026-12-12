@@ -88,24 +88,6 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
         Ok(self.compilation.standard_deallocation_is_total(&binding)?)
     }
 
-    fn callable_completion_reports(&self, callable: CallableInstanceData) -> Result<bool, Self::Error> {
-        let binding = self.compilation.binding_context(self.cancellation)?;
-
-        let summary = bray_binder::SymbolQueryProvider::resolve_symbol_query(
-            &binding,
-            bray_symbols::SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(
-                callable.definition().callable_symbol(),
-            ),
-        )
-        .map_err(crate::compilation::binder::binding_query_error)?;
-
-        Ok(self
-            .values
-            .dependency_contract_template_data(*summary.value())
-            .completion_reports()
-            .is_some())
-    }
-
     fn lifecycle_requires_frame(
         &self,
         ty: TypeId,

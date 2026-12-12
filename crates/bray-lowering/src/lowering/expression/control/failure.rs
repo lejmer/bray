@@ -1,6 +1,6 @@
 use bray_bound_tree::{BoundExpressionId, BoundStructuredExpression, ConstructionInputId, ConstructionTarget};
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCallFailureEdge, MirConstruction, MirConstructionInput, MirEdge, MirOperand,
+    MirBlockId, MirBlockKind, MirCall, MirCallReportEdge, MirConstruction, MirConstructionInput, MirEdge, MirOperand,
     MirOperationKind, MirPanicCause, MirTerminatorKind,
 };
 use bray_symbols::TypeId;
@@ -45,7 +45,7 @@ impl Lowerer<'_> {
         let source = self.source(expression.origin());
         let result_type = self.expression_type(id);
 
-        match self.known_condition(condition_id, &condition) {
+        match self.known_condition(&condition) {
             Some(true) => {
                 return Ok(LoweredExpression::continuing(
                     current,
@@ -229,7 +229,7 @@ impl Lowerer<'_> {
             .builder
             .push_block_parameter(join, Self::retained_source(&source), result_type)?;
 
-        let reports = self.allocate_pending_reports(current, &source, Some(id))?;
+        let reports = self.allocate_pending_reports(current, &source)?;
 
         self.catch_targets.push(CatchTarget {
             block: handler,
@@ -257,11 +257,7 @@ impl Lowerer<'_> {
 
         let mut success_result = Some(MirOperand::Value(success_value));
 
-        let success = if let Some(reports) = &reports {
-            self.forward_cleanup_incidents(success, &source, reports, &mut success_result)?
-        } else {
-            success
-        };
+        let success = self.forward_cleanup_incidents(success, &source, &reports, &mut success_result)?;
 
         let success_result = self.construct_result(
             success,
@@ -352,13 +348,8 @@ impl Lowerer<'_> {
         self.finish_panic(current, source, report, report_type, catch, scope_depth)
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "typed call completion retains execution identity, result type, accepted owner, and outcome"
-    )]
     pub(in crate::lowering) fn finish_typed_call_panic_check(
         &mut self,
-        occurrence: impl Into<bray_bound_tree::BoundExecutionSite>,
         current: MirBlockId,
         source: &bray_ir::MirSourceAnchor,
         value: &MirOperand,
@@ -366,21 +357,28 @@ impl Lowerer<'_> {
         accepted_owner: Option<TypeId>,
         outcome_kind: CallOutcome,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
-        let occurrence = occurrence.into();
+        let call = match self.builder.last_operation(current).map(|operation| operation.kind()) {
+            Some(MirOperationKind::Call(call)) => Some(call),
+            _ => None,
+        };
+
+        let selected = matches!(outcome_kind, CallOutcome::Selected);
+        let unwinds = !call.is_some_and(MirCall::has_non_unwinding_invocation);
+
+        // A runtime protocol panics on its own and never enters the cancellation of this run.
+        let cancels = selected && call.is_none_or(MirCall::may_enter_current_run_cancellation);
+        let reports = selected && call.is_none_or(MirCall::may_report_completion);
 
         // The view shares immutable collection paths while failure handlers are constructed.
-        let outcome = matches!(outcome_kind, CallOutcome::Selected)
-            .then(|| self.completion_report_outcome(occurrence))
-            .flatten()
-            .cloned();
+        let collection = reports.then(|| self.report_collection().clone());
 
-        if matches!(self.builder.last_operation(current).map(|operation| operation.kind()),
-            Some(MirOperationKind::Call(call)) if call.has_non_unwinding_invocation())
-        {
+        if !unwinds {
             let mut value = Some(Self::retained_operand(value));
 
-            let block = match outcome {
-                Some(outcome) => outcome.take_completed_report(&mut self.builder, current, source, &mut value)?,
+            let block = match collection {
+                Some(collection) => {
+                    collection.check_completed_report(&mut self.builder, current, source, &mut value)?
+                }
                 None => current,
             };
 
@@ -397,18 +395,19 @@ impl Lowerer<'_> {
 
         let panicked = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let report = match &outcome {
-            Some(outcome) => outcome.incoming_report(&mut self.builder, source)?,
-            None => {
-                let storage = self.builder.push_storage(
-                    Self::retained_source(source),
-                    bray_ir::MirStorageKind::Temporary,
-                    report_type,
-                )?;
+        let storage = self.builder.push_storage(
+            Self::retained_source(source),
+            bray_ir::MirStorageKind::Temporary,
+            report_type,
+        )?;
 
-                bray_ir::MirPlace::new(storage, [], report_type)
-            }
-        };
+        let report = bray_ir::MirPlace::new(storage, [], report_type);
+
+        let edge = MirEdge::new(completed, [Self::retained_operand(value)]);
+
+        let reported = collection
+            .map(|collection| collection.report_edge(&mut self.builder, source, &edge).map(Box::new))
+            .transpose()?;
 
         let cancelled = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
@@ -422,73 +421,37 @@ impl Lowerer<'_> {
             current,
             Self::retained_source(source),
             MirTerminatorKind::CheckCallOutcome {
-                completed: MirEdge::new(completed, [Self::retained_operand(value)]),
-                panicked: MirCallFailureEdge::new(panicked, Self::retained_place(&report)),
-                cancelled: MirCallFailureEdge::new(cancelled, Self::retained_place(&report)),
+                completed: edge,
+                reported,
+                panicked: MirCallReportEdge::new(MirEdge::new(panicked, []), Self::retained_place(&report)),
+                cancelled: MirCallReportEdge::new(MirEdge::new(cancelled, []), Self::retained_place(&report)),
                 returned_input,
-                completed_report: outcome.as_ref().map(|_| Self::retained_place(&report)),
             },
         );
 
-        let checked_protocol = matches!(outcome_kind, CallOutcome::Selected)
-            && matches!(
-                occurrence,
-                bray_bound_tree::BoundExecutionSite::CallInput { .. }
-                    | bray_bound_tree::BoundExecutionSite::Iterate(_)
-                    | bray_bound_tree::BoundExecutionSite::Next(_)
-                    | bray_bound_tree::BoundExecutionSite::ScopedEnter(_)
-            );
-
-        let reached = |kind| self.input.storage_flow().invocation_can_fail(occurrence, kind);
-        let may_panic = !checked_protocol || reached(bray_symbols::DependencyFailureKind::Panic);
-
-        // Protocol helpers have their own outcome, independent of the source invocation.
-        let may_cancel = match outcome_kind {
-            CallOutcome::Runtime => false,
-            // Cancellation leaves every active scope, so it follows only a route the checker reached and planned.
-            CallOutcome::Selected
-                if checked_protocol || matches!(occurrence, bray_bound_tree::BoundExecutionSite::Node(_)) =>
-            {
-                reached(bray_symbols::DependencyFailureKind::Cancellation)
-            }
-            CallOutcome::Selected => true,
-        };
-
         if let Some(ty) = accepted_owner {
-            for (branch, reached) in [(panicked, may_panic), (cancelled, may_cancel)] {
-                if reached {
-                    self.discharge_outgoing_owner(branch, source, ty)?;
-                }
+            self.discharge_outgoing_owner(panicked, source, ty)?;
+
+            if cancels {
+                self.discharge_outgoing_owner(cancelled, source, ty)?;
             }
         }
 
-        if may_panic {
-            self.finish_panic_to_active_catch(
-                panicked,
-                source,
-                MirOperand::Move(Self::retained_place(&report)),
-                report_type,
-            )?;
-        } else {
-            self.builder
-                .set_terminator(panicked, Self::retained_source(source), MirTerminatorKind::Unreachable);
-        }
+        self.finish_panic_to_active_catch(
+            panicked,
+            source,
+            MirOperand::Move(Self::retained_place(&report)),
+            report_type,
+        )?;
 
-        if may_cancel {
+        if cancels {
             self.finish_cancellation(cancelled, source, Some(MirOperand::Move(report)))?;
         } else {
             self.builder
                 .set_terminator(cancelled, Self::retained_source(source), MirTerminatorKind::Unreachable);
         }
 
-        let mut result = Some(MirOperand::Value(result));
-
-        let completed = match outcome {
-            Some(outcome) => outcome.retain_completed_report(&mut self.builder, completed, source, &mut result)?,
-            None => completed,
-        };
-
-        Ok((completed, result.expect("completed call retains its result")))
+        Ok((completed, MirOperand::Value(result)))
     }
 
     pub(in crate::lowering) fn construct_result(

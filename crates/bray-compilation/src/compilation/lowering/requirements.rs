@@ -1,17 +1,16 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bray_binder::SymbolQueryProvider;
+use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
-    BoundCallableTarget, BoundExecutionSite, BoundUnitKey, CheckedSemanticSelections, CheckedTemplateInputKind,
-    ConversionTarget, SelectedArgument, SelectedConstructionInput, SelectedConversion, SelectedOperation,
-    SemanticSelection, StorageFlow,
+    BoundCallableTarget, BoundUnitKey, CheckedSemanticSelections, CheckedTemplateInputKind, ConversionTarget,
+    SelectedArgument, SelectedConstructionInput, SelectedConversion, SelectedOperation, SemanticSelection,
 };
 use bray_checker::contract_argument_names;
 use bray_diagnostics::DiagnosticName;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_ir::MirPredicateReference;
-use bray_lowering::{AssertedPostcondition, AssertedPostconditions, ClauseCheck, DeclarationPreconditions, EntryCheck};
+use bray_lowering::{AssertedPostcondition, AssertedPostconditions, ClauseCheck, EntryCheck, InvokedDeclaration};
 use bray_symbols::{
     CallableAbi, CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery, CallableSignatureQuery,
     CallableSymbolId, ConstantTermId, ConstantValueId, GenericOwnerId, PredicateSemanticSummary, SymbolOrdinal,
@@ -24,29 +23,25 @@ use crate::compilation::template::{explicit_parameters, parameter_names};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    pub(super) fn lowering_declaration_preconditions(
+    /// Returns what the declaration of every callable that a unit invokes promises and requires.
+    pub(super) fn lowering_invoked_declarations(
         &self,
         selections: &CheckedSemanticSelections,
-        flow: &StorageFlow,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<BTreeMap<CallableDefinitionId, DeclarationPreconditions>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<BTreeMap<CallableInstanceData, InvokedDeclaration>>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
-        let mut preconditions = BTreeMap::new();
-        let mut visited = BTreeSet::new();
+        let checker = crate::compilation::checker::CompilationCheckerContext::new(context);
+        let mut declarations = BTreeMap::new();
         let mut diagnostics = DiagnosticBag::new();
         let mut invocations = Vec::new();
 
         for entry in selections.entries() {
             invocations.clear();
 
-            selected_invocations(entry.expression().into(), entry.selection(), &mut invocations);
+            selected_invocations(entry.selection(), &mut invocations);
 
-            for (site, callable) in &invocations {
-                if flow.preconditions_proven(*site) && selections.invoked_callable(*site) == Some(*callable) {
-                    continue;
-                }
-
-                if !visited.insert(callable.definition()) {
+            for callable in &invocations {
+                if declarations.contains_key(callable) {
                     continue;
                 }
 
@@ -88,10 +83,6 @@ impl Compilation {
                     }
                 }
 
-                if clauses.is_empty() {
-                    continue;
-                }
-
                 let signature = context
                     .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(
                         declaration.callable_symbol(),
@@ -100,9 +91,33 @@ impl Compilation {
 
                 diagnostics.add_range(signature.diagnostics().clone());
 
-                preconditions.insert(
-                    declaration,
-                    DeclarationPreconditions::new(
+                // A call selects the behavior of its callable itself.
+                let behaviors = match entry.selection() {
+                    SemanticSelection::Call(call) if call.target() == BoundCallableTarget::Declaration(*callable) => {
+                        call.phase_behaviors().clone()
+                    }
+                    _ => {
+                        let signature =
+                            self.resolve_callable_signature_types(&context, *callable, &checker, &mut diagnostics)?;
+
+                        let Some(signature) = signature else {
+                            continue;
+                        };
+
+                        let TypeData::Callable(callable_type) =
+                            context.semantic_values().type_data(signature.callable_type())
+                        else {
+                            panic!("a callable signature retains its callable type");
+                        };
+
+                        callable_type.phase_behaviors().clone()
+                    }
+                };
+
+                declarations.insert(
+                    *callable,
+                    InvokedDeclaration::new(
+                        Arc::new(behaviors),
                         clauses,
                         signature.value().receiver().map(|receiver| receiver.mode()),
                     ),
@@ -110,7 +125,7 @@ impl Compilation {
             }
         }
 
-        Ok(DiagnosticResult::new(preconditions, diagnostics))
+        Ok(DiagnosticResult::new(declarations, diagnostics))
     }
 
     /// Returns the check of one contract entry of `callable` through its Bray clause helper,
@@ -495,66 +510,54 @@ impl Compilation {
     }
 }
 
-fn selected_invocations(
-    site: BoundExecutionSite,
-    selection: &SemanticSelection,
-    result: &mut Vec<(BoundExecutionSite, CallableInstanceData)>,
-) {
+fn selected_invocations(selection: &SemanticSelection, result: &mut Vec<CallableInstanceData>) {
     match selection {
         SemanticSelection::Call(call) => {
             if let BoundCallableTarget::Declaration(callable) = call.target() {
-                result.push((site, callable));
+                result.push(callable);
             }
 
             for argument in call.arguments() {
                 if let SelectedArgument::Explicit { conversion, .. } = argument {
-                    conversion_invocations(site, conversion, result);
+                    conversion_invocations(conversion, result);
                 }
             }
         }
         SemanticSelection::Operation(operation) => {
             if let SelectedOperation::Conversion(conversion) = operation {
-                conversion_invocations(site, conversion, result);
+                conversion_invocations(conversion, result);
             } else if let Some(callable) = operation.invoked_callable() {
-                result.push((site, callable));
+                result.push(callable);
             }
 
             if let SelectedOperation::Construction(construction) = operation {
                 for input in construction.inputs() {
                     if let SelectedConstructionInput::Explicit { conversion, .. } = input {
-                        conversion_invocations(site, conversion, result);
+                        conversion_invocations(conversion, result);
                     }
                 }
             }
         }
         SemanticSelection::ScopedUse(scoped) => {
-            let expression = site.expression().expect("selected scope has its source expression");
-
-            result.push((BoundExecutionSite::ScopedEnter(expression), scoped.enter().0));
-
-            result.push((BoundExecutionSite::ScopedExit(expression), scoped.exit().0));
+            result.extend([scoped.enter().0, scoped.exit().0]);
         }
+        SemanticSelection::Iteration(iteration) => result.extend([iteration.iterate(), iteration.next()]),
         SemanticSelection::Reference(_)
         | SemanticSelection::CallableReference(_)
         | SemanticSelection::StaticReference(_)
         | SemanticSelection::Predicate(_)
-        | SemanticSelection::Iteration(_)
         | SemanticSelection::Propagation(_) => {}
     }
 }
 
-fn conversion_invocations(
-    site: BoundExecutionSite,
-    conversion: &SelectedConversion,
-    result: &mut Vec<(BoundExecutionSite, CallableInstanceData)>,
-) {
+fn conversion_invocations(conversion: &SelectedConversion, result: &mut Vec<CallableInstanceData>) {
     if let Some(callable) = conversion.target().invoked_callable() {
-        result.push((site, callable));
+        result.push(callable);
     }
 
     if let ConversionTarget::Composite(children) = conversion.target() {
         for child in children.iter() {
-            conversion_invocations(site, child, result);
+            conversion_invocations(child, result);
         }
     }
 }

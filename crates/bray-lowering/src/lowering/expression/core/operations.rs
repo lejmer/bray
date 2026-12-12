@@ -6,6 +6,7 @@ use bray_symbols::TypeId;
 
 use super::super::super::LoweringError;
 use super::super::super::lowerer::Lowerer;
+use crate::lowering::expression::CallOutcome;
 
 impl Lowerer<'_> {
     pub(in crate::lowering::expression) fn selected_operation(
@@ -64,38 +65,35 @@ impl Lowerer<'_> {
 
     pub(in crate::lowering) fn push_checked_call(
         &mut self,
-        occurrence: impl Into<bray_bound_tree::BoundExecutionSite>,
+        expression: BoundExpressionId,
         current: MirBlockId,
         source: MirSourceAnchor,
         call: MirCall,
         result_type: TypeId,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
-        let occurrence = occurrence.into();
+        let (current, call) = self.lower_protocol_requirements(expression, current, &source, call)?;
 
-        let (current, call) = self.lower_protocol_requirements(occurrence, current, &source, call)?;
-
-        self.push_checked_value_operation(occurrence, current, source, MirOperationKind::Call(call), result_type)
+        self.push_checked_value_operation(expression, current, source, MirOperationKind::Call(call), result_type)
     }
 
     pub(in crate::lowering) fn push_checked_value_operation(
         &mut self,
-        occurrence: impl Into<bray_bound_tree::BoundExecutionSite>,
+        expression: BoundExpressionId,
         current: MirBlockId,
         source: MirSourceAnchor,
         operation: MirOperationKind,
         result_type: TypeId,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
-        let occurrence = occurrence.into();
-
-        let expression = occurrence.expression().expect("checked value operation has its source owner");
-
-        let admission = operation.input_preserved_on_rejection().is_some();
-
-        let may_propagate_panic = admission
-            || matches!(
-                &operation,
-                MirOperationKind::Call(call) if call.may_propagate_panic()
-            );
+        let outcome = if operation.input_preserved_on_rejection().is_some() {
+            Some(CallOutcome::Runtime)
+        } else {
+            match &operation {
+                MirOperationKind::Call(call) if call.may_propagate_panic() || call.may_report_completion() => {
+                    Some(CallOutcome::Selected)
+                }
+                _ => None,
+            }
+        };
 
         let value = self.push_typed_value_operation(
             expression,
@@ -105,29 +103,10 @@ impl Lowerer<'_> {
             result_type,
         )?;
 
-        let (completed, value) = if may_propagate_panic {
-            self.finish_typed_call_panic_check(
-                occurrence,
-                current,
-                &source,
-                &value,
-                result_type,
-                None,
-                if admission {
-                    crate::lowering::expression::CallOutcome::Runtime
-                } else {
-                    crate::lowering::expression::CallOutcome::Selected
-                },
-            )?
-        } else {
-            let mut value = Some(value);
-
-            let completed = self.take_completion_report(occurrence, current, &source, &mut value)?;
-
-            (completed, value.expect("normal call retains its result"))
-        };
-
-        Ok((completed, value))
+        match outcome {
+            Some(outcome) => self.finish_typed_call_panic_check(current, &source, &value, result_type, None, outcome),
+            None => Ok((current, value)),
+        }
     }
 
     pub(in crate::lowering) fn expression_type(&self, expression: BoundExpressionId) -> TypeId {

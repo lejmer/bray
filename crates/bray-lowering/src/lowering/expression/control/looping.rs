@@ -214,14 +214,6 @@ impl Lowerer<'_> {
 
         self.finish_result_edge(body, join, result_type)?;
 
-        if !self.invocation_completes(id.into()) {
-            let source = self.source(expression.origin());
-
-            self.finish_unreachable_blocks(&[join], &source)?;
-
-            return Ok(LoweredExpression::terminated(source));
-        }
-
         self.finish_result_join(entry, join, result, self.source(expression.origin()))
     }
 }

@@ -1,5 +1,5 @@
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCallFailureEdge, MirEdge, MirOperand, MirOperationKind, MirPlace, MirRuntimeReference,
+    MirBlockId, MirBlockKind, MirCallReportEdge, MirEdge, MirOperand, MirOperationKind, MirPlace, MirRuntimeReference,
     MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
 };
 use bray_runtime_interface::RuntimeAbiRole;
@@ -77,10 +77,10 @@ pub(super) fn fixture() -> Fixture {
             entry,
             MirTerminatorKind::CheckCallOutcome {
                 completed: MirEdge::new(completed, []),
-                panicked: MirCallFailureEdge::new(panicked, report.clone()),
-                cancelled: MirCallFailureEdge::new(cancelled, report.clone()),
+                panicked: MirCallReportEdge::new(MirEdge::new(panicked, []), report.clone()),
+                cancelled: MirCallReportEdge::new(MirEdge::new(cancelled, []), report.clone()),
                 returned_input: None,
-                completed_report: None,
+                reported: None,
             },
         ),
         (completed, MirTerminatorKind::Return { value: None, report: None }),

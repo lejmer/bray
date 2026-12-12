@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::{ConstantValueId, TypeId};
 
+use super::merge::merge_blocks;
 use crate::walk::{for_each_operation_storage, for_each_terminator_storage};
 use crate::{
     MirBlockId, MirBlockKind, MirCapacityError, MirEdge, MirOperand, MirOperationId, MirOperationKind, MirStorageId,
@@ -34,13 +35,16 @@ pub struct MirCleanupReports<'types> {
 /// which values end there. Once the value ends are chosen, a route whose state no operation can produce goes, a shield
 /// that covers no operation goes, and an exit whose phases are empty continues directly at its destination.
 ///
+/// Without `reports`, every value end may report anything. Inlining uses this form, because a call that it replaces
+/// no longer has the routes of its outcome.
+///
 /// # Errors
 ///
 /// Returns an error when the reduced body does not fit its identity spaces.
 pub fn prune_cleanup(
     capability: MirConstructionCapability,
     unit: MirUnit,
-    reports: &MirCleanupReports<'_>,
+    reports: Option<&MirCleanupReports<'_>>,
 ) -> Result<MirUnit, MirCapacityError> {
     let routes = CollectionStates::new(&unit, reports).possible_routes();
     let unit = edited(capability, unit, &routes, &BTreeSet::new())?;
@@ -51,7 +55,7 @@ pub fn prune_cleanup(
 
     let joined = joined_exits(&unit, &omitted);
 
-    edited(capability, unit, &joined, &omitted)
+    merge_blocks(edited(capability, unit, &joined, &omitted)?)
 }
 
 /// Returns a body with new terminators and without some operations, or the same body when nothing changes.
@@ -170,7 +174,8 @@ const UNKNOWN: Held = 1 << 31;
 /// A forward search over the successors that the states of a body's collections allow.
 struct CollectionStates<'unit> {
     unit: &'unit MirUnit,
-    reports: &'unit MirCleanupReports<'unit>,
+    /// What value ends may report. Without it, each may report anything.
+    reports: Option<&'unit MirCleanupReports<'unit>>,
     /// The position of each collection state in the states of a block.
     positions: BTreeMap<MirStorageId, usize>,
     /// The constants stored to collection states, each at the position of its bit.
@@ -181,7 +186,7 @@ struct CollectionStates<'unit> {
 }
 
 impl<'unit> CollectionStates<'unit> {
-    fn new(unit: &'unit MirUnit, reports: &'unit MirCleanupReports<'unit>) -> Self {
+    fn new(unit: &'unit MirUnit, reports: Option<&'unit MirCleanupReports<'unit>>) -> Self {
         let positions = state_storages(unit)
             .into_iter()
             .enumerate()
@@ -194,7 +199,7 @@ impl<'unit> CollectionStates<'unit> {
             .filter_map(|operation| constant_store(operation.kind()))
             .filter(|(storage, _)| positions.contains_key(storage))
             .map(|(_, value)| value)
-            .chain([reports.incidents])
+            .chain(reports.map(|reports| reports.incidents))
             .collect::<Vec<_>>();
 
         constants.sort_unstable();
@@ -343,10 +348,13 @@ impl<'unit> CollectionStates<'unit> {
                 continue;
             }
 
-            let reported = match kind.ended_type().map_or(MirCleanupReport::Failure, self.reports.of) {
-                MirCleanupReport::Nothing => continue,
-                MirCleanupReport::Incidents => self.bit(self.reports.incidents),
-                MirCleanupReport::Failure => UNKNOWN,
+            let reported = match self.reports.zip(kind.ended_type()) {
+                Some((reports, ty)) => match (reports.of)(ty) {
+                    MirCleanupReport::Nothing => continue,
+                    MirCleanupReport::Incidents => self.bit(reports.incidents),
+                    MirCleanupReport::Failure => UNKNOWN,
+                },
+                None => UNKNOWN,
             };
 
             for storage in collected(kind) {
@@ -656,7 +664,7 @@ mod tests {
     fn prune_with(unit: MirUnit, report: MirCleanupReport, incidents: ConstantValueId) -> MirUnit {
         let reports = MirCleanupReports { of: &|_| report, incidents };
 
-        prune_cleanup(MirConstructionCapability::obtain(), unit, &reports).expect("the reduced body fits")
+        prune_cleanup(MirConstructionCapability::obtain(), unit, Some(&reports)).expect("the reduced body fits")
     }
 
     fn prune(unit: MirUnit) -> MirUnit {
@@ -689,7 +697,10 @@ mod tests {
     fn an_exit_that_may_fail_keeps_its_shield_and_failure_route() {
         let unit = Exit::new().finish(true);
 
-        assert_eq!(prune(unit.clone()), unit);
+        let pruned = prune(unit.clone());
+
+        assert!(chooses(&pruned));
+        assert_eq!(pruned.operations(), unit.operations());
     }
 
     #[test]

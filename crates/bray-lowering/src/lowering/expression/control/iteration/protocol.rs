@@ -168,7 +168,7 @@ impl Lowerer<'_> {
             value
         } else {
             let (continuation, cursor_value) = self.push_checked_call(
-                BoundExecutionSite::Iterate(id),
+                id,
                 current,
                 Self::retained_source(&source),
                 MirCall::protocol(
@@ -187,10 +187,6 @@ impl Lowerer<'_> {
 
             cursor_value
         };
-
-        if self.terminate_noncompleting_invocation(BoundExecutionSite::Iterate(id), current, &source)? {
-            return Ok(None);
-        }
 
         let cursor = self.iteration_place(
             id,
@@ -241,10 +237,6 @@ impl Lowerer<'_> {
         );
 
         let (completed, next_value) = self.next_iteration_value(id, header, &cursor, &selection, step_type)?;
-
-        if self.terminate_noncompleting_invocation(BoundExecutionSite::Next(id), completed, &source)? {
-            return Ok(None);
-        }
 
         let item = self
             .builder
@@ -331,7 +323,7 @@ impl Lowerer<'_> {
             )?;
 
             self.push_checked_call(
-                BoundExecutionSite::Next(id),
+                id,
                 header,
                 Self::retained_source(&source),
                 MirCall::protocol(
@@ -374,15 +366,14 @@ impl Lowerer<'_> {
             let source = self.expression_source(expression);
             let operand = lowered.value.expect("a consumed iteration source produces its value");
 
-            let (current, operand) =
-                self.consume_staged_input(invocation, expression, current, &source, operand, true)?;
+            let (current, operand) = self.consume_staged_input(invocation, current, &source, operand, true)?;
 
             return Ok(LoweredExpression::continuing(current, Some(operand), source));
         };
 
-        let decision = self.storage_decision(invocation, |purpose| purpose == StorageAccessPurpose::Borrow(kind));
+        let plan = self.storage_access_plan(invocation, |purpose| purpose == StorageAccessPurpose::Borrow(kind));
 
-        self.lower_materialized_access_place_with(expression, decision.access(), current, |lowerer, current, place| {
+        self.lower_materialized_access_place_with(expression, plan.access(), current, |lowerer, current, place| {
             let source = lowerer.expression_source(expression);
 
             let ty = lowerer

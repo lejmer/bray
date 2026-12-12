@@ -2,7 +2,7 @@ use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundNameExpression, BoundReferenceTarget, SelectedOperation, SemanticSelection,
 };
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirBlockId, MirCallableReference, MirOperand, MirOperationKind, MirSourceAnchor, MirTerminatorKind};
+use bray_ir::{MirBlockId, MirCallableReference, MirOperand, MirOperationKind, MirTerminatorKind};
 use bray_symbols::{CallableDefinitionId, CallableInstanceData, GenericOwnerId, GenericSubstitutionData, TypeData};
 
 use super::super::super::LoweringError;
@@ -205,10 +205,7 @@ impl Lowerer<'_> {
         }?;
 
         if let Some(current) = lowered.block
-            && (self.type_representation(self.expression_type(id)) == Some(RepresentationRole::Never)
-                || (self.input.dependency_contracts().calls().contains_key(&id.into())
-                    || matches!(expression, BoundExpression::Await(_)))
-                    && !self.invocation_completes(id.into()))
+            && self.type_representation(self.expression_type(id)) == Some(RepresentationRole::Never)
         {
             self.builder.set_terminator(
                 current,
@@ -220,26 +217,6 @@ impl Lowerer<'_> {
         }
 
         Ok(lowered)
-    }
-
-    pub(in crate::lowering) fn invocation_completes(&self, occurrence: bray_bound_tree::BoundExecutionSite) -> bool {
-        self.input.storage_flow().invocation_completes(occurrence)
-    }
-
-    pub(in crate::lowering) fn terminate_noncompleting_invocation(
-        &mut self,
-        occurrence: bray_bound_tree::BoundExecutionSite,
-        current: MirBlockId,
-        source: &MirSourceAnchor,
-    ) -> Result<bool, LoweringError> {
-        if self.invocation_completes(occurrence) {
-            return Ok(false);
-        }
-
-        self.builder
-            .set_terminator(current, Self::retained_source(source), MirTerminatorKind::Unreachable);
-
-        Ok(true)
     }
 
     fn declared_callable_reference(

@@ -1,7 +1,7 @@
 use bray_bound_tree::{BoundCallResult, CheckedMemoryOperationKind, MemoryLayoutQueryKind};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCall, MirCallFailureEdge, MirCallTarget, MirCallableReference, MirCapacityError,
+    MirBlockId, MirBlockKind, MirCall, MirCallReportEdge, MirCallTarget, MirCallableReference, MirCapacityError,
     MirCleanupEdge, MirCleanupPhase, MirEdge, MirMemoryOperation, MirOperand, MirOperationKind, MirPlace,
     MirProjection, MirProjectionKind, MirSourceAnchor, MirStandardLibraryHelper, MirStorageKind, MirTerminatorKind,
     MirUnit, MirUnitBuilder, MirUnitId,
@@ -288,10 +288,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             source.clone(),
             MirTerminatorKind::CheckCallOutcome {
                 completed: MirEdge::new(completed, [MirOperand::Value(allocation)]),
-                panicked: MirCallFailureEdge::new(panicked, report.clone()),
-                cancelled: MirCallFailureEdge::new(cancelled, report),
+                panicked: MirCallReportEdge::new(MirEdge::new(panicked, []), report.clone()),
+                cancelled: MirCallReportEdge::new(MirEdge::new(cancelled, []), report),
                 returned_input: None,
-                completed_report: None,
+                reported: None,
             },
         );
 

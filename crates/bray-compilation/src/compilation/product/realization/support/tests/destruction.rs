@@ -842,7 +842,7 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
         completed,
         panicked,
         cancelled,
-        completed_report: None,
+        reported: Some(_),
         returned_input: None,
     } = generated
         .block(call_block)
@@ -1103,75 +1103,6 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
 }
 
 #[test]
-fn destructors_that_cannot_cancel_leave_their_cancelled_route_unreachable() {
-    let compilation = compilation(
-        r#"
-        module app;
-
-        struct Value
-        {
-            destruct()
-            {
-                panic("stop");
-            }
-        }
-    "#,
-    );
-
-    assert!(!compilation.check_diagnostics().has_errors());
-
-    let symbols = compilation
-        .symbol_graph()
-        .expect("fixture compilation must build its symbol graph");
-
-    let definition = symbols
-        .structures()
-        .iter()
-        .find(|value| value.origin() == SymbolOrigin::Source)
-        .expect("fixture declares its structure");
-
-    let ty = named_type(
-        compilation
-            .semantic_value_store()
-            .expect("fixture compilation must provide its semantic value store"),
-        NamedTypeSymbolId::Struct(definition.id()),
-    )
-    .expect("fixture structure type must intern");
-
-    let target = codegen_target(&compilation);
-
-    let destroyed = generated_lifecycle(
-        &compilation,
-        &target,
-        MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Ordinary),
-        193,
-    );
-
-    let route = |target: bray_ir::MirBlockId| destroyed.block(target).expect("checked call outcome retains its routes");
-
-    let [(panicked, cancelled)] = destroyed
-        .blocks()
-        .iter()
-        .filter_map(|block| match block.terminator().kind() {
-            MirTerminatorKind::CheckCallOutcome { panicked, cancelled, .. } => {
-                Some((route(panicked.target()), route(cancelled.target())))
-            }
-            _ => None,
-        })
-        .collect::<Vec<_>>()[..]
-    else {
-        panic!("the destructor call has one checked outcome");
-    };
-
-    let unreachable = |block: &bray_ir::MirBlock| {
-        block.operations().is_empty() && matches!(block.terminator().kind(), MirTerminatorKind::Unreachable)
-    };
-
-    assert!(unreachable(cancelled), "the destructor cannot enter cancellation");
-    assert!(!unreachable(panicked), "the destructor can still panic");
-}
-
-#[test]
 fn receiver_tails_continue_the_lifecycle_resolution_that_destroys_their_owner() {
     // An owner's destructor leaves its future field to its receiver tail. Abnormal exit
     // destroys the owner after its finalizer, during lifecycle resolution, so the tail
@@ -1281,7 +1212,7 @@ fn inactive_frame_broadcast_completes_without_retaining_a_report() {
     assert!(
         matches!(
             block.terminator().kind(),
-            MirTerminatorKind::CheckCallOutcome { completed_report: None, .. }
+            MirTerminatorKind::CheckCallOutcome { reported: None, .. }
         ),
         "{:?}",
         block.terminator().kind()

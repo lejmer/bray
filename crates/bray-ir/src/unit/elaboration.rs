@@ -1,6 +1,7 @@
 mod apply;
 mod ends;
 mod flags;
+mod merge;
 mod plan;
 mod prune;
 #[cfg(test)]

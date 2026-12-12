@@ -185,7 +185,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             let mut value = Some(bray_ir::MirOperand::Value(value));
 
             let block = outcome
-                .take_completed_report(builder, block, source, &mut value)
+                .check_completed_report(builder, block, source, &mut value)
                 .map_err(|cause| self.capacity_error(cause))?;
 
             let Some(bray_ir::MirOperand::Value(value)) = value else {
@@ -235,27 +235,28 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let cancelled = builder.push_block(source.clone(), kind).map_err(invalid)?;
 
-        let normal_report = if reports {
-            Some(
+        let edge = MirEdge::new(completed, [bray_ir::MirOperand::Value(value)]);
+
+        let reported = reports
+            .then(|| {
                 self.pending_reports
                     .as_ref()
                     .expect("standalone reporting lifecycle has its pending owner")
-                    .incoming_report(builder, source)
-                    .map_err(invalid)?,
-            )
-        } else {
-            None
-        };
+                    .report_edge(builder, source, &edge)
+                    .map(Box::new)
+            })
+            .transpose()
+            .map_err(invalid)?;
 
         builder.set_terminator(
             block,
             source.clone(),
             MirTerminatorKind::CheckCallOutcome {
-                completed: MirEdge::new(completed, [bray_ir::MirOperand::Value(value)]),
-                panicked: bray_ir::MirCallFailureEdge::new(panicked, report.clone()),
-                cancelled: bray_ir::MirCallFailureEdge::new(cancelled, report.clone()),
+                completed: edge,
+                reported,
+                panicked: bray_ir::MirCallReportEdge::new(MirEdge::new(panicked, []), report.clone()),
+                cancelled: bray_ir::MirCallReportEdge::new(MirEdge::new(cancelled, []), report.clone()),
                 returned_input: None,
-                completed_report: normal_report,
             },
         );
 
@@ -281,23 +282,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             },
         )?;
 
-        let mut value = Some(bray_ir::MirOperand::Value(value_parameter));
-
-        let completed = if reports {
-            self.pending_reports
-                .as_ref()
-                .expect("normal lifecycle report has its owner")
-                .retain_completed_report(builder, completed, source, &mut value)
-                .map_err(invalid)?
-        } else {
-            completed
-        };
-
-        let Some(bray_ir::MirOperand::Value(value)) = value else {
-            unreachable!("lifecycle result is forwarded by its completion parameter")
-        };
-
-        Ok((completed, value))
+        Ok((completed, value_parameter))
     }
 
     fn finish_cleanup_propagation(

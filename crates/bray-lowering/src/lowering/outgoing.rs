@@ -22,7 +22,7 @@ impl Lowerer<'_> {
         );
 
         let owner = self.scoped_exit_owner(expression);
-        let block = self.admit_outgoing(expression, block, source, owner)?;
+        let block = self.admit_outgoing(block, source, owner)?;
 
         self.set_guard(block, source, &admitted, true)?;
 
@@ -86,7 +86,6 @@ impl Lowerer<'_> {
 
     pub(in crate::lowering) fn admit_outgoing_owner(
         &mut self,
-        expression: BoundExpressionId,
         block: MirBlockId,
         source: &MirSourceAnchor,
         ty: TypeId,
@@ -95,12 +94,11 @@ impl Lowerer<'_> {
             return Ok(block);
         }
 
-        self.admit_outgoing(expression, block, source, bray_ir::MirOutgoingOwner::Value(ty))
+        self.admit_outgoing(block, source, bray_ir::MirOutgoingOwner::Value(ty))
     }
 
     pub(in crate::lowering) fn admit_outgoing(
         &mut self,
-        expression: BoundExpressionId,
         block: MirBlockId,
         source: &MirSourceAnchor,
         owner: bray_ir::MirOutgoingOwner,
@@ -118,7 +116,6 @@ impl Lowerer<'_> {
         let unit = self.representation_type(bray_compiler_known::RepresentationRole::Unit)?;
 
         let (block, _) = self.finish_typed_call_panic_check(
-            expression,
             block,
             source,
             &self.unit_operand(unit),

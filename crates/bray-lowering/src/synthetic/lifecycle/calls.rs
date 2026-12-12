@@ -119,7 +119,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     callable.result,
                 ),
                 payloads,
-                self.context.callable_completion_reports(callable.callable)?,
+                callable.phase_behaviors.body().may_report_completion(),
             )
             .map_err(|cause| self.capacity_error(cause))?;
 
@@ -253,13 +253,13 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let result = callable.result;
 
         let reports = result.execution() == CallableExecution::Synchronous
-            && self.context.callable_completion_reports(callable.callable)?;
+            && callable.phase_behaviors.invocation().may_report_completion();
 
         if reports && self.collection.is_none() && self.pending_reports.is_none() {
             let pending = self.allocate_outcome(builder, source)?;
 
             pending
-                .initialize_pending(builder, block, source)
+                .reset(builder, block, source)
                 .map_err(|cause| self.capacity_error(cause))?;
 
             self.pending_reports = Some(pending);

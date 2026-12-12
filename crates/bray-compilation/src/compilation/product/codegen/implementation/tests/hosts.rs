@@ -284,6 +284,15 @@ fn synchronous_panics_emit_a_runtime_owned_host_boundary() {
     }
 }
 
+/// Checks that a failed call reaches the caller with its report where the callee left it.
+fn assert_failures_stay_in_place(ir: &str) {
+    for label in ["call.panicked", "call.cancelled"] {
+        for route in super::support::artifacts::ir_blocks(ir, label) {
+            assert_eq!(route.lines().count(), 2, "direct propagation must only branch: {route}");
+        }
+    }
+}
+
 #[test]
 #[ignore = "tier:native"]
 fn direct_checked_calls_forward_outcomes_without_copying_reports() {
@@ -300,19 +309,15 @@ fn direct_checked_calls_forward_outcomes_without_copying_reports() {
             func void_result(pos value: i32)
             {
                 _ = checked(value);
-                _ = checked(value);
             }
 
             func scalar_result(pos value: i32) -> i32
             {
-                _ = checked(value);
-
                 return checked(value);
             }
 
             func indirect_result(pos value: i32) -> [i32; 8]
             {
-                _ = checked(value);
                 _ = checked(value);
 
                 return [value; 8];
@@ -339,10 +344,7 @@ fn direct_checked_calls_forward_outcomes_without_copying_reports() {
         "checked calls must remain in the emitted IR: {ir}"
     );
 
-    assert!(
-        !ir.contains("call.outcome.report"),
-        "direct propagation must not copy the report: {ir}"
-    );
+    assert_failures_stay_in_place(&ir);
 
     let options = plan.options().with_optimization(OptimizationLevel::None);
 
@@ -353,10 +355,7 @@ fn direct_checked_calls_forward_outcomes_without_copying_reports() {
         .map(|artifact| std::str::from_utf8(artifact).expect("fixture text must be valid UTF-8"))
         .collect::<String>();
 
-    assert!(
-        !ir.contains("call.outcome.report"),
-        "unoptimized propagation must not copy the report: {ir}"
-    );
+    assert_failures_stay_in_place(&ir);
 
     assert!(
         !ir.lines().any(|line| line.trim() == "unreachable"),

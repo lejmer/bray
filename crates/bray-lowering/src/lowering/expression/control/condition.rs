@@ -96,7 +96,7 @@ impl Lowerer<'_> {
             panic!("lowering contract violation: MissingOperationResult {value:?}", value = id);
         };
 
-        let terminator = match self.known_condition(id, &value) {
+        let terminator = match self.known_condition(&value) {
             Some(true) => MirTerminatorKind::Goto(MirEdge::new(matched, [])),
             Some(false) => MirTerminatorKind::Goto(MirEdge::new(unmatched, [])),
             None => MirTerminatorKind::Branch {
@@ -236,11 +236,7 @@ impl Lowerer<'_> {
         ))
     }
 
-    pub(super) fn known_condition(&self, expression: BoundExpressionId, operand: &MirOperand) -> Option<bool> {
-        if let Some(value) = self.input.storage_flow().condition_value(expression) {
-            return Some(value);
-        }
-
+    pub(super) fn known_condition(&self, operand: &MirOperand) -> Option<bool> {
         let MirOperand::Constant { value, .. } = operand else {
             return None;
         };

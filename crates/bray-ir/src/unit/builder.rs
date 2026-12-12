@@ -1429,7 +1429,7 @@ mod tests {
                 true,
                 MirBlockKind::LifecycleResolution,
                 false,
-                Some(DiagnosticMirValidationRule::CallFailureTargetKind),
+                Some(DiagnosticMirValidationRule::EdgeBlockKind),
             ),
             (
                 true,
@@ -1471,9 +1471,9 @@ mod tests {
                 source.clone(),
                 MirTerminatorKind::CheckCallOutcome {
                     completed: MirEdge::new(completed, []),
-                    panicked: crate::MirCallFailureEdge::new(panicked, report.clone()),
-                    cancelled: crate::MirCallFailureEdge::new(cancelled, report),
-                    completed_report: None,
+                    panicked: crate::MirCallReportEdge::new(MirEdge::new(panicked, []), report.clone()),
+                    cancelled: crate::MirCallReportEdge::new(MirEdge::new(cancelled, []), report),
+                    reported: None,
                     returned_input: returns.then_some(storage),
                 },
             );

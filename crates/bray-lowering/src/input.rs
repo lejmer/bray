@@ -4,9 +4,9 @@ mod storage;
 
 pub use model::LoweringInput;
 pub use requirements::{
-    AssertedPostcondition, AssertedPostconditions, ClauseCheck, DeclarationPreconditions, EntryCheck,
-    ErasedRequirementReports,
+    AssertedPostcondition, AssertedPostconditions, ClauseCheck, EntryCheck, ErasedRequirementReports,
+    InvokedDeclaration,
 };
 
 #[cfg(test)]
-pub(crate) use requirements::EMPTY_DECLARATION_PRECONDITIONS;
+pub(crate) use requirements::EMPTY_INVOKED_DECLARATIONS;

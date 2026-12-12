@@ -68,7 +68,7 @@ fn enters_cancellation_locally(mir: &MirUnit) -> bool {
             | MirTerminatorKind::Switch { .. }
             | MirTerminatorKind::Return { .. }
             | MirTerminatorKind::Unreachable
-            | MirTerminatorKind::TakeCallReport { .. }
+            | MirTerminatorKind::CheckCallReport { .. }
             | MirTerminatorKind::BeginCleanup(_)
             | MirTerminatorKind::ContinueCleanup(_)
             | MirTerminatorKind::Panic { .. }

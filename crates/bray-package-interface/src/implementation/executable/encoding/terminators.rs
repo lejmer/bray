@@ -128,30 +128,25 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_u32(item.slot());
                 self.edge(exhausted)?;
             }
-            MirTerminatorKind::TakeCallReport { completed, report } => {
+            MirTerminatorKind::CheckCallReport { completed, reported } => {
                 self.wire.write_u32(18);
                 self.edge(completed)?;
-                self.place(report)?;
+                self.report_edge(reported)?;
             }
             MirTerminatorKind::CheckCallOutcome {
                 completed,
+                reported,
                 panicked,
                 cancelled,
-                completed_report,
                 returned_input,
             } => {
                 self.wire.write_u32(17);
                 self.edge(completed)?;
 
-                for failure in [panicked, cancelled] {
-                    self.wire.write_u32(failure.target().slot());
-                    self.place(failure.report())?;
-                }
+                write_bool(&mut self.wire, reported.is_some());
 
-                write_bool(&mut self.wire, completed_report.is_some());
-
-                if let Some(report) = completed_report {
-                    self.place(report)?;
+                for edge in reported.as_deref().into_iter().chain([panicked, cancelled]) {
+                    self.report_edge(edge)?;
                 }
 
                 write_bool(&mut self.wire, returned_input.is_some());
@@ -163,6 +158,15 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         }
 
         Ok(())
+    }
+
+    fn report_edge(
+        &mut self,
+        edge: &bray_ir::MirCallReportEdge,
+    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+        self.edge(edge.edge())?;
+
+        self.place(edge.report())
     }
 
     fn edge(&mut self, edge: &MirEdge) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {

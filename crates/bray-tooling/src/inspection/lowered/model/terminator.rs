@@ -132,28 +132,21 @@ pub(super) fn inspection_terminator(
 
             "forward_run_result"
         }
-        MirTerminatorKind::TakeCallReport { completed, report } => {
+        MirTerminatorKind::CheckCallReport { completed, reported } => {
             parts.edge("completed", completed, None, &context)?;
-            parts.place("report", report, &context)?;
+            parts.report_edge("reported", reported, &context)?;
 
-            "take_call_report"
+            "check_call_report"
         }
-        MirTerminatorKind::CheckCallOutcome {
-            completed, panicked, cancelled, completed_report, ..
-        } => {
+        MirTerminatorKind::CheckCallOutcome { completed, reported, panicked, cancelled, .. } => {
             parts.edge("completed", completed, None, &context)?;
 
-            if let Some(report) = completed_report {
-                parts.place("completed_report", report, &context)?;
+            if let Some(reported) = reported {
+                parts.report_edge("reported", reported, &context)?;
             }
 
-            parts.target(String::from("cancelled"), cancelled.target());
-
-            parts.place("cancelled_report", cancelled.report(), &context)?;
-
-            parts.target(String::from("panicked"), panicked.target());
-
-            parts.place("report", panicked.report(), &context)?;
+            parts.report_edge("cancelled", cancelled, &context)?;
+            parts.report_edge("panicked", panicked, &context)?;
 
             "check_call_outcome"
         }
@@ -282,6 +275,17 @@ impl TerminatorParts {
         });
 
         Ok(())
+    }
+
+    fn report_edge(
+        &mut self,
+        role: &str,
+        edge: &bray_ir::MirCallReportEdge,
+        context: &MirInspectionContext<'_>,
+    ) -> Result<(), MirInspectionModelError> {
+        self.edge(role, edge.edge(), None, context)?;
+
+        self.place(format!("{role}_report"), edge.report(), context)
     }
 
     fn cleanup_edge(

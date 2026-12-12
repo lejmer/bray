@@ -208,7 +208,7 @@ mod tests {
     use std::sync::Arc;
 
     use bray_codegen::{CodegenOptions, DebugInformationMode, OptimizationLevel, SizePreference};
-    use bray_ir::{MirOperationKind, MirUnitKey, inline_call};
+    use bray_ir::{MirOperand, MirOperationKind, MirTerminatorKind, MirUnitKey, inline_call};
     use bray_package_interface::{
         InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, InterfaceValidationLimits,
         InterfaceValidationPolicy, PackageImplementationArtifact, PackageInterfaceIdentity, encode_package_interface,
@@ -717,7 +717,7 @@ mod tests {
     }
 
     #[test]
-    fn scalar_splice_forwards_caller_values_through_a_branching_callee() {
+    fn scalar_splice_passes_the_argument_to_a_branching_callee() {
         let compilation = crate::test_support::compilation_with_product(
             r#"
             module app;
@@ -790,9 +790,14 @@ mod tests {
 
         assert_eq!(inlined.validate(), Ok(()));
 
+        // The callee reads its parameter from storage, and the splice turns that read into the passed argument.
         assert!(
-            inlined.blocks().iter().any(|block| block.parameters().len() > 1),
-            "callee blocks carry the caller's live prefix value in SSA"
+            inlined.blocks().iter().any(|block| matches!(
+                (block.parameters(), block.terminator().kind()),
+                ([argument], MirTerminatorKind::Branch { condition: MirOperand::Value(condition), .. })
+                    if condition == argument
+            )),
+            "the callee branches on the argument it received"
         );
     }
 

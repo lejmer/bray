@@ -5,7 +5,7 @@ use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirInlineParameters, MirOperand, MirOperationId,
     MirOperationKind, MirStorageKind, MirTerminatorKind, MirUnaryOperator, MirUnit, MirUnitKey, MirUnitKind,
-    inline_call, reconstruct_reachable,
+    inline_call, prune_cleanup, reconstruct_reachable,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::{CallableAbi, TypeData, TypeId};
@@ -204,6 +204,11 @@ impl<C: InliningContext> Inliner<'_, C> {
             changed = true;
         }
 
+        if changed {
+            // A report of an inlined call that its body never leaves takes the caller's route for it along.
+            body = prune_cleanup(MirConstructionCapability::obtain(), body, None)?;
+        }
+
         Ok((body, changed))
     }
 
@@ -263,10 +268,13 @@ impl<C: InliningContext> Inliner<'_, C> {
                 )
             });
 
+        // Replacing a parameter by its argument exposes more constants than storing the argument first.
+        if let Some(types) = self.scalar_body_is_eligible(instance, body)? {
+            return Ok(Some(InlineBody::Scalar(types)));
+        }
+
         if !(borrows_input || trivial) || has_bindings {
-            return self
-                .scalar_body_is_eligible(instance, body)
-                .map(|types| types.map(InlineBody::Scalar));
+            return Ok(None);
         }
 
         let mut types = BTreeMap::new();

@@ -2,19 +2,33 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_ir::MirPredicateReference;
-use bray_symbols::{ConstantValueId, ReceiverMode, SymbolOrdinal};
+use bray_symbols::{CallablePhaseBehaviors, ConstantValueId, ReceiverMode, SymbolOrdinal};
 
-/// Executable declaration requirements and their receiver observation mode.
+/// What the declaration of an invoked callable promises, and the requirements that its callers check.
 #[derive(Clone, Debug)]
-pub struct DeclarationPreconditions {
+pub struct InvokedDeclaration {
+    behaviors: Arc<CallablePhaseBehaviors>,
     clauses: Arc<[ClauseCheck]>,
     receiver: Option<ReceiverMode>,
 }
 
-impl DeclarationPreconditions {
-    /// Retains checked ordinary clauses in declaration order.
-    pub fn new(clauses: impl IntoIterator<Item = ClauseCheck>, receiver: Option<ReceiverMode>) -> Self {
-        Self { clauses: shared_slice(clauses), receiver }
+impl InvokedDeclaration {
+    /// Retains the declared behavior, and the checked clauses in declaration order.
+    pub fn new(
+        behaviors: Arc<CallablePhaseBehaviors>,
+        clauses: impl IntoIterator<Item = ClauseCheck>,
+        receiver: Option<ReceiverMode>,
+    ) -> Self {
+        Self {
+            behaviors,
+            clauses: shared_slice(clauses),
+            receiver,
+        }
+    }
+
+    /// Returns the declared behavior of each execution phase.
+    pub const fn behaviors(&self) -> &Arc<CallablePhaseBehaviors> {
+        &self.behaviors
     }
 
     /// Returns the runtime clauses in declaration order.
@@ -107,7 +121,7 @@ impl AssertedPostconditions {
 }
 
 #[cfg(test)]
-pub(crate) static EMPTY_DECLARATION_PRECONDITIONS: std::collections::BTreeMap<
-    bray_symbols::CallableDefinitionId,
-    DeclarationPreconditions,
+pub(crate) static EMPTY_INVOKED_DECLARATIONS: std::collections::BTreeMap<
+    bray_symbols::CallableInstanceData,
+    InvokedDeclaration,
 > = std::collections::BTreeMap::new();

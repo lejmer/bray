@@ -1,11 +1,20 @@
 use bray_codegen::{CodegenCallableSignature, CodegenFailure, CodegenResultMapping};
-use bray_ir::{MirEdge, MirOperand, MirOperation};
+use bray_ir::{MirCallReportEdge, MirEdge, MirOperand, MirOperation};
 use inkwell::values::{BasicValueEnum, FunctionValue, PointerValue};
 
 use super::core::UnitTranslator;
 use super::support::{llvm, native_run_outcome_value, native_run_state_is, pointer_value};
 
 use bray_runtime_abi::NativeRunState;
+
+/// What a call left when it did not complete without a report.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum CallExit {
+    /// A panic or a cancellation.
+    Failed(NativeRunState),
+    /// A result together with a report.
+    Reported,
+}
 
 pub(super) fn incoming_panic_report_context<'context>(
     function: FunctionValue<'context>,
@@ -41,26 +50,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .source_namespace();
 
         Ok(crate::native::mir_source_anchor_value(self.types.context(), namespace, Some(source)).into())
-    }
-
-    pub(super) fn translate_normal_call_report(
-        &mut self,
-        completed: &MirEdge,
-        report: &bray_ir::MirPlace,
-    ) -> Result<(), CodegenFailure> {
-        let context = self
-            .pending_call_panic_report_context
-            .take()
-            .expect("a normal report transfer has its preceding call outcome context");
-
-        let (source, moved_reports) = self.take_control_source()?;
-
-        let destination = self.route_call_completion(completed, Some(report), context, &moved_reports)?;
-
-        self.builder.position_at_end(source);
-        llvm(self.builder.build_unconditional_branch(destination))?;
-
-        Ok(())
     }
 
     pub(super) fn translate_panic_propagation(
@@ -287,103 +276,130 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
-    pub(super) fn translate_call_panic(
-        &mut self,
-        block: bray_ir::MirBlockId,
-        completed: &MirEdge,
-        completed_report: Option<&bray_ir::MirPlace>,
-        panicked: &bray_ir::MirCallFailureEdge,
-        cancelled_edge: &bray_ir::MirCallFailureEdge,
-    ) -> Result<(), CodegenFailure> {
-        let admission = self
-            .unit
+    /// Returns whether a block ends with the admission of an owner that needs no cleanup capacity.
+    pub(super) fn ends_with_empty_admission(&self, block: bray_ir::MirBlockId) -> bool {
+        self.unit
             .block(block)
             .and_then(|block| block.operations().last())
-            .copied()
-            .filter(|id| {
+            .is_some_and(|id| {
                 self.unit.operation(*id).is_some_and(|operation| {
                     matches!(operation.kind(), bray_ir::MirOperationKind::AdmitOutgoing { .. })
-                })
-            });
+                }) && self.outgoing_capacity(*id) == 0
+            })
+    }
 
-        if let Some(operation) = admission
-            && self.outgoing_capacity(operation) == 0
-        {
-            return self.translate_goto(completed);
-        }
-
-        let context = self.pending_call_panic_report_context.take().unwrap_or_else(|| {
-            panic!(
-                "checked call outcome in {:?} block {block:?} has no preceding call context",
-                self.unit.key()
-            )
-        });
+    /// Continues after a call at `completed`, or at the edge of the report, panic or cancellation that it left.
+    ///
+    /// A call that completes without a report passes a single test.
+    pub(super) fn translate_call_outcome(
+        &mut self,
+        completed: &MirEdge,
+        reported: Option<&MirCallReportEdge>,
+        failure: Option<(&MirCallReportEdge, &MirCallReportEdge)>,
+    ) -> Result<(), CodegenFailure> {
+        let context = self
+            .pending_call_panic_report_context
+            .take()
+            .unwrap_or_else(|| panic!("checked call outcome in {:?} has no preceding call context", self.unit.key()));
 
         if let Some(incoming) = self.panic_report_context.filter(|_| !self.resident_report_may_be_live()) {
             assert_eq!(context, incoming, "checked calls must reuse the incoming outcome context");
         }
 
+        let possible = |edge: &&MirCallReportEdge| !super::edge::empty_unreachable_target(self.unit, edge.target());
+
+        let reported = reported.filter(possible);
+
+        let (panicked, cancelled) = failure.unzip();
+
+        let [panicked, cancelled] = [
+            (panicked, NativeRunState::PANICKED),
+            (cancelled, NativeRunState::CANCELLED),
+        ]
+        .map(|(edge, state)| edge.filter(possible).map(|edge| (edge, CallExit::Failed(state))));
+
+        let exits = [
+            cancelled,
+            panicked,
+            reported.map(|edge| (edge, CallExit::Reported)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
+
         let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
 
-        let state_pointer = llvm(self.builder.build_struct_gep(ty, context, 0, "call.outcome.state"))?;
+        let state = if cancelled.or(panicked).is_some() {
+            let pointer = llvm(self.builder.build_struct_gep(ty, context, 0, "call.outcome.state"))?;
 
-        let state = llvm(self.builder.build_load(
-            self.types.context().i32_type(),
-            state_pointer,
-            "call.outcome.state",
-        ))?
-        .into_int_value();
-
-        let (_, moved_reports) = self.take_control_source()?;
-
-        if !super::edge::empty_unreachable_target(self.unit, cancelled_edge.target()) {
-            let cancelled = native_run_state_is(&self.builder, state, NativeRunState::CANCELLED, "call.cancelled")?;
-
-            let function = self.function;
-
-            let propagate_cancellation =
-                self.types.context().append_basic_block(function, "call.propagate_cancellation");
-
-            let inspect_panic = self.types.context().append_basic_block(function, "call.inspect_panic");
-
-            crate::translation::panic::build_failure_branch(
-                self.types.context(),
-                &self.builder,
-                cancelled,
-                propagate_cancellation,
-                inspect_panic,
+            let state = llvm(
+                self.builder
+                    .build_load(self.types.context().i32_type(), pointer, "call.outcome.state"),
             )?;
 
-            self.builder.position_at_end(propagate_cancellation);
+            Some(state.into_int_value())
+        } else {
+            None
+        };
 
-            let cancellation_route =
-                self.route_call_failure(cancelled_edge, context, NativeRunState::CANCELLED, &moved_reports)?;
+        let mut pending = match state {
+            Some(state) => {
+                let completed = native_run_state_is(&self.builder, state, NativeRunState::COMPLETED, "call.completed")?;
 
-            self.builder.position_at_end(propagate_cancellation);
-            llvm(self.builder.build_unconditional_branch(cancellation_route))?;
-            self.builder.position_at_end(inspect_panic);
+                Some(llvm(self.builder.build_not(completed, "call.failed"))?)
+            }
+            None => None,
+        };
+
+        if reported.is_some() {
+            let report = llvm(self.builder.build_struct_gep(ty, context, 2, "call.completed.report"))?;
+
+            let owned =
+                crate::translation::panic::report_slot_has_ownership(self.types.context(), &self.builder, report)?;
+
+            pending = Some(match pending {
+                Some(failed) => llvm(self.builder.build_or(failed, owned, "call.pending"))?,
+                None => owned,
+            });
         }
 
-        // A proven-complete call has no panic route. Its report stays in the
-        // empty context instead of being copied into a local before `unreachable`.
-        if super::edge::empty_unreachable_target(self.unit, panicked.target()) {
-            let (source, _) = self.take_control_source()?;
+        let (source, moved_reports) = self.take_control_source()?;
 
-            let completed_route = self.route_call_completion(completed, completed_report, context, &moved_reports)?;
+        let completed = self.route_edge(completed, "call.completed", &moved_reports)?;
 
+        let Some(pending) = pending else {
             self.builder.position_at_end(source);
-            llvm(self.builder.build_unconditional_branch(completed_route))?;
+            llvm(self.builder.build_unconditional_branch(completed))?;
 
             return Ok(());
+        };
+
+        let (last, tested) = exits.split_last().expect("a pending call outcome has an edge");
+
+        let mut inspect = self.route_call_exit(last, context, &moved_reports)?;
+
+        for exit in tested.iter().rev() {
+            let CallExit::Failed(expected) = exit.1 else {
+                unreachable!("the edge of a report follows the edges of failures");
+            };
+
+            let route = self.route_call_exit(exit, context, &moved_reports)?;
+
+            let test = self.types.context().append_basic_block(self.function, "call.outcome.inspect");
+
+            self.builder.position_at_end(test);
+
+            let matches = native_run_state_is(
+                &self.builder,
+                state.expect("a failure edge reads the state of the call"),
+                expected,
+                "call.outcome.matches",
+            )?;
+
+            llvm(self.builder.build_conditional_branch(matches, route, inspect))?;
+
+            inspect = test;
         }
-
-        let pending = native_run_state_is(&self.builder, state, NativeRunState::PANICKED, "call.panicked")?;
-
-        let (source, _) = self.take_control_source()?;
-
-        let completed_route = self.route_call_completion(completed, completed_report, context, &moved_reports)?;
-
-        let panicked_route = self.route_call_failure(panicked, context, NativeRunState::PANICKED, &moved_reports)?;
 
         self.builder.position_at_end(source);
 
@@ -391,11 +407,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             self.types.context(),
             &self.builder,
             pending,
-            panicked_route,
-            completed_route,
-        )?;
-
-        Ok(())
+            inspect,
+            completed,
+        )
     }
 
     pub(super) fn return_propagated_outcome(&mut self) -> Result<(), CodegenFailure> {

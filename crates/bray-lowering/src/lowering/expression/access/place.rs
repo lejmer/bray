@@ -3,8 +3,8 @@ use crate::lowering::block::LoweredExpression;
 use crate::lowering::lowerer::Lowerer;
 use crate::lowering::projection::static_projection_kind;
 use bray_bound_tree::{
-    BoundExpressionId, StorageAccessId, StorageAccessPurpose, StorageIdentity, StorageIdentityId,
-    StorageOperationStatus, StorageProjection,
+    BoundExpressionId, StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageIdentity, StorageIdentityId,
+    StorageProjection,
 };
 use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection, MirStoreKind};
 use bray_symbols::{BorrowKind, TypeId};
@@ -24,22 +24,22 @@ pub(in crate::lowering::expression) enum RootInitialization {
 }
 
 impl Lowerer<'_> {
-    pub(in crate::lowering) fn storage_decision(
+    pub(in crate::lowering) fn storage_access_plan(
         &self,
         occurrence: bray_bound_tree::BoundExecutionSite,
         accepts: impl Fn(StorageAccessPurpose) -> bool,
-    ) -> bray_bound_tree::StorageOperationDecision {
-        self.find_storage_decision_matching(occurrence, |plan| accepts(plan.purpose()))
+    ) -> StorageAccessPlan {
+        self.find_storage_plan_matching(occurrence, |plan| accepts(plan.purpose()))
             .unwrap_or_else(|| panic!("lowering contract violation: MissingStorageAccess {occurrence:?}"))
     }
 
-    pub(in crate::lowering) fn find_storage_decision_reaching(
+    pub(in crate::lowering) fn find_storage_plan_reaching(
         &self,
         expression: BoundExpressionId,
         reached_type: TypeId,
         accepts: impl Fn(StorageAccessPurpose) -> bool,
-    ) -> Option<bray_bound_tree::StorageOperationDecision> {
-        self.find_storage_decision_matching(expression.into(), |plan| {
+    ) -> Option<StorageAccessPlan> {
+        self.find_storage_plan_matching(expression.into(), |plan| {
             accepts(plan.purpose())
                 && self
                     .input
@@ -49,39 +49,15 @@ impl Lowerer<'_> {
         })
     }
 
-    pub(in crate::lowering) fn find_storage_decision_matching(
+    pub(in crate::lowering) fn find_storage_plan_matching(
         &self,
         occurrence: bray_bound_tree::BoundExecutionSite,
-        accepts: impl Fn(bray_bound_tree::StorageAccessPlan) -> bool,
-    ) -> Option<bray_bound_tree::StorageOperationDecision> {
-        let plan = self
-            .input
+        accepts: impl Fn(StorageAccessPlan) -> bool,
+    ) -> Option<StorageAccessPlan> {
+        self.input
             .storage_plan()
             .occurrence_plans(occurrence)
-            .find(|plan| accepts(*plan))?;
-
-        let decision = self.input.storage_flow().operation(plan).unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: MissingStorageAccess {value:?}",
-                value = occurrence
-            )
-        });
-
-        // A planned access can follow a non-returning initializer. Its metadata is
-        // needed to lower that initializer before deciding whether the access executes.
-        if !matches!(
-            decision.status(),
-            StorageOperationStatus::Valid | StorageOperationStatus::Unreachable
-        ) {
-            panic!(
-                "lowering contract violation: storage decision {decision:?} for {occurrence:?}, node: {:?}",
-                occurrence
-                    .expression()
-                    .and_then(|expression| self.input.unit().view().expression(expression))
-            );
-        }
-
-        Some(decision)
+            .find(|plan| accepts(*plan))
     }
 
     pub(in crate::lowering) fn lower_access_place(
@@ -136,8 +112,11 @@ impl Lowerer<'_> {
             let result_type = self.projection_result_type(identity, &projections[..=index]);
 
             if projection == StorageProjection::OwnedTarget {
-                let mutable = self.input.storage_flow().operations().iter().any(|operation| {
-                    operation.access() == id && operation.purpose().projection_borrow_kind() == BorrowKind::Mutable
+                let plan = self.input.storage_plan();
+
+                let mutable = plan.access_plans().iter().any(|access| {
+                    access.access() == id
+                        && plan.effective_purpose(*access).projection_borrow_kind() == BorrowKind::Mutable
                 });
 
                 let kind = if mutable && self.guard_bindings.is_empty() {

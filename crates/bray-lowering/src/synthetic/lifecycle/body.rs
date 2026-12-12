@@ -167,17 +167,18 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     None
                 };
 
-                builder.set_terminator(
+                let completions = crate::cleanup_outcome::CleanupOutcome::completions(
+                    self.pending_reports.as_ref(),
+                    &mut builder,
                     end,
-                    source.clone(),
-                    MirTerminatorKind::Return {
-                        value: return_value,
-                        report: self
-                            .pending_reports
-                            .as_ref()
-                            .map(crate::cleanup_outcome::CleanupOutcome::report),
-                    },
-                );
+                    &source,
+                    return_value,
+                )
+                .map_err(|cause| self.capacity_error(cause))?;
+
+                for (block, value, report) in completions {
+                    builder.set_terminator(block, source.clone(), MirTerminatorKind::Return { value, report });
+                }
             }
             bray_ir::MirGeneratedLifecycleRole::Quiesce
             | bray_ir::MirGeneratedLifecycleRole::Destroy(_)
@@ -367,10 +368,6 @@ mod tests {
 
         fn standard_library_callable(&self, _: MirStandardLibraryHelper) -> Result<CallableInstanceData, Self::Error> {
             panic!("tuple lowering must not resolve standard-library helpers");
-        }
-
-        fn callable_completion_reports(&self, _: CallableInstanceData) -> Result<bool, Self::Error> {
-            panic!("tuple lowering selects no source invocation")
         }
 
         fn destruction_body(

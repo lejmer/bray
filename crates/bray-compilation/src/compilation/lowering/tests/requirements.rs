@@ -1296,7 +1296,7 @@ fn assert_runtime_requirements_guard_invocation(
         checks += 1;
 
         let branch = match block.terminator().kind() {
-            MirTerminatorKind::TakeCallReport { completed, .. }
+            MirTerminatorKind::CheckCallReport { completed, .. }
             | MirTerminatorKind::CheckCallOutcome { completed, .. } => mir
                 .block(completed.target())
                 .expect("predicate completion has a block")

@@ -391,13 +391,11 @@ impl MirCall {
         })
     }
 
-    /// Returns whether this immediate invocation can enter cancellation of the current run.
+    /// Returns whether this invocation can enter cancellation of the current run, which only a declared `total` excludes
+    /// for a Bray call.
     pub fn may_enter_current_run_cancellation(&self) -> bool {
         !matches!(self.result, BoundCallResult::Immediate(_))
-            || !self.has_non_unwinding_invocation()
-                && self.phase_behaviors().is_none_or(|behavior| {
-                    behavior.invocation().current_run_cancellation() == bray_symbols::CurrentRunCancellation::MayEnter
-                })
+            || self.invocation == bray_symbols::CallableInvocation::Bray && !self.has_non_unwinding_invocation()
     }
 
     /// Returns whether this call can propagate a panic through the synchronous Bray ABI.
@@ -407,6 +405,18 @@ impl MirCall {
             && matches!(self.result, BoundCallResult::Immediate(_))
             && self.intrinsic.is_none()
             && !self.has_non_unwinding_invocation()
+    }
+
+    /// Returns whether this call can complete normally and still leave a report of a cleanup incident to its caller,
+    /// which only a declared execution property excludes.
+    pub fn may_report_completion(&self) -> bool {
+        self.invocation == bray_symbols::CallableInvocation::Bray
+            && !matches!(self.target, MirCallTarget::Runtime(_) | MirCallTarget::Predicate(_))
+            && matches!(self.result, BoundCallResult::Immediate(_))
+            && self.intrinsic.is_none()
+            && self
+                .phase_behaviors()
+                .is_none_or(|behavior| behavior.invocation().may_report_completion())
     }
 
     /// Creates a checked call reconstructed from a compiled dependency.

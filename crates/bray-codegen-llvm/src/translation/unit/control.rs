@@ -155,12 +155,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 llvm(self.builder.build_switch(tag, cancelled_route, &cases))?;
             }
-            MirTerminatorKind::TakeCallReport { completed, report } => {
-                self.translate_normal_call_report(completed, report)?;
+            MirTerminatorKind::CheckCallReport { completed, reported } => {
+                self.translate_call_outcome(completed, Some(reported), None)?;
             }
-            MirTerminatorKind::CheckCallOutcome {
-                completed, panicked, cancelled, completed_report, ..
-            } => self.translate_call_panic(block, completed, completed_report.as_ref(), panicked, cancelled)?,
+            MirTerminatorKind::CheckCallOutcome { completed, reported, panicked, cancelled, .. } => {
+                if self.ends_with_empty_admission(block) {
+                    return self.translate_goto(completed);
+                }
+
+                self.translate_call_outcome(completed, reported.as_deref(), Some((panicked, cancelled)))?;
+            }
         }
 
         Ok(())
