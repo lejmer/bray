@@ -13,6 +13,8 @@ pub struct BodyFacts {
     order: Box<[MirBlockId]>,
     positions: Box<[Option<usize>]>,
     predecessors: Box<[Box<[MirBlockId]>]>,
+    /// How many ways there are into each block, with each edge and suspension counted on its own.
+    entries: Box<[usize]>,
     dominators: Box<[usize]>,
     operation_blocks: HashMap<MirOperationId, MirBlockId>,
     edges: ImplicitEdges,
@@ -31,12 +33,17 @@ impl BodyFacts {
         let mut positions = vec![None; unit.blocks().len()].into_boxed_slice();
 
         let mut predecessors = vec![Vec::new(); unit.blocks().len()];
+        let mut entries = vec![0; unit.blocks().len()].into_boxed_slice();
+
+        entries[block_index(unit.entry())] = 1;
 
         for (position, block) in order.iter().enumerate() {
             positions[block_index(*block)] = Some(position);
 
             edges.successors(unit, *block).into_iter().for_each(|successor| {
                 let incoming: &mut Vec<_> = &mut predecessors[block_index(successor)];
+
+                entries[block_index(successor)] += 1;
 
                 if incoming.last() != Some(block) {
                     incoming.push(*block);
@@ -54,6 +61,7 @@ impl BodyFacts {
         Self {
             order,
             positions,
+            entries,
             dominators,
             operation_blocks,
             edges,
@@ -75,6 +83,11 @@ impl BodyFacts {
     /// Returns the reachable blocks with an edge to a block, in reverse postorder.
     pub fn predecessors(&self, block: MirBlockId) -> &[MirBlockId] {
         &self.predecessors[block_index(block)]
+    }
+
+    /// Returns whether paths that enter a block can only do so in one place.
+    pub(super) fn has_one_entry(&self, block: MirBlockId) -> bool {
+        self.entries[block_index(block)] == 1
     }
 
     /// Returns the block a location lies in.

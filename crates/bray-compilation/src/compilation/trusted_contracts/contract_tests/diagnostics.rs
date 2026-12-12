@@ -135,11 +135,8 @@ fn conflicting_borrows_retain_callable_signatures() {
                 return None;
             };
 
-            let bray_diagnostics::DiagnosticType::Borrow { target, .. } = access.reached_type() else {
-                return None;
-            };
-
-            matches!(target.as_ref(), bray_diagnostics::DiagnosticType::Callable { .. }).then_some(target.as_ref())
+            matches!(access.reached_type(), bray_diagnostics::DiagnosticType::Callable { .. })
+                .then_some(access.reached_type())
         })
         .unwrap_or_else(|| panic!("the conflict must retain its callback signature: {diagnostics:#?}"));
 
@@ -203,17 +200,12 @@ fn conflicting_borrows_retain_the_concrete_target_and_capability() {
                 let DiagnosticArgValue::StorageAccess(access) = argument.value() else {
                     return false;
                 };
-                let bray_diagnostics::DiagnosticType::Borrow {
-                    kind: bray_diagnostics::DiagnosticBorrowKind::Mutable,
-                    target,
-                } = access.reached_type()
-                else {
-                    return false;
-                };
-                matches!(target.as_ref(), bray_diagnostics::DiagnosticType::Named(named)
+
+                access.purpose() == bray_diagnostics::DiagnosticStorageAccessPurpose::MutableBorrow
+                    && matches!(access.reached_type(), bray_diagnostics::DiagnosticType::Named(named)
                 if named.path().last().map(bray_diagnostics::DiagnosticName::as_str) == Some("Slot"))
             }),
-        "the conflict must retain &mut Slot: {diagnostics:#?}"
+        "the conflict must name a mutable borrow of Slot: {diagnostics:#?}"
     );
 }
 

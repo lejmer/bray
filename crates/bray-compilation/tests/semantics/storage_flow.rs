@@ -32,11 +32,9 @@ fn storage_errors_in_both_branches_publish_in_graph_order() {
     "#;
 
     let compilation = compilation(source);
-    let key = crate::test_support::source_function_body_key(&compilation, "caller");
-    let checked = compilation.storage_flow(key).expect("fixture caller checks storage");
 
-    let rejected = checked
-        .diagnostics()
+    let rejected = compilation
+        .check_diagnostics()
         .errors()
         .enumerate()
         .map(|(index, diagnostic)| {
@@ -715,31 +713,16 @@ fn storage_flow_rejects_use_after_move() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
+    let diagnostics = compilation.check_diagnostics();
 
-    let analysis = match compilation.storage_flow(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("storage-flow checking must publish: {error:?}"),
-    };
-
-    assert!(
-        analysis
-            .value()
-            .operations()
-            .iter()
-            .any(|operation| operation.status() == bray_bound_tree::StorageOperationStatus::Moved),
-        "{analysis:?}"
-    );
-
-    let diagnostic = analysis
-        .diagnostics()
+    let diagnostic = diagnostics
         .by_kind(DiagnosticKind::CheckingUseOfMovedStorage)
         .next()
         .unwrap_or_else(|| panic!("use after move must produce a diagnostic"));
 
     bray_testing::assert_goal_state_diagnostic(diagnostic);
 
-    assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingUseOfMovedStorage);
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingUseOfMovedStorage);
 
     assert!(
         diagnostic
@@ -750,7 +733,7 @@ fn storage_flow_rejects_use_after_move() {
 }
 
 #[test]
-fn a_value_moved_out_through_a_loan_stays_moved_after_the_loan_ends() {
+fn a_mutable_borrow_taken_out_through_a_loan_is_usable_again_after_the_loan_ends() {
     let compilation = compilation(
         r#"
             module app;
@@ -786,12 +769,7 @@ fn a_value_moved_out_through_a_loan_stays_moved_after_the_loan_ends() {
 
     let diagnostics = compilation.check_diagnostics();
 
-    assert!(
-        diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingUseOfMovedStorage),
-        "{diagnostics:#?}"
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
 }
 
 #[test]
@@ -877,12 +855,9 @@ fn storage_flow_diagnostics_retain_nested_projection_paths() {
         "}\n",
     ));
 
-    let flow = compilation
-        .storage_flow(source_callable_body_key(&compilation))
-        .unwrap_or_else(|error| panic!("nested storage flow must publish: {error:?}"));
+    let diagnostics = compilation.check_diagnostics();
 
-    let diagnostic = flow
-        .diagnostics()
+    let diagnostic = diagnostics
         .by_kind(DiagnosticKind::CheckingUseOfMovedStorage)
         .next()
         .unwrap_or_else(|| panic!("nested use after move must be diagnosed"));
@@ -900,7 +875,7 @@ fn storage_flow_diagnostics_retain_nested_projection_paths() {
         matches!(projection, DiagnosticStorageProjection::ProductField(name) if name == "inner")
     }));
 
-    assert_goal_state_diagnostic_kind(flow.diagnostics(), DiagnosticKind::CheckingUseOfMovedStorage);
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingUseOfMovedStorage);
 }
 
 #[test]
@@ -1474,4 +1449,38 @@ fn recovered_scoped_bodies_report_only_their_body_diagnostic() {
             }
         }
     }
+}
+
+#[test]
+fn a_loop_cannot_move_the_same_value_twice() {
+    let compilation = compilation(
+        r#"
+            module app;
+
+            struct Token { value: i32; }
+
+            func take(pos token: Token) {}
+
+            func caller(pos again: bool)
+            {
+                let token: Token = { value = 1 };
+
+                while again
+                {
+                    take(token);
+                }
+            }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    let [diagnostic] = diagnostics.iter().collect::<Vec<_>>()[..] else {
+        panic!("the second iteration moves a value that is gone: {diagnostics:#?}");
+    };
+
+    assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingUseOfMovedStorage);
+
+    // The move is where the error already points.
+    assert!(diagnostic.related_locations().is_empty());
 }

@@ -72,7 +72,7 @@ impl Compilation {
         Ok(Some(Arc::clone(lowered)))
     }
 
-    fn lowered_unit_with_cancellation(
+    pub(in crate::compilation) fn lowered_unit_with_cancellation(
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
@@ -174,7 +174,8 @@ impl Compilation {
             asserted_postconditions.diagnostics(),
         ]);
 
-        if diagnostics.has_errors() {
+        // A body with a syntax error has no errors of its own here, but also no complete tree to lower.
+        if diagnostics.has_errors() || behavior.result().value().is_recovered() {
             return Ok((DiagnosticResult::new(None, diagnostics), Box::new([])));
         }
 
@@ -242,7 +243,16 @@ impl Compilation {
 
         let mir = result.map_err(lowering_error)?;
 
-        let mir = self.elaborate_lowered_body(mir, key, storage.result().value(), cancellation)?;
+        let mir = match self.elaborate_lowered_body(mir, key, storage.result().value(), cancellation)? {
+            Ok(mir) => mir,
+            Err(errors) => {
+                return Ok((
+                    DiagnosticResult::new(None, DiagnosticBag::merged_all([&diagnostics, &errors])),
+                    Box::new([]),
+                ));
+            }
+        };
+
         let mir = self.prune_lowered_cleanup(mir, body.result().value().asynchronous(), cancellation)?;
         let mir = self.lay_out_receiver_record(mir)?;
 

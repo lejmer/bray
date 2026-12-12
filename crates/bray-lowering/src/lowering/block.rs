@@ -1,6 +1,6 @@
 use bray_bound_tree::{BoundBlockExpression, BoundBlockId, BoundBlockItem, BoundExpressionId, BoundLocalBinding};
-use bray_ir::{MirBlockId, MirEdge, MirOperand, MirSourceAnchor};
-use bray_symbols::TypeId;
+use bray_ir::{MirBlockId, MirEdge, MirOperand, MirOperationKind, MirSourceAnchor};
+use bray_symbols::{BorrowKind, TypeData, TypeId};
 
 use super::LoweringError;
 use super::lowerer::{Lowerer, YieldTarget};
@@ -86,7 +86,13 @@ impl Lowerer<'_> {
                     BoundBlockItem::LocalConstant(_) => {
                         LoweredExpression::continuing(current, None, Self::retained_source(&source))
                     }
-                    BoundBlockItem::Expression(expression) => self.lower_expression(*expression, current)?,
+                    BoundBlockItem::Expression(expression) => {
+                        let lowered = self.lower_expression(*expression, current)?;
+
+                        self.observe_unused(&lowered)?;
+
+                        lowered
+                    }
                 };
 
                 let Some(continuation) = lowered.block else {
@@ -172,6 +178,38 @@ impl Lowerer<'_> {
         self.yield_targets.pop();
 
         completion
+    }
+
+    /// Observes the place that a statement names without using its value.
+    ///
+    /// No operation would need the value, so the body check couldn't tell that the program reads the place.
+    fn observe_unused(&mut self, lowered: &LoweredExpression) -> Result<(), LoweringError> {
+        let LoweredExpression {
+            block: Some(block),
+            value: Some(MirOperand::Copy(place) | MirOperand::Move(place)),
+            source,
+        } = lowered
+        else {
+            return Ok(());
+        };
+
+        if place.access().is_none() {
+            return Ok(());
+        }
+
+        let borrow = self
+            .input
+            .semantic_values()
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: place.ty() })?;
+
+        self.builder.push_operation(
+            *block,
+            Self::retained_source(source),
+            MirOperationKind::Borrow { kind: BorrowKind::Shared, place: place.clone() },
+            Some(borrow),
+        )?;
+
+        Ok(())
     }
 
     fn lower_local_binding(

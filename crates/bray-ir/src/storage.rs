@@ -1,7 +1,9 @@
 use std::borrow::Cow;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use bray_base::shared_slice;
+use bray_bound_tree::StorageAccessId;
 use bray_symbols::{StaticReferenceSelection, TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId};
 
 use crate::{MirFieldReference, MirOperand, MirSourceAnchor, MirStorageId};
@@ -207,11 +209,28 @@ impl MirProjection {
 }
 
 /// A typed addressable storage location and its projections.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct MirPlace {
     storage: MirStorageId,
     projections: Arc<[MirProjection]>,
     ty: TypeId,
+    /// The planned access that the program reaches the place with. It says where the place comes from and not which
+    /// place it is, so equal places can come from different accesses.
+    access: Option<StorageAccessId>,
+}
+
+impl PartialEq for MirPlace {
+    fn eq(&self, other: &Self) -> bool {
+        (self.storage, &self.projections, self.ty) == (other.storage, &other.projections, other.ty)
+    }
+}
+
+impl Eq for MirPlace {}
+
+impl Hash for MirPlace {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        (self.storage, &self.projections, self.ty).hash(state);
+    }
 }
 
 impl MirPlace {
@@ -271,7 +290,16 @@ impl MirPlace {
             storage,
             projections: shared_slice(projections),
             ty,
+            access: None,
         }
+    }
+
+    /// Records the planned access that the program reaches the place with.
+    #[must_use]
+    pub const fn with_access(mut self, access: Option<StorageAccessId>) -> Self {
+        self.access = access;
+
+        self
     }
 
     /// Returns a new place extending this checked path by one typed projection.
@@ -279,7 +307,7 @@ impl MirPlace {
         // A projected place owns its path independently of the retained parent place.
         let projections = self.projections.iter().cloned().chain([MirProjection::new(kind, self.ty, ty)]);
 
-        Self::new(self.storage, projections, ty)
+        Self::new(self.storage, projections, ty).with_access(self.access)
     }
 
     /// Returns the root storage allocation.
@@ -295,6 +323,12 @@ impl MirPlace {
     /// Returns the checked type after applying every projection.
     pub const fn ty(&self) -> TypeId {
         self.ty
+    }
+
+    /// Returns the planned access that the program reaches the place with, or that the place extends. `None` when
+    /// lowering made the place for itself.
+    pub const fn access(&self) -> Option<StorageAccessId> {
+        self.access
     }
 }
 

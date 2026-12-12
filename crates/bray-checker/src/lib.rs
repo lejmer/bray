@@ -27,7 +27,7 @@ mod selection;
 mod semantic_context;
 mod service;
 mod storage;
-pub use storage::projected_storage_type;
+pub use storage::{projected_storage_type, rejected_access_diagnostics};
 mod target;
 mod target_control;
 mod trusted_contracts;

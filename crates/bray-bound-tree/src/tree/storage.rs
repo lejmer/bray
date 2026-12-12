@@ -4,9 +4,9 @@ use std::sync::Arc;
 use bray_symbols::AnyLocalSymbolId;
 
 use crate::{
-    BoundBlock, BoundBlockId, BoundBlockItem, BoundCallableBody, BoundCallableBodyId, BoundExpression,
-    BoundExpressionId, BoundPattern, BoundPatternId, BoundStructuredExpressionKind, BoundUnitId, BoundUnitKey,
-    BoundUnitView,
+    BoundBlock, BoundBlockId, BoundBlockItem, BoundCallableBody, BoundCallableBodyId, BoundCallableBodyKind,
+    BoundExpression, BoundExpressionId, BoundPattern, BoundPatternId, BoundStructuredExpressionKind, BoundUnitId,
+    BoundUnitKey, BoundUnitView,
 };
 
 /// Immutable bound nodes for one checked semantic unit.
@@ -80,6 +80,16 @@ impl BoundTree {
     /// Returns blocks with their unit-local identities.
     pub fn blocks(&self) -> impl ExactSizeIterator<Item = (BoundBlockId, &BoundBlock)> {
         unit_entries(self.unit, &self.blocks, BoundBlockId::from_slot)
+    }
+
+    /// Returns whether an error in the source left a part of the tree incomplete.
+    pub fn is_recovered(&self) -> bool {
+        self.expressions.iter().any(BoundExpression::is_recovered)
+            || self.blocks.iter().any(BoundBlock::is_recovered)
+            || self
+                .callable_bodies
+                .iter()
+                .any(|body| matches!(body.kind(), BoundCallableBodyKind::Error(_)))
     }
 
     /// Returns the initializer of each local binding and named local constant.

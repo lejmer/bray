@@ -2,7 +2,6 @@ mod admission;
 mod check;
 mod collector;
 mod completion;
-mod diagnostics;
 mod invalidation;
 mod lifetimes;
 mod operation;

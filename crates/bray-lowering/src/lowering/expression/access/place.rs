@@ -155,7 +155,7 @@ impl Lowerer<'_> {
 
         Ok(LoweredPlace::Continuing {
             block: current,
-            place: MirPlace::new(storage, lowered, source_type),
+            place: MirPlace::new(storage, lowered, source_type).with_access(Some(id)),
         })
     }
 
@@ -377,7 +377,7 @@ impl Lowerer<'_> {
             source_type = self.append_reached_dereference(source_type, reached_type, &mut lowered);
         }
 
-        Ok(MirPlace::new(root.storage(), lowered, source_type))
+        Ok(MirPlace::new(root.storage(), lowered, source_type).with_access(Some(id)))
     }
 
     pub(in crate::lowering) fn storage_identity_type(&self, identity: StorageIdentityId) -> TypeId {

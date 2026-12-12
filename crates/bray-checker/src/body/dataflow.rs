@@ -117,24 +117,16 @@ impl<S: Clone> BackwardResults<S> {
         &self.entries[block_index(block)]
     }
 
-    /// Visits the state before each operation of a block and before its terminator, in execution order.
+    /// Visits the state before a block's terminator and before each of its operations, from the last to the first.
     pub fn replay<A: BackwardAnalysis<State = S>>(
         &self,
         analysis: &A,
         unit: &MirUnit,
         facts: &BodyFacts,
         block: MirBlockId,
-        mut visit: impl FnMut(BodyLocation, &S),
+        visit: impl FnMut(BodyLocation, &S),
     ) {
-        let mut states = Vec::with_capacity(body_block(unit, block).operations().len() + 1);
-
-        visit_backward(unit, facts, analysis, &self.entries, block, |location, state| {
-            states.push((location, state.clone()));
-        });
-
-        for (location, state) in states.iter().rev() {
-            visit(*location, state);
-        }
+        visit_backward(unit, facts, analysis, &self.entries, block, visit);
     }
 }
 

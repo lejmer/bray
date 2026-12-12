@@ -1,6 +1,6 @@
 use bray_bound_tree::{BoundExpressionId, SelectedOperation, StorageAccessPurpose, StorageIdentity};
 use bray_ir::{MirBlockId, MirOperand, MirPlace, MirProjection, MirProjectionKind};
-use bray_symbols::{AnySymbolId, TypeData};
+use bray_symbols::{AnySymbolId, BorrowKind, TypeData};
 
 use super::super::LoweringError;
 use super::super::block::LoweredExpression;
@@ -107,14 +107,18 @@ impl Lowerer<'_> {
                             *target,
                         )],
                         *target,
-                    );
+                    )
+                    .with_access(Some(plan.access()));
                 }
             }
 
-            let borrowed = matches!(lowerer.input.semantic_values().type_data(place.ty()), TypeData::Borrow { .. });
+            let borrowed = match lowerer.input.semantic_values().type_data(place.ty()) {
+                TypeData::Borrow { kind, .. } => Some(*kind),
+                _ => None,
+            };
 
             let block = if purpose == StorageAccessPurpose::Move
-                && !borrowed
+                && borrowed.is_none()
                 && bray_bound_tree::storage_expression_republishes_destructor_receiver(
                     lowerer.input.unit(),
                     lowerer.input.storage_plan(),
@@ -128,7 +132,8 @@ impl Lowerer<'_> {
             };
 
             let operand = match purpose {
-                StorageAccessPurpose::Move if borrowed => MirOperand::Copy(place),
+                // Any number of copies of a shared borrow can exist.
+                StorageAccessPurpose::Move if borrowed == Some(BorrowKind::Shared) => MirOperand::Copy(place),
                 StorageAccessPurpose::Move => MirOperand::Move(place),
                 StorageAccessPurpose::Read
                 | StorageAccessPurpose::Copy

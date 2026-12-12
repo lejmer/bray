@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
     BoundDependencyRequirementKind, BoundDependencySubject, BoundExecutionSite, BoundExpressionId, StorageAccessId,
-    StorageAccessPurpose,
 };
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind};
 use bray_symbols::TypeId;
@@ -20,7 +19,6 @@ pub(super) enum DiagnosticSubject {
 }
 
 pub(super) enum DiagnosticArgument {
-    StorageAccess(StorageAccessId, StorageAccessPurpose),
     ActualType(TypeId),
 }
 
@@ -133,14 +131,6 @@ impl<Upstream> BlockChecks<Upstream> {
             let diagnostic = diagnostic.with_id(id);
 
             let diagnostic = match argument {
-                Some(DiagnosticArgument::StorageAccess(access, purpose)) => {
-                    diagnostic.with_arg(DiagnosticArg::storage_access(crate::storage::diagnostic_storage_access(
-                        collector.request,
-                        collector.storage,
-                        access,
-                        purpose,
-                    )?))
-                }
                 Some(DiagnosticArgument::ActualType(ty)) => diagnostic.with_arg(DiagnosticArg::actual_type(
                     crate::diagnostic::diagnostic_type(collector.request.context(), ty)?,
                 )),

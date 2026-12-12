@@ -7,11 +7,12 @@ use bray_ir::{
 };
 use bray_symbols::{SemanticValueStoreError, TypeId};
 
+use super::accesses::BodyOwnership;
 use super::cleanup::{PathCleanup, ValueEnd, cleanup_order};
-use super::dataflow::{BodyLocation, solve_forward};
+use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
 use super::initialization::InitializationAnalysis;
-use super::loans::{LoanAnalysis, Loans};
+use super::loans::{BodyLoans, LoanAnalysis};
 use super::obligations::{FinalizerPromise, Obligations};
 use super::paths::{MovePathId, PathStep};
 
@@ -41,16 +42,19 @@ pub struct CleanupTypes<'body> {
 /// whether a value's finalizer step is already complete. A value that holds nothing on any path has no end, so
 /// elaboration only removes its candidate. A value behind a dereference, an index or a slice always holds one.
 pub fn cleanup_plan(
-    unit: &MirUnit,
-    facts: &BodyFacts,
+    ownership: &BodyOwnership<'_>,
     obligations: &Obligations<'_>,
     types: &CleanupTypes<'_>,
 ) -> Result<MirCleanupPlan, SemanticValueStoreError> {
+    let BodyOwnership {
+        unit,
+        facts,
+        initialized,
+        loans: BodyLoans { loans, held },
+    } = ownership;
+
     let initialization = InitializationAnalysis::new(unit, facts);
-    let initialized = solve_forward(unit, facts, &initialization);
-    let loans = Loans::new(unit, types.carries_borrows);
-    let loan_analysis = LoanAnalysis::new(unit, &loans);
-    let held = solve_forward(unit, facts, &loan_analysis);
+    let loan_analysis = LoanAnalysis::new(unit, facts, loans);
 
     let mut ends = ValueEnds {
         unit: unit.unit(),
@@ -81,11 +85,14 @@ pub fn cleanup_plan(
                             paths.holding(place.storage(), place.projections()).map(|path| {
                                 let cleanup = PathCleanup::decide(paths, state, path);
 
-                                // The destructor of the receiver is this body.
-                                if unit
-                                    .cleanup_continuation()
-                                    .is_some_and(|continuation| continuation.receiver() == place.storage())
-                                {
+                                // The destructor of the receiver is this body. A part of it that the body replaces
+                                // ends as any other value.
+                                let is_receiver = place.projections().is_empty()
+                                    && unit
+                                        .cleanup_continuation()
+                                        .is_some_and(|continuation| continuation.receiver() == place.storage());
+
+                                if is_receiver {
                                     (path, cleanup.by_parts())
                                 } else {
                                     (path, cleanup)
@@ -101,7 +108,7 @@ pub fn cleanup_plan(
                     let mut owners = run.iter().map(|(_, owner)| owner.storage()).collect::<Vec<_>>();
 
                     owners.sort();
-                    order = cleanup_order(&loans, state, &owners);
+                    order = cleanup_order(loans, state, &owners);
                 }
             });
 
@@ -539,7 +546,9 @@ mod tests {
     };
 
     use super::{CleanupTypes, cleanup_plan};
+    use crate::body::accesses::BodyOwnership;
     use crate::body::facts::BodyFacts;
+    use crate::body::loans::BodyLoans;
     use crate::body::obligations::{FinalizerPromise, Obligations};
     use crate::body::terms::BodyTerms;
     use crate::body::test_support::{Body, NO_CLAUSES, NO_CONDITIONS, RETURN, branch, goto};
@@ -548,11 +557,14 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
+        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES);
 
-        let plan = cleanup_plan(&unit, &facts, &obligations, types).expect("test clauses decode");
+        let loans = BodyLoans::new(&unit, &facts, &constants, types.carries_borrows);
+        let ownership = BodyOwnership::new(&unit, &facts, &loans);
+        let plan = cleanup_plan(&ownership, &obligations, types).expect("test clauses decode");
 
         (unit, plan)
     }

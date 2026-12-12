@@ -118,12 +118,6 @@ where
         }
     }
 
-    let is_recovered = request
-        .unit()
-        .tree()
-        .expressions()
-        .any(|(_, expression)| expression.is_recovered());
-
     CheckerOutcome::Complete(DiagnosticResult::new(
         BodyBehaviorContributions::new(
             request.unit().unit(),
@@ -131,7 +125,7 @@ where
             calls,
             defaults,
             static_dependencies,
-            is_recovered,
+            request.unit().tree().is_recovered(),
         ),
         DiagnosticBag::new(),
     ))

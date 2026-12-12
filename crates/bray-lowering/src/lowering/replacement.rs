@@ -25,6 +25,7 @@ impl Lowerer<'_> {
         }
 
         let original = self.ownership_place(&place);
+        let access = place.access();
         let ty = place.ty();
         let source = self.expression_source(expression);
         let kind = BorrowKind::Mutable;
@@ -65,7 +66,8 @@ impl Lowerer<'_> {
                 ty,
             )],
             ty,
-        ))
+        )
+        .with_access(access))
     }
 
     pub(super) fn replace_value(

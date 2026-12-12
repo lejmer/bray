@@ -99,6 +99,14 @@ impl MirOperand {
         }
     }
 
+    /// Returns the operand that only reads this operand's value and leaves it where it is.
+    pub fn observed(&self) -> Self {
+        match self {
+            Self::Move(place) => Self::Copy(place.clone()),
+            _ => self.clone(),
+        }
+    }
+
     /// Returns whether this operand reads from the exact storage place.
     pub fn reads_from(&self, place: &MirPlace) -> bool {
         matches!(self, Self::Copy(source) | Self::Move(source) if source == place)

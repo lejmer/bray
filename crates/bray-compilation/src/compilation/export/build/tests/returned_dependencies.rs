@@ -545,7 +545,7 @@ fn owned_match_results_release_the_subject_loan() {
 
             func take_view(pos slot: &mut API.Slot) -> &Uninit<API.Control>
             {
-                let view = match &slot.control
+                let seen = match &slot.control
                 {
                     case ?storage
                     {
@@ -559,7 +559,7 @@ fn owned_match_results_release_the_subject_loan() {
 
                 API.clear(slot);
 
-                return view;
+                return seen;
             }
         "#
         .replace("API", prefix);
@@ -2907,16 +2907,13 @@ fn imported_task_owners_retain_dependencies_through_cleanup_and_consumption() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        let flow = crate::test_support::source_function_storage_flow(&consumer, "caller");
+        let checked = crate::test_support::source_function_lowering(&consumer, "caller");
 
-        if valid {
-            assert!(!flow.diagnostics().has_errors(), "{body}: {:?}", flow.diagnostics());
-        } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                flow.diagnostics(),
-                bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow,
-            );
-        }
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            checked.diagnostics(),
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow),
+            body,
+        );
     }
 }
 

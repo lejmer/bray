@@ -360,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    fn check_only_does_not_create_source_outputs_or_lower_bodies() {
+    fn check_only_does_not_create_source_outputs() {
         let compilation = compilation(IDENTITY_SOURCE);
 
         let key = source_function_body_key(&compilation, "identity");
@@ -375,8 +375,6 @@ mod tests {
                 .expect("output lookup must succeed")
                 .is_none()
         );
-
-        assert_eq!(compilation.state.lowered_units.is_published(&key), Ok(false));
     }
 
     #[test]
@@ -395,11 +393,10 @@ mod tests {
         let key = source_function_body_key(&prepared, "broken");
 
         let output = prepared
-            .source_output_unit(key.clone(), &prepared.state.cancellation)
+            .source_output_unit(key, &prepared.state.cancellation)
             .expect("invalid source must retain its completed diagnostics");
 
         assert!(output.lowered.is_none());
-        assert_eq!(prepared.state.lowered_units.is_published(&key), Ok(false));
         assert_eq!(prepared.check_diagnostics(), baseline.check_diagnostics());
     }
 

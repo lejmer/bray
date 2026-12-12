@@ -10,12 +10,6 @@ use crate::CheckerRequestContext;
 use crate::analysis::storage_flow::memory::{ReachedAccess, borrow_chain_from};
 use crate::analysis::storage_flow::model::StorageFlowState;
 
-#[derive(Clone)]
-pub(super) enum BorrowConflict {
-    Unlocated,
-    Borrows(Vec<BorrowCapabilityId>),
-}
-
 pub(super) fn overlapping_borrow_conflict<'target>(
     storage: &bray_bound_tree::StoragePlan,
     state: &StorageFlowState,
@@ -23,16 +17,14 @@ pub(super) fn overlapping_borrow_conflict<'target>(
     targets: Option<(impl Iterator<Item = &'target bray_bound_tree::StorageTarget> + Clone, bool)>,
     requested: BorrowKind,
     authorizing_borrows: &[BorrowCapabilityId],
-) -> Option<BorrowConflict> {
-    let mut conflicts = Vec::new();
-
+) -> bool {
     for active in state.active_borrows.iter().copied() {
         if authorizing_borrows.contains(&active) {
             continue;
         }
 
         let Some(capability) = storage.borrow_capability(active) else {
-            return Some(BorrowConflict::Unlocated);
+            return true;
         };
 
         if requested == BorrowKind::Shared && capability.kind() == BorrowKind::Shared {
@@ -52,11 +44,11 @@ pub(super) fn overlapping_borrow_conflict<'target>(
         };
 
         if overlaps {
-            conflicts.push(active);
+            return true;
         }
     }
 
-    (!conflicts.is_empty()).then_some(BorrowConflict::Borrows(conflicts))
+    false
 }
 
 impl<'analysis, C> StorageFlowCollector<'analysis, C>
@@ -122,13 +114,13 @@ where
         Some(referent.unwrap_or(source))
     }
 
-    pub(super) fn borrow_conflict(
+    pub(super) fn borrow_conflicts(
         &self,
         state: &StorageFlowState,
         plan: StorageAccessPlan,
         purpose: StorageAccessPurpose,
         reached: Option<&ReachedAccess>,
-    ) -> Option<BorrowConflict> {
+    ) -> bool {
         let requested = match purpose {
             StorageAccessPurpose::Borrow(kind) => Some(kind),
             StorageAccessPurpose::Write | StorageAccessPurpose::Move | StorageAccessPurpose::Assignment => {
@@ -144,25 +136,27 @@ where
             | StorageAccessPurpose::Projection => None,
         };
 
-        let requested = requested?;
+        let Some(requested) = requested else {
+            return false;
+        };
 
         let access = self.operation_access(plan, purpose);
 
         let created_borrow = self.storage.borrow_for_plan(plan);
-        let authority = self.authorizing_borrow(state, plan, purpose, reached)?;
 
-        let Some(authorizing_borrows) = borrow_chain_from(self.storage, Some(&state.memory), authority) else {
-            return Some(BorrowConflict::Unlocated);
+        let Some(authority) = self.authorizing_borrow(state, plan, purpose, reached) else {
+            return false;
         };
 
-        let inactive_authorizing_borrows = authorizing_borrows
-            .iter()
-            .copied()
-            .filter(|borrow| Some(*borrow) != created_borrow && !state.active_borrows.contains(borrow))
-            .collect::<Vec<_>>();
+        let Some(authorizing_borrows) = borrow_chain_from(self.storage, Some(&state.memory), authority) else {
+            return true;
+        };
 
-        if !inactive_authorizing_borrows.is_empty() {
-            return Some(BorrowConflict::Borrows(inactive_authorizing_borrows));
+        if authorizing_borrows
+            .iter()
+            .any(|borrow| Some(*borrow) != created_borrow && !state.active_borrows.contains(borrow))
+        {
+            return true;
         }
 
         let targets = reached

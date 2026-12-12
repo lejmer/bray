@@ -1,19 +1,4 @@
 use bray_bound_tree::StorageOperationStatus;
-use bray_diagnostics::DiagnosticKind;
-
-pub(super) const fn diagnostic_kind(status: StorageOperationStatus) -> Option<DiagnosticKind> {
-    match status {
-        StorageOperationStatus::Moved => Some(DiagnosticKind::CheckingUseOfMovedStorage),
-        StorageOperationStatus::ConflictingBorrow => Some(DiagnosticKind::CheckingConflictingBorrow),
-        StorageOperationStatus::InactiveUnionPayload => Some(DiagnosticKind::CheckingInactiveUnionPayload),
-        StorageOperationStatus::Unreachable
-        | StorageOperationStatus::Valid
-        | StorageOperationStatus::Recovered
-        | StorageOperationStatus::Uninitialized
-        | StorageOperationStatus::InactiveProjection
-        | StorageOperationStatus::NotCopyable => None,
-    }
-}
 
 pub(super) const fn more_conservative(
     current: StorageOperationStatus,
@@ -37,32 +22,5 @@ const fn status_rank(status: StorageOperationStatus) -> u8 {
         StorageOperationStatus::InactiveProjection => 6,
         StorageOperationStatus::NotCopyable => 7,
         StorageOperationStatus::ConflictingBorrow => 8,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use bray_bound_tree::StorageOperationStatus;
-    use bray_diagnostics::DiagnosticKind;
-
-    use super::diagnostic_kind;
-
-    #[test]
-    fn storage_failures_map_to_exact_structured_diagnostics() {
-        let cases = [
-            (StorageOperationStatus::Moved, DiagnosticKind::CheckingUseOfMovedStorage),
-            (
-                StorageOperationStatus::ConflictingBorrow,
-                DiagnosticKind::CheckingConflictingBorrow,
-            ),
-            (
-                StorageOperationStatus::InactiveUnionPayload,
-                DiagnosticKind::CheckingInactiveUnionPayload,
-            ),
-        ];
-
-        for (status, expected) in cases {
-            assert_eq!(diagnostic_kind(status), Some(expected));
-        }
     }
 }

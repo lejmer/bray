@@ -6,8 +6,7 @@ use bray_bound_tree::{
 };
 use bray_compiler_known::CompilerKnownOperationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticStorageProjection,
-    DiagnosticStorageRoot,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticStorageRoot,
 };
 use bray_messages::DiagnosticRenderer;
 use bray_source::SourceSpan;
@@ -157,25 +156,18 @@ fn live_mutable_custom_index_borrow_conflicts_with_shared_indexing() {
 
     let diagnostics = compilation.check_diagnostics();
 
+    // Indexing borrows the whole collection, so that borrow is what conflicts.
     let access = diagnostics
         .by_kind(DiagnosticKind::CheckingConflictingBorrow)
-        .filter_map(|diagnostic| {
-            diagnostic.args().iter().find_map(|arg| match (arg.name(), arg.value()) {
-                (DiagnosticArgName::StorageAccess, DiagnosticArgValue::StorageAccess(access)) => Some(access),
-                _ => None,
-            })
+        .flat_map(|diagnostic| diagnostic.args())
+        .find_map(|arg| match (arg.name(), arg.value()) {
+            (DiagnosticArgName::StorageAccess, DiagnosticArgValue::StorageAccess(access)) => Some(access),
+            _ => None,
         })
-        .find(|access| {
-            access.projections().iter().any(|projection| {
-                matches!(
-                    projection,
-                    DiagnosticStorageProjection::ProductField(name) if name == "value"
-                )
-            })
-        })
-        .unwrap_or_else(|| panic!("custom-index conflict must retain its exact field access"));
+        .expect("the conflict names its access");
 
-    assert_eq!(access.root(), DiagnosticStorageRoot::BorrowedStorage);
+    assert_eq!(access.root(), DiagnosticStorageRoot::Local);
+    assert!(access.projections().is_empty());
 
     assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingConflictingBorrow);
 }

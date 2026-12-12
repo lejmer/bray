@@ -12,7 +12,7 @@ use crate::{CheckerQueryError, CheckerRequestContext};
 
 use crate::analysis::id::AnalysisOperationId;
 use crate::analysis::model::{AnalysisCallPhase, AnalysisOperation, AnalysisOperationKind, AnalysisScopeExitPhase};
-use crate::analysis::storage_flow::decision::{diagnostic_kind, more_conservative};
+use crate::analysis::storage_flow::decision::more_conservative;
 use crate::analysis::storage_flow::memory::{ReachedAccess, Target};
 use crate::analysis::storage_flow::model::StorageFlowState;
 
@@ -319,9 +319,7 @@ where
             None
         };
 
-        let outcome = self.operation_status(state, plan, purpose, refinements.clone(), targets.as_ref());
-
-        let mut status = outcome.status;
+        let mut status = self.operation_status(state, plan, purpose, refinements.clone(), targets.as_ref());
 
         if matches!(
             status,
@@ -401,10 +399,6 @@ where
             .entry(plan)
             .and_modify(|current| *current = more_conservative(*current, status))
             .or_insert(status);
-
-        if let Some(kind) = diagnostic_kind(status) {
-            self.add_diagnostic(kind, plan, purpose, outcome.origin);
-        }
 
         target
     }

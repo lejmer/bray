@@ -7,8 +7,6 @@ use crate::test_support::{
 use bray_checker::semantic_unit_context;
 
 use bray_checker::SemanticUnitContext;
-use bray_diagnostics::DiagnosticKind;
-use bray_testing::assert_goal_state_diagnostic_kind;
 use std::sync::Arc;
 
 #[test]
@@ -143,7 +141,7 @@ fn dependency_contracts_reuse_the_body_semantic_publication() {
 }
 
 #[test]
-fn storage_flow_is_lazy_and_reports_overlapping_borrows() {
+fn storage_flow_is_lazy_and_finds_overlapping_borrows() {
     let compilation = compilation(concat!(
         "module app;\n",
         "func main()\n",
@@ -173,16 +171,6 @@ fn storage_flow_is_lazy_and_reports_overlapping_borrows() {
             .any(|operation| { operation.status() == bray_bound_tree::StorageOperationStatus::ConflictingBorrow }),
         "{analysis:?}"
     );
-
-    let diagnostic = analysis
-        .diagnostics()
-        .by_kind(DiagnosticKind::CheckingConflictingBorrow)
-        .next()
-        .unwrap_or_else(|| panic!("overlapping borrows must produce a diagnostic"));
-
-    bray_testing::assert_goal_state_diagnostic(diagnostic);
-
-    assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingConflictingBorrow);
 
     let repeated = match compilation.storage_flow(key.clone()) {
         Ok(analysis) => analysis,
