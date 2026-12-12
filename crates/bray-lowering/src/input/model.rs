@@ -337,21 +337,6 @@ impl<'unit> LoweringInput<'unit> {
             .cleanup_may_fail(bray_bound_tree::StorageExitPoint::new(scope, exit), kind)
     }
 
-    /// Returns storage occurrences whose cleanup lowering guards by their runtime initialization state: the owners a
-    /// suspended frame's cancellation broadcast reaches, and a destructor's receiver.
-    pub(crate) fn initialization_guards(&self) -> impl Iterator<Item = StorageAccessId> + '_ {
-        self.async_analysis
-            .suspensions()
-            .iter()
-            .flat_map(|suspension| suspension.cancellation_broadcast().iter().copied())
-            .chain(self.storage.identity_entries().filter_map(|(identity, _)| {
-                bray_bound_tree::storage_identity_is_destructor_receiver(self.unit, self.storage, identity)
-                    .then(|| self.storage.root_access(identity))
-                    .flatten()
-            }))
-            .filter(|access| !self.elides_generator_storage(*access))
-    }
-
     /// Returns the checked represented-part partition borrowed from async analysis.
     pub(crate) fn cleanup_parts(
         &self,

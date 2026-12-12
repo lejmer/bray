@@ -1,6 +1,6 @@
 use hashbrown::HashMap;
 
-use bray_ir::{MirBlockId, MirOperationId, MirUnit};
+use bray_ir::{MirBlockId, MirOperationId, MirTerminatorKind, MirUnit};
 
 use super::dataflow::BodyLocation;
 use super::paths::MovePaths;
@@ -13,13 +13,15 @@ pub struct BodyFacts {
     predecessors: Box<[Box<[MirBlockId]>]>,
     dominators: Box<[usize]>,
     operation_blocks: HashMap<MirOperationId, MirBlockId>,
+    broadcasts: HashMap<BodyLocation, MirBlockId>,
     move_paths: MovePaths,
 }
 
 impl BodyFacts {
     /// Computes the facts of one body.
     pub fn new(unit: &MirUnit) -> Self {
-        let order = reverse_postorder(unit);
+        let broadcasts = broadcasts(unit);
+        let order = reverse_postorder(unit, &broadcasts);
         let mut positions = vec![None; unit.blocks().len()].into_boxed_slice();
 
         let mut predecessors = vec![Vec::new(); unit.blocks().len()];
@@ -27,7 +29,7 @@ impl BodyFacts {
         for (position, block) in order.iter().enumerate() {
             positions[block_index(*block)] = Some(position);
 
-            successors(unit, *block).into_iter().for_each(|successor| {
+            successors(unit, &broadcasts, *block).into_iter().for_each(|successor| {
                 let incoming: &mut Vec<_> = &mut predecessors[block_index(successor)];
 
                 if incoming.last() != Some(block) {
@@ -48,6 +50,7 @@ impl BodyFacts {
             positions,
             dominators,
             operation_blocks,
+            broadcasts,
             predecessors: predecessors.into_iter().map(Vec::into_boxed_slice).collect(),
             move_paths: MovePaths::new(unit),
         }
@@ -99,6 +102,12 @@ impl BodyFacts {
         }
 
         position == dominator
+    }
+
+    /// Returns the block that cancels the tasks a frame owns while it is suspended at a location. The frame can suspend
+    /// at a `Suspend` terminator, and inside an operation whose cleanup may have to wait.
+    pub fn broadcast(&self, location: BodyLocation) -> Option<MirBlockId> {
+        self.broadcasts.get(&location).copied()
     }
 
     /// Returns the body's move paths.
@@ -160,22 +169,64 @@ fn immediate_dominators(
     dominators.into_boxed_slice()
 }
 
-fn successors(unit: &MirUnit, block: MirBlockId) -> Vec<MirBlockId> {
+/// Finds the broadcast block of every location where the body's frame can suspend.
+fn broadcasts(unit: &MirUnit) -> HashMap<BodyLocation, MirBlockId> {
+    let mut broadcasts = HashMap::new();
+
+    let Some(descriptor) = unit.frame_descriptor() else {
+        return broadcasts;
+    };
+
+    for (block, data) in unit.blocks_with_ids() {
+        if let MirTerminatorKind::Suspend { resume_state, .. } = data.terminator().kind() {
+            let state = descriptor
+                .states()
+                .iter()
+                .find(|state| state.state() == *resume_state)
+                .unwrap_or_else(|| panic!("{block:?} suspends into state {resume_state:?} of its frame"));
+
+            broadcasts.insert(BodyLocation::Terminator(block), state.retention().broadcast());
+        }
+    }
+
+    for (id, operation) in unit.operations_with_ids() {
+        operation.kind().for_each_retained_block(|broadcast| {
+            broadcasts.insert(BodyLocation::Operation(id), broadcast);
+        });
+    }
+
+    broadcasts
+}
+
+/// Returns the blocks that can run after a block or while the frame is suspended in it.
+fn successors(unit: &MirUnit, broadcasts: &HashMap<BodyLocation, MirBlockId>, block: MirBlockId) -> Vec<MirBlockId> {
     let mut successors = Vec::new();
 
-    unit.block(block)
-        .unwrap_or_else(|| panic!("successor {block:?} belongs to the checked body"))
-        .terminator()
+    let data = unit
+        .block(block)
+        .unwrap_or_else(|| panic!("successor {block:?} belongs to the checked body"));
+
+    data.terminator()
         .kind()
         .for_each_successor(|successor| successors.push(successor));
+
+    if !broadcasts.is_empty() {
+        let suspensions = data
+            .operations()
+            .iter()
+            .map(|operation| BodyLocation::Operation(*operation))
+            .chain([BodyLocation::Terminator(block)]);
+
+        successors.extend(suspensions.filter_map(|location| broadcasts.get(&location).copied()));
+    }
 
     successors
 }
 
-fn reverse_postorder(unit: &MirUnit) -> Box<[MirBlockId]> {
+fn reverse_postorder(unit: &MirUnit, broadcasts: &HashMap<BodyLocation, MirBlockId>) -> Box<[MirBlockId]> {
     let mut visited = vec![false; unit.blocks().len()];
     let mut postorder = Vec::with_capacity(unit.blocks().len());
-    let mut stack = vec![(unit.entry(), successors(unit, unit.entry()), 0)];
+    let mut stack = vec![(unit.entry(), successors(unit, broadcasts, unit.entry()), 0)];
 
     visited[block_index(unit.entry())] = true;
 
@@ -190,7 +241,7 @@ fn reverse_postorder(unit: &MirUnit) -> Box<[MirBlockId]> {
         *position += 1;
 
         if !std::mem::replace(&mut visited[block_index(successor)], true) {
-            stack.push((successor, successors(unit, successor), 0));
+            stack.push((successor, successors(unit, broadcasts, successor), 0));
         }
     }
 

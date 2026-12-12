@@ -190,13 +190,6 @@ fn implicit_async_cleanup_retains_pending_owners_and_dependencies() {
             .find(|point| point.occurrence() == bray_bound_tree::BoundExecutionSite::Cleanup(task_exit.exit()))
             .expect("the task's lifecycle resolution may suspend");
 
-        assert!(
-            task_point
-                .cancellation_broadcast()
-                .iter()
-                .any(|access| plan.root_identity(*access) == Some(pending))
-        );
-
         assert_eq!(
             task_point
                 .deferred_calls()
@@ -222,19 +215,6 @@ fn implicit_async_cleanup_retains_pending_owners_and_dependencies() {
                 assert!(point.retained_subjects().contains(dependency));
                 assert!(analysis.value().frame_dependencies().contains(dependency));
             }
-
-            for access in point.cancellation_broadcast() {
-                assert!(
-                    state.initialization().is_live(
-                        storage
-                            .value()
-                            .root_identity(*access)
-                            .expect("fixture storage access must retain its root identity")
-                    )
-                );
-            }
-
-            assert!(!point.cancellation_broadcast().is_empty());
         }
     }
 }

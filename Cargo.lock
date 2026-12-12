@@ -223,6 +223,7 @@ dependencies = [
  "bray-mir-construction",
  "bray-numeric",
  "bray-parser",
+ "bray-runtime-interface",
  "bray-source",
  "bray-symbols",
  "bray-syntax",

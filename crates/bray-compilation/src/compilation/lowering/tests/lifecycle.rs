@@ -2016,19 +2016,6 @@ fn frame_broadcast_visits_captures_during_shielded_scoped_exit() {
 
     let key = source_function_body_key(&compilation, "caller");
 
-    let checked = compilation
-        .async_analysis(key.clone())
-        .expect("fixture callable must complete async analysis");
-
-    let exit = checked
-        .value()
-        .suspensions()
-        .iter()
-        .find(|suspension| matches!(suspension.occurrence(), bray_bound_tree::BoundExecutionSite::ScopedExit(_)))
-        .expect("fixture lookup must find its expected value");
-
-    assert!(!exit.cancellation_broadcast().is_empty());
-
     let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
     let mir = lowered_mir(&lowered);
@@ -2055,13 +2042,29 @@ fn frame_broadcast_visits_captures_during_shielded_scoped_exit() {
         ) {
             shielded = true;
 
-            let entry = mir
-                .block(
-                    frame.states()[usize::try_from(resume_state.raw())
-                        .expect("fixture value must fit the requested representation")]
-                    .entry(),
-                )
-                .expect("fixture MIR block must exist");
+            let state = &frame.states()
+                [usize::try_from(resume_state.raw()).expect("fixture value must fit the requested representation")];
+
+            let cancels_task = bray_ir::reachable_blocks(mir, [state.retention().broadcast()], &Default::default())
+                .into_iter()
+                .flat_map(|block| mir.block(block).expect("fixture MIR block must exist").operations())
+                .any(|operation| {
+                    matches!(
+                        mir.operation(*operation).expect("fixture MIR operation must exist").kind(),
+                        MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::TaskCancellation, place, .. }
+                            if matches!(
+                                mir.storage(place.storage()).expect("fixture MIR storage must exist").kind(),
+                                bray_ir::MirStorageKind::Parameter(0)
+                            )
+                    )
+                });
+
+            assert!(
+                cancels_task,
+                "cancelling the suspended exit reaches the task the caller still owns"
+            );
+
+            let entry = mir.block(state.entry()).expect("fixture MIR block must exist");
 
             assert!(
                 !entry.operations().iter().any(|operation| matches!(

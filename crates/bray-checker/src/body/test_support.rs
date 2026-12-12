@@ -3,9 +3,12 @@
 use std::sync::Arc;
 
 use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirProjectionKind,
-    MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind, MirValueId,
+    MirBinaryOperator, MirBlockId, MirBlockKind, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase, MirEdge,
+    MirFrameDescriptor, MirFrameRetention, MirFrameState, MirFrameStateId, MirOperand, MirOperationKind, MirPlace,
+    MirProjectionKind, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind, MirSuspensionKind,
+    MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind, MirValueId,
 };
+use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion};
 use bray_symbols::{BorrowKind, TypeId};
 
 use super::dataflow::{BodyLocation, solve_forward};
@@ -22,16 +25,34 @@ pub(super) struct Body {
     pub(super) source: MirSourceAnchor,
     pub(super) ty: TypeId,
     pub(super) values: bray_symbols::SemanticValueStore,
+    /// The states in which a suspended frame waits, for the body of an async callable.
+    suspensions: Option<Vec<MirFrameState>>,
 }
+
+const FRAME: ProtectedAsyncFrameId = ProtectedAsyncFrameId::new([7; 32]);
+
+const ABI: RuntimeAbiVersion = RuntimeAbiVersion::new(1, 0);
 
 impl Body {
     pub(super) fn new() -> Self {
+        Self::of_kind(MirUnitKind::Synchronous)
+    }
+
+    /// Starts the body of an async callable.
+    pub(super) fn frame() -> Self {
+        Self {
+            suspensions: Some(Vec::new()),
+            ..Self::of_kind(MirUnitKind::ProtectedAsyncFrame(FRAME))
+        }
+    }
+
+    fn of_kind(kind: MirUnitKind) -> Self {
         let bound = bray_testing::test_bound_unit(7);
 
         let builder = MirUnitBuilder::for_bound(
             bray_mir_construction::MirConstructionCapability::obtain(),
             bound.identity(),
-            MirUnitKind::Synchronous,
+            kind,
             bray_testing::test_mir_target(),
         );
 
@@ -46,6 +67,7 @@ impl Body {
             source: MirSourceAnchor::from(bound.key().source()),
             ty,
             values,
+            suspensions: None,
         }
     }
 
@@ -125,6 +147,57 @@ impl Body {
             .expect("test operation fits");
 
         self.builder.mark_cleanup_candidate(block);
+    }
+
+    /// Places a cleanup candidate that may suspend the frame. `broadcast` cancels the frame's tasks meanwhile.
+    pub(super) fn suspending_cleanup(&mut self, block: MirBlockId, place: &MirPlace, broadcast: MirBlockId) {
+        let [state, report] = [
+            self.storage(MirStorageKind::Temporary),
+            self.storage(MirStorageKind::Temporary),
+        ];
+
+        let retention = Arc::new(MirFrameRetention::new(broadcast, []));
+        let collection = MirCleanupCollection::new(state, report).with_retention(Some(retention));
+
+        self.builder
+            .push_operation(
+                block,
+                self.source.clone(),
+                MirOperationKind::Cleanup {
+                    phase: MirCleanupPhase::LifecycleResolution,
+                    place: place.clone(),
+                    collection: Some(Box::new(collection)),
+                },
+                None,
+            )
+            .expect("test operation fits");
+
+        self.builder.mark_cleanup_candidate(block);
+    }
+
+    /// Ends `block` by suspending the frame until it resumes in `resume`. `broadcast` cancels the frame's tasks meanwhile.
+    pub(super) fn suspend(&mut self, block: MirBlockId, broadcast: MirBlockId, resume: MirBlockId) {
+        let cancelled = self.block();
+
+        self.end(cancelled, RETURN);
+
+        let suspensions = self.suspensions.as_mut().expect("only a frame suspends");
+        let state = MirFrameStateId::new(u32::try_from(suspensions.len() + 1).expect("test state fits"));
+
+        suspensions.push(MirFrameState::new(state, resume, MirFrameRetention::new(broadcast, [])));
+
+        self.end(
+            block,
+            MirTerminatorKind::Suspend {
+                kind: MirSuspensionKind::Yield,
+                payload: None,
+                resume_state: state,
+                resume: MirEdge::new(resume, []),
+                cancellation: MirCleanupEdge::new(MirCleanupPhase::TaskCancellation, MirEdge::new(cancelled, [])),
+                registration: MirRuntimeReference::new(RuntimeAbiRole::SuspensionRegistration, ABI),
+                wake: MirRuntimeReference::new(RuntimeAbiRole::Wake, ABI),
+            },
+        );
     }
 
     pub(super) fn destroy(&mut self, block: MirBlockId, place: &MirPlace) {
@@ -227,7 +300,9 @@ impl Body {
     }
 
     /// Finishes the body and returns the store that owns its constants.
-    pub(super) fn finish_with_constants(self, entry: MirBlockId) -> (MirUnit, bray_symbols::SemanticValueStore) {
+    pub(super) fn finish_with_constants(mut self, entry: MirBlockId) -> (MirUnit, bray_symbols::SemanticValueStore) {
+        self.describe_frame(entry);
+
         (self.builder.finish(entry), self.values)
     }
 
@@ -236,7 +311,27 @@ impl Body {
     }
 
     pub(super) fn finish(self, entry: MirBlockId) -> MirUnit {
-        self.builder.finish(entry)
+        self.finish_with_constants(entry).0
+    }
+
+    /// Describes the frame of an async body: the state it starts in, followed by the states it waits in.
+    fn describe_frame(&mut self, entry: MirBlockId) {
+        let Some(suspensions) = self.suspensions.take() else {
+            return;
+        };
+
+        let broadcast = self.block();
+
+        self.end(broadcast, RETURN);
+
+        let start = MirFrameState::new(MirFrameStateId::new(0), entry, MirFrameRetention::new(broadcast, []));
+        let states = std::iter::once(start).chain(suspensions);
+
+        let descriptor =
+            MirFrameDescriptor::new(FRAME, ABI, ProtectedFrameAbiVersions::uniform(ABI), self.ty, None, states)
+                .expect("test frame states fit");
+
+        self.builder.set_frame_descriptor(descriptor);
     }
 }
 

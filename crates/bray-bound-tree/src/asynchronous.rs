@@ -64,7 +64,6 @@ pub struct AsyncSuspensionPoint {
     kind: AsyncSuspensionKind,
     deferred_calls: Arc<[BodyBehaviorCall]>,
     retained_subjects: Arc<[BoundDependencySubject]>,
-    cancellation_broadcast: Arc<[StorageAccessId]>,
     is_recovered: bool,
 }
 
@@ -83,10 +82,6 @@ impl AsyncSuspensionPoint {
             self.kind,
             self.deferred_calls.iter().chain(other.deferred_calls.iter()).cloned(),
             self.retained_subjects.iter().chain(other.retained_subjects.iter()).copied(),
-            self.cancellation_broadcast
-                .iter()
-                .chain(other.cancellation_broadcast.iter())
-                .copied(),
             self.is_recovered || other.is_recovered,
         );
     }
@@ -97,7 +92,6 @@ impl AsyncSuspensionPoint {
         kind: AsyncSuspensionKind,
         deferred_calls: impl IntoIterator<Item = BodyBehaviorCall>,
         retained_subjects: impl IntoIterator<Item = BoundDependencySubject>,
-        cancellation_broadcast: impl IntoIterator<Item = StorageAccessId>,
         is_recovered: bool,
     ) -> Self {
         Self {
@@ -105,7 +99,6 @@ impl AsyncSuspensionPoint {
             kind,
             deferred_calls: sorted_unique_shared_slice(deferred_calls),
             retained_subjects: sorted_unique_shared_slice(retained_subjects),
-            cancellation_broadcast: sorted_unique_shared_slice(cancellation_broadcast),
             is_recovered,
         }
     }
@@ -128,11 +121,6 @@ impl AsyncSuspensionPoint {
     /// Returns semantic subjects retained while the current run is suspended.
     pub fn retained_subjects(&self) -> &[BoundDependencySubject] {
         &self.retained_subjects
-    }
-
-    /// Returns owned storage whose initialized parts require cancellation broadcast.
-    pub fn cancellation_broadcast(&self) -> &[StorageAccessId] {
-        &self.cancellation_broadcast
     }
 
     /// Returns whether recovery prevented a complete suspension decision.
@@ -356,7 +344,6 @@ impl CheckedAsync {
         if frame_dependencies.iter().any(|subject| !subject.is_valid_for(unit))
             || suspensions.iter().any(|suspension| {
                 suspension.occurrence().node().unit() != unit
-                    || suspension.cancellation_broadcast().iter().any(|access| access.unit() != unit)
                     || match suspension.kind() {
                         AsyncSuspensionKind::Await { operand } => operand.unit() != unit,
                         AsyncSuspensionKind::Yield | AsyncSuspensionKind::ScopedCall | AsyncSuspensionKind::Cleanup => {
@@ -504,7 +491,6 @@ mod tests {
             AsyncSuspensionKind::Await { operand },
             [],
             [dependency],
-            [],
             false,
         );
 
@@ -533,7 +519,7 @@ mod tests {
     fn checked_async_rejects_duplicate_suspension_occurrences() {
         let unit = BoundUnitId::new(7);
         let occurrence = BoundExpressionId::from_slot(unit, 1);
-        let point = AsyncSuspensionPoint::new(occurrence, AsyncSuspensionKind::Yield, [], [], [], false);
+        let point = AsyncSuspensionPoint::new(occurrence, AsyncSuspensionKind::Yield, [], [], false);
 
         let analysis =
             CheckedAsync::try_new(unit, BoundUnitKind::CallableBody, [], [point.clone(), point], [], [], [], false);

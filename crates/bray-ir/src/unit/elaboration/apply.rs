@@ -114,8 +114,10 @@ type Effect = (MirStorageId, Vec<MirProjection>, MirPlaceEffect);
 impl Elaboration<'_> {
     /// Adds the stores that keep each drop flag up to date.
     ///
-    /// Control leaves a block only at its terminator, so a flag matters only where a block ends. Each block applies the
-    /// stores its effects need after its other effects, in effect order. The outcome check of a call must follow the
+    /// Control leaves a block at its terminator, so a flag matters where a block ends. Each block applies the stores its
+    /// effects need after its other effects, in effect order. A cleanup that can suspend the frame lets the frame's
+    /// broadcast read the flags earlier, so no store may wait for the block's end there. An exit's candidates meet this,
+    /// because each end clears its flags first and has a block of its own. The outcome check of a call must follow the
     /// call, so such a block hands its stores to each successor, which has no other predecessor. The entry block first
     /// sets each flag: set for a parameter's value, clear otherwise.
     fn place_flags(
@@ -178,6 +180,15 @@ impl Elaboration<'_> {
                 let effects = collect(|visit| effect.kind().for_each_place_effect(visit));
 
                 self.stores(builder, block, effect.source(), &effects, &mut stores, &mut copies)?;
+
+                effect.kind().for_each_retained_block(|broadcast| {
+                    assert!(
+                        stores.is_empty(),
+                        "{operation:?} in {block:?} of {:?} can suspend before the block stores its drop flags, which \
+                         {broadcast:?} may read",
+                        self.unit.key()
+                    );
+                });
 
                 operations.push(*operation);
             }

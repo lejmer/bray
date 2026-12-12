@@ -174,7 +174,9 @@ mod tests {
         let results = solve_backward(unit, &facts, &analysis);
         let mut states = Vec::new();
 
-        results.replay(&analysis, unit, block, |location, state| states.push((location, state.clone())));
+        results.replay(&analysis, unit, &facts, block, |location, state| {
+            states.push((location, state.clone()))
+        });
 
         states
     }
@@ -239,6 +241,28 @@ mod tests {
         assert_eq!(storage_liveness(&unit, reading, local.storage()), [true, false]);
 
         assert_eq!(storage_liveness(&unit, skipping, local.storage()), [false]);
+    }
+
+    #[test]
+    fn a_storage_the_broadcast_reads_is_live_until_the_frame_resumes() {
+        let mut body = Body::frame();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+        let local = body.storage(MirStorageKind::Local);
+        let sink = body.storage(MirStorageKind::Temporary);
+
+        let [entry, broadcast, resumed] = [body.block(), body.block(), body.block()];
+
+        body.store(entry, &local, MirOperand::Copy(parameter));
+        body.suspend(entry, broadcast, resumed);
+        body.store(broadcast, &sink, MirOperand::Copy(local.clone()));
+        body.end(broadcast, RETURN);
+        body.end(resumed, RETURN);
+
+        let unit = body.finish(entry);
+
+        assert_eq!(storage_liveness(&unit, entry, local.storage()), [false, true]);
+
+        assert_eq!(storage_liveness(&unit, resumed, local.storage()), [false]);
     }
 
     #[test]

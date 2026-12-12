@@ -185,7 +185,7 @@ impl<'unit> Lowerer<'unit> {
 
         self.initialize_receiver_cleanup(&source)?;
 
-        self.initialize_cleanup_guards(entry, &source)?;
+        self.initialize_receiver_guards(entry, &source)?;
         self.pending_reports = self.allocate_pending_reports(entry, &source, None)?;
 
         let completion = match root {

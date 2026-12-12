@@ -315,7 +315,6 @@ mod tests {
                     BodyBehaviorPhase::DeferredExecution,
                 )],
                 [],
-                [],
                 false,
             )],
             [],
