@@ -9,7 +9,7 @@ use bray_symbols::{SemanticValueStore, TypeId};
 use super::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults, solve_forward};
 use super::dense::DenseIndex;
 use super::facts::BodyFacts;
-use super::paths::MovePathId;
+use super::paths::{MovePathId, PathReach};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Names a value of one MIR body that the proof rules treat as opaque.
@@ -171,15 +171,28 @@ impl<'body> TermAnalysis<'body> {
             if !matches!(effect, MirPlaceEffect::Read | MirPlaceEffect::Borrow(_)) {
                 let replaces = matches!(effect, MirPlaceEffect::Initialize | MirPlaceEffect::Assign);
 
-                writes.push((self.facts.move_paths().exact(storage, projections), replaces));
+                writes.push((storage, projections.to_vec(), replaces));
             }
         });
 
-        for (path, replaces) in writes {
-            match (path, stored.filter(|_| replaces)) {
-                (Some(path), Some(term)) => self.store(state, location, path, term.clone()),
-                (Some(path), None) => self.rename(state, location, path),
-                (None, _) => self.rename_escaped(state, location),
+        let paths = self.facts.move_paths();
+
+        for (storage, projections, replaces) in writes {
+            let mut reached = Vec::new();
+
+            // A write that may reach a path, such as another element of the same array, leaves it a value the body
+            // doesn't know.
+            if !paths.reach(storage, &projections, |path, reach| reached.push((path, reach))) {
+                self.rename_escaped(state, location);
+
+                continue;
+            }
+
+            for (path, reach) in reached {
+                match (reach, stored.filter(|_| replaces)) {
+                    (PathReach::Exactly, Some(term)) => self.store(state, location, path, term.clone()),
+                    _ => self.rename(state, location, path),
+                }
             }
         }
     }
@@ -394,6 +407,46 @@ mod tests {
     use crate::body::facts::BodyFacts;
     use crate::body::test_support::{Body, RETURN, exact_path, goto};
     use crate::{ExecutionCondition, ExecutionConditionKind};
+
+    #[test]
+    fn a_write_at_a_run_time_index_forgets_the_element_at_each_fixed_position() {
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+        let index = body.storage(MirStorageKind::Parameter(1));
+        let array = body.storage(MirStorageKind::Local);
+
+        let (first, picked) = (body.element(&array, 0), body.index(&array, &index));
+
+        let [entry, written] = [body.block(), body.block()];
+
+        body.store(entry, &array, MirOperand::Copy(parameter.clone()));
+        body.store(entry, &first, MirOperand::Copy(parameter.clone()));
+        body.end(entry, goto(written));
+        body.store(written, &picked, MirOperand::Copy(index));
+        body.end(written, RETURN);
+
+        let (unit, constants) = body.finish_with_constants(entry);
+
+        let facts = BodyFacts::new(&unit);
+        let terms = BodyTerms::new(&unit, &facts, &constants);
+        let stored = terms.operand_at(BodyLocation::Terminator(entry), &MirOperand::Copy(parameter));
+
+        assert_eq!(
+            terms.operand_at(BodyLocation::Terminator(entry), &MirOperand::Copy(first.clone())),
+            stored
+        );
+
+        // The write may have replaced the first element, so its old term no longer holds.
+        assert_ne!(
+            terms.operand_at(BodyLocation::Terminator(written), &MirOperand::Copy(first)),
+            stored
+        );
+
+        assert_eq!(
+            terms.operand_at(BodyLocation::Terminator(written), &MirOperand::Copy(picked)),
+            ExecutionCondition::new(ExecutionConditionKind::Unknown)
+        );
+    }
 
     #[test]
     fn reads_of_an_unchanged_storage_share_one_term() {
