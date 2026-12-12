@@ -178,6 +178,9 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         }
         Rule::CallFailureTargetKind => "sends a failed call to a block of a different kind than the calling block",
         Rule::CallFailureTargetParameters => "sends a failed call to a block that has parameters",
+        Rule::CallFailureReturnedInput => {
+            "hands back a different input after a failed call than the one the call leaves with its caller"
+        }
         Rule::ContinueCleanupOutsideBroadcast => {
             "continues cleanup from a block that is not a cancellation cleanup block"
         }

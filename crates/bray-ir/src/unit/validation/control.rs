@@ -4,8 +4,8 @@ use bray_diagnostics::DiagnosticMirValidationRule as Rule;
 use bray_runtime_interface::RuntimeAbiRole;
 
 use crate::{
-    MirBlock, MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirTerminatorKind, MirUnit,
-    MirValidationError, MirValidationSite,
+    MirBlock, MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirStorageId, MirTerminatorKind,
+    MirUnit, MirValidationError, MirValidationSite,
 };
 
 use super::core::{validate_frame_state, validate_runtime_role};
@@ -129,9 +129,18 @@ pub(super) fn validate_terminator(
             validate_local_edge(unit, block_id, block.kind(), completed)?;
             validate_place(unit, report, block_id, None)?;
         }
-        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
-            validate_call_outcome_check(unit, block_id, block, completed, panicked)?;
-            validate_call_failure_edge(unit, block_id, block.kind(), cancelled)?;
+        MirTerminatorKind::CheckCallOutcome {
+            completed,
+            panicked,
+            cancelled,
+            completed_report,
+            returned_input,
+        } => {
+            validate_call_outcome_check(unit, block_id, block, completed, *returned_input)?;
+
+            for failure in [panicked, cancelled] {
+                validate_call_failure_edge(unit, block_id, block.kind(), failure)?;
+            }
 
             if let Some(report) = completed_report {
                 validate_place(unit, report, block_id, None)?;
@@ -295,38 +304,43 @@ fn validate_call_outcome_check(
     source: MirBlockId,
     block: &MirBlock,
     completed: &MirEdge,
-    panicked: &crate::MirCallFailureEdge,
+    returned_input: Option<MirStorageId>,
 ) -> Result<(), MirValidationError> {
     validate_local_edge(unit, source, block.kind(), completed)?;
-    validate_call_failure_edge(unit, source, block.kind(), panicked)?;
 
-    let propagates_panic = block
-        .operations()
-        .last()
-        .and_then(|operation| unit.operation(*operation))
-        .is_some_and(|operation| match operation.kind() {
-            kind if kind.input_preserved_on_rejection().is_some() => true,
-            crate::MirOperationKind::Call(call) => call.may_propagate_panic(),
-            crate::MirOperationKind::Construct(construction) => {
-                matches!(construction.target(), crate::ConstructionTarget::TypeForm { .. })
-            }
-            crate::MirOperationKind::Memory(memory) => memory.kind().requires_checked_outcome(),
-            crate::MirOperationKind::Text(text) => text.kind() == crate::MirTextOperationKind::Release,
-            crate::MirOperationKind::Async(
-                crate::MirAsyncOperation::CommitAwaitedCompletion { .. }
-                | crate::MirAsyncOperation::BroadcastInactiveFrame { .. }
-                | crate::MirAsyncOperation::ResolveInactiveFrame { .. }
-                | crate::MirAsyncOperation::QuiesceInactiveFrame { .. }
-                | crate::MirAsyncOperation::DestroyInactiveFrame { .. },
-            )
-            | crate::MirOperationKind::AdmitOutgoing { .. }
-            | crate::MirOperationKind::Cleanup { .. }
-            | crate::MirOperationKind::Quiesce { .. }
-            | crate::MirOperationKind::ReleaseBuffer { .. }
-            | crate::MirOperationKind::ReleaseOwnedStorage { .. }
-            | crate::MirOperationKind::Destroy { .. } => true,
-            _ => false,
-        });
+    let operation = block.operations().last().and_then(|operation| unit.operation(*operation));
+    let returned = operation.and_then(|operation| operation.kind().returned_input());
+
+    // A failure hands back a whole storage, so the operation must take its input from one.
+    if returned_input != returned.map(crate::MirPlace::storage)
+        || returned.is_some_and(|place| !place.projections().is_empty())
+    {
+        return Err(MirValidationSite::Terminator(source).error(Rule::CallFailureReturnedInput));
+    }
+
+    let propagates_panic = operation.is_some_and(|operation| match operation.kind() {
+        kind if kind.input_preserved_on_rejection().is_some() => true,
+        crate::MirOperationKind::Call(call) => call.may_propagate_panic(),
+        crate::MirOperationKind::Construct(construction) => {
+            matches!(construction.target(), crate::ConstructionTarget::TypeForm { .. })
+        }
+        crate::MirOperationKind::Memory(memory) => memory.kind().requires_checked_outcome(),
+        crate::MirOperationKind::Text(text) => text.kind() == crate::MirTextOperationKind::Release,
+        crate::MirOperationKind::Async(
+            crate::MirAsyncOperation::CommitAwaitedCompletion { .. }
+            | crate::MirAsyncOperation::BroadcastInactiveFrame { .. }
+            | crate::MirAsyncOperation::ResolveInactiveFrame { .. }
+            | crate::MirAsyncOperation::QuiesceInactiveFrame { .. }
+            | crate::MirAsyncOperation::DestroyInactiveFrame { .. },
+        )
+        | crate::MirOperationKind::AdmitOutgoing { .. }
+        | crate::MirOperationKind::Cleanup { .. }
+        | crate::MirOperationKind::Quiesce { .. }
+        | crate::MirOperationKind::ReleaseBuffer { .. }
+        | crate::MirOperationKind::ReleaseOwnedStorage { .. }
+        | crate::MirOperationKind::Destroy { .. } => true,
+        _ => false,
+    });
 
     if !propagates_panic {
         return Err(MirValidationSite::Terminator(source).error(Rule::CallOutcomeWithoutFallibleOperation));

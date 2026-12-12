@@ -204,7 +204,9 @@ fn collect_terminator_values(terminator: &MirTerminatorKind, demands: &mut Const
             collect_edge_values(completed, demands);
             collect_place_values(report, demands);
         }
-        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
+        MirTerminatorKind::CheckCallOutcome {
+            completed, panicked, cancelled, completed_report, ..
+        } => {
             collect_edge_values(completed, demands);
 
             if let Some(report) = completed_report {
@@ -403,6 +405,7 @@ mod tests {
             completed: MirEdge::new(MirBlockId::from_slot(unit, 1), []),
             panicked: MirCallFailureEdge::new(MirBlockId::from_slot(unit, 2), report(constants[0])),
             cancelled: MirCallFailureEdge::new(MirBlockId::from_slot(unit, 3), report(constants[1])),
+            returned_input: None,
             completed_report: None,
         };
 

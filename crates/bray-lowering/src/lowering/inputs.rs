@@ -10,7 +10,6 @@ use bray_ir::{
 use bray_symbols::TypeId;
 
 use super::LoweringError;
-use super::initialization::InitializationState;
 use super::lowerer::Lowerer;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -37,6 +36,11 @@ enum InputCleanup {
 }
 
 impl InputTemporary {
+    /// Whether the temporary holds one whole value, whose cleanup the body check decides.
+    pub(super) const fn is_value(&self) -> bool {
+        matches!(self.action, InputCleanup::Value(_))
+    }
+
     pub(super) const fn requires_cleanup(&self, phase: MirCleanupPhase) -> bool {
         let Some(phases) = self.action.phases() else {
             return false;
@@ -370,7 +374,7 @@ impl Lowerer<'_> {
 
         let phases = self.input_cleanup_phases(planned);
 
-        self.track_input(block, source, Self::retained_place(&place), InputCleanup::Value(phases), None)?;
+        self.track_input(source, Self::retained_place(&place), InputCleanup::Value(phases), None);
 
         self.initialized_temporaries.insert(identity);
 
@@ -414,34 +418,32 @@ impl Lowerer<'_> {
 
         let phases = self.input_cleanup_phases(ty);
 
-        self.track_input(block, source, Self::retained_place(&place), InputCleanup::Value(phases), None)?;
+        self.track_input(source, Self::retained_place(&place), InputCleanup::Value(phases), None);
 
         Ok(MirOperand::Move(place))
     }
 
     pub(super) fn track_array_input(
         &mut self,
-        block: MirBlockId,
         source: &MirSourceAnchor,
         place: MirPlace,
         element: TypeId,
         range: [MirOperand; 2],
-    ) -> Result<(), LoweringError> {
+    ) {
         let [first, end] = range;
 
         let phases = self.input_cleanup_phases(place.ty());
 
-        self.track_input(block, source, place, InputCleanup::Array { phases, element, first, end }, None)
+        self.track_input(source, place, InputCleanup::Array { phases, element, first, end }, None);
     }
 
     pub(super) fn track_generator_input(
         &mut self,
-        block: MirBlockId,
         source: &MirSourceAnchor,
         access: StorageAccessId,
         place: MirPlace,
         range: Option<(TypeId, [MirOperand; 2])>,
-    ) -> Result<(), LoweringError> {
+    ) {
         let phases = self.input_cleanup_phases(place.ty());
 
         let action = match range {
@@ -449,30 +451,16 @@ impl Lowerer<'_> {
             None => InputCleanup::Value(phases),
         };
 
-        self.track_input(block, source, place, action, Some(access))
+        self.track_input(source, place, action, Some(access));
     }
 
     fn track_input(
         &mut self,
-        block: MirBlockId,
         source: &MirSourceAnchor,
         place: MirPlace,
         action: InputCleanup,
         planned_access: Option<StorageAccessId>,
-    ) -> Result<(), LoweringError> {
-        // A partial array is owned exactly by its range. It has no whole-value
-        // initialization flag. Ordinary inputs need a guard because a call can
-        // consume their complete value before a later input fails.
-        if matches!(action, InputCleanup::Value(Some(_))) && self.initialization_guards.contains_key(&place.storage()) {
-            self.set_storage_initialized(block, source, &place, true)?;
-        } else if matches!(action, InputCleanup::Value(Some(_))) {
-            let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
-            let guard = self.new_initialization_guard(block, source, boolean, &[], true)?;
-
-            self.initialization_guards
-                .insert(place.storage(), InitializationState { guard, parts: Default::default() });
-        }
-
+    ) {
         self.input_temporaries.push(InputTemporary {
             place,
             source: Self::retained_source(source),
@@ -481,8 +469,6 @@ impl Lowerer<'_> {
             catch_depth: self.catch_targets.len(),
             action,
         });
-
-        Ok(())
     }
 
     pub(super) fn track_scope_admission(
@@ -572,11 +558,9 @@ impl Lowerer<'_> {
         temporary: &InputTemporary,
     ) -> Result<MirBlockId, LoweringError> {
         match temporary.action {
-            InputCleanup::ScopeAdmission(expression) => {
-                return self
-                    .discharge_scoped_exit(block, &temporary.source, expression, None)
-                    .map(|(block, _)| block);
-            }
+            InputCleanup::ScopeAdmission(expression) => self
+                .discharge_scoped_exit(block, &temporary.source, expression, None)
+                .map(|(block, _)| block),
             InputCleanup::ScopedUse(expression) => {
                 let previous = self
                     .cleanup_occurrence
@@ -586,94 +570,49 @@ impl Lowerer<'_> {
 
                 self.cleanup_occurrence = previous;
 
-                return result;
+                result
             }
-            InputCleanup::Value(_) | InputCleanup::Array { .. } => {}
+            InputCleanup::Array { element, ref first, ref end, .. } => {
+                self.push_array_input_cleanup(block, phase, temporary, element, [first, end])
+            }
+            InputCleanup::Value(_) => panic!("the body check decides the cleanup of {:?}", temporary.place),
         }
-
-        let guard = self
-            .initialization_guards
-            .get(&temporary.place.storage())
-            .map(|state| Self::retained_place(&state.guard));
-
-        if let InputCleanup::Array { element, ref first, ref end, .. } = temporary.action {
-            return self.push_array_input_cleanup(
-                block,
-                phase,
-                temporary,
-                guard.filter(|_| temporary.planned_access.is_none()),
-                element,
-                [first, end],
-            );
-        }
-
-        self.push_guarded_cleanup(
-            block,
-            &temporary.source,
-            phase,
-            Self::retained_place(&temporary.place),
-            guard,
-            None,
-            false,
-            None,
-        )
-        .map(|(block, _)| block)
     }
+
+    /// Ends the elements that a partial array holds, the last one first.
     fn push_array_input_cleanup(
         &mut self,
         block: MirBlockId,
         phase: MirCleanupPhase,
         temporary: &InputTemporary,
-        guard: Option<MirPlace>,
         element: TypeId,
         range: [&MirOperand; 2],
     ) -> Result<MirBlockId, LoweringError> {
         let source = &temporary.source;
+        let place = &temporary.place;
+        let integer = self.builder.operand_type(range[1]);
+        let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
+        let one = crate::operand::integer_constant(self.input.semantic_values(), integer, 1)?;
 
-        let (block, _) = self.guarded_cleanup_region(
+        let cleanup = bray_ir::MirReverseLoop::new(
+            &mut self.builder,
             block,
             source,
-            Self::retained_place(&temporary.place),
-            guard,
+            Self::retained_operand(range[1]),
+            boolean,
+            [Self::retained_operand(range[0]), one],
             None,
-            |lowerer, block, place, _| {
-                let integer = lowerer.builder.operand_type(range[1]);
-                let boolean = lowerer.representation_type(RepresentationRole::ScalarBool)?;
-
-                let one = crate::operand::integer_constant(lowerer.input.semantic_values(), integer, 1)?;
-
-                let cleanup = bray_ir::MirReverseLoop::new(
-                    &mut lowerer.builder,
-                    block,
-                    source,
-                    Self::retained_operand(range[1]),
-                    boolean,
-                    [Self::retained_operand(range[0]), one],
-                    None,
-                )?;
-
-                let cursor = MirOperand::Copy(Self::retained_place(&cleanup.counter));
-
-                let projected = MirPlace::new(
-                    place.storage(),
-                    place.projections().iter().cloned().chain([bray_ir::MirProjection::new(
-                        bray_ir::MirProjectionKind::Index(Self::retained_operand(&cursor)),
-                        place.ty(),
-                        element,
-                    )]),
-                    element,
-                );
-
-                let (completed, _) =
-                    lowerer.push_guarded_cleanup(cleanup.body, source, phase, projected, None, None, false, None)?;
-
-                cleanup.close(&mut lowerer.builder, completed, source, None);
-
-                Ok((cleanup.continuation, None))
-            },
         )?;
 
-        Ok(block)
+        let cursor = MirOperand::Copy(Self::retained_place(&cleanup.counter));
+        let projected = place.project(bray_ir::MirProjectionKind::Index(cursor), element);
+
+        let (completed, _) =
+            self.push_guarded_cleanup(cleanup.body, source, phase, projected, None, None, false, None)?;
+
+        cleanup.close(&mut self.builder, completed, source, None);
+
+        Ok(cleanup.continuation)
     }
 }
 

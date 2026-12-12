@@ -79,6 +79,7 @@ pub(super) fn fixture() -> Fixture {
                 completed: MirEdge::new(completed, []),
                 panicked: MirCallFailureEdge::new(panicked, report.clone()),
                 cancelled: MirCallFailureEdge::new(cancelled, report.clone()),
+                returned_input: None,
                 completed_report: None,
             },
         ),

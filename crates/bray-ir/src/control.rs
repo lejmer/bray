@@ -3,7 +3,7 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 use bray_symbols::{ConstantTermId, ConstantValueId, StructSymbolId, TypeId, UnionVariantSymbolId};
 
-use crate::{MirBlockId, MirCallableReference, MirFrameStateId, MirOperand, MirPlace, MirSourceAnchor};
+use crate::{MirBlockId, MirCallableReference, MirFrameStateId, MirOperand, MirPlace, MirSourceAnchor, MirStorageId};
 
 /// Borrowed storage for the enclosing cleanup sequence's state and owned report.
 /// Structural cleanup updates this collection without dispatching or shielding it again.
@@ -497,6 +497,8 @@ pub enum MirTerminatorKind {
         panicked: MirCallFailureEdge,
         /// Cancellation continuation after ownership transferred into the call.
         cancelled: MirCallFailureEdge,
+        /// Storage whose value both failure continuations get back, because a failed task admission keeps no input.
+        returned_input: Option<MirStorageId>,
     },
     /// Enter phase-one cleanup.
     BeginCleanup(MirCleanupEdge),

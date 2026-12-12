@@ -316,6 +316,8 @@ impl Lowerer<'_> {
 
         let block = self.admit_outgoing_owner(expression, block, source, owner)?;
 
+        let retained = self.input_temporaries.len();
+
         let replacement = self.generator_memory_value(
             expression,
             block,
@@ -406,8 +408,8 @@ impl Lowerer<'_> {
         )?;
 
         // Replacing transfers the backing into the existing owner. The emptied
-        // replacement no longer needs the allowance admitted for its allocation.
-        self.set_storage_initialized(block, source, &replacement, false)?;
+        // replacement no longer needs the allowance admitted for its allocation, nor a cleanup.
+        self.input_temporaries.truncate(retained);
         self.discharge_outgoing_owner(block, source, owner)?;
 
         Ok(block)

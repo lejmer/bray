@@ -346,6 +346,28 @@ fn task_operations_retain_normal_completion_before_await() {
             "rejected admission must enter typed input cleanup: {mir:?}"
         );
 
+        for admission in admissions {
+            let MirTerminatorKind::CheckCallOutcome { panicked, returned_input, .. } = admission.terminator().kind()
+            else {
+                unreachable!("every admission checks its outcome");
+            };
+
+            let input = returned_input.expect("a rejected admission hands its input back");
+
+            let ends_input = bray_ir::reachable_blocks(mir, [panicked.target()], &Default::default())
+                .into_iter()
+                .flat_map(|block| mir.block(block).expect("fixture MIR block must exist").operations())
+                .any(|operation| {
+                    matches!(
+                        mir.operation(*operation).expect("fixture MIR operation must exist").kind(),
+                        MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, .. }
+                            if place.storage() == input
+                    )
+                });
+
+            assert!(ends_input, "{observation}: the input that a rejected admission hands back ends");
+        }
+
         let observed_operation = mir
             .operations()
             .iter()

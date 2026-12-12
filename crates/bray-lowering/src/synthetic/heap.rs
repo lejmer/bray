@@ -290,6 +290,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 completed: MirEdge::new(completed, [MirOperand::Value(allocation)]),
                 panicked: MirCallFailureEdge::new(panicked, report.clone()),
                 cancelled: MirCallFailureEdge::new(cancelled, report),
+                returned_input: None,
                 completed_report: None,
             },
         );

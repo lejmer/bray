@@ -1372,6 +1372,7 @@ mod tests {
                 completed: MirEdge::new(completed, []),
                 panicked: MirCallFailureEdge::new(panicked, MirPlace::new(report, [], types.allocation)),
                 cancelled: MirCallFailureEdge::new(cancelled, MirPlace::new(report, [], types.allocation)),
+                returned_input: None,
                 completed_report: None,
             },
         );

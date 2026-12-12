@@ -489,7 +489,13 @@ pub fn for_each_terminator_storage(terminator: &MirTerminatorKind, mut visit: im
             visit_edge_storage(completed, &mut visit);
             visit(report.storage());
         }
-        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
+        MirTerminatorKind::CheckCallOutcome {
+            completed,
+            panicked,
+            cancelled,
+            completed_report,
+            returned_input,
+        } => {
             visit_edge_storage(completed, &mut visit);
 
             if let Some(report) = completed_report {
@@ -498,6 +504,7 @@ pub fn for_each_terminator_storage(terminator: &MirTerminatorKind, mut visit: im
 
             visit(panicked.report().storage());
             visit(cancelled.report().storage());
+            returned_input.iter().copied().for_each(&mut visit);
         }
         MirTerminatorKind::BeginCleanup(cleanup)
         | MirTerminatorKind::ContinueCleanup(cleanup)
@@ -574,6 +581,7 @@ mod tests {
             completed: MirEdge::new(MirBlockId::from_slot(unit, 1), []),
             panicked: MirCallFailureEdge::new(MirBlockId::from_slot(unit, 2), report.clone()),
             cancelled: MirCallFailureEdge::new(MirBlockId::from_slot(unit, 3), report),
+            returned_input: None,
             completed_report: None,
         };
 
@@ -633,6 +641,7 @@ mod tests {
             completed: crate::MirEdge::new(crate::MirBlockId::from_slot(unit, 0), []),
             panicked: crate::MirCallFailureEdge::new(crate::MirBlockId::from_slot(unit, 1), report.clone()),
             cancelled: crate::MirCallFailureEdge::new(crate::MirBlockId::from_slot(unit, 2), report.clone()),
+            returned_input: None,
             completed_report: Some(report.clone()),
         };
 

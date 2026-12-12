@@ -244,6 +244,8 @@ define_mir_validation_rules! {
     CallFailureTargetKind => "call_failure_target_kind";
     /// A call failure edge targets a block with parameters.
     CallFailureTargetParameters => "call_failure_target_parameters";
+    /// A checked call outcome hands back another input than the one its operation leaves with the caller.
+    CallFailureReturnedInput => "call_failure_returned_input";
     /// Cleanup continues from a block that is not a cleanup broadcast block.
     ContinueCleanupOutsideBroadcast => "continue_cleanup_outside_broadcast";
     /// Cleanup continues into another phase than lifecycle resolution.

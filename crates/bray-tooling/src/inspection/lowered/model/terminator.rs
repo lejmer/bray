@@ -138,7 +138,9 @@ pub(super) fn inspection_terminator(
 
             "take_call_report"
         }
-        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
+        MirTerminatorKind::CheckCallOutcome {
+            completed, panicked, cancelled, completed_report, ..
+        } => {
             parts.edge("completed", completed, None, &context)?;
 
             if let Some(report) = completed_report {

@@ -133,17 +133,31 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.edge(completed)?;
                 self.place(report)?;
             }
-            MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
+            MirTerminatorKind::CheckCallOutcome {
+                completed,
+                panicked,
+                cancelled,
+                completed_report,
+                returned_input,
+            } => {
                 self.wire.write_u32(17);
                 self.edge(completed)?;
-                self.wire.write_u32(panicked.target().slot());
-                self.place(panicked.report())?;
-                self.wire.write_u32(cancelled.target().slot());
-                self.place(cancelled.report())?;
+
+                for failure in [panicked, cancelled] {
+                    self.wire.write_u32(failure.target().slot());
+                    self.place(failure.report())?;
+                }
+
                 write_bool(&mut self.wire, completed_report.is_some());
 
                 if let Some(report) = completed_report {
                     self.place(report)?;
+                }
+
+                write_bool(&mut self.wire, returned_input.is_some());
+
+                if let Some(storage) = returned_input {
+                    self.wire.write_u32(storage.slot());
                 }
             }
         }

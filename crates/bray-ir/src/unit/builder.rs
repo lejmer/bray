@@ -1412,11 +1412,27 @@ mod tests {
     }
 
     #[test]
-    fn checked_cleanup_outcomes_require_a_local_cancellation_edge_and_fallible_operation() {
-        for (fallible, cancellation_kind) in [
-            (true, MirBlockKind::Ordinary),
-            (false, MirBlockKind::Ordinary),
-            (true, MirBlockKind::LifecycleResolution),
+    fn checked_cleanup_outcomes_require_a_local_cancellation_edge_a_fallible_operation_and_its_own_returned_input() {
+        for (fallible, cancellation_kind, returns, expected) in [
+            (true, MirBlockKind::Ordinary, false, None),
+            (
+                false,
+                MirBlockKind::Ordinary,
+                false,
+                Some(DiagnosticMirValidationRule::CallOutcomeWithoutFallibleOperation),
+            ),
+            (
+                true,
+                MirBlockKind::LifecycleResolution,
+                false,
+                Some(DiagnosticMirValidationRule::CallFailureTargetKind),
+            ),
+            (
+                true,
+                MirBlockKind::Ordinary,
+                true,
+                Some(DiagnosticMirValidationRule::CallFailureReturnedInput),
+            ),
         ] {
             let bound = test_bound_unit(6);
             let source = MirSourceAnchor::from(bound.key().source());
@@ -1454,6 +1470,7 @@ mod tests {
                     panicked: crate::MirCallFailureEdge::new(panicked, report.clone()),
                     cancelled: crate::MirCallFailureEdge::new(cancelled, report),
                     completed_report: None,
+                    returned_input: returns.then_some(storage),
                 },
             );
 
@@ -1468,13 +1485,7 @@ mod tests {
 
             let unit = builder.finish(entry);
 
-            if !fallible || cancellation_kind != MirBlockKind::Ordinary {
-                let expected = if fallible {
-                    DiagnosticMirValidationRule::CallFailureTargetKind
-                } else {
-                    DiagnosticMirValidationRule::CallOutcomeWithoutFallibleOperation
-                };
-
+            if let Some(expected) = expected {
                 assert_eq!(unit.validate().map_err(MirValidationError::rule), Err(expected));
             } else {
                 let mut successors = Vec::new();

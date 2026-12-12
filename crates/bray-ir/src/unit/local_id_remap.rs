@@ -208,17 +208,25 @@ pub(super) fn remap_terminator(terminator: &mut MirTerminatorKind, mappings: &im
             remap_edge(completed, mappings);
             report.remap_local_ids(mappings);
         }
-        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
+        MirTerminatorKind::CheckCallOutcome {
+            completed,
+            panicked,
+            cancelled,
+            completed_report,
+            returned_input,
+        } => {
             remap_edge(completed, mappings);
 
             if let Some(report) = completed_report {
                 report.remap_local_ids(mappings);
             }
 
-            panicked.target = mappings.block(panicked.target);
-            panicked.report.remap_local_ids(mappings);
-            cancelled.target = mappings.block(cancelled.target);
-            cancelled.report.remap_local_ids(mappings);
+            for failure in [panicked, cancelled] {
+                failure.target = mappings.block(failure.target);
+                failure.report.remap_local_ids(mappings);
+            }
+
+            *returned_input = returned_input.map(|storage| mappings.storage(storage));
         }
         MirTerminatorKind::BeginCleanup(cleanup)
         | MirTerminatorKind::ContinueCleanup(cleanup)

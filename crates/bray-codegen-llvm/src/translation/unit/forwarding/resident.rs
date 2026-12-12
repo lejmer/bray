@@ -208,7 +208,9 @@ pub(in crate::translation::unit) fn local_outcome_aliases(
         let terminator = block.terminator().kind();
 
         let receiving: Vec<(MirStorageId, MirBlockId)> = match terminator {
-            MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => [
+            MirTerminatorKind::CheckCallOutcome {
+                completed, panicked, cancelled, completed_report, ..
+            } => [
                 (Some(panicked.report()), panicked.target()),
                 (Some(cancelled.report()), cancelled.target()),
                 (completed_report.as_ref(), completed.target()),
