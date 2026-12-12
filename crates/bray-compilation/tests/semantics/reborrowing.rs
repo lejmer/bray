@@ -501,3 +501,22 @@ fn explicit_receiver_loans_are_reused_and_still_cover_argument_evaluation() {
         }
     }
 }
+
+#[test]
+fn a_borrow_stored_behind_a_reference_protects_its_place() {
+    let application = compilation(
+        r#"
+        module app;
+        struct Cell { mut value: bool; }
+        struct Slot { mut cell: &Cell; }
+        func test(pos slot: &mut Slot, pos other: &mut Cell) -> bool {
+            slot.cell = &other;
+            let stored: &Cell = slot.cell;
+            other.value = false;
+            return stored.value;
+        }
+    "#,
+    );
+
+    assert_goal_state_diagnostic_kind(application.check_diagnostics(), DiagnosticKind::CheckingConflictingBorrow);
+}

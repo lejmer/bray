@@ -101,7 +101,7 @@ impl<'body> Loans<'body> {
             .iter()
             .filter_map(|operation| match operation.kind() {
                 MirOperationKind::Store { destination, value: MirOperand::Value(value), .. }
-                    if addresses(destination.storage()) =>
+                    if destination.projections().is_empty() && addresses(destination.storage()) =>
                 {
                     Some(*value)
                 }
