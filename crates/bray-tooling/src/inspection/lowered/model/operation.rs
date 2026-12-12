@@ -163,7 +163,6 @@ fn operation_parts(
         if let Some(retention) = collection.retention() {
             parts.attribute("cleanup_broadcast", retention.broadcast().slot());
             parts.attribute("cleanup_completion", retention.is_completion_cleanup());
-            parts.attribute("cleanup_affinity", retention.affinity().code());
         }
     }
 

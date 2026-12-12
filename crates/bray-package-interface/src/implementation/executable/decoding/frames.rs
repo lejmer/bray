@@ -14,12 +14,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn frame_retention(&mut self) -> Result<bray_ir::MirFrameRetention, ExecutableTemplateDecodeError> {
         let broadcast = self.block_id()?;
 
-        let raw_affinity = read_u32(&mut self.reader, ExecutableTemplateField::FrameAffinity)?;
-
-        let affinity = bray_runtime_interface::ProtectedFrameAffinity::from_code(raw_affinity).ok_or_else(|| {
-            unknown_tag::<ExecutableTemplateDecodeError>(ExecutableTemplateField::FrameAffinity, raw_affinity)
-        })?;
-
         let completion_cleanup = read_bool(&mut self.reader, ExecutableTemplateField::FrameCompletionCleanup)?;
 
         let mut requirements = [Vec::new(), Vec::new(), Vec::new()];
@@ -36,7 +30,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
         Ok(bray_ir::MirFrameRetention::new(broadcast, [])
             .with_operation_requirements(requirements)
-            .with_affinity(affinity)
             .with_completion_cleanup(completion_cleanup))
     }
 
@@ -186,6 +179,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             0 => Ok(ExecutionLaneRequirement::Blocking),
             1 => Ok(ExecutionLaneRequirement::Compute),
             2 => Ok(ExecutionLaneRequirement::MainThread),
+            3 => Ok(ExecutionLaneRequirement::SameThread),
             other => Err(unknown_tag(field, other)),
         }
     }

@@ -1,0 +1,49 @@
+module same_thread_tasks;
+
+using core.atomic;
+using std.task;
+
+struct Counter
+{
+    value: core.atomic.Atomic<usize>;
+}
+
+@thread_local static LOCAL: Counter =
+{
+    value = core.atomic.initialize<usize>(0)
+};
+
+async func pinned() -> usize
+    requires(same_thread_execution())
+{
+    let state = &LOCAL;
+
+    _ = core.atomic.fetch_add<usize, 0>(&state.value, value = 1);
+
+    await std.task.yield_now();
+    await std.task.yield_now();
+
+    return core.atomic.fetch_add<usize, 0>(&LOCAL.value, value = 1) + core.atomic.load<usize, 1>(&state.value);
+}
+
+async func blocking_pinned() -> usize
+    requires(blocking_execution(), same_thread_execution())
+{
+    return await pinned();
+}
+
+async func main()
+    requires(main_thread_execution())
+{
+    let awaited: usize = await pinned();
+
+    assert(awaited == 3, "an awaited computation changed its thread");
+
+    let started: usize = try await pinned().start().join();
+
+    assert(started == 7 || started == 3, "a started computation changed its thread");
+
+    let blocking: usize = try await blocking_pinned().start().join();
+
+    assert(blocking >= 3, "a blocking computation changed its thread");
+}

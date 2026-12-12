@@ -219,12 +219,12 @@ That authority is represented by the parameter, receiver, or field type that car
 Cancellation authority is represented through task, thread, process, and host ownership contracts. Current-run
 cancellation propagation is represented in checked control flow and body-effect metadata, not by another keyword.
 
-`blocking_execution()`, `compute_execution()`, and `main_thread_execution()` are compiler-provided context predicates
-used in `requires(...)`. For synchronous calls they are immediate preconditions. Async invocation defers them into
-`Future<T>` because invocation does not execute the body. Direct await validates them against the current lane and task
-start selects a satisfying lane. The same phase distinction applies to body effects and capabilities: direct await
-requires them from the current execution context, while task start proves that the selected lane and every dependency
-transferred into it satisfy them.
+`blocking_execution()`, `compute_execution()`, `main_thread_execution()`, and `same_thread_execution()` are
+compiler-provided context predicates used in `requires(...)`. For synchronous calls they are immediate preconditions.
+Async invocation defers them into `Future<T>` because invocation does not execute the body. Direct await validates them
+against the current lane and task start selects a satisfying lane. The same phase distinction applies to body effects
+and capabilities: direct await requires them from the current execution context, while task start proves that the
+selected lane and every dependency transferred into it satisfy them.
 
 ### Effects in callable types
 

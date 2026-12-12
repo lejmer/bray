@@ -120,7 +120,6 @@ define_executable_template_fields! {
     FrameStateCount => "frame_state_count";
     FrameCompletionState => "frame_completion_state";
     FrameCaptureCleanup => "frame_capture_cleanup";
-    FrameAffinity => "frame_affinity";
     FrameCompletionCleanup => "frame_completion_cleanup";
     FrameInitializer => "frame_initializer";
     FrameComposition => "frame_composition";

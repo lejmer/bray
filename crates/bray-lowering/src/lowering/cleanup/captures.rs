@@ -15,7 +15,6 @@ impl Lowerer<'_> {
             self.initial_broadcast.expect("protected frame retains its capture broadcast"),
             self.execution_lane_requirements(),
         )
-        .with_affinity(self.frame_affinity())
     }
 
     pub(in crate::lowering) fn frame_capture_cleanup(

@@ -317,22 +317,17 @@ impl Compilation {
 
             visited.insert(key.clone(), current_lane);
 
-            if current_lane
-                && key.kind() == bray_bound_tree::BoundUnitKind::CallableBody
-                && let Some(callable) = self
-                    .symbol_graph()?
-                    .symbol_for_key(key.declared_owner())
-                    .and_then(CallableSymbolId::try_from_any)
-            {
-                let declared =
-                    bind_declared_execution_requirements(&binding_context, callable).map_err(binding_query_error)?;
-
-                diagnostics = diagnostics.merged(declared.diagnostics());
-
-                builder.execution_requirements.extend(declared.value().iter().copied());
-            }
-
             let contributions = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
+
+            if current_lane {
+                let (declared, declared_diagnostics) = self
+                    .declared_execution_requirements(&binding_context, &key, cancellation)?
+                    .into_parts();
+
+                diagnostics = diagnostics.merged(&declared_diagnostics);
+
+                builder.execution_requirements.extend(declared);
+            }
 
             let behavior = contributions.result().value().behavior();
 
@@ -379,6 +374,50 @@ impl Compilation {
             ),
             diagnostics,
         ))
+    }
+
+    /// Returns the execution requirements that the callable of a body declares for running it.
+    fn declared_execution_requirements(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<BTreeSet<CallableExecutionRequirement>>, FactQueryError> {
+        match key.kind() {
+            bray_bound_tree::BoundUnitKind::CallableBody => {
+                let Some(callable) = self
+                    .symbol_graph()?
+                    .symbol_for_key(key.declared_owner())
+                    .and_then(CallableSymbolId::try_from_any)
+                else {
+                    return Ok(DiagnosticResult::without_diagnostics(BTreeSet::new()));
+                };
+
+                let (requirements, diagnostics) = bind_declared_execution_requirements(binding_context, callable)
+                    .map_err(binding_query_error)?
+                    .into_parts();
+
+                Ok(DiagnosticResult::new(requirements.into_iter().collect(), diagnostics))
+            }
+            bray_bound_tree::BoundUnitKind::AnonymousCallable => {
+                let ty = self.anonymous_callable_type(key, cancellation)?;
+
+                let values = binding_context.semantic_values();
+
+                let TypeData::Callable(callable) = values.type_data(ty) else {
+                    panic!("a lambda has a callable type: {ty:?}");
+                };
+
+                let requirements = bray_checker::declared_execution_requirements(
+                    values,
+                    self.available_compiler_known_symbols(),
+                    callable.phase_behaviors(),
+                );
+
+                Ok(DiagnosticResult::without_diagnostics(requirements.collect()))
+            }
+            _ => Ok(DiagnosticResult::without_diagnostics(BTreeSet::new())),
+        }
     }
 
     /// Returns the execution requirements that each direct call or driven computation

@@ -161,6 +161,7 @@ wire_tags!(ExecutionLaneRequirement {
     1 => ExecutionLaneRequirement::Blocking,
     2 => ExecutionLaneRequirement::Compute,
     3 => ExecutionLaneRequirement::MainThread,
+    4 => ExecutionLaneRequirement::SameThread,
 });
 
 #[cfg(test)]

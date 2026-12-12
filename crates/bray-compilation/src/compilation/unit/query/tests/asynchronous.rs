@@ -46,9 +46,7 @@ fn async_analysis_follows_deferred_calls_through_local_future_bindings() {
     );
 
     assert!(!suspension.is_recovered());
-    assert!(!analysis.value().frame_dependencies().is_empty());
-
-    assert_eq!(suspension.retained_subjects(), analysis.value().frame_dependencies());
+    assert!(!suspension.retained_subjects().is_empty());
 
     let flow = compilation.storage_flow(key.clone()).expect("await cleanup publishes");
 
@@ -245,7 +243,6 @@ fn implicit_async_cleanup_retains_pending_owners_and_dependencies() {
 
             for dependency in state.cleanup_retention() {
                 assert!(point.retained_subjects().contains(dependency));
-                assert!(analysis.value().frame_dependencies().contains(dependency));
             }
         }
     }

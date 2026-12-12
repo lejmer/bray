@@ -108,8 +108,21 @@ pub(crate) fn inactive_token<'context>(
     Ok(token.into_struct_value().into())
 }
 
-pub(crate) fn lane_bits(requirements: &[bray_runtime_interface::ExecutionLaneRequirement]) -> u32 {
-    requirements.iter().fold(0, |bits, lane| {
+/// Returns the thread affinity and the lane bits that tell the runtime where a frame with these requirements may run.
+pub(crate) fn frame_placement(
+    requirements: &[bray_runtime_interface::ExecutionLaneRequirement],
+) -> (bray_runtime_interface::ProtectedFrameAffinity, u32) {
+    use bray_runtime_interface::{ExecutionLaneRequirement, ProtectedFrameAffinity};
+
+    let affinity = if requirements.contains(&ExecutionLaneRequirement::MainThread) {
+        ProtectedFrameAffinity::MainThread
+    } else if requirements.contains(&ExecutionLaneRequirement::SameThread) {
+        ProtectedFrameAffinity::OriginThread
+    } else {
+        ProtectedFrameAffinity::Movable
+    };
+
+    let lanes = requirements.iter().fold(0, |bits, lane| {
         bits | match lane {
             bray_runtime_interface::ExecutionLaneRequirement::Blocking => {
                 bray_runtime_abi::NativeLaneRequirements::BLOCKING.bits()
@@ -120,6 +133,40 @@ pub(crate) fn lane_bits(requirements: &[bray_runtime_interface::ExecutionLaneReq
             bray_runtime_interface::ExecutionLaneRequirement::MainThread => {
                 bray_runtime_abi::NativeLaneRequirements::MAIN_THREAD.bits()
             }
+            // Every lane keeps a frame on one thread, so only the affinity states it.
+            bray_runtime_interface::ExecutionLaneRequirement::SameThread => 0,
         }
-    })
+    });
+
+    (affinity, lanes)
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_runtime_abi::NativeLaneRequirements;
+    use bray_runtime_interface::ExecutionLaneRequirement::{Blocking, Compute, MainThread, SameThread};
+    use bray_runtime_interface::ProtectedFrameAffinity;
+
+    use super::frame_placement;
+
+    #[test]
+    fn a_frame_moves_between_threads_unless_its_requirements_name_one() {
+        let blocking = NativeLaneRequirements::BLOCKING.bits();
+        let main = NativeLaneRequirements::MAIN_THREAD.bits();
+
+        for (requirements, affinity, lanes) in [
+            (&[][..], ProtectedFrameAffinity::Movable, 0),
+            (
+                &[Compute],
+                ProtectedFrameAffinity::Movable,
+                NativeLaneRequirements::COMPUTE.bits(),
+            ),
+            (&[SameThread], ProtectedFrameAffinity::OriginThread, 0),
+            (&[Blocking, SameThread], ProtectedFrameAffinity::OriginThread, blocking),
+            (&[MainThread], ProtectedFrameAffinity::MainThread, main),
+            (&[MainThread, SameThread], ProtectedFrameAffinity::MainThread, main),
+        ] {
+            assert_eq!(frame_placement(requirements), (affinity, lanes), "{requirements:?}");
+        }
+    }
 }

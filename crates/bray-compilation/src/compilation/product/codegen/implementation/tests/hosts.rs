@@ -857,6 +857,61 @@ fn inactive_cancellation_does_not_require_unentered_body_lanes() {
 
 #[test]
 #[ignore = "tier:native"]
+fn a_pinned_computation_is_resumed_cancelled_and_cleaned_up_on_its_thread() {
+    let (_, plan) = runtime_native_plan(
+        r#"
+            module app;
+
+            async func pause() {}
+
+            async func pinned()
+                requires(same_thread_execution())
+            {
+                await pause();
+            }
+
+            async func main() -> i32
+            {
+                try await pinned().start().join();
+
+                return 0;
+            }
+        "#,
+    );
+
+    let frames = plan
+        .units()
+        .iter()
+        .flat_map(|unit| unit.instances())
+        .filter_map(|instance| instance.mir().frame_descriptor())
+        .filter(|frame| {
+            frame.states()[0].retention().operation_requirements()[0]
+                .contains(&bray_runtime_interface::ExecutionLaneRequirement::SameThread)
+        })
+        .collect::<Vec<_>>();
+
+    let [pinned] = frames.as_slice() else {
+        panic!("only the declaring computation stays on its thread: {frames:?}");
+    };
+
+    assert!(pinned.states().len() > 1, "the computation suspends");
+
+    for state in pinned.states() {
+        let [resume, cancellation, broadcast] = state
+            .retention()
+            .operation_requirements()
+            .each_ref()
+            .map(|lanes| lanes.contains(&bray_runtime_interface::ExecutionLaneRequirement::SameThread));
+
+        // Before it starts, the computation keeps nothing that belongs to a thread.
+        let started = state.state().raw() != 0;
+
+        assert_eq!((resume, cancellation, broadcast), (true, started, started), "{state:?}");
+    }
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn started_task_lanes_reach_the_scheduler_without_binding_the_root() {
     let (_, plan) = runtime_native_plan(
         r#"

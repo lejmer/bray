@@ -289,11 +289,22 @@ impl Compilation {
                         .chain(state.retention().lane_requirements().iter().copied()),
                 );
 
-                [
+                let entries = [
                     resume,
                     cancelled[state.entry().slot() as usize],
                     ordinary[state.retention().broadcast().slot() as usize],
-                ]
+                ];
+
+                // Once it has started, a computation that stays on one thread is also cancelled and cleaned up there.
+                if state.state().raw() != 0 && resume.contains(&ExecutionLaneRequirement::SameThread) {
+                    entries.map(|lanes| {
+                        ExecutionLaneRequirement::set(
+                            lanes.iter().copied().chain([ExecutionLaneRequirement::SameThread]),
+                        )
+                    })
+                } else {
+                    entries
+                }
             })
             .collect();
 
@@ -348,7 +359,7 @@ fn close_requirements(
         }
     }
 
-    // There are three lane requirements. Each visits the existing helper graph once,
+    // Each requirement visits the existing helper graph once,
     // including cycles, without re-expanding types or iterating to a fixed point.
     for requirement in ExecutionLaneRequirement::ALL {
         let roots = local

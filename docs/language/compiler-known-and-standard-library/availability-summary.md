@@ -15,7 +15,7 @@ and [recognition](standard-library-recognition.md) rules. It introduces no addit
 | `Result<T, E>`, `RunResult<T>`                                                         | yes                            | yes                                          | no                                  |
 | `Future<T>`, `Task<T>`                                                                 | yes                            | yes                                          | no                                  |
 | `PanicReport`, `ConversionError`                                                       | yes                            | yes                                          | no                                  |
-| `blocking_execution()`, `compute_execution()`, `main_thread_execution()`               | yes                            | yes                                          | no                                  |
+| `blocking_execution()`, `compute_execution()`, `main_thread_execution()`, `same_thread_execution()` | yes                            | yes                                          | no                                  |
 | Named compiler-known modules, including `core.memory`, `core.atomic` and `core.target` | yes                            | no, a matching `using` is required           | yes                                 |
 | `target` properties                                                                    | yes                            | yes                                          | no                                  |
 | Compiler-known traits                                                                  | yes                            | yes, when target-available                   | no                                  |
