@@ -1,13 +1,12 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-use bray_bound_tree::StorageCleanupType;
 use bray_checker::body::{BodyFacts, BodyTerms, CleanupTypes, Obligations, cleanup_plan};
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirCleanupScalars, MirOperand, MirProjection, MirUnit};
+use bray_ir::{MirCleanupScalars, MirFieldReference, MirOperand, MirProjection, MirProjectionKind, MirUnit};
 use bray_symbols::{
     BorrowKind, ConstantValueData, ConstantValueKind, DeclaredStorageShape, IntegerConstant, NamedTypeSymbolId,
-    SemanticValueStoreError, StructSymbolId, TypeData, TypeId,
+    SemanticValueStoreError, StructSymbolId, SymbolOrdinal, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -15,11 +14,7 @@ use crate::fact::FactQueryError;
 
 impl Compilation {
     /// Replaces the cleanup candidates of a lowered body with the cleanup that the body check decides.
-    pub(super) fn elaborate_lowered_cleanup(
-        &self,
-        mir: MirUnit,
-        cleanup_types: &[StorageCleanupType],
-    ) -> Result<MirUnit, FactQueryError> {
+    pub(super) fn elaborate_lowered_cleanup(&self, mir: MirUnit) -> Result<MirUnit, FactQueryError> {
         if mir.cleanup_candidates().is_empty() {
             return Ok(mir);
         }
@@ -29,12 +24,28 @@ impl Compilation {
         let terms = BodyTerms::new(&mir, &facts, constants);
         let obligations = Obligations::new(&mir, &facts, &terms, constants, &|_| Arc::new([]));
 
+        // A value that ends by its parts is one the body moves parts out of, so only those types need their parts.
+        let paths = facts.move_paths();
+        let mut moved_out = BTreeSet::new();
+
+        for (storage, _) in mir.storages_with_ids() {
+            paths.for_each_in(paths.root(storage), |path| {
+                if !paths.children(path).is_empty() {
+                    moved_out.insert(paths.ty(path));
+                }
+            });
+        }
+
+        let mut parts_of = HashMap::new();
+
+        for ty in moved_out {
+            parts_of.insert(ty, self.cleanup_parts(ty)?);
+        }
+
         let parts = |ty: TypeId| -> Vec<MirProjection> {
-            cleanup_types
-                .iter()
-                .find(|shape| shape.ty() == ty)
-                .map(bray_lowering::elaborated_cleanup_parts)
-                .unwrap_or_default()
+            parts_of.get(&ty).cloned().unwrap_or_else(|| {
+                panic!("the body check asks for the parts of {ty:?} only when the body moves parts out of it")
+            })
         };
 
         let mut carriers = HashMap::new();
@@ -97,6 +108,68 @@ impl Compilation {
         let scalars = MirCleanupScalars { flag, zero: integer(0)?, one: integer(1)? };
 
         bray_lowering::elaborate_cleanup(&mir, &plan, &scalars).map_err(FactQueryError::MirCapacity)
+    }
+
+    /// Returns the parts that a partly moved value of `ty` ends one by one: the fields of a struct, the elements of a tuple,
+    /// the contents of a nullable and the payload members of each union variant. A member without a name is reached by
+    /// its position.
+    fn cleanup_parts(&self, ty: TypeId) -> Result<Vec<MirProjection>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let part = |kind, result| MirProjection::new(kind, ty, result);
+        let position = |index: usize| u32::try_from(index).expect("a value's parts are counted in `u32`");
+
+        let parts = match values.type_data(ty) {
+            TypeData::Tuple(elements) => elements
+                .iter()
+                .enumerate()
+                .map(|(index, element)| part(MirProjectionKind::TupleField(position(index)), *element))
+                .collect(),
+            TypeData::Nullable(element) => vec![part(MirProjectionKind::NullableValue, *element)],
+            TypeData::Named { definition, substitution } => {
+                let cancellation = &self.state.cancellation;
+                let representation = self.declared_type_representation_with_cancellation(*definition, cancellation)?;
+                let mut parts = Vec::new();
+
+                match representation.value().storage() {
+                    DeclaredStorageShape::Structure(members) => {
+                        for (index, member) in members.iter().enumerate() {
+                            let kind = member.field().map_or_else(
+                                || MirProjectionKind::TupleField(position(index)),
+                                |field| MirProjectionKind::Field(MirFieldReference::Struct(field)),
+                            );
+
+                            parts
+                                .push(part(kind, self.resolve_codegen_type(member.ty(), *substitution, cancellation)?));
+                        }
+                    }
+                    DeclaredStorageShape::Union(variants) => {
+                        for variant in variants.iter() {
+                            for (index, member) in variant.members().iter().enumerate() {
+                                let kind = match member.field() {
+                                    Some(field) => {
+                                        MirProjectionKind::ActiveUnionPayloadField { variant: variant.variant(), field }
+                                    }
+                                    None => MirProjectionKind::ActiveUnionPayloadElement {
+                                        variant: variant.variant(),
+                                        ordinal: SymbolOrdinal::new(position(index)),
+                                    },
+                                };
+
+                                parts.push(part(
+                                    kind,
+                                    self.resolve_codegen_type(member.ty(), *substitution, cancellation)?,
+                                ));
+                            }
+                        }
+                    }
+                }
+
+                parts
+            }
+            _ => Vec::new(),
+        };
+
+        Ok(parts)
     }
 
     /// Whether a value of a type can contain a borrow, as the result dependencies of calls need it. Types whose structure
