@@ -33,6 +33,7 @@ pub struct MirUnitBuilder {
     frame_descriptor: Option<MirFrameDescriptor>,
     cleanup_continuation: Option<crate::MirCleanupContinuation>,
     cleanup_candidates: Vec<MirOperationId>,
+    asserted_checks: Vec<MirBlockId>,
     blocks: Vec<MirBlockBuilder>,
     operations: Vec<MirOperation>,
     removed_operations: Vec<MirOperationId>,
@@ -44,25 +45,48 @@ impl MirUnitBuilder {
     pub(in crate::unit) fn retain_checked_sources(&mut self) {
         self.allow_foreign_sources = true;
     }
-    pub(super) fn for_reconstruction(unit: &MirUnit) -> Self {
-        // Reconstructed bodies may carry source anchors from checked inlined callees.
-        // The reconstructed unit keeps its caller's semantic identity and target contract.
+
+    /// Starts a unit without blocks that accepts only source anchors of its own.
+    fn empty(
+        key: MirUnitKey,
+        unit: MirUnitId,
+        source: MirSourceOrigin,
+        target: MirTargetContract,
+        kind: MirUnitKind,
+    ) -> Self {
         Self {
-            key: unit.key.clone(),
-            unit: unit.unit,
-            source: unit.source.clone(),
-            allow_foreign_sources: true,
-            target: unit.target.clone(),
-            kind: unit.kind.clone(),
+            key,
+            unit,
+            source,
+            allow_foreign_sources: false,
+            target,
+            kind,
             frame_descriptor: None,
             cleanup_continuation: None,
             cleanup_candidates: Vec::new(),
+            asserted_checks: Vec::new(),
             blocks: Vec::new(),
             operations: Vec::new(),
             removed_operations: Vec::new(),
             storages: Vec::new(),
             values: Vec::new(),
         }
+    }
+
+    pub(super) fn for_reconstruction(unit: &MirUnit) -> Self {
+        // Reconstructed bodies may carry source anchors from checked inlined callees.
+        // The reconstructed unit keeps its caller's semantic identity and target contract.
+        let mut builder = Self::empty(
+            unit.key.clone(),
+            unit.unit,
+            unit.source.clone(),
+            unit.target.clone(),
+            unit.kind.clone(),
+        );
+
+        builder.retain_checked_sources();
+
+        builder
     }
 
     /// Opens a checked unit for expansion at established control-flow boundaries.
@@ -176,22 +200,13 @@ impl MirUnitBuilder {
         definition: bray_symbols::CallableDefinitionId,
         target: MirTargetContract,
     ) -> Self {
-        Self {
-            key: MirUnitKey::CompilerProvidedCallable(definition),
+        Self::empty(
+            MirUnitKey::CompilerProvidedCallable(definition),
             unit,
-            source: MirSourceOrigin::CompilerProvidedCallable(definition),
-            allow_foreign_sources: false,
+            MirSourceOrigin::CompilerProvidedCallable(definition),
             target,
-            kind: MirUnitKind::Synchronous,
-            frame_descriptor: None,
-            cleanup_continuation: None,
-            cleanup_candidates: Vec::new(),
-            blocks: Vec::new(),
-            operations: Vec::new(),
-            removed_operations: Vec::new(),
-            storages: Vec::new(),
-            values: Vec::new(),
-        }
+            MirUnitKind::Synchronous,
+        )
     }
 
     /// Starts MIR reconstruction for one checked executable template from a dependency.
@@ -202,22 +217,13 @@ impl MirUnitBuilder {
         kind: MirUnitKind,
         target: MirTargetContract,
     ) -> Self {
-        Self {
-            key: MirUnitKey::ImportedExecutable(key),
+        Self::empty(
+            MirUnitKey::ImportedExecutable(key),
             unit,
-            source: MirSourceOrigin::ImportedExecutable(key),
-            allow_foreign_sources: false,
+            MirSourceOrigin::ImportedExecutable(key),
             target,
             kind,
-            frame_descriptor: None,
-            cleanup_continuation: None,
-            cleanup_candidates: Vec::new(),
-            blocks: Vec::new(),
-            operations: Vec::new(),
-            removed_operations: Vec::new(),
-            storages: Vec::new(),
-            values: Vec::new(),
-        }
+        )
     }
 
     /// Starts MIR construction for one checked bound unit.
@@ -232,22 +238,13 @@ impl MirUnitBuilder {
         // The stable key is Arc-backed and must outlive the borrowed bound-unit view.
         let key = identity.key().clone();
 
-        Self {
-            key: MirUnitKey::Bound(key),
-            unit: MirUnitId::new(identity.unit().raw()),
-            source: MirSourceOrigin::Source(source),
-            allow_foreign_sources: false,
+        Self::empty(
+            MirUnitKey::Bound(key),
+            MirUnitId::new(identity.unit().raw()),
+            MirSourceOrigin::Source(source),
             target,
             kind,
-            frame_descriptor: None,
-            cleanup_continuation: None,
-            cleanup_candidates: Vec::new(),
-            blocks: Vec::new(),
-            operations: Vec::new(),
-            removed_operations: Vec::new(),
-            storages: Vec::new(),
-            values: Vec::new(),
-        }
+        )
     }
 
     /// Starts MIR construction for one compiler-generated executable host.
@@ -260,22 +257,13 @@ impl MirUnitBuilder {
         // Product identities are Arc-backed and the generated unit owns its provenance.
         let product = host.product().clone();
 
-        Self {
-            key: MirUnitKey::ExecutableHost(product.clone()),
+        Self::empty(
+            MirUnitKey::ExecutableHost(product.clone()),
             unit,
-            source: MirSourceOrigin::ExecutableHost(product),
-            allow_foreign_sources: false,
+            MirSourceOrigin::ExecutableHost(product),
             target,
-            kind: MirUnitKind::ExecutableHost(host),
-            frame_descriptor: None,
-            cleanup_continuation: None,
-            cleanup_candidates: Vec::new(),
-            blocks: Vec::new(),
-            operations: Vec::new(),
-            removed_operations: Vec::new(),
-            storages: Vec::new(),
-            values: Vec::new(),
-        }
+            MirUnitKind::ExecutableHost(host),
+        )
     }
 
     /// Starts a generated helper definition with its selected execution representation.
@@ -287,22 +275,7 @@ impl MirUnitBuilder {
         kind: MirUnitKind,
         target: MirTargetContract,
     ) -> Self {
-        Self {
-            key,
-            unit,
-            source: MirSourceOrigin::GeneratedHelper(reference),
-            allow_foreign_sources: false,
-            target,
-            kind,
-            frame_descriptor: None,
-            cleanup_continuation: None,
-            cleanup_candidates: Vec::new(),
-            blocks: Vec::new(),
-            operations: Vec::new(),
-            removed_operations: Vec::new(),
-            storages: Vec::new(),
-            values: Vec::new(),
-        }
+        Self::empty(key, unit, MirSourceOrigin::GeneratedHelper(reference), target, kind)
     }
 
     /// Attaches the hidden descriptor for this unit's protected async frame.
@@ -644,6 +617,22 @@ impl MirUnitBuilder {
         self.cleanup_candidates.push(operation);
     }
 
+    /// Marks the branch that ends a block as an asserted check: its condition must hold for the body to go on, and where
+    /// it fails, the body panics. The body check removes the checks whose result it proves.
+    pub fn mark_asserted_check(&mut self, block: MirBlockId) {
+        let index = self.block_index(block);
+
+        assert!(
+            self.blocks[index]
+                .terminator
+                .as_ref()
+                .is_some_and(|terminator| matches!(terminator.kind(), MirTerminatorKind::Branch { .. })),
+            "an asserted check is the branch that ends its block"
+        );
+
+        self.asserted_checks.push(block);
+    }
+
     /// Completes the MIR unit after its producers have established their contracts.
     pub fn finish(mut self, entry: MirBlockId) -> MirUnit {
         self.compact_removed_effects();
@@ -681,6 +670,11 @@ impl MirUnitBuilder {
                 self.cleanup_candidates.sort_unstable();
 
                 self.cleanup_candidates.into()
+            },
+            asserted_checks: {
+                self.asserted_checks.sort_unstable();
+
+                self.asserted_checks.into()
             },
             entry,
             blocks: blocks.into(),

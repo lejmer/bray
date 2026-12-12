@@ -1,4 +1,7 @@
-use bray_symbols::{ConstantValueData, ConstantValueId, ConstantValueKind, SemanticValueStore, TypeData, TypeId};
+use bray_symbols::{
+    ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueId, ConstantValueKind, SemanticValueStore,
+    SymbolOrdinal, TypeData, TypeId,
+};
 
 use crate::MirTargetContract;
 
@@ -45,6 +48,16 @@ pub(crate) fn test_constant_values() -> [ConstantValueId; 2] {
             .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(value)))
             .unwrap_or_else(|error| panic!("test constant must be valid: {error:?}"))
     })
+}
+
+pub(crate) fn test_constant_term() -> ConstantTermId {
+    let Ok(store) = SemanticValueStore::try_new() else {
+        panic!("test semantic value store must be available");
+    };
+
+    store
+        .intern_constant_term(ConstantTermData::CallableArgument(SymbolOrdinal::new(0)))
+        .unwrap_or_else(|error| panic!("test constant term must be valid: {error:?}"))
 }
 
 pub(crate) fn test_target() -> MirTargetContract {

@@ -729,6 +729,41 @@ fn proven_asserted_requirements_emit_no_check() {
 }
 
 #[test]
+fn asserted_requirements_follow_from_types_and_the_path_of_the_call() {
+    for (body, proven) in [
+        // The type of the argument contains no other values.
+        ("limited(value);", true),
+        ("if other > 3 { above(other); }", true),
+        ("if other > 3 { seen(&other); }", true),
+        ("above(other);", false),
+        // The change happens between the branch and the call.
+        ("let mut next = other; if next > 3 { next = value; above(next); }", false),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            func limited(pos value: u32)
+                requires(assert(value >= 0, "limited")) {{}}
+
+            func above(pos value: u32)
+                requires(assert(value > 3, "above")) {{}}
+
+            func seen(pos value: &u32)
+                requires(assert(value > 3, "seen")) {{}}
+
+            func caller(pos value: u32, pos other: u32)
+            {{
+                {body}
+            }}
+        "#
+        );
+
+        assert_eq!(!caller_emits_runtime_predicates(&checked(&source)), proven, "{body}");
+    }
+}
+
+#[test]
 fn asserted_postconditions_check_each_normal_return() {
     let compilation = checked(&format!(
         r#"
@@ -786,20 +821,21 @@ fn asserted_postconditions_check_each_normal_return() {
     ));
 
     // Every normal completion checks once: explicit returns, falling through, and propagating an
-    // error or an absent value out of the callable. A proven entry needs no check.
-    for (name, message) in [
-        ("clamp", Some("returned")),
-        ("touch", Some("touched")),
-        ("forward", Some("forwarded")),
-        ("present", Some("present")),
-        ("proven", None),
+    // error or an absent value out of the callable. A completion that proves the entry needs no
+    // check, such as the first return of `clamp` and the early return of `forward`.
+    for (name, message, checks) in [
+        ("clamp", Some("returned"), [0, 1].as_slice()),
+        ("touch", Some("touched"), &[1]),
+        ("forward", Some("forwarded"), &[0, 1]),
+        ("present", Some("present"), &[1]),
+        ("proven", None, &[0]),
     ] {
         let result = lowered_function(&compilation, name);
         let mir = lowered_mir(&result);
 
         assert_eq!(
             predicate_calls_on_paths(mir, None),
-            [usize::from(message.is_some())].into(),
+            checks.iter().copied().collect(),
             "{name}: {mir:?}"
         );
 

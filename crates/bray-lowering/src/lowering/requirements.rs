@@ -170,8 +170,6 @@ impl Lowerer<'_> {
             return Ok(block);
         }
 
-        let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
-
         // Inputs in the receiver-first order that a requirement's positions index.
         let mut staged = arguments
             .iter()
@@ -196,20 +194,9 @@ impl Lowerer<'_> {
                 check.inputs.iter().map(|position| staged[*position]),
             )?;
 
-            let condition = self.requirement_value(expression, block, source, &check.predicate, &inputs, witnesses)?;
+            let condition = self.push_predicate(block, source, &check.predicate, inputs, witnesses)?;
 
-            let (continued, condition) = self.finish_typed_call_panic_check(
-                block,
-                source,
-                &condition,
-                boolean,
-                None,
-                crate::lowering::expression::CallOutcome::Runtime,
-            )?;
-
-            block = continued;
-
-            let (success, failure) = self.branch_on_boolean(block, source, condition)?;
+            let (success, failure) = self.branch_on_assertion(block, source, condition)?;
 
             let message = self.assertion_message(check.message)?;
 
@@ -220,32 +207,44 @@ impl Lowerer<'_> {
         Ok(block)
     }
 
-    fn requirement_value(
+    /// Evaluates a predicate over borrowed inputs.
+    fn push_predicate(
         &mut self,
-        expression: BoundExpressionId,
         block: MirBlockId,
         source: &MirSourceAnchor,
         reference: &MirPredicateReference,
-        inputs: &[MirOperand],
+        inputs: Vec<MirOperand>,
         witnesses: &[SelectedImplementationWitness],
     ) -> Result<MirOperand, LoweringError> {
         let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
 
-        // Each clause shares readonly descriptors of the same evaluated inputs.
+        // A contract condition is total, so its helper neither panics nor cancels, and the call
+        // needs no failure edge.
+        let total = CallablePhaseBehaviors::synchronous(
+            CallablePhaseBehavior::empty(self.input.semantic_values().empty_dependency_contract_template()?)
+                .with_may_unwind(false),
+        );
+
         let predicate = MirCall::protocol(
             MirCallTarget::Predicate(reference.clone()),
             bray_bound_tree::BoundCallResult::Immediate(boolean),
-            inputs.iter().cloned(),
+            inputs,
             witnesses.iter().copied(),
-        );
-
-        self.push_typed_value_operation(
-            expression,
-            block,
-            Self::retained_source(source),
-            MirOperationKind::Call(predicate),
-            boolean,
         )
+        .with_phase_behaviors(std::sync::Arc::new(total));
+
+        let value = self
+            .builder
+            .push_operation(
+                block,
+                Self::retained_source(source),
+                MirOperationKind::Call(predicate),
+                Some(boolean),
+            )?
+            .result()
+            .expect("predicate call produces its Boolean");
+
+        Ok(MirOperand::Value(value))
     }
 
     pub(super) fn lower_scoped_exit_requirements(
@@ -275,11 +274,9 @@ impl Lowerer<'_> {
                 check.inputs.iter().map(|position| staged[*position]),
             )?;
 
-            let condition = self.requirement_value(expression, block, source, &check.predicate, &inputs, &[])?;
+            let condition = self.push_predicate(block, source, &check.predicate, inputs, &[])?;
 
-            let (continued, condition) = self.check_scoped_exit_call(block, source, continuations, false, condition)?;
-
-            let (success, failure) = self.branch_on_boolean(continued, source, condition)?;
+            let (success, failure) = self.branch_on_assertion(block, source, condition)?;
 
             let report_type = self.representation_type(RepresentationRole::PanicReport)?;
 
@@ -319,7 +316,7 @@ impl Lowerer<'_> {
         Ok(block)
     }
 
-    /// Evaluates the guards that the unproven asserted postconditions read, once, before user
+    /// Evaluates the guards that the asserted postconditions read, once, before user
     /// code runs. Each check then reads whether its guards held at entry. An inner guard may be
     /// defined only where its enclosing guards hold, so it is evaluated only there.
     pub(super) fn lower_postcondition_guards(
@@ -413,7 +410,7 @@ impl Lowerer<'_> {
         Ok((joined, place))
     }
 
-    /// Checks each unproven asserted postcondition at a normal completion, after every local is
+    /// Checks each asserted postcondition at a normal completion, after every local is
     /// cleaned up and before the parameters are. A failed check panics out of the callable, past
     /// any catch in its body.
     pub(in crate::lowering) fn lower_postcondition_checks(
@@ -508,7 +505,7 @@ impl Lowerer<'_> {
 
         let condition = self.postcondition_value(checked, source, &entry.entry, result)?;
 
-        let (success, failure) = self.branch_on_boolean(checked, source, condition)?;
+        let (success, failure) = self.branch_on_assertion(checked, source, condition)?;
 
         let message = self.assertion_message(entry.entry.message)?;
 
@@ -547,7 +544,6 @@ impl Lowerer<'_> {
             .asserted_postconditions()
             .expect("postcondition helper belongs to a checked callable");
 
-        let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
         let origin = BoundNodeOrigin::source(self.input.unit().key().source());
 
         let mut parameters = self
@@ -611,33 +607,7 @@ impl Lowerer<'_> {
             ));
         }
 
-        // A contract condition is total, so its helper neither panics nor cancels, and the call
-        // needs no failure edge. Such an edge would leave with the cleanup of some other point.
-        let total = CallablePhaseBehaviors::synchronous(
-            CallablePhaseBehavior::empty(self.input.semantic_values().empty_dependency_contract_template()?)
-                .with_may_unwind(false),
-        );
-
-        let predicate = MirCall::protocol(
-            MirCallTarget::Predicate(clause.predicate.clone()),
-            bray_bound_tree::BoundCallResult::Immediate(boolean),
-            inputs,
-            [],
-        )
-        .with_phase_behaviors(std::sync::Arc::new(total));
-
-        let value = self
-            .builder
-            .push_operation(
-                block,
-                Self::retained_source(source),
-                MirOperationKind::Call(predicate),
-                Some(boolean),
-            )?
-            .result()
-            .expect("predicate call produces its Boolean");
-
-        Ok(MirOperand::Value(value))
+        self.push_predicate(block, source, &clause.predicate, inputs, &[])
     }
 
     /// Returns the check of each runtime requirement of `callable`.

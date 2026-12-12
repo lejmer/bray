@@ -4,34 +4,35 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind, LifecycleCallable, StoragePlan};
 use bray_checker::body::{
-    BodyClauses, BodyFacts, BodyTerms, CleanupTypes, FinalizerPromise, Obligations, cleanup_plan, has_raw_accesses,
-    raw_accesses,
+    BodyClauses, BodyFacts, BodyTerms, CleanupTypes, FinalizerPromise, Obligations, PredicateCondition, cleanup_plan,
+    has_raw_accesses, raw_accesses,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirCall, MirCallTarget, MirCleanupScalars, MirFieldReference, MirOperand, MirOperationKind, MirProjection,
-    MirProjectionKind, MirUnit,
+    MirCall, MirCallTarget, MirCleanupScalars, MirFieldReference, MirOperand, MirOperationKind, MirPredicateReference,
+    MirProjection, MirProjectionKind, MirUnit,
 };
 use bray_symbols::{
     BorrowKind, CallableContractClause, CallableInstanceData, CallablePredicateContractsQuery, CallableSymbolId,
     ConstantValueData, ConstantValueKind, DeclaredCopyContract, DeclaredStorageShape, ExecutionProperty,
-    IntegerConstant, NamedTypeSymbolId, SemanticValueStore, SemanticValueStoreError, StructSymbolId, SymbolOrdinal,
-    SymbolQueryRequest, TypeAssociatedLifecycleSlot, TypeData, TypeId,
+    IntegerConstant, NamedTypeSymbolId, PredicateDomain, SemanticValueStore, SemanticValueStoreError, StructSymbolId,
+    SymbolOrdinal, SymbolQueryRequest, TypeAssociatedLifecycleSlot, TypeData, TypeId,
 };
 
 use super::super::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    /// Replaces the cleanup candidates of a lowered body with the cleanup that the body check decides.
-    pub(super) fn elaborate_lowered_cleanup(
+    /// Runs the body check on a lowered body. The asserted checks that it proves go, and the cleanup that it decides
+    /// replaces the cleanup candidates.
+    pub(super) fn elaborate_lowered_body(
         &self,
         mir: MirUnit,
         key: &BoundUnitKey,
         storage: &StoragePlan,
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, FactQueryError> {
-        if mir.cleanup_candidates().is_empty() {
+        if mir.cleanup_candidates().is_empty() && mir.asserted_checks().is_empty() {
             return Ok(mir);
         }
 
@@ -49,9 +50,12 @@ impl Compilation {
 
         let carries_borrows = |ty: TypeId| carriers[&ty];
 
+        let predicates = self.predicate_conditions(&mir, cancellation)?;
+        let conditions = |predicate: &MirPredicateReference| predicates.get(predicate).cloned();
+
         let mir = if has_raw_accesses(&mir) {
             let facts = BodyFacts::new(&mir);
-            let terms = BodyTerms::new(&mir, &facts, constants, &carries_borrows);
+            let terms = BodyTerms::new(&mir, &facts, constants, &carries_borrows, &conditions);
             let accesses = raw_accesses(&mir, &facts, &terms);
 
             bray_lowering::record_raw_accesses(mir, accesses)
@@ -60,7 +64,7 @@ impl Compilation {
         };
 
         let facts = BodyFacts::new(&mir);
-        let terms = BodyTerms::new(&mir, &facts, constants, &carries_borrows);
+        let terms = BodyTerms::new(&mir, &facts, constants, &carries_borrows, &conditions);
 
         // A value that ends by its parts is a destructor's receiver or one the body moves parts out of, so only those
         // types need their parts.
@@ -163,8 +167,8 @@ impl Compilation {
             finalizers.get(&ty).cloned()
         };
 
-        // Only the completion of finalizers needs conditions, so other bodies skip their clauses.
-        let (body, inputs, callees) = if finalizers.is_empty() {
+        // Only the completion of finalizers and asserted checks need conditions, so other bodies skip their clauses.
+        let (body, inputs, callees) = if finalizers.is_empty() && mir.asserted_checks().is_empty() {
             (Arc::from([]), 0, HashMap::new())
         } else {
             let (body, inputs) = self.body_clauses(key, cancellation)?;
@@ -178,7 +182,15 @@ impl Compilation {
         };
 
         let clauses = BodyClauses { body: &body, inputs, callee: &callee };
-        let obligations = Obligations::new(&mir, &facts, &terms, constants, clauses);
+
+        let obligations = Obligations::new(&mir, &facts, &terms, constants, clauses)
+            .with_symbols(self.available_compiler_known_symbols());
+
+        let checks = obligations.decided_checks().map_err(FactQueryError::SemanticValueStore)?;
+
+        if mir.cleanup_candidates().is_empty() {
+            return Ok(bray_lowering::record_decided_checks(mir, &checks));
+        }
 
         let flag = self.scalar_type(RepresentationRole::ScalarBool)?;
 
@@ -217,6 +229,8 @@ impl Compilation {
         };
 
         let scalars = MirCleanupScalars { flag, zero: integer(0)?, one: integer(1)? };
+
+        let mir = bray_lowering::record_decided_checks(mir, &checks);
 
         bray_lowering::elaborate_cleanup(&mir, &plan, &scalars, constants, storage).map_err(FactQueryError::MirCapacity)
     }
@@ -330,6 +344,71 @@ impl Compilation {
         let clauses = self.predicate_clauses(callable, cancellation)?;
 
         Ok((clauses, self.execution_callable_inputs(owner, cancellation)?.len()))
+    }
+
+    /// Returns what each predicate that a body evaluates says to a proof.
+    fn predicate_conditions(
+        &self,
+        mir: &MirUnit,
+        cancellation: &CancellationToken,
+    ) -> Result<HashMap<MirPredicateReference, PredicateCondition>, FactQueryError> {
+        let mut conditions = HashMap::new();
+
+        for operation in mir.operations() {
+            if let MirOperationKind::Call(call) = operation.kind()
+                && let MirCallTarget::Predicate(predicate) = call.target()
+                && !conditions.contains_key(predicate)
+                && let Some(condition) = self.predicate_condition(predicate, cancellation)?
+            {
+                conditions.insert(predicate.clone(), condition);
+            }
+        }
+
+        Ok(conditions)
+    }
+
+    /// Returns the condition that a predicate helper evaluates. A condition without a portable form, such as one that
+    /// iterates a generator, says nothing to a proof.
+    fn predicate_condition(
+        &self,
+        predicate: &MirPredicateReference,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<PredicateCondition>, FactQueryError> {
+        let (callable, ordinal) = match predicate {
+            MirPredicateReference::Clause { callable, ordinal } => (callable.instance(), *ordinal),
+            MirPredicateReference::Condition { condition, input_types } => {
+                return Ok(Some(PredicateCondition {
+                    condition: *condition,
+                    inputs: (0..input_types.len()).map(Some).collect(),
+                }));
+            }
+            MirPredicateReference::Predicate(_) => return Ok(None),
+        };
+
+        let condition = self
+            .predicate_clauses(callable.definition().callable_symbol(), cancellation)?
+            .iter()
+            .find(|clause| clause.ordinal() == ordinal)
+            .and_then(|clause| clause.predicate())
+            .filter(|predicate| predicate.domain() == PredicateDomain::Value)
+            .and_then(|predicate| predicate.condition());
+
+        let template = self.declared_predicate_template(callable.definition(), ordinal, cancellation)?;
+
+        let (Some(condition), Some(template)) = (condition, template.value()) else {
+            return Ok(None);
+        };
+
+        let (mut inputs, result) = crate::compilation::template::clause_helper_positions(&template.template);
+
+        inputs.push(result);
+
+        let condition = self
+            .semantic_value_store()?
+            .substitute_constant_term(condition, callable.substitution())
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        Ok(Some(PredicateCondition { condition, inputs: inputs.into() }))
     }
 
     /// Returns the clauses of each declared callable a body calls, for the call's generic arguments.

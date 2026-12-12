@@ -21,7 +21,7 @@ pub struct MirBlock {
     kind: MirBlockKind,
     parameters: Arc<[MirValueId]>,
     operations: Arc<[MirOperationId]>,
-    terminator: MirTerminator,
+    pub(crate) terminator: MirTerminator,
 }
 
 impl MirBlock {

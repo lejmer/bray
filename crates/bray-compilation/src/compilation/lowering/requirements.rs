@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
-    BoundCallableTarget, BoundUnitKey, CheckedSemanticSelections, CheckedTemplateInputKind, ConversionTarget,
-    SelectedArgument, SelectedConstructionInput, SelectedConversion, SelectedOperation, SemanticSelection,
+    BoundCallableTarget, BoundUnitKey, CheckedSemanticSelections, ConversionTarget, SelectedArgument,
+    SelectedConstructionInput, SelectedConversion, SelectedOperation, SemanticSelection,
 };
 use bray_checker::contract_argument_names;
 use bray_diagnostics::DiagnosticName;
@@ -145,40 +145,22 @@ impl Compilation {
         diagnostics.add_range(errors);
 
         Ok(template.map(|template| {
-            let template = template.template;
-
-            let helper = crate::compilation::template::clause_helper_inputs(&template)
-                .map(|input| input.kind().clone())
-                .collect::<Vec<_>>();
-
-            let inputs = template
-                .inputs()
-                .iter()
-                .filter(|input| {
-                    matches!(
-                        input.kind(),
-                        CheckedTemplateInputKind::Receiver | CheckedTemplateInputKind::Parameter(_)
-                    )
-                })
-                .enumerate()
-                .filter(|(_, input)| helper.contains(input.kind()))
-                .map(|(position, _)| position)
-                .collect();
+            let (inputs, result) = crate::compilation::template::clause_helper_positions(&template.template);
 
             EntryCheck {
                 predicate: MirPredicateReference::Clause {
                     callable: bray_ir::MirCallableReference::new(callable, CallableAbi::Bray),
                     ordinal,
                 },
-                inputs,
-                reads_result: helper.contains(&CheckedTemplateInputKind::PostconditionResult),
+                inputs: (0..inputs.len()).filter(|input| inputs[*input].is_some()).collect(),
+                reads_result: result.is_some(),
                 message: None,
             }
         }))
     }
 
-    /// Returns the asserted postconditions that a callable body doesn't prove, with the guards
-    /// of their groups, so that the body checks them at each normal return.
+    /// Returns the asserted postconditions of a callable body with the guards of their groups. The body
+    /// checks them at each normal return, until the body check proves them.
     pub(super) fn lowering_asserted_postconditions(
         &self,
         key: &BoundUnitKey,
@@ -207,12 +189,6 @@ impl Compilation {
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
-        let certified = self.certified_execution_with_cancellation(key.clone(), cancellation)?;
-
-        if certified.result().diagnostics().has_errors() {
-            return Ok(DiagnosticResult::new(None, diagnostics));
-        }
-
         let values = self.semantic_value_store()?;
 
         let definition = CallableDefinitionId::try_new(owner).expect("callable body belongs to a callable definition");
@@ -227,10 +203,6 @@ impl Compilation {
         let mut entries = Vec::new();
 
         for asserted in asserted {
-            if certified.result().value().postconditions.contains(&asserted.span) {
-                continue;
-            }
-
             let mut guards = Vec::with_capacity(asserted.guards.len());
 
             for guard in asserted.guards {
@@ -272,7 +244,7 @@ impl Compilation {
         ))
     }
 
-    /// Returns the asserted postconditions that an anonymous callable body doesn't prove. Each
+    /// Returns the asserted postconditions of an anonymous callable body. Each
     /// entry and guard is checked through a helper over its condition and the parameters it
     /// reads.
     fn anonymous_asserted_postconditions(
@@ -290,9 +262,7 @@ impl Compilation {
             .flat_map(|domain| domain.postconditions.iter().copied())
             .collect::<Vec<_>>();
 
-        let certified = self.certified_execution_with_cancellation(key.clone(), cancellation)?;
-
-        if anchors.is_empty() || diagnostics.has_errors() || certified.result().diagnostics().has_errors() {
+        if anchors.is_empty() || diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
@@ -372,11 +342,7 @@ impl Compilation {
                 .collect::<Result<Arc<[_]>, _>>()?;
 
             for entry in clause.entries.iter().filter(|entry| !entry.guard) {
-                let Some(span) = entry.assertion_span() else {
-                    continue;
-                };
-
-                if certified.result().value().postconditions.contains(&span) {
+                if entry.assertion_span().is_none() {
                     continue;
                 }
 

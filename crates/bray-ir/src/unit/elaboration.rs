@@ -1,4 +1,5 @@
 mod apply;
+mod checks;
 mod ends;
 mod flags;
 mod merge;
@@ -8,6 +9,7 @@ mod prune;
 mod tests;
 
 pub use apply::{ReachOwnedTarget, elaborate_cleanup};
+pub use checks::predicate_borrows;
 pub use plan::{
     MirCleanupPlan, MirCleanupScalars, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction, MirExitCleanup,
     MirMatchedEnds, MirValueEnd,

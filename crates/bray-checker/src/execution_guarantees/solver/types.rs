@@ -22,6 +22,20 @@ pub(crate) enum ScalarType {
     Integer(Range),
 }
 
+impl ScalarType {
+    /// Returns what the proof rules know about the values of a representation on a target with pointers of
+    /// `pointer_bits`.
+    pub(crate) fn of(representation: RepresentationRole, pointer_bits: u16) -> Option<Self> {
+        match representation {
+            RepresentationRole::ScalarBool => Some(Self::Boolean),
+            RepresentationRole::ScalarChar => {
+                Some(Self::Integer(Range::new(BigInt::ZERO, u32::from(char::MAX).into())))
+            }
+            _ => crate::representation::representation_range(representation, pointer_bits).map(Self::Integer),
+        }
+    }
+}
+
 /// What the size limit says about values. See "Required evidence and proof limits" in `contract-reasoning.md`.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct Sizes {
@@ -123,21 +137,12 @@ impl ValueTypes {
                 continue;
             }
 
-            match crate::representation::type_representation(request, ty) {
-                Some(RepresentationRole::ScalarBool) => {
-                    self.scalars.insert(ty, ScalarType::Boolean);
-                }
-                Some(RepresentationRole::ScalarChar) => {
-                    let range = Range::new(BigInt::ZERO, u32::from(char::MAX).into());
+            let pointer_bits = request.selected_target().machine().pointer_width_bits().get();
 
-                    self.scalars.insert(ty, ScalarType::Integer(range));
-                }
-                Some(_) => {
-                    if let Some(range) = crate::representation::integer_range(request, ty) {
-                        self.scalars.insert(ty, ScalarType::Integer(range));
-                    }
-                }
-                None => {}
+            if let Some(scalar) = crate::representation::type_representation(request, ty)
+                .and_then(|representation| ScalarType::of(representation, pointer_bits))
+            {
+                self.scalars.insert(ty, scalar);
             }
 
             let owner = match request

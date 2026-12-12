@@ -12,6 +12,4 @@ mod tests;
 
 pub(crate) use facts::{FactGroups, Facts};
 pub(crate) use range::Range;
-#[cfg(test)]
-pub(crate) use types::ScalarType;
-pub(crate) use types::ValueTypes;
+pub(crate) use types::{ScalarType, ValueTypes, any_element};

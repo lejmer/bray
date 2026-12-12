@@ -63,6 +63,30 @@ pub(in crate::compilation) fn clause_helper_inputs(
         })
 }
 
+/// Returns the position of the helper's argument for each input of a contract entry's callable, receiver first, and for
+/// the result. The helper has no argument for what the entry doesn't read.
+pub(in crate::compilation) fn clause_helper_positions(
+    template: &CheckedTemplate,
+) -> (Vec<Option<usize>>, Option<usize>) {
+    let helper = clause_helper_inputs(template).map(|input| input.kind()).collect::<Vec<_>>();
+    let position = |kind: &CheckedTemplateInputKind| helper.iter().position(|input| *input == kind);
+
+    let inputs = template
+        .inputs()
+        .iter()
+        .map(|input| input.kind())
+        .filter(|kind| {
+            matches!(
+                kind,
+                CheckedTemplateInputKind::Receiver | CheckedTemplateInputKind::Parameter(_)
+            )
+        })
+        .map(position)
+        .collect();
+
+    (inputs, position(&CheckedTemplateInputKind::PostconditionResult))
+}
+
 pub(in crate::compilation) fn predicate_template_inputs(
     compilation: &Compilation,
     signature: &bray_symbols::PredicateSignatureTemplate,

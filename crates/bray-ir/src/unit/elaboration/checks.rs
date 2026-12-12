@@ -1,0 +1,219 @@
+use std::collections::BTreeSet;
+
+use crate::{
+    MirCall, MirCallTarget, MirOperand, MirOperationId, MirOperationKind, MirUnit, MirValueId, MirValueOrigin,
+};
+
+/// Returns the borrows that nothing but predicate calls read. They end with the call, because a predicate only observes.
+pub fn predicate_borrows(unit: &MirUnit) -> BTreeSet<MirOperationId> {
+    let predicates = Predicates::new(unit);
+
+    predicates
+        .calls
+        .iter()
+        .flat_map(|(_, call, _)| borrows(unit, call))
+        .filter(|(value, _)| !predicates.read.contains(value))
+        .map(|(_, borrow)| borrow)
+        .collect()
+}
+
+/// Returns the predicate calls whose result nothing reads, as a decided check leaves them, with the borrows made for
+/// them. A predicate always completes, so such a call does nothing.
+pub(super) fn unread_predicates(unit: &MirUnit) -> BTreeSet<MirOperationId> {
+    let Predicates { calls, mut read } = Predicates::new(unit);
+
+    let (kept, unread): (Vec<_>, Vec<_>) = calls.into_iter().partition(|(_, _, result)| read.contains(result));
+
+    for (_, call, _) in kept {
+        for argument in call.arguments() {
+            argument.value().for_each_operand(|operand| read_value(operand, &mut read));
+        }
+    }
+
+    let mut omitted = BTreeSet::new();
+
+    for (id, call, _) in unread {
+        omitted.insert(id);
+
+        omitted.extend(
+            borrows(unit, call)
+                .filter(|(value, _)| !read.contains(value))
+                .map(|(_, borrow)| borrow),
+        );
+    }
+
+    omitted
+}
+
+/// The predicate calls of a body.
+struct Predicates<'unit> {
+    /// Each call with its operation and its result.
+    calls: Vec<(MirOperationId, &'unit MirCall, MirValueId)>,
+    /// The values that anything else in the body reads. Empty for a body without predicate calls.
+    read: BTreeSet<MirValueId>,
+}
+
+impl<'unit> Predicates<'unit> {
+    fn new(unit: &'unit MirUnit) -> Self {
+        let calls = unit
+            .operations_with_ids()
+            .filter_map(|(id, operation)| Some((id, predicate_call(operation.kind())?, operation.result()?)))
+            .collect::<Vec<_>>();
+
+        let mut read = BTreeSet::new();
+
+        if calls.is_empty() {
+            return Self { calls, read };
+        }
+
+        for operation in unit.operations() {
+            if predicate_call(operation.kind()).is_none() {
+                operation.kind().for_each_operand(|operand| read_value(operand, &mut read));
+            }
+        }
+
+        for block in unit.blocks() {
+            let terminator = block.terminator().kind();
+
+            terminator.for_each_input(|operand| read_value(operand, &mut read));
+
+            terminator.for_each_successor_edge(|successor| {
+                for argument in successor.arguments() {
+                    argument.for_each_operand(|operand| read_value(operand, &mut read));
+                }
+            });
+        }
+
+        Self { calls, read }
+    }
+}
+
+/// Returns the borrows that a call takes, each with its value.
+fn borrows<'unit>(
+    unit: &'unit MirUnit,
+    call: &'unit MirCall,
+) -> impl Iterator<Item = (MirValueId, MirOperationId)> + 'unit {
+    call.arguments().iter().filter_map(|argument| {
+        let MirOperand::Value(value) = argument.value() else {
+            return None;
+        };
+
+        let MirValueOrigin::Operation(origin) = unit.value(*value)?.origin() else {
+            return None;
+        };
+
+        matches!(unit.operation(origin)?.kind(), MirOperationKind::Borrow { .. }).then_some((*value, origin))
+    })
+}
+
+/// Returns the call of an operation that evaluates a predicate.
+fn predicate_call(operation: &MirOperationKind) -> Option<&MirCall> {
+    match operation {
+        MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Predicate(_)) => Some(call),
+        _ => None,
+    }
+}
+
+fn read_value(operand: &MirOperand, read: &mut BTreeSet<MirValueId>) {
+    if let MirOperand::Value(value) = operand {
+        read.insert(*value);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use bray_bound_tree::BoundCallResult;
+    use bray_mir_construction::MirConstructionCapability;
+    use bray_symbols::BorrowKind;
+
+    use crate::test_support::{test_constant_term, test_target, test_type};
+    use crate::unit::elaboration::prune::prune_cleanup;
+    use crate::{
+        MirBlockKind, MirCall, MirCallTarget, MirEdge, MirOperand, MirOperationKind, MirPlace, MirPredicateReference,
+        MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnitBuilder, MirUnitKind,
+    };
+
+    #[test]
+    fn a_proven_check_goes_with_its_borrow_and_its_failure_code() {
+        for proven in [true, false] {
+            let bound = bray_testing::test_bound_unit(53);
+            let source = MirSourceAnchor::from(bound.key().source());
+            let ty = test_type();
+
+            let mut builder = MirUnitBuilder::for_bound(
+                MirConstructionCapability::obtain(),
+                bound.identity(),
+                MirUnitKind::Synchronous,
+                test_target(),
+            );
+
+            let storage = builder
+                .push_storage(source.clone(), MirStorageKind::Parameter(0), ty)
+                .expect("storage fits");
+
+            let [entry, done, failed] = std::array::from_fn(|_| {
+                builder.push_block(source.clone(), MirBlockKind::Ordinary).expect("block fits")
+            });
+
+            let place = MirPlace::new(storage, [], ty);
+            let borrow = MirOperationKind::Borrow { kind: BorrowKind::Shared, place };
+
+            let mut push = |kind| {
+                let operation = builder
+                    .push_operation(entry, source.clone(), kind, Some(ty))
+                    .expect("operation fits");
+
+                MirOperand::Value(operation.result().expect("the operation has a result"))
+            };
+
+            let observed = push(borrow);
+            let predicate = MirPredicateReference::condition(test_constant_term(), [ty]);
+
+            let call = MirCall::protocol(
+                MirCallTarget::Predicate(predicate),
+                BoundCallResult::Immediate(ty),
+                [observed],
+                [],
+            );
+
+            let condition = push(MirOperationKind::Call(call));
+
+            let check = MirTerminatorKind::Branch {
+                condition,
+                then_edge: MirEdge::new(done, []),
+                else_edge: MirEdge::new(failed, []),
+            };
+
+            builder.set_terminator(entry, source.clone(), check);
+            builder.mark_asserted_check(entry);
+
+            builder.set_terminator(done, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+
+            builder.set_terminator(failed, source, MirTerminatorKind::Unreachable);
+
+            let unit = builder.finish(entry);
+
+            assert_eq!(unit.asserted_checks(), [entry]);
+
+            let results = proven.then_some((entry, true)).into_iter().collect::<BTreeMap<_, _>>();
+            let capability = MirConstructionCapability::obtain();
+            let decided = unit.with_decided_checks(capability, &results);
+
+            assert!(decided.asserted_checks().is_empty());
+
+            let pruned = prune_cleanup(MirConstructionCapability::obtain(), decided, None).expect("the body fits");
+            let sizes = (pruned.operations().len(), pruned.blocks().len());
+
+            assert_eq!(
+                sizes,
+                if proven {
+                    (0, 1)
+                } else {
+                    (2, 3)
+                }
+            );
+        }
+    }
+}

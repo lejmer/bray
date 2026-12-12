@@ -210,15 +210,21 @@ pub(crate) fn integer_range<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> O
 where
     C: CheckerRequestContext + ?Sized,
 {
+    representation_range(
+        type_representation(request, ty)?,
+        request.selected_target().machine().pointer_width_bits().get(),
+    )
+}
+
+/// The integers that a representation contains on a target with pointers of `pointer_bits`.
+pub(crate) fn representation_range(representation: RepresentationRole, pointer_bits: u16) -> Option<Range> {
     use bray_compiler_known::IntegerRepresentation as Integer;
 
-    let pointer = || request.selected_target().machine().pointer_width_bits().get();
-
-    let (signed, width) = match type_representation(request, ty)?.integer_representation()? {
+    let (signed, width) = match representation.integer_representation()? {
         Integer::Signed(width) => (true, width),
         Integer::Unsigned(width) => (false, width),
-        Integer::TargetSigned => (true, pointer()),
-        Integer::TargetUnsigned => (false, pointer()),
+        Integer::TargetSigned => (true, pointer_bits),
+        Integer::TargetUnsigned => (false, pointer_bits),
     };
 
     let limit = BigInt::from(1) << usize::from(width - u16::from(signed));

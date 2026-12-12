@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator;
@@ -6,14 +7,15 @@ use bray_ir::{
     MirPatternPredicate, MirPlace, MirStorageKind, MirSwitchCase, MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{
-    CallableContractClause, CallableContractClauseKind, CallableExecutionContract, ConstantTermData, ConstantValueData,
-    ConstantValueKind, ExecutionProperty, PredicateDomain, PredicateSemanticSummary, SemanticValueStore,
-    SemanticValueStoreError, SymbolOrdinal, UnionVariantSymbolId,
+    AvailableCompilerKnownSymbols, CallableContractClause, CallableContractClauseKind, CallableExecutionContract,
+    ConstantTermData, ConstantValueData, ConstantValueKind, ExecutionProperty, PredicateDomain,
+    PredicateSemanticSummary, SemanticValueStore, SemanticValueStoreError, SymbolOrdinal, UnionVariantSymbolId,
 };
 
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
 use super::terms::{BodyTerms, constant_term};
+use super::types::value_types;
 use crate::execution_guarantees::{FactGroups, Facts, ValueTypes, decode_condition};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -54,8 +56,7 @@ pub struct Obligations<'body> {
 }
 
 impl<'body> Obligations<'body> {
-    /// Prepares the obligations of one body. Facts about the values of integer types need the body's value types,
-    /// which only the checks of `requires` provide.
+    /// Prepares the obligations of one body. Without `with_symbols`, its proofs know nothing about a value's type.
     pub fn new(
         unit: &'body MirUnit,
         facts: &'body BodyFacts,
@@ -63,26 +64,29 @@ impl<'body> Obligations<'body> {
         constants: &'body SemanticValueStore,
         clauses: BodyClauses<'body>,
     ) -> Self {
-        Self::with_types(unit, facts, terms, constants, clauses, Arc::new(ValueTypes::default()))
-    }
-
-    /// Prepares the obligations of one body. `types` describes the values its terms mention.
-    pub(crate) fn with_types(
-        unit: &'body MirUnit,
-        facts: &'body BodyFacts,
-        terms: &'body BodyTerms<'body>,
-        constants: &'body SemanticValueStore,
-        clauses: BodyClauses<'body>,
-        types: Arc<ValueTypes>,
-    ) -> Self {
         Self {
             unit,
             facts,
             terms,
             constants,
             clauses,
-            groups: FactGroups::new(types),
+            groups: FactGroups::new(Arc::new(ValueTypes::default())),
         }
+    }
+
+    /// Lets proofs use what the types of the body's values say, such as the integers that a type contains.
+    #[must_use]
+    pub fn with_symbols(self, symbols: &AvailableCompilerKnownSymbols) -> Self {
+        let types = value_types(self.unit, self.constants, symbols);
+
+        self.with_types(types)
+    }
+
+    /// Lets proofs use these types of the body's values.
+    fn with_types(mut self, types: ValueTypes) -> Self {
+        self.groups = FactGroups::new(Arc::new(types));
+
+        self
     }
 
     /// Returns the conditions that hold on every path to a location, and whether each holds or fails.
@@ -128,6 +132,30 @@ impl<'body> Obligations<'body> {
         let facts = self.path_facts(location)?;
 
         Ok(Facts::new(facts.iter()).decide(goal, &self.groups))
+    }
+
+    /// Decides the asserted checks of the body. A check without a result here stays for run time.
+    pub fn decided_checks(&self) -> Result<BTreeMap<MirBlockId, bool>, SemanticValueStoreError> {
+        let mut decided = BTreeMap::new();
+
+        for block in self.unit.asserted_checks() {
+            // Nothing holds in a block that control never reaches.
+            if self.facts.position(*block).is_none() {
+                continue;
+            }
+
+            let MirTerminatorKind::Branch { condition, .. } = self.block(*block).terminator().kind() else {
+                panic!("the asserted check of {block:?} is a branch");
+            };
+
+            let location = BodyLocation::Terminator(*block);
+
+            if let Some(holds) = self.decide(location, &self.terms.operand_at(location, condition))? {
+                decided.insert(*block, holds);
+            }
+        }
+
+        Ok(decided)
     }
 
     /// Returns the `requires` a call must prove, by clause ordinal. Clauses the callee asserts itself are checked at
@@ -512,8 +540,8 @@ mod tests {
     use crate::ExecutionCondition;
     use crate::body::dataflow::BodyLocation;
     use crate::body::facts::BodyFacts;
-    use crate::body::terms::BodyTerms;
-    use crate::body::test_support::{Body, NO_CLAUSES, RETURN, goto};
+    use crate::body::terms::{BodyTerms, PredicateCondition};
+    use crate::body::test_support::{Body, NO_CLAUSES, NO_CONDITIONS, RETURN, goto};
     use crate::execution_guarantees::{Range, ScalarType, ValueTypes};
 
     fn branch_on(condition: bray_ir::MirValueId, then: MirBlockId, otherwise: MirBlockId) -> MirTerminatorKind {
@@ -545,14 +573,14 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
 
         let types = ValueTypes {
             scalars: [(ty, ScalarType::Integer(Range::new(BigInt::ZERO, BigInt::from(1023))))].into(),
             ..ValueTypes::default()
         };
 
-        let obligations = Obligations::with_types(&unit, &facts, &terms, &constants, NO_CLAUSES, Arc::new(types));
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES).with_types(types);
 
         let value = terms.operand_at(BodyLocation::Terminator(entry), &read);
         let zero = terms.operand_at(BodyLocation::Terminator(entry), &zero);
@@ -604,7 +632,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
 
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES);
 
@@ -656,7 +684,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
 
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES);
 
@@ -741,7 +769,7 @@ mod tests {
 
         let clauses = clauses(&constants, &zero);
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
         let own = BodyClauses { body: &clauses, inputs: 2, ..NO_CLAUSES };
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, own);
 
@@ -758,6 +786,69 @@ mod tests {
 
         assert_eq!(positive(BodyLocation::Operation(first)), Some(true));
         assert_eq!(positive(BodyLocation::Terminator(entry)), None);
+    }
+
+    #[test]
+    fn an_asserted_check_is_proven_until_what_it_observes_may_have_changed() {
+        // The body requires `first > 0` and asserts it three times: at the start, after a call that can't reach the
+        // parameter, and after a call that may write to it.
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+
+        let [entry, second, third, done, failed] = std::array::from_fn(|_| body.block());
+
+        let zero = body.constant(0);
+
+        let assert_positive = |body: &mut Body, block, next| {
+            let observed = body.borrow(block, BorrowKind::Shared, &parameter);
+            let holds = body.predicate(block, [MirOperand::Value(observed)]);
+
+            body.end(block, branch_on(holds, next, failed));
+            body.builder.mark_asserted_check(block);
+        };
+
+        assert_positive(&mut body, entry, second);
+
+        body.call(second, []);
+
+        assert_positive(&mut body, second, third);
+
+        let written = body.borrow(third, BorrowKind::Mutable, &parameter);
+
+        // Only the last block borrows the parameter for a call that can write to it.
+        body.call(third, [MirOperand::Value(written)]);
+
+        assert_positive(&mut body, third, done);
+
+        body.end(done, RETURN);
+        body.end(failed, RETURN);
+
+        let (unit, constants) = body.finish_with_constants(entry);
+
+        let clauses = clauses(&constants, &zero);
+
+        let positive = clauses[0]
+            .predicate()
+            .and_then(|predicate| predicate.condition())
+            .expect("the requirement has a condition");
+
+        let conditions = |_: &_| {
+            Some(PredicateCondition {
+                condition: positive,
+                inputs: [Some(0), None].into(),
+            })
+        };
+
+        let facts = BodyFacts::new(&unit);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, &conditions);
+        let own = BodyClauses { body: &clauses, inputs: 1, ..NO_CLAUSES };
+
+        let decided = Obligations::new(&unit, &facts, &terms, &constants, own)
+            .decided_checks()
+            .expect("test conditions decode");
+
+        assert_eq!(decided.get(&entry), Some(&true));
+        assert_eq!(decided.get(&third), None);
     }
 
     #[test]
@@ -797,7 +888,7 @@ mod tests {
             let clauses = clauses(&constants, &zero);
             let call_clauses = |_: &bray_ir::MirCall| Arc::clone(&clauses);
             let facts = BodyFacts::new(&unit);
-            let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false);
+            let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
 
             let obligations = Obligations::new(
                 &unit,
@@ -876,7 +967,7 @@ mod tests {
         let clauses = clauses(&constants, &zero);
         let callee = |_: &bray_ir::MirCall| Arc::clone(&clauses);
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
         let clauses = BodyClauses { callee: &callee, ..NO_CLAUSES };
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, clauses);
 
@@ -924,7 +1015,7 @@ mod tests {
         let clauses = clauses(&constants, &zero);
         let callee = |_: &bray_ir::MirCall| Arc::clone(&clauses);
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
         let clauses = BodyClauses { callee: &callee, ..NO_CLAUSES };
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, clauses);
         let at = BodyLocation::Terminator(entry);
@@ -963,7 +1054,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false);
+        let terms = BodyTerms::new(&unit, &facts, &constants, &|_| false, NO_CONDITIONS);
 
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES);
 
