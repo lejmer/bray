@@ -37,7 +37,15 @@ internal struct EntryRestoration
     trusted exit(pos owner: Self)
         requires(trusted entry_scope_owned(owner = &owner.scope))
     {
+        let isolated = owner.scope.isolated;
         let status = trusted finish_entry_scope(owner.scope);
+
+        if isolated
+        {
+            // The cleanup running this exit shielded the nested root, which has no task.
+            // It ends that shield on the restored run, so the restored run enters it here.
+            _ = trusted task_control(1);
+        }
 
         _ = trusted std.memory.replace_value<u32>(owner.completion, status);
     }
