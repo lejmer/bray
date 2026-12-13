@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
@@ -10,6 +10,7 @@ use bray_symbols::{CallablePhaseBehaviors, ExecutionProperty};
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::facts::BodyFacts;
+use crate::body::initialization::{InitializationAnalysis, InitializationStatus};
 use crate::body::loans::{BodyLoans, LoanAnalysis, LoanId, LoanState, Loans, is_behind_reference};
 
 /// What the locations of a body can change besides the places that they name.
@@ -22,12 +23,15 @@ pub(super) struct Reach {
     pub(super) exposed: Box<[MirPlace]>,
     /// The loans that each location may write through.
     written: HashMap<BodyLocation, Box<[LoanId]>>,
+    /// The cleanups that find no value to end, so they run no code.
+    idle: HashSet<MirOperationId>,
 }
 
 impl Reach {
     pub(super) fn new(unit: &MirUnit, facts: &BodyFacts, body: &BodyLoans<'_>) -> Self {
-        let BodyLoans { loans, held } = body;
+        let BodyLoans { loans, held, .. } = body;
         let analysis = LoanAnalysis::new(unit, facts, loans);
+        let idle = idle_cleanups(unit, facts, body);
 
         let mut exposed = unit
             .storages_with_ids()
@@ -46,7 +50,7 @@ impl Reach {
                 match location {
                     BodyLocation::Operation(id) => {
                         let operation = unit.operation(id).expect("a block lists operations of its body").kind();
-                        let others = runs_other_code(operation);
+                        let others = runs_other_code(operation) && !idle.contains(&id);
 
                         let points = hands_out_pointer(unit, loans, id);
 
@@ -103,13 +107,56 @@ impl Reach {
             });
         }
 
-        Self { exposed: exposed.into_iter().collect(), written }
+        Self {
+            exposed: exposed.into_iter().collect(),
+            written,
+            idle,
+        }
+    }
+
+    /// Whether an operation runs code that may write to places of the body, or writes through a raw pointer itself.
+    pub(super) fn runs_other_code(&self, id: MirOperationId, operation: &MirOperationKind) -> bool {
+        runs_other_code(operation) && !self.idle.contains(&id)
     }
 
     /// Returns the loans that a location may write through.
     pub(super) fn written(&self, location: BodyLocation) -> &[LoanId] {
         self.written.get(&location).map_or(&[], |loans| loans)
     }
+}
+
+/// Returns the cleanups of places that hold no value on any path to them.
+fn idle_cleanups(unit: &MirUnit, facts: &BodyFacts, body: &BodyLoans<'_>) -> HashSet<MirOperationId> {
+    let analysis = InitializationAnalysis::new(unit, facts);
+    let paths = facts.move_paths();
+
+    let cleaned = |id: MirOperationId| match unit.operation(id).map(MirOperation::kind) {
+        Some(MirOperationKind::Cleanup {
+            phase: MirCleanupPhase::LifecycleResolution, place, ..
+        }) => paths.exact(place.storage(), place.projections()),
+        _ => None,
+    };
+
+    let mut idle = HashSet::new();
+
+    for block in facts.order() {
+        let operations = unit.block(*block).expect("an ordered block belongs to its body").operations();
+
+        if operations.iter().all(|id| cleaned(*id).is_none()) {
+            continue;
+        }
+
+        body.initialized.replay(&analysis, unit, *block, |location, state| {
+            if let BodyLocation::Operation(id) = location
+                && let Some(path) = cleaned(id)
+                && state.status(paths, path) == InitializationStatus::Uninitialized
+            {
+                idle.insert(id);
+            }
+        });
+    }
+
+    idle
 }
 
 /// Returns everything that a raw pointer into a place may reach: the storage, or what the first reference on the way to
@@ -157,12 +204,15 @@ pub(super) const fn changes(effect: MirPlaceEffect) -> bool {
 }
 
 /// Whether an operation runs code that may write to places of the body, or writes through a raw pointer itself.
-pub(super) fn runs_other_code(operation: &MirOperationKind) -> bool {
+fn runs_other_code(operation: &MirOperationKind) -> bool {
     match operation {
-        // A predicate only observes.
-        MirOperationKind::Call(call) => {
-            !matches!(call.target(), MirCallTarget::Predicate(_)) && !call.phase_behaviors().is_some_and(is_pure)
-        }
+        MirOperationKind::Call(call) => match call.target() {
+            // A predicate only observes.
+            MirCallTarget::Predicate(_) => false,
+            // A cleanup shield only delays when the current run learns that it was cancelled.
+            MirCallTarget::Runtime(runtime) if runtime.is_cleanup_shield() => false,
+            _ => !call.phase_behaviors().is_some_and(is_pure),
+        },
         // A request to cancel doesn't wait for the task, so the task still holds what it borrows.
         MirOperationKind::Cleanup { phase, .. } => *phase == MirCleanupPhase::LifecycleResolution,
         MirOperationKind::Memory(memory) => {

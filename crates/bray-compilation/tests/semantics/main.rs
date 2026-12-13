@@ -42,6 +42,7 @@ mod pattern_conditions;
 mod pattern_coverage;
 mod pattern_lowering;
 mod pattern_names;
+mod postconditions;
 mod raw_memory_refinements;
 mod raw_pointer_storage;
 mod real_power;

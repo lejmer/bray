@@ -77,11 +77,11 @@ pub use execution_guarantees::{
     ExecutionCompletionContract, ExecutionCompletionDependency, ExecutionCondition, ExecutionConditionKind,
     ExecutionDeclaration, ExecutionDeferredInvocation, ExecutionDeferredValue, ExecutionDependency,
     ExecutionDependencyTarget, ExecutionDomain, ExecutionJoinSite, ExecutionObligation, ExecutionOperands,
-    ExecutionPlace, ExecutionProperty, ExecutionVerificationFailure, PlaceRoot, PostconditionInputReference,
-    PredicateEntry, UnprovenExecutionCondition, ValueName, ValueOrigin, declared_execution_properties,
-    execution_condition_from_term, execution_condition_from_type_term, execution_condition_is_implied,
-    execution_condition_term, map_execution_condition_references, predicate_conditions_with_inputs,
-    remap_execution_condition_inputs, substitute_execution_condition,
+    ExecutionPlace, ExecutionProperty, ExecutionVerificationFailure, PlaceRoot, PredicateEntry,
+    UnprovenExecutionCondition, ValueName, ValueOrigin, declared_execution_properties, execution_condition_from_term,
+    execution_condition_from_type_term, execution_condition_is_implied, execution_condition_term,
+    map_execution_condition_references, predicate_conditions_with_inputs, remap_execution_condition_inputs,
+    substitute_execution_condition,
 };
 pub use expression::{
     NestedCallableEvidence, active_trait_constraint_evidence, call_result, check_generic_arguments,

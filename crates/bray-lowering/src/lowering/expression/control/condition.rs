@@ -71,13 +71,13 @@ impl Lowerer<'_> {
                 return Ok(false);
             }
 
-            if self.is_reachable(current, next) {
+            if self.builder.is_reachable(current, next) {
                 self.lower_condition(right, next, matched, unmatched)?;
             } else {
                 self.finish_unreachable_blocks(&[next], &source)?;
             }
 
-            return Ok(self.is_reachable(current, matched) || self.is_reachable(current, unmatched));
+            return Ok(self.builder.is_reachable(current, matched) || self.builder.is_reachable(current, unmatched));
         }
 
         if let BoundExpression::Structured(test) = expression

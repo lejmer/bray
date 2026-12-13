@@ -20,7 +20,12 @@ use super::paths::{MovePathId, MovePaths};
 use super::terms::PredicateCondition;
 
 /// A body whose declaration states no contract.
-pub(super) const NO_CLAUSES: BodyClauses<'static> = BodyClauses { requires: &[], inputs: 0, compile_time: false };
+pub(super) const NO_CLAUSES: BodyClauses<'static> = BodyClauses {
+    inputs: &[],
+    requires: &[],
+    ensures: &[],
+    compile_time: false,
+};
 
 /// A body whose predicate calls say nothing to a proof.
 pub(super) const NO_CONDITIONS: &dyn Fn(&MirPredicateReference) -> Option<PredicateCondition> = &|_| None;

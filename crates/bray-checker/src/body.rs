@@ -4,6 +4,7 @@
 
 mod accesses;
 mod cleanup;
+mod completion;
 mod conflicts;
 mod dataflow;
 mod dense;
@@ -30,11 +31,12 @@ pub use accesses::{
     AccessRejection, BodyOwnership, RejectedAccess, RejectionOrigin, accesses_union_payload, rejected_accesses,
 };
 pub use cleanup::{PathCleanup, ValueEnd, cleanup_order};
+pub use completion::changed_inputs;
 pub use dataflow::{
     BackwardAnalysis, BackwardResults, BodyLocation, ForwardAnalysis, ForwardResults, solve_backward, solve_forward,
 };
 pub use dense::{DenseIndex, DenseSet};
-pub use diagnostic::unproven_requirement_diagnostics;
+pub use diagnostic::{changed_input_diagnostic, unproven_postcondition_diagnostics, unproven_requirement_diagnostics};
 pub use elaboration::{CleanupTypes, cleanup_plan};
 pub use escapes::{BorrowExit, BorrowLimit, EscapingBorrow, escaping_borrows};
 pub use facts::BodyFacts;
@@ -43,7 +45,9 @@ pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
     BodyLoans, BorrowRules, DeclaredBorrows, InputBorrows, Loan, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans,
 };
-pub use obligations::{BodyClauses, FinalizerPromise, Obligations, UnprovenRequirement, calls_with_requirements};
+pub use obligations::{
+    BodyClauses, FinalizerPromise, Obligations, UnprovenPostcondition, UnprovenRequirement, calls_with_requirements,
+};
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use raw::{has_raw_accesses, raw_accesses};
 pub use terms::{BodyTerms, BodyValueName, PredicateCondition, TermAnalysis, TermState};

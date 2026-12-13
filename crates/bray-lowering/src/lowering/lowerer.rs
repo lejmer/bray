@@ -216,7 +216,7 @@ impl<'unit> Lowerer<'unit> {
                 None => false,
             };
 
-            if required_result || !self.is_reachable(entry, block) {
+            if required_result || !self.builder.is_reachable(entry, block) {
                 self.builder
                     .set_terminator(block, completion.source, MirTerminatorKind::Unreachable);
             } else if self.input.unit_kind().protected_frame().is_some() {
@@ -246,8 +246,6 @@ impl<'unit> Lowerer<'unit> {
         } else {
             None
         };
-
-        self.finish_abnormal_cleanup_dispatchers(&source)?;
 
         let receiver = self.push_receiver_cleanup(&source)?;
 
@@ -286,14 +284,6 @@ impl<'unit> Lowerer<'unit> {
         }
 
         Ok(unit)
-    }
-
-    pub(in crate::lowering) fn is_reachable(&self, entry: MirBlockId, target: MirBlockId) -> bool {
-        self.builder.is_reachable(entry, target, |block| {
-            self.abnormal_cleanup_machine
-                .iter()
-                .flat_map(move |machine| machine.pending_successors(block))
-        })
     }
 
     pub(super) fn source(&self, origin: BoundNodeOrigin) -> MirSourceAnchor {
@@ -539,7 +529,7 @@ mod tests {
                 different,
                 &source,
                 crate::cleanup_outcome::CleanupFailure::Cancellation(None),
-                crate::lowering::cleanup::CleanupDestination::Return,
+                crate::lowering::cleanup::CleanupDestination::PropagateCancellation,
                 &[],
                 Some(&different_place),
             )
@@ -581,10 +571,6 @@ mod tests {
             )
             .expect("fixture abnormal cleanup must finish");
 
-        lowerer
-            .finish_abnormal_cleanup_dispatchers(&source)
-            .expect("fixture `finish_abnormal_cleanup_dispatchers` call must succeed");
-
         let mir = lowerer.builder.finish(first);
 
         let MirTerminatorKind::CancelCurrentRun { cleanup: first_edge } =
@@ -625,58 +611,8 @@ mod tests {
 
         assert_ne!(first_edge.edge().target(), different_occurrence_edge.edge().target());
 
-        // Failure kinds dispatch after the shared end, so equal steps share one suffix.
+        // Both kinds of failure leave the body through one end, so equal steps share one suffix.
         assert_eq!(first_edge.edge().target(), panic_edge.edge().target());
-
-        let routes = mir
-            .blocks()
-            .iter()
-            .find_map(|block| match block.terminator().kind() {
-                MirTerminatorKind::Switch { cases, .. }
-                    if cases.len() == 2
-                        && cases.iter().any(|case| {
-                            matches!(
-                                mir.block(case.edge().target())
-                                    .expect("fixture `iter` call must succeed")
-                                    .terminator()
-                                    .kind(),
-                                MirTerminatorKind::Return { value: Some(_), .. }
-                            )
-                        }) =>
-                {
-                    Some(cases)
-                }
-                _ => None,
-            })
-            .expect("cancellation dispatcher must retain both destinations");
-
-        let destinations = routes
-            .iter()
-            .map(|route| {
-                mir.block(route.edge().target())
-                    .expect("fixture MIR block must exist")
-                    .terminator()
-                    .kind()
-            })
-            .collect::<Vec<_>>();
-
-        let returned_report = destinations
-            .iter()
-            .find_map(|destination| match destination {
-                MirTerminatorKind::Return { value: Some(report), report: None } => Some(report),
-                _ => None,
-            })
-            .expect("return route must transfer the collected report");
-
-        let propagated_report = destinations
-            .iter()
-            .find_map(|destination| match destination {
-                MirTerminatorKind::PropagateCancellation { report, .. } => Some(report),
-                _ => None,
-            })
-            .expect("cancellation route must transfer the collected report");
-
-        assert_eq!(returned_report, propagated_report);
     }
 
     #[test]

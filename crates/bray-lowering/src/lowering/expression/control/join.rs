@@ -31,7 +31,7 @@ impl Lowerer<'_> {
         result: MirValueId,
         source: MirSourceAnchor,
     ) -> Result<LoweredExpression, LoweringError> {
-        if self.is_reachable(entry, join) {
+        if self.builder.is_reachable(entry, join) {
             Ok(LoweredExpression::continuing(join, Some(MirOperand::Value(result)), source))
         } else {
             self.builder

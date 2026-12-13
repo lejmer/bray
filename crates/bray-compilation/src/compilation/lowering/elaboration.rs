@@ -1,35 +1,33 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use bray_binder::SymbolQueryProvider;
-use bray_bound_tree::{BoundUnitKey, BoundUnitKind, LifecycleCallable, StoragePlan};
+use bray_bound_tree::{BoundUnitKey, LifecycleCallable, StoragePlan};
 use bray_checker::body::{
-    BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes,
-    FinalizerPromise, Obligations, PredicateCondition, accesses_union_payload, calls_with_requirements, cleanup_plan,
-    escaping_borrows, has_raw_accesses, raw_accesses, rejected_accesses, unproven_requirement_diagnostics,
+    BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes, FinalizerPromise,
+    Obligations, accesses_union_payload, calls_with_requirements, changed_inputs, cleanup_plan, escaping_borrows,
+    has_raw_accesses, raw_accesses, rejected_accesses, unproven_requirement_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, rejected_access_diagnostics,
     semantic_unit_context,
 };
 use bray_compiler_known::RepresentationRole;
-use bray_diagnostics::DiagnosticBag;
+use bray_diagnostics::{DiagnosticBag, DiagnosticOwnedInputChange};
 use bray_ir::{
-    MirCallTarget, MirCleanupScalars, MirFieldReference, MirOperand, MirOperationKind, MirPredicateReference,
-    MirProjection, MirProjectionKind, MirUnit,
+    MirCleanupScalars, MirFieldReference, MirOperand, MirOperationKind, MirPredicateReference, MirProjection,
+    MirProjectionKind, MirUnit,
 };
 use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
-    BorrowKind, CallableContractClause, CallableContractClauseKind, CallablePredicateContractsQuery, CallableSymbolId,
-    ConstantTermId, ConstantValueData, ConstantValueKind, DeclaredCopyContract, DeclaredStorageShape,
-    ExecutionProperty, IntegerConstant, NamedTypeSymbolId, PredicateDomain, PredicateSemanticSummary,
-    SemanticValueStore, SemanticValueStoreError, StructSymbolId, SymbolGraph, SymbolOrdinal, SymbolQueryRequest,
-    TypeAssociatedLifecycleSlot, TypeData, TypeId,
+    BorrowKind, CallableSymbolId, ConstantValueData, ConstantValueKind, DeclaredCopyContract, DeclaredStorageShape,
+    ExecutionProperty, IntegerConstant, NamedTypeSymbolId, SemanticValueStore, SemanticValueStoreError, StructSymbolId,
+    SymbolGraph, SymbolOrdinal, TypeAssociatedLifecycleSlot, TypeData, TypeId,
 };
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
 use super::borrows::declared_callee;
+use super::clauses::OwnClauses;
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -153,30 +151,33 @@ impl Compilation {
         // A static initializer still checks what a callee asserts, while the initializer of each instance runs.
         let compile_time = !key.is_static_initializer() && self.unit_requires_constant_evaluation(key, cancellation)?;
 
-        // Only the requirements of calls, the completion of finalizers, asserted checks and union payloads need proofs, so
-        // other bodies skip their clauses.
-        let needs_proofs = !finalizers.is_empty()
+        let own_clauses = self.own_clauses(key, cancellation)?;
+        let has_postconditions = own_clauses.has_postconditions;
+
+        // Only postconditions, the requirements of calls, the completion of finalizers, asserted checks and union payloads
+        // need proofs, so other bodies skip their clauses.
+        let needs_proofs = own_clauses.needs_proofs()
+            || !finalizers.is_empty()
             || !mir.asserted_checks().is_empty()
             || accesses_union_payload(&mir)
             || calls_with_requirements(&mir, compile_time);
 
-        let (requires, inputs) = if needs_proofs {
-            self.body_requirements(key, cancellation)?
+        let own_clauses = if needs_proofs {
+            self.with_input_types(own_clauses, key, cancellation)?
         } else {
-            (Vec::new(), 0)
+            OwnClauses::default()
         };
 
-        let types = if needs_proofs {
-            let own = requires.iter().copied();
+        let clauses = own_clauses.as_body_clauses(compile_time);
 
+        let types = if needs_proofs {
             self.check_unit(key, cancellation, |request| {
-                BodyTypes::new(request, &mir, (own, inputs), predicates.values())
+                BodyTypes::new(request, &mir, &clauses, predicates.values())
             })?
         } else {
             BodyTypes::default()
         };
 
-        let clauses = BodyClauses { requires: &requires, inputs, compile_time };
         let obligations = Obligations::new(&mir, &facts, &terms, constants, clauses, types);
 
         let ownership = BodyOwnership::new(&mir, &facts, &loans);
@@ -204,23 +205,17 @@ impl Compilation {
                 .map(Err);
         }
 
-        let unproven = obligations
-            .unproven_requirements()
-            .map_err(FactQueryError::SemanticValueStore)?;
+        let errors = self.contract_errors(
+            key,
+            &own_clauses,
+            has_postconditions.then(|| changed_inputs(&mir, &facts, constants)),
+            &obligations,
+            compile_time,
+            cancellation,
+        )?;
 
-        if !unproven.is_empty() {
-            let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
-
-            return self
-                .check_unit(key, cancellation, |request| {
-                    unproven_requirement_diagnostics(
-                        request,
-                        expressions.result().value().selections(),
-                        unproven,
-                        compile_time,
-                    )
-                })
-                .map(Err);
+        if !errors.is_empty() {
+            return Ok(Err(errors));
         }
 
         let checks = obligations.decided_checks().map_err(FactQueryError::SemanticValueStore)?;
@@ -273,8 +268,60 @@ impl Compilation {
             .map_err(FactQueryError::MirCapacity)
     }
 
+    /// Returns the errors for what the calls of a body require and its own declaration promises, when the body doesn't
+    /// establish it. `changed` has the inputs that the body owns and changes, when its declaration has postconditions.
+    fn contract_errors(
+        &self,
+        key: &BoundUnitKey,
+        own: &OwnClauses,
+        changed: Option<BTreeMap<u32, DiagnosticOwnedInputChange>>,
+        obligations: &Obligations<'_>,
+        compile_time: bool,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let mut errors = DiagnosticBag::new();
+
+        let unproven = obligations
+            .unproven_requirements()
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        if !unproven.is_empty() {
+            let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+
+            errors = self.check_unit(key, cancellation, |request| {
+                unproven_requirement_diagnostics(
+                    request,
+                    expressions.result().value().selections(),
+                    unproven,
+                    compile_time,
+                )
+            })?;
+        }
+
+        let changed = changed.filter(|changed| !changed.is_empty());
+
+        if let Some(changed) = &changed {
+            let mentions = self.changed_input_errors(key, changed, cancellation)?;
+
+            // A postcondition about a changed input can't be proven either, which says nothing new.
+            if !mentions.is_empty() {
+                return Ok(errors.merged(&mentions));
+            }
+        }
+
+        let unproven = obligations
+            .unproven_postconditions()
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        if !unproven.is_empty() {
+            errors = errors.merged(&self.postcondition_errors(key, own, unproven, cancellation)?);
+        }
+
+        Ok(errors)
+    }
+
     /// Asks a question about the source of a body.
-    fn check_unit<T>(
+    pub(super) fn check_unit<T>(
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
@@ -450,138 +497,6 @@ impl Compilation {
         Some(SourceSpan::new(parameter.source_id(), parameter.range()))
     }
 
-    /// Returns the declaration that a body belongs to, when it is the body of a declared callable.
-    fn body_callable(&self, key: &BoundUnitKey) -> Result<Option<CallableSymbolId>, FactQueryError> {
-        if key.kind() != BoundUnitKind::CallableBody {
-            return Ok(None);
-        }
-
-        let owner = self
-            .symbol_graph()?
-            .symbol_for_key(key.declared_owner())
-            .expect("callable body retains its declaration");
-
-        Ok(Some(
-            CallableSymbolId::try_from_any(owner).expect("callable body belongs to a callable"),
-        ))
-    }
-
-    /// Returns the conditions that a body's own declaration or lambda requires, and the number of inputs it takes.
-    fn body_requirements(
-        &self,
-        key: &BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<(Vec<ConstantTermId>, usize), FactQueryError> {
-        if key.kind() == BoundUnitKind::AnonymousCallable {
-            let ty = self.anonymous_callable_type(key, cancellation)?;
-
-            let TypeData::Callable(callable) = self.semantic_value_store()?.type_data(ty) else {
-                panic!("a lambda has a callable type: {ty:?}");
-            };
-
-            let requirements = callable.phase_behaviors().invocation().predicate_requirements();
-
-            return Ok((
-                requirements.iter().filter_map(observed_condition).collect(),
-                callable.parameters().len(),
-            ));
-        }
-
-        let Some(callable) = self.body_callable(key)? else {
-            return Ok((Vec::new(), 0));
-        };
-
-        let clauses = self.predicate_clauses(callable, cancellation)?;
-
-        Ok((
-            clauses
-                .iter()
-                .filter(|clause| clause.kind() == CallableContractClauseKind::Requires)
-                .filter_map(|clause| observed_condition(&clause.predicate()?))
-                .collect(),
-            self.execution_callable_inputs(callable.into_any(), cancellation)?.len(),
-        ))
-    }
-
-    /// Returns what each predicate that a body evaluates says to a proof.
-    fn predicate_conditions(
-        &self,
-        mir: &MirUnit,
-        cancellation: &CancellationToken,
-    ) -> Result<HashMap<MirPredicateReference, PredicateCondition>, FactQueryError> {
-        let mut conditions = HashMap::new();
-
-        for operation in mir.operations() {
-            if let MirOperationKind::Call(call) = operation.kind()
-                && let MirCallTarget::Predicate(predicate) = call.target()
-                && !conditions.contains_key(predicate)
-                && let Some(condition) = self.predicate_condition(predicate, cancellation)?
-            {
-                conditions.insert(predicate.clone(), condition);
-            }
-        }
-
-        Ok(conditions)
-    }
-
-    /// Returns the condition that a predicate helper evaluates. A condition without a portable form, such as one that
-    /// iterates a generator, says nothing to a proof.
-    fn predicate_condition(
-        &self,
-        predicate: &MirPredicateReference,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<PredicateCondition>, FactQueryError> {
-        let (callable, ordinal) = match predicate {
-            MirPredicateReference::Clause { callable, ordinal } => (callable.instance(), *ordinal),
-            MirPredicateReference::Condition { condition, input_types } => {
-                return Ok(Some(PredicateCondition {
-                    condition: *condition,
-                    inputs: (0..input_types.len()).map(Some).collect(),
-                }));
-            }
-            MirPredicateReference::Predicate(_) => return Ok(None),
-        };
-
-        let condition = self
-            .predicate_clauses(callable.definition().callable_symbol(), cancellation)?
-            .iter()
-            .find(|clause| clause.ordinal() == ordinal)
-            .and_then(|clause| clause.predicate())
-            .filter(|predicate| predicate.domain() == PredicateDomain::Value)
-            .and_then(|predicate| predicate.condition());
-
-        let template = self.declared_predicate_template(callable.definition(), ordinal, cancellation)?;
-
-        let (Some(condition), Some(template)) = (condition, template.value()) else {
-            return Ok(None);
-        };
-
-        let (mut inputs, result) = crate::compilation::template::clause_helper_positions(&template.template);
-
-        inputs.push(result);
-
-        let condition = self
-            .semantic_value_store()?
-            .substitute_constant_term(condition, callable.substitution())
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        Ok(Some(PredicateCondition { condition, inputs: inputs.into() }))
-    }
-
-    fn predicate_clauses(
-        &self,
-        callable: CallableSymbolId,
-        cancellation: &CancellationToken,
-    ) -> Result<Arc<[CallableContractClause]>, FactQueryError> {
-        let context = self.binding_context(cancellation)?;
-
-        let clauses = context
-            .resolve_symbol_query(SymbolQueryRequest::<CallablePredicateContractsQuery>::new(callable))
-            .map_err(crate::compilation::binder::binding_query_error)?;
-
-        Ok(Arc::clone(clauses.value()))
-    }
-
     /// Returns the parts that a partly moved value of `ty` ends one by one: the fields of a struct, the elements of a tuple,
     /// the contents of a nullable and the payload members of each union variant. A member without a name is reached by
     /// its position.
@@ -643,13 +558,6 @@ impl Compilation {
 
         Ok(parts)
     }
-}
-
-/// Returns the condition of a predicate over values.
-fn observed_condition(predicate: &PredicateSemanticSummary) -> Option<ConstantTermId> {
-    (predicate.domain() != PredicateDomain::Execution)
-        .then(|| predicate.condition())
-        .flatten()
 }
 
 /// Whether the end of a value of a type may do anything. Only types that clearly need no cleanup are ruled out.

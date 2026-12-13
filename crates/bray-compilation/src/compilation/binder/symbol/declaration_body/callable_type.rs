@@ -3,8 +3,13 @@ use std::collections::BTreeSet;
 use bray_binder::{BindingQueryContext, BindingQueryError, bind_callable_type_clause};
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitId, BoundUnitKey};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_symbols::{AnySymbolId, CallablePhaseBehaviors, PredicateSemanticSummary, TypeData, TypeExpressionTemplate};
+use bray_symbols::{
+    AnySymbolId, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary, TypeData,
+    TypeExpressionTemplate, TypeId,
+};
 use bray_syntax::SyntaxNodeView;
+
+use super::clause::{ContractClauseEntries, ContractClauseEntry};
 
 use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
 
@@ -78,34 +83,10 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
 
         diagnostics.add_range(clause_diagnostics);
 
-        let mut guards = Vec::new();
-        let mut predicates = Vec::new();
-
-        for entry in &entries.entries {
-            let term = bray_checker::execution_condition_term(
-                context.semantic_values(),
-                &entry.condition,
-                &entries.inputs,
-                boolean,
-            )
-            .map_err(BindingQueryError::SemanticValue)?;
-
-            if entry.guard {
-                guards.push((term, entry.domain));
-            } else {
-                predicates.push((term, entry.domain, entry.message));
-            }
-        }
-
-        for (mut term, mut domain, assertion) in predicates {
-            for (guard, guard_domain) in &guards {
-                term = super::super::contract::guarded_postcondition(context, *guard, term)?;
-                domain = domain.max(*guard_domain);
-            }
-
+        for (entry, term, domain) in callable_clause_conditions(context, entries, boolean)? {
             let predicate = PredicateSemanticSummary::new(dependency)
                 .with_condition(term, domain)
-                .with_assertion(assertion);
+                .with_assertion(entry.message);
 
             if postcondition {
                 guarantees.push(predicate);
@@ -170,6 +151,42 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
     .map_err(super::super::binding::binder_error)?;
 
     Ok(DiagnosticResult::new(normalized.unwrap_or(phases), diagnostics))
+}
+
+/// Returns the entries of a callable type's clause with their conditions. The guards of the `when` groups around a
+/// postcondition are part of its condition.
+pub(in crate::compilation) fn callable_clause_conditions<'clause>(
+    context: &CompilationBindingContext<'_>,
+    clause: &'clause ContractClauseEntries,
+    boolean: TypeId,
+) -> BindingQueryResult<Vec<(&'clause ContractClauseEntry, Option<ConstantTermId>, PredicateDomain)>> {
+    let mut guards = Vec::new();
+    let mut conditions = Vec::new();
+
+    for entry in &clause.entries {
+        let term = bray_checker::execution_condition_term(
+            context.semantic_values(),
+            &entry.condition,
+            &clause.inputs,
+            boolean,
+        )
+        .map_err(BindingQueryError::SemanticValue)?;
+
+        if entry.guard {
+            guards.push((term, entry.domain));
+        } else {
+            conditions.push((entry, term, entry.domain));
+        }
+    }
+
+    for (_, term, domain) in &mut conditions {
+        for (guard, guard_domain) in &guards {
+            *term = super::super::contract::guarded_postcondition(context, *guard, *term)?;
+            *domain = (*domain).max(*guard_domain);
+        }
+    }
+
+    Ok(conditions)
 }
 
 fn checked_callable_execution_promises(

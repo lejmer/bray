@@ -1,12 +1,10 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::BoundSourceAnchor;
-use bray_ir::{
-    MirAsyncOperation, MirOperand, MirOperationKind, MirSourceAnchor, MirStorageKind, MirTaskTerminalState,
-    MirTerminatorKind, MirUnit,
-};
+use bray_ir::{MirSourceAnchor, MirStorageKind, MirUnit};
 
 use super::accesses::{BodyOwnership, source};
+use super::completion::{Completion, completion_at};
 use super::dataflow::BodyLocation;
 use super::dense::DenseSet;
 use super::loans::{BodyLoans, LoanAnalysis, LoanId, LoanOrigin, Loans};
@@ -52,7 +50,7 @@ pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
     let BodyOwnership {
         unit,
         facts,
-        loans: BodyLoans { loans, held },
+        loans: BodyLoans { loans, held, .. },
         conflicts,
         ..
     } = ownership;
@@ -90,7 +88,7 @@ pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
                 stored.union_with(state.stored_outside());
             }
 
-            let Some(result) = result_at(unit, location, terminator) else {
+            let Some(Completion { result: Some(result) }) = completion_at(unit, location) else {
                 return;
             };
 
@@ -118,31 +116,6 @@ pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
         .into_iter()
         .map(|((loan, exit), location)| escaping_borrow(unit, loans, loan, exit, location))
         .collect()
-}
-
-/// Returns the result that a body hands over at a location. An asynchronous body publishes it and then returns nothing.
-fn result_at<'unit>(
-    unit: &'unit MirUnit,
-    location: BodyLocation,
-    terminator: &'unit MirTerminatorKind,
-) -> Option<&'unit MirOperand> {
-    match location {
-        BodyLocation::Operation(id) => {
-            let operation = unit.operation(id).expect("a block lists operations of its body");
-
-            match operation.kind() {
-                MirOperationKind::Async(MirAsyncOperation::PublishTerminalState {
-                    state: MirTaskTerminalState::Completed { value, .. },
-                    ..
-                }) => Some(value),
-                _ => None,
-            }
-        }
-        BodyLocation::Terminator(_) => match terminator {
-            MirTerminatorKind::Return { value, .. } => value.as_ref(),
-            _ => None,
-        },
-    }
 }
 
 /// Finds where each of these loans is first stored outside the body.

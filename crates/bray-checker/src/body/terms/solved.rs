@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 use bray_ir::{
     MirBlockId, MirOperand, MirOperation, MirPlace, MirPredicateReference, MirUnit, MirValueId, MirValueOrigin,
 };
-use bray_symbols::SemanticValueStore;
+use bray_symbols::{SemanticValueStore, TypeId};
 
 use super::analysis::{PredicateCondition, TermAnalysis, TermState};
-use super::names::{BodyValueName, borrow_name, value_id};
+use super::names::{BodyValueName, body_value, borrow_name, value_id};
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults};
 use crate::body::facts::BodyFacts;
 use crate::body::loans::BodyLoans;
@@ -53,15 +53,30 @@ impl<'body> BodyTerms<'body> {
                 MirValueOrigin::Operation(operation) => facts.block(BodyLocation::Operation(operation)),
             },
             BodyValueName::Written(location, _) => facts.block(location),
-            BodyValueName::Reborrow(operation) => facts.block(BodyLocation::Operation(operation)),
+            BodyValueName::Reborrow(operation) | BodyValueName::ReborrowAddress(operation) => {
+                facts.block(BodyLocation::Operation(operation))
+            }
             BodyValueName::Joined(block, _) => block,
-            BodyValueName::Entry(_) | BodyValueName::Borrow(_) | BodyValueName::Address(_) => return None,
+            BodyValueName::Entry(_)
+            | BodyValueName::Unused(_)
+            | BodyValueName::Borrow(_)
+            | BodyValueName::Address(_) => return None,
         })
     }
 
     /// Returns the term of an operand when the body starts.
     pub fn operand_at_entry(&self, operand: &MirOperand) -> ExecutionCondition {
         self.analysis.operand(&self.analysis.entry(), operand)
+    }
+
+    /// Returns the term of an input that the body never uses.
+    pub(in crate::body) fn unused_input(position: u32, ty: TypeId) -> ExecutionCondition {
+        body_value(BodyValueName::Unused(position), ty)
+    }
+
+    /// Whether a value of a type can contain a borrow.
+    pub(in crate::body) fn carries_borrows(&self, ty: TypeId) -> bool {
+        self.analysis.body.loans.carries_borrows(ty)
     }
 
     /// Returns the term of an operand before the effects of a location.
@@ -228,6 +243,11 @@ impl TermsAt<'_> {
             .applied(self.state, operation)
             .filter(|(operator, _)| is_arithmetic(*operator))
             .map(|(_, term)| term)
+    }
+
+    /// Returns what a contract says of an operand: what it holds, or for a borrow, what the borrowed place holds.
+    pub(in crate::body) fn observed(&self, operand: &MirOperand) -> ExecutionCondition {
+        self.analysis.observed(self.state, self.operand(operand))
     }
 
     /// Returns what a call's argument is to a contract, before the call.

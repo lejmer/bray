@@ -30,9 +30,9 @@ pub(in crate::compilation) use contract::{
     bind_declared_execution_requirements, bind_declared_trusted_capabilities, contract_entry_predicate,
 };
 pub(in crate::compilation) use declaration_body::{
-    ContractClauseEntries, bind_callable_clause_unit, callable_clause_header, callable_postcondition_sources,
-    callable_requirement_source, checked_callable_type_contracts, checked_source_expression,
-    extend_dependency_contract_with_statics, static_dependency_root,
+    ContractClauseEntries, bind_callable_clause_unit, callable_clause_conditions, callable_clause_header,
+    callable_postcondition_sources, callable_requirement_source, checked_callable_type_contracts,
+    checked_source_expression, extend_dependency_contract_with_statics, static_dependency_root,
 };
 pub(in crate::compilation) use directive::bind_module_part_directives_for_selection;
 pub(in crate::compilation) use environment::{

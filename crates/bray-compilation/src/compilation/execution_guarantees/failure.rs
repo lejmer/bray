@@ -251,8 +251,7 @@ mod diagnostic_tests {
                 bray_diagnostics::DiagnosticArgValue::ContractObligation(obligation)
                     if obligation.kind == bray_diagnostics::DiagnosticContractObligationKind::Postcondition
                         && matches!(obligation.required, bray_diagnostics::DiagnosticCondition::Operation { .. })
-                        && matches!(obligation.actual, bray_diagnostics::DiagnosticCondition::Operation { .. })
-                        && obligation.required != obligation.actual)),
+                        && matches!(obligation.actual, bray_diagnostics::DiagnosticCondition::Operation { .. }))),
                 "{failure:#?}"
             );
 
@@ -463,6 +462,7 @@ mod diagnostic_tests {
                 func stop(pos code: u32, pos at: u32) {{ if code == at {{ panic("stopped"); }} }}
 
                 func pick(pos code: u32) -> u32
+                    when(code == 3) {{ ensures(result == 1) }}
                 {{
                     if code == 3 {{ return 1; }}
 

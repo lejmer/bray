@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_ir::{MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
-use bray_symbols::{CallableInstanceData, ConstantTermId, TypeId};
+use bray_ir::{MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
+use bray_symbols::{CallableInstanceData, TypeId};
 
 use super::known::ContractCall;
-use super::parts::component;
+use super::obligations::BodyClauses;
+use super::parts::{component, pattern_component};
 use super::terms::PredicateCondition;
 use crate::execution_guarantees::{ExecutionCallResult, ValueTypes, sequence_length};
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
@@ -18,12 +19,12 @@ pub struct BodyTypes {
 }
 
 impl BodyTypes {
-    /// Returns the types of the values in a body and in the conditions that its proofs read: `own` over this many inputs
-    /// of the body's declaration, those of its calls and those of the predicates that it evaluates.
+    /// Returns the types of the values in a body and in the conditions that its proofs read: those of the body's own
+    /// clauses, those of its calls and those of the predicates that it evaluates.
     pub fn new<'a, C: CheckerRequestContext + ?Sized>(
         request: CheckerUnitView<'_, C>,
         unit: &MirUnit,
-        own: (impl IntoIterator<Item = ConstantTermId>, usize),
+        own: &BodyClauses<'_>,
         predicates: impl IntoIterator<Item = &'a PredicateCondition>,
     ) -> CheckerQueryResult<Self, C::UpstreamError> {
         let values = request.semantic_values();
@@ -35,9 +36,15 @@ impl BodyTypes {
             .map(|storage| storage.ty())
             .chain(unit.values().iter().map(|value| value.ty()))
             .chain(length.map(|(_, returned)| returned.ty))
+            .chain(own.inputs.iter().copied())
             .collect::<BTreeSet<_>>();
 
-        let mut parts = BTreeSet::new();
+        let matched = unit.operations().iter().filter_map(|operation| match operation.kind() {
+            MirOperationKind::PatternProjection { projection, .. } => pattern_component(*projection),
+            _ => None,
+        });
+
+        let mut parts = matched.collect::<BTreeSet<_>>();
 
         let mut visit = |_: MirStorageId, projections: &[MirProjection], _: MirPlaceEffect| {
             for projection in projections {
@@ -54,9 +61,12 @@ impl BodyTypes {
             block.terminator().kind().for_each_place_effect(&mut visit);
         }
 
-        let (own, inputs) = own;
-
-        let mut conditions = own.into_iter().map(|condition| (condition, inputs)).collect::<BTreeSet<_>>();
+        let mut conditions = own
+            .requires
+            .iter()
+            .chain(own.ensures.iter().flatten())
+            .map(|condition| (*condition, own.inputs.len()))
+            .collect::<BTreeSet<_>>();
 
         conditions.extend(
             predicates

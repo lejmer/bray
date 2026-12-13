@@ -1,0 +1,434 @@
+use crate::test_support::compilation;
+use bray_diagnostics::{DiagnosticKind, DiagnosticLabelKind, SeverityKind};
+
+const DECLARATIONS: &str = r#"
+    trusted module app;
+
+    using core.memory;
+
+    struct Pair { mut first: u32; mut second: u32; }
+    union Failure { Empty; }
+
+    func above() -> u32 ensures(result > 5) { return 9; }
+    func unknown() -> u32 { return 9; }
+    func clear(pos value: &mut u32) ensures(value == 0) { value = 0; }
+"#;
+
+/// Checks declarations and compares the postconditions that their bodies don't establish, each with the completions that
+/// lack it, in source order.
+fn assert_unproven(body: &str, expected: &[(&str, &[&str])]) {
+    let source = format!("{DECLARATIONS}{body}");
+    let application = compilation(&source);
+    let diagnostics = application.check_diagnostics();
+
+    let mut unproven = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .map(|diagnostic| {
+            assert_eq!(
+                diagnostic.kind(),
+                DiagnosticKind::CheckingPostconditionNotProven,
+                "{body}: {diagnostics:#?}"
+            );
+
+            let completions = diagnostic
+                .labels()
+                .iter()
+                .filter(|label| label.kind() == DiagnosticLabelKind::UnprovenContractCondition)
+                .map(|label| label.span().range().slice_str(&source).expect("a label names source"))
+                .collect::<Vec<_>>();
+
+            let range = diagnostic.primary_span().expect("the error names a clause").range();
+
+            (
+                range.start().bytes(),
+                range.slice_str(&source).expect("the clause has source"),
+                completions,
+            )
+        })
+        .collect::<Vec<_>>();
+
+    unproven.sort_unstable();
+
+    let unproven = unproven
+        .iter()
+        .map(|(_, clause, completions)| (*clause, completions.as_slice()))
+        .collect::<Vec<_>>();
+
+    assert_eq!(unproven, expected, "{body}");
+}
+
+#[test]
+fn every_completion_establishes_the_postconditions() {
+    assert_unproven(
+        r#"
+            func kept(pos flag: bool, pos value: u32) -> u32
+                requires(value > 5)
+                ensures(result > 5, result != 0)
+            {
+                if flag { return value; }
+                return above();
+            }
+
+            func lost(pos flag: bool, pos value: u32) -> u32
+                ensures(result > 5, result == result)
+            {
+                if flag { return value; }
+                if value > 5 { return value; }
+                return unknown();
+            }
+        "#,
+        &[("result > 5", &["return value", "return unknown()"])],
+    );
+}
+
+#[test]
+fn a_panic_is_not_a_completion() {
+    assert_unproven(
+        r#"
+            func checked(pos value: u32) -> u32
+                ensures(value > 5)
+            {
+                if value <= 5 { panic("too low"); }
+                return value;
+            }
+
+            func never(pos value: u32)
+                ensures(value > 5)
+            {
+                panic("never");
+            }
+        "#,
+        &[],
+    );
+}
+
+#[test]
+fn a_group_promises_something_only_when_its_guard_held_at_entry() {
+    assert_unproven(
+        r#"
+            func reset(pos value: &mut u32, pos limit: u32)
+                when(value > limit) { ensures(value == 0) }
+            {
+                if value > limit { value = 0; }
+            }
+
+            func too_late(pos value: &mut u32, pos limit: u32)
+                when(value > limit) { ensures(value == 0) }
+            {
+                value = limit;
+            }
+
+            func nested(pos first: bool, pos second: bool) -> u32
+                when(first) { when(second) { ensures(result == 2) } ensures(result > 0) }
+            {
+                if first { if second { return 2; } return 1; }
+                return 0;
+            }
+        "#,
+        &[("value == 0", &["}"])],
+    );
+}
+
+#[test]
+fn a_borrowed_input_is_seen_as_the_body_leaves_it() {
+    assert_unproven(
+        r#"
+            func store(pos pair: &mut Pair)
+                ensures(pair.first == 3, pair.second == 4)
+            {
+                pair.first = 3;
+                pair.second = 4;
+                pair.second = 5;
+            }
+
+            func lent(pos value: &mut u32)
+                ensures(value == 0)
+            {
+                clear(value);
+            }
+
+            func unseen(pos value: &mut u32)
+                ensures(value == 0)
+            {
+                value = 1;
+            }
+        "#,
+        &[("pair.second == 4", &["}"]), ("value == 0", &["}"])],
+    );
+}
+
+#[test]
+fn an_input_that_the_body_never_uses_keeps_its_requirements() {
+    assert_unproven(
+        r#"
+            func bounded(pos low: u32, pos high: u32, pos other: u32) -> u32
+                requires(low <= high)
+                ensures(result <= high)
+            {
+                return low;
+            }
+
+            func unbounded(pos low: u32, pos high: u32, pos other: u32) -> u32
+                requires(low <= high)
+                ensures(result <= other)
+            {
+                return low;
+            }
+        "#,
+        &[("result <= other", &["return low"])],
+    );
+}
+
+#[test]
+fn loops_and_merges_keep_what_every_way_establishes() {
+    assert_unproven(
+        r#"
+            func merged(pos flag: bool) -> u32
+                ensures(result > 5)
+            {
+                let mut value: u32 = 6;
+                if flag { value = above(); }
+                return value;
+            }
+
+            func looped(pos count: u32) -> u32
+                ensures(result == 0 || result > 5)
+            {
+                let mut value: u32 = 0;
+                let mut round: u32 = 0;
+                while round < count { round += 1; value = above(); }
+                return value;
+            }
+
+            func counted(pos count: u32) -> u32
+                ensures(result == count)
+            {
+                let mut round: u32 = 0;
+                while round < count { round += 1; }
+                return round;
+            }
+        "#,
+        &[("result == count", &["return round"])],
+    );
+}
+
+#[test]
+fn a_returned_error_is_a_completion() {
+    assert_unproven(
+        r#"
+            func fallible() -> Result<u32, Failure> { return Ok(1); }
+
+            func forward() -> Result<u32, Failure>
+                ensures(result matches Ok(_))
+            {
+                let value = try fallible();
+                return Ok(value);
+            }
+        "#,
+        &[("result matches Ok(_)", &["try fallible()"])],
+    );
+}
+
+#[test]
+fn a_lambda_establishes_its_own_postconditions() {
+    assert_unproven(
+        r#"
+            func root()
+            {
+                let kept = lambda(pos value: u32) -> u32
+                    requires(value > 5)
+                    ensures(result > 5)
+                {
+                    return value;
+                };
+
+                let lost = lambda(pos value: u32, pos flag: bool) -> u32
+                    ensures(result >= 0)
+                    when(flag) { ensures(result > 5, result != 9) }
+                {
+                    if flag { return 7; }
+                    return value;
+                };
+
+                let worse = lambda(pos value: u32, pos flag: bool) -> u32
+                    ensures(result >= 0)
+                    when(flag) { ensures(result > 5, result != 9) }
+                {
+                    if flag { return above(); }
+                    return value;
+                };
+            }
+        "#,
+        &[("result != 9", &["return above()"])],
+    );
+}
+
+#[test]
+fn an_asynchronous_body_completes_where_it_publishes_its_result() {
+    assert_unproven(
+        r#"
+            async func kept() -> u32 ensures(result > 5) { return above(); }
+
+            async func lost() -> u32 ensures(result > 5) { return unknown(); }
+        "#,
+        &[("result > 5", &["return unknown()"])],
+    );
+}
+
+#[test]
+fn a_result_keeps_what_its_calculation_says() {
+    assert_unproven(
+        r#"
+            func both(pos first: bool, pos second: bool) -> bool
+                ensures(result == (first && second))
+            {
+                return first && second;
+            }
+
+            func guarded(pos value: u32) -> u32
+                when(value < 100) { ensures(result == value + 2) }
+            {
+                return value + 2;
+            }
+
+            func tested_later(pos value: u32) -> u32
+                ensures(result == value + 2 || result == 0)
+            {
+                let next = value + 2;
+                if value > 100 { return 0; }
+                return next;
+            }
+
+            func untested(pos value: u32) -> u32
+                ensures(result == value + 2)
+            {
+                return value + 2;
+            }
+        "#,
+        &[("result == value + 2", &["return value + 2"])],
+    );
+}
+
+#[test]
+fn a_value_that_paths_meet_with_keeps_its_parts() {
+    assert_unproven(
+        r#"
+            func nullable(pos flag: bool, pos value: u32) -> u32
+                ensures(result < 10)
+            {
+                let mut digit: u32? = none;
+                if flag { digit = value % 10; }
+                match digit { case ?present { return present; } case none { return 0; } }
+            }
+
+            func caught(pos value: u32) -> u32
+                ensures(result < 10)
+            {
+                let digit = catch { if value == 1 { panic("failed"); } yield value % 10; };
+                match consume digit { case Ok(present) { return present; } case Error(_) { return 0; } }
+            }
+
+            func pair() -> (u32, u32) ensures(result.0 < 10) { return (7, 70); }
+
+            func destructured() -> u32
+                ensures(result < 10)
+            {
+                let (digit, _) = pair();
+                return digit;
+            }
+
+            func wrong_part() -> u32
+                ensures(result < 10)
+            {
+                let (_, other) = pair();
+                return other;
+            }
+        "#,
+        &[("result < 10", &["return other"])],
+    );
+}
+
+#[test]
+fn code_after_a_catch_keeps_what_held_before_it() {
+    assert_unproven(
+        r#"
+            func stop(pos code: u32, pos at: u32) { if code == at { panic("stopped"); } }
+            func pick(pos code: u32) -> u32 when(code == 3) { ensures(result == 1) } { return 1; }
+            func change(pos value: &mut u32) { value = 7; }
+
+            func kept(pos code: u32) -> u32
+                ensures(result < 10)
+            {
+                let found = pick(code);
+                _ = catch stop(code, 1);
+                stop(code, 2);
+                if code == 3 { return found; }
+                return 0;
+            }
+
+            func changed() -> u32
+                ensures(result == 5)
+            {
+                let mut value: u32 = 5;
+                _ = catch change(&mut value);
+                return value;
+            }
+        "#,
+        &[("result == 5", &["return value"])],
+    );
+}
+
+#[test]
+fn a_write_through_an_address_changes_what_the_address_was_taken_of() {
+    assert_unproven(
+        r#"
+            trusted func cleared(pos value: &mut u32)
+                ensures(value == 0)
+                uses(raw_memory, unchecked_init)
+            {
+                trusted core.memory.write<u32>(core.memory.address_of_mut<u32>(value), 0);
+            }
+
+            trusted func behind_a_reference(pos value: u32) -> u32
+                ensures(result == 0)
+                uses(raw_memory, unchecked_init)
+            {
+                let mut slot: u32 = value;
+                let held: &mut u32 = &mut slot;
+                trusted core.memory.write<u32>(core.memory.address_of_mut<u32>(held), 0);
+                return slot;
+            }
+
+            trusted func overwritten(pos pair: &mut Pair)
+                requires(pair.first == 3)
+                ensures(pair.first == 3)
+                uses(raw_memory, unchecked_init)
+            {
+                trusted core.memory.write<u32>(core.memory.address_of_mut<u32>(&mut pair.first), 4);
+            }
+        "#,
+        &[("pair.first == 3", &["}"])],
+    );
+}
+
+#[test]
+fn a_predicate_about_a_built_value_speaks_of_its_parts() {
+    assert_unproven(
+        r#"
+            predicate sorted(pair: Pair) = pair.first <= pair.second;
+
+            func kept(pos low: u32, pos high: u32)
+                requires(low <= high)
+                ensures(sorted(pair = Pair { first = low, second = high }))
+            {
+            }
+
+            func lost(pos low: u32, pos high: u32)
+                ensures(sorted(pair = Pair { first = low, second = high }))
+            {
+            }
+        "#,
+        &[("sorted(pair = Pair { first = low, second = high })", &["}"])],
+    );
+}

@@ -5,8 +5,10 @@ use bray_bound_tree::BoundOperator::{
     self as Operator, Add, BitwiseNot, Divide, Equal, Greater, GreaterEqual, Less, LessEqual, LogicalAnd, LogicalNot,
     LogicalOr, Multiply, NotEqual, Remainder, Subtract,
 };
+use bray_bound_tree::StorageProjection;
 use bray_symbols::{
-    ConstantValueData, ConstantValueKind, PredicateSymbolId, RealConstantBits, SymbolId, UnionVariantSymbolId,
+    ConstantValueData, ConstantValueKind, PredicateSymbolId, RealConstantBits, SymbolId, UnionPayloadFieldSymbolId,
+    UnionVariantSymbolId,
 };
 use num_bigint::BigInt;
 
@@ -64,10 +66,15 @@ fn or(conditions: impl IntoIterator<Item = Condition>) -> Condition {
 }
 
 fn types() -> Arc<ValueTypes> {
-    let types = [error_type(), tuple_type([]), nullable_type(error_type())];
+    let types = [
+        error_type(),
+        tuple_type([]),
+        nullable_type(error_type()),
+        nullable_type(tuple_type([])),
+    ];
 
     Arc::new(ValueTypes {
-        names: [SMALL, LARGE, BOOLEAN]
+        names: [SMALL, LARGE, BOOLEAN, REAL]
             .into_iter()
             .zip(types)
             .flat_map(|(first, ty)| (first..first + 10).map(move |slot| (ValueName::slot(slot), ty)))
@@ -78,6 +85,7 @@ fn types() -> Arc<ValueTypes> {
                 ScalarType::Integer(Range::new(BigInt::ZERO, BigInt::from(4))),
                 ScalarType::Integer(Range::new(BigInt::ZERO, BigInt::from(1023))),
                 ScalarType::Boolean,
+                ScalarType::Floating,
             ])
             .collect(),
         ..ValueTypes::default()
@@ -147,11 +155,21 @@ fn equal_values_replace_each_other_unless_they_are_real_numbers() {
 
     let [a, b] = [REAL, REAL + 1].map(value);
 
-    let equal = Condition::floating_equality(Equal, vec![a.clone(), b.clone()]);
+    for equal in [
+        is(Equal, &a, &b),
+        Condition::floating_equality(Equal, vec![a.clone(), b.clone()]),
+    ] {
+        assert_eq!(decide(&[equal.clone(), is_even(&a)], &is_even(&b)), None);
+        assert_eq!(decide(std::slice::from_ref(&equal), &is(LessEqual, &a, &b)), Some(true));
+        assert_eq!(decide(&[equal], &is(Less, &a, &b)), Some(false));
+    }
 
-    assert_eq!(decide(&[equal.clone(), is_even(&a)], &is_even(&b)), None);
-    assert_eq!(decide(std::slice::from_ref(&equal), &is(LessEqual, &a, &b)), Some(true));
-    assert_eq!(decide(&[equal], &is(Less, &a, &b)), Some(false));
+    assert_eq!(decide(&[], &is(Equal, &a, &a)), None);
+
+    // A copy is the same value.
+    let copied = Condition::value_alias(a.clone(), b.clone());
+
+    assert_eq!(decide(&[copied, is_even(&a)], &is_even(&b)), Some(true));
 }
 
 #[test]
@@ -240,6 +258,72 @@ fn a_union_has_only_one_variant() {
         ),
         Some(true)
     );
+}
+
+#[test]
+fn equal_values_have_equal_parts() {
+    let path = |ordinal| Condition::new(K::JoinPath(ordinal));
+    let same = |value: &Condition| Condition::value_alias(self::value(OTHER), value.clone());
+    let none = literal(ConstantValueKind::NullableAbsent);
+
+    let payload = value(OTHER).project(StorageProjection::NullableValue);
+
+    let present = Condition::constructed(
+        value(LARGE).present(),
+        [(StorageProjection::NullableValue, value(LARGE))].into(),
+    );
+
+    let joined = [
+        or([path(1), path(2)]),
+        or([not(path(1)), same(&none)]),
+        or([not(path(2)), same(&present)]),
+        is(Less, &value(LARGE), &integer(10)),
+    ];
+
+    let is_present = is(NotEqual, &value(OTHER), &none);
+    let below = is(Less, &payload, &integer(10));
+
+    assert_eq!(decide(&joined, &below), None);
+
+    assert_eq!(
+        decide(&[&joined[..], std::slice::from_ref(&is_present)].concat(), &below),
+        Some(true)
+    );
+
+    assert_eq!(decide(&[same(&present)], &is_present), Some(true));
+
+    let [first, second] = [900, 901].map(|id| UnionVariantSymbolId::from_symbol_id(SymbolId::new(id)));
+
+    let part = |variant| StorageProjection::ActiveUnionPayloadField {
+        variant,
+        field: UnionPayloadFieldSymbolId::from_symbol_id(SymbolId::new(910)),
+    };
+
+    let with = |variant, contents| {
+        Condition::constructed(
+            Condition::new(K::Tagged(variant, Arc::new(value(OTHER + 1)))),
+            [(part(variant), value(contents))].into(),
+        )
+    };
+
+    let joined = [
+        or([path(1), path(2)]),
+        or([not(path(1)), same(&with(first, LARGE))]),
+        or([not(path(2)), same(&with(second, LARGE + 1))]),
+        is(Less, &value(LARGE), &integer(10)),
+    ];
+
+    let is_first = value(OTHER).matches_variant(first);
+    let below = is(Less, &value(OTHER).project(part(first)), &integer(10));
+
+    assert_eq!(decide(&joined, &below), None);
+
+    assert_eq!(
+        decide(&[&joined[..], std::slice::from_ref(&is_first)].concat(), &below),
+        Some(true)
+    );
+
+    assert_eq!(decide(&[same(&with(second, LARGE))], &is_first), Some(false));
 }
 
 #[test]
