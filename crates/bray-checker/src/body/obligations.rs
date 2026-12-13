@@ -13,6 +13,7 @@ use super::callees::{KnownCallees, promised_facts};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
 use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, KnownFacts};
+use super::promises::{Breach, BrokenPromise, ExecutionPromise};
 use super::terms::BodyTerms;
 use super::types::BodyTypes;
 use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts, decode_condition};
@@ -33,6 +34,8 @@ pub struct BodyClauses<'body> {
     /// What the body follows, when it is itself a postcondition. It speaks of the inputs where the declaration
     /// completes, while `requires` speaks of them where the declaration starts.
     pub completion: Option<CompletionClauses<'body>>,
+    /// What the declaration promises about how the body runs.
+    pub promises: &'body [ExecutionPromise],
     /// Whether the body is evaluated at compile time. It can't check a requirement, so it must establish even those
     /// that a callee asserts.
     pub compile_time: bool,
@@ -40,10 +43,13 @@ pub struct BodyClauses<'body> {
 
 impl BodyClauses<'_> {
     /// Whether the clauses name any condition, so the inputs matter.
-    pub(in crate::body) fn say_something(&self) -> bool {
+    pub fn say_something(&self) -> bool {
         let established = self.completion.map_or(&[][..], |completion| completion.established);
 
-        !(self.requires.is_empty() && self.ensures.is_empty() && established.is_empty())
+        !(self.requires.is_empty()
+            && self.ensures.is_empty()
+            && established.is_empty()
+            && self.promises.iter().all(|promise| promise.entry.is_empty()))
     }
 }
 
@@ -291,6 +297,15 @@ impl<'body> Obligations<'body> {
         }
 
         Ok(decided)
+    }
+
+    /// Returns the execution promises that the body doesn't keep, given what could break them.
+    pub fn broken_promises(&self, breaches: &[Breach]) -> Result<Vec<BrokenPromise>, SemanticValueStoreError> {
+        if breaches.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        self.premises.broken_promises(self.known()?, breaches)
     }
 
     /// Whether a finalizer's graceful step for `owner` is complete at `location`, so cleanup there skips it. Some

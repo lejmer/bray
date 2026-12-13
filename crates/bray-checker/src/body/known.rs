@@ -9,6 +9,7 @@ mod merges;
 mod operations;
 mod owners;
 mod paths;
+mod promises;
 mod trusted;
 
 pub(super) use calls::CalleeBodies;

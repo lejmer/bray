@@ -420,7 +420,7 @@ impl<'body> Loans<'body> {
     }
 
     /// Returns whether what a loan borrows is storage of a caller or of the program, as far as the loan itself tells.
-    pub(super) fn is_outside(&self, loan: LoanId) -> bool {
+    pub(in crate::body) fn is_outside(&self, loan: LoanId) -> bool {
         !self.loan(loan).is_made_by_body() || !self.loan(loan).is_behind_reference() && self.outlives_body(loan)
     }
 

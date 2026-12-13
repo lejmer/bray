@@ -22,6 +22,7 @@ mod obligations;
 mod operators;
 mod parts;
 mod paths;
+mod promises;
 mod raw;
 mod terms;
 #[cfg(test)]
@@ -55,6 +56,10 @@ pub use obligations::{
     calls_with_requirements, calls_with_trusted_requirements, gets_trusted_evidence,
 };
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
+pub use promises::{
+    Breach, BrokenPromise, CalledCode, EndingGuard, EndingPromise, EndingRule, ExecutionPromise, PromiseScan,
+    PromisedEntries, ValueEnding,
+};
 pub use raw::{has_raw_accesses, raw_accesses};
 pub use terms::{BodyTerms, BodyValueName, PredicateCondition, TermAnalysis, TermState};
 pub use types::BodyTypes;

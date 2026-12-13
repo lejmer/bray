@@ -49,7 +49,14 @@ pub fn prune_cleanup(
     unit: MirUnit,
     reports: Option<&MirCleanupReports<'_>>,
 ) -> Result<MirUnit, MirCapacityError> {
-    let routes = CollectionStates::new(&unit, reports).possible_routes();
+    let reported = |_, kind: &MirOperationKind| {
+        let reported = reports.zip(kind.ended_type());
+
+        reported.map_or(MirCleanupReport::Failure, |(reports, ty)| (reports.of)(ty))
+    };
+
+    let incidents = reports.map(|reports| reports.incidents);
+    let routes = CollectionStates::new(&unit, &reported, incidents).possible_routes();
     let unread = unread_predicates(&unit);
     let unit = edited(capability, unit, &routes, &unread)?;
 
@@ -60,6 +67,14 @@ pub fn prune_cleanup(
     let joined = joined_exits(&unit, &omitted);
 
     merge_blocks(edited(capability, unit, &joined, &omitted)?)
+}
+
+/// Returns the terminators of a body that lose a route when its operations report no more than `reported` says.
+pub fn possible_routes(
+    unit: &MirUnit,
+    reported: &dyn Fn(MirOperationId, &MirOperationKind) -> MirCleanupReport,
+) -> BTreeMap<MirBlockId, MirTerminatorKind> {
+    CollectionStates::new(unit, reported, None).possible_routes()
 }
 
 /// Returns a body with new terminators and without some operations or unreachable blocks, or the same body when nothing
@@ -179,8 +194,10 @@ const UNKNOWN: Held = 1 << 31;
 /// A forward search over the successors that the states of a body's collections allow.
 struct CollectionStates<'unit> {
     unit: &'unit MirUnit,
-    /// What value ends may report. Without it, each may report anything.
-    reports: Option<&'unit MirCleanupReports<'unit>>,
+    /// What an operation may report into the collections that it names.
+    reported: &'unit dyn Fn(MirOperationId, &MirOperationKind) -> MirCleanupReport,
+    /// The state of a collection that only retains incidents.
+    incidents: Option<ConstantValueId>,
     /// The position of each collection state in the states of a block.
     positions: BTreeMap<MirStorageId, usize>,
     /// The constants stored to collection states, each at the position of its bit.
@@ -191,7 +208,11 @@ struct CollectionStates<'unit> {
 }
 
 impl<'unit> CollectionStates<'unit> {
-    fn new(unit: &'unit MirUnit, reports: Option<&'unit MirCleanupReports<'unit>>) -> Self {
+    fn new(
+        unit: &'unit MirUnit,
+        reported: &'unit dyn Fn(MirOperationId, &MirOperationKind) -> MirCleanupReport,
+        incidents: Option<ConstantValueId>,
+    ) -> Self {
         let positions = state_storages(unit)
             .into_iter()
             .enumerate()
@@ -204,7 +225,7 @@ impl<'unit> CollectionStates<'unit> {
             .filter_map(|operation| constant_store(operation.kind()))
             .filter(|(storage, _)| positions.contains_key(storage))
             .map(|(_, value)| value)
-            .chain(reports.map(|reports| reports.incidents))
+            .chain(incidents)
             .collect::<Vec<_>>();
 
         constants.sort_unstable();
@@ -212,7 +233,8 @@ impl<'unit> CollectionStates<'unit> {
 
         Self {
             unit,
-            reports,
+            reported,
+            incidents,
             positions,
             constants,
             entries: BTreeMap::new(),
@@ -353,13 +375,10 @@ impl<'unit> CollectionStates<'unit> {
                 continue;
             }
 
-            let reported = match self.reports.zip(kind.ended_type()) {
-                Some((reports, ty)) => match (reports.of)(ty) {
-                    MirCleanupReport::Nothing => continue,
-                    MirCleanupReport::Incidents => self.bit(reports.incidents),
-                    MirCleanupReport::Failure => UNKNOWN,
-                },
-                None => UNKNOWN,
+            let reported = match (self.reported)(*operation, kind) {
+                MirCleanupReport::Nothing => continue,
+                MirCleanupReport::Incidents => self.incidents.map_or(UNKNOWN, |incidents| self.bit(incidents)),
+                MirCleanupReport::Failure => UNKNOWN,
             };
 
             for storage in collected(kind) {

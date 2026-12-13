@@ -317,7 +317,7 @@ fn add_written(
 }
 
 /// Whether an effect leaves another value in its place, or none.
-pub(super) const fn changes(effect: MirPlaceEffect) -> bool {
+pub(in crate::body) const fn changes(effect: MirPlaceEffect) -> bool {
     !matches!(effect, MirPlaceEffect::Read | MirPlaceEffect::Borrow(_))
 }
 
@@ -396,7 +396,7 @@ const fn only_observes(operation: &CheckedMemoryOperationKind) -> bool {
 }
 
 /// Whether other code may run between a terminator and its successors.
-pub(super) const fn stops_the_body(terminator: &MirTerminatorKind) -> bool {
+pub(in crate::body) const fn stops_the_body(terminator: &MirTerminatorKind) -> bool {
     matches!(
         terminator,
         MirTerminatorKind::Suspend { .. } | MirTerminatorKind::InlineAssembly(_)

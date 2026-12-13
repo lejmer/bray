@@ -155,6 +155,7 @@ impl Compilation {
             requires: &contract.requires,
             ensures: &contract.ensures,
             completion: None,
+            promises: &[],
             compile_time: false,
         };
 
@@ -197,7 +198,11 @@ impl Compilation {
             };
 
             let obligations = Obligations::new(mir, facts, terms, constants, clauses, types, &callees);
-            let facts = obligations.call_facts(boolean).map_err(FactQueryError::SemanticValueStore)?;
+            let mut facts = obligations.call_facts(boolean).map_err(FactQueryError::SemanticValueStore)?;
+
+            if key.kind() == BoundUnitKind::RuntimeDefault {
+                facts = facts.with_properties(self.default_properties(analysis, key, cancellation)?);
+            }
 
             if !has_evidence {
                 return Ok(facts);
@@ -565,6 +570,7 @@ impl Compilation {
             requires: &contract.requires,
             ensures: &contract.ensures,
             completion: None,
+            promises: &[],
             compile_time: false,
         };
 

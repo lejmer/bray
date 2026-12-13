@@ -5,6 +5,7 @@ mod conditions;
 mod constants;
 mod elaboration;
 mod kept_fields;
+mod promises;
 mod query;
 mod reports;
 mod requirements;

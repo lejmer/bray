@@ -27,6 +27,7 @@ pub(super) const NO_CLAUSES: BodyClauses<'static> = BodyClauses {
     requires: &[],
     ensures: &[],
     completion: None,
+    promises: &[],
     compile_time: false,
 };
 

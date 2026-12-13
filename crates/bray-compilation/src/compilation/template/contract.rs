@@ -101,6 +101,11 @@ impl Compilation {
         let certified = self.certified_execution_with_cancellation(key.clone(), cancellation)?;
         let mut diagnostics = certified.result().diagnostics().clone();
 
+        // Only a body that keeps what `const` promises has a value.
+        let body = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
+
+        diagnostics.add_range(body.result().diagnostics().clone());
+
         if diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(ConstantPostconditions::default(), diagnostics));
         }

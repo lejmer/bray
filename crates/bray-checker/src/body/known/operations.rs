@@ -1,24 +1,22 @@
 use bray_bound_tree::{BoundOperator, CheckedMemoryOperationKind, ConversionTarget, StorageProjection};
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirConstantCall, MirFrameInitializer,
-    MirMemoryOperation, MirOperand, MirOperation, MirOperationContract, MirOperationId, MirOperationKind, MirPlace,
-    MirProjectionKind, MirValueId,
+    MirMemoryOperation, MirOperand, MirOperation, MirOperationContract, MirOperationId, MirOperationKind, MirValueId,
 };
 use bray_symbols::{
-    CallableInstanceData, CallablePhaseBehaviors, ConstantTermId, ConstantValueData, ConstantValueKind,
-    PredicateDomain, PredicateSemanticSummary, SemanticValueStoreError, SymbolOrdinal, TypeId,
+    CallableInstanceData, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary,
+    SemanticValueStoreError, SymbolOrdinal,
 };
 
 use super::find::{BodyPremises, Fact, KnownFacts, OperationFacts};
+use super::promises::integer;
+use crate::ExecutionCondition;
 use crate::body::accesses::source;
 use crate::body::completion::{Completion, completion_at};
 use crate::body::dataflow::BodyLocation;
 use crate::body::obligations::{UnprovenPostcondition, UnprovenRequirement, needs_proof};
 use crate::body::terms::{ArgumentTerm, TermsAt};
-use crate::execution_guarantees::{
-    ExecutionCallResult, ExecutionDescriptorKind, Facts, Range, array_length, decode_completion, decode_condition,
-};
-use crate::{ExecutionCondition, ExecutionConditionKind};
+use crate::execution_guarantees::{ExecutionCallResult, Facts, Range, decode_completion, decode_condition};
 
 /// What one block says and leaves unproven.
 pub(super) struct FoundInBlock {
@@ -320,6 +318,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         if let MirOperationKind::Memory(memory) = operation.kind() {
             return match memory.kind() {
                 CheckedMemoryOperationKind::SequenceLength => self
+                    .premises
                     .length(&terms.argument(&memory.operands()[0]).before, memory.operand_types()[0])
                     .map(|length| ExecutionCondition::value_alias(name, length)),
                 CheckedMemoryOperationKind::AtomicCompareExchange { weak: false, .. } => {
@@ -340,9 +339,10 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         }
 
         if let MirOperationKind::Borrow { place, .. } = operation.kind() {
-            let extent = self.slice_extent(place, terms)?;
+            let extent = self.premises.slice_extent(place, terms)?;
 
             return self
+                .premises
                 .length(&name, place.ty())
                 .map(|length| ExecutionCondition::value_alias(length, extent));
         }
@@ -386,43 +386,6 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         })
     }
 
-    /// Returns how a condition names the length of a slice or an array that holds a value.
-    fn length(&self, value: &ExecutionCondition, ty: TypeId) -> Option<ExecutionCondition> {
-        let (length, returned) = self.premises.length?;
-
-        array_length(self.premises.constants, ty, returned.ty).or_else(|| {
-            let sequence = value.descriptor(ExecutionDescriptorKind::Reference);
-
-            Some(ExecutionCondition::call(length, None, [], vec![sequence], Some(returned)))
-                .filter(|length| !length.is_unknown())
-        })
-    }
-
-    /// Returns the length of a place that is a range of a slice or an array, from the bounds of the range.
-    fn slice_extent(&self, place: &MirPlace, terms: &TermsAt<'_>) -> Option<ExecutionCondition> {
-        let (range, whole) = place.projections().split_last()?;
-
-        let MirProjectionKind::Slice { start, end } = range.kind() else {
-            return None;
-        };
-
-        let end = match end {
-            Some(end) => terms.operand(end),
-            None => {
-                let whole = MirPlace::new(place.storage(), whole.iter().cloned(), range.source_type());
-
-                self.length(&terms.place(&whole), range.source_type())?
-            }
-        };
-
-        let length = match start {
-            Some(start) => ExecutionCondition::operation(BoundOperator::Subtract, vec![end, terms.operand(start)]),
-            None => end,
-        };
-
-        (!length.contains_unknown()).then_some(length)
-    }
-
     /// Returns the ways in which a calculated value may not fit a range, as far as the facts don't rule them out.
     fn misfits(&mut self, value: &ExecutionCondition, range: &Range, result: MirValueId) -> Vec<ExecutionCondition> {
         let ty = self.premises.unit.value(result).expect("a result belongs to its body").ty();
@@ -433,11 +396,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         ]
         .into_iter()
         .filter_map(|(operator, limit)| {
-            let limit = ConstantValueKind::Integer(crate::constant::from_big_integer(limit.clone()?));
-
-            let limit =
-                ExecutionCondition::new(ExecutionConditionKind::Literal(ConstantValueData::new(ty, limit).into()));
-
+            let limit = integer(ty, limit.clone()?);
             let within = ExecutionCondition::operation(operator, vec![value.clone(), limit]);
 
             (!self.proves(&within)).then(|| ExecutionCondition::operation(BoundOperator::LogicalNot, vec![within]))

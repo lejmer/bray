@@ -41,7 +41,7 @@ pub(super) fn execution_proof_failure(
     failure
 }
 
-pub(super) fn guarantee_diagnostic(
+pub(in crate::compilation) fn guarantee_diagnostic(
     obligation: ExecutionObligation,
     source: SourceSpan,
     failure: ExecutionVerificationFailure<SourceSpan>,
