@@ -222,6 +222,20 @@ trusted internal func grow_raw_buffer<T>(
         align = align_of<T>(),
     );
 
+    // The replacement is a new allocation, so the two share no memory.
+    let authorize = trusted lambda(pos source: &RawBuffer<T>, pos destination: &RawBuffer<T>)
+        ensures(
+            trusted core.memory.non_overlapping<T>(
+                left = source.pointer,
+                left_count = source.initialized,
+                right = destination.pointer,
+                right_count = source.initialized,
+            ),
+        )
+        executes(pure, total) {};
+
+    authorize(&buffer, &replacement);
+
     trusted raw_buffer_relocate<T>(source = &mut buffer, destination = &mut replacement);
     trusted raw_buffer_replace<T>(destination = &mut buffer, source = &mut replacement);
 

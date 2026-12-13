@@ -660,12 +660,26 @@ trusted internal func native_directory_close_handle(
     let pointer = trusted native_windows_directory_pointer(handle);
     let native = trusted std.memory.read<NativeWindowsDirectory>(pointer);
 
+    // Windows doesn't know the allocation that holds the search handle, so closing the handle leaves it as it was.
+    let authorize = trusted lambda(pos pointer: DataPointer<NativeWindowsDirectory>)
+        ensures(
+            trusted core.memory.valid_write<NativeWindowsDirectory>(pointer = pointer, count = 1),
+            trusted core.memory.owned_allocation(
+                pointer = std.memory.byte_address<NativeWindowsDirectory>(pointer),
+                bytes = internal std.memory.value_allocation_bytes<NativeWindowsDirectory>(),
+                align = std.memory.align_of<NativeWindowsDirectory>(),
+            ),
+        )
+        executes(pure, total) {};
+
     let status = if trusted std.os.windows.find_close(std.os.windows.handle(native.handle as usize)) == 0
     {
         let status: std.platform.PlatformStatus = trusted internal std.platform.windows_error_status();
 
         if !terminal
         {
+            authorize(pointer);
+
             trusted std.memory.write<NativeWindowsDirectory>(pointer, native);
 
             return (status, false);
@@ -677,6 +691,8 @@ trusted internal func native_directory_close_handle(
     {
         yield internal std.platform.success_status();
     };
+
+    authorize(pointer);
 
     trusted internal std.memory.deallocate_value<NativeWindowsDirectory>(pointer);
 

@@ -57,6 +57,7 @@ internal func empty_platform_metadata() -> PlatformFileMetadata
 }
 
 internal func encode_platform_metadata(pos value: FileMetadata) -> PlatformFileMetadata
+    executes(pure, total)
 {
     let kind: u32 = match value.kind
     {

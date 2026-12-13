@@ -34,11 +34,13 @@ struct Duration
     }
 
     func seconds() -> i64
+        executes(pure, total)
     {
         return self.state.seconds;
     }
 
     func nanoseconds() -> u32
+        executes(pure, total)
     {
         return self.state.nanoseconds;
     }
@@ -142,11 +144,13 @@ struct Timestamp
     }
 
     func seconds() -> i64
+        executes(pure, total)
     {
         return self.state.seconds;
     }
 
     func nanoseconds() -> u32
+        executes(pure, total)
     {
         return self.state.nanoseconds;
     }
