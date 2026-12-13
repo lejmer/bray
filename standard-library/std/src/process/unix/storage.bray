@@ -249,7 +249,7 @@ trusted internal func copy_native_text(
     let start: DataPointer<u8> = trusted std.memory.spare_pointer<u8>(&destination);
     let length: usize = text.length();
 
-    if length >= destination.capacity - destination.initialized
+    if length >= destination.capacity - std.memory.initialized_count<u8>(&destination)
     {
         panic("process text exceeds its prepared storage");
     }
@@ -272,7 +272,7 @@ trusted internal func copy_environment_entry(
     let key_length: usize = entry.key.length();
     let value_length: usize = entry.value.length();
 
-    if key_length >= destination.capacity - destination.initialized
+    if key_length >= destination.capacity - std.memory.initialized_count<u8>(&destination)
     {
         panic("process text exceeds its prepared storage");
     }
@@ -286,7 +286,7 @@ trusted internal func copy_environment_entry(
     trusted std.memory.set_initialized_count<u8>(destination, count = key_initialized);
     trusted internal std.memory.initialize_spare<u8>(destination, b"="[0]);
 
-    if value_length >= destination.capacity - destination.initialized
+    if value_length >= destination.capacity - std.memory.initialized_count<u8>(&destination)
     {
         panic("process text exceeds its prepared storage");
     }

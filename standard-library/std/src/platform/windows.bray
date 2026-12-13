@@ -248,7 +248,7 @@ trusted internal func copy_native_argument(
 
     let count: usize = observed.1.length as usize + 2;
 
-    if count > buffer.capacity - buffer.initialized
+    if count > buffer.capacity - std.memory.initialized_count<u8>(&buffer)
     {
         return false;
     }
@@ -285,7 +285,7 @@ trusted internal func copy_native_environment_entry(
     {
         let count: usize = observed.1.length as usize + 2;
 
-        if count > buffer.capacity - buffer.initialized
+        if count > buffer.capacity - std.memory.initialized_count<u8>(&buffer)
         {
             return false;
         }

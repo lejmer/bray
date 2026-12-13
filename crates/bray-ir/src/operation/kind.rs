@@ -5,7 +5,7 @@ use bray_symbols::{BorrowKind, TypeId};
 
 use super::construction::{MirAggregate, MirConstruction};
 use super::host::MirHostOperation;
-use super::intrinsic::{MirMemoryOperation, MirTextOperation};
+use super::intrinsic::{MirMemoryOperation, MirOperationContract, MirTextOperation};
 use super::operator::{MirBinaryOperator, MirNumericConversionKind, MirUnaryOperator};
 use super::task::{MirAsyncOperation, MirFrameInitializer};
 use crate::{
@@ -132,6 +132,8 @@ pub enum MirOperationKind {
         kind: MirNumericConversionKind,
         /// Input value.
         operand: MirOperand,
+        /// The contract of the function that the source calls for the conversion, if it calls one.
+        contract: Option<MirOperationContract>,
     },
     /// Test one nullable value's state without exposing its payload.
     NullableQuery(MirNullableQuery),

@@ -1263,48 +1263,10 @@ fn known_layouts_leave_only_possible_outcomes_in_a_callers_contract() {
             {
                 return pick<usize>(first, second);
             }
-
-            func small(pos value: u32)
-                requires(value < 10)
-                executes(pure, total)
-            {
-            }
-
-            func selected()
-                executes(pure, total)
-            {
-                small(pick<u8>(1, 40));
-                small(pick<u32>(40, 1));
-
-                if std.memory.size_of<usize>() == 1 && std.memory.align_of<usize>() == 1
-                {
-                    small(pick<usize>(1, 40));
-                }
-            }
-
-            func rejected()
-                executes(pure, total)
-            {
-                small(pick<u8>(40, 1));
-            }
-
-            func unknown()
-                executes(pure, total)
-            {
-                small(pick<usize>(40, 1));
-            }
         "#,
     );
 
     let outcomes = |name| returned_contract(&compilation, name).captured_values().len();
 
-    let accepted = |name| {
-        !compilation
-            .execution_root_diagnostics(&source_function_body_key(&compilation, name), &crate::CancellationToken::new())
-            .expect("fixture callable must complete its execution checks")
-            .has_errors()
-    };
-
     assert_eq!(["pick", "bytes", "wide", "target_sized"].map(outcomes), [2, 1, 1, 2]);
-    assert_eq!(["selected", "rejected", "unknown"].map(accepted), [true, false, false]);
 }

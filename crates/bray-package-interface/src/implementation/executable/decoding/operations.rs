@@ -103,6 +103,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             8 => Ok(MirOperationKind::NumericConversion {
                 kind: self.numeric_conversion_kind()?,
                 operand: self.operand()?,
+                contract: None,
             }),
             9 => Ok(MirOperationKind::PatternProjection {
                 subject: self.operand()?,

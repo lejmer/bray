@@ -271,10 +271,49 @@ pub struct MirCall {
     arguments: Arc<[MirCallArgument]>,
     phase_behaviors: Option<Arc<CallablePhaseBehaviors>>,
     contract: Option<Arc<CallableContractTemplate>>,
+    constant: Option<Arc<MirConstantCall>>,
     dispatch_witnesses: Arc<[ImplementationInstanceId]>,
     trait_dispatch: Option<bray_symbols::TraitConstraintDispatch>,
     intrinsic: Option<MirCallIntrinsic>,
     witnesses: Arc<[SelectedImplementationWitness]>,
+}
+
+/// Which `const` function a call selected. Two such calls with equal arguments have equal results.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct MirConstantCall {
+    callable: CallableInstanceData,
+    implementation: Option<ImplementationInstanceId>,
+    witnesses: Arc<[ImplementationInstanceId]>,
+}
+
+impl MirConstantCall {
+    /// Keeps the selected declaration, the implementation that supplies its body and those of its constraints.
+    pub fn new(
+        callable: CallableInstanceData,
+        implementation: Option<ImplementationInstanceId>,
+        witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
+    ) -> Self {
+        Self {
+            callable,
+            implementation,
+            witnesses: shared_slice(witnesses),
+        }
+    }
+
+    /// Returns the selected declaration.
+    pub const fn callable(&self) -> CallableInstanceData {
+        self.callable
+    }
+
+    /// Returns the implementation that supplies the body of a trait's function.
+    pub const fn implementation(&self) -> Option<ImplementationInstanceId> {
+        self.implementation
+    }
+
+    /// Returns the implementations that satisfy the constraints of the declaration.
+    pub fn witnesses(&self) -> &[ImplementationInstanceId] {
+        &self.witnesses
+    }
 }
 
 /// A compiler-defined operation that may realize a generic protocol call after specialization.
@@ -316,6 +355,18 @@ impl MirCall {
         self.invocation = invocation;
 
         self
+    }
+
+    /// Keeps which `const` function the call selected, if it selected one.
+    pub fn with_constant(mut self, constant: Option<MirConstantCall>) -> Self {
+        self.constant = constant.map(Arc::new);
+
+        self
+    }
+
+    /// Returns which `const` function the call selected, if it selected one.
+    pub fn constant(&self) -> Option<&MirConstantCall> {
+        self.constant.as_deref()
     }
 
     /// Returns the selected mechanism for a direct call to this declaration.
@@ -442,6 +493,7 @@ impl MirCall {
             arguments: shared_slice(arguments),
             phase_behaviors: phase_behaviors.map(Arc::new),
             contract: None,
+            constant: None,
             dispatch_witnesses: sorted_unique_shared_slice(dispatch_witnesses),
             trait_dispatch,
             intrinsic,
@@ -483,6 +535,7 @@ impl MirCall {
             })),
             phase_behaviors: None,
             contract: None,
+            constant: None,
             dispatch_witnesses: Arc::from([]),
             trait_dispatch: None,
             intrinsic: None,
@@ -527,6 +580,7 @@ impl MirCall {
             arguments: shared_slice(arguments),
             phase_behaviors: Some(Arc::new(phase_behaviors)),
             contract: contract.map(Arc::new),
+            constant: None,
             dispatch_witnesses: sorted_unique_shared_slice(dispatch_witnesses),
             trait_dispatch,
             intrinsic: None,

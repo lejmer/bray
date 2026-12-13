@@ -1188,6 +1188,7 @@ fn slice_lengths_and_trusted_extents_stay_within_the_size_limit() {
             requires(trusted core.memory.valid_read<T>(pointer = pointer, count = count))
             executes(total)
         {
+            _ = pointer;
             within_limit(count);
             within_bytes<T>(count);
         }
@@ -1195,6 +1196,7 @@ fn slice_lengths_and_trusted_extents_stay_within_the_size_limit() {
             requires(trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align))
             executes(total)
         {
+            _ = (pointer, align);
             within_limit(bytes);
         }
         func laid_out<T>(pos count: usize)
@@ -1217,6 +1219,7 @@ fn slice_lengths_and_trusted_extents_stay_within_the_size_limit() {
             within_limit(count);
         }
         func fits(pos count: usize) -> bool
+            ensures(!result || count <= 9223372036854775807)
             executes(pure, total)
         {
             if count <= 9223372036854775807
@@ -1255,8 +1258,8 @@ fn slice_lengths_and_trusted_extents_stay_within_the_size_limit() {
         ("unbranched", false),
     ] {
         let checked = application
-            .execution_properties(source_function_body_key(&application, function))
-            .expect("fixture callable must resolve its execution properties");
+            .lowered_unit(source_function_body_key(&application, function))
+            .expect("fixture callable must lower");
 
         assert_eq!(!checked.diagnostics().has_errors(), valid, "{function}: {checked:?}");
 

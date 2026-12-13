@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_bound_tree::CheckedMemoryOperationKind;
-use bray_symbols::TypeId;
+use bray_symbols::{CallableInstanceData, CallablePhaseBehaviors, TypeId};
 
-use crate::{MirCallableReference, MirOperand, MirPlace, MirPlaceEffect};
+use crate::{MirCallableReference, MirConstantCall, MirOperand, MirPlace, MirPlaceEffect};
 
 /// Compiler-provided UTF-8 text behavior selected for one call.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -100,6 +100,50 @@ pub struct MirMemoryOperation {
     result_type: Option<TypeId>,
     inline_assembly_symbols: Arc<[MirCallableReference]>,
     accessed: Option<MirPlace>,
+    contract: Option<MirOperationContract>,
+}
+
+/// The contract of the function whose call an operation replaces.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct MirOperationContract {
+    callable: CallableInstanceData,
+    behaviors: Arc<CallablePhaseBehaviors>,
+    inputs: usize,
+    constant: Option<Arc<MirConstantCall>>,
+}
+
+impl MirOperationContract {
+    /// Keeps the contract of a function with this many parameters.
+    pub const fn new(callable: CallableInstanceData, behaviors: Arc<CallablePhaseBehaviors>, inputs: usize) -> Self {
+        Self { callable, behaviors, inputs, constant: None }
+    }
+
+    /// Keeps which `const` function the call selected, if it selected one.
+    pub fn with_constant(mut self, constant: Option<MirConstantCall>) -> Self {
+        self.constant = constant.map(Arc::new);
+
+        self
+    }
+
+    /// Returns which `const` function the call selected, if it selected one.
+    pub fn constant(&self) -> Option<&MirConstantCall> {
+        self.constant.as_deref()
+    }
+
+    /// Returns the function that states the contract.
+    pub const fn callable(&self) -> CallableInstanceData {
+        self.callable
+    }
+
+    /// Returns what the function requires and promises, for the generic arguments of the call.
+    pub fn behaviors(&self) -> &CallablePhaseBehaviors {
+        &self.behaviors
+    }
+
+    /// Returns the number of the function's parameters.
+    pub const fn inputs(&self) -> usize {
+        self.inputs
+    }
 }
 
 impl MirMemoryOperation {
@@ -117,7 +161,21 @@ impl MirMemoryOperation {
             result_type,
             inline_assembly_symbols: Arc::from([]),
             accessed: None,
+            contract: None,
         }
+    }
+
+    /// Keeps the contract of the function whose call this operation replaces.
+    pub fn with_contract(mut self, contract: MirOperationContract) -> Self {
+        self.contract = Some(contract);
+
+        self
+    }
+
+    /// Returns the contract of the function whose call this operation replaces. An operation that the compiler adds
+    /// itself has none.
+    pub const fn contract(&self) -> Option<&MirOperationContract> {
+        self.contract.as_ref()
     }
 
     /// Retains closed callable symbols referenced by assembly operands in descriptor order.

@@ -30,7 +30,13 @@ struct Buffer
             return Buffer();
         }
 
-        let mut buffer: Buffer = try Buffer(capacity = byte_count);
+        let mut buffer: Buffer = try Buffer();
+
+        try trusted internal std.memory.reserve_raw_buffer<u8>(
+            &mut buffer.storage,
+            additional = byte_count,
+            growth = std.memory.CapacityGrowth.Exact,
+        );
 
         let initialized: usize = trusted internal std.memory.copy_spare_bytes(
             &mut buffer.storage,

@@ -1,0 +1,232 @@
+use crate::test_support::compilation;
+use bray_diagnostics::{DiagnosticKind, SeverityKind};
+
+const DECLARATIONS: &str = r#"
+    module app;
+
+    struct Pair { mut first: u32; mut second: u32; }
+    union Shape { Circle; Square; Triangle; }
+
+    func high(pos value: u32) requires(value > 5) {}
+    func equal(pos left: u32, pos right: u32) requires(left == right) {}
+    func ends_or_high(pos value: u32) requires(value == 0 || value > 5) {}
+    func is_square(pos shape: &Shape) requires(shape matches .Square) {}
+"#;
+
+/// Checks a body and compares the calls whose requirements it doesn't establish, in source order.
+fn assert_unproven(body: &str, expected: &[&str]) {
+    let source = format!("{DECLARATIONS}{body}");
+    let application = compilation(&source);
+    let diagnostics = application.check_diagnostics();
+
+    let mut unproven = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .map(|diagnostic| {
+            assert_eq!(
+                diagnostic.kind(),
+                DiagnosticKind::CheckingRequirementNotProven,
+                "{body}: {diagnostics:#?}"
+            );
+
+            let range = diagnostic.primary_span().expect("the error names a call").range();
+
+            (range.start().bytes(), range.end().bytes())
+        })
+        .collect::<Vec<_>>();
+
+    unproven.sort_unstable();
+
+    let unproven = unproven
+        .into_iter()
+        .map(|(start, end)| &source[start as usize..end as usize])
+        .collect::<Vec<_>>();
+
+    assert_eq!(unproven, expected, "{body}");
+}
+
+#[test]
+fn a_write_changes_only_the_part_it_reaches() {
+    assert_unproven(
+        r#"
+            func fields(pos pair: &mut Pair, pos other: &mut Pair)
+                requires(pair.second > 5)
+            {
+                pair.first = 9;
+                other.first = 1;
+                high(pair.first);
+                high(pair.second);
+                high(other.first);
+            }
+
+            func elements()
+            {
+                let mut values: [u32; 2] = [6, 0];
+                values[1] = 9;
+                high(values[0]);
+                high(values[1]);
+                values[0] = 1;
+                high(values[0]);
+            }
+        "#,
+        &["high(other.first)", "high(values[0])"],
+    );
+}
+
+#[test]
+fn a_write_that_may_reach_several_places_leaves_none_of_them_known() {
+    assert_unproven(
+        r#"
+            func element(pos index: usize)
+            {
+                let mut values: [u32; 2] = [6, 7];
+                high(values[0]);
+                if index < 2 { values[index] = 0; }
+                high(values[1]);
+            }
+
+            func choose(pos left: &mut Pair, pos right: &mut Pair) -> &mut Pair { return right; }
+
+            func behind_one_of_two_references()
+            {
+                let mut left: Pair = { first = 6, second = 6 };
+                let mut right: Pair = { first = 6, second = 6 };
+                let chosen: &mut Pair = choose(&mut left, &mut right);
+                chosen.first = 8;
+                high(chosen.first);
+                high(left.first);
+            }
+        "#,
+        &["high(values[1])", "high(left.first)"],
+    );
+}
+
+#[test]
+fn a_joined_value_keeps_what_holds_on_every_path() {
+    assert_unproven(
+        r#"
+            func both(pos flag: bool, pos left: u32, pos right: u32)
+                requires(left > 5, right > 5)
+            {
+                let mut value: u32 = left;
+                let mut copy: u32 = left;
+                if flag { value = right; copy = right; }
+                high(value);
+                equal(value, copy);
+            }
+
+            func one(pos flag: bool, pos left: u32, pos right: u32)
+                requires(left > 5)
+            {
+                let mut value: u32 = left;
+                let mut copy: u32 = left;
+                if flag { value = right; }
+                high(value);
+                equal(value, copy);
+            }
+        "#,
+        &["high(value)", "equal(value, copy)"],
+    );
+}
+
+#[test]
+fn a_loop_keeps_what_holds_at_its_start_and_after_every_round() {
+    assert_unproven(
+        r#"
+            func kept(pos flag: bool, pos start: u32, pos next: u32)
+                requires(start == 0 || start > 5, next == 0 || next > 5)
+            {
+                let mut value: u32 = start;
+                let mut index: u8 = 0;
+                while index < 3 { if flag { value = next; } index += 1; }
+                ends_or_high(value);
+            }
+
+            func in_step(pos count: u32, pos flag: bool)
+            {
+                let mut round: u32 = 0;
+                let mut left: u32 = 0;
+                let mut right: u32 = 0;
+                while round < count
+                {
+                    round += 1;
+                    if flag && left < 100 && right < 100 { left += 2; right += 2; }
+                }
+                equal(left, right);
+            }
+
+            func lost(pos count: u32, pos flag: bool)
+            {
+                let mut round: u32 = 0;
+                let mut changes: u32 = 0;
+                while round < count { round += 1; if flag { changes += 1; } }
+                equal(round, changes);
+            }
+
+            func lost_after_the_first_round(pos count: u32)
+            {
+                let mut round: u32 = 0;
+                let mut value: u32 = 9;
+                while round < count { round += 1; high(value); value = 1; }
+            }
+        "#,
+        &["equal(round, changes)", "high(value)"],
+    );
+}
+
+#[test]
+fn a_value_has_the_last_variant_that_is_left() {
+    assert_unproven(
+        r#"
+            func one_left(pos shape: Shape)
+            {
+                if let Shape.Circle = &shape { return; }
+                if let Shape.Triangle = &shape { return; }
+                is_square(&shape);
+            }
+
+            func two_left(pos shape: Shape)
+            {
+                if let Shape.Circle = &shape { return; }
+                is_square(&shape);
+            }
+        "#,
+        &["is_square(&shape)"],
+    );
+}
+
+#[test]
+fn a_call_that_no_execution_reaches_needs_no_proof() {
+    assert_unproven(
+        r#"
+            func caller(pos flag: bool)
+            {
+                let mut left: u32 = 20;
+                let mut right: u32 = 20;
+                if flag { left = 1; right = 1; }
+                if left < 5 { if right >= 5 { high(0); } }
+                if left >= 5 { if right >= 5 { high(1); } }
+            }
+        "#,
+        &["high(1)"],
+    );
+}
+
+#[test]
+fn only_what_a_declaration_says_is_known_after_a_call() {
+    assert_unproven(
+        r#"
+            func promised() -> u32 ensures(result > 5) { return 9; }
+            func silent() -> u32 { return 9; }
+            func is_high(pos value: u32) -> bool ensures(!result || value > 5) { return value > 5; }
+
+            func caller(pos value: u32)
+            {
+                high(promised());
+                high(silent());
+                if is_high(value) { high(value); }
+            }
+        "#,
+        &["high(silent())"],
+    );
+}

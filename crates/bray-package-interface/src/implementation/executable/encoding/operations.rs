@@ -126,7 +126,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.operand(operand)?;
                 self.conversion(conversion)?;
             }
-            MirOperationKind::NumericConversion { kind, operand } => {
+            MirOperationKind::NumericConversion { kind, operand, .. } => {
                 self.wire.write_u32(8);
                 self.numeric_conversion_kind(*kind);
                 self.operand(operand)?;

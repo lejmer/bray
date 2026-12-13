@@ -1,13 +1,18 @@
 use std::cell::OnceCell;
+use std::collections::BTreeMap;
 
-use bray_ir::{MirOperand, MirOperationId, MirPredicateReference, MirUnit, MirValueId};
+use bray_ir::{
+    MirBlockId, MirOperand, MirOperation, MirPlace, MirPredicateReference, MirUnit, MirValueId, MirValueOrigin,
+};
 use bray_symbols::SemanticValueStore;
 
-use super::analysis::{BodyValueName, PredicateCondition, TermAnalysis, TermState, borrowed_path};
-use crate::body::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults, solve_forward};
+use super::analysis::{PredicateCondition, TermAnalysis, TermState};
+use super::names::{BodyValueName, borrow_name, value_id};
+use crate::body::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults};
 use crate::body::facts::BodyFacts;
 use crate::body::loans::BodyLoans;
 use crate::body::paths::MovePathId;
+use crate::execution_guarantees::is_arithmetic;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// The terms of one body, solved once and replayed inside a block on demand.
@@ -38,6 +43,22 @@ impl<'body> BodyTerms<'body> {
         self.analysis.opaque_value(value)
     }
 
+    /// Returns the block that defines a name, or `None` when the name exists from the start of the body on.
+    pub(in crate::body) fn definition(&self, name: BodyValueName) -> Option<MirBlockId> {
+        let facts = self.analysis.facts;
+
+        Some(match name {
+            BodyValueName::Value(value) => match self.analysis.unit.value(value)?.origin() {
+                MirValueOrigin::BlockParameter(block) => block,
+                MirValueOrigin::Operation(operation) => facts.block(BodyLocation::Operation(operation)),
+            },
+            BodyValueName::Written(location, _) => facts.block(location),
+            BodyValueName::Reborrow(operation) => facts.block(BodyLocation::Operation(operation)),
+            BodyValueName::Joined(block, _) => block,
+            BodyValueName::Entry(_) | BodyValueName::Borrow(_) | BodyValueName::Address(_) => return None,
+        })
+    }
+
     /// Returns the term of an operand when the body starts.
     pub fn operand_at_entry(&self, operand: &MirOperand) -> ExecutionCondition {
         self.analysis.operand(&self.analysis.entry(), operand)
@@ -48,6 +69,13 @@ impl<'body> BodyTerms<'body> {
         self.state_at(location, |state| self.analysis.operand(state, operand))
     }
 
+    /// Returns what an operand holds before the effects of a location. A borrow stands for what the borrowed place holds.
+    pub(in crate::body) fn observed_at(&self, location: BodyLocation, operand: &MirOperand) -> ExecutionCondition {
+        self.state_at(location, |state| {
+            self.analysis.observed(state, self.analysis.operand(state, operand))
+        })
+    }
+
     /// Returns the move path that a raw pointer addresses before the effects of a location, when the body knows it.
     pub(in crate::body) fn addressed_at(&self, location: BodyLocation, pointer: &MirOperand) -> Option<MovePathId> {
         match self.operand_at(location, pointer).kind() {
@@ -56,31 +84,85 @@ impl<'body> BodyTerms<'body> {
         }
     }
 
-    /// Returns what a contract says of a call's argument when the call starts and when it completes. An argument that
-    /// borrows a place stands for what the place holds at that time.
-    pub(in crate::body) fn argument(
+    /// Visits the terms before the effects of each operation of a block and of its terminator.
+    pub(in crate::body) fn visit_block(&self, block: MirBlockId, mut visit: impl FnMut(BodyLocation, &TermsAt<'_>)) {
+        let analysis = &self.analysis;
+
+        self.results().replay(analysis, analysis.unit, block, |location, state| {
+            visit(location, &TermsAt { analysis, state });
+        });
+    }
+
+    /// Returns what each name that paths meet with at a block stands for on each edge into the block, as pairs of the
+    /// name and the term on that edge. The edges come with the block that they leave.
+    pub(in crate::body) fn met_values(
         &self,
-        call: MirOperationId,
-        operand: &MirOperand,
-    ) -> (ExecutionCondition, ExecutionCondition) {
-        let location = BodyLocation::Operation(call);
-        let term = self.operand_at(location, operand);
-        let before = self.state_at(location, |state| self.analysis.observed(state, term.clone()));
+        block: MirBlockId,
+    ) -> Vec<(MirBlockId, Vec<(ExecutionCondition, ExecutionCondition)>)> {
+        let analysis = &self.analysis;
+        let state = self.results().entry(block);
 
-        if borrowed_path(&term).is_some() {
-            let after = self.state_after(call, |state| self.analysis.observed(state, term));
+        // The names that this block gives what its paths hold.
+        let storages = state
+            .storages()
+            .flat_map(ExecutionCondition::observations)
+            .filter_map(|term| match term.kind() {
+                ExecutionConditionKind::BodyValue(BodyValueName::Joined(join, path), _) if *join == block => {
+                    Some((*path, term.clone()))
+                }
+                _ => None,
+            })
+            .collect::<BTreeMap<_, _>>();
 
-            return (before, after);
+        let mut edges = Vec::new();
+
+        for from in analysis.facts.predecessors(block) {
+            let terminator = analysis
+                .unit
+                .block(*from)
+                .unwrap_or_else(|| panic!("{from:?} belongs to its body"))
+                .terminator()
+                .kind();
+
+            let mut leaving = self.state_at(BodyLocation::Terminator(*from), TermState::clone);
+
+            analysis.apply_terminator(&mut leaving, *from, terminator);
+
+            terminator.for_each_successor_edge(|successor| {
+                if successor.target() != block {
+                    return;
+                }
+
+                let mut incoming = leaving.clone();
+
+                analysis.apply_edge(&mut incoming, *from, &successor);
+
+                let mut met = storages
+                    .iter()
+                    .map(|(path, name)| (name.clone(), analysis.read(&incoming, *path)))
+                    .collect::<Vec<_>>();
+
+                for (index, (term, incoming)) in state.values.iter().zip(&incoming.values).enumerate() {
+                    let (Some(term), Some(incoming)) = (term, incoming) else {
+                        continue;
+                    };
+
+                    if term != incoming && *term == analysis.opaque_value(value_id(block.unit(), index)) {
+                        met.push((term.clone(), incoming.clone()));
+                    }
+                }
+
+                edges.push((*from, met));
+            });
         }
 
-        // The call may change what another reference in the argument reaches.
-        let after = if self.analysis.refers(operand) {
-            ExecutionCondition::unknown()
-        } else {
-            before.clone()
-        };
+        edges
+    }
 
-        (before, after)
+    fn results(&self) -> &ForwardResults<TermState> {
+        let analysis = &self.analysis;
+
+        self.results.get_or_init(|| analysis.solve())
     }
 
     fn state_at<T>(&self, location: BodyLocation, read: impl FnOnce(&TermState) -> T) -> T {
@@ -88,13 +170,7 @@ impl<'body> BodyTerms<'body> {
         let mut read = Some(read);
         let mut result = None;
 
-        let analysis = &self.analysis;
-
-        let results = self
-            .results
-            .get_or_init(|| solve_forward(analysis.unit, analysis.facts, analysis));
-
-        results.replay(analysis, analysis.unit, block, |at, state| {
+        self.results().replay(&self.analysis, self.analysis.unit, block, |at, state| {
             if at == location
                 && let Some(read) = read.take()
             {
@@ -104,24 +180,74 @@ impl<'body> BodyTerms<'body> {
 
         result.unwrap_or_else(|| panic!("{location:?} lies in its block"))
     }
+}
 
-    fn state_after<T>(&self, operation: MirOperationId, read: impl FnOnce(&TermState) -> T) -> T {
-        let block = self.analysis.facts.block(BodyLocation::Operation(operation));
+/// The terms before the effects of one location.
+pub(in crate::body) struct TermsAt<'state> {
+    analysis: &'state TermAnalysis<'state>,
+    state: &'state TermState,
+}
 
-        let next = self
-            .analysis
-            .unit
-            .block(block)
-            .unwrap_or_else(|| panic!("{block:?} belongs to its body"))
-            .operations()
-            .iter()
-            .skip_while(|current| **current != operation)
-            .nth(1);
+/// What a call's argument is to a contract.
+pub(in crate::body) struct ArgumentTerm {
+    /// What the argument holds when the call starts. An argument that borrows a place stands for what the place holds.
+    pub(in crate::body) before: ExecutionCondition,
+    /// The borrow of a place, when the argument is one.
+    borrow: Option<ExecutionCondition>,
+    /// Whether the call may change what another reference in the argument reaches.
+    changes: bool,
+}
 
-        self.state_at(
-            next.map_or(BodyLocation::Terminator(block), |next| BodyLocation::Operation(*next)),
-            read,
-        )
+impl ArgumentTerm {
+    /// Returns what stands for an argument that a body doesn't have.
+    pub(in crate::body) fn unknown() -> Self {
+        Self {
+            before: ExecutionCondition::unknown(),
+            borrow: None,
+            changes: false,
+        }
+    }
+}
+
+impl TermsAt<'_> {
+    /// Returns the term of an operand.
+    pub(in crate::body) fn operand(&self, operand: &MirOperand) -> ExecutionCondition {
+        self.analysis.operand(self.state, operand)
+    }
+
+    /// Returns what a place holds, and for a reference what it reaches, when terms can name it.
+    pub(in crate::body) fn place(&self, place: &MirPlace) -> ExecutionCondition {
+        self.analysis
+            .place(self.state, place)
+            .map_or_else(ExecutionCondition::unknown, |term| self.analysis.observed(self.state, term))
+    }
+
+    /// Returns the number that an operation calculates from what its operands hold, with exact integers.
+    pub(in crate::body) fn calculation(&self, operation: &MirOperation) -> Option<ExecutionCondition> {
+        self.analysis
+            .applied(self.state, operation)
+            .filter(|(operator, _)| is_arithmetic(*operator))
+            .map(|(_, term)| term)
+    }
+
+    /// Returns what a call's argument is to a contract, before the call.
+    pub(in crate::body) fn argument(&self, operand: &MirOperand) -> ArgumentTerm {
+        let term = self.operand(operand);
+
+        ArgumentTerm {
+            before: self.analysis.observed(self.state, term.clone()),
+            borrow: borrow_name(&term).is_some().then_some(term),
+            changes: self.analysis.refers(operand),
+        }
+    }
+
+    /// Returns what an argument holds once its call has completed, after the call.
+    pub(in crate::body) fn after_call(&self, argument: &ArgumentTerm) -> ExecutionCondition {
+        match &argument.borrow {
+            Some(borrow) => self.analysis.observed(self.state, borrow.clone()),
+            None if argument.changes => ExecutionCondition::unknown(),
+            None => argument.before.clone(),
+        }
     }
 }
 

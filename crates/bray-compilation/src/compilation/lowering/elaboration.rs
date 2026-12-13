@@ -4,9 +4,9 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind, LifecycleCallable, StoragePlan};
 use bray_checker::body::{
-    BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BorrowRules, CleanupTypes, FinalizerPromise,
-    Obligations, PredicateCondition, accesses_union_payload, cleanup_plan, escaping_borrows, has_raw_accesses,
-    raw_accesses, rejected_accesses,
+    BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes,
+    FinalizerPromise, Obligations, PredicateCondition, accesses_union_payload, calls_with_requirements, cleanup_plan,
+    escaping_borrows, has_raw_accesses, raw_accesses, rejected_accesses, unproven_requirement_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, rejected_access_diagnostics,
@@ -15,15 +15,16 @@ use bray_checker::{
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{
-    MirCall, MirCallTarget, MirCleanupScalars, MirFieldReference, MirOperand, MirOperationKind, MirPredicateReference,
+    MirCallTarget, MirCleanupScalars, MirFieldReference, MirOperand, MirOperationKind, MirPredicateReference,
     MirProjection, MirProjectionKind, MirUnit,
 };
 use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
-    BorrowKind, CallableContractClause, CallableInstanceData, CallablePredicateContractsQuery, CallableSymbolId,
-    ConstantValueData, ConstantValueKind, DeclaredCopyContract, DeclaredStorageShape, ExecutionProperty,
-    IntegerConstant, NamedTypeSymbolId, PredicateDomain, SemanticValueStore, SemanticValueStoreError, StructSymbolId,
-    SymbolGraph, SymbolOrdinal, SymbolQueryRequest, TypeAssociatedLifecycleSlot, TypeData, TypeId,
+    BorrowKind, CallableContractClause, CallableContractClauseKind, CallablePredicateContractsQuery, CallableSymbolId,
+    ConstantTermId, ConstantValueData, ConstantValueKind, DeclaredCopyContract, DeclaredStorageShape,
+    ExecutionProperty, IntegerConstant, NamedTypeSymbolId, PredicateDomain, PredicateSemanticSummary,
+    SemanticValueStore, SemanticValueStoreError, StructSymbolId, SymbolGraph, SymbolOrdinal, SymbolQueryRequest,
+    TypeAssociatedLifecycleSlot, TypeData, TypeId,
 };
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
@@ -44,6 +45,7 @@ impl Compilation {
     ) -> Result<Result<MirUnit, DiagnosticBag>, FactQueryError> {
         let constants = self.semantic_value_store()?;
         let types = self.body_borrow_types(&mir, key, cancellation)?;
+        let symbols = self.available_compiler_known_symbols();
         let own = self.body_callable(key)?;
         let declared = self.declared_borrows(&mir, own, cancellation)?;
 
@@ -51,6 +53,7 @@ impl Compilation {
             carries_borrows: &|ty| types.any.known(ty),
             names_borrows: &|ty| types.named.known(ty),
             leads_to_borrows: &|ty| types.stored.known(ty),
+            is_raw_pointer: &|ty| symbols.type_representation(constants, ty) == Some(RepresentationRole::RawPointer),
             declared: &|call| declared_callee(call).map(|callee| Arc::clone(&declared[&callee])),
             body: own.map(|own| &*declared[&own]),
         };
@@ -108,34 +111,7 @@ impl Compilation {
 
         let needs_cleanup = |ty: TypeId| may_need_cleanup(constants, self.available_compiler_known_symbols(), ty);
 
-        for operation in mir.operations() {
-            if !matches!(
-                operation.kind(),
-                MirOperationKind::Store { .. }
-                    | MirOperationKind::Aggregate(_)
-                    | MirOperationKind::Construct(_)
-                    | MirOperationKind::Convert { .. }
-                    | MirOperationKind::Call(_)
-            ) {
-                continue;
-            }
-
-            let mut copied = Vec::new();
-
-            operation.kind().for_each_operand(|operand| {
-                if let MirOperand::Copy(place) = operand {
-                    copied.push(place.ty());
-                }
-            });
-
-            for ty in copied {
-                assert!(
-                    self.may_copy(ty, cancellation)?,
-                    "{key:?} copies a value that only one owner may end, operation: {:?}",
-                    operation.kind()
-                );
-            }
-        }
+        self.assert_single_owners(&mir, key, cancellation)?;
 
         let mut owners = parts_of
             .values()
@@ -174,35 +150,41 @@ impl Compilation {
             finalizers.get(&ty).cloned()
         };
 
-        // Only the completion of finalizers, asserted checks and union payloads need conditions, so other bodies skip
-        // their clauses.
-        let needs_conditions =
-            !finalizers.is_empty() || !mir.asserted_checks().is_empty() || accesses_union_payload(&mir);
+        // A static initializer still checks what a callee asserts, while the initializer of each instance runs.
+        let compile_time = !key.is_static_initializer() && self.unit_requires_constant_evaluation(key, cancellation)?;
 
-        let (body, inputs, callees) = if !needs_conditions {
-            (Arc::from([]), 0, HashMap::new())
+        // Only the requirements of calls, the completion of finalizers, asserted checks and union payloads need proofs, so
+        // other bodies skip their clauses.
+        let needs_proofs = !finalizers.is_empty()
+            || !mir.asserted_checks().is_empty()
+            || accesses_union_payload(&mir)
+            || calls_with_requirements(&mir, compile_time);
+
+        let (requires, inputs) = if needs_proofs {
+            self.body_requirements(key, cancellation)?
         } else {
-            let (body, inputs) = self.body_clauses(key, cancellation)?;
-
-            (body, inputs, self.callee_clauses(&mir, cancellation)?)
+            (Vec::new(), 0)
         };
 
-        let callee = |call: &MirCall| match call.target() {
-            MirCallTarget::Direct(reference) => Arc::clone(&callees[&reference.instance()]),
-            _ => Arc::from([]),
+        let types = if needs_proofs {
+            let own = requires.iter().copied();
+
+            self.check_unit(key, cancellation, |request| {
+                BodyTypes::new(request, &mir, (own, inputs), predicates.values())
+            })?
+        } else {
+            BodyTypes::default()
         };
 
-        let clauses = BodyClauses { body: &body, inputs, callee: &callee };
-
-        let obligations = Obligations::new(&mir, &facts, &terms, constants, clauses)
-            .with_symbols(self.available_compiler_known_symbols());
+        let clauses = BodyClauses { requires: &requires, inputs, compile_time };
+        let obligations = Obligations::new(&mir, &facts, &terms, constants, clauses, types);
 
         let ownership = BodyOwnership::new(&mir, &facts, &loans);
         let rejected = rejected_accesses(&ownership, &obligations).map_err(FactQueryError::SemanticValueStore)?;
 
         if !rejected.is_empty() {
             return self
-                .body_check_errors(key, cancellation, |request| {
+                .check_unit(key, cancellation, |request| {
                     rejected_access_diagnostics(request, storage, &rejected)
                 })
                 .map(Err);
@@ -214,10 +196,29 @@ impl Compilation {
             let symbols = self.symbol_graph()?;
 
             return self
-                .body_check_errors(key, cancellation, |request| {
+                .check_unit(key, cancellation, |request| {
                     Ok(escaping_borrow_diagnostics(request, &escaping, |position| {
                         own.and_then(|own| self.input_span(symbols, own, position))
                     }))
+                })
+                .map(Err);
+        }
+
+        let unproven = obligations
+            .unproven_requirements()
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        if !unproven.is_empty() {
+            let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+
+            return self
+                .check_unit(key, cancellation, |request| {
+                    unproven_requirement_diagnostics(
+                        request,
+                        expressions.result().value().selections(),
+                        unproven,
+                        compile_time,
+                    )
                 })
                 .map(Err);
         }
@@ -272,21 +273,58 @@ impl Compilation {
             .map_err(FactQueryError::MirCapacity)
     }
 
-    /// Creates the errors of a body check from the source of the body.
-    fn body_check_errors(
+    /// Asks a question about the source of a body.
+    fn check_unit<T>(
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
-        errors: impl FnOnce(
-            CheckerUnitView<'_, CompilationCheckerContext<'_>>,
-        ) -> CheckerQueryResult<DiagnosticBag, FactQueryError>,
-    ) -> Result<DiagnosticBag, FactQueryError> {
+        check: impl FnOnce(CheckerUnitView<'_, CompilationCheckerContext<'_>>) -> CheckerQueryResult<T, FactQueryError>,
+    ) -> Result<T, FactQueryError> {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
         let context = self.checker_context_for(key, cancellation)?;
         let semantic = semantic_unit_context(context.symbols(), bound.result().value());
         let request = CheckerUnitView::new(bound.result().value(), &semantic, &context);
 
-        Ok(errors(request)?)
+        Ok(check(request)?)
+    }
+
+    /// Asserts that lowering copies only values that have no single owner to end them.
+    fn assert_single_owners(
+        &self,
+        mir: &MirUnit,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<(), FactQueryError> {
+        for operation in mir.operations() {
+            if !matches!(
+                operation.kind(),
+                MirOperationKind::Store { .. }
+                    | MirOperationKind::Aggregate(_)
+                    | MirOperationKind::Construct(_)
+                    | MirOperationKind::Convert { .. }
+                    | MirOperationKind::Call(_)
+            ) {
+                continue;
+            }
+
+            let mut copied = Vec::new();
+
+            operation.kind().for_each_operand(|operand| {
+                if let MirOperand::Copy(place) = operand {
+                    copied.push(place.ty());
+                }
+            });
+
+            for ty in copied {
+                assert!(
+                    self.may_copy(ty, cancellation)?,
+                    "{key:?} copies a value that only one owner may end, operation: {:?}",
+                    operation.kind()
+                );
+            }
+        }
+
+        Ok(())
     }
 
     /// Returns whether a body may take a copy of a value, which leaves it two owners that both end it. Only a generator
@@ -428,21 +466,39 @@ impl Compilation {
         ))
     }
 
-    /// Returns the clauses of a body's own declaration, and the number of inputs it takes. Only a declared callable
-    /// states any.
-    fn body_clauses(
+    /// Returns the conditions that a body's own declaration or lambda requires, and the number of inputs it takes.
+    fn body_requirements(
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<(Arc<[CallableContractClause]>, usize), FactQueryError> {
+    ) -> Result<(Vec<ConstantTermId>, usize), FactQueryError> {
+        if key.kind() == BoundUnitKind::AnonymousCallable {
+            let ty = self.anonymous_callable_type(key, cancellation)?;
+
+            let TypeData::Callable(callable) = self.semantic_value_store()?.type_data(ty) else {
+                panic!("a lambda has a callable type: {ty:?}");
+            };
+
+            let requirements = callable.phase_behaviors().invocation().predicate_requirements();
+
+            return Ok((
+                requirements.iter().filter_map(observed_condition).collect(),
+                callable.parameters().len(),
+            ));
+        }
+
         let Some(callable) = self.body_callable(key)? else {
-            return Ok((Arc::from([]), 0));
+            return Ok((Vec::new(), 0));
         };
 
         let clauses = self.predicate_clauses(callable, cancellation)?;
 
         Ok((
-            clauses,
+            clauses
+                .iter()
+                .filter(|clause| clause.kind() == CallableContractClauseKind::Requires)
+                .filter_map(|clause| observed_condition(&clause.predicate()?))
+                .collect(),
             self.execution_callable_inputs(callable.into_any(), cancellation)?.len(),
         ))
     }
@@ -510,43 +566,6 @@ impl Compilation {
             .map_err(FactQueryError::SemanticValueStore)?;
 
         Ok(Some(PredicateCondition { condition, inputs: inputs.into() }))
-    }
-
-    /// Returns the clauses of each declared callable a body calls, for the call's generic arguments.
-    fn callee_clauses(
-        &self,
-        mir: &MirUnit,
-        cancellation: &CancellationToken,
-    ) -> Result<HashMap<CallableInstanceData, Arc<[CallableContractClause]>>, FactQueryError> {
-        let values = self.semantic_value_store()?;
-        let mut callees = HashMap::new();
-
-        for operation in mir.operations() {
-            let MirOperationKind::Call(call) = operation.kind() else {
-                continue;
-            };
-
-            let MirCallTarget::Direct(reference) = call.target() else {
-                continue;
-            };
-
-            let std::collections::hash_map::Entry::Vacant(entry) = callees.entry(reference.instance()) else {
-                continue;
-            };
-
-            let callable = *entry.key();
-
-            let clauses = self
-                .predicate_clauses(callable.definition().callable_symbol(), cancellation)?
-                .iter()
-                .map(|clause| values.substitute_value(clause, callable.substitution()))
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(FactQueryError::SemanticValueStore)?;
-
-            entry.insert(clauses.into());
-        }
-
-        Ok(callees)
     }
 
     fn predicate_clauses(
@@ -624,6 +643,13 @@ impl Compilation {
 
         Ok(parts)
     }
+}
+
+/// Returns the condition of a predicate over values.
+fn observed_condition(predicate: &PredicateSemanticSummary) -> Option<ConstantTermId> {
+    (predicate.domain() != PredicateDomain::Execution)
+        .then(|| predicate.condition())
+        .flatten()
 }
 
 /// Whether the end of a value of a type may do anything. Only types that clearly need no cleanup are ruled out.

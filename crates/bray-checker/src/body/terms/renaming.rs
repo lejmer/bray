@@ -2,10 +2,12 @@ use bray_bound_tree::StorageProjection;
 use bray_ir::{MirProjection, MirProjectionKind, MirStorageId};
 use bray_symbols::TypeData;
 
-use super::analysis::{BodyValueName, TermAnalysis, TermState, borrowed_path};
+use super::analysis::{TermAnalysis, TermState};
+use super::names::{BodyValueName, borrow_name};
+use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
-use crate::body::parts::{component, part_of, with_part};
+use crate::body::parts::{component, part_of, with_elements, with_part};
 use crate::body::paths::MovePathId;
 
 /// Where the terms say what a place holds.
@@ -16,8 +18,14 @@ struct Referent {
     whole: Vec<StorageProjection>,
     /// The parts that lead from that value to the place, as far as terms can name them.
     parts: Vec<StorageProjection>,
+    /// Whether the place is the root or a part of it, with no reference on the way.
+    direct: bool,
+    /// Whether that place is a slice. A write to it changes its elements and not what it is.
+    slice: bool,
     /// Whether the root holds the place itself and not a reference to it.
     followed: bool,
+    /// Whether the parts lead all the way to the place.
+    exact: bool,
 }
 
 impl TermAnalysis<'_> {
@@ -25,21 +33,27 @@ impl TermAnalysis<'_> {
     pub(super) fn rename_reached(&self, state: &mut TermState, location: BodyLocation) {
         self.rename_borrowed(state, location);
 
-        for storage in &self.reach().exposed {
-            self.store(state, location, self.facts.move_paths().root(*storage), None);
+        for place in &self.reach().exposed {
+            if place.projections().is_empty() {
+                self.store(state, location, self.facts.move_paths().root(place.storage()), None);
+            } else {
+                self.rename_place(state, location, place.storage(), place.projections(), None);
+            }
         }
     }
 
-    /// Renames what a write behind a reference changes: the place itself where the terms follow the reference, and
-    /// otherwise what each borrow reaches that the reference may come from.
-    pub(super) fn rename_behind(
+    /// Changes what a write behind a reference reaches: the place itself where the terms follow the reference, and
+    /// otherwise what each borrow reaches that the reference may come from. `stored` is what the write leaves in the
+    /// place, when the body knows it.
+    pub(super) fn write_behind(
         &self,
         state: &mut TermState,
         location: BodyLocation,
         storage: MirStorageId,
         projections: &[MirProjection],
+        stored: Option<&ExecutionCondition>,
     ) {
-        if !self.rename_place(state, location, storage, projections) {
+        if !self.rename_place(state, location, storage, projections, stored) {
             self.rename_borrowed(state, location);
         }
     }
@@ -49,24 +63,25 @@ impl TermAnalysis<'_> {
         for loan in self.reach().written(location) {
             let place = self.body.loans.loan(*loan).place();
 
-            self.rename_place(state, location, place.storage(), place.projections());
+            self.rename_place(state, location, place.storage(), place.projections(), None);
         }
     }
 
-    /// Gives a place a new name and returns whether nothing else names it. Where terms can't name the place, the whole
-    /// storage on the way to it gets the new name.
+    /// Gives a place what is stored there, or else a new name, and returns whether nothing else names it. Where terms
+    /// can't name the place, the whole storage on the way to it gets the new name.
     fn rename_place(
         &self,
         state: &mut TermState,
         location: BodyLocation,
         storage: MirStorageId,
         projections: &[MirProjection],
+        stored: Option<&ExecutionCondition>,
     ) -> bool {
         let Some(referent) = self.referent(state, storage, projections) else {
             let root = self.facts.move_paths().root(storage);
 
             // The borrow of a known place keeps its name, because that says nothing about what the place holds.
-            if borrowed_path(&self.read(state, root)).is_none() {
+            if borrow_name(&self.read(state, root)).is_none() {
                 self.store(state, location, root, None);
             }
 
@@ -86,7 +101,26 @@ impl TermAnalysis<'_> {
                 part_of(&whole, *part)
             });
 
-        let whole = with_part(&self.part(state, root, &referent.whole), &referent.parts, changed);
+        let whole = self.part(state, root, &referent.whole);
+
+        let changed = if referent.slice {
+            with_elements(
+                &referent.parts.iter().fold(whole.clone(), |term, part| part_of(&term, *part)),
+                changed,
+            )
+        } else {
+            changed
+        };
+
+        let stored = stored
+            .filter(|_| referent.exact)
+            .and_then(|stored| self.contents(state, stored.clone()));
+
+        let whole = with_part(&whole, &referent.parts, stored.unwrap_or(changed));
+
+        if referent.direct {
+            self.settle(state, root);
+        }
 
         self.replace(state, root, &referent.whole, whole);
 
@@ -97,15 +131,25 @@ impl TermAnalysis<'_> {
     fn referent(&self, state: &TermState, storage: MirStorageId, projections: &[MirProjection]) -> Option<Referent> {
         let paths = self.facts.move_paths();
 
+        let (storage, projections) = paths.named(storage, projections);
+
         let Some(reference) = projections
             .iter()
             .position(|projection| *projection.kind() == MirProjectionKind::Dereference)
         else {
-            let (path, _) = paths.leading_to(storage, projections);
+            let (path, tracked) = paths.leading_to(storage, &projections);
 
-            let (root, _, parts) = self.parts(path);
+            let (root, named, parts) = self.parts(path);
 
-            return Some(Referent { root, whole: Vec::new(), parts, followed: true });
+            return Some(Referent {
+                root,
+                whole: Vec::new(),
+                parts,
+                direct: true,
+                slice: false,
+                followed: true,
+                exact: named == path && tracked == projections.len(),
+            });
         };
 
         let (before, behind) = projections.split_at(reference);
@@ -118,19 +162,38 @@ impl TermAnalysis<'_> {
             return None;
         }
 
-        let borrowed = borrowed_path(&self.read(state, path));
+        let borrowed = match borrow_name(&self.read(state, path)) {
+            Some(BodyValueName::Reborrow(operation)) => {
+                let place = self.borrowed_place(operation);
+                let projections = [place.projections(), &behind[1..]].concat();
+
+                return self.referent(state, place.storage(), &projections);
+            }
+            Some(BodyValueName::Borrow(borrowed)) => Some(borrowed),
+            _ => None,
+        };
+
         let reached = borrowed.unwrap_or(path);
 
         let (root, named, whole) = self.parts(reached);
 
-        (named == reached).then(|| Referent {
+        let parts = behind[1..]
+            .iter()
+            .map_while(|projection| component(projection.kind()))
+            .collect::<Vec<_>>();
+
+        let slice = matches!(self.constants.type_data(behind[parts.len()].result_type()), TypeData::Slice(_));
+
+        let exact = !slice && parts.len() == behind[1..].len();
+
+        (named == reached).then_some(Referent {
             root,
             whole,
-            parts: behind[1..]
-                .iter()
-                .map_while(|projection| component(projection.kind()))
-                .collect(),
+            parts,
+            direct: false,
+            slice,
             followed: borrowed.is_some(),
+            exact,
         })
     }
 }

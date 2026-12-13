@@ -39,6 +39,7 @@ pub(crate) fn lower_numeric_value<E>(
             MirOperationKind::NumericConversion {
                 kind: MirNumericConversionKind::Truncate,
                 operand: input,
+                contract: None,
             },
             result,
         );

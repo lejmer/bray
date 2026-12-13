@@ -429,6 +429,11 @@ impl<'body> Loans<'body> {
         (self.rules.carries_borrows)(ty)
     }
 
+    /// Returns whether a type is a raw pointer.
+    pub(in crate::body) fn is_raw_pointer(&self, ty: TypeId) -> bool {
+        (self.rules.is_raw_pointer)(ty)
+    }
+
     /// Returns the position of the last projection that steps through a shared reference.
     pub(super) fn last_shared_reference(&self, projections: &[MirProjection]) -> Option<usize> {
         projections

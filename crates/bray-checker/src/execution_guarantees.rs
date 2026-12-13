@@ -50,18 +50,21 @@ pub use model::{
 };
 pub(crate) use normalize::{
     Normalization, PatternMeaning, array_length, condition_literals, construction_condition, expression_condition,
-    expression_place, pattern_conditions, pattern_value, selected_call_condition, storage_borrow_identity,
+    expression_place, pattern_conditions, pattern_value, selected_call_condition, sequence_length,
+    storage_borrow_identity,
 };
 pub use normalize::{PredicateEntry, predicate_conditions_with_inputs};
 pub(crate) use place::ExecutionStorageSelection;
 pub(crate) use place::ExecutionValues;
 pub use place::{ComponentPath, ExecutionPlace, PlaceRoot, ValueName, ValueOrigin};
 
-pub(crate) use portable::decode as decode_condition;
+pub(crate) use portable::{decode as decode_condition, decode_completion};
 pub use portable::{execution_condition_from_term, execution_condition_from_type_term, execution_condition_term};
 
 pub use clause::ExecutionClauseId;
-pub(crate) use solver::{FactGroups, Facts, Range, ScalarType, ValueTypes, any_element};
+#[cfg(test)]
+pub(crate) use solver::ScalarType;
+pub(crate) use solver::{FactGroups, Facts, Range, ValueTypes, is_arithmetic};
 
 pub(crate) use witness::{
     AddressDependencies, ExecutionGuarantee, ExecutionWitness, ExecutionWitnesses, rename_witnesses,

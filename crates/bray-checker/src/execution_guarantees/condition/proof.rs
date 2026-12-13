@@ -101,6 +101,24 @@ impl ExecutionCondition {
         });
     }
 
+    /// Returns what a condition that holds, or fails, says without its trusted and its unknown parts: the strongest
+    /// condition that still follows whatever those parts are.
+    pub(crate) fn ordinary_part(&self, holds: bool) -> Self {
+        if !self.contains_trusted() && !self.contains_unknown() {
+            return self.clone();
+        }
+
+        match self.kind() {
+            K::Operation(BoundOperator::LogicalNot, operands) if operands.len() == 1 => {
+                Self::operation(BoundOperator::LogicalNot, vec![operands[0].ordinary_part(!holds)])
+            }
+            K::Operation(operator @ (BoundOperator::LogicalAnd | BoundOperator::LogicalOr), operands) => {
+                Self::operation(*operator, operands.iter().map(|part| part.ordinary_part(holds)).collect())
+            }
+            _ => Self::boolean(holds),
+        }
+    }
+
     /// Whether assuming this condition establishes exactly this one fact.
     pub(crate) fn assumes_only_itself(&self, value: bool) -> bool {
         match self.kind() {

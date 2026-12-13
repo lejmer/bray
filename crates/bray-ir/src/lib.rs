@@ -50,13 +50,13 @@ pub use nullable::{MirNullableQuery, MirNullableQueryKind};
 pub use operation::{
     MirAggregate, MirAggregateKind, MirAsyncOperation, MirBinaryOperator, MirConstruction, MirConstructionInput,
     MirFrameInitializer, MirHostOperation, MirMemoryOperation, MirNumericConversionKind, MirOperation,
-    MirOperationCommit, MirOperationKind, MirOutgoingOwner, MirPanicCause, MirStoreKind, MirTaskTerminalState,
-    MirTextOperation, MirTextOperationKind, MirUnaryOperator,
+    MirOperationCommit, MirOperationContract, MirOperationKind, MirOutgoingOwner, MirPanicCause, MirStoreKind,
+    MirTaskTerminalState, MirTextOperation, MirTextOperationKind, MirUnaryOperator,
 };
 pub use predicate::{MirPredicateKey, MirPredicateReference};
 pub use reference::{
     MirAnonymousCallableReference, MirCall, MirCallArgument, MirCallIntrinsic, MirCallTarget, MirCallableReference,
-    MirCallableSelection, MirDefaultOwner, MirFieldReference, MirRuntimeReference, MirTraitViewEntry,
+    MirCallableSelection, MirConstantCall, MirDefaultOwner, MirFieldReference, MirRuntimeReference, MirTraitViewEntry,
 };
 pub use source::{MirSourceAnchor, MirSourceOrigin};
 pub use storage::{MirPlace, MirProjection, MirProjectionKind, MirStorage, MirStorageKind, named_place};

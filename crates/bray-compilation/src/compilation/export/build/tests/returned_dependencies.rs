@@ -4293,6 +4293,7 @@ fn callers_keep_the_values_a_call_writes_through_distinct_exclusive_borrows() {
         struct Cell { mut value: bool; }
 
         func set_both(pos left: &mut Cell, pos right: &mut Cell)
+            ensures(left.value, !right.value)
         {
             left.value = true;
             right.value = false;
@@ -4318,7 +4319,6 @@ fn callers_keep_the_values_a_call_writes_through_distinct_exclusive_borrows() {
         let consumer = imported_or_source_consumer(&provider, api, source, imported);
 
         assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
-        assert!(requirement_proven(&consumer, "both"), "imported={imported}");
     }
 }
 

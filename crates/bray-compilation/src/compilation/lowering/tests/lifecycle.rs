@@ -2556,15 +2556,18 @@ fn unconsumed_frame_results_await_their_finalizers() {
 
 #[test]
 fn temporary_and_unconsumed_results_reuse_unconditional_completion() {
-    for (finalizer, completed) in [
-        ("async finalize() executes(pure, total) {}", true),
+    for (finalizer, input_completed, result_completed) in [
+        ("async finalize() executes(pure, total) {}", true, true),
         (
             "async finalize() when(self.ready) { executes(pure, total) } { if !self.ready { panic(\"unfinished\"); } }",
+            // The body check knows that the owner is ready. Lowering ends the result without it.
+            true,
             false,
         ),
-        ("async finalize() executes(total) { self.ready = false; }", false),
+        ("async finalize() executes(total) { self.ready = false; }", false, false),
         (
             "async finalize() -> Result<unit, bool> executes(pure, total) { return Error(true); }",
+            false,
             false,
         ),
     ] {
@@ -2591,7 +2594,7 @@ fn temporary_and_unconsumed_results_reuse_unconditional_completion() {
             application.check_diagnostics()
         );
 
-        for name in ["input", "result"] {
+        for (name, completed) in [("input", input_completed), ("result", result_completed)] {
             let lowered = crate::test_support::source_function_lowering(&application, name);
 
             let mir = lowered_mir(&lowered);

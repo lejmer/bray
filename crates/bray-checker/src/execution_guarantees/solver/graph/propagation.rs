@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use bray_bound_tree::BoundOperator;
 
 use super::super::super::{ExecutionCondition, ExecutionConditionKind as K};
@@ -55,6 +57,8 @@ impl Graph {
                     for other in others {
                         self.establish(Literal { node: other, holds: false });
                     }
+                } else if self.truth[id] == Some(false) {
+                    self.establish_last_variant(id);
                 }
             }
             Node::Trusted(_, part) => {
@@ -116,6 +120,33 @@ impl Graph {
                     _ => {}
                 }
             }
+        }
+    }
+
+    /// A union value has exactly one of its variants, so it has the last one that is left.
+    fn establish_last_variant(&mut self, ruled_out: usize) {
+        let Node::Variant(variant, value) = self.nodes.keys()[ruled_out].clone() else {
+            unreachable!("only a variant is ruled out");
+        };
+
+        let Some(variants) = self.types.variants.get(&variant).map(Arc::clone) else {
+            return;
+        };
+
+        let mut open = variants.iter().filter(|variant| {
+            !self.nodes.keys().iter().zip(&self.truth).any(|(node, truth)| {
+                *truth == Some(false) && matches!(node, Node::Variant(other, of) if other == *variant && *of == value)
+            })
+        });
+
+        match (open.next().copied(), open.next()) {
+            (Some(last), None) => {
+                let last = self.add(Node::Variant(last, value));
+
+                self.establish(last);
+            }
+            (None, _) => self.contradiction = true,
+            _ => {}
         }
     }
 

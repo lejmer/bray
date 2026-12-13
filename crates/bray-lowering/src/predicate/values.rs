@@ -58,7 +58,11 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             ),
             _ if self.integer_type_shape(source).is_some() && self.integer_type_shape(target).is_some() => self.value(
                 block,
-                MirOperationKind::NumericConversion { kind: MirNumericConversionKind::Truncate, operand },
+                MirOperationKind::NumericConversion {
+                    kind: MirNumericConversionKind::Truncate,
+                    operand,
+                    contract: None,
+                },
                 target,
             ),
             (TypeData::Callable(_), TypeData::Callable(_)) => self.value(
@@ -133,7 +137,11 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             {
                 self.value(
                     block,
-                    MirOperationKind::NumericConversion { kind: MirNumericConversionKind::Truncate, operand },
+                    MirOperationKind::NumericConversion {
+                        kind: MirNumericConversionKind::Truncate,
+                        operand,
+                        contract: None,
+                    },
                     target,
                 )
             }

@@ -1,0 +1,479 @@
+use bray_bound_tree::{BoundOperator, CheckedMemoryOperationKind, ConversionTarget};
+use bray_ir::{
+    MirAsyncOperation, MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirConstantCall, MirFrameInitializer,
+    MirMemoryOperation, MirOperand, MirOperation, MirOperationContract, MirOperationId, MirOperationKind, MirPlace,
+    MirProjectionKind, MirValueId,
+};
+use bray_symbols::{
+    CallableInstanceData, CallablePhaseBehaviors, ConstantTermId, ConstantValueData, ConstantValueKind,
+    PredicateDomain, PredicateSemanticSummary, SemanticValueStoreError, TypeId,
+};
+
+use super::find::{BodyPremises, Fact, KnownFacts, OperationFacts};
+use crate::body::accesses::source;
+use crate::body::dataflow::BodyLocation;
+use crate::body::obligations::{UnprovenRequirement, needs_proof};
+use crate::body::terms::{ArgumentTerm, TermsAt};
+use crate::execution_guarantees::{
+    ExecutionCallResult, ExecutionDescriptorKind, Facts, Range, array_length, decode_completion, decode_condition,
+};
+use crate::{ExecutionCondition, ExecutionConditionKind};
+
+/// What one block says and leaves unproven.
+pub(super) struct FoundInBlock {
+    pub(super) operations: Vec<OperationFacts>,
+    pub(super) unproven: Vec<UnprovenRequirement>,
+    /// Each condition that the block asked about without a proof.
+    pub(super) failed: Vec<ExecutionCondition>,
+}
+
+/// Finds what the operations of one block say, and decides what its calls require.
+pub(super) struct BlockPass<'pass, 'body> {
+    premises: &'pass BodyPremises<'body>,
+    known: &'pass KnownFacts,
+    block: MirBlockId,
+    operations: Vec<OperationFacts>,
+    unproven: Vec<UnprovenRequirement>,
+    failed: Vec<ExecutionCondition>,
+    /// What holds so far. Most blocks prove nothing, so the first proof collects it.
+    facts: Option<Facts>,
+    /// A call that the pass just visited. What it promises speaks of what its arguments hold after it.
+    started: Option<StartedCall>,
+}
+
+struct StartedCall {
+    operation: MirOperationId,
+    arguments: Vec<ArgumentTerm>,
+}
+
+impl<'pass, 'body> BlockPass<'pass, 'body> {
+    pub(super) fn new(premises: &'pass BodyPremises<'body>, known: &'pass KnownFacts, block: MirBlockId) -> Self {
+        Self {
+            premises,
+            known,
+            block,
+            operations: Vec::new(),
+            unproven: Vec::new(),
+            failed: Vec::new(),
+            facts: None,
+            started: None,
+        }
+    }
+
+    pub(super) fn run(mut self) -> Result<FoundInBlock, SemanticValueStoreError> {
+        let mut result = Ok(());
+
+        self.premises.terms.visit_block(self.block, |location, terms| {
+            if result.is_ok() {
+                result = self.visit(location, terms);
+            }
+        });
+
+        result.map(|()| FoundInBlock {
+            operations: self.operations,
+            unproven: self.unproven,
+            failed: self.failed,
+        })
+    }
+
+    fn visit(&mut self, location: BodyLocation, terms: &TermsAt<'_>) -> Result<(), SemanticValueStoreError> {
+        if let Some(call) = self.started.take() {
+            let completed = self.completed_call(&call, terms)?;
+
+            self.add(OperationFacts {
+                operation: call.operation,
+                started: Vec::new(),
+                completed,
+            });
+        }
+
+        let BodyLocation::Operation(id) = location else {
+            return Ok(());
+        };
+
+        let operation = operation(self.premises, id);
+
+        if let Some(call) = ContractCall::of(operation) {
+            self.start_call(id, &call, terms)?;
+        }
+
+        if let Some(definition) = self.definition(operation, terms) {
+            self.add(OperationFacts {
+                operation: id,
+                started: Vec::new(),
+                completed: vec![(definition, true)],
+            });
+        }
+
+        Ok(())
+    }
+
+    fn add(&mut self, added: OperationFacts) {
+        if added.started.is_empty() && added.completed.is_empty() {
+            return;
+        }
+
+        if let Some(facts) = &mut self.facts {
+            added.holding(true).for_each(|fact| facts.add(fact));
+        }
+
+        self.operations.push(added);
+    }
+
+    /// Whether what holds so far proves a condition.
+    fn proves(&mut self, goal: &ExecutionCondition) -> bool {
+        let groups = &self.premises.groups;
+
+        let facts = self.facts.get_or_insert_with(|| {
+            let mut facts = self.premises.at_start(self.known, self.block);
+
+            for operation in &self.operations {
+                operation.holding(true).for_each(|fact| facts.add(fact));
+            }
+
+            facts
+        });
+
+        let proven = facts.prove(goal, groups);
+
+        if !proven {
+            self.failed.push(goal.clone());
+        }
+
+        proven
+    }
+
+    /// Decides what a call requires. Once it has started, its requirements held, whether proven or asserted.
+    fn start_call(
+        &mut self,
+        operation: MirOperationId,
+        call: &ContractCall<'_>,
+        terms: &TermsAt<'_>,
+    ) -> Result<(), SemanticValueStoreError> {
+        let requirements = call.behaviors.invocation().predicate_requirements();
+
+        let promises =
+            call.completes && (call.constant().is_some() || !call.behaviors.body().predicate_guarantees().is_empty());
+
+        if requirements.is_empty() && !promises {
+            return Ok(());
+        }
+
+        let arguments = call
+            .arguments()
+            .into_iter()
+            .map(|argument| argument.map_or_else(ArgumentTerm::unknown, |argument| terms.argument(argument)))
+            .collect::<Vec<_>>();
+
+        let before = before(&arguments);
+        let mut started = Vec::new();
+
+        for (predicate, condition) in conditions(requirements) {
+            let required = decode_condition(self.premises.constants, condition, &before)?;
+
+            if needs_proof(predicate, self.premises.clauses.compile_time) && !self.proves(&required) {
+                self.unproven.push(UnprovenRequirement {
+                    source: source(self.premises.unit, BodyLocation::Operation(operation)),
+                    operation,
+                    callable: call.callable(),
+                    cleanup: call.is_cleanup(),
+                    condition,
+                });
+            }
+
+            started.extend(self.premises.held(&required));
+        }
+
+        self.add(OperationFacts { operation, started, completed: Vec::new() });
+
+        if promises {
+            self.started = Some(StartedCall { operation, arguments });
+        }
+
+        Ok(())
+    }
+
+    /// Returns what a call promises once it has completed.
+    fn completed_call(&self, started: &StartedCall, terms: &TermsAt<'_>) -> Result<Vec<Fact>, SemanticValueStoreError> {
+        let operation = operation(self.premises, started.operation);
+        let call = ContractCall::of(operation).expect("a started call has a contract");
+        let before = before(&started.arguments);
+
+        let mut after = started
+            .arguments
+            .iter()
+            .map(|argument| terms.after_call(argument))
+            .collect::<Vec<_>>();
+
+        after.push(match operation.result() {
+            Some(result) => self.premises.terms.value(result),
+            None => ExecutionCondition::unknown(),
+        });
+
+        let mut completed = Vec::new();
+
+        for (_, condition) in conditions(call.behaviors.body().predicate_guarantees()) {
+            let promised = decode_completion(self.premises.constants, condition, &after, &before)?;
+
+            completed.extend(self.premises.held(&promised));
+        }
+
+        completed.extend(self.constant_result(&call, operation, before));
+
+        Ok(completed)
+    }
+
+    /// Returns that the result of a `const` function is what a condition means by the same call.
+    fn constant_result(
+        &self,
+        call: &ContractCall<'_>,
+        operation: &MirOperation,
+        arguments: Vec<ExecutionCondition>,
+    ) -> Option<Fact> {
+        let constants = self.premises.constants;
+        let implementation = |id| *constants.implementation_instance_data(id);
+        let constant = call.constant()?;
+        let result = operation.result()?;
+        let ty = self.premises.unit.value(result).expect("a result belongs to its body").ty();
+
+        let same = ExecutionCondition::call(
+            constant.callable(),
+            constant.implementation().map(implementation),
+            constant.witnesses().iter().copied().map(implementation),
+            arguments,
+            Some(ExecutionCallResult::new(constants, ty)),
+        );
+
+        (!same.contains_unknown())
+            .then(|| (ExecutionCondition::value_alias(self.premises.terms.value(result), same), true))
+    }
+
+    /// Returns that an operation's result is what it calculates. Nothing is known of a result that may not fit its type.
+    fn definition(&mut self, operation: &MirOperation, terms: &TermsAt<'_>) -> Option<ExecutionCondition> {
+        let result = operation.result()?;
+        let name = self.premises.terms.value(result);
+
+        if let MirOperationKind::Memory(memory) = operation.kind() {
+            return (*memory.kind() == CheckedMemoryOperationKind::SequenceLength)
+                .then(|| self.length(&terms.argument(&memory.operands()[0]).before, memory.operand_types()[0]))
+                .flatten()
+                .map(|length| ExecutionCondition::value_alias(name, length));
+        }
+
+        if let MirOperationKind::Convert { operand, conversion } = operation.kind() {
+            let operand = terms.operand(operand);
+            let is_integer = |value| self.premises.groups.types().range(value).is_some();
+
+            return (*conversion.target() == ConversionTarget::BuiltInScalar
+                && is_integer(&name)
+                && is_integer(&operand))
+            .then(|| ExecutionCondition::value_alias(name, operand));
+        }
+
+        if let MirOperationKind::Borrow { place, .. } = operation.kind() {
+            let extent = self.slice_extent(place, terms)?;
+
+            return self
+                .length(&name, place.ty())
+                .map(|length| ExecutionCondition::value_alias(length, extent));
+        }
+
+        let calculated = terms.calculation(operation)?;
+
+        if calculated.contains_unknown() {
+            return None;
+        }
+
+        let range = self.premises.groups.types().range(&name).cloned();
+
+        if let Some(range) = range
+            && !self.fits(&calculated, &range, result)
+        {
+            return None;
+        }
+
+        Some(ExecutionCondition::value_alias(name, calculated))
+    }
+
+    /// Returns how a condition names the length of a slice or an array that holds a value.
+    fn length(&self, value: &ExecutionCondition, ty: TypeId) -> Option<ExecutionCondition> {
+        let (length, returned) = self.premises.length?;
+
+        array_length(self.premises.constants, ty, returned.ty).or_else(|| {
+            let sequence = value.descriptor(ExecutionDescriptorKind::Reference);
+
+            Some(ExecutionCondition::call(length, None, [], vec![sequence], Some(returned)))
+                .filter(|length| !length.is_unknown())
+        })
+    }
+
+    /// Returns the length of a place that is a range of a slice or an array, from the bounds of the range.
+    fn slice_extent(&self, place: &MirPlace, terms: &TermsAt<'_>) -> Option<ExecutionCondition> {
+        let (range, whole) = place.projections().split_last()?;
+
+        let MirProjectionKind::Slice { start, end } = range.kind() else {
+            return None;
+        };
+
+        let end = match end {
+            Some(end) => terms.operand(end),
+            None => {
+                let whole = MirPlace::new(place.storage(), whole.iter().cloned(), range.source_type());
+
+                self.length(&terms.place(&whole), range.source_type())?
+            }
+        };
+
+        let length = match start {
+            Some(start) => ExecutionCondition::operation(BoundOperator::Subtract, vec![end, terms.operand(start)]),
+            None => end,
+        };
+
+        (!length.contains_unknown()).then_some(length)
+    }
+
+    fn fits(&mut self, value: &ExecutionCondition, range: &Range, result: MirValueId) -> bool {
+        let ty = self.premises.unit.value(result).expect("a result belongs to its body").ty();
+
+        [
+            (BoundOperator::GreaterEqual, &range.minimum),
+            (BoundOperator::LessEqual, &range.maximum),
+        ]
+        .into_iter()
+        .filter_map(|(operator, limit)| Some((operator, limit.clone()?)))
+        .all(|(operator, limit)| {
+            let limit =
+                ConstantValueData::new(ty, ConstantValueKind::Integer(crate::constant::from_big_integer(limit)));
+
+            let limit = ExecutionCondition::new(ExecutionConditionKind::Literal(limit.into()));
+
+            self.proves(&ExecutionCondition::operation(operator, vec![value.clone(), limit]))
+        })
+    }
+}
+
+fn operation<'body>(premises: &BodyPremises<'body>, id: MirOperationId) -> &'body MirOperation {
+    premises
+        .unit
+        .operation(id)
+        .unwrap_or_else(|| panic!("{id:?} belongs to its body"))
+}
+
+fn before(arguments: &[ArgumentTerm]) -> Vec<ExecutionCondition> {
+    arguments.iter().map(|argument| argument.before.clone()).collect()
+}
+
+/// A call of an operation to something with a contract.
+pub(in crate::body) struct ContractCall<'body> {
+    callee: Callee<'body>,
+    /// What the callee requires and promises.
+    pub(in crate::body) behaviors: &'body CallablePhaseBehaviors,
+    /// Whether the call completes with the operation. The call of an async callable starts when its frame runs.
+    completes: bool,
+}
+
+enum Callee<'body> {
+    Callable(&'body MirCall),
+    Memory(&'body MirMemoryOperation, &'body MirOperationContract),
+    Conversion(&'body MirOperand, &'body MirOperationContract),
+}
+
+impl<'body> ContractCall<'body> {
+    /// Returns the call that an operation makes, when it has a contract.
+    pub(in crate::body) fn of(operation: &'body MirOperation) -> Option<Self> {
+        let replaced = |callee, contract: &'body MirOperationContract| Self {
+            callee,
+            behaviors: contract.behaviors(),
+            completes: true,
+        };
+
+        let (call, completes) = match operation.kind() {
+            MirOperationKind::Call(call) => (call, true),
+            MirOperationKind::Async(MirAsyncOperation::CreateFrame {
+                initializer: MirFrameInitializer::Callable(call),
+                ..
+            }) => (call, false),
+            MirOperationKind::Memory(memory) => {
+                let contract = memory.contract()?;
+
+                return Some(replaced(Callee::Memory(memory, contract), contract));
+            }
+            MirOperationKind::NumericConversion { operand, contract, .. } => {
+                let contract = contract.as_ref()?;
+
+                return Some(replaced(Callee::Conversion(operand, contract), contract));
+            }
+            _ => return None,
+        };
+
+        Some(Self {
+            callee: Callee::Callable(call),
+            behaviors: call.phase_behaviors()?,
+            completes,
+        })
+    }
+
+    /// Returns the argument of each parameter, from the receiver on and then in declaration order. `None` stands for an
+    /// argument that exists at compile time only.
+    fn arguments(&self) -> Vec<Option<&'body MirOperand>> {
+        match self.callee {
+            Callee::Callable(call) => {
+                let mut arguments = call.arguments().iter().collect::<Vec<_>>();
+
+                arguments.sort_by_key(|argument| match argument {
+                    MirCallArgument::Receiver { .. } => None,
+                    MirCallArgument::Explicit { ordinal, .. } => Some(*ordinal),
+                });
+
+                arguments.into_iter().map(|argument| Some(argument.value())).collect()
+            }
+            Callee::Memory(memory, contract) => (0..contract.inputs())
+                .map(|ordinal| memory.operands().get(memory.kind().runtime_argument_index(ordinal)?))
+                .collect(),
+            Callee::Conversion(operand, _) => vec![Some(operand)],
+        }
+    }
+
+    /// Returns how many inputs the conditions of the contract speak of.
+    pub(in crate::body) fn inputs(&self) -> usize {
+        match self.callee {
+            Callee::Callable(call) => call.arguments().len(),
+            Callee::Memory(_, contract) | Callee::Conversion(_, contract) => contract.inputs(),
+        }
+    }
+
+    /// Returns the declaration that states the contract. A callable value has none.
+    fn callable(&self) -> Option<CallableInstanceData> {
+        match self.callee {
+            Callee::Callable(call) => match call.target() {
+                MirCallTarget::Direct(callee) => Some(callee.instance()),
+                _ => None,
+            },
+            Callee::Memory(_, contract) | Callee::Conversion(_, contract) => Some(contract.callable()),
+        }
+    }
+
+    fn constant(&self) -> Option<&'body MirConstantCall> {
+        match self.callee {
+            Callee::Callable(call) => call.constant(),
+            Callee::Memory(_, contract) | Callee::Conversion(_, contract) => contract.constant(),
+        }
+    }
+
+    const fn is_cleanup(&self) -> bool {
+        match self.callee {
+            Callee::Callable(call) => call.is_cleanup(),
+            Callee::Memory(..) | Callee::Conversion(..) => false,
+        }
+    }
+}
+
+/// Returns the predicates that have a condition a proof can read.
+fn conditions(
+    predicates: &[PredicateSemanticSummary],
+) -> impl Iterator<Item = (&PredicateSemanticSummary, ConstantTermId)> {
+    predicates
+        .iter()
+        .filter(|predicate| predicate.domain() != PredicateDomain::Execution)
+        .filter_map(|predicate| Some((predicate, predicate.condition()?)))
+}

@@ -193,7 +193,18 @@ impl ExecutionCondition {
                 .iter()
                 .find(|(candidate, _)| *candidate == projection)
                 .map(|(_, value)| value.clone())
-                .unwrap_or_else(|| base.as_ref().clone().project(projection)),
+                .unwrap_or_else(|| {
+                    // A slice with other elements than before names them by another slice that holds them.
+                    let elements = fields.iter().find(|(candidate, _)| {
+                        *candidate == StorageProjection::AnyElement
+                            && matches!(projection, StorageProjection::ElementFromStart(_))
+                    });
+
+                    elements
+                        .map_or(base.as_ref(), |(_, elements)| elements)
+                        .clone()
+                        .project(projection)
+                }),
             K::Unknown | K::Discriminant(_) | K::Descriptor(..) => ExecutionCondition::unknown(),
             _ => ExecutionCondition::new(K::Projection(projection, Arc::new(self))),
         }

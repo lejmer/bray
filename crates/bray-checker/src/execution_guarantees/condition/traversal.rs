@@ -73,7 +73,7 @@ impl ExecutionCondition {
     }
 
     /// Rebuild one node from its mapped children, retaining the established constructors.
-    pub(in crate::execution_guarantees) fn map_children(&self, mut map: impl FnMut(&Self) -> Self) -> Self {
+    pub(crate) fn map_children(&self, mut map: impl FnMut(&Self) -> Self) -> Self {
         match self.kind() {
             K::CapturedValue { value, storage } => map(value).captured_value(storage.clone()),
             K::DeferredValue { value, frame } => map(value).with_deferred_value(Arc::clone(frame)),
@@ -165,7 +165,7 @@ impl ExecutionCondition {
         Self::construct_retaining(base, updated, Some(self))
     }
 
-    pub(in crate::execution_guarantees) fn children(&self) -> impl Iterator<Item = &Self> {
+    pub(crate) fn children(&self) -> impl Iterator<Item = &Self> {
         self.kind().children()
     }
 

@@ -628,10 +628,11 @@ mod diagnostic_tests {
             })
             .unwrap_or_else(|| panic!("{diagnostics:#?}"));
 
-        assert_eq!(
-            operands[0],
-            bray_diagnostics::DiagnosticCondition::Named(vec![bray_testing::diagnostic_name("y")])
-        );
+        let bray_diagnostics::DiagnosticCondition::Source(passed) = &operands[0] else {
+            panic!("the requirement names the passed copy: {operands:#?}");
+        };
+
+        assert_eq!(passed.bounded(), "y");
     }
 
     #[test]

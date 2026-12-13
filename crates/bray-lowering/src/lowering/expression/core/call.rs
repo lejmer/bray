@@ -1,9 +1,14 @@
-use bray_bound_tree::{BoundCallableTarget, BoundExpression, BoundExpressionId, SelectedArgument, SemanticSelection};
+use std::sync::Arc;
+
+use bray_bound_tree::{
+    BoundCallableTarget, BoundExpression, BoundExpressionId, SelectedArgument, SelectedCall, SemanticSelection,
+};
 use bray_compiler_known::CompilerKnownOperationRole;
 use bray_ir::{
     MirBinaryOperator, MirBlockId, MirCall, MirCallArgument, MirCallIntrinsic, MirCallTarget, MirCallableReference,
-    MirSourceAnchor, MirUnaryOperator,
+    MirConstantCall, MirOperationContract, MirSourceAnchor, MirUnaryOperator,
 };
+use bray_symbols::CallableConstness;
 
 use super::super::super::LoweringError;
 use super::super::super::block::LoweredExpression;
@@ -225,7 +230,8 @@ impl Lowerer<'_> {
             selection.resolution().trait_dispatch(),
             selection.witnesses().iter().copied(),
         )
-        .with_invocation(selection.invocation());
+        .with_invocation(selection.invocation())
+        .with_constant(constant_call(selection));
 
         match self.compiler_known_direct_call_intrinsic(selection) {
             Some(intrinsic) => call.with_intrinsic(intrinsic),
@@ -322,4 +328,31 @@ impl Lowerer<'_> {
             (contract.callable().map(Into::into) == Some(callable)).then_some(intrinsic)
         })
     }
+}
+
+/// Returns the contract of the declaration that a call selected, for an operation that replaces the call.
+pub(in crate::lowering::expression) fn operation_contract(selection: &SelectedCall) -> Option<MirOperationContract> {
+    let callable = selection.resolution().declaration_source()?;
+
+    let contract = MirOperationContract::new(
+        callable,
+        Arc::new(selection.phase_behaviors().clone()),
+        selection.arguments().len(),
+    );
+
+    Some(contract.with_constant(constant_call(selection)))
+}
+
+/// Returns which `const` function a call selected, if it selected one.
+fn constant_call(selection: &SelectedCall) -> Option<MirConstantCall> {
+    (selection.constness() == CallableConstness::Constant)
+        .then(|| selection.resolution().declaration_source())
+        .flatten()
+        .map(|callable| {
+            MirConstantCall::new(
+                callable,
+                selection.dispatch_implementation(),
+                selection.resolution().implementation_witnesses().iter().copied(),
+            )
+        })
 }

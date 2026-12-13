@@ -1,33 +1,32 @@
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bray_bound_tree::BoundOperator;
-use bray_ir::{
-    MirBlock, MirBlockId, MirCall, MirCallArgument, MirCallReportEdge, MirOperand, MirOperationId, MirOperationKind,
-    MirPatternPredicate, MirPlace, MirStorageKind, MirSwitchCase, MirTerminatorKind, MirUnit,
-};
+use bray_bound_tree::BoundSourceAnchor;
+use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirPlace, MirTerminatorKind, MirUnit};
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, CallableContractClause, CallableContractClauseKind, CallableExecutionContract,
-    ConstantTermData, ConstantValueData, ConstantValueKind, ExecutionProperty, PredicateDomain,
-    PredicateSemanticSummary, SemanticValueStore, SemanticValueStoreError, SymbolOrdinal, UnionVariantSymbolId,
+    CallableExecutionContract, CallableInstanceData, ConstantTermId, ExecutionProperty, PredicateDomain,
+    PredicateSemanticSummary, SemanticValueStore, SemanticValueStoreError, UnionVariantSymbolId,
 };
 
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
-use super::terms::{BodyTerms, constant_term};
-use super::types::value_types;
-use crate::execution_guarantees::{FactGroups, Facts, ValueTypes, decode_condition};
+use super::known::{BodyPremises, ContractCall, KnownFacts};
+use super::terms::BodyTerms;
+use super::types::BodyTypes;
+use crate::execution_guarantees::{FactGroups, Facts, decode_condition};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
-/// The contract clauses that the declarations of a body and of its callees state.
+/// What the declaration or the lambda of a body states about it.
 #[derive(Clone, Copy)]
 pub struct BodyClauses<'body> {
-    /// The clauses of the body's own declaration. Its `requires` hold when the body starts.
-    pub body: &'body [CallableContractClause],
-    /// The number of inputs the body's declaration takes, counting a receiver.
+    /// The conditions that hold when the body starts.
+    pub requires: &'body [ConstantTermId],
+    /// The number of inputs that the conditions speak of, counting a receiver.
     pub inputs: usize,
-    /// The clauses of a call's callee.
-    pub callee: &'body dyn Fn(&MirCall) -> Arc<[CallableContractClause]>,
+    /// Whether the body is evaluated at compile time. It can't check a requirement, so it must establish even those
+    /// that a callee asserts.
+    pub compile_time: bool,
 }
 
 /// What a finalizer's declaration promises about its result.
@@ -39,88 +38,95 @@ pub struct FinalizerPromise {
     pub success: Option<UnionVariantSymbolId>,
 }
 
+/// Whether a body must prove something before one of its calls.
+pub fn calls_with_requirements(unit: &MirUnit, compile_time: bool) -> bool {
+    unit.operations().iter().filter_map(ContractCall::of).any(|call| {
+        call.behaviors
+            .invocation()
+            .predicate_requirements()
+            .iter()
+            .any(|requirement| needs_proof(requirement, compile_time))
+    })
+}
+
+/// Whether the body of a caller must prove what a callee requires.
+pub(super) fn needs_proof(requirement: &PredicateSemanticSummary, compile_time: bool) -> bool {
+    requirement.domain() == PredicateDomain::Value && (compile_time || requirement.assertion().is_none())
+}
+
+/// A requirement of a call that nothing known where the call starts proves.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnprovenRequirement {
+    /// The call.
+    pub operation: MirOperationId,
+    /// The source of the call, in a body that has source.
+    pub source: Option<BoundSourceAnchor>,
+    /// The declaration that states the requirement. A callable value has none.
+    pub callable: Option<CallableInstanceData>,
+    /// Whether the call cleans up, so no expression makes it.
+    pub cleanup: bool,
+    /// The condition of the callee's clause, over the callee's inputs.
+    pub condition: ConstantTermId,
+}
+
 /// Decides obligations of one body from the conditions on the paths that reach them.
 ///
-/// An obligation slices its facts from the MIR on demand. Each branch edge that every path to it takes says that the
-/// branch condition held or failed. Each call that every path to it starts says that the callee's `requires` held, and
-/// one that every path to it completes says that its `ensures` held. Terms name values by definitions that dominate
-/// their uses, so such a fact still holds where the obligation is. The same goes for the body's own `requires`, which
-/// name what its parameters held when it started.
+/// Each branch edge that every path to an obligation takes says that the branch condition held or failed. Each call that
+/// every path to it starts says that the callee's `requires` held, and one that every path to it completes says that its
+/// `ensures` held. The same goes for the body's own `requires`, which name what its parameters held when it started.
 pub struct Obligations<'body> {
-    unit: &'body MirUnit,
-    facts: &'body BodyFacts,
-    terms: &'body BodyTerms<'body>,
-    constants: &'body SemanticValueStore,
-    clauses: BodyClauses<'body>,
-    groups: FactGroups,
+    premises: BodyPremises<'body>,
+    /// Found when the first obligation asks for a proof, because most bodies have none.
+    known: OnceCell<KnownFacts>,
 }
 
 impl<'body> Obligations<'body> {
-    /// Prepares the obligations of one body. Without `with_symbols`, its proofs know nothing about a value's type.
+    /// Prepares the obligations of one body. `types` says what the types of its values say about them.
     pub fn new(
         unit: &'body MirUnit,
         facts: &'body BodyFacts,
         terms: &'body BodyTerms<'body>,
         constants: &'body SemanticValueStore,
         clauses: BodyClauses<'body>,
+        types: BodyTypes,
     ) -> Self {
         Self {
-            unit,
-            facts,
-            terms,
-            constants,
-            clauses,
-            groups: FactGroups::new(Arc::new(ValueTypes::default())),
+            premises: BodyPremises {
+                unit,
+                facts,
+                terms,
+                constants,
+                clauses,
+                groups: FactGroups::new(Arc::new(types.values)),
+                length: types.length,
+            },
+            known: OnceCell::new(),
         }
     }
 
-    /// Lets proofs use what the types of the body's values say, such as the integers that a type contains.
-    #[must_use]
-    pub fn with_symbols(self, symbols: &AvailableCompilerKnownSymbols) -> Self {
-        let types = value_types(self.unit, self.constants, symbols);
-
-        self.with_types(types)
-    }
-
-    /// Lets proofs use these types of the body's values.
-    fn with_types(mut self, types: ValueTypes) -> Self {
-        self.groups = FactGroups::new(Arc::new(types));
-
-        self
-    }
-
-    /// Returns the conditions that hold on every path to a location, and whether each holds or fails.
-    pub fn path_facts(
-        &self,
-        location: BodyLocation,
-    ) -> Result<Vec<(ExecutionCondition, bool)>, SemanticValueStoreError> {
-        let mut facts = Vec::new();
-        let mut current = self.facts.block(location);
-
-        for operation in self.block(current).operations() {
-            if BodyLocation::Operation(*operation) == location {
-                break;
-            }
-
-            self.call_facts(*operation, self.completes(current, *operation, None), &mut facts)?;
+    fn known(&self) -> Result<&KnownFacts, SemanticValueStoreError> {
+        if let Some(known) = self.known.get() {
+            return Ok(known);
         }
 
-        while let Some(dominator) = self.facts.immediate_dominator(current) {
-            // Only an edge that every path to `current` takes says something there.
-            if self.facts.predecessors(current) == [dominator] {
-                self.edge_facts(dominator, current, &mut facts);
-            }
+        let known = self.premises.find()?;
 
-            for operation in self.block(dominator).operations() {
-                self.call_facts(*operation, self.completes(dominator, *operation, Some(current)), &mut facts)?;
-            }
+        Ok(self.known.get_or_init(|| known))
+    }
 
-            current = dominator;
+    /// Returns what is known before a location.
+    fn facts_at(&self, location: BodyLocation) -> Result<Facts, SemanticValueStoreError> {
+        Ok(self.premises.at(self.known()?, location))
+    }
+
+    /// Returns the requirements of the body's calls that nothing proves. Those that the callee asserts are checked at run
+    /// time and need no proof.
+    pub fn unproven_requirements(&self) -> Result<&[UnprovenRequirement], SemanticValueStoreError> {
+        if !calls_with_requirements(self.premises.unit, self.premises.clauses.compile_time) {
+            return Ok(&[]);
         }
 
-        self.entry_facts(&mut facts)?;
-
-        Ok(facts)
+        Ok(&self.known()?.unproven)
     }
 
     /// Decides a goal where it must hold. `None` means the facts neither prove nor refute it.
@@ -129,9 +135,7 @@ impl<'body> Obligations<'body> {
         location: BodyLocation,
         goal: &ExecutionCondition,
     ) -> Result<Option<bool>, SemanticValueStoreError> {
-        let facts = self.path_facts(location)?;
-
-        Ok(Facts::new(facts.iter()).decide(goal, &self.groups))
+        Ok(self.facts_at(location)?.decide(goal, &self.premises.groups))
     }
 
     /// Returns whether a union is known to hold a variant where a location reaches into its payload.
@@ -141,225 +145,41 @@ impl<'body> Obligations<'body> {
         union: &MirPlace,
         variant: UnionVariantSymbolId,
     ) -> Result<bool, SemanticValueStoreError> {
-        let held = self.terms.operand_at(location, &MirOperand::Copy(union.clone()));
+        let held = self.premises.terms.operand_at(location, &MirOperand::Copy(union.clone()));
+        let goal = held.matches_variant(variant);
 
-        Ok(self.decide(location, &held.matches_variant(variant))? == Some(true))
+        if self.facts_at(location)?.prove(&goal, &self.premises.groups) {
+            return Ok(true);
+        }
+
+        // A merge on the way may keep the variant.
+        let known = self.premises.find_with_merges(self.premises.find()?, vec![goal.clone()])?;
+
+        Ok(self.premises.at(&known, location).prove(&goal, &self.premises.groups))
     }
 
     /// Decides the asserted checks of the body. A check without a result here stays for run time.
     pub fn decided_checks(&self) -> Result<BTreeMap<MirBlockId, bool>, SemanticValueStoreError> {
         let mut decided = BTreeMap::new();
 
-        for block in self.unit.asserted_checks() {
+        for block in self.premises.unit.asserted_checks() {
             // Nothing holds in a block that control never reaches.
-            if self.facts.position(*block).is_none() {
+            if self.premises.facts.position(*block).is_none() {
                 continue;
             }
 
-            let MirTerminatorKind::Branch { condition, .. } = self.block(*block).terminator().kind() else {
+            let MirTerminatorKind::Branch { condition, .. } = self.premises.block(*block).terminator().kind() else {
                 panic!("the asserted check of {block:?} is a branch");
             };
 
             let location = BodyLocation::Terminator(*block);
 
-            if let Some(holds) = self.decide(location, &self.terms.operand_at(location, condition))? {
+            if let Some(holds) = self.decide(location, &self.premises.terms.operand_at(location, condition))? {
                 decided.insert(*block, holds);
             }
         }
 
         Ok(decided)
-    }
-
-    /// Returns the `requires` a call must prove, by clause ordinal. Clauses the callee asserts itself are checked at
-    /// run time and need no proof.
-    pub fn call_requirements(
-        &self,
-        operation: MirOperationId,
-    ) -> Result<Vec<(SymbolOrdinal, ExecutionCondition)>, SemanticValueStoreError> {
-        let mut requirements = Vec::new();
-
-        self.call_clauses(operation, |clause, predicate, condition| {
-            if clause.kind() == CallableContractClauseKind::Requires && predicate.assertion().is_none() {
-                requirements.push((clause.ordinal(), condition));
-            }
-        })?;
-
-        Ok(requirements)
-    }
-
-    /// Adds what held when the body started: its own `requires`, whether the caller proved them or they were asserted.
-    fn entry_facts(&self, facts: &mut Vec<(ExecutionCondition, bool)>) -> Result<(), SemanticValueStoreError> {
-        let requires = self
-            .clauses
-            .body
-            .iter()
-            .filter(|clause| clause.kind() == CallableContractClauseKind::Requires)
-            .collect::<Vec<_>>();
-
-        if requires.is_empty() {
-            return Ok(());
-        }
-
-        // A body has no storage for a parameter it never uses.
-        let mut inputs = vec![ExecutionCondition::unknown(); self.clauses.inputs];
-
-        for (storage, data) in self.unit.storages_with_ids() {
-            let (MirStorageKind::Parameter(position) | MirStorageKind::BorrowedParameter(position)) = data.kind()
-            else {
-                continue;
-            };
-
-            let input = usize::try_from(*position)
-                .ok()
-                .and_then(|position| inputs.get_mut(position))
-                .unwrap_or_else(|| panic!("parameter {position} of {:?} is an input it declares", self.unit.key()));
-
-            let place = MirPlace::new(storage, [], data.ty());
-
-            *input = self.terms.operand_at_entry(&MirOperand::Copy(place));
-        }
-
-        for clause in requires {
-            if let Some((_, condition)) = self.value_clause(clause, &inputs)? {
-                facts.push((condition, true));
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Whether an operation of a block completes on every path that leaves the block for `next`, the next block that all
-    /// those paths share. `None` asks about the end of the block itself. Only the last operation can be a call whose
-    /// failure the terminator still has to check.
-    fn completes(&self, block: MirBlockId, operation: MirOperationId, next: Option<MirBlockId>) -> bool {
-        let data = self.block(block);
-
-        let MirTerminatorKind::CheckCallOutcome { completed, reported, panicked, cancelled, .. } =
-            data.terminator().kind()
-        else {
-            return true;
-        };
-
-        if data.operations().last() != Some(&operation) {
-            return true;
-        }
-
-        let Some(next) = next else {
-            return false;
-        };
-
-        // A call that leaves a report has completed too, and its path joins the plain completion later.
-        let completions =
-            || std::iter::once(completed.target()).chain(reported.as_deref().map(MirCallReportEdge::target));
-
-        let completes = |predecessor: &MirBlockId| {
-            if *predecessor == block {
-                return completions().any(|target| target == next)
-                    && ![panicked.target(), cancelled.target()].contains(&next);
-            }
-
-            completions().any(|target| {
-                (target == next || self.facts.predecessors(target) == [block])
-                    && self.facts.dominates(target, *predecessor)
-            })
-        };
-
-        self.facts.predecessors(next).iter().all(completes)
-    }
-
-    /// Adds what a call says: its callee's `requires` held, whether proven or asserted, and once the call has completed,
-    /// so do its `ensures`.
-    fn call_facts(
-        &self,
-        operation: MirOperationId,
-        completed: bool,
-        facts: &mut Vec<(ExecutionCondition, bool)>,
-    ) -> Result<(), SemanticValueStoreError> {
-        self.call_clauses(operation, |clause, _, condition| {
-            let holds = match clause.kind() {
-                CallableContractClauseKind::Requires => true,
-                CallableContractClauseKind::Ensures => completed,
-                CallableContractClauseKind::Static => false,
-            };
-
-            if holds {
-                facts.push((condition, true));
-            }
-        })
-    }
-
-    /// Visits the value clauses of a call's callee, with each argument's term in place of the callee's parameter and
-    /// the call's result in place of `result`. A `requires` speaks of what the arguments hold when the call starts, and
-    /// an `ensures` of what they hold when it completes. Trusted and execution clauses need evidence that later steps
-    /// add.
-    fn call_clauses(
-        &self,
-        operation: MirOperationId,
-        mut visit: impl FnMut(CallableContractClause, PredicateSemanticSummary, ExecutionCondition),
-    ) -> Result<(), SemanticValueStoreError> {
-        let data = self
-            .unit
-            .operation(operation)
-            .unwrap_or_else(|| panic!("{operation:?} belongs to its body"));
-
-        let MirOperationKind::Call(call) = data.kind() else {
-            return Ok(());
-        };
-
-        let clauses = (self.clauses.callee)(call);
-
-        if clauses.is_empty() {
-            return Ok(());
-        }
-
-        let mut arguments = call.arguments().iter().collect::<Vec<_>>();
-
-        // The callee's parameters count from the receiver, then in declaration order.
-        arguments.sort_by_key(|argument| match argument {
-            MirCallArgument::Receiver { .. } => None,
-            MirCallArgument::Explicit { ordinal, .. } => Some(*ordinal),
-        });
-
-        let (before, mut after): (Vec<_>, Vec<_>) = arguments
-            .into_iter()
-            .map(|argument| self.terms.argument(operation, argument.value()))
-            .unzip();
-
-        after.push(match data.result() {
-            Some(result) => self.terms.value(result),
-            None => ExecutionCondition::unknown(),
-        });
-
-        for clause in clauses.iter() {
-            let inputs = match clause.kind() {
-                CallableContractClauseKind::Ensures => &after,
-                _ => &before,
-            };
-
-            if let Some((predicate, condition)) = self.value_clause(clause, inputs)? {
-                visit(*clause, predicate, condition);
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Returns the condition of a clause about values, with the inputs' terms in place of the parameters.
-    fn value_clause(
-        &self,
-        clause: &CallableContractClause,
-        inputs: &[ExecutionCondition],
-    ) -> Result<Option<(PredicateSemanticSummary, ExecutionCondition)>, SemanticValueStoreError> {
-        let Some(predicate) = clause.predicate() else {
-            return Ok(None);
-        };
-
-        match predicate.condition() {
-            Some(condition) if predicate.domain() == PredicateDomain::Value => {
-                Ok(Some((predicate, decode_condition(self.constants, condition, inputs)?)))
-            }
-            _ => Ok(None),
-        }
     }
 
     /// Whether a finalizer's graceful step for `owner` is complete at `location`, so cleanup there skips it. Some
@@ -371,7 +191,7 @@ impl<'body> Obligations<'body> {
         owner: &MirPlace,
         promise: &FinalizerPromise,
     ) -> Result<bool, SemanticValueStoreError> {
-        let receiver = [self.terms.operand_at(location, &MirOperand::Copy(owner.clone()))];
+        let receiver = [self.premises.terms.operand_at(location, &MirOperand::Copy(owner.clone()))];
 
         let succeeded = promise.success.map(|variant| {
             ExecutionCondition::new(ExecutionConditionKind::VariantTest(
@@ -380,8 +200,7 @@ impl<'body> Obligations<'body> {
             ))
         });
 
-        let facts = self.path_facts(location)?;
-        let facts = Facts::new(facts.iter());
+        let facts = self.facts_at(location)?;
 
         for domain in promise.contract.domains.iter() {
             if ![ExecutionProperty::Pure, ExecutionProperty::Total]
@@ -395,10 +214,10 @@ impl<'body> Obligations<'body> {
                 let postconditions = domain
                     .postconditions
                     .iter()
-                    .map(|(_, term)| Ok((decode_condition(self.constants, *term, &receiver)?, true)))
+                    .map(|(_, term)| Ok((decode_condition(self.premises.constants, *term, &receiver)?, true)))
                     .collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
 
-                if Facts::new(postconditions.iter()).decide(succeeded, &self.groups) != Some(true) {
+                if Facts::new(postconditions.iter()).decide(succeeded, &self.premises.groups) != Some(true) {
                     continue;
                 }
             }
@@ -406,123 +225,18 @@ impl<'body> Obligations<'body> {
             let mut entry = domain
                 .entry
                 .iter()
-                .map(|term| decode_condition(self.constants, *term, &receiver));
+                .map(|term| decode_condition(self.premises.constants, *term, &receiver));
 
             if entry.try_fold(true, |holds, condition| {
-                Ok::<_, SemanticValueStoreError>(holds && facts.decide(&condition?, &self.groups) == Some(true))
+                Ok::<_, SemanticValueStoreError>(
+                    holds && facts.decide(&condition?, &self.premises.groups) == Some(true),
+                )
             })? {
                 return Ok(true);
             }
         }
 
         Ok(false)
-    }
-
-    fn block(&self, block: MirBlockId) -> &MirBlock {
-        self.unit
-            .block(block)
-            .unwrap_or_else(|| panic!("{block:?} belongs to its body"))
-    }
-
-    /// Adds what taking the edge from `from` to `to` says. Only an edge to a target no other edge of the terminator
-    /// shares says anything.
-    fn edge_facts(&self, from: MirBlockId, to: MirBlockId, facts: &mut Vec<(ExecutionCondition, bool)>) {
-        let terminator = self
-            .unit
-            .block(from)
-            .unwrap_or_else(|| panic!("{from:?} belongs to its body"))
-            .terminator()
-            .kind();
-
-        let mut targets = Vec::new();
-
-        terminator.for_each_successor(|target| targets.push(target));
-
-        if targets.iter().filter(|target| **target == to).count() != 1 {
-            return;
-        }
-
-        let at = BodyLocation::Terminator(from);
-
-        match terminator {
-            MirTerminatorKind::Branch { condition, then_edge, .. } => {
-                facts.push((self.terms.operand_at(at, condition), then_edge.target() == to));
-            }
-            MirTerminatorKind::PatternBranch { subject, predicate, matched, .. } => {
-                let Some(test) = self.pattern_test(at, subject, *predicate) else {
-                    return;
-                };
-
-                facts.push((test, matched.target() == to));
-            }
-            MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
-                let discriminant = self.terms.operand_at(at, discriminant);
-
-                let equals = |case: &MirSwitchCase| {
-                    ExecutionCondition::operation(
-                        BoundOperator::Equal,
-                        vec![
-                            discriminant.clone(),
-                            constant_term(self.constants, case.value()),
-                        ],
-                    )
-                };
-
-                if otherwise.target() == to {
-                    facts.extend(cases.iter().map(|case| (equals(case), false)));
-                } else if let Some(case) = cases.iter().find(|case| case.edge().target() == to) {
-                    facts.push((equals(case), true));
-                }
-            }
-            _ => {}
-        }
-    }
-
-    /// Returns the condition a pattern test of `subject` checks. Shape tests say nothing a proof reads.
-    fn pattern_test(
-        &self,
-        at: BodyLocation,
-        subject: &MirOperand,
-        predicate: MirPatternPredicate,
-    ) -> Option<ExecutionCondition> {
-        let term = self.terms.operand_at(at, subject);
-
-        let (operator, expected) = match predicate {
-            MirPatternPredicate::ActiveUnionVariant(variant) => {
-                return Some(term.matches_variant(variant));
-            }
-            MirPatternPredicate::Literal(value) => (BoundOperator::Equal, constant_term(self.constants, value)),
-            MirPatternPredicate::Constant(constant) => {
-                let ConstantTermData::Value(value) = self.constants.constant_term_data(constant) else {
-                    return None;
-                };
-
-                (BoundOperator::Equal, constant_term(self.constants, *value))
-            }
-            MirPatternPredicate::NullableAbsent | MirPatternPredicate::NullablePresent => {
-                let ty = self.unit.operand_type(subject).expect("a pattern subject has a type");
-
-                let absent =
-                    ConstantValueData::new(self.constants.unborrowed_type(ty), ConstantValueKind::NullableAbsent);
-
-                let operator = if predicate == MirPatternPredicate::NullablePresent {
-                    BoundOperator::NotEqual
-                } else {
-                    BoundOperator::Equal
-                };
-
-                (
-                    operator,
-                    ExecutionCondition::new(ExecutionConditionKind::Literal(Arc::new(absent))),
-                )
-            }
-            MirPatternPredicate::ProductShape(_)
-            | MirPatternPredicate::TupleShape(_)
-            | MirPatternPredicate::ArrayShape(_)
-            | MirPatternPredicate::OwnedTarget => return None,
-        };
-
-        Some(ExecutionCondition::operation(operator, vec![term, expected]))
     }
 }
 
@@ -539,9 +253,9 @@ mod tests {
 
     use bray_ir::MirPatternPredicate;
     use bray_symbols::{
-        BorrowKind, CallableContractClause, CallableContractClauseKind, CallableExecutionContract,
-        CallableExecutionDomain, ConstantBinaryOperation, ConstantTermData, ConstantTermId, ConstantValueData,
-        ConstantValueKind, ExecutionProperty, PredicateDomain, PredicateSemanticSummary, SymbolId, SymbolOrdinal,
+        BorrowKind, CallableExecutionContract, CallableExecutionDomain, CallablePhaseBehavior, CallablePhaseBehaviors,
+        ConstantBinaryOperation, ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueKind,
+        ExecutionProperty, PredicateDomain, PredicateSemanticSummary, SemanticValueStore, SymbolId, SymbolOrdinal,
         UnionVariantSymbolId,
     };
 
@@ -552,6 +266,7 @@ mod tests {
     use crate::body::loans::BodyLoans;
     use crate::body::terms::{BodyTerms, PredicateCondition};
     use crate::body::test_support::{Body, NO_CLAUSES, NO_CONDITIONS, RETURN, goto, rules};
+    use crate::body::types::BodyTypes;
     use crate::execution_guarantees::{Range, ScalarType, ValueTypes};
 
     fn branch_on(condition: bray_ir::MirValueId, then: MirBlockId, otherwise: MirBlockId) -> MirTerminatorKind {
@@ -586,12 +301,15 @@ mod tests {
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
-        let types = ValueTypes {
-            scalars: [(ty, ScalarType::Integer(Range::new(BigInt::ZERO, BigInt::from(1023))))].into(),
-            ..ValueTypes::default()
+        let types = BodyTypes {
+            values: ValueTypes {
+                scalars: [(ty, ScalarType::Integer(Range::new(BigInt::ZERO, BigInt::from(1023))))].into(),
+                ..ValueTypes::default()
+            },
+            length: None,
         };
 
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES).with_types(types);
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, types);
 
         let value = terms.operand_at(BodyLocation::Terminator(entry), &read);
         let zero = terms.operand_at(BodyLocation::Terminator(entry), &zero);
@@ -646,7 +364,7 @@ mod tests {
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES);
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default());
 
         let is_three = ExecutionCondition::operation(
             BoundOperator::Equal,
@@ -699,7 +417,7 @@ mod tests {
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES);
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default());
 
         let ty = constants.unborrowed_type(unit.operand_type(&read).expect("a parameter has a type"));
         let none = ConstantValueData::new(ty, ConstantValueKind::NullableAbsent);
@@ -721,8 +439,8 @@ mod tests {
         assert_eq!((decide(present), decide(absent)), (Some(false), Some(true)));
     }
 
-    /// A callee with `requires(first > 0)` and `ensures(result == first)`.
-    fn clauses(values: &bray_symbols::SemanticValueStore, zero: &MirOperand) -> Arc<[CallableContractClause]> {
+    /// The predicates of `requires(first > 0)` and `ensures(result == first)`.
+    fn predicates(values: &SemanticValueStore, zero: &MirOperand) -> [PredicateSemanticSummary; 2] {
         let MirOperand::Constant { value, .. } = zero else {
             unreachable!("a test constant is a constant operand");
         };
@@ -733,32 +451,33 @@ mod tests {
         let zero = term(ConstantTermData::Value(*value));
         let dependency = values.empty_dependency_contract_template().expect("test contract interns");
 
-        let clause = |ordinal, kind, operation, left, right| {
+        [
+            (ConstantBinaryOperation::Greater, first, zero),
+            (ConstantBinaryOperation::Equal, result, first),
+        ]
+        .map(|(operation, left, right)| {
             let condition = term(ConstantTermData::Binary { operation, left, right });
 
-            CallableContractClause::new(
-                SymbolOrdinal::new(ordinal),
-                kind,
-                PredicateSemanticSummary::new(dependency).with_condition(Some(condition), PredicateDomain::Value),
-            )
-        };
+            PredicateSemanticSummary::new(dependency).with_condition(Some(condition), PredicateDomain::Value)
+        })
+    }
 
-        Arc::new([
-            clause(
-                0,
-                CallableContractClauseKind::Requires,
-                ConstantBinaryOperation::Greater,
-                first,
-                zero,
-            ),
-            clause(
-                1,
-                CallableContractClauseKind::Ensures,
-                ConstantBinaryOperation::Equal,
-                result,
-                first,
-            ),
-        ])
+    /// A callee with `requires(first > 0)` and `ensures(result == first)`.
+    fn contract(body: &Body, zero: &MirOperand) -> Arc<CallablePhaseBehaviors> {
+        let [requires, ensures] = predicates(&body.values, zero);
+
+        let dependency = body.values.empty_dependency_contract_template().expect("test contract interns");
+
+        Arc::new(CallablePhaseBehaviors::synchronous(
+            CallablePhaseBehavior::empty(dependency).with_predicates([requires], [ensures]),
+        ))
+    }
+
+    /// The condition of a body that states `requires(first > 0)`.
+    fn requires(values: &SemanticValueStore, zero: &MirOperand) -> [ConstantTermId; 1] {
+        let [requires, _] = predicates(values, zero);
+
+        [requires.condition().expect("the requirement has a condition")]
     }
 
     #[test]
@@ -780,12 +499,12 @@ mod tests {
 
         let (unit, constants) = body.finish_with_constants(entry);
 
-        let clauses = clauses(&constants, &zero);
+        let requires = requires(&constants, &zero);
         let facts = BodyFacts::new(&unit);
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
-        let own = BodyClauses { body: &clauses, inputs: 2, ..NO_CLAUSES };
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, own);
+        let own = BodyClauses { requires: &requires, inputs: 2, ..NO_CLAUSES };
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, own, BodyTypes::default());
 
         let first = unit.block(entry).expect("the entry block exists").operations()[0];
 
@@ -839,16 +558,11 @@ mod tests {
 
         let (unit, constants) = body.finish_with_constants(entry);
 
-        let clauses = clauses(&constants, &zero);
-
-        let positive = clauses[0]
-            .predicate()
-            .and_then(|predicate| predicate.condition())
-            .expect("the requirement has a condition");
+        let requires = requires(&constants, &zero);
 
         let conditions = |_: &_| {
             Some(PredicateCondition {
-                condition: positive,
+                condition: requires[0],
                 inputs: [Some(0), None].into(),
             })
         };
@@ -856,9 +570,9 @@ mod tests {
         let facts = BodyFacts::new(&unit);
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| true));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, &conditions);
-        let own = BodyClauses { body: &clauses, inputs: 1, ..NO_CLAUSES };
+        let own = BodyClauses { requires: &requires, inputs: 1, ..NO_CLAUSES };
 
-        let decided = Obligations::new(&unit, &facts, &terms, &constants, own)
+        let decided = Obligations::new(&unit, &facts, &terms, &constants, own, BodyTypes::default())
             .decided_checks()
             .expect("test conditions decode");
 
@@ -888,7 +602,8 @@ mod tests {
                 body.end(entry, branch_on(positive, then, otherwise));
             }
 
-            let result = body.call(calling, [read.clone()]);
+            let promised = contract(&body, &zero);
+            let result = body.call_with_contract(calling, [read.clone()], promised);
 
             body.end(calling, RETURN);
             body.end(otherwise, RETURN);
@@ -900,19 +615,11 @@ mod tests {
 
             let (unit, constants) = body.finish_with_constants(entry);
 
-            let clauses = clauses(&constants, &zero);
-            let call_clauses = |_: &bray_ir::MirCall| Arc::clone(&clauses);
             let facts = BodyFacts::new(&unit);
             let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
             let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
-            let obligations = Obligations::new(
-                &unit,
-                &facts,
-                &terms,
-                &constants,
-                BodyClauses { callee: &call_clauses, ..NO_CLAUSES },
-            );
+            let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default());
 
             let call = unit
                 .block(calling)
@@ -925,9 +632,22 @@ mod tests {
             let value = terms.operand_at(BodyLocation::Operation(call), &read);
             let zero = terms.operand_at(BodyLocation::Operation(call), &zero);
             let positive = ExecutionCondition::operation(BoundOperator::Greater, vec![value.clone(), zero]);
-            let requirements = obligations.call_requirements(call).expect("test clauses decode");
 
-            assert_eq!(requirements, [(SymbolOrdinal::new(0), positive.clone())]);
+            let unproven = obligations
+                .unproven_requirements()
+                .expect("test clauses decode")
+                .iter()
+                .map(|requirement| requirement.operation)
+                .collect::<Vec<_>>();
+
+            assert_eq!(
+                unproven,
+                if guarded {
+                    vec![]
+                } else {
+                    vec![call]
+                }
+            );
 
             let before = obligations
                 .decide(BodyLocation::Operation(call), &positive)
@@ -957,7 +677,8 @@ mod tests {
 
         let zero = body.constant(0);
         let read = MirOperand::Copy(parameter);
-        let result = body.call(entry, [read.clone()]);
+        let promised = contract(&body, &zero);
+        let result = body.call_with_contract(entry, [read.clone()], promised);
 
         body.end(
             entry,
@@ -980,13 +701,10 @@ mod tests {
 
         let (unit, constants) = body.finish_with_constants(entry);
 
-        let clauses = clauses(&constants, &zero);
-        let callee = |_: &bray_ir::MirCall| Arc::clone(&clauses);
         let facts = BodyFacts::new(&unit);
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
-        let clauses = BodyClauses { callee: &callee, ..NO_CLAUSES };
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, clauses);
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default());
 
         let holds = |block, operator, left, right: &MirOperand| {
             let at = BodyLocation::Terminator(block);
@@ -1023,19 +741,17 @@ mod tests {
         body.store(entry, &value, MirOperand::Copy(parameter.clone()));
 
         let borrow = body.borrow(entry, BorrowKind::Mutable, &value);
-        let result = body.call(entry, [MirOperand::Value(borrow)]);
+        let promised = contract(&body, &zero);
+        let result = body.call_with_contract(entry, [MirOperand::Value(borrow)], promised);
 
         body.end(entry, RETURN);
 
         let (unit, constants) = body.finish_with_constants(entry);
 
-        let clauses = clauses(&constants, &zero);
-        let callee = |_: &bray_ir::MirCall| Arc::clone(&clauses);
         let facts = BodyFacts::new(&unit);
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| true));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
-        let clauses = BodyClauses { callee: &callee, ..NO_CLAUSES };
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, clauses);
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default());
         let at = BodyLocation::Terminator(entry);
 
         let returned = |place| {
@@ -1075,7 +791,7 @@ mod tests {
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES);
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default());
 
         let MirOperand::Constant { value: zero, .. } = zero else {
             unreachable!("a test constant is a constant operand");
