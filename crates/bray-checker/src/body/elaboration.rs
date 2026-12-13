@@ -24,8 +24,6 @@ pub struct CleanupTypes<'body> {
     pub parts: &'body dyn Fn(TypeId) -> Vec<MirProjection>,
     /// Whether the end of a value of a type may do anything.
     pub needs_cleanup: &'body dyn Fn(TypeId) -> bool,
-    /// Whether a value of a type can contain a borrow. Owners of other types never wait for each other.
-    pub carries_borrows: &'body dyn Fn(TypeId) -> bool,
     /// The boolean type of a drop flag entry.
     pub flag: TypeId,
     /// The type of an array of drop flag entries of a type, with one entry for each element of an array type.
@@ -360,8 +358,9 @@ impl ValueEnds<'_> {
                     left = self.inside(at, phase, &MirPlace::new(place.storage(), [], target), *named, cleanup)?;
                 }
             } else {
-                assert!(
-                    Some(*named) == storage,
+                assert_eq!(
+                    Some(*named),
+                    storage,
                     "{place:?} owns a target and its storage, and no part for {named:?} ({:?})",
                     paths.step(*named)
                 );
@@ -551,18 +550,18 @@ mod tests {
     use crate::body::loans::BodyLoans;
     use crate::body::obligations::{FinalizerPromise, Obligations};
     use crate::body::terms::BodyTerms;
-    use crate::body::test_support::{Body, NO_CLAUSES, NO_CONDITIONS, RETURN, branch, goto};
+    use crate::body::test_support::{Body, NO_CLAUSES, NO_CONDITIONS, RETURN, branch, goto, rules};
 
     fn plan(body: Body, entry: bray_ir::MirBlockId, types: &CleanupTypes<'_>) -> (MirUnit, MirCleanupPlan) {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES);
 
-        let loans = BodyLoans::new(&unit, &facts, &constants, types.carries_borrows);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| true));
         let ownership = BodyOwnership::new(&unit, &facts, &loans);
         let plan = cleanup_plan(&ownership, &obligations, types).expect("test clauses decode");
 
@@ -577,7 +576,6 @@ mod tests {
             finalizer: &|_| None,
             parts: &|_| Vec::new(),
             needs_cleanup: &|_| true,
-            carries_borrows: &|_| true,
             flag: values
                 .intern_type(bray_symbols::TypeData::tuple([]))
                 .expect("the unit type interns"),

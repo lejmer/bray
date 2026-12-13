@@ -35,7 +35,7 @@ pub use elaboration::{CleanupTypes, cleanup_plan};
 pub use facts::BodyFacts;
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 pub use liveness::{LivenessAnalysis, LivenessState};
-pub use loans::{BodyLoans, Loan, LoanAnalysis, LoanId, LoanState, Loans};
+pub use loans::{BodyLoans, BorrowRules, DeclaredBorrows, InputBorrows, Loan, LoanAnalysis, LoanId, LoanState, Loans};
 pub use obligations::{BodyClauses, FinalizerPromise, Obligations};
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use raw::{has_raw_accesses, raw_accesses};

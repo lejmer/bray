@@ -551,7 +551,7 @@ mod tests {
     use crate::body::facts::BodyFacts;
     use crate::body::loans::BodyLoans;
     use crate::body::terms::{BodyTerms, PredicateCondition};
-    use crate::body::test_support::{Body, NO_CLAUSES, NO_CONDITIONS, RETURN, goto};
+    use crate::body::test_support::{Body, NO_CLAUSES, NO_CONDITIONS, RETURN, goto, rules};
     use crate::execution_guarantees::{Range, ScalarType, ValueTypes};
 
     fn branch_on(condition: bray_ir::MirValueId, then: MirBlockId, otherwise: MirBlockId) -> MirTerminatorKind {
@@ -583,7 +583,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
         let types = ValueTypes {
@@ -643,7 +643,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES);
@@ -696,7 +696,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES);
@@ -782,7 +782,7 @@ mod tests {
 
         let clauses = clauses(&constants, &zero);
         let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
         let own = BodyClauses { body: &clauses, inputs: 2, ..NO_CLAUSES };
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, own);
@@ -854,7 +854,7 @@ mod tests {
         };
 
         let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| true);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| true));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, &conditions);
         let own = BodyClauses { body: &clauses, inputs: 1, ..NO_CLAUSES };
 
@@ -903,7 +903,7 @@ mod tests {
             let clauses = clauses(&constants, &zero);
             let call_clauses = |_: &bray_ir::MirCall| Arc::clone(&clauses);
             let facts = BodyFacts::new(&unit);
-            let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+            let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
             let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
             let obligations = Obligations::new(
@@ -983,7 +983,7 @@ mod tests {
         let clauses = clauses(&constants, &zero);
         let callee = |_: &bray_ir::MirCall| Arc::clone(&clauses);
         let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
         let clauses = BodyClauses { callee: &callee, ..NO_CLAUSES };
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, clauses);
@@ -1032,7 +1032,7 @@ mod tests {
         let clauses = clauses(&constants, &zero);
         let callee = |_: &bray_ir::MirCall| Arc::clone(&clauses);
         let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| true);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| true));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
         let clauses = BodyClauses { callee: &callee, ..NO_CLAUSES };
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, clauses);
@@ -1072,7 +1072,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES);

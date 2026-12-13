@@ -236,6 +236,46 @@ pub(in crate::compilation) fn selected_callable(
     matching_fulfillment(binding_context, fulfillments, name)
 }
 
+/// Returns the trait member that an implementation's callable fulfills, or `None` when the implementation is invalid.
+pub(in crate::compilation) fn fulfilled_callable(
+    binding_context: &CompilationBindingContext<'_>,
+    fulfillment: TraitCallableFulfillmentSymbolId,
+) -> Result<Option<TraitCallableMemberSymbolId>, FactQueryError> {
+    let implementation = binding_context
+        .containing_symbol(fulfillment.into())
+        .map_err(binding_query_error)?
+        .and_then(ImplementationSymbolId::try_from_any)
+        .expect("a fulfillment belongs to an implementation");
+
+    let coherence = binding_context
+        .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))
+        .map_err(binding_query_error)?;
+
+    let Some(application) = coherence.value().trait_application() else {
+        return Ok(None);
+    };
+
+    let definition = binding_context
+        .semantic_values()
+        .trait_application_data(application)
+        .definition();
+
+    let members = match binding_context.symbols().trait_symbol(definition) {
+        Some(symbol) => symbol.callable_members(),
+        None => binding_context
+            .imported_symbols()
+            .map_err(binding_query_error)?
+            .and_then(|symbols| symbols.trait_symbol(definition))
+            .expect("an applied trait has a declaration")
+            .callable_members(),
+    };
+
+    let name =
+        fulfillment_name(binding_context, fulfillment.into())?.expect("a checked trait fulfillment keeps its name");
+
+    matching_fulfillment(binding_context, members, name)
+}
+
 fn matching_fulfillment<T: Copy + Into<AnySymbolId>>(
     binding_context: &CompilationBindingContext<'_>,
     fulfillments: &[T],

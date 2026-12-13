@@ -110,10 +110,55 @@ the dependency contract carried by that value according to the operation's contr
 
 A call's result depends on the call's inputs only as the callee's declaration states.
 
-Without a `borrows(...)` clause, the result can depend on every parameter and receiver whose type can carry a borrow. A
-`borrows(...)` clause narrows that. Each entry is an access path whose root is a parameter, `self`, a static, or
-`external`. The result can depend on that root, and it reaches only storage within what the path reaches. `borrows()`
-states that the result depends on no input.
+A call **lends** a borrow through each parameter and receiver that its declaration takes by shared or mutable borrow.
+Any other borrow in an input was already inside that input. It can be part of an owned argument, or it can be stored in
+the storage that a lent borrow reaches.
+
+The result can always depend on the borrows that were already inside the inputs, when its type can contain a borrow. It
+can depend on a lent borrow only when its declared type has a place for a borrow. A borrow type is such a place, and a
+type has one when one of its parts does. A type parameter, a type-valued trait member, and `Self` in a trait have none,
+whatever type a call selects for them, unless the declaration's `with(...)` clause equates them to a type that has one.
+
+```bray
+func take<T>(pos slot: &mut Slot<T>) -> T
+{
+    ...
+}
+
+func get<T>(pos slot: &Slot<T>) -> &T
+{
+    ...
+}
+```
+
+The result of `take` doesn't keep `slot` borrowed, also when `T` is a borrow type. That borrow was already inside the
+slot, so the result still depends on the storage that it reaches. The result of `get` keeps `slot` borrowed.
+
+A `borrows(...)` clause lists the lent borrows that the result can depend on. Each entry is an access path whose root is
+a parameter, `self`, a static, or `external`. The result can depend on that root, and through it the result reaches only
+storage within what the path reaches. `borrows()` states that the result depends on no lent borrow. A clause replaces
+the rule about the declared type, so it can also name a borrow that the declared type has no place for.
+
+```bray
+func take_item(pos slot: &mut Slot<(&Item)>) -> &Item
+    borrows()
+{
+    ...
+}
+```
+
+Without the clause, the result of `take_item` could be a borrow of something inside the slot, so it would keep `slot`
+borrowed.
+
+An implementation of a trait member has the result dependencies of the trait's declaration. Its own `borrows(...)`
+clause can narrow them.
+
+The declaration behind a callable value can know the type that a type parameter stands for. The result of a call through
+a callable value can therefore depend on every lent borrow when its type can contain a borrow, unless the callable type
+has a `borrows(...)` clause.
+
+The result dependencies of an async callable describe its completion value. The `Future<T>` that the call creates
+depends on every input.
 
 A result can depend on product-static storage without naming it. A result that depends on thread-local static storage
 must name that static in its `borrows(...)` clause, because the dependency ties the result to the current native thread.
@@ -143,8 +188,8 @@ A `borrows(...)` clause is an upper limit. Every applicable clause holds, includ
 guards hold at entry. The result depends only on what every applicable clause allows. In the example, a caller that
 passes `use_left = true` can change `right` while it keeps the result.
 
-The body is checked against each applicable clause on every normal completion. A result that reaches storage outside an
-applicable clause is rejected.
+The body is checked against its declaration on every normal completion. A result that depends on a lent borrow that the
+declaration doesn't allow is rejected.
 
 ## Navigation
 

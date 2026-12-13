@@ -32,6 +32,7 @@ mod generic_cleanup;
 mod generic_recovery;
 mod generic_selection;
 mod indexing;
+mod lent_borrows;
 mod memory_operations;
 mod nullable_and_union_patterns;
 mod operators;

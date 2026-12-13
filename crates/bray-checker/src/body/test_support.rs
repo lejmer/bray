@@ -14,6 +14,7 @@ use bray_symbols::{BorrowKind, ConstantTermData, SymbolOrdinal, TypeId};
 use super::dataflow::{BodyLocation, solve_forward};
 use super::facts::BodyFacts;
 use super::initialization::{InitializationAnalysis, InitializationState};
+use super::loans::BorrowRules;
 use super::obligations::BodyClauses;
 use super::paths::{MovePathId, MovePaths};
 use super::terms::PredicateCondition;
@@ -141,10 +142,10 @@ impl Body {
 
     /// Places a cleanup candidate: the lifecycle resolution of an owner at a scope exit.
     pub(super) fn cleanup(&mut self, block: MirBlockId, place: &MirPlace) {
-        self.cleanup_in(block, bray_ir::MirCleanupPhase::LifecycleResolution, place);
+        self.cleanup_in(block, MirCleanupPhase::LifecycleResolution, place);
     }
 
-    pub(super) fn cleanup_in(&mut self, block: MirBlockId, phase: bray_ir::MirCleanupPhase, place: &MirPlace) {
+    pub(super) fn cleanup_in(&mut self, block: MirBlockId, phase: MirCleanupPhase, place: &MirPlace) {
         self.builder
             .push_operation(
                 block,
@@ -384,6 +385,11 @@ impl Body {
 /// Returns a store without the types of any body, for checks of bodies that borrow nothing behind a reference.
 pub(super) fn values() -> bray_symbols::SemanticValueStore {
     bray_symbols::SemanticValueStore::try_new().expect("test semantic value store is available")
+}
+
+/// Returns the rules for a body whose callees have no known declaration.
+pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_> {
+    BorrowRules { carries_borrows, declared: &|_| None }
 }
 
 pub(super) fn goto(target: MirBlockId) -> MirTerminatorKind {

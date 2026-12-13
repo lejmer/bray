@@ -168,19 +168,23 @@ impl BackwardAnalysis for LivenessAnalysis<'_> {
 mod tests {
     use bray_ir::{MirBlockId, MirEdge, MirOperand, MirStorageId, MirStorageKind, MirUnit};
 
-    use bray_symbols::BorrowKind;
+    use bray_symbols::{BorrowKind, SemanticValueStore};
 
     use super::{LivenessAnalysis, LivenessState};
     use crate::body::dataflow::{BodyLocation, solve_backward};
     use crate::body::facts::BodyFacts;
     use crate::body::loans::Loans;
-    use crate::body::test_support::{Body, RETURN, branch, goto, values};
+    use crate::body::test_support::{Body, RETURN, branch, goto, rules};
 
     /// Returns the liveness state before each location of `block`, in execution order.
-    fn states(unit: &MirUnit, block: MirBlockId, end_reads: bool) -> Vec<(BodyLocation, LivenessState)> {
+    fn states(
+        (unit, values): &(MirUnit, SemanticValueStore),
+        block: MirBlockId,
+        end_reads: bool,
+    ) -> Vec<(BodyLocation, LivenessState)> {
         let facts = BodyFacts::new(unit);
         let end_reads = move |_: MirStorageId| end_reads;
-        let loans = Loans::new(unit, &facts, &values(), &|_| true);
+        let loans = Loans::new(unit, &facts, values, rules(&|_| true));
         let analysis = LivenessAnalysis::new(unit, &loans, &end_reads);
         let results = solve_backward(unit, &facts, &analysis);
         let mut states = Vec::new();
@@ -195,8 +199,8 @@ mod tests {
         states
     }
 
-    fn storage_liveness(unit: &MirUnit, block: MirBlockId, storage: MirStorageId) -> Vec<bool> {
-        states(unit, block, false)
+    fn storage_liveness(body: &(MirUnit, SemanticValueStore), block: MirBlockId, storage: MirStorageId) -> Vec<bool> {
+        states(body, block, false)
             .iter()
             .map(|(_, state)| state.is_storage_live(storage))
             .collect()
@@ -222,10 +226,10 @@ mod tests {
         body.store(entry, &second, MirOperand::Copy(local.clone()));
         body.end(entry, RETURN);
 
-        let unit = body.finish(entry);
+        let body = body.finish_with_constants(entry);
 
         assert_eq!(
-            states(&unit, entry, false)
+            states(&body, entry, false)
                 .iter()
                 .map(|(_, state)| state.is_value_live(borrow))
                 .collect::<Vec<_>>(),
@@ -248,13 +252,11 @@ mod tests {
         body.end(reading, RETURN);
         body.end(skipping, RETURN);
 
-        let unit = body.finish(entry);
+        let body = body.finish_with_constants(entry);
 
-        assert_eq!(storage_liveness(&unit, entry, local.storage()), [false, true]);
-
-        assert_eq!(storage_liveness(&unit, reading, local.storage()), [true, false]);
-
-        assert_eq!(storage_liveness(&unit, skipping, local.storage()), [false]);
+        assert_eq!(storage_liveness(&body, entry, local.storage()), [false, true]);
+        assert_eq!(storage_liveness(&body, reading, local.storage()), [true, false]);
+        assert_eq!(storage_liveness(&body, skipping, local.storage()), [false]);
     }
 
     #[test]
@@ -272,11 +274,10 @@ mod tests {
         body.end(broadcast, RETURN);
         body.end(resumed, RETURN);
 
-        let unit = body.finish(entry);
+        let body = body.finish_with_constants(entry);
 
-        assert_eq!(storage_liveness(&unit, entry, local.storage()), [false, true]);
-
-        assert_eq!(storage_liveness(&unit, resumed, local.storage()), [false]);
+        assert_eq!(storage_liveness(&body, entry, local.storage()), [false, true]);
+        assert_eq!(storage_liveness(&body, resumed, local.storage()), [false]);
     }
 
     #[test]
@@ -295,11 +296,10 @@ mod tests {
         body.end(looped, goto(header));
         body.end(exit, RETURN);
 
-        let unit = body.finish(entry);
+        let body = body.finish_with_constants(entry);
 
-        assert_eq!(storage_liveness(&unit, header, local.storage()), [true]);
-
-        assert_eq!(storage_liveness(&unit, exit, local.storage()), [false]);
+        assert_eq!(storage_liveness(&body, header, local.storage()), [true]);
+        assert_eq!(storage_liveness(&body, exit, local.storage()), [false]);
     }
 
     #[test]
@@ -313,17 +313,16 @@ mod tests {
         body.destroy(entry, &local);
         body.end(entry, RETURN);
 
-        let unit = body.finish(entry);
+        let body = body.finish_with_constants(entry);
 
         let live = |end_reads| {
-            states(&unit, entry, end_reads)
+            states(&body, entry, end_reads)
                 .iter()
                 .map(|(_, state)| state.is_storage_live(local.storage()))
                 .collect::<Vec<_>>()
         };
 
         assert_eq!(live(true), [false, true, false]);
-
         assert_eq!(live(false), [false, false, false]);
     }
 
@@ -342,16 +341,14 @@ mod tests {
         body.store(target, &sink, MirOperand::Value(parameter));
         body.end(target, RETURN);
 
-        let unit = body.finish(entry);
+        let body = body.finish_with_constants(entry);
 
-        let [(_, before_borrow), (_, before_edge)] = states(&unit, entry, false).try_into().expect("two locations");
+        let [(_, before_borrow), (_, before_edge)] = states(&body, entry, false).try_into().expect("two locations");
 
-        let [(_, in_target), _] = states(&unit, target, false).try_into().expect("two locations");
+        let [(_, in_target), _] = states(&body, target, false).try_into().expect("two locations");
 
         assert!(!before_borrow.is_value_live(borrow));
-
         assert!(before_edge.is_value_live(borrow) && !before_edge.is_value_live(parameter));
-
         assert!(in_target.is_value_live(parameter) && !in_target.is_value_live(borrow));
     }
 

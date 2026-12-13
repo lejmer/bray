@@ -58,7 +58,7 @@ whose semantic contract they define.
 
 A `uses(...)` clause lists trusted implementation capabilities used by a trusted declaration body.
 
-A `borrows(...)` clause lists the storage a declaration's result can depend on.
+A `borrows(...)` clause lists the borrows lent to a call that its result can depend on.
 [Result dependencies](../ownership-and-borrowing/dependency-contracts.md#result-dependencies) defines its meaning.
 
 A `writes(...)` clause lists the storage a call can change.
@@ -66,8 +66,8 @@ A `writes(...)` clause lists the storage a call can change.
 
 Each entry of a `borrows(...)` or `writes(...)` clause is an access path, read like the operand of a [borrow
 expression](../expressions/borrow-expressions.md). Its root is a parameter, `self`, a static, or `external`. An empty
-list states that nothing is reached. For example, `borrows()` states that the result depends on no input, and `writes()`
-states that the call changes no storage its caller can reach.
+list states that nothing is reached. For example, `borrows()` states that the result depends on no borrow lent to the
+call, and `writes()` states that the call changes no storage its caller can reach.
 
 ```bray
 func label(pos item: &Item, style: &Style) -> &string
@@ -78,8 +78,8 @@ func label(pos item: &Item, style: &Style) -> &string
 }
 ```
 
-The result of `label` reaches only storage within `item.name`, and a call to `label` changes nothing the caller can
-reach.
+Of the storage lent to it, the result of `label` reaches only `item.name`, and a call to `label` changes nothing the
+caller can reach.
 
 Contract clauses are part of a declaration's semantic surface when they affect callers, implementers, dynamic dispatch,
 separate compilation, or public API compatibility.
