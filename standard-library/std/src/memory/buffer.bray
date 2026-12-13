@@ -192,14 +192,13 @@ trusted internal func reserve_raw_buffer<T>(
     return Ok(unit);
 }
 
+// A contract can't say what a buffer held before its values moved, so nothing proves the postcondition from the calls
+// below.
 trusted internal func grow_raw_buffer<T>(
     pos buffer: &mut RawBuffer<T>,
     additional: usize,
     growth: CapacityGrowth,
-) -> Result<
-        unit,
-        MemoryLayoutError
-    > // A contract can't say what a buffer held before its values moved, so nothing proves this from the calls below.
+) -> Result<unit, MemoryLayoutError>
     ensures(assert(result matches Error(_) || buffer.initialized + additional <= buffer.capacity))
     uses(manual_alloc, raw_memory, unchecked_init)
 {
