@@ -274,7 +274,7 @@ fn at_merge(condition: &ExecutionCondition, values: &MetValues) -> ExecutionCond
 }
 
 /// Replaces parts of a condition, from the outside in.
-fn replace(
+pub(super) fn replace(
     condition: &ExecutionCondition,
     replacement: &impl Fn(&ExecutionCondition) -> Option<ExecutionCondition>,
 ) -> ExecutionCondition {

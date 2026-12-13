@@ -126,7 +126,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let performed = effects.as_deref().unwrap_or(&[Effect::Unknown]);
 
-        self.check_raw_retirements(state, operation.occurrence(), performed);
         self.record_resolved_effects(&state.memory, performed, Some(&mut state.effect_prefix));
 
         state

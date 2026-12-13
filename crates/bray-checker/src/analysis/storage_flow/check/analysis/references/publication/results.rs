@@ -43,7 +43,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             captured_values.push(self.exit_value_outcome(state, result, &physical, &result_slots, &mut guards)?);
         }
 
-        diagnostics.add_range(std::mem::take(&mut self.trusted).finish(self.execution, &self.memory_decisions)?);
+        diagnostics.add_range(std::mem::take(&mut self.trusted).finish(self.execution)?);
 
         let relations =
             bray_symbols::CapturedValueOutcome::reference_origins(&captured_values, DependencySubject::contains);

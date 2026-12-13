@@ -10,14 +10,11 @@ type Fact = (ExecutionCondition, bool);
 #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(in crate::execution_guarantees) struct AssumedFacts {
     premises: BTreeSet<Fact>,
-    /// What the size limit adds to trusted evidence. These facts hold wherever their evidence does, so proofs use
-    /// them, but they are no premises of a path and no outcome needs them as a guard.
-    bounds: BTreeSet<Fact>,
 }
 
 impl AssumedFacts {
     fn is_empty(&self) -> bool {
-        self.premises.is_empty() && self.bounds.is_empty()
+        self.premises.is_empty()
     }
 }
 
@@ -47,11 +44,6 @@ impl ExecutionAssumptions {
         &self.0
     }
 
-    /// What the size limit adds to trusted evidence.
-    pub(crate) fn bounds(&self) -> &BTreeSet<Fact> {
-        &self.0.bounds
-    }
-
     #[cfg(test)]
     pub(crate) fn shares_storage(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
@@ -74,20 +66,9 @@ impl ExecutionAssumptions {
         Arc::make_mut(&mut self.0).premises.insert(condition)
     }
 
-    /// Adds a bound that the size limit puts on trusted evidence.
-    pub(crate) fn insert_bound(&mut self, bound: ExecutionCondition) {
-        let bound = (bound, true);
-
-        if !self.0.bounds.contains(&bound) {
-            Arc::make_mut(&mut self.0).bounds.insert(bound);
-        }
-    }
-
     /// Extends a proof context without copying an already sufficient snapshot.
     pub(crate) fn joined_with<'a>(&'a self, other: &'a Self) -> Cow<'a, Self> {
-        let covers = |wider: &Self, narrower: &Self| {
-            narrower.0.premises.is_subset(&wider.0.premises) && narrower.0.bounds.is_subset(&wider.0.bounds)
-        };
+        let covers = |wider: &Self, narrower: &Self| narrower.0.premises.is_subset(&wider.0.premises);
 
         if Arc::ptr_eq(&self.0, &other.0) || covers(self, other) {
             return Cow::Borrowed(self);
@@ -99,37 +80,28 @@ impl ExecutionAssumptions {
 
         Cow::Owned(Self(Arc::new(AssumedFacts {
             premises: self.0.premises.union(&other.0.premises).cloned().collect(),
-            bounds: self.0.bounds.union(&other.0.bounds).cloned().collect(),
         })))
     }
 
-    /// Keeps the facts that `keep` accepts. A bound goes with the other facts about its values.
+    /// Keeps the facts that `keep` accepts.
     pub(crate) fn retain(&mut self, mut keep: impl FnMut(&Fact) -> bool) {
         if let Some(facts) = Arc::get_mut(&mut self.0) {
             facts.premises.retain(&mut keep);
-            facts.bounds.retain(&mut keep);
 
             return;
         }
 
         // Evaluate each predicate once and retain snapshot identity when nothing changes.
-        let removed = [&self.0.premises, &self.0.bounds]
-            .map(|facts| facts.iter().filter(|fact| !keep(fact)).cloned().collect::<Vec<_>>());
+        let removed = self.0.premises.iter().filter(|fact| !keep(fact)).cloned().collect::<Vec<_>>();
 
-        if removed.iter().all(Vec::is_empty) {
+        if removed.is_empty() {
             return;
         }
 
         let facts = Arc::make_mut(&mut self.0);
 
-        let [premises, bounds] = removed;
-
-        for fact in premises {
+        for fact in removed {
             facts.premises.remove(&fact);
-        }
-
-        for fact in bounds {
-            facts.bounds.remove(&fact);
         }
 
         if facts.is_empty() {
@@ -143,32 +115,30 @@ impl ExecutionAssumptions {
     /// A fact whose condition keeps its name and establishes only itself stays,
     /// so a rename that changes no fact keeps the snapshot.
     pub(crate) fn rename(&mut self, rename: impl Fn(&ExecutionCondition) -> ExecutionCondition) {
-        let moved = [&self.0.premises, &self.0.bounds].map(|facts| {
-            facts
-                .iter()
-                .filter_map(|(condition, holds)| {
-                    let renamed = rename(condition);
+        let moved = self
+            .0
+            .premises
+            .iter()
+            .filter_map(|(condition, holds)| {
+                let renamed = rename(condition);
 
-                    (renamed != *condition || !condition.assumes_only_itself(*holds))
-                        .then(|| ((condition.clone(), *holds), renamed))
-                })
-                .collect::<Vec<_>>()
-        });
+                (renamed != *condition || !condition.assumes_only_itself(*holds))
+                    .then(|| ((condition.clone(), *holds), renamed))
+            })
+            .collect::<Vec<_>>();
 
-        if moved.iter().all(Vec::is_empty) {
+        if moved.is_empty() {
             return;
         }
 
         let facts = Arc::make_mut(&mut self.0);
 
-        for (moved, facts) in moved.into_iter().zip([&mut facts.premises, &mut facts.bounds]) {
-            for (fact, _) in &moved {
-                facts.remove(fact);
-            }
+        for (fact, _) in &moved {
+            facts.premises.remove(fact);
+        }
 
-            for ((_, holds), renamed) in moved {
-                renamed.assume(holds, facts);
-            }
+        for ((_, holds), renamed) in moved {
+            renamed.assume(holds, &mut facts.premises);
         }
 
         if facts.is_empty() {
@@ -176,22 +146,19 @@ impl ExecutionAssumptions {
         }
     }
 
-    /// Maps the condition of every fact. A bound stays a bound.
+    /// Maps the condition of every fact.
     pub(crate) fn try_map<E>(
         &self,
         map: &mut impl FnMut(&ExecutionCondition) -> Result<ExecutionCondition, E>,
     ) -> Result<Self, E> {
-        let mut mapped = |facts: &BTreeSet<Fact>| {
-            facts
-                .iter()
-                .map(|(condition, holds)| Ok((map(condition)?, *holds)))
-                .collect::<Result<BTreeSet<_>, E>>()
-        };
+        let premises = self
+            .0
+            .premises
+            .iter()
+            .map(|(condition, holds)| Ok((map(condition)?, *holds)))
+            .collect::<Result<_, E>>()?;
 
-        let facts = AssumedFacts {
-            premises: mapped(&self.0.premises)?,
-            bounds: mapped(&self.0.bounds)?,
-        };
+        let facts = AssumedFacts { premises };
 
         Ok(if facts.is_empty() {
             Self::default()
@@ -200,27 +167,14 @@ impl ExecutionAssumptions {
         })
     }
 
-    /// Keeps only facts that the other snapshot also holds and reports whether any changed. A fact stays a bound only
-    /// where both snapshots have it as one. A premise on either side stays a premise, so its guard stays too.
+    /// Keeps only facts that the other snapshot also holds and reports whether any changed.
     pub(crate) fn intersect_with(&mut self, other: &Self) -> bool {
         if Arc::ptr_eq(&self.0, &other.0) {
             return false;
         }
 
-        let holds = |facts: &AssumedFacts, fact: &Fact| facts.premises.contains(fact) || facts.bounds.contains(fact);
-
         let joined = AssumedFacts {
-            premises: self
-                .0
-                .premises
-                .iter()
-                .chain(&self.0.bounds)
-                .chain(&other.0.premises)
-                .filter(|fact| holds(&self.0, fact) && holds(&other.0, fact))
-                .filter(|fact| self.0.premises.contains(*fact) || other.0.premises.contains(*fact))
-                .cloned()
-                .collect(),
-            bounds: self.0.bounds.intersection(&other.0.bounds).cloned().collect(),
+            premises: self.0.premises.intersection(&other.0.premises).cloned().collect(),
         };
 
         if joined == *self.0 {
@@ -250,7 +204,7 @@ impl From<BTreeSet<(ExecutionCondition, bool)>> for ExecutionAssumptions {
         if conditions.is_empty() {
             Self::default()
         } else {
-            Self(Arc::new(AssumedFacts { premises: conditions, bounds: BTreeSet::new() }))
+            Self(Arc::new(AssumedFacts { premises: conditions }))
         }
     }
 }

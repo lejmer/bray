@@ -45,9 +45,41 @@ pub(super) struct BlockPass<'pass, 'body> {
     started: Option<StartedCall>,
 }
 
-struct StartedCall {
-    operation: MirOperationId,
+/// A call that has started, with what its arguments were then.
+pub(super) struct StartedCall {
+    pub(super) operation: MirOperationId,
     arguments: Vec<ArgumentTerm>,
+}
+
+impl StartedCall {
+    pub(super) fn new(operation: MirOperationId, call: &ContractCall<'_>, terms: &TermsAt<'_>) -> Self {
+        let arguments = call
+            .arguments()
+            .into_iter()
+            .map(|argument| argument.map_or_else(ArgumentTerm::unknown, |argument| terms.argument(argument)))
+            .collect();
+
+        Self { operation, arguments }
+    }
+
+    /// Returns what the arguments held when the call started.
+    pub(super) fn before(&self) -> Vec<ExecutionCondition> {
+        self.arguments.iter().map(|argument| argument.before.clone()).collect()
+    }
+
+    /// Returns what the arguments and then the result hold once the call has completed.
+    pub(super) fn after(&self, premises: &BodyPremises<'_>, terms: &TermsAt<'_>) -> Vec<ExecutionCondition> {
+        let result = match premises.operation(self.operation).result() {
+            Some(result) => terms.observed(&MirOperand::Value(result)),
+            None => ExecutionCondition::unknown(),
+        };
+
+        self.arguments
+            .iter()
+            .map(|argument| terms.after_call(argument))
+            .chain([result])
+            .collect()
+    }
 }
 
 impl<'pass, 'body> BlockPass<'pass, 'body> {
@@ -101,7 +133,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             return Ok(());
         };
 
-        let operation = operation(self.premises, id);
+        let operation = self.premises.operation(id);
 
         if let Some(call) = ContractCall::of(operation) {
             self.start_call(id, &call, terms)?;
@@ -210,13 +242,8 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             return Ok(());
         }
 
-        let arguments = call
-            .arguments()
-            .into_iter()
-            .map(|argument| argument.map_or_else(ArgumentTerm::unknown, |argument| terms.argument(argument)))
-            .collect::<Vec<_>>();
-
-        let before = before(&arguments);
+        let call_started = StartedCall::new(operation, call, terms);
+        let before = call_started.before();
         let mut started = Vec::new();
 
         for predicate in requirements {
@@ -237,7 +264,9 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
                     operation,
                     callable: call.callable(),
                     cleanup: call.is_cleanup(),
+                    trusted: false,
                     condition,
+                    evidence_ends: Vec::new(),
                 });
             }
 
@@ -247,7 +276,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         self.add(OperationFacts { operation, started, completed: Vec::new() });
 
         if promises {
-            self.started = Some(StartedCall { operation, arguments });
+            self.started = Some(call_started);
         }
 
         Ok(())
@@ -255,19 +284,9 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
 
     /// Returns what a call promises once it has completed.
     fn completed_call(&self, started: &StartedCall, terms: &TermsAt<'_>) -> Result<Vec<Fact>, SemanticValueStoreError> {
-        let operation = operation(self.premises, started.operation);
-        let before = before(&started.arguments);
-
-        let mut after = started
-            .arguments
-            .iter()
-            .map(|argument| terms.after_call(argument))
-            .collect::<Vec<_>>();
-
-        after.push(match operation.result() {
-            Some(result) => self.premises.terms.value(result),
-            None => ExecutionCondition::unknown(),
-        });
+        let operation = self.premises.operation(started.operation);
+        let before = started.before();
+        let after = started.after(self.premises, terms);
 
         let Some(call) = ContractCall::of(operation) else {
             return self.premises.callees.of_default(started.operation, &before, &after);
@@ -445,17 +464,6 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
     }
 }
 
-fn operation<'body>(premises: &BodyPremises<'body>, id: MirOperationId) -> &'body MirOperation {
-    premises
-        .unit
-        .operation(id)
-        .unwrap_or_else(|| panic!("{id:?} belongs to its body"))
-}
-
-fn before(arguments: &[ArgumentTerm]) -> Vec<ExecutionCondition> {
-    arguments.iter().map(|argument| argument.before.clone()).collect()
-}
-
 /// Returns the arguments of a call from the receiver on and then in declaration order.
 fn operands(call: &MirCall) -> Vec<&MirOperand> {
     let mut arguments = call.arguments().iter().collect::<Vec<_>>();
@@ -474,7 +482,7 @@ pub(in crate::body) struct ContractCall<'body> {
     /// What the callee requires and promises.
     pub(in crate::body) behaviors: &'body CallablePhaseBehaviors,
     /// Whether the call completes with the operation. The call of an async callable starts when its frame runs.
-    completes: bool,
+    pub(super) completes: bool,
 }
 
 enum Callee<'body> {
@@ -520,7 +528,7 @@ impl<'body> ContractCall<'body> {
 
     /// Returns the argument of each parameter, from the receiver on and then in declaration order. `None` stands for an
     /// argument that exists at compile time only.
-    fn arguments(&self) -> Vec<Option<&'body MirOperand>> {
+    pub(super) fn arguments(&self) -> Vec<Option<&'body MirOperand>> {
         match self.callee {
             Callee::Callable(call) => operands(call).into_iter().map(Some).collect(),
             Callee::Memory(memory, contract) => (0..contract.inputs())
@@ -539,7 +547,7 @@ impl<'body> ContractCall<'body> {
     }
 
     /// Returns the declaration that states the contract. A callable value has none.
-    fn callable(&self) -> Option<CallableInstanceData> {
+    pub(super) fn callable(&self) -> Option<CallableInstanceData> {
         match self.callee {
             Callee::Callable(call) => match call.target() {
                 MirCallTarget::Direct(callee) => Some(callee.instance()),
@@ -557,7 +565,7 @@ impl<'body> ContractCall<'body> {
         }
     }
 
-    const fn is_cleanup(&self) -> bool {
+    pub(super) const fn is_cleanup(&self) -> bool {
         match self.callee {
             Callee::Callable(call) => call.is_cleanup(),
             Callee::Memory(..) | Callee::Conversion(..) => false,

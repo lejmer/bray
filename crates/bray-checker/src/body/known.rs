@@ -4,9 +4,11 @@ mod calls;
 mod established;
 mod find;
 mod inputs;
+mod memory;
 mod merges;
 mod operations;
 mod paths;
+mod trusted;
 
 pub(super) use calls::CalleeBodies;
 pub(super) use established::Established;

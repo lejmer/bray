@@ -30,10 +30,10 @@ struct PreparedFacts {
 }
 
 impl PreparedFacts {
-    fn new(trusted: &Conditions, ordinary: &Conditions, bounds: &Conditions) -> Self {
+    fn new(trusted: &Conditions, ordinary: &Conditions) -> Self {
         // Ordinary facts are no evidence for a trusted condition.
         let ordinary = ordinary.iter().filter(|(condition, _)| !condition.contains_trusted());
-        let facts = Facts::new(trusted.iter().chain(ordinary).chain(bounds));
+        let facts = Facts::new(trusted.iter().chain(ordinary));
 
         Self {
             facts,
@@ -103,7 +103,6 @@ impl ExecutionProofCache {
         ExecutionProof {
             trusted,
             ordinary,
-            bounds: ordinary.bounds(),
             cache: Some((self, trusted, ordinary)),
             groups: OnceCell::new(),
             prepared: OnceCell::new(),
@@ -190,12 +189,9 @@ impl ExecutionProofCache {
         let key = snapshots.map(|snapshot| Arc::as_ptr(snapshot).addr());
         let mut facts = self.facts.lock().expect("analysis proof cache lock is not poisoned");
 
-        let (_, prepared) = facts.entry(key).or_insert_with(|| {
-            (
-                snapshots.map(Arc::downgrade),
-                Arc::new(PreparedFacts::new(trusted, ordinary, ordinary.bounds())),
-            )
-        });
+        let (_, prepared) = facts
+            .entry(key)
+            .or_insert_with(|| (snapshots.map(Arc::downgrade), Arc::new(PreparedFacts::new(trusted, ordinary))));
 
         Arc::clone(prepared)
     }
@@ -205,8 +201,6 @@ impl ExecutionProofCache {
 pub(crate) struct ExecutionProof<'a> {
     trusted: &'a Conditions,
     ordinary: &'a Conditions,
-    /// What the size limit adds to the trusted evidence of the ordinary facts.
-    bounds: &'a Conditions,
     cache: Option<(&'a ExecutionProofCache, &'a ExecutionAssumptions, &'a ExecutionAssumptions)>,
     groups: OnceCell<FactGroups>,
     prepared: OnceCell<Arc<PreparedFacts>>,
@@ -214,12 +208,9 @@ pub(crate) struct ExecutionProof<'a> {
 
 impl<'a> ExecutionProof<'a> {
     pub(crate) fn new(trusted: &'a Conditions, ordinary: &'a Conditions) -> Self {
-        static NO_BOUNDS: Conditions = BTreeSet::new();
-
         Self {
             trusted,
             ordinary,
-            bounds: &NO_BOUNDS,
             cache: None,
             groups: OnceCell::new(),
             prepared: OnceCell::new(),
@@ -234,7 +225,6 @@ impl<'a> ExecutionProof<'a> {
         Self {
             trusted,
             ordinary,
-            bounds: ordinary.bounds(),
             cache: None,
             groups: FactGroups::new(types).into(),
             prepared: OnceCell::new(),
@@ -253,7 +243,7 @@ impl<'a> ExecutionProof<'a> {
     fn facts(&self) -> &PreparedFacts {
         self.prepared.get_or_init(|| match self.cache {
             Some((cache, trusted, ordinary)) => cache.prepare(trusted, ordinary),
-            None => Arc::new(PreparedFacts::new(self.trusted, self.ordinary, self.bounds)),
+            None => Arc::new(PreparedFacts::new(self.trusted, self.ordinary)),
         })
     }
 
@@ -633,45 +623,5 @@ mod tests {
             prepared,
             other.prepared.get().expect("independent analysis prepares its own evidence")
         ));
-    }
-
-    #[test]
-    fn size_limit_bounds_reach_proofs_but_stay_out_of_premises() {
-        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(index)));
-        let bound = ExecutionCondition::operation(bray_bound_tree::BoundOperator::LessEqual, vec![input(0), input(1)]);
-        let cache = ExecutionProofCache::default();
-
-        let mut derived = super::ExecutionAssumptions::default();
-
-        derived.insert_bound(bound.clone());
-
-        assert!(derived.is_empty(), "a bound is no premise, so no outcome guard publishes it");
-        assert!(cache.ordinary_proof(&derived).proves(&bound));
-        assert_eq!(bound.prove_ordinary(&derived, None), Some(true));
-
-        let mut branched = super::ExecutionAssumptions::from([(bound.clone(), true)]);
-        let mut joined = derived.clone();
-
-        assert!(!joined.clone().intersect_with(&derived));
-        assert!(joined.intersect_with(&branched));
-
-        assert!(
-            joined.contains(&(bound.clone(), true)),
-            "a branch on the same condition keeps its guard after a join"
-        );
-
-        assert!(joined.bounds().is_empty());
-
-        assert!(branched.intersect_with(&super::ExecutionAssumptions::default()));
-
-        assert!(
-            !cache.ordinary_proof(&branched).proves(&bound),
-            "a join with a path that lacks the bound drops it"
-        );
-
-        derived.retain(|(condition, _)| *condition != bound);
-
-        assert!(derived.bounds().is_empty(), "invalidating a value also drops the bounds on it");
-        assert!(!cache.ordinary_proof(&derived).proves(&bound));
     }
 }

@@ -301,8 +301,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 .entry(expression)
                 .and_modify(|current| *current = conservative_memory_status(*current, status))
                 .or_insert(status);
-
-            self.add_memory_diagnostic(state, operation, status, pointer);
         }
 
         Some((status, write_target))

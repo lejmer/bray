@@ -11,6 +11,7 @@ trusted internal func complex64_pointer(pos value: &c64, pos imaginary: bool) ->
         trusted core.memory.aligned_for<u32>(pointer = result),
         trusted core.memory.initialized_as<u32>(pointer = result),
     )
+    executes(pure, total)
     uses(layout_reinterpret)
 {
     let pointer: DataPointer<u32> = trusted std.memory.reinterpret<u32, c64>(std.memory.address_of<c64>(value));

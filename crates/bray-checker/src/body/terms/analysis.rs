@@ -356,24 +356,41 @@ impl<'body> TermAnalysis<'body> {
         Some(condition)
     }
 
-    /// Returns the term of a raw pointer made from a borrow of a place that terms can name.
+    /// Returns the term of a raw pointer made from a borrow of a place that terms can name, or from another pointer to
+    /// the same address.
     fn address(
         &self,
         state: &TermState,
         memory: &MirMemoryOperation,
         result: MirValueId,
     ) -> Option<ExecutionCondition> {
-        let CheckedMemoryOperationKind::Address { .. } = memory.kind() else {
-            return None;
+        let keeps_address = match memory.kind() {
+            CheckedMemoryOperationKind::Address { .. } => false,
+            CheckedMemoryOperationKind::ByteAddress { .. } | CheckedMemoryOperationKind::Reinterpret { .. } => true,
+            _ => return None,
         };
 
-        let name = match borrow_name(&self.operand(state, &memory.operands()[0]))? {
+        let operand = self.operand(state, &memory.operands()[0]);
+
+        if keeps_address {
+            return Some(operand);
+        }
+
+        let name = match borrow_name(&operand)? {
             BodyValueName::Borrow(path) => BodyValueName::Address(path),
             BodyValueName::Reborrow(operation) => BodyValueName::ReborrowAddress(operation),
             _ => unreachable!("only a borrow names a place"),
         };
 
         Some(body_value(name, self.value_type(result)))
+    }
+
+    /// Returns the name of a raw pointer that still has the type of the place whose address it is.
+    pub(super) fn address_name(&self, state: &TermState, pointer: &MirOperand) -> Option<BodyValueName> {
+        match *self.operand(state, pointer).kind() {
+            ExecutionConditionKind::BodyValue(name, ty) if self.unit.operand_type(pointer) == Some(ty) => Some(name),
+            _ => None,
+        }
     }
 
     /// Returns the place that a raw write stores into, when the body knows it, with the term of the stored value.
@@ -387,13 +404,9 @@ impl<'body> TermAnalysis<'body> {
             return None;
         };
 
-        let place = match self.operand(state, pointer).kind() {
-            ExecutionConditionKind::BodyValue(BodyValueName::Address(path), _) => {
-                self.facts.move_paths().place(self.unit.unit(), *path)
-            }
-            ExecutionConditionKind::BodyValue(BodyValueName::ReborrowAddress(operation), _) => {
-                self.borrowed_place(*operation).clone()
-            }
+        let place = match self.address_name(state, pointer)? {
+            BodyValueName::Address(path) => self.facts.move_paths().place(self.unit.unit(), path),
+            BodyValueName::ReborrowAddress(operation) => self.borrowed_place(operation).clone(),
             _ => return None,
         };
 

@@ -393,8 +393,6 @@ define_diagnostic_kinds! {
     CheckingTargetControlUnsupported,
     /// A compiler-provided atomic operation received an invalid compile-time memory order.
     CheckingInvalidAtomicMemoryOrder,
-    /// A compiler-provided memory operation lacks a required trusted guarantee.
-    CheckingMissingTrustedMemoryGuarantees,
     /// A selected call has no live evidence for its trusted caller obligation.
     CheckingTrustedObligationNotProven,
     /// Available conditions don't establish an ordinary requirement of a selected call.
@@ -407,12 +405,6 @@ define_diagnostic_kinds! {
     CheckingConstantCallPostconditionFailed,
     /// A copy or partial move lacks a contract preserving live trusted guarantees.
     CheckingTrustedWitnessTransferNotProven,
-    /// A compiler-provided memory operation uses invalidated allocation storage.
-    CheckingMemoryOperationAfterDeallocation,
-    /// A compiler-provided memory read has no initialized value of the required type.
-    CheckingUninitializedRawStorage,
-    /// Deallocation would discard initialized raw storage.
-    CheckingDeallocationWithOutstandingObligations,
     /// Callback state reconstruction is outside its matching trusted foreign entry.
     CheckingInvalidCallbackStateContext,
     /// The selected target cannot represent the required alignment.
@@ -945,15 +937,11 @@ impl DiagnosticKind {
             Self::CheckingInvalidTargetControlContract => 7096,
             Self::CheckingTargetControlUnsupported => 7148,
             Self::CheckingInvalidAtomicMemoryOrder => 7097,
-            Self::CheckingMissingTrustedMemoryGuarantees => 7084,
             Self::CheckingTrustedObligationNotProven => 7123,
             Self::CheckingRequirementNotProven => 7149,
             Self::CheckingExecutionRequirementNotProven => 7129,
             Self::CheckingConstantCallRequirementNotProven => 7130,
             Self::CheckingTrustedWitnessTransferNotProven => 7124,
-            Self::CheckingMemoryOperationAfterDeallocation => 7085,
-            Self::CheckingDeallocationWithOutstandingObligations => 7086,
-            Self::CheckingUninitializedRawStorage => 7087,
             Self::CheckingInvalidCallbackStateContext => 7093,
             Self::CheckingIncompatiblePattern => 7021,
             Self::CheckingRefutablePattern => 7022,
@@ -1322,17 +1310,11 @@ impl DiagnosticKind {
             Self::CheckingInvalidTargetControlContract => "checking_invalid_target_control_contract",
             Self::CheckingTargetControlUnsupported => "checking_target_control_unsupported",
             Self::CheckingInvalidAtomicMemoryOrder => "checking_invalid_atomic_memory_order",
-            Self::CheckingMissingTrustedMemoryGuarantees => "checking_missing_trusted_memory_guarantees",
             Self::CheckingTrustedObligationNotProven => "checking_trusted_obligation_not_proven",
             Self::CheckingRequirementNotProven => "checking_requirement_not_proven",
             Self::CheckingExecutionRequirementNotProven => "checking_execution_requirement_not_proven",
             Self::CheckingConstantCallRequirementNotProven => "checking_constant_call_requirement_not_proven",
             Self::CheckingTrustedWitnessTransferNotProven => "checking_trusted_witness_transfer_not_proven",
-            Self::CheckingMemoryOperationAfterDeallocation => "checking_memory_operation_after_deallocation",
-            Self::CheckingUninitializedRawStorage => "checking_uninitialized_raw_storage",
-            Self::CheckingDeallocationWithOutstandingObligations => {
-                "checking_deallocation_with_outstanding_obligations"
-            }
             Self::CheckingInvalidCallbackStateContext => "checking_invalid_callback_state_context",
             Self::CheckingIncompatiblePattern => "checking_incompatible_pattern",
             Self::CheckingRefutablePattern => "checking_refutable_pattern",

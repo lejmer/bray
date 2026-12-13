@@ -1,0 +1,553 @@
+use std::collections::{BTreeSet, HashMap};
+use std::hash::Hash;
+
+use bray_bound_tree::CheckedMemoryOperationKind;
+use bray_ir::{
+    MirBlockId, MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace,
+    MirPlaceEffect, MirStorageId, MirStorageKind, MirTerminatorKind, MirValueId,
+};
+use bray_symbols::{BorrowKind, ExecutionProperty, TypeData, TypeId};
+
+use super::find::BodyPremises;
+use super::operations::ContractCall;
+use super::paths::MetEdge;
+use crate::body::dataflow::BodyLocation;
+use crate::body::loans::is_behind_reference;
+use crate::body::paths::MovePathId;
+use crate::body::terms::{BodyValueName, OtherCode, TermsAt};
+use crate::{ExecutionCondition, ExecutionConditionKind};
+
+/// Where a body got a pointer to raw memory, which says what can reach the memory besides the pointer.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) enum Origin {
+    /// The body allocated the memory.
+    Allocation(MirValueId),
+    /// The memory is a storage of the body itself.
+    Storage(MovePathId),
+    /// What a storage held when the body started, or got from other code, leads to the memory.
+    Reached(MovePathId),
+    /// Code outside the body may know the memory.
+    Outside,
+    /// The memory may be any other memory, because the check doesn't follow which pointer this is.
+    Anywhere,
+}
+
+impl Origin {
+    /// Whether only the body can reach the memory, when nothing in `shared` is handed to other code.
+    fn is_private(self, shared: &Origins) -> bool {
+        matches!(self, Self::Allocation(_) | Self::Storage(_)) && !shared.contains(&self)
+    }
+}
+
+/// Whether a pointer to some memory was made from a pointer that other code got. Other code changes only what it
+/// reaches through the pointers that it got, even where another pointer leads to the same memory.
+pub(super) fn is_handed_over(memory: &Origins, handed: &Origins) -> bool {
+    !memory.is_disjoint(handed)
+        || !memory.is_empty() && handed.contains(&Origin::Anywhere)
+        || !handed.is_empty() && memory.contains(&Origin::Anywhere)
+}
+
+/// Whether two pointers may lead to the same memory, after the body has handed `shared` to other code.
+pub(super) fn may_overlap(left: &Origins, right: &Origins, shared: &Origins) -> bool {
+    left.iter().any(|left| {
+        right.iter().any(|right| {
+            left == right
+                || [left, right].contains(&&Origin::Anywhere)
+                || !left.is_private(shared) && !right.is_private(shared)
+        })
+    })
+}
+
+/// Whether code outside the body may know memory, after the body has handed `shared` to other code.
+pub(super) fn is_known_outside(origins: &Origins, shared: &Origins) -> bool {
+    origins
+        .iter()
+        .any(|origin| matches!(origin, Origin::Outside | Origin::Anywhere) || shared.contains(origin))
+}
+
+pub(super) type Origins = BTreeSet<Origin>;
+
+/// What an operation does to raw memory.
+pub(super) struct MemoryChange {
+    pub(super) kind: MemoryChangeKind,
+    /// The memory that it changes.
+    pub(super) changed: Origins,
+    /// The memory that other code or other memory knows afterwards.
+    pub(super) shared: Origins,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum MemoryChangeKind {
+    /// Other code runs with the memory, and may do anything with it. `outside` says whether it may also do anything with
+    /// memory that code outside the body knows.
+    OtherCode {
+        outside: bool,
+    },
+    /// Code that owns the memory may end it.
+    End,
+    /// Values move out of the memory.
+    MoveOut,
+    /// Values of this type are stored in the memory.
+    Store(TypeId),
+}
+
+/// The origins of the pointers in a body.
+pub(super) struct MemoryOrigins<'find, 'body> {
+    premises: &'find BodyPremises<'body>,
+    /// The origins of what the body's operations and merges name. What a name stands for may lead to several memories.
+    names: HashMap<BodyValueName, Origins>,
+    /// The origins of what each location may leave in the places that it writes.
+    written: HashMap<BodyLocation, Origins>,
+    /// What the names that paths meet with stand for on each of the paths, by the block where they meet.
+    merges: HashMap<MirBlockId, Vec<MetEdge>>,
+    /// Whether the search has seen every name that it can follow.
+    has_seen_names: bool,
+}
+
+impl<'find, 'body> MemoryOrigins<'find, 'body> {
+    pub(super) fn find(premises: &'find BodyPremises<'body>) -> Self {
+        let order = premises.facts.order();
+
+        let merges = order
+            .iter()
+            .filter(|block| premises.facts.entry_count(**block) > 1)
+            .filter_map(|block| Some((*block, premises.met_edges(*block)?)))
+            .collect();
+
+        // Without loops, every name comes before its uses.
+        let has_loops = order.iter().any(|block| premises.starts_loop(*block));
+
+        let mut origins = Self {
+            premises,
+            names: HashMap::new(),
+            written: HashMap::new(),
+            merges,
+            has_seen_names: !has_loops,
+        };
+
+        while origins.add_names() && has_loops {
+            origins.has_seen_names = true;
+        }
+
+        origins
+    }
+
+    /// Returns what the names that paths meet with at a block stand for on each of the paths.
+    pub(super) fn merge(&self, block: MirBlockId) -> Option<&[MetEdge]> {
+        self.merges.get(&block).map(Vec::as_slice)
+    }
+
+    /// Adds the origins of every name in the body, and returns whether some are new.
+    fn add_names(&mut self) -> bool {
+        let premises = self.premises;
+        let mut changed = false;
+
+        for block in premises.facts.order() {
+            let met = self
+                .merge(*block)
+                .into_iter()
+                .flatten()
+                .flat_map(|(_, values)| values)
+                .filter_map(|(name, value)| match name.kind() {
+                    ExecutionConditionKind::BodyValue(name, _) => Some((*name, self.of_term(value))),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+
+            for (name, origins) in met {
+                changed |= add(&mut self.names, name, origins);
+            }
+
+            premises.terms.visit_block(*block, |location, terms| {
+                if let BodyLocation::Operation(id) = location {
+                    changed |= self.add_operation(id, premises.operation(id), terms);
+                }
+            });
+        }
+
+        changed
+    }
+
+    /// Returns the variables of the body that some pointer in it leads to.
+    pub(super) fn addressed(&self) -> Origins {
+        self.names
+            .values()
+            .flatten()
+            .filter(|origin| matches!(origin, Origin::Storage(_)))
+            .copied()
+            .collect()
+    }
+
+    /// Whether a value of a type may lead to raw memory.
+    pub(super) fn leads_to_memory(&self, ty: TypeId) -> bool {
+        !self.premises.pointer_free.contains(&ty)
+    }
+
+    /// Returns the origins of the pointers that a term leads to.
+    pub(super) fn of_term(&self, term: &ExecutionCondition) -> Origins {
+        let mut origins = Origins::new();
+
+        self.add_term(term, &mut origins);
+
+        origins
+    }
+
+    fn add_term(&self, term: &ExecutionCondition, into: &mut Origins) {
+        if let ExecutionConditionKind::BodyValue(name, ty) = term.kind()
+            && (self.leads_to_memory(*ty) || self.borrow_kind(*ty).is_some())
+        {
+            self.add_name(*name, into);
+        }
+
+        for child in term.children() {
+            self.add_term(child, into);
+        }
+    }
+
+    fn add_name(&self, name: BodyValueName, into: &mut Origins) {
+        let paths = self.premises.facts.move_paths();
+
+        match name {
+            BodyValueName::Value(_) | BodyValueName::Written(..) | BodyValueName::Joined(..) => {
+                let is_followed = self.premises.terms.definition(name).is_none_or(|block| {
+                    self.premises.facts.entry_count(block) <= 1 || self.merges.contains_key(&block)
+                });
+
+                let origins = match name {
+                    BodyValueName::Written(location, _) => self.written.get(&location),
+                    name => self.names.get(&name),
+                };
+
+                match origins {
+                    Some(origins) => into.extend(origins),
+                    None if is_followed && !self.has_seen_names => {}
+                    None => {
+                        into.insert(Origin::Anywhere);
+                    }
+                }
+            }
+            BodyValueName::Entry(path) => {
+                into.insert(self.reached(path));
+            }
+            BodyValueName::Borrow(path) | BodyValueName::Address(path) => {
+                into.insert(match self.reached(path) {
+                    Origin::Reached(root) => Origin::Storage(root),
+                    outside => outside,
+                });
+            }
+            BodyValueName::Reborrow(operation) | BodyValueName::ReborrowAddress(operation) => {
+                let place = self.premises.terms.borrowed_place(operation);
+
+                into.insert(self.reached(paths.root(place.storage())));
+            }
+            BodyValueName::Unused(_) | BodyValueName::Inside { .. } => {
+                into.insert(Origin::Outside);
+            }
+        }
+    }
+
+    /// Returns the origin of what a path of the body leads to.
+    fn reached(&self, path: MovePathId) -> Origin {
+        let paths = self.premises.facts.move_paths();
+        let storage = paths.place(self.premises.unit.unit(), path).storage();
+
+        if self.is_static(storage) {
+            Origin::Outside
+        } else {
+            Origin::Reached(paths.root(storage))
+        }
+    }
+
+    fn is_static(&self, storage: MirStorageId) -> bool {
+        let storage = self.premises.unit.storage(storage).expect("a place belongs to its body");
+
+        matches!(storage.kind(), MirStorageKind::Static(_) | MirStorageKind::NativeStatic(_))
+    }
+
+    fn of_operand(&self, operand: &MirOperand, terms: &TermsAt<'_>) -> Origins {
+        let mut origins = self.of_term(&terms.operand(operand));
+
+        origins.extend(self.of_values(operand, terms));
+
+        origins
+    }
+
+    /// Returns the origins of the pointers in an operand and in what it borrows, without the storage that it borrows.
+    fn of_values(&self, operand: &MirOperand, terms: &TermsAt<'_>) -> Origins {
+        if self.leads_to_memory(self.type_of(operand)) {
+            self.of_term(&terms.observed(operand))
+        } else {
+            Origins::new()
+        }
+    }
+
+    /// Returns the origins of the memory that code can change because it gets an operand. A shared borrow lets nobody
+    /// replace what it borrows by a value of another type.
+    fn changed_through(&self, operand: &MirOperand, terms: &TermsAt<'_>) -> Origins {
+        if self.borrow_kind(self.type_of(operand)) == Some(BorrowKind::Shared) {
+            self.of_values(operand, terms)
+        } else {
+            self.of_operand(operand, terms)
+        }
+    }
+
+    fn type_of(&self, operand: &MirOperand) -> TypeId {
+        self.premises
+            .unit
+            .operand_type(operand)
+            .expect("an operand belongs to its body")
+    }
+
+    fn borrow_kind(&self, ty: TypeId) -> Option<BorrowKind> {
+        match self.premises.constants.type_data(ty) {
+            TypeData::Borrow { kind, .. } => Some(*kind),
+            _ => None,
+        }
+    }
+
+    fn of_operands<'a>(&self, operands: impl IntoIterator<Item = &'a MirOperand>, terms: &TermsAt<'_>) -> Origins {
+        operands
+            .into_iter()
+            .flat_map(|operand| self.of_operand(operand, terms))
+            .collect()
+    }
+
+    /// Adds the origins of what an operation results in and of what it leaves in the places that it writes.
+    fn add_operation(&mut self, id: MirOperationId, operation: &MirOperation, terms: &TermsAt<'_>) -> bool {
+        let allocated = match (operation.kind(), operation.result()) {
+            (MirOperationKind::Memory(memory), Some(result)) => match memory.kind() {
+                CheckedMemoryOperationKind::Allocate | CheckedMemoryOperationKind::RawAllocate => {
+                    Some(Origin::Allocation(result))
+                }
+                CheckedMemoryOperationKind::FromExposedAddress { .. } => Some(Origin::Outside),
+                _ => None,
+            },
+            _ => None,
+        };
+
+        let origins = allocated.map_or_else(
+            || {
+                let mut origins = self.of_uses(operation.kind(), |operand| self.of_operand(operand, terms), terms);
+
+                if runs_impure_code(operation) {
+                    origins.insert(Origin::Outside);
+                }
+
+                origins
+            },
+            |origin| Origins::from([origin]),
+        );
+
+        let mut changed = false;
+
+        if let Some(result) = operation.result() {
+            changed |= add(&mut self.names, BodyValueName::Value(result), origins.clone());
+        }
+
+        changed | add(&mut self.written, BodyLocation::Operation(id), origins)
+    }
+
+    /// Returns the origins of what the operands and the places of an operation lead to.
+    fn of_uses(
+        &self,
+        operation: &MirOperationKind,
+        of_operand: impl Fn(&MirOperand) -> Origins,
+        terms: &TermsAt<'_>,
+    ) -> Origins {
+        let mut origins = Origins::new();
+
+        operation.for_each_operand(|operand| origins.extend(of_operand(operand)));
+
+        operation.for_each_place_effect(|storage, projections, _| {
+            let Some(ty) = projections
+                .last()
+                .map(|projection| projection.result_type())
+                .or_else(|| self.premises.unit.storage(storage).map(|storage| storage.ty()))
+            else {
+                return;
+            };
+
+            if self.leads_to_memory(ty) {
+                let place = MirPlace::new(storage, projections.iter().cloned(), ty);
+
+                origins.extend(self.of_term(&terms.place(&place)));
+            }
+        });
+
+        origins
+    }
+
+    /// Returns what an operation does to raw memory.
+    pub(super) fn changes(
+        &self,
+        id: MirOperationId,
+        operation: &MirOperation,
+        terms: &TermsAt<'_>,
+    ) -> Vec<MemoryChange> {
+        let emptied = self.emptied(operation.kind());
+
+        self.accessed(id, operation.kind(), terms).into_iter().chain(emptied).collect()
+    }
+
+    /// Returns the change of the body's own storage that loses its value.
+    fn emptied(&self, operation: &MirOperationKind) -> Option<MemoryChange> {
+        let mut changed = Origins::new();
+
+        operation.for_each_place_effect(|storage, projections, effect| {
+            if matches!(effect, MirPlaceEffect::Move | MirPlaceEffect::End) && !is_behind_reference(projections) {
+                changed.insert(Origin::Storage(self.premises.facts.move_paths().root(storage)));
+            }
+        });
+
+        (!changed.is_empty()).then(|| MemoryChange {
+            kind: MemoryChangeKind::MoveOut,
+            changed,
+            shared: Origins::new(),
+        })
+    }
+
+    fn accessed(&self, id: MirOperationId, kind: &MirOperationKind, terms: &TermsAt<'_>) -> Option<MemoryChange> {
+        if let MirOperationKind::Memory(memory) = kind {
+            if let Some(change) = self.access(memory, terms) {
+                return Some(change);
+            }
+
+            if leaves_memory(memory.kind()) {
+                return None;
+            }
+        }
+
+        if let MirOperationKind::Store { destination, value, .. } = kind
+            && (is_behind_reference(destination.projections()) || self.is_static(destination.storage()))
+        {
+            return Some(MemoryChange {
+                kind: MemoryChangeKind::OtherCode { outside: false },
+                changed: Origins::new(),
+                shared: self.of_operand(value, terms),
+            });
+        }
+
+        let outside = match self.premises.terms.other_code(id, kind) {
+            OtherCode::None => return None,
+            OtherCode::WritesArguments => false,
+            OtherCode::WritesAnything => !matches!(kind, MirOperationKind::Memory(memory)
+                    if !matches!(memory.kind(), CheckedMemoryOperationKind::InlineAssembly { .. })),
+        };
+
+        let changed = self.of_uses(kind, |operand| self.changed_through(operand, terms), terms);
+
+        Some(MemoryChange {
+            kind: MemoryChangeKind::OtherCode { outside },
+            shared: if outside {
+                changed.clone()
+            } else {
+                Origins::new()
+            },
+            changed,
+        })
+    }
+
+    /// Returns what a raw memory access through a pointer does.
+    fn access(&self, memory: &MirMemoryOperation, terms: &TermsAt<'_>) -> Option<MemoryChange> {
+        let operands = memory.operands();
+
+        let (kind, pointer, stored) = match memory.kind() {
+            CheckedMemoryOperationKind::Copy { pointee, .. } => {
+                (MemoryChangeKind::Store(*pointee), 1, Some(&operands[0]))
+            }
+            CheckedMemoryOperationKind::Write { pointee }
+            | CheckedMemoryOperationKind::VolatileWrite { pointee, .. } => {
+                (MemoryChangeKind::Store(*pointee), 0, operands.get(1))
+            }
+            kind => {
+                kind.moving_read_type()?;
+
+                (MemoryChangeKind::MoveOut, 0, None)
+            }
+        };
+
+        Some(MemoryChange {
+            kind,
+            changed: self.of_operand(&operands[pointer], terms),
+            shared: self.of_operands(stored, terms),
+        })
+    }
+
+    /// Returns what happens to raw memory between a terminator and its successors.
+    pub(super) fn change_between(&self, terminator: &MirTerminatorKind, terms: &TermsAt<'_>) -> Option<MemoryChange> {
+        let changed = match terminator {
+            MirTerminatorKind::Suspend { .. } => Origins::new(),
+            MirTerminatorKind::InlineAssembly(assembly) => self.of_operand(assembly.inputs(), terms),
+            _ => return None,
+        };
+
+        Some(MemoryChange {
+            kind: MemoryChangeKind::OtherCode { outside: true },
+            shared: changed.clone(),
+            changed,
+        })
+    }
+}
+
+/// Adds origins to those of a key, and returns whether some are new.
+fn add<Key: Eq + Hash>(into: &mut HashMap<Key, Origins>, key: Key, origins: Origins) -> bool {
+    let known = into.entry(key).or_default();
+    let before = known.len();
+
+    known.extend(origins);
+
+    known.len() > before
+}
+
+/// Whether an operation only reads raw memory, makes pointers to it, or changes it in the way that its contract says.
+const fn leaves_memory(operation: &CheckedMemoryOperationKind) -> bool {
+    use CheckedMemoryOperationKind as Kind;
+
+    matches!(
+        operation,
+        Kind::UninitNew { .. }
+            | Kind::UninitFrom { .. }
+            | Kind::UninitPointer { .. }
+            | Kind::BorrowFrom { .. }
+            | Kind::Address { .. }
+            | Kind::Null { .. }
+            | Kind::IsNull { .. }
+            | Kind::Offset { .. }
+            | Kind::ByteAddress { .. }
+            | Kind::Reinterpret { .. }
+            | Kind::CallableFromPointer { .. }
+            | Kind::PointerFromCallable { .. }
+            | Kind::Read { .. }
+            | Kind::VolatileRead { .. }
+            | Kind::LayoutQuery { .. }
+            | Kind::RawAllocate
+            | Kind::RawDeallocate
+            | Kind::Allocate
+            | Kind::Deallocate
+            | Kind::RawBufferAllocate
+            | Kind::RawBufferCapacity
+            | Kind::RawBufferInitializedCount
+            | Kind::RawBufferPointer
+            | Kind::RawBufferInitializedSlice
+            | Kind::RawBufferInitializedSliceMut
+            | Kind::RawBufferSparePointer { .. }
+            | Kind::ByteBufferRead
+            | Kind::SequenceLength
+            | Kind::CompareAddress { .. }
+            | Kind::TargetFeatureEnabled { .. }
+            | Kind::SpinLoopHint
+            | Kind::AtomicLoad { .. }
+    )
+}
+
+/// Whether an operation runs code that may hand out memory from outside the body.
+fn runs_impure_code(operation: &MirOperation) -> bool {
+    let is_pure = ContractCall::of(operation)
+        .is_some_and(|call| call.behaviors.body().execution_properties().contains(&ExecutionProperty::Pure));
+
+    !is_pure
+        && matches!(
+            operation.kind(),
+            MirOperationKind::Call(_) | MirOperationKind::Async(_) | MirOperationKind::Host(_)
+        )
+}

@@ -16,6 +16,10 @@ pub struct BodyTypes {
     pub(super) values: ValueTypes,
     /// The function that gives the length of a slice, and the type of its result.
     pub(super) length: Option<(CallableInstanceData, ExecutionCallResult)>,
+    /// The types of the values that the body and its conditions speak of.
+    pub(super) described: BTreeSet<TypeId>,
+    /// The types whose values lead to no raw memory. Any other type may.
+    pub(super) pointer_free: BTreeSet<TypeId>,
 }
 
 impl BodyTypes {
@@ -77,6 +81,8 @@ impl BodyTypes {
 
         types.extend(callees.constant_types().values());
 
+        let mut described = types.clone();
+
         // The term of a reference stands for what it reaches, so it has the parts and the values of that type.
         let mut names = BTreeMap::<TypeId, Vec<TypeId>>::new();
 
@@ -93,6 +99,9 @@ impl BodyTypes {
 
         result.add_sizes(request, &known, length.map(|(length, _)| length))?;
 
+        result.add_memory_predicates(request);
+        described.extend(&known);
+
         for ((owner, part), ty) in result.parts.clone() {
             let names = names.get(&owner).into_iter().flatten();
 
@@ -105,7 +114,24 @@ impl BodyTypes {
             result.scalars.extend(names.map(|name| (*name, scalar.clone())));
         }
 
-        Ok(Self { values: result, length })
+        Ok(Self {
+            values: result,
+            length,
+            described,
+            pointer_free: BTreeSet::new(),
+        })
+    }
+
+    /// Says which of the types in the body and its conditions lead to no raw memory.
+    pub fn with_pointer_free(mut self, types: BTreeSet<TypeId>) -> Self {
+        self.pointer_free = types;
+
+        self
+    }
+
+    /// Returns the types of the values that the body and its conditions speak of.
+    pub const fn described(&self) -> &BTreeSet<TypeId> {
+        &self.described
     }
 
     /// Whether the types say something that depends on the width of a pointer.

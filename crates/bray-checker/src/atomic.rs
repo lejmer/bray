@@ -63,32 +63,6 @@ pub(crate) const fn diagnostic_hook(hook: ImplementationHook) -> Option<Diagnost
     })
 }
 
-pub(crate) const fn diagnostic_checked_operation(
-    kind: &CheckedMemoryOperationKind,
-) -> Option<DiagnosticMemoryOperation> {
-    use DiagnosticMemoryOperation as Operation;
-
-    Some(match kind {
-        CheckedMemoryOperationKind::AtomicInitialize { .. } => Operation::AtomicInitialization,
-        CheckedMemoryOperationKind::AtomicLoad { .. } => Operation::AtomicLoad,
-        CheckedMemoryOperationKind::AtomicStore { .. } => Operation::AtomicStore,
-        CheckedMemoryOperationKind::AtomicExchange { .. } => Operation::AtomicExchange,
-        CheckedMemoryOperationKind::AtomicCompareExchange { weak: false, .. } => Operation::AtomicCompareExchange,
-        CheckedMemoryOperationKind::AtomicCompareExchange { weak: true, .. } => Operation::AtomicCompareExchangeWeak,
-        CheckedMemoryOperationKind::AtomicFetch { kind: AtomicFetchKind::Add, .. } => Operation::AtomicFetchAdd,
-        CheckedMemoryOperationKind::AtomicFetch { kind: AtomicFetchKind::Subtract, .. } => {
-            Operation::AtomicFetchSubtract
-        }
-        CheckedMemoryOperationKind::AtomicFetch { kind: AtomicFetchKind::And, .. } => Operation::AtomicFetchAnd,
-        CheckedMemoryOperationKind::AtomicFetch { kind: AtomicFetchKind::Or, .. } => Operation::AtomicFetchOr,
-        CheckedMemoryOperationKind::AtomicFetch { kind: AtomicFetchKind::Xor, .. } => Operation::AtomicFetchXor,
-        CheckedMemoryOperationKind::AtomicWait { .. } => Operation::AtomicWait,
-        CheckedMemoryOperationKind::AtomicNotify { all: false, .. } => Operation::AtomicNotifyOne,
-        CheckedMemoryOperationKind::AtomicNotify { all: true, .. } => Operation::AtomicNotifyAll,
-        _ => return None,
-    })
-}
-
 pub(crate) fn classify_atomic_operation<C>(
     request: CheckerUnitView<'_, C>,
     hook: ImplementationHook,

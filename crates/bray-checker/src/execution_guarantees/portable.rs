@@ -454,7 +454,7 @@ pub fn execution_condition_from_term(
         .map(|input| ExecutionCondition::new(crate::ExecutionConditionKind::Input(super::ValueName::from(input))))
         .collect::<Vec<_>>();
 
-    decode(values, term, &inputs)
+    decode_references(values, term, &inputs)
 }
 
 /// Restores predicates carried by an opaque callable type using positional input identities.
@@ -471,20 +471,32 @@ pub fn execution_condition_from_type_term(
         })
         .collect::<Vec<_>>();
 
-    decode(values, term, &inputs)
+    decode_references(values, term, &inputs)
 }
 
+/// Restores a condition over inputs that keep each reference apart from what it leads to.
+pub(crate) fn decode_references(
+    values: &SemanticValueStore,
+    term: ConstantTermId,
+    inputs: &[ExecutionCondition],
+) -> Result<ExecutionCondition, SemanticValueStoreError> {
+    let inputs = Inputs {
+        current: inputs,
+        entry: None,
+        call: None,
+        has_references: true,
+    };
+
+    decode_part(values, term, inputs, &mut HashMap::new())
+}
+
+/// Restores a condition over the values in a body, where a reference stands for what it leads to.
 pub(crate) fn decode(
     values: &SemanticValueStore,
     term: ConstantTermId,
     inputs: &[ExecutionCondition],
 ) -> Result<ExecutionCondition, SemanticValueStoreError> {
-    decode_part(
-        values,
-        term,
-        Inputs { current: inputs, entry: None, call: None },
-        &mut HashMap::new(),
-    )
+    decode_part(values, term, Inputs::new(inputs), &mut HashMap::new())
 }
 
 /// Restores the condition of a completed call. What it says about the start of the call speaks of `entry`.
@@ -494,12 +506,9 @@ pub(crate) fn decode_completion(
     inputs: &[ExecutionCondition],
     entry: &[ExecutionCondition],
 ) -> Result<ExecutionCondition, SemanticValueStoreError> {
-    decode_part(
-        values,
-        term,
-        Inputs { current: inputs, entry: Some(entry), call: None },
-        &mut HashMap::new(),
-    )
+    let inputs = Inputs { entry: Some(entry), ..Inputs::new(inputs) };
+
+    decode_part(values, term, inputs, &mut HashMap::new())
 }
 
 /// Restores what the body of a `const` function establishes for the numbered call to it. `inputs` ends with the result.
@@ -511,9 +520,9 @@ pub(crate) fn decode_body_facts<'a>(
     call: u32,
 ) -> impl Iterator<Item = Result<ExecutionCondition, SemanticValueStoreError>> {
     let inputs = Inputs {
-        current: inputs,
         entry: Some(entry),
         call: Some(call),
+        ..Inputs::new(inputs)
     };
 
     let mut parts = HashMap::new();
@@ -529,6 +538,19 @@ struct Inputs<'a> {
     entry: Option<&'a [ExecutionCondition]>,
     /// The call that the condition comes from, when the body of its callee establishes the condition.
     call: Option<u32>,
+    /// Whether a reference is apart from what it leads to.
+    has_references: bool,
+}
+
+impl<'a> Inputs<'a> {
+    const fn new(current: &'a [ExecutionCondition]) -> Self {
+        Self {
+            current,
+            entry: None,
+            call: None,
+            has_references: false,
+        }
+    }
 }
 
 /// Decodes each part once, even when the term uses it many times.
@@ -606,6 +628,12 @@ fn decode_term(
         } => ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(decode_part(
             values, *operand, inputs, parts,
         )?))),
+        ConstantTermData::Unary {
+            operation:
+                bray_symbols::ConstantUnaryOperation::BorrowObservation
+                | bray_symbols::ConstantUnaryOperation::ValueDescriptorObservation,
+            operand,
+        } if !inputs.has_references => decode_part(values, *operand, inputs, parts)?,
         ConstantTermData::Unary {
             operation: bray_symbols::ConstantUnaryOperation::BorrowObservation,
             operand,

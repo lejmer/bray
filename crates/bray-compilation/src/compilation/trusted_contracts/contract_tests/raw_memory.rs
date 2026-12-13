@@ -433,7 +433,7 @@ fn raw_retirement_keeps_owned_and_shared_borrowed_storage() {
         (
             "Owner",
             "_ = trusted core.memory.read<u8>(owner.pointer);",
-            Some(DiagnosticKind::CheckingMemoryOperationAfterDeallocation),
+            Some(DiagnosticKind::CheckingTrustedObligationNotProven),
         ),
     ] {
         let source = r#"
@@ -495,87 +495,6 @@ fn raw_retirement_keeps_owned_and_shared_borrowed_storage() {
         if let Some(expected) = expected {
             bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(), expected);
         }
-    }
-}
-
-#[test]
-fn nested_raw_retirement_carries_only_definite_prior_consumption() {
-    for (body, capabilities, valid) in [
-        (
-            "let value = trusted core.memory.read<Value>(pointer); _ = value;",
-            "manual_alloc, raw_memory, unchecked_init",
-            true,
-        ),
-        (
-            "if should_consume { _ = trusted core.memory.read<Value>(pointer); }",
-            "manual_alloc, raw_memory, unchecked_init",
-            false,
-        ),
-        (
-            "let value = trusted core.memory.read<Value>(pointer); trusted core.memory.write<Value>(pointer, value);",
-            "manual_alloc, raw_memory, unchecked_init",
-            false,
-        ),
-    ] {
-        let source = format!(
-            r#"
-            trusted module app;
-
-            using core.memory;
-
-            struct Value
-            {{
-                payload: u64;
-
-                destruct() executes(pure, total)
-                {{
-                }}
-            }}
-
-            trusted func retire(pos pointer: DataPointer<u8>)
-                requires(trusted core.memory.owned_allocation(
-                    pointer = pointer,
-                    bytes = 1,
-                    align = 1
-                ))
-                uses(manual_alloc)
-            {{
-                trusted core.memory.deallocate(
-                    pointer,
-                    bytes = 1,
-                    align = 1
-                );
-            }}
-
-            trusted func probe(pos pointer: DataPointer<Value>, pos should_consume: bool)
-                requires(
-                    trusted core.memory.owned_allocation(
-                        pointer = core.memory.byte_address<Value>(pointer),
-                        bytes = 1,
-                        align = 1
-                    ),
-                    trusted core.memory.valid_read<Value>(pointer = pointer, count = 1),
-                    trusted core.memory.valid_write<Value>(pointer = pointer, count = 1),
-                    trusted core.memory.aligned_for<Value>(pointer = pointer)
-                )
-                uses({capabilities})
-            {{
-                trusted core.memory.write<Value>(pointer, {{ payload = 1 }});
-                {body}
-                trusted retire(core.memory.byte_address<Value>(pointer));
-            }}
-            "#
-        );
-
-        let application = compilation(&source);
-
-        let checked = crate::test_support::source_function_lowering(&application, "probe");
-
-        bray_testing::assert_goal_state_diagnostic_outcome(
-            checked.diagnostics(),
-            (!valid).then_some(DiagnosticKind::CheckingDeallocationWithOutstandingObligations),
-            &source,
-        );
     }
 }
 
@@ -925,11 +844,7 @@ fn raw_extraction_transfers_a_complete_nullable_witness() {
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();
 
-        let expected = (!valid).then_some(if extra_read.is_empty() {
-            DiagnosticKind::CheckingTrustedObligationNotProven
-        } else {
-            DiagnosticKind::CheckingUninitializedRawStorage
-        });
+        let expected = (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven);
 
         bray_testing::assert_goal_state_diagnostic_outcome(diagnostics, expected, &source);
 

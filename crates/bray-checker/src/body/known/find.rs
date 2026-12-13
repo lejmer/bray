@@ -1,5 +1,7 @@
-use bray_ir::{MirBlock, MirBlockId, MirCallReportEdge, MirOperationId, MirTerminatorKind, MirUnit};
-use bray_symbols::{CallableInstanceData, SemanticValueStore, SemanticValueStoreError};
+use std::collections::BTreeSet;
+
+use bray_ir::{MirBlock, MirBlockId, MirCallReportEdge, MirOperation, MirOperationId, MirTerminatorKind, MirUnit};
+use bray_symbols::{CallableInstanceData, SemanticValueStore, SemanticValueStoreError, TypeId};
 
 use super::calls::CalleeBodies;
 use super::inputs::BodyInput;
@@ -73,6 +75,8 @@ pub(in crate::body) struct BodyPremises<'body> {
     pub(in crate::body) groups: FactGroups,
     /// The function that gives the length of a slice, and the type of its result.
     pub(in crate::body) length: Option<(CallableInstanceData, ExecutionCallResult)>,
+    /// The types of the body whose values lead to no raw memory.
+    pub(in crate::body) pointer_free: BTreeSet<TypeId>,
     /// What the conditions in the body's proofs say by naming calls to `const` functions.
     pub(in crate::body) callees: CalleeBodies<'body>,
 }
@@ -217,7 +221,7 @@ impl BodyPremises<'_> {
     /// trusted evidence speaks of is within the size limit.
     pub(super) fn held(&self, condition: &ExecutionCondition) -> impl Iterator<Item = Fact> {
         std::iter::once(condition.ordinary_part(true))
-            .chain(self.groups.types().size_bounds(condition))
+            .chain(self.groups.types().size_bounds(self.constants, condition))
             .map(|condition| (condition, true))
     }
 
@@ -244,6 +248,10 @@ impl BodyPremises<'_> {
                 operation.holding(completes).for_each(&mut *visit);
             }
         }
+    }
+
+    pub(super) fn operation(&self, id: MirOperationId) -> &MirOperation {
+        self.unit.operation(id).unwrap_or_else(|| panic!("{id:?} belongs to its body"))
     }
 
     pub(in crate::body) fn block(&self, block: MirBlockId) -> &MirBlock {

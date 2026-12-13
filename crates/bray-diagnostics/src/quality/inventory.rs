@@ -894,9 +894,6 @@ impl DiagnosticKind {
                 &[CallbackStateProblem],
                 note_components!(&[CallbackStateProblem], DiagnosticNoteKind::CallbackStateRequirements),
             ),
-            Self::CheckingMissingTrustedMemoryGuarantees => {
-                Self::quality_source(&[MemoryOperation], primary_components!(&[MemoryOperation]))
-            }
             Self::CheckingExecutionRequirementNotProven
             | Self::CheckingTrustedObligationNotProven
             | Self::CheckingRequirementNotProven => {
@@ -909,17 +906,6 @@ impl DiagnosticKind {
             Self::CheckingConstantCallRequirementNotProven | Self::CheckingConstantCallPostconditionFailed => {
                 Self::quality_source(&[ExpressionCategory], primary_components!(&[ExpressionCategory]))
             }
-            Self::CheckingMemoryOperationAfterDeallocation => Self::quality_source(
-                &[MemoryOperation],
-                related_components!(&[MemoryOperation], DiagnosticRelatedLocationKind::DeallocationOrigin),
-            ),
-            Self::CheckingUninitializedRawStorage => {
-                Self::quality_source(&[MemoryOperation], primary_components!(&[MemoryOperation]))
-            }
-            Self::CheckingDeallocationWithOutstandingObligations => Self::quality_source(
-                &[MemoryOperation],
-                related_components!(&[MemoryOperation], DiagnosticRelatedLocationKind::InitializationOrigin),
-            ),
             Self::CheckingMissingMutationAuthority
             | Self::CheckingMissingStorageOwnership
             | Self::CheckingInactiveUnionPayload => {

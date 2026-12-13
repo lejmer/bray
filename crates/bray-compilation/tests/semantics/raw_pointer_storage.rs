@@ -48,23 +48,6 @@ func main()
 }
 
 #[test]
-fn raw_pointer_assignment_preserves_addressed_storage_initialization() {
-    assert_standard_memory_body_has_no_diagnostic(
-        r#"trusted module std.test;
-
-using std.memory;
-trusted func main(pos value: &usize) -> usize uses(raw_memory)
-{
-    let pointer: DataPointer<usize> = std.memory.address_of<usize>(value);
-
-    return trusted std.memory.read<usize>(pointer);
-}
-"#,
-        DiagnosticKind::CheckingUninitializedRawStorage,
-    );
-}
-
-#[test]
 fn borrow_of_recovered_storage_preserves_the_original_diagnostic() {
     let source = r#"trusted module std.test;
 

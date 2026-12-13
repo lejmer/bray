@@ -671,17 +671,6 @@ impl State {
         self.deallocate(pointer.as_ref(), origin)
     }
 
-    pub(in crate::analysis::storage_flow) fn deallocation_duty_origins(
-        &self,
-        pointer: Option<&ValueBinding>,
-    ) -> Vec<BoundExpressionId> {
-        let references = captured_address(pointer);
-
-        self.outstanding_storage(&self.affected_targets(&references))
-            .flat_map(|contents| contents.pending.values().flatten().copied())
-            .collect()
-    }
-
     fn outstanding_storage<'a>(&'a self, targets: &'a [Target]) -> impl Iterator<Item = &'a Contents> + 'a {
         targets
             .iter()
@@ -705,45 +694,6 @@ impl State {
                     })
                     .map(move |ty| StorageDischarge { cell: cell.clone(), ty })
             })
-    }
-
-    /// Retains the actual duties not transferred before this reached retirement.
-    pub(in crate::analysis::storage_flow) fn retirement_obligations(
-        &self,
-        target: &Target,
-        discharged: &[StorageDischarge],
-        occurrence: Option<BoundExecutionSite>,
-    ) -> Option<Vec<BoundExpressionId>> {
-        let mut outstanding = self
-            .retirement_payloads(target, occurrence)
-            .iter()
-            .filter(|(candidate, contents)| {
-                !contents.pending.is_empty()
-                    && self.target_relationship(target, candidate) != bray_bound_tree::StorageRelationship::Disjoint
-            })
-            .flat_map(|(candidate, contents)| {
-                contents
-                    .pending
-                    .iter()
-                    .filter(move |(ty, _)| {
-                        !(candidate.is_exact()
-                            && discharged.iter().any(|duty| {
-                                // The routed discharge is the typed transfer evidence. The
-                                // source cell may already have been retired in this state.
-                                if &duty.cell == candidate {
-                                    duty.ty == **ty
-                                } else {
-                                    duty.cell.contains_storage(candidate)
-                                }
-                            }))
-                    })
-                    .map(|(_, origins)| origins)
-            })
-            .peekable();
-
-        outstanding.peek()?;
-
-        Some(outstanding.flatten().copied().collect())
     }
 
     fn retirement_payloads(

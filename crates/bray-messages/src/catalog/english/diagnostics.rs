@@ -922,26 +922,6 @@ const CHECKING_INVALID_CALLBACK_STATE_CONTEXT: &[MessageTemplatePart] = &[Messag
     DiagnosticArgName::CallbackStateProblem,
 )];
 
-const CHECKING_MISSING_TRUSTED_MEMORY_GUARANTEES: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Arg(DiagnosticArgName::MemoryOperation),
-    MessageTemplatePart::Text(" requires trusted memory guarantees"),
-];
-
-const CHECKING_MEMORY_OPERATION_AFTER_DEALLOCATION: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Arg(DiagnosticArgName::MemoryOperation),
-    MessageTemplatePart::Text(" uses an invalidated allocation"),
-];
-
-const CHECKING_UNINITIALIZED_RAW_STORAGE: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Arg(DiagnosticArgName::MemoryOperation),
-    MessageTemplatePart::Text(" reads raw storage without an initialized value"),
-];
-
-const CHECKING_DEALLOCATION_WITH_OUTSTANDING_OBLIGATIONS: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Arg(DiagnosticArgName::MemoryOperation),
-    MessageTemplatePart::Text(" cannot release raw storage while initialized values remain"),
-];
-
 const BINDING_INVALID_CALLABLE_ABI: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("callable ABI directive "),
     MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
@@ -2688,9 +2668,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingInvalidCallbackStateContext => {
             MessageTemplate::new(CHECKING_INVALID_CALLBACK_STATE_CONTEXT)
         }
-        DiagnosticKind::CheckingMissingTrustedMemoryGuarantees => {
-            MessageTemplate::new(CHECKING_MISSING_TRUSTED_MEMORY_GUARANTEES)
-        }
         DiagnosticKind::CheckingTrustedWitnessTransferNotProven => {
             MessageTemplate::new(&[MessageTemplatePart::Arg(DiagnosticArgName::WitnessTransfer)])
         }
@@ -2747,13 +2724,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
                 MessageTemplatePart::Text("cannot establish "),
                 MessageTemplatePart::Arg(DiagnosticArgName::ContractObligation),
             ])
-        }
-        DiagnosticKind::CheckingMemoryOperationAfterDeallocation => {
-            MessageTemplate::new(CHECKING_MEMORY_OPERATION_AFTER_DEALLOCATION)
-        }
-        DiagnosticKind::CheckingUninitializedRawStorage => MessageTemplate::new(CHECKING_UNINITIALIZED_RAW_STORAGE),
-        DiagnosticKind::CheckingDeallocationWithOutstandingObligations => {
-            MessageTemplate::new(CHECKING_DEALLOCATION_WITH_OUTSTANDING_OBLIGATIONS)
         }
         DiagnosticKind::BindingInvalidCallableAbi => MessageTemplate::new(BINDING_INVALID_CALLABLE_ABI),
         DiagnosticKind::BindingDuplicateCallableAbi => MessageTemplate::new(BINDING_DUPLICATE_CALLABLE_ABI),

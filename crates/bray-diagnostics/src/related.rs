@@ -62,12 +62,8 @@ pub enum DiagnosticRelatedLocationKind {
     LentInput,
     /// The expression that moved storage before the reported use.
     MoveOrigin,
-    /// The operation that created the allocation involved in the failure.
-    AllocationOrigin,
-    /// The operation that initialized a value still tracked in raw storage.
-    InitializationOrigin,
-    /// The operation that invalidated the allocation before the reported access.
-    DeallocationOrigin,
+    /// The operation after which a trusted condition no longer counts as established.
+    TrustedEvidenceEnd,
     /// The earlier dependency selection that conflicts with the primary selection.
     ConflictingDependency,
     /// A stored member that participates in the rejected representation layout.
@@ -96,9 +92,7 @@ impl DiagnosticRelatedLocationKind {
             Self::DependencyStorageOrigin => "dependency_storage_origin",
             Self::LentInput => "lent_input",
             Self::MoveOrigin => "move_origin",
-            Self::AllocationOrigin => "allocation_origin",
-            Self::InitializationOrigin => "initialization_origin",
-            Self::DeallocationOrigin => "deallocation_origin",
+            Self::TrustedEvidenceEnd => "trusted_evidence_end",
             Self::ConflictingDependency => "conflicting_dependency",
             Self::RepresentationMember => "representation_member",
             Self::NonCopyableMember => "non_copyable_member",
