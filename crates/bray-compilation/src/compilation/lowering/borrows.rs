@@ -12,7 +12,7 @@ use bray_ir::{
 };
 use bray_symbols::{
     AnySymbolId, BorrowKind, BorrowsEntry, CallableSignatureQuery, CallableSymbolId, DeclaredStorageShape,
-    NamedTypeSymbolId, ReceiverMode, SelfTypeContext, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
+    GenericArgument, NamedTypeSymbolId, ReceiverMode, SelfTypeContext, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -379,8 +379,8 @@ impl Compilation {
         Ok(contains)
     }
 
-    /// Returns whether some field of a named type can contain it. A type reached again through its own fields adds
-    /// nothing its other fields don't.
+    /// Returns whether some field of a named type can contain it. A type reached again through its own fields has the same
+    /// fields, so only its generic arguments can add something.
     fn fields_may_contain(
         &self,
         definition: NamedTypeSymbolId,
@@ -389,6 +389,16 @@ impl Compilation {
         known: &mut TypeContents,
     ) -> Result<bool, FactQueryError> {
         if !visiting.insert(definition) {
+            let substitution = self.semantic_value_store()?.generic_substitution_data(substitution);
+
+            for binding in substitution.bindings() {
+                if let GenericArgument::Type(argument) = binding.argument()
+                    && self.may_contain_within(argument, visiting, known)?
+                {
+                    return Ok(true);
+                }
+            }
+
             return Ok(false);
         }
 

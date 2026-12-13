@@ -529,3 +529,31 @@ fn a_default_hands_on_the_borrows_of_earlier_arguments() {
         None,
     );
 }
+
+#[test]
+fn a_generic_type_inside_itself_can_hold_a_borrow() {
+    const NESTED: &str = r#"
+        func nest(pos item: &Item) -> Slot<Slot<(&Item)>> { return { item = { item = item } }; }
+        func hold(pos nested: Slot<Slot<(&Item)>>) {}
+    "#;
+
+    assert_borrows(
+        &format!("{NESTED} func caller() {{ let mut item: Item = {{ id = 1 }}; hold(nest(&item)); item.id = 2; }}"),
+        true,
+    );
+
+    assert_borrows(
+        &format!(
+            "{NESTED} func caller() {{ let mut item: Item = {{ id = 1 }}; let nested = nest(&item); item.id = 2; hold(nested); }}"
+        ),
+        false,
+    );
+
+    assert_rejected(
+        &format!(
+            "{NESTED} func caller() -> Slot<Slot<(&Item)>> {{ let item: Item = {{ id = 1 }}; return nest(&item); }}"
+        ),
+        DiagnosticKind::CheckingEscapingStorageDependency,
+        None,
+    );
+}
