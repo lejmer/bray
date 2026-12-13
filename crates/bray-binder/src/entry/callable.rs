@@ -17,7 +17,11 @@ where
     C: BindingQueryContext + ?Sized,
     C::SymbolSemantics: SymbolQueryProvider<CallableSignatureQuery>,
 {
-    let body = anchored_descendant::<_, CallableBodyBlockExpressionSyntax>(binding_context, key.source().syntax())
+    // A lambda in a default value or a clause has a body too, and stands before the body of the declaration.
+    let body = key
+        .source()
+        .syntax()
+        .find_child::<CallableBodyBlockExpressionSyntax>(binding_context.syntax())
         .ok_or_else(|| missing_syntax(&key))?;
 
     let mut binder = super::support::create_binder(binding_context, unit, key)?;

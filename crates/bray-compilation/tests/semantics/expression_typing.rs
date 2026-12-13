@@ -680,3 +680,25 @@ func main()
         );
     }
 }
+
+#[test]
+fn a_lambda_in_a_default_value_does_not_replace_the_body() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        const func described(pos value: usize = (const lambda(pos inner: usize) -> usize { return inner; })(1)) -> i32
+        {
+            return -1;
+        }
+
+        const DESCRIBED: i32 = described();
+    "#,
+    );
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+}

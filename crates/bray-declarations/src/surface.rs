@@ -1,6 +1,7 @@
 use bray_source::{SourceId, TextRange};
 use bray_syntax::{
-    SourceSyntaxNode, SyntaxCast, SyntaxKind, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node,
+    SourceSyntaxNode, SyntaxCast, SyntaxKind, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent, walk_direct_child_nodes,
+    walk_syntax_node,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -108,6 +109,25 @@ impl SyntaxAnchor {
     /// Returns whether the anchored syntax node contains parser recovery.
     pub const fn is_recovered(self) -> bool {
         self.is_recovered
+    }
+
+    /// Resolves the first direct child of `T` within this exact anchored syntax node.
+    pub fn find_child<T: SyntaxCast>(self, syntax: &SyntaxTree) -> Option<T> {
+        let root = syntax.find_node(self.source_id, self.syntax_kind, self.full_range, self.is_recovered)?;
+
+        let mut result = None;
+
+        walk_direct_child_nodes(&root, |child| {
+            result = child.cast();
+
+            if result.is_some() {
+                SyntaxWalkControl::Stop
+            } else {
+                SyntaxWalkControl::Continue
+            }
+        });
+
+        result
     }
 
     /// Resolves the first descendant of `T` within this exact anchored syntax node.
