@@ -109,7 +109,8 @@ impl Reach {
         let mut exposed = unit
             .storages_with_ids()
             .filter(|(_, storage)| {
-                matches!(storage.kind(), MirStorageKind::Static(_) | MirStorageKind::NativeStatic(_))
+                // A static of the language never changes. Other code can write to a native one.
+                matches!(storage.kind(), MirStorageKind::NativeStatic(_))
             })
             .map(|(id, storage)| MirPlace::new(id, [], storage.ty()))
             .collect::<Vec<_>>();

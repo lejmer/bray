@@ -170,13 +170,14 @@ impl BodyPremises<'_> {
             .filter_map(|block| Some((*block, self.owner_edges(&owners, *block)?)))
             .collect();
 
-        let calls = self.owners_of_calls(&owners, |_| false);
+        let calls = self.owners_of_calls(&owners, |_, _| false);
 
         Ok((reached, Cow::Owned(self.with_owners(known, &calls, &edges)?)))
     }
 }
 
-fn argument(position: usize) -> ExecutionCondition {
+/// Returns the name that the conditions for callers give an input, or the result after the last one.
+pub(super) fn argument(position: usize) -> ExecutionCondition {
     let position = SymbolOrdinal::new(u32::try_from(position).expect("the inputs of a callable fit in u32"));
 
     ExecutionCondition::new(ExecutionConditionKind::Input(ValueName::argument(position)))

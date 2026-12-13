@@ -224,13 +224,7 @@ impl<'a> ConditionEncoder<'a> {
                 // The semantic store owns the immutable literal independently of this condition.
                 ConstantTermData::Value(values.intern_constant_value(value.as_ref().clone())?)
             }
-            K::Input(name) => {
-                let ValueOrigin::Argument(ordinal) = name.root else {
-                    return encode_input(values, name, self.inputs);
-                };
-
-                ConstantTermData::CallableArgument(ordinal)
-            }
+            K::Input(name) => return encode_input(values, name, self.inputs),
             K::BodyValue(..) | K::JoinPath(_) | K::Constructed(..) | K::Tagged(..) if self.names.is_some() => {
                 return self.encode_name(condition);
             }
@@ -449,7 +443,9 @@ fn encode_input(
     name: &ValueName,
     inputs: &[BoundReferenceTarget],
 ) -> Result<Option<ConstantTermId>, SemanticValueStoreError> {
-    let mut term = if let Some(term) = name.constant_term() {
+    let mut term = if let ValueOrigin::Argument(ordinal) = name.root {
+        values.intern_constant_term(ConstantTermData::CallableArgument(ordinal))?
+    } else if let Some(term) = name.constant_term() {
         term
     } else if let Some(BoundReferenceTarget::Surface(bray_symbols::AnySymbolId::GenericConstParameter(parameter))) =
         name.reference()

@@ -2,7 +2,7 @@ use crate::test_support::compilation;
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
-fn publishing_a_static_address_only_exposes_that_static() {
+fn publishing_a_static_address_keeps_what_is_known_about_statics() {
     for directive in ["", "@thread_local"] {
         for address in ["&TOKEN", "&owner.marker"] {
             for observed in ["TOKEN", "OTHER"] {
@@ -64,13 +64,9 @@ fn publishing_a_static_address_only_exposes_that_static() {
 
                 let application = compilation(&source);
                 let diagnostics = application.check_diagnostics();
-                let valid = address != "&TOKEN" || observed != "TOKEN";
 
-                bray_testing::assert_goal_state_diagnostic_outcome(
-                    diagnostics,
-                    (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-                    &source,
-                );
+                // Nothing may write through an address that comes from a shared borrow.
+                assert!(!diagnostics.has_errors(), "{source}: {diagnostics:#?}");
             }
         }
     }

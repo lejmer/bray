@@ -59,13 +59,13 @@ pub(super) struct Step {
     pub(super) completed: Vec<EvidenceId>,
 }
 
-/// A trusted condition that a call requires.
+/// A trusted condition that has to hold at a point of the body.
 pub(super) struct Goal {
+    pub(super) location: BodyLocation,
     /// The conditions that it is made of.
     pub(super) required: Vec<ExecutionCondition>,
-    /// What the call says about them as evidence, for the proofs that assume it.
+    /// What a call that requires them says about them as evidence, for the proofs that assume it.
     pub(super) evidence: Vec<EvidenceId>,
-    pub(super) requirement: UnprovenRequirement,
 }
 
 /// What the body says about its trusted conditions, whatever its proofs assume.
@@ -85,7 +85,10 @@ pub(super) struct TrustedConditions<'find, 'body> {
     pub(super) ended_at_end: HashMap<MirBlockId, Origins>,
     /// The goals of each call, by their positions in `goals`.
     pub(super) required: HashMap<MirOperationId, Vec<usize>>,
+    /// First the goals of the calls, and then those about the result.
     pub(super) goals: Vec<Goal>,
+    /// The requirements that the goals of the calls stand for, in the same order.
+    pub(super) requirements: Vec<UnprovenRequirement>,
     /// What each name that paths meet with stands for on each edge into a block, with the names of owners apart.
     pub(super) edges: HashMap<MirBlockId, Vec<MetEdge>>,
     pub(super) held: HeldValues,

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::rc::Rc;
 
-use bray_ir::{MirOperationId, MirUnit};
+use bray_ir::{MirOperationId, MirStorageId, MirUnit};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallImplementation, CallableInstanceData, ConstantBinaryOperation, ConstantTermData,
     ConstantTermId, ConstantUnaryOperation, ImplementationInstanceId, PredicateInstanceData, SemanticValueStore,
@@ -23,8 +23,8 @@ pub enum ConstantCallee {
     Constant(ConstantTermId),
 }
 
-/// What is known about the `const` functions and the constants that a body's proofs speak of, and about the default
-/// values of the arguments that its calls omit.
+/// What is known about the `const` functions and the constants that a body's proofs speak of, about the default values of
+/// the arguments that its calls omit, and about the statics that it uses.
 #[derive(Debug, Default)]
 pub struct KnownCallees {
     callees: BTreeMap<ConstantCallee, KnownCallee>,
@@ -32,6 +32,8 @@ pub struct KnownCallees {
     constants: BTreeMap<ValueName, TypeId>,
     /// What the default says that each of these operations evaluates.
     defaults: BTreeMap<MirOperationId, CallFacts>,
+    /// What the initializer says about the static in each of these storages.
+    statics: BTreeMap<MirStorageId, CallFacts>,
 }
 
 #[derive(Debug)]
@@ -195,33 +197,44 @@ fn called_by(
 }
 
 /// Returns the conditions with a name for each input.
-pub(super) fn over_inputs<'a>(
-    facts: &'a CallFacts,
-    values: &'a SemanticValueStore,
+pub(super) fn over_inputs(
+    facts: &CallFacts,
+    values: &SemanticValueStore,
 ) -> impl Iterator<Item = Result<ExecutionCondition, SemanticValueStoreError>> {
+    let mut conditions = decode_over_inputs(facts, facts.conditions(), values);
+
+    conditions.extend(decode_over_inputs(facts, facts.evidence(), values));
+
+    conditions.into_iter()
+}
+
+fn decode_over_inputs(
+    facts: &CallFacts,
+    terms: &[ConstantTermId],
+    values: &SemanticValueStore,
+) -> Vec<Result<ExecutionCondition, SemanticValueStoreError>> {
     let inputs = (0..=facts.inputs())
         .map(|input| {
             ExecutionCondition::new(ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(input))))
         })
         .collect::<Vec<_>>();
 
-    decode_body_facts(values, facts.conditions(), &inputs, &inputs, None, 0)
-        .collect::<Vec<_>>()
-        .into_iter()
+    decode_body_facts(values, terms, &inputs, &inputs, None, 0).collect()
 }
 
 impl KnownCallees {
     /// Finds what is known about the `const` functions and the constants that a proof names, and about those that their
-    /// facts name. `own` is the declaration that the proof is about. A function that calls it again says nothing about
-    /// its body there.
+    /// facts name. `defaults` and `statics` say what is known about the values that the body gets without a call. `own` is
+    /// the declaration that the proof is about. A function that calls it again says nothing about its body there.
     pub fn collect<E: From<SemanticValueStoreError>>(
         values: &SemanticValueStore,
         mut called: BTreeSet<ConstantCallee>,
         defaults: BTreeMap<MirOperationId, CallFacts>,
+        statics: BTreeMap<MirStorageId, CallFacts>,
         own: Option<AnySymbolId>,
         mut find: impl FnMut(&ConstantCallee) -> Result<Option<CalledBody>, E>,
     ) -> Result<Self, E> {
-        for facts in defaults.values() {
+        for facts in defaults.values().chain(statics.values()) {
             called.extend(called_by(facts, values)?);
         }
 
@@ -296,7 +309,7 @@ impl KnownCallees {
                 .retain(|callee| bodies.get(callee).is_some_and(|callee| reaches(&calls, *callee, body)));
         }
 
-        Ok(Self { callees, constants, defaults })
+        Ok(Self { callees, constants, defaults, statics })
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -318,13 +331,22 @@ impl KnownCallees {
         self.defaults.get(&operation)
     }
 
+    /// Returns what the initializers say about the statics that the body uses.
+    pub(super) const fn statics(&self) -> &BTreeMap<MirStorageId, CallFacts> {
+        &self.statics
+    }
+
     /// Returns the types of the constants that the proofs speak of.
     pub(super) const fn constant_types(&self) -> &BTreeMap<ValueName, TypeId> {
         &self.constants
     }
 
     pub(super) fn all_facts(&self) -> impl Iterator<Item = &CallFacts> {
-        self.callees.values().map(|known| &known.facts).chain(self.defaults.values())
+        self.callees
+            .values()
+            .map(|known| &known.facts)
+            .chain(self.defaults.values())
+            .chain(self.statics.values())
     }
 }
 
@@ -382,18 +404,26 @@ pub fn called_constants<'a>(
     Ok(callees)
 }
 
-/// Returns the trusted predicates that the body's declaration and its calls speak of.
+/// Returns the trusted predicates that the body's declaration and its calls speak of, and those that evidence in the
+/// values from `callees` speaks of.
 pub fn trusted_predicates(
     values: &SemanticValueStore,
     unit: &MirUnit,
     own: &BodyClauses<'_>,
+    callees: &KnownCallees,
 ) -> Result<BTreeSet<PredicateInstanceData>, SemanticValueStoreError> {
+    let read = conditions_read(unit, own, [])
+        .into_iter()
+        .map(|(condition, inputs)| crate::execution_condition_from_type_term(values, condition, inputs));
+
+    let evidence = callees
+        .all_facts()
+        .flat_map(|facts| decode_over_inputs(facts, facts.evidence(), values));
+
     let mut predicates = BTreeSet::new();
 
-    for (condition, inputs) in conditions_read(unit, own, []) {
-        let condition = crate::execution_condition_from_type_term(values, condition, inputs)?;
-
-        visit_parts(&condition, &mut |part| {
+    for condition in read.chain(evidence) {
+        visit_parts(&condition?, &mut |part| {
             if let ExecutionConditionKind::Trusted(claimed) = part.kind()
                 && let ExecutionConditionKind::Predicate(predicate, substitution, _) = claimed.kind()
             {
