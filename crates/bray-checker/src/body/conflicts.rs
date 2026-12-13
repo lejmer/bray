@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use bray_ir::{MirBlockId, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirTerminatorKind, MirUnit};
 use bray_symbols::BorrowKind;
 
@@ -21,6 +23,23 @@ pub(super) struct LoanConflict {
     pub(super) effect: MirPlaceEffect,
 }
 
+/// What the active loans of a body forbid.
+#[derive(Default)]
+pub(super) struct LoanConflicts {
+    /// The accesses that conflict with an active loan. An access to storage that a loan outlives is none of them.
+    pub(super) accesses: Vec<LoanConflict>,
+    /// The loans that are still active when control leaves the scope of the storage that they borrow.
+    pub(super) outliving: BTreeSet<LoanId>,
+}
+
+/// Something that a loan forbids if it is active at a point.
+struct Suspect {
+    point: Point,
+    loan: LoanId,
+    /// The access, or nothing for the end of a scope.
+    access: Option<LoanConflict>,
+}
+
 /// The point of a block at which a loan must be active to forbid an access.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Point {
@@ -30,11 +49,12 @@ enum Point {
     Edge(usize),
 }
 
-/// Finds every access that conflicts with a loan active at its location.
+/// Finds every access that conflicts with a loan active at its location, and every loan that outlives its storage.
 ///
 /// An access that reads its place conflicts with the loans active before it. An access that writes or ends its place
 /// conflicts with the loans still active after it, because the operation reads its operands before it writes. Ending a
-/// value counts as a use of the loans it holds when `end_reads` says its cleanup can observe it.
+/// value counts as a use of the loans it holds when `end_reads` says its cleanup can observe it. The end itself is no
+/// access. It belongs to the end of a scope or to a write that replaces the value, and those are looked at.
 ///
 /// Most accesses reach no borrowed storage, so only the blocks with one that does need the loans and the liveness of
 /// each of their points.
@@ -44,7 +64,7 @@ pub(super) fn loan_conflicts(
     loans: &Loans<'_>,
     held: &ForwardResults<LoanState>,
     end_reads: &dyn Fn(MirStorageId) -> bool,
-) -> Vec<LoanConflict> {
+) -> LoanConflicts {
     let suspects = facts
         .order()
         .iter()
@@ -53,49 +73,58 @@ pub(super) fn loan_conflicts(
         .collect::<Vec<_>>();
 
     if suspects.is_empty() {
-        return Vec::new();
+        return LoanConflicts::default();
     }
 
     let liveness = LivenessAnalysis::new(unit, loans, end_reads);
     let live = solve_backward(unit, facts, &liveness);
     let analysis = LoanAnalysis::new(unit, facts, loans);
-    let mut conflicts = Vec::new();
+    let mut conflicts = LoanConflicts::default();
 
     for (block, suspects) in suspects {
         let holders = holders(unit, loans, &analysis, held, block, &suspects);
         let active = active(unit, facts, &liveness, &live, block, &suspects, &holders);
 
-        conflicts.extend(
-            suspects
-                .into_iter()
-                .zip(active)
-                .filter(|(_, active)| *active)
-                .map(|((_, conflict), _)| conflict),
-        );
+        for (suspect, _) in suspects.into_iter().zip(active).filter(|(_, active)| *active) {
+            match suspect.access {
+                Some(access) => conflicts.accesses.push(access),
+                None => {
+                    conflicts.outliving.insert(suspect.loan);
+                }
+            }
+        }
     }
+
+    // A loop that borrows its own storage would report both the end of the storage and the write that starts it again.
+    conflicts.accesses.retain(|access| !conflicts.outliving.contains(&access.loan));
 
     conflicts
 }
 
-/// Returns the accesses of a block that conflict with a loan if the loan is active at the given point.
-fn suspects(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>, block: MirBlockId) -> Vec<(Point, LoanConflict)> {
+/// Returns what a block does that a loan forbids if the loan is active at the given point.
+fn suspects(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>, block: MirBlockId) -> Vec<Suspect> {
     let mut suspects = Vec::new();
 
     let mut check = |location, point, created, storage, projections: &[MirProjection], effect| {
+        if effect == MirPlaceEffect::End {
+            return;
+        }
+
         let (named, inside) = facts.move_paths().named(storage, projections);
 
         for loan in loans.borrowing(named) {
             if Some(*loan) != created && forbids(loans.loan(*loan), &inside, effect) {
-                suspects.push((
+                suspects.push(Suspect {
                     point,
-                    LoanConflict {
+                    loan: *loan,
+                    access: Some(LoanConflict {
                         location,
                         loan: *loan,
                         storage,
                         projections: projections.into(),
                         effect,
-                    },
-                ));
+                    }),
+                });
             }
         }
     };
@@ -143,6 +172,18 @@ fn suspects(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>, block: MirBloc
         });
     });
 
+    for end in unit.scope_ends(block) {
+        for loan in end.storages().iter().flat_map(|storage| loans.borrowing(*storage)) {
+            if forbids(loans.loan(*loan), &[], MirPlaceEffect::End) {
+                suspects.push(Suspect {
+                    point: Point::Before(end.position()),
+                    loan: *loan,
+                    access: None,
+                });
+            }
+        }
+    }
+
     suspects
 }
 
@@ -153,12 +194,12 @@ fn holders(
     analysis: &LoanAnalysis<'_>,
     held: &ForwardResults<LoanState>,
     block: MirBlockId,
-    suspects: &[(Point, LoanConflict)],
+    suspects: &[Suspect],
 ) -> Vec<Vec<Holder>> {
     let mut holders = vec![Vec::new(); suspects.len()];
 
     let mut collect = |point, state: &LoanState| {
-        for (holders, (_, suspect)) in holders.iter_mut().zip(suspects).filter(|(_, (at, _))| *at == point) {
+        for (holders, suspect) in holders.iter_mut().zip(suspects).filter(|(_, suspect)| suspect.point == point) {
             holders.extend(state.holders(loans, suspect.loan));
         }
     };
@@ -173,7 +214,7 @@ fn holders(
             let terminator = unit.block(block).expect("a replayed block belongs to its body").terminator();
 
             for_each_indexed_successor(terminator.kind(), |edge, successor| {
-                if suspects.iter().any(|(point, _)| *point == Point::Edge(edge)) {
+                if suspects.iter().any(|suspect| suspect.point == Point::Edge(edge)) {
                     let mut state = state.clone();
 
                     analysis.apply_edge(&mut state, block, &successor);
@@ -193,13 +234,13 @@ fn active(
     analysis: &LivenessAnalysis<'_>,
     live: &BackwardResults<LivenessState>,
     block: MirBlockId,
-    suspects: &[(Point, LoanConflict)],
+    suspects: &[Suspect],
     holders: &[Vec<Holder>],
 ) -> Vec<bool> {
     let mut active = vec![false; suspects.len()];
 
     let mut decide = |point, state: &LivenessState| {
-        for (index, _) in suspects.iter().enumerate().filter(|(_, (at, _))| *at == point) {
+        for (index, _) in suspects.iter().enumerate().filter(|(_, suspect)| suspect.point == point) {
             active[index] = holders[index].iter().any(|holder| match holder {
                 Holder::Storage(storage) => state.is_storage_live(*storage),
                 Holder::Value(value) => state.is_value_live(*value),
@@ -301,13 +342,13 @@ mod tests {
     use bray_ir::{MirBlockId, MirEdge, MirOperand, MirPlace, MirPlaceEffect, MirStorageId, MirStorageKind};
     use bray_symbols::BorrowKind;
 
-    use super::loan_conflicts;
+    use super::{LoanConflicts, loan_conflicts};
     use crate::body::dataflow::solve_forward;
     use crate::body::facts::BodyFacts;
     use crate::body::loans::{LoanAnalysis, Loans};
     use crate::body::test_support::{Body, RETURN, branch, goto, rules};
 
-    fn conflicts(body: Body, entry: MirBlockId) -> Vec<(MirStorageId, MirPlaceEffect)> {
+    fn all_conflicts(body: Body, entry: MirBlockId) -> LoanConflicts {
         let (unit, values) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
@@ -315,6 +356,11 @@ mod tests {
         let held = solve_forward(&unit, &facts, &LoanAnalysis::new(&unit, &facts, &loans));
 
         loan_conflicts(&unit, &facts, &loans, &held, &|_| false)
+    }
+
+    fn conflicts(body: Body, entry: MirBlockId) -> Vec<(MirStorageId, MirPlaceEffect)> {
+        all_conflicts(body, entry)
+            .accesses
             .into_iter()
             .map(|conflict| (conflict.storage, conflict.effect))
             .collect()
@@ -455,21 +501,58 @@ mod tests {
     }
 
     #[test]
-    fn ending_borrowed_storage_conflicts_with_a_loan_still_in_use() {
+    fn a_loan_outlives_the_scope_of_its_storage_only_while_it_is_used() {
+        for used_after in [true, false] {
+            let (mut body, parameter, borrowed, holder, sink) = body();
+
+            let entry = body.block();
+
+            body.store(entry, &borrowed, MirOperand::Copy(parameter));
+
+            let borrow = body.borrow(entry, BorrowKind::Shared, &borrowed);
+
+            body.store(entry, &holder, MirOperand::Value(borrow));
+            body.store(entry, &sink, MirOperand::Copy(holder.clone()));
+            body.end_scope(entry, &[&borrowed]);
+
+            if used_after {
+                body.store(entry, &sink, MirOperand::Copy(holder));
+            }
+
+            body.end(entry, RETURN);
+
+            let found = all_conflicts(body, entry);
+
+            assert_eq!(found.outliving.len(), usize::from(used_after));
+            assert_eq!(found.accesses, []);
+        }
+    }
+
+    #[test]
+    fn a_loan_that_outlives_its_scope_is_not_reported_again_where_the_scope_starts_over() {
         let (mut body, parameter, borrowed, holder, sink) = body();
 
-        let entry = body.block();
+        let [entry, repeated] = [body.block(), body.block()];
 
-        body.store(entry, &borrowed, MirOperand::Copy(parameter));
+        body.store(entry, &holder, MirOperand::Copy(parameter.clone()));
+        body.end(entry, goto(repeated));
+        body.store(repeated, &borrowed, MirOperand::Copy(parameter.clone()));
+        body.store(repeated, &sink, MirOperand::Copy(holder.clone()));
 
-        let borrow = body.borrow(entry, BorrowKind::Shared, &borrowed);
+        let borrow = body.borrow(repeated, BorrowKind::Shared, &borrowed);
 
-        body.store(entry, &holder, MirOperand::Value(borrow));
-        body.destroy(entry, &borrowed);
-        body.store(entry, &sink, MirOperand::Copy(holder));
-        body.end(entry, RETURN);
+        body.store(repeated, &holder, MirOperand::Value(borrow));
+        body.end_scope(repeated, &[&borrowed]);
 
-        assert_eq!(conflicts(body, entry), [(borrowed.storage(), MirPlaceEffect::End)]);
+        body.end(
+            repeated,
+            branch(&parameter, MirEdge::new(repeated, []), MirEdge::new(repeated, [])),
+        );
+
+        let found = all_conflicts(body, entry);
+
+        assert_eq!(found.outliving.len(), 1);
+        assert_eq!(found.accesses, []);
     }
 
     #[test]

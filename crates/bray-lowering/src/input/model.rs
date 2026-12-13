@@ -238,6 +238,20 @@ impl<'unit> LoweringInput<'unit> {
         owners
     }
 
+    /// Returns the storage that belongs to each scope, in declaration order. A value that transfers out of the unit
+    /// belongs to no scope of it.
+    pub(crate) fn scope_storage(&self) -> BTreeMap<StorageScope, Vec<StorageIdentityId>> {
+        let mut storage = BTreeMap::<_, Vec<_>>::new();
+
+        for requirement in self.async_analysis.storage_requirements() {
+            if let (Some(scope), false) = (requirement.owner(), requirement.transfers()) {
+                storage.entry(scope).or_default().push(requirement.identity());
+            }
+        }
+
+        storage
+    }
+
     /// Returns the cleanup phases the type of a storage identity needs, or `None` when it needs none.
     pub(crate) fn owner_cleanup_phases(&self, identity: StorageIdentityId) -> Option<AsyncCleanupPhases> {
         match self.async_analysis.storage_requirement(identity)?.cleanup() {

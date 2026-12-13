@@ -103,11 +103,11 @@ fn abstract_trait_results_converge_through_recursive_generic_composition() {
 
             assert!(!contract.requirements().is_empty());
 
-            let bad = crate::test_support::source_function_storage_flow(&compilation, "bad");
+            let bad = crate::test_support::source_function_lowering(&compilation, "bad");
 
             assert_goal_state_diagnostic_kind(bad.diagnostics(), DiagnosticKind::CheckingEscapingStorageDependency);
 
-            let good = crate::test_support::source_function_storage_flow(&compilation, "good");
+            let good = crate::test_support::source_function_lowering(&compilation, "good");
 
             assert!(!good.diagnostics().has_errors(), "{:?}", good.diagnostics());
 

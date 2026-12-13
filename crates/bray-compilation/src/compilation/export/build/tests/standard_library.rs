@@ -4418,7 +4418,7 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
         ("DataPointer<u32>", "", "guard", "", "state.link.pointer", None),
         ("std.loan_fixture.Link", "", "guard", "", "state.link", None),
         ("&std.loan_fixture.Link", "", "guard", "", "&state.link", escaping),
-        ("&u32", "", "guard", "", "state.borrowed", escaping),
+        ("&u32", "", "guard", "", "state.borrowed", None),
         (
             "std.loan_fixture.Link",
             "",

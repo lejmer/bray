@@ -54,6 +54,8 @@ impl<'unit> Lowerer<'unit> {
         };
 
         if !self.scope_has_cleanup(StorageScope::Iteration(expression)) {
+            self.end_scopes(current, &[StorageScope::Iteration(expression)]);
+
             return Ok(lowered);
         }
 
@@ -98,6 +100,8 @@ impl<'unit> Lowerer<'unit> {
         exit: AnyBoundNodeId,
     ) -> Result<MirBlockId, LoweringError> {
         if !self.scope_has_cleanup(scope) {
+            self.end_scopes(current, &[scope]);
+
             return Ok(current);
         }
 
@@ -434,6 +438,10 @@ impl<'unit> Lowerer<'unit> {
         };
 
         if self.input_cleanup(input_exit).is_empty() && scopes.iter().all(|scope| !self.scope_has_cleanup(*scope)) {
+            if matches!(entry, CleanupEntry::Ordinary { .. }) || self.is_caught(destination) {
+                self.end_scopes(current, &scopes);
+            }
+
             match &entry {
                 CleanupEntry::Ordinary { exit, .. } => {
                     return self.set_ordinary_destination(

@@ -30,7 +30,7 @@ fn returned_nullable_sequence_borrows_preserve_the_input_storage() {
             let key = source_function_body_key(&compilation, "caller");
 
             let flow = compilation
-                .storage_flow(key)
+                .lowered_unit(key)
                 .expect("returned nullable element retains its caller-owned sequence");
 
             assert!(flow.diagnostics().is_empty(), "{source}\n{flow:#?}");
@@ -71,7 +71,7 @@ fn returned_nullable_sequence_borrows_reject_local_storage() {
     assert!(types.diagnostics().is_empty(), "{types:#?}");
 
     let flow = compilation
-        .storage_flow(key)
+        .lowered_unit(key)
         .expect("local nullable sequence escape publishes its diagnostic");
 
     assert_goal_state_diagnostic_kind(flow.diagnostics(), DiagnosticKind::CheckingEscapingStorageDependency);
@@ -82,25 +82,25 @@ fn returned_values_reject_local_storage_dependencies() {
     for source in [
         r#"
             module app;
-            struct Holder { mut value: &bool; }
-            func set(pos target: &mut Holder, pos value: &bool) { target.value = value; }
-            func bad(pos caller: &bool, pos condition: bool) -> Holder {
+            struct Holder<T> { mut value: T; }
+            func set<T>(pos target: &mut Holder<T>, pos value: T) { target.value = value; }
+            func bad(pos caller: &bool, pos condition: bool) -> Holder<(&bool)> {
                 let local = true;
-                let mut result: Holder = { value = caller };
-                if condition { set(&mut result, &local); }
+                let mut result: Holder<(&bool)> = { value = caller };
+                if condition { set<(&bool)>(&mut result, &local); }
                 return result;
             }
         "#,
         r#"
             module app;
-            struct Holder { mut value: &bool; }
-            func set(pos target: &mut Holder, pos value: &bool) { target.value = value; }
-            func replace(pos first: &bool, pos second: &bool) -> Holder {
-                let mut result: Holder = { value = first };
-                set(&mut result, second);
+            struct Holder<T> { mut value: T; }
+            func set<T>(pos target: &mut Holder<T>, pos value: T) { target.value = value; }
+            func replace(pos first: &bool, pos second: &bool) -> Holder<(&bool)> {
+                let mut result: Holder<(&bool)> = { value = first };
+                set<(&bool)>(&mut result, second);
                 return result;
             }
-            func bad(pos caller: &bool) -> Holder {
+            func bad(pos caller: &bool) -> Holder<(&bool)> {
                 let local = true;
                 return replace(caller, &local);
             }
@@ -564,7 +564,7 @@ fn returned_values_reject_local_storage_dependencies() {
         let compilation = compilation(source);
         let key = source_function_body_key(&compilation, "bad");
 
-        let flow = compilation.storage_flow(key).expect("storage flow must publish");
+        let flow = compilation.lowered_unit(key).expect("storage flow must publish");
 
         assert!(
             flow.diagnostics()
@@ -1466,11 +1466,11 @@ fn rejected_local_storage_escapes_stay_with_the_returning_body() {
         "#,
     );
 
-    let bad = crate::test_support::source_function_storage_flow(&compilation, "bad");
+    let bad = crate::test_support::source_function_lowering(&compilation, "bad");
 
     assert_goal_state_diagnostic_kind(bad.diagnostics(), DiagnosticKind::CheckingEscapingStorageDependency);
 
-    let caller = crate::test_support::source_function_storage_flow(&compilation, "caller");
+    let caller = crate::test_support::source_function_lowering(&compilation, "caller");
 
     assert!(caller.diagnostics().is_empty(), "{:#?}", caller.diagnostics());
 }

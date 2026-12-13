@@ -1729,7 +1729,7 @@ fn fully_widened_task_result_retains_the_possible_panic_payload() {
 
             if escapes {
                 bray_testing::assert_goal_state_diagnostic_kind(
-                    flow.diagnostics(),
+                    crate::test_support::source_function_lowering(&consumer, "observe").diagnostics(),
                     bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
                 );
             } else {
@@ -1930,7 +1930,7 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
             "escaping_forwarded",
             "escaping_selected_late",
         ] {
-            let escaping = crate::test_support::source_function_storage_flow(&consumer, name);
+            let escaping = crate::test_support::source_function_lowering(&consumer, name);
 
             bray_testing::assert_goal_state_diagnostic_kind(
                 escaping.diagnostics(),

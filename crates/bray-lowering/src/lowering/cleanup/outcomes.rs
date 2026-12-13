@@ -225,7 +225,7 @@ impl Lowerer<'_> {
 
         let lifecycle_only = matches!(&start, CleanupStart::Lifecycle);
 
-        let lifecycle_steps = match start {
+        let mut lifecycle_steps = match start {
             CleanupStart::AfterExit { depth } => {
                 temporaries.retain(|temporary| temporary.scope_depth <= depth);
 
@@ -254,6 +254,14 @@ impl Lowerer<'_> {
                 abandoned,
             )?,
         };
+
+        // Nothing can use a borrow after the last cleanup of a failure that leaves the body.
+        if !self.is_caught(destination) {
+            while lifecycle_steps
+                .pop_if(|step| matches!(step, CleanupStep::EndScope(_)))
+                .is_some()
+            {}
+        }
 
         // Both failure kinds share one end, so equal cleanup steps share one suffix.
         let end = machine.end;

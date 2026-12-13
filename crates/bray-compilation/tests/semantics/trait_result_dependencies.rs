@@ -1,5 +1,5 @@
 use crate::support::fixtures::assert_storage_flow_error_free;
-use crate::test_support::{compilation, source_function_storage_flow};
+use crate::test_support::{compilation, source_function_lowering, source_function_storage_flow};
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -45,7 +45,7 @@ fn abstract_trait_results_reject_local_storage_escape() {
     );
 
     assert_goal_state_diagnostic_kind(
-        source_function_storage_flow(&compilation, "bad").diagnostics(),
+        source_function_lowering(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }
@@ -199,11 +199,11 @@ fn abstract_trait_results_preserve_mutable_and_aggregate_dependencies() {
         let compilation = compilation(&source);
 
         assert_goal_state_diagnostic_kind(
-            source_function_storage_flow(&compilation, "bad").diagnostics(),
+            source_function_lowering(&compilation, "bad").diagnostics(),
             DiagnosticKind::CheckingEscapingStorageDependency,
         );
 
-        let flow = source_function_storage_flow(&compilation, "good");
+        let flow = source_function_lowering(&compilation, "good");
 
         assert!(!flow.diagnostics().has_errors(), "{source}: {:?}", flow.diagnostics());
     }
@@ -264,7 +264,7 @@ fn abstract_trait_results_preserve_reborrowed_fields() {
     );
 
     assert_goal_state_diagnostic_kind(
-        source_function_storage_flow(&compilation, "bad").diagnostics(),
+        source_function_lowering(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
@@ -345,7 +345,7 @@ fn abstract_trait_results_substitute_generic_members() {
     assert!(!compilation.syntax_tree_result().diagnostics().has_errors());
 
     assert_goal_state_diagnostic_kind(
-        source_function_storage_flow(&compilation, "bad").diagnostics(),
+        source_function_lowering(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 

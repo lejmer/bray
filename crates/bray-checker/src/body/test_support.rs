@@ -5,8 +5,8 @@ use std::sync::Arc;
 use bray_ir::{
     MirBinaryOperator, MirBlockId, MirBlockKind, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase, MirEdge,
     MirFrameDescriptor, MirFrameRetention, MirFrameState, MirFrameStateId, MirOperand, MirOperationKind, MirPlace,
-    MirPredicateReference, MirProjectionKind, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind,
-    MirSuspensionKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind, MirValueId,
+    MirPredicateReference, MirProjectionKind, MirRuntimeReference, MirScopeEnd, MirSourceAnchor, MirStorageKind,
+    MirStoreKind, MirSuspensionKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind, MirValueId,
 };
 use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion};
 use bray_symbols::{BorrowKind, ConstantTermData, SymbolOrdinal, TypeId};
@@ -207,6 +207,14 @@ impl Body {
                 wake: MirRuntimeReference::new(RuntimeAbiRole::Wake, ABI),
             },
         );
+    }
+
+    /// Marks the only point where control leaves the scope of these storages.
+    pub(super) fn end_scope(&mut self, block: MirBlockId, places: &[&MirPlace]) {
+        let position = self.builder.operation_count(block);
+        let storages = places.iter().map(|place| place.storage()).collect();
+
+        self.builder.set_scope_ends(vec![MirScopeEnd::new(block, position, storages)]);
     }
 
     pub(super) fn destroy(&mut self, block: MirBlockId, place: &MirPlace) {

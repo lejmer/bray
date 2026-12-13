@@ -581,7 +581,7 @@ fn protected_payload_values_preserve_reference_origins_and_reject_local_escape()
     "#,
     );
 
-    let checked = crate::test_support::source_function_storage_flow(&application, "identity");
+    let checked = crate::test_support::source_function_lowering(&application, "identity");
 
     assert!(checked.diagnostics().is_empty(), "{checked:#?}");
 
@@ -597,7 +597,7 @@ fn protected_payload_values_preserve_reference_origins_and_reject_local_escape()
         "{dependencies:#?}"
     );
 
-    let flow = crate::test_support::source_function_storage_flow(&application, "bad");
+    let flow = crate::test_support::source_function_lowering(&application, "bad");
 
     assert_goal_state_diagnostic_kind(flow.diagnostics(), DiagnosticKind::CheckingEscapingStorageDependency);
 }
@@ -1013,7 +1013,7 @@ fn abandoned_propagated_errors_retain_only_the_error_dependencies() {
 
     let escaping = compilation(&source);
 
-    let flow = crate::test_support::source_function_storage_flow(&escaping, "caller");
+    let flow = crate::test_support::source_function_lowering(&escaping, "caller");
 
     let diagnostics = flow.diagnostics().iter().collect::<Vec<_>>();
 

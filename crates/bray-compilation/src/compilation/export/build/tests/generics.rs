@@ -209,7 +209,7 @@ fn abstract_trait_results_survive_package_interfaces() {
             let source = source.replace("api.forward", &format!("api.{forward}"));
             let consumer = execution_consumer(&provider, &source);
 
-            let flow = crate::test_support::source_function_storage_flow(&consumer, "caller");
+            let flow = crate::test_support::source_function_lowering(&consumer, "caller");
 
             if valid {
                 assert!(!flow.diagnostics().has_errors(), "{source}: {:?}", flow.diagnostics());

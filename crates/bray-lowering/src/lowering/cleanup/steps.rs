@@ -18,6 +18,8 @@ pub(in crate::lowering) enum CleanupStep<Temporary = InputTemporary> {
     },
     /// Owners whose cleanup the body check decides.
     Candidates(Arc<[MirPlace]>),
+    /// The end of a scope, after everything in it ended.
+    EndScope(StorageScope),
     Temporary(Temporary),
 }
 
@@ -43,6 +45,7 @@ impl CleanupStep<&InputTemporary> {
             CleanupStep::ScopedExit(expression) => CleanupStep::ScopedExit(expression),
             CleanupStep::Place { place, source } => CleanupStep::Place { place, source },
             CleanupStep::Candidates(owners) => CleanupStep::Candidates(owners),
+            CleanupStep::EndScope(scope) => CleanupStep::EndScope(scope),
             CleanupStep::Temporary(temporary) => CleanupStep::Temporary(temporary.clone()),
         }
     }
@@ -176,6 +179,10 @@ impl Lowerer<'_> {
 
             if let Some(step) = CleanupStep::candidates(&mut owners) {
                 visit(self, step)?;
+            }
+
+            if phase == MirCleanupPhase::LifecycleResolution && self.scope_ends.has_storage(scope) {
+                visit(self, CleanupStep::EndScope(scope))?;
             }
         }
 
@@ -341,6 +348,11 @@ impl Lowerer<'_> {
             }
             CleanupStep::Place { place, source } => self.push_cleanup_action(entry, &source, phase, place),
             CleanupStep::Candidates(owners) => self.push_cleanup_candidates(entry, source, phase, &owners),
+            CleanupStep::EndScope(scope) => {
+                self.end_scopes(entry, &[scope]);
+
+                Ok(entry)
+            }
             CleanupStep::Temporary(temporary) => self.push_input_cleanup_temporary(entry, phase, temporary.borrow()),
         }
     }
