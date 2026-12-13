@@ -15,7 +15,7 @@ use bray_symbols::{
 };
 
 use super::names::{BodyValueName, body_value, borrow_name, constant_term, slot, value_id};
-use super::reach::{Reach, changes, stops_the_body};
+use super::reach::{OtherCode, Reach, changes, stops_the_body};
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
 use crate::body::facts::BodyFacts;
@@ -685,8 +685,10 @@ impl ForwardAnalysis for TermAnalysis<'_> {
             operation.kind().for_each_place_effect(visit)
         });
 
-        if self.reach().runs_other_code(id, operation.kind()) {
-            self.rename_reached(state, location);
+        match self.reach().other_code(id, operation.kind()) {
+            OtherCode::None => {}
+            OtherCode::WritesArguments => self.rename_borrowed(state, location),
+            OtherCode::WritesAnything => self.rename_reached(state, location),
         }
 
         if let Some((place, stored)) = raw_write {
