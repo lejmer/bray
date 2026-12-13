@@ -93,8 +93,6 @@ where
             state.memory.finish_value_transfers();
 
             if phase == AnalysisScopeExitPhase::LifecycleResolution {
-                self.report_escaping_storage_dependencies(state, scope, exit);
-
                 if self.publish {
                     self.exits.record_lifecycle(StorageExitPoint::new(scope, exit), state);
                 }
@@ -252,13 +250,6 @@ where
         }
 
         state.memory.finish_value_transfers();
-
-        if let crate::CheckerUnitRoot::Expression(root) = self.request.root()
-            && operation.kind().node() == root.into()
-            && matches!(self.request.semantic_context(), crate::SemanticUnitContext::RuntimeDefault(_))
-        {
-            self.report_escaping_default_storage(state, root);
-        }
 
         memory
     }

@@ -109,7 +109,7 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
         let storage = position.and_then(&input).unwrap_or_else(|| request.source(*storage).span());
 
         let (kind, note) = match (limit, exit) {
-            (BorrowLimit::Storage, _) => {
+            (BorrowLimit::Storage, _) | (_, BorrowExit::Scope) => {
                 diagnostics.add(escaping_storage_dependency_diagnostic(id, source, storage));
 
                 continue;

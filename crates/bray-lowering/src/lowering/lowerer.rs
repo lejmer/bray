@@ -72,6 +72,7 @@ pub(super) struct Lowerer<'unit> {
     /// The owners each scope ends, in declaration order, with the cleanup phases their types need.
     pub(super) scope_owners:
         BTreeMap<bray_bound_tree::StorageScope, Vec<(StorageIdentityId, bray_bound_tree::AsyncCleanupPhases)>>,
+    pub(super) scope_ends: super::cleanup::ScopeEnds,
     /// The with expression whose body each scope is.
     pub(super) scoped_uses: BTreeMap<bray_bound_tree::StorageScope, bray_bound_tree::BoundExpressionId>,
     /// Whether the body's locals are cleaned up, so a cleanup of the parameter scope covers only
@@ -136,6 +137,7 @@ impl<'unit> Lowerer<'unit> {
         let builder = input.mir_builder();
         let parameter_positions = parameter_positions(input.storage_plan());
         let scope_owners = input.scope_owners();
+        let scope_ends = super::cleanup::ScopeEnds::new(&input);
         let scoped_uses = scoped_uses(&input);
         let consumed_receiver = super::receiver::consumed_receiver(&input);
 
@@ -149,6 +151,7 @@ impl<'unit> Lowerer<'unit> {
             postcondition_guards: Vec::new(),
             active_scopes: Vec::new(),
             scope_owners,
+            scope_ends,
             scoped_uses,
             body_locals_finished: false,
             scoped_guards: BTreeMap::new(),
@@ -249,6 +252,7 @@ impl<'unit> Lowerer<'unit> {
         let receiver = self.push_receiver_cleanup(&source)?;
 
         self.builder.set_cleanup_continuation(receiver);
+        self.record_scope_ends();
 
         if let Some(frame) = self.input.unit_kind().protected_frame() {
             let result_type = self.input.expression_types().callable_result_type().unwrap_or_else(|| {

@@ -111,6 +111,8 @@ impl Lowerer<'_> {
         temporaries.retain(|temporary| temporary.scope_depth <= depths.end);
 
         if temporaries.is_empty() && scopes.iter().all(|scope| !self.scope_has_cleanup(*scope)) {
+            self.end_scopes(current, &scopes);
+
             return Ok(current);
         }
 

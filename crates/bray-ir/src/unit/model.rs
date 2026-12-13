@@ -5,8 +5,8 @@ use bray_symbols::{AnySymbolId, CallableDefinitionId, ProductIdentity};
 
 use crate::{
     MirBlock, MirBlockId, MirCleanupPhase, MirFrameDescriptor, MirHelperReference, MirOperation, MirOperationId,
-    MirSourceOrigin, MirStorage, MirStorageId, MirTargetContract, MirTerminator, MirTerminatorKind, MirUnitId,
-    MirUnitKind, MirValue, MirValueId,
+    MirScopeEnd, MirSourceOrigin, MirStorage, MirStorageId, MirTargetContract, MirTerminator, MirTerminatorKind,
+    MirUnitId, MirUnitKind, MirValue, MirValueId,
 };
 
 /// Stable role of one generated lifecycle definition.
@@ -233,6 +233,7 @@ pub struct MirUnit {
     pub(super) cleanup_continuation: Option<crate::MirCleanupContinuation>,
     pub(super) cleanup_candidates: Arc<[MirOperationId]>,
     pub(super) asserted_checks: Arc<[MirBlockId]>,
+    pub(super) scope_ends: Arc<[MirScopeEnd]>,
     pub(super) entry: MirBlockId,
     pub(super) blocks: Arc<[MirBlock]>,
     pub(super) operations: Arc<[MirOperation]>,
@@ -300,7 +301,16 @@ impl MirUnit {
         &self.asserted_checks
     }
 
-    /// Ends the search for proven checks: each block in `results` continues where the proven result of its check leads,
+    /// Returns the points of a block where control leaves a lexical scope, in the order in which they are reached.
+    /// Only a body that the body check has not accepted yet has any.
+    pub fn scope_ends(&self, block: MirBlockId) -> &[MirScopeEnd] {
+        let start = self.scope_ends.partition_point(|end| end.block() < block);
+        let length = self.scope_ends[start..].partition_point(|end| end.block() == block);
+
+        &self.scope_ends[start..start + length]
+    }
+
+    /// Ends the body check: each block in `results` continues where the proven result of its check leads,
     /// and the other checks stay for run time. Nothing changes its identity, so a plan for the body still applies.
     pub fn with_decided_checks(
         mut self,
@@ -333,6 +343,7 @@ impl MirUnit {
         }
 
         self.asserted_checks = Arc::from([]);
+        self.scope_ends = Arc::from([]);
 
         self
     }

@@ -520,3 +520,37 @@ fn a_borrow_stored_behind_a_reference_protects_its_place() {
 
     assert_goal_state_diagnostic_kind(application.check_diagnostics(), DiagnosticKind::CheckingConflictingBorrow);
 }
+
+#[test]
+fn a_shared_borrow_never_becomes_a_mutable_one() {
+    for (operand, ty, allowed) in [
+        ("shared", "Item", false),
+        ("shared", "&Item", true),
+        ("mutable", "Item", true),
+        ("slot.item", "Item", false),
+        ("slot.item", "&Item", true),
+    ] {
+        let application = compilation(&format!(
+            r#"
+            module app;
+
+            struct Item {{ mut id: i32; }}
+            struct Slot<T> {{ mut item: T; }}
+
+            func caller(pos item: &Item, pos changed: &mut Item, pos slot: &mut Slot<(&Item)>)
+            {{
+                let mut shared: &Item = item;
+                let mutable: &mut Item = changed;
+                let taken: &mut {ty} = &mut {operand};
+            }}"#
+        ));
+
+        let diagnostics = application.check_diagnostics();
+
+        if allowed {
+            assert!(!diagnostics.has_errors(), "{operand}, {ty}: {diagnostics:#?}");
+        } else {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingMissingMutationAuthority);
+        }
+    }
+}

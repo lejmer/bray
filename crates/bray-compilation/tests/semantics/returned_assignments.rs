@@ -1,4 +1,4 @@
-use crate::test_support::{compilation, source_function_storage_flow};
+use crate::test_support::{compilation, source_function_lowering};
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
@@ -66,7 +66,7 @@ fn returned_assignments_through_calls_reject_local_storage() {
     );
 
     bray_testing::assert_goal_state_diagnostic_kind(
-        source_function_storage_flow(&compilation, "bad").diagnostics(),
+        source_function_lowering(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }
@@ -305,7 +305,7 @@ fn returned_assignments_follow_parameter_array_and_alias_storage() {
 
         let compilation = compilation(&source);
 
-        let flow = source_function_storage_flow(&compilation, "bad");
+        let flow = source_function_lowering(&compilation, "bad");
 
         assert!(
             flow.diagnostics()
@@ -395,7 +395,7 @@ fn returned_iteration_values_reject_local_storage() {
     let compilation = compilation(source);
 
     bray_testing::assert_goal_state_diagnostic_kind(
-        source_function_storage_flow(&compilation, "bad").diagnostics(),
+        source_function_lowering(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }
@@ -465,7 +465,7 @@ fn returned_propagation_respects_yield_regions_and_independent_errors() {
                 compilation.check_diagnostics()
             );
         } else {
-            let flow = source_function_storage_flow(&compilation, "caller");
+            let flow = source_function_lowering(&compilation, "caller");
 
             bray_testing::assert_goal_state_diagnostic_kind(
                 flow.diagnostics(),
@@ -498,7 +498,7 @@ fn returned_propagated_errors_reject_local_storage() {
     let compilation = compilation(source);
 
     bray_testing::assert_goal_state_diagnostic_kind(
-        source_function_storage_flow(&compilation, "bad").diagnostics(),
+        source_function_lowering(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }

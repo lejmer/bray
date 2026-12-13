@@ -14,9 +14,9 @@ use super::loans::{BodyLoans, LoanAnalysis, LoanId, LoanOrigin, Loans};
 /// A borrow that would last longer than it may.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EscapingBorrow {
-    /// Where the borrow leaves the body.
+    /// Where the borrow leaves the body, or where a borrow that only leaves a scope was made.
     pub source: BoundSourceAnchor,
-    /// How it leaves the body.
+    /// How it gets away.
     pub exit: BorrowExit,
     /// Why it may not.
     pub limit: BorrowLimit,
@@ -26,32 +26,48 @@ pub struct EscapingBorrow {
     pub input: Option<u32>,
 }
 
-/// How a borrow leaves a body.
+/// How a borrow gets away from what limits it.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum BorrowExit {
     /// The result holds it.
     Result,
     /// It is in storage that a caller can reach.
     Storage,
+    /// It is still in use after control left the scope of the borrowed storage.
+    Scope,
 }
 
-/// What ends a borrow at the latest when the body returns.
+/// What ends a borrow at the latest.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BorrowLimit {
-    /// The borrowed storage belongs to the body.
+    /// The borrowed storage ends with the body or with a scope in it.
     Storage,
     /// The call only lent the borrow, and the declaration doesn't say that the result keeps it.
     Declaration,
 }
 
 /// Finds the borrows that leave a body although the storage they reach ends with it, or although its declaration only
-/// borrows them for the call.
+/// borrows them for the call, and the borrows that are in use after the scope of the storage they reach.
 pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
-    let BodyOwnership { unit, facts, loans: BodyLoans { loans, held }, .. } = ownership;
+    let BodyOwnership {
+        unit,
+        facts,
+        loans: BodyLoans { loans, held },
+        conflicts,
+        ..
+    } = ownership;
 
     let analysis = LoanAnalysis::new(unit, facts, loans);
     let mut escaping = BTreeMap::new();
     let mut stored = DenseSet::empty(loans.len());
+
+    for loan in &conflicts.outliving {
+        let LoanOrigin::Borrow(operation) = loans.loan(*loan).origin() else {
+            panic!("only the body borrows the storage of its scopes, not {loan:?}");
+        };
+
+        escaping.insert((*loan, BorrowExit::Scope), BodyLocation::Operation(operation));
+    }
 
     for block in facts.order() {
         let terminator = unit
@@ -79,12 +95,18 @@ pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
             };
 
             for loan in analysis.operand(state, result).iter().filter(|loan| !loans.may_return(*loan)) {
-                escaping.entry((loan, BorrowExit::Result)).or_insert(location);
+                // A borrow that already got out of its scope is reported there.
+                if !conflicts.outliving.contains(&loan) {
+                    escaping.entry((loan, BorrowExit::Result)).or_insert(location);
+                }
             }
         });
     }
 
-    let stored = stored.iter().filter(|loan| !loans.may_store_outside(*loan)).collect::<Vec<_>>();
+    let stored = stored
+        .iter()
+        .filter(|loan| !loans.may_store_outside(*loan) && !conflicts.outliving.contains(loan))
+        .collect::<Vec<_>>();
 
     if !stored.is_empty() {
         for (loan, location) in first_stores(ownership, &analysis, &stored) {

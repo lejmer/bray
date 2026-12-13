@@ -7,7 +7,7 @@ use bray_ir::{
 };
 use bray_symbols::{SemanticValueStoreError, UnionVariantSymbolId};
 
-use super::conflicts::loan_conflicts;
+use super::conflicts::{LoanConflicts, loan_conflicts};
 use super::dataflow::{BodyLocation, ForwardResults, solve_forward};
 use super::facts::BodyFacts;
 use super::initialization::{InitializationAnalysis, InitializationState};
@@ -21,6 +21,7 @@ pub struct BodyOwnership<'body> {
     pub(super) facts: &'body BodyFacts,
     pub(super) initialized: ForwardResults<InitializationState>,
     pub(super) loans: &'body BodyLoans<'body>,
+    pub(super) conflicts: LoanConflicts,
 }
 
 impl<'body> BodyOwnership<'body> {
@@ -31,6 +32,8 @@ impl<'body> BodyOwnership<'body> {
             facts,
             initialized: solve_forward(unit, facts, &InitializationAnalysis::new(unit, facts)),
             loans,
+            // A cleanup of what its owner holds may read every borrow in it.
+            conflicts: loan_conflicts(unit, facts, &loans.loans, &loans.held, &|_| true),
         }
     }
 }
@@ -77,7 +80,8 @@ pub fn rejected_accesses(
         unit,
         facts,
         initialized,
-        loans: BodyLoans { loans, held },
+        loans: BodyLoans { loans, .. },
+        conflicts,
     } = ownership;
 
     let mut rejected = BTreeMap::new();
@@ -114,13 +118,7 @@ pub fn rejected_accesses(
 
     let mut borrowed = BTreeMap::<_, (MirPlaceEffect, Vec<MirOperationId>)>::new();
 
-    // A cleanup of what its owner holds may read every borrow in it.
-    for conflict in loan_conflicts(unit, facts, loans, held, &|_| true) {
-        // Only the end of a scope or of a replaced value ends a value here. Neither is an access of the program.
-        if conflict.effect == MirPlaceEffect::End {
-            continue;
-        }
-
+    for conflict in &conflicts.accesses {
         let LoanOrigin::Borrow(borrow) = loans.loan(conflict.loan).origin() else {
             panic!(
                 "an access only conflicts with a borrow of the body, not with {:?}",

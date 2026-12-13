@@ -89,15 +89,6 @@ pub(in crate::analysis) struct Lifecycle {
 }
 
 impl Plan {
-    pub(in crate::analysis) fn storage_scope(
-        &self,
-        identity: bray_bound_tree::StorageIdentityId,
-    ) -> Option<bray_bound_tree::StorageScope> {
-        self.requirements
-            .get(identity)
-            .and_then(bray_bound_tree::AsyncStorageRequirement::owner)
-    }
-
     pub(in crate::analysis) fn opaque_types(&self) -> impl Iterator<Item = TypeId> + '_ {
         self.steps.values().flatten().filter_map(|step| match step {
             Step::Opaque { ty, .. } => Some(*ty),

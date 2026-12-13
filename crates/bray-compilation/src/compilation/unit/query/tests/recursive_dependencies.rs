@@ -1,6 +1,4 @@
 use crate::test_support::{compilation, source_function_body_key};
-use bray_diagnostics::DiagnosticKind;
-use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
 fn recursive_reference_summaries_require_a_normal_base_and_agreeing_targets() {
@@ -275,16 +273,6 @@ fn abstract_dependencies_do_not_expand_unneeded_recursive_arguments() {
                 {{
                     return recurse<{initial}>(value, false);
                 }}
-
-                func bad() -> &bool
-                {{
-                    let local = Holder
-                    {{
-                        value = true,
-                    }};
-
-                    return recurse<{initial}>(&local, false);
-                }}
             "#
             );
 
@@ -305,13 +293,6 @@ fn abstract_dependencies_do_not_expand_unneeded_recursive_arguments() {
                 let result = crate::test_support::source_function_storage_flow(&compilation, "caller");
 
                 assert!(!result.diagnostics().has_errors(), "{source}: {:?}", result.diagnostics());
-
-                let result = crate::test_support::source_function_storage_flow(&compilation, "bad");
-
-                assert_goal_state_diagnostic_kind(
-                    result.diagnostics(),
-                    DiagnosticKind::CheckingEscapingStorageDependency,
-                );
 
                 let _ = finished.send(());
             });

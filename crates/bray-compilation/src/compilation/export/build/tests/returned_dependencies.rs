@@ -1712,7 +1712,7 @@ fn returned_values_preserve_imported_generic_dependencies() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        let flow = crate::test_support::source_function_storage_flow(&consumer, "caller");
+        let flow = crate::test_support::source_function_lowering(&consumer, "caller");
 
         if valid {
             assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
@@ -1788,7 +1788,7 @@ fn returned_assignments_and_errors_survive_interfaces() {
 
             let consumer = execution_consumer(&provider, &source);
 
-            let flow = crate::test_support::source_function_storage_flow(&consumer, "caller");
+            let flow = crate::test_support::source_function_lowering(&consumer, "caller");
 
             if valid {
                 assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
@@ -2015,7 +2015,7 @@ fn returned_values_preserve_default_wrapper_dependencies_in_interfaces() {
             ),
         );
 
-        let flow = crate::test_support::source_function_storage_flow(&consumer, "caller");
+        let flow = crate::test_support::source_function_lowering(&consumer, "caller");
 
         if valid {
             assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
@@ -2148,7 +2148,7 @@ fn storage_projection_guarantees_survive_generic_interfaces() {
             .replace("BORROW", borrow),
         );
 
-        let flow = crate::test_support::source_function_storage_flow(&escaping, "root");
+        let flow = crate::test_support::source_function_lowering(&escaping, "root");
 
         bray_testing::assert_goal_state_diagnostic_kind(
             flow.diagnostics(),

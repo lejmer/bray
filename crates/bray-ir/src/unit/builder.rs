@@ -5,9 +5,9 @@ use bray_symbols::TypeId;
 
 use crate::{
     MirBlock, MirBlockId, MirBlockKind, MirFrameDescriptor, MirHelperReference, MirOperation, MirOperationCommit,
-    MirOperationId, MirOperationKind, MirPlace, MirSourceAnchor, MirSourceOrigin, MirStorage, MirStorageId,
-    MirStorageKind, MirTargetContract, MirTerminator, MirTerminatorKind, MirUnit, MirUnitId, MirUnitKey, MirUnitKind,
-    MirValue, MirValueId, MirValueOrigin,
+    MirOperationId, MirOperationKind, MirPlace, MirScopeEnd, MirSourceAnchor, MirSourceOrigin, MirStorage,
+    MirStorageId, MirStorageKind, MirTargetContract, MirTerminator, MirTerminatorKind, MirUnit, MirUnitId, MirUnitKey,
+    MirUnitKind, MirValue, MirValueId, MirValueOrigin,
 };
 
 use super::MirCapacityError;
@@ -34,6 +34,7 @@ pub struct MirUnitBuilder {
     cleanup_continuation: Option<crate::MirCleanupContinuation>,
     cleanup_candidates: Vec<MirOperationId>,
     asserted_checks: Vec<MirBlockId>,
+    scope_ends: Vec<MirScopeEnd>,
     blocks: Vec<MirBlockBuilder>,
     operations: Vec<MirOperation>,
     removed_operations: Vec<MirOperationId>,
@@ -65,6 +66,7 @@ impl MirUnitBuilder {
             cleanup_continuation: None,
             cleanup_candidates: Vec::new(),
             asserted_checks: Vec::new(),
+            scope_ends: Vec::new(),
             blocks: Vec::new(),
             operations: Vec::new(),
             removed_operations: Vec::new(),
@@ -633,6 +635,23 @@ impl MirUnitBuilder {
         self.asserted_checks.push(block);
     }
 
+    /// Returns how many operations a block has so far.
+    pub fn operation_count(&self, block: MirBlockId) -> usize {
+        self.block_operations(block).len()
+    }
+
+    /// Records where control leaves the lexical scopes of the body. The operations in front of each point stay.
+    pub fn set_scope_ends(&mut self, mut ends: Vec<MirScopeEnd>) {
+        assert!(
+            ends.iter().all(|end| end.position() <= self.operation_count(end.block())),
+            "a scope ends inside its block"
+        );
+
+        ends.sort_by_key(|end| (end.block(), end.position()));
+
+        self.scope_ends = ends;
+    }
+
     /// Completes the MIR unit after its producers have established their contracts.
     pub fn finish(mut self, entry: MirBlockId) -> MirUnit {
         self.compact_removed_effects();
@@ -676,6 +695,7 @@ impl MirUnitBuilder {
 
                 self.asserted_checks.into()
             },
+            scope_ends: self.scope_ends.into(),
             entry,
             blocks: blocks.into(),
             operations: self.operations.into(),

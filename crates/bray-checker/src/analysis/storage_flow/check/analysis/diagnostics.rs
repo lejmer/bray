@@ -1,8 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::{
-    BoundDependencyRequirementKind, BoundDependencySubject, BoundExecutionSite, BoundExpressionId, StorageAccessId,
-};
+use bray_bound_tree::{BoundDependencyRequirementKind, BoundDependencySubject, BoundExecutionSite, BoundExpressionId};
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind};
 use bray_symbols::TypeId;
 
@@ -13,7 +11,6 @@ use super::core::StorageFlowCollector;
 
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) enum DiagnosticSubject {
-    Storage(DiagnosticKind, StorageAccessId),
     Memory(DiagnosticKind, BoundExecutionSite),
     Terminal(BoundExecutionSite),
 }

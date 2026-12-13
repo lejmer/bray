@@ -152,7 +152,7 @@ fn whole_owner_guarantees_retain_the_result_dependencies() {
             }}
             trusted predicate live(owner: &View);
             trusted func make_view(pos observed: &Value, pos retained: &Value) -> View
-                ensures(trusted live(owner = &result)) executes(pure, total)
+                ensures(trusted live(owner = &result)) borrows(retained) executes(pure, total)
             {{
                 return
                 {{

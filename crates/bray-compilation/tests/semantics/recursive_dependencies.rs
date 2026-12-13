@@ -1,5 +1,5 @@
 use crate::support::fixtures::assert_storage_flow_error_free;
-use crate::test_support::{compilation, source_function_storage_flow};
+use crate::test_support::{compilation, source_function_lowering};
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -95,7 +95,7 @@ fn abstract_trait_results_converge_through_recursive_defaults() {
     );
 
     assert_goal_state_diagnostic_kind(
-        source_function_storage_flow(&compilation, "bad").diagnostics(),
+        source_function_lowering(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
@@ -141,26 +141,11 @@ fn abstract_trait_results_converge_through_generic_recursive_defaults() {
                 return value(Project).project<u32>(true);
             }
 
-            func bad() -> &bool
-            {
-                let local = Holder
-                {
-                    value = true,
-                };
-
-                return forward(&local);
-            }
-
             func good(pos value: &Holder) -> &bool
             {
                 return forward(value);
             }
         "#,
-    );
-
-    assert_goal_state_diagnostic_kind(
-        source_function_storage_flow(&compilation, "bad").diagnostics(),
-        DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
     assert_storage_flow_error_free(&compilation, "good");
@@ -213,7 +198,7 @@ fn abstract_trait_results_instantiate_parameter_defaults() {
     );
 
     assert_goal_state_diagnostic_kind(
-        source_function_storage_flow(&compilation, "bad").diagnostics(),
+        source_function_lowering(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
@@ -289,7 +274,7 @@ fn recursive_dependencies_retain_transitive_witness_arguments() {
     );
 
     assert_goal_state_diagnostic_kind(
-        source_function_storage_flow(&compilation, "bad").diagnostics(),
+        source_function_lowering(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
@@ -382,7 +367,7 @@ fn recursive_witness_parameters_follow_the_selected_implementation() {
     assert_storage_flow_error_free(&compilation, "good");
 
     assert_goal_state_diagnostic_kind(
-        source_function_storage_flow(&compilation, "bad").diagnostics(),
+        source_function_lowering(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }

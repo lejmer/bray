@@ -49,6 +49,7 @@ pub fn cleanup_plan(
         facts,
         initialized,
         loans: BodyLoans { loans, held },
+        ..
     } = ownership;
 
     let initialization = InitializationAnalysis::new(unit, facts);
