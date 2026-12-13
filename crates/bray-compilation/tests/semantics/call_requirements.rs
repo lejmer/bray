@@ -77,6 +77,19 @@ fn a_write_changes_only_the_part_it_reaches() {
 }
 
 #[test]
+fn an_assignment_evaluates_the_call_that_returns_its_destination() {
+    assert_unproven(
+        r#"
+            func first(pos pair: &mut Pair) -> &mut u32 { return &mut pair.first; }
+
+            func assigned(pos pair: &mut Pair) requires(pair.first > 5) { first(pair) = 1; high(pair.first); }
+            func added(pos other: &mut Pair) requires(other.first > 5) { first(other) += 1; high(other.first); }
+        "#,
+        &["high(pair.first)", "high(other.first)"],
+    );
+}
+
+#[test]
 fn a_write_that_may_reach_several_places_leaves_none_of_them_known() {
     assert_unproven(
         r#"

@@ -12,7 +12,8 @@ use bray_ir::{
 };
 use bray_symbols::{
     AnySymbolId, BorrowKind, BorrowsEntry, CallableSignatureQuery, CallableSymbolId, DeclaredStorageShape,
-    NamedTypeSymbolId, ReceiverMode, SelfTypeContext, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
+    GenericArgument, NamedTypeSymbolId, ReceiverMode, SelfTypeContext, SemanticValueStore, SymbolOrdinal,
+    SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -20,6 +21,7 @@ use super::super::substitution::open_named_type;
 use super::elaboration::is_plain;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::implementation::fulfilled_callable;
+use crate::compilation::overlap::type_parameter_may_be;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// What a type is searched for.
@@ -40,6 +42,13 @@ enum Content {
     OutsideCode,
     /// A raw pointer, in the value or behind it. Other code can do anything with the memory that it leads to.
     RawPointer,
+    /// A value of this struct, in the value or where code that gets the value can write. Any two instances of a generic
+    /// struct count as the same one.
+    Whole {
+        ty: TypeId,
+        /// Whether a value of a type that the body doesn't know can hold a borrow that the body makes.
+        unknown_takes_borrows: bool,
+    },
 }
 
 /// Which types can contain something. A type whose structure isn't known here, such as a trait view or an opaque
@@ -86,6 +95,11 @@ impl TypeContents {
         }
     }
 
+    /// Answers whether code that gets a value can replace a struct of a type as a whole.
+    pub(super) fn whole(ty: TypeId, unknown_takes_borrows: bool) -> Self {
+        Self::of(Content::Whole { ty, unknown_takes_borrows })
+    }
+
     fn of(content: Content) -> Self {
         Self { types: HashMap::new(), content, targets: None }
     }
@@ -95,6 +109,11 @@ impl TypeContents {
         self.types
             .iter()
             .all(|(ty, contains)| other.types.get(ty).is_none_or(|other| other == contains))
+    }
+
+    /// Returns the types with a positive answer, among those that were asked about before.
+    pub(super) fn containing(&self) -> impl Iterator<Item = TypeId> {
+        self.types.iter().filter(|(_, contains)| **contains).map(|(ty, _)| *ty)
     }
 
     /// Returns the answer for a type that was asked about before.
@@ -111,6 +130,8 @@ pub(super) struct BodyBorrowTypes {
     pub(super) named: TypeContents,
     /// Which types of inputs let code store a borrow in what they lead to.
     pub(super) stored: TypeContents,
+    /// Whether a value of a type that the body doesn't know can take in a borrow that the body makes.
+    pub(super) unknown_takes_borrows: bool,
 }
 
 impl Compilation {
@@ -155,11 +176,14 @@ impl Compilation {
         }
 
         // The two differ only for values of a type that the body doesn't know.
-        if !named.agrees_with(&any) && self.unknown_types_take_borrows(key, mir, cancellation)? {
+        let unknown_takes_borrows =
+            !named.agrees_with(&any) && self.unknown_types_take_borrows(key, mir, cancellation)?;
+
+        if unknown_takes_borrows {
             named = any.clone();
         }
 
-        Ok(BodyBorrowTypes { any, named, stored })
+        Ok(BodyBorrowTypes { any, named, stored, unknown_takes_borrows })
     }
 
     /// Returns what the declaration of a body, and of each callable that it calls, says about the borrows it gets.
@@ -280,12 +304,23 @@ impl Compilation {
         let values = self.semantic_value_store()?;
         let available = self.available_compiler_known_symbols();
 
+        if let Content::Whole { ty: whole, .. } = known.content
+            && may_be_struct(values, ty, whole)
+        {
+            known.types.insert(ty, true);
+
+            return Ok(true);
+        }
+
         let contains = match values.type_data(ty) {
             TypeData::Borrow { kind, target } => match known.content {
                 Content::Borrow | Content::LentBorrow => true,
                 Content::MutableBorrow => *kind == BorrowKind::Mutable,
                 // What lies behind a borrow is no part of the value.
                 Content::Completion => false,
+                Content::Whole { .. } => {
+                    *kind == BorrowKind::Mutable && self.may_contain_within(*target, visiting, known)?
+                }
                 Content::OutsideCode | Content::RawPointer => self.may_contain_within(*target, visiting, known)?,
                 Content::StoredBorrow => {
                     let targets = known
@@ -301,7 +336,7 @@ impl Compilation {
                 let makes_unknown = |ty: TypeId| !values.type_is_concrete(ty);
 
                 // What a callable captured isn't part of its type.
-                matches!(known.content, Content::RawPointer)
+                matches!(known.content, Content::RawPointer | Content::Whole { .. })
                     || matches!(known.content, Content::OutsideCode)
                         && (makes_unknown(callable.result())
                             || callable.parameters().iter().any(|parameter| {
@@ -326,6 +361,15 @@ impl Compilation {
             | TypeData::Nullable(element) => self.may_contain_within(*element, visiting, known)?,
             TypeData::OwnedIndirection { target, .. } => self.may_contain_within(*target, visiting, known)?,
             TypeData::Named { definition, substitution } => match available.type_representation(values, ty) {
+                Some(role @ RepresentationRole::RawPointer) if matches!(known.content, Content::Whole { .. }) => {
+                    let target = available
+                        .unary_representation_argument(values, role, ty)
+                        .expect("a raw pointer keeps the type that it points to");
+
+                    // Memory is also addressed by its bytes, whatever it holds.
+                    available.type_representation(values, target) == Some(RepresentationRole::ScalarU8)
+                        || self.may_contain_within(target, visiting, known)?
+                }
                 Some(
                     RepresentationRole::RawPointer
                     | RepresentationRole::FunctionPointer
@@ -359,12 +403,11 @@ impl Compilation {
             }
             TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
-            | TypeData::TypeValuedMemberProjection { .. } => {
-                matches!(
-                    known.content,
-                    Content::Borrow | Content::MutableBorrow | Content::StoredBorrow | Content::RawPointer
-                )
-            }
+            | TypeData::TypeValuedMemberProjection { .. } => match known.content {
+                Content::Borrow | Content::MutableBorrow | Content::StoredBorrow | Content::RawPointer => true,
+                Content::LentBorrow | Content::Completion | Content::OutsideCode => false,
+                Content::Whole { unknown_takes_borrows, .. } => unknown_takes_borrows,
+            },
             TypeData::Error
             | TypeData::ContextualSelf(SelfTypeContext::Implementation(_))
             | TypeData::Generator(_)
@@ -379,8 +422,8 @@ impl Compilation {
         Ok(contains)
     }
 
-    /// Returns whether some field of a named type can contain it. A type reached again through its own fields adds
-    /// nothing its other fields don't.
+    /// Returns whether some field of a named type can contain it. A type reached again through its own fields has the same
+    /// fields, so only its generic arguments can add something.
     fn fields_may_contain(
         &self,
         definition: NamedTypeSymbolId,
@@ -389,17 +432,30 @@ impl Compilation {
         known: &mut TypeContents,
     ) -> Result<bool, FactQueryError> {
         if !visiting.insert(definition) {
+            let substitution = self.semantic_value_store()?.generic_substitution_data(substitution);
+
+            for binding in substitution.bindings() {
+                if let GenericArgument::Type(argument) = binding.argument()
+                    && self.may_contain_within(argument, visiting, known)?
+                {
+                    return Ok(true);
+                }
+            }
+
             return Ok(false);
         }
 
         let cancellation = &self.state.cancellation;
 
-        if let Some(element) = self.raw_buffer_element(definition, substitution, cancellation)?
-            && self.may_contain_within(element, visiting, known)?
-        {
-            visiting.remove(&definition);
+        if let Some(element) = self.raw_buffer_element(definition, substitution, cancellation)? {
+            let contains = self.may_contain_within(element, visiting, known)?;
 
-            return Ok(true);
+            // A buffer owns the memory that its pointer leads to, so nothing else is there.
+            if contains || matches!(known.content, Content::Whole { .. }) {
+                visiting.remove(&definition);
+
+                return Ok(contains);
+            }
         }
 
         let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;
@@ -434,6 +490,18 @@ impl Compilation {
         visiting.remove(&definition);
 
         Ok(contains)
+    }
+}
+
+/// Whether a type may be the same struct as `whole`, with any generic arguments.
+fn may_be_struct(values: &SemanticValueStore, ty: TypeId, whole: TypeId) -> bool {
+    match values.type_data(ty) {
+        TypeData::Named { definition, .. } => {
+            matches!(values.type_data(whole), TypeData::Named { definition: whole, .. } if whole == definition)
+        }
+        TypeData::TypeParameter(parameter) => type_parameter_may_be(values, *parameter, whole),
+        TypeData::ContextualSelf(SelfTypeContext::Trait(_)) | TypeData::TypeValuedMemberProjection { .. } => true,
+        _ => false,
     }
 }
 

@@ -4,6 +4,7 @@ mod clauses;
 mod conditions;
 mod constants;
 mod elaboration;
+mod kept_fields;
 mod query;
 mod reports;
 mod requirements;

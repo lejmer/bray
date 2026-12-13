@@ -445,12 +445,13 @@ impl Lowerer<'_> {
 
         let plan = self.storage_access_plan(id.into(), |purpose| purpose == StorageAccessPurpose::Write);
 
-        let (current, destination) = match self.lower_access_place(*destination_id, plan.access(), current)? {
-            super::super::access::LoweredPlace::Continuing { block, place } => (block, place),
-            super::super::access::LoweredPlace::Terminated(completion) => {
-                return Ok(completion);
-            }
-        };
+        let (current, destination) =
+            match self.lower_materialized_access_place(*destination_id, plan.access(), current)? {
+                super::super::access::LoweredPlace::Continuing { block, place } => (block, place),
+                super::super::access::LoweredPlace::Terminated(completion) => {
+                    return Ok(completion);
+                }
+            };
 
         let destination = self.capture_replacement_place(id, current, destination)?;
 

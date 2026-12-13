@@ -3,17 +3,13 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use bray_bound_tree::{
-    BoundOperator, CheckedMemoryOperationKind, ConversionTarget, PatternOperation, StorageProjection,
-};
+use bray_bound_tree::{BoundOperator, ConversionTarget, PatternOperation, StorageProjection};
 use bray_ir::{
-    MirBlockId, MirCall, MirCallTarget, MirEdge, MirImmediateValue, MirMemoryOperation, MirOperand, MirOperation,
-    MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirPredicateReference, MirProjection,
-    MirProjectionKind, MirStorageId, MirSuccessor, MirTerminatorKind, MirUnit, MirValueId,
+    MirBlockId, MirCall, MirCallTarget, MirEdge, MirImmediateValue, MirOperand, MirOperation, MirOperationId,
+    MirOperationKind, MirPlace, MirPlaceEffect, MirPredicateReference, MirProjection, MirProjectionKind, MirStorageId,
+    MirSuccessor, MirTerminatorKind, MirUnit, MirValueId,
 };
-use bray_symbols::{
-    BorrowKind, ConstantTermId, ConstantValueData, ConstantValueKind, SemanticValueStore, TypeData, TypeId,
-};
+use bray_symbols::{ConstantTermId, ConstantValueData, ConstantValueKind, SemanticValueStore, TypeData, TypeId};
 
 use super::names::{BodyValueName, body_value, borrow_name, constant_term, slot, value_id};
 use super::reach::{OtherCode, Reach, changes, stops_the_body};
@@ -21,7 +17,7 @@ use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
 use crate::body::facts::BodyFacts;
 use crate::body::initialization::starts_initialized;
-use crate::body::loans::{BodyLoans, is_behind_reference, reference_depth};
+use crate::body::loans::{BodyLoans, is_behind_reference};
 use crate::body::operators::{binary_operator, unary_operator};
 use crate::body::parts::{component, overlay, part_of, pattern_component, step_component, with_elements, with_part};
 use crate::body::paths::{MovePathId, PathReach};
@@ -80,7 +76,7 @@ pub struct TermAnalysis<'body> {
     conditions: &'body dyn Fn(&MirPredicateReference) -> Option<PredicateCondition>,
     pub(super) body: &'body BodyLoans<'body>,
     /// The storages that hold a reference through which the body borrows a place again.
-    reborrowed: Rc<HashSet<MovePathId>>,
+    pub(super) reborrowed: Rc<HashSet<MovePathId>>,
     /// Found when the solver first needs it, because most bodies need no terms.
     reach: Rc<OnceCell<Reach>>,
 }
@@ -197,7 +193,7 @@ impl<'body> TermAnalysis<'body> {
         body_value(BodyValueName::Value(value), self.value_type(value))
     }
 
-    fn value_type(&self, value: MirValueId) -> TypeId {
+    pub(super) fn value_type(&self, value: MirValueId) -> TypeId {
         self.unit
             .value(value)
             .unwrap_or_else(|| panic!("{value:?} belongs to its body"))
@@ -266,102 +262,6 @@ impl<'body> TermAnalysis<'body> {
         Some((operator, ExecutionCondition::operation(operator, operands)))
     }
 
-    fn is_borrow(&self, operand: &MirOperand) -> bool {
-        let ty = self.unit.operand_type(operand).expect("an operand belongs to its body");
-
-        matches!(self.constants.type_data(ty), TypeData::Borrow { .. })
-    }
-
-    /// Returns the term of a borrow of a place that terms can name. A raw pointer to the place isn't a borrow of it.
-    fn borrow(
-        &self,
-        state: &TermState,
-        operation: MirOperationId,
-        place: &MirPlace,
-        result: MirValueId,
-    ) -> Option<ExecutionCondition> {
-        let ty = self.value_type(result);
-
-        if !matches!(self.constants.type_data(ty), TypeData::Borrow { .. }) {
-            return None;
-        }
-
-        let paths = self.facts.move_paths();
-
-        if let Some(path) = paths.exact(place.storage(), place.projections()) {
-            return Some(body_value(BodyValueName::Borrow(path), ty));
-        }
-
-        let (_, projections) = paths.named(place.storage(), place.projections());
-
-        let held = self.place(state, place).filter(|held| !held.is_unknown())?;
-
-        // A name for the place would change its meaning with each reference on the way to it.
-        Some(if reference_depth(&projections) > 1 {
-            held
-        } else {
-            body_value(BodyValueName::Reborrow(operation), ty)
-        })
-    }
-
-    /// Returns the place that an operation of the body borrows.
-    pub(super) fn borrowed_place(&self, operation: MirOperationId) -> &'body MirPlace {
-        match self.unit.operation(operation).map(MirOperation::kind) {
-            Some(MirOperationKind::Borrow { place, .. }) => place,
-            _ => panic!("{operation:?} borrows a place of its body"),
-        }
-    }
-
-    /// Returns the storage with the reference on the way to the place that a term borrows or points to, when there is
-    /// one.
-    fn reborrowed_root(&self, term: &ExecutionCondition) -> Option<MovePathId> {
-        let ExecutionConditionKind::BodyValue(
-            BodyValueName::Reborrow(operation) | BodyValueName::ReborrowAddress(operation),
-            _,
-        ) = term.kind()
-        else {
-            return None;
-        };
-
-        let place = self.borrowed_place(*operation);
-        let paths = self.facts.move_paths();
-
-        let (storage, _) = paths.named(place.storage(), place.projections());
-
-        Some(paths.root(storage))
-    }
-
-    /// Gives each borrow of a place behind a reference in a storage the term of what it reaches now. A term names the
-    /// place by way of the storage, which is about to change. Nothing names the place of a raw pointer after that.
-    pub(super) fn settle(&self, state: &mut TermState, root: MovePathId) {
-        if !self.reborrowed.contains(&root) {
-            return;
-        }
-
-        let settled = |terms: &[Option<ExecutionCondition>]| {
-            terms
-                .iter()
-                .enumerate()
-                .filter_map(|(index, term)| Some((index, term.as_ref()?)))
-                .filter(|(_, term)| self.reborrowed_root(term) == Some(root))
-                .map(|(index, term)| match borrow_name(term) {
-                    Some(_) => (index, self.observed(state, term.clone())),
-                    None => (index, ExecutionCondition::unknown()),
-                })
-                .collect::<Vec<_>>()
-        };
-
-        let (storages, values) = (settled(&state.storages), settled(&state.values));
-
-        for (index, term) in storages {
-            state.storages[index] = Some(term);
-        }
-
-        for (index, term) in values {
-            state.values[index] = Some(term);
-        }
-    }
-
     /// Returns the condition that a predicate call evaluates, over what its arguments hold.
     fn predicate(&self, state: &TermState, call: &MirCall) -> Option<ExecutionCondition> {
         let MirCallTarget::Predicate(reference) = call.target() else {
@@ -393,74 +293,6 @@ impl<'body> TermAnalysis<'body> {
             .expect("a checked contract condition belongs to the body's semantic store");
 
         Some(condition)
-    }
-
-    /// Returns the term of a raw pointer made from a borrow of a place that terms can name, or from another pointer to
-    /// the same address.
-    fn address(
-        &self,
-        state: &TermState,
-        memory: &MirMemoryOperation,
-        result: MirValueId,
-    ) -> Option<ExecutionCondition> {
-        let keeps_address = match memory.kind() {
-            CheckedMemoryOperationKind::Address { .. } => false,
-            CheckedMemoryOperationKind::ByteAddress { .. } | CheckedMemoryOperationKind::Reinterpret { .. } => true,
-            _ => return None,
-        };
-
-        let operand = self.operand(state, &memory.operands()[0]);
-
-        if keeps_address {
-            return Some(operand);
-        }
-
-        let name = match borrow_name(&operand)? {
-            BodyValueName::Borrow(path) => BodyValueName::Address(path),
-            BodyValueName::Reborrow(operation) => BodyValueName::ReborrowAddress(operation),
-            _ => unreachable!("only a borrow names a place"),
-        };
-
-        Some(body_value(name, self.value_type(result)))
-    }
-
-    /// Returns the name of a raw pointer that still has the type of the place whose address it is.
-    pub(super) fn address_name(&self, state: &TermState, pointer: &MirOperand) -> Option<BodyValueName> {
-        match *self.operand(state, pointer).kind() {
-            ExecutionConditionKind::BodyValue(name, ty) if self.unit.operand_type(pointer) == Some(ty) => Some(name),
-            _ => None,
-        }
-    }
-
-    /// Returns the place that a raw write stores into, when the body knows it, with the term of the stored value.
-    fn raw_write(&self, state: &TermState, operation: &MirOperationKind) -> Option<(MirPlace, ExecutionCondition)> {
-        let MirOperationKind::Memory(memory) = operation else {
-            return None;
-        };
-
-        // Something else can change volatile storage, so what the body writes there needn't stay.
-        let (CheckedMemoryOperationKind::Write { .. }, [pointer, value]) = (memory.kind(), memory.operands()) else {
-            return None;
-        };
-
-        let place = match self.address_name(state, pointer)? {
-            BodyValueName::Address(path) => self.facts.move_paths().place(self.unit.unit(), path),
-            BodyValueName::ReborrowAddress(operation) => self.borrowed_place(operation).clone(),
-            _ => return None,
-        };
-
-        Some((place, self.operand(state, value)))
-    }
-
-    /// Whether code that gets an operand can change what a reference in it reaches.
-    pub(super) fn refers(&self, operand: &MirOperand) -> bool {
-        let ty = match operand {
-            MirOperand::Value(value) => self.value_type(*value),
-            operand => operand.explicit_type().expect("only a value keeps its type elsewhere"),
-        };
-
-        !matches!(self.constants.type_data(ty), TypeData::Borrow { kind: BorrowKind::Shared, .. })
-            && self.body.loans.carries_borrows(ty)
     }
 
     /// Returns what a path holds: the part of its storage's term.

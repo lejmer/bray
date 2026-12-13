@@ -119,6 +119,21 @@ impl<'body> LoanAnalysis<'body> {
         state.stored_outside().clone()
     }
 
+    /// Adds the loans that an operand may hold.
+    pub(in crate::body) fn add_operand_loans(
+        &self,
+        state: &LoanState,
+        operand: &MirOperand,
+        into: &mut DenseSet<LoanId>,
+    ) {
+        let mut held = self.nothing();
+
+        self.add_operand(state, operand, &mut held);
+
+        into.union_with(&held.own);
+        into.union_with(&held.inside);
+    }
+
     /// Adds the loans that the operands of an operation may hold.
     pub(in crate::body) fn add_operation_loans(
         &self,

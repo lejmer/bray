@@ -1,17 +1,18 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
-use bray_bound_tree::CheckedMemoryOperationKind;
+use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
     MirCallTarget, MirCleanupPhase, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect,
-    MirProjection, MirProjectionKind, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit,
+    MirProjection, MirProjectionKind, MirStorage, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit,
 };
-use bray_symbols::{CallablePhaseBehaviors, ExecutionProperty};
+use bray_symbols::{CallablePhaseBehaviors, ExecutionProperty, TypeId};
 
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::facts::BodyFacts;
 use crate::body::initialization::{InitializationAnalysis, InitializationStatus};
-use crate::body::loans::{BodyLoans, LoanAnalysis, LoanId, LoanState, Loans, is_behind_reference};
+use crate::body::loans::{BodyLoans, LoanAnalysis, LoanId, LoanState, Loans};
 
 /// What the locations of a body can change besides the places that they name.
 ///
@@ -20,10 +21,72 @@ use crate::body::loans::{BodyLoans, LoanAnalysis, LoanId, LoanState, Loans, is_b
 pub(super) struct Reach {
     /// The places that any other code may change, because they are static or the body makes a raw pointer to them.
     pub(super) exposed: Box<[MirPlace]>,
-    /// The loans that each location may write through.
-    written: HashMap<BodyLocation, Box<[LoanId]>>,
+    /// The loans that each location may write through, with the parts of the borrowed place that stay the same.
+    written: HashMap<BodyLocation, Box<[WrittenLoan]>>,
     /// The cleanups that find no value to end, so they run no code.
     idle: HashSet<MirOperationId>,
+}
+
+/// A loan that a location may write through.
+pub(super) struct WrittenLoan {
+    pub(super) loan: LoanId,
+    /// The parts of the borrowed place that no write at the location changes.
+    pub(super) kept: Option<Arc<[StorageProjection]>>,
+}
+
+/// The loans that the code at a location gets, with the type of the value that brings them, when it is known.
+struct GivenLoans {
+    len: usize,
+    by_type: Vec<(Option<TypeId>, DenseSet<LoanId>)>,
+}
+
+impl GivenLoans {
+    fn new(loans: &Loans<'_>) -> Self {
+        Self { len: loans.len(), by_type: Vec::new() }
+    }
+
+    /// Returns the loans that come with values of a type.
+    fn with(&mut self, ty: Option<TypeId>) -> &mut DenseSet<LoanId> {
+        let position = self.by_type.iter().position(|(given, _)| *given == ty).unwrap_or_else(|| {
+            self.by_type.push((ty, DenseSet::empty(self.len)));
+
+            self.by_type.len() - 1
+        });
+
+        &mut self.by_type[position].1
+    }
+
+    fn all(&self) -> DenseSet<LoanId> {
+        let mut all = DenseSet::empty(self.len);
+
+        for (_, loans) in &self.by_type {
+            all.union_with(loans);
+        }
+
+        all
+    }
+
+    /// Returns the loans that the code can write through. A part stays the same when no value lets the code change it.
+    fn written(&self, state: &LoanState, loans: &Loans<'_>) -> Box<[WrittenLoan]> {
+        let mut written = BTreeMap::new();
+
+        for (ty, given) in &self.by_type {
+            for loan in state.writable(loans, given) {
+                let kept = ty.and_then(|ty| (loans.rules.kept_parts)(loans.loan(loan).place().ty(), ty));
+
+                written
+                    .entry(loan)
+                    .and_modify(|others| {
+                        if kept.is_none() {
+                            *others = None;
+                        }
+                    })
+                    .or_insert(kept);
+            }
+        }
+
+        written.into_iter().map(|(loan, kept)| WrittenLoan { loan, kept }).collect()
+    }
 }
 
 /// What the other code that an operation runs may write to.
@@ -55,7 +118,7 @@ impl Reach {
 
         for block in facts.order() {
             held.replay(&analysis, unit, *block, |location, state| {
-                let mut reached = DenseSet::empty(loans.len());
+                let mut given = GivenLoans::new(loans);
 
                 match location {
                     BodyLocation::Operation(id) => {
@@ -64,19 +127,25 @@ impl Reach {
 
                         let points = hands_out_pointer(unit, loans, id);
 
-                        if others || points {
-                            analysis.add_operation_loans(state, operation, &mut reached);
-                        }
-
                         if evaluates_default(operation) && (loans.rules.default_changes_inputs)(id) {
+                            let reached = given.with(None);
+
+                            analysis.add_operation_loans(state, operation, reached);
+
                             for loan in reached.iter().collect::<Vec<_>>() {
-                                state.add_storage_loans(loans, loans.loan(loan).place().storage(), &mut reached);
+                                state.add_storage_loans(loans, loans.loan(loan).place().storage(), reached);
                             }
+                        } else if matches!(operation, MirOperationKind::Async(_)) {
+                            analysis.add_operation_loans(state, operation, given.with(None));
+                        } else if others || points {
+                            operation.for_each_operand(|operand| {
+                                analysis.add_operand_loans(state, operand, given.with(unit.operand_type(operand)));
+                            });
                         }
 
                         if points {
                             // Nothing may write through a pointer that comes from a shared borrow.
-                            for loan in state.writable(loans, &reached) {
+                            for loan in state.writable(loans, &given.all()) {
                                 let place = pointed_into(unit, loans.loan(loan).place());
 
                                 if !exposed.contains(&place) {
@@ -86,11 +155,11 @@ impl Reach {
                         }
 
                         if !others {
-                            reached.clear();
+                            given = GivenLoans::new(loans);
                         }
 
                         operation.for_each_place_effect(|storage, projections, effect| {
-                            add_written(facts, body, state, (storage, projections, effect), others, &mut reached);
+                            add_written(unit, facts, body, state, (storage, projections, effect), others, &mut given);
                         });
                     }
                     BodyLocation::Terminator(block) => {
@@ -98,13 +167,15 @@ impl Reach {
 
                         // Other tasks run meanwhile, and they may hold any borrow that the body made.
                         if stops_the_body(terminator.kind()) {
+                            let reached = given.with(None);
+
                             for index in 0..loans.len() {
                                 reached.insert(LoanId::from_index(index));
                             }
                         }
 
                         let mut add = |storage, projections: &[_], effect| {
-                            add_written(facts, body, state, (storage, projections, effect), false, &mut reached);
+                            add_written(unit, facts, body, state, (storage, projections, effect), false, &mut given);
                         };
 
                         terminator.kind().for_each_place_effect(&mut add);
@@ -115,7 +186,7 @@ impl Reach {
                     }
                 }
 
-                let loans = state.writable(loans, &reached);
+                let loans = given.written(state, loans);
 
                 if !loans.is_empty() {
                     written.insert(location, loans);
@@ -140,7 +211,7 @@ impl Reach {
     }
 
     /// Returns the loans that a location may write through.
-    pub(super) fn written(&self, location: BodyLocation) -> &[LoanId] {
+    pub(super) fn written(&self, location: BodyLocation) -> &[WrittenLoan] {
         self.written.get(&location).map_or(&[], |loans| loans)
     }
 }
@@ -216,18 +287,32 @@ fn pointed_into(unit: &MirUnit, place: &MirPlace) -> MirPlace {
 /// Adds the loans through which a change of a place writes: those of the reference on the way to it, and when other
 /// code makes the change, those of the changed value too.
 fn add_written(
+    unit: &MirUnit,
     facts: &BodyFacts,
     body: &BodyLoans<'_>,
     state: &LoanState,
     (storage, projections, effect): (MirStorageId, &[MirProjection], MirPlaceEffect),
     by_other_code: bool,
-    into: &mut DenseSet<LoanId>,
+    given: &mut GivenLoans,
 ) {
-    if changes(effect) && (by_other_code || is_behind_reference(projections)) {
-        let (storage, _) = facts.move_paths().named(storage, projections);
-
-        state.add_storage_loans(&body.loans, storage, into);
+    if !changes(effect) {
+        return;
     }
+
+    let reference = projections
+        .iter()
+        .rfind(|projection| *projection.kind() == MirProjectionKind::Dereference)
+        .map(MirProjection::source_type);
+
+    let ty = match reference {
+        Some(reference) => Some(reference),
+        None if by_other_code => unit.storage(storage).map(MirStorage::ty),
+        None => return,
+    };
+
+    let (storage, _) = facts.move_paths().named(storage, projections);
+
+    state.add_storage_loans(&body.loans, storage, given.with(ty));
 }
 
 /// Whether an effect leaves another value in its place, or none.
