@@ -1651,7 +1651,10 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
             trusted func fill_prefix(
                 pos buffer: &mut std.memory.RawBuffer<u8>, count: usize,
             ) -> {result_type}
-                ensures(trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer, count = result{projection}))
+                ensures(
+                    result{projection} <= buffer.capacity,
+                    trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer, count = result{projection}),
+                )
             {{
                 let initialized: usize = trusted internal std.memory.fill_spare_bytes(buffer, value = 11, count = count);
 
@@ -1930,6 +1933,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
             match consume created {
                 case Ok(buffer) {
                     let mut buffer: RawBuffer<u8> = buffer;
+                    if count > buffer.capacity - initialized_count<u8>(&buffer) { panic("buffer too small"); }
                     let source_pointer: DataPointer<u8> = internal slice_pointer(source, count = count);
                     let initialized: usize = trusted internal copy_spare_raw_bytes(&mut buffer,
                         source = source_pointer, count = count);

@@ -19,7 +19,7 @@ enum Scope<'s, 'a, 'view, C: CheckerRequestContext + ?Sized> {
     /// A portable condition over callable arguments, receiver first, and then the result.
     Portable {
         context: &'s C,
-        arguments: &'s [Option<bray_diagnostics::DiagnosticName>],
+        arguments: &'s [Condition],
     },
 }
 
@@ -39,14 +39,14 @@ impl<'s, 'a, 'view, C: CheckerRequestContext + ?Sized> Scope<'s, 'a, 'view, C> {
     }
 
     fn argument(&self, ordinal: u32) -> Condition {
-        let name = match self {
+        let argument = match self {
             Self::Body(_) => None,
-            Self::Portable { arguments, .. } => arguments
-                .get(usize::try_from(ordinal).expect("argument ordinal fits host"))
-                .and_then(Option::as_ref),
+            Self::Portable { arguments, .. } => {
+                arguments.get(usize::try_from(ordinal).expect("argument ordinal fits host"))
+            }
         };
 
-        name.map_or(Condition::Argument(ordinal), |name| Condition::Named(vec![name.clone()]))
+        argument.cloned().unwrap_or(Condition::Argument(ordinal))
     }
 }
 
@@ -57,6 +57,24 @@ pub fn portable_condition<C: CheckerRequestContext + ?Sized>(
     context: &C,
     term: bray_symbols::ConstantTermId,
     arguments: &[Option<bray_diagnostics::DiagnosticName>],
+) -> Outcome<C> {
+    let arguments = arguments
+        .iter()
+        .zip(0..)
+        .map(|(name, ordinal)| match name {
+            Some(name) => Condition::Named(vec![name.clone()]),
+            None => Condition::Argument(ordinal),
+        })
+        .collect::<Vec<_>>();
+
+    condition_over(context, term, &arguments)
+}
+
+/// Describes the portable contract condition `term` over the described callable inputs, receiver first.
+pub(crate) fn condition_over<C: CheckerRequestContext + ?Sized>(
+    context: &C,
+    term: bray_symbols::ConstantTermId,
+    arguments: &[Condition],
 ) -> Outcome<C> {
     let value = crate::execution_condition_from_type_term(context.semantic_values(), term, arguments.len())
         .expect("portable condition belongs to the semantic store");

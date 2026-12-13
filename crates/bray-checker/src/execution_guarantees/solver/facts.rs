@@ -62,66 +62,112 @@ impl FactGroups {
 
 const POISONED: &str = "no thread panics while it decides a condition";
 
+/// Facts that share values with each other.
+#[derive(Default)]
+struct ConnectedFacts {
+    /// Each fact with the position at which it was added.
+    facts: Vec<(usize, Fact)>,
+    /// What the facts say together, once a question needed it.
+    solved: OnceLock<SharedGroup>,
+}
+
 /// The facts of one state. Facts without a common value say nothing about each other, so a question
 /// only looks at the groups that it shares values with.
 pub(crate) struct Facts {
-    groups: Vec<(Vec<Fact>, OnceLock<SharedGroup>)>,
+    seen: HashSet<(usize, bool)>,
+    /// The first group has no facts and answers questions about other values.
+    groups: Vec<ConnectedFacts>,
+    /// The group that each group became a part of, or itself.
+    parents: Vec<usize>,
     owners: HashMap<u64, usize>,
     /// Groups that a question combined.
     combined: Mutex<HashMap<Vec<usize>, SharedGroup>>,
 }
 
 impl Facts {
-    pub(crate) fn new<'a>(facts: impl Iterator<Item = &'a Fact>) -> Self {
-        // The groups keep the conditions, which share their operands.
-        let mut seen = HashSet::new();
+    pub(crate) fn new<'a>(facts: impl IntoIterator<Item = &'a Fact>) -> Self {
+        let mut result = Self {
+            seen: HashSet::new(),
+            groups: vec![Default::default()],
+            parents: vec![0],
+            owners: HashMap::new(),
+            combined: Mutex::default(),
+        };
 
-        let facts = facts
-            .filter(|(condition, holds)| seen.insert((condition.address(), *holds)))
-            .cloned()
-            .collect::<Vec<_>>();
+        for fact in facts {
+            result.add(fact);
+        }
 
-        let mut owners = HashMap::<u64, usize>::new();
-        let mut parents = (0..facts.len()).collect::<Vec<_>>();
+        result
+    }
 
-        for (index, (condition, _)) in facts.iter().enumerate() {
-            for value in condition.values() {
-                let other = find(&mut parents, *owners.entry(*value).or_insert(index));
-                let own = find(&mut parents, index);
+    /// Adds a fact, which joins the groups that it shares values with.
+    pub(crate) fn add(&mut self, fact: &Fact) {
+        let (condition, holds) = fact;
 
-                parents[own.max(other)] = own.min(other);
+        // The groups keep the conditions, so no other condition gets their addresses.
+        if !self.seen.insert((condition.address(), *holds)) {
+            return;
+        }
+
+        let mut group = self.groups.len();
+
+        self.groups.push(Default::default());
+        self.parents.push(group);
+
+        for value in condition.values() {
+            let owner = *self.owners.entry(*value).or_insert(group);
+            let other = find(&mut self.parents, owner);
+
+            if other == group {
+                continue;
             }
+
+            let (kept, emptied) = if self.groups[other].facts.len() < self.groups[group].facts.len() {
+                (group, other)
+            } else {
+                (other, group)
+            };
+
+            let moved = std::mem::take(&mut self.groups[emptied]).facts;
+
+            self.groups[kept].facts.extend(moved);
+            self.parents[emptied] = kept;
+
+            group = kept;
         }
 
-        // The first group has no facts. It answers questions about other values.
-        let mut groups = vec![(Vec::new(), OnceLock::new())];
-        let mut positions = HashMap::new();
+        self.groups[group].facts.push((self.seen.len(), fact.clone()));
+        self.groups[group].solved = OnceLock::new();
 
-        for (index, fact) in facts.into_iter().enumerate() {
-            let group = *positions.entry(find(&mut parents, index)).or_insert_with(|| {
-                groups.push((Vec::new(), OnceLock::new()));
-
-                groups.len() - 1
-            });
-
-            groups[group].0.push(fact);
-        }
-
-        for owner in owners.values_mut() {
-            *owner = positions[&find(&mut parents, *owner)];
-        }
-
-        Self { groups, owners, combined: Mutex::default() }
+        self.combined.get_mut().expect(POISONED).clear();
     }
 
     fn group(&self, index: usize, cache: &FactGroups) -> &SharedGroup {
-        let (facts, group) = &self.groups[index];
+        self.groups[index].solved.get_or_init(|| cache.group(self.ordered(&[index])))
+    }
 
-        group.get_or_init(|| cache.group(facts.clone()))
+    /// The facts of some groups in the order in which they were added.
+    fn ordered(&self, groups: &[usize]) -> Vec<Fact> {
+        let mut facts = groups.iter().flat_map(|group| &self.groups[*group].facts).collect::<Vec<_>>();
+
+        facts.sort_unstable_by_key(|(position, _)| *position);
+
+        facts.into_iter().map(|(_, fact)| fact.clone()).collect()
+    }
+
+    fn owner(&self, value: u64) -> Option<usize> {
+        let mut group = *self.owners.get(&value)?;
+
+        while self.parents[group] != group {
+            group = self.parents[group];
+        }
+
+        Some(group)
     }
 
     fn group_of(&self, question: &ExecutionCondition, cache: &FactGroups) -> SharedGroup {
-        let mut groups = question.values().iter().filter_map(|value| self.owners.get(value).copied());
+        let mut groups = question.values().iter().filter_map(|value| self.owner(*value));
         let first = groups.next().unwrap_or(0);
 
         if groups.clone().all(|group| group == first) {
@@ -139,7 +185,7 @@ impl Facts {
             return Arc::clone(group);
         }
 
-        let group = cache.group(groups.iter().flat_map(|group| &self.groups[*group].0).cloned().collect());
+        let group = cache.group(self.ordered(&groups));
 
         combined.insert(groups, Arc::clone(&group));
 
@@ -175,6 +221,12 @@ impl Facts {
         group.answers.insert(goal.clone(), answer);
 
         answer
+    }
+
+    /// Whether a condition holds. Where the facts contradict each other every condition does, because no execution gets
+    /// there.
+    pub(crate) fn prove(&self, goal: &ExecutionCondition, cache: &FactGroups) -> bool {
+        self.decide(goal, cache) == Some(true) || self.contradict(cache)
     }
 
     /// Every condition that the facts mention and decide.

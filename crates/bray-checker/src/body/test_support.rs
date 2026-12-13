@@ -19,8 +19,8 @@ use super::obligations::BodyClauses;
 use super::paths::{MovePathId, MovePaths};
 use super::terms::PredicateCondition;
 
-/// A body whose declaration and callees state no contract.
-pub(super) const NO_CLAUSES: BodyClauses<'static> = BodyClauses { body: &[], inputs: 0, callee: &|_| Arc::new([]) };
+/// A body whose declaration states no contract.
+pub(super) const NO_CLAUSES: BodyClauses<'static> = BodyClauses { requires: &[], inputs: 0, compile_time: false };
 
 /// A body whose predicate calls say nothing to a proof.
 pub(super) const NO_CONDITIONS: &dyn Fn(&MirPredicateReference) -> Option<PredicateCondition> = &|_| None;
@@ -292,6 +292,18 @@ impl Body {
         self.call_returning(block, arguments, self.ty)
     }
 
+    /// Calls a callee that states a contract on positional arguments and returns the result.
+    pub(super) fn call_with_contract(
+        &mut self,
+        block: MirBlockId,
+        arguments: impl IntoIterator<Item = MirOperand>,
+        contract: Arc<bray_symbols::CallablePhaseBehaviors>,
+    ) -> MirValueId {
+        let call = self.lifecycle_call(arguments, self.ty).with_phase_behaviors(contract);
+
+        self.push_call(block, call, self.ty)
+    }
+
     /// Evaluates a predicate over borrowed arguments.
     pub(super) fn predicate(
         &mut self,
@@ -313,11 +325,7 @@ impl Body {
             [],
         );
 
-        self.builder
-            .push_operation(block, self.source.clone(), MirOperationKind::Call(call), Some(self.ty))
-            .expect("test operation fits")
-            .result()
-            .expect("a call has a result")
+        self.push_call(block, call, self.ty)
     }
 
     /// Calls a callee without a body of its own on positional arguments and returns a result of type `result`.
@@ -327,7 +335,13 @@ impl Body {
         arguments: impl IntoIterator<Item = MirOperand>,
         result: TypeId,
     ) -> MirValueId {
-        let call = bray_ir::MirCall::protocol(
+        let call = self.lifecycle_call(arguments, result);
+
+        self.push_call(block, call, result)
+    }
+
+    fn lifecycle_call(&self, arguments: impl IntoIterator<Item = MirOperand>, result: TypeId) -> bray_ir::MirCall {
+        bray_ir::MirCall::protocol(
             bray_ir::MirCallTarget::Lifecycle {
                 role: bray_ir::MirGeneratedLifecycleRole::Quiesce,
                 ty: self.ty,
@@ -335,8 +349,10 @@ impl Body {
             bray_bound_tree::BoundCallResult::Immediate(result),
             arguments,
             [],
-        );
+        )
+    }
 
+    fn push_call(&mut self, block: MirBlockId, call: bray_ir::MirCall, result: TypeId) -> MirValueId {
         self.builder
             .push_operation(block, self.source.clone(), MirOperationKind::Call(call), Some(result))
             .expect("test operation fits")
@@ -401,6 +417,7 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         carries_borrows,
         names_borrows: carries_borrows,
         leads_to_borrows: carries_borrows,
+        is_raw_pointer: &|_| false,
         declared: &|_| None,
         body: None,
     }

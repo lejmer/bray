@@ -556,8 +556,8 @@ fn union_variant_contracts_do_not_survive_replacement_or_prove_payload_tests() {
         let application = compilation(&source);
 
         let checked = application
-            .execution_properties(source_function_body_key(&application, "caller"))
-            .expect("fixture callable must resolve its execution properties");
+            .lowered_unit(source_function_body_key(&application, "caller"))
+            .expect("fixture callable must lower");
 
         bray_testing::assert_error_free(checked.diagnostics(), valid, &source);
     }

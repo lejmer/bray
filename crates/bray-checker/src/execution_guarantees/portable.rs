@@ -308,14 +308,37 @@ pub(crate) fn decode(
     term: ConstantTermId,
     inputs: &[ExecutionCondition],
 ) -> Result<ExecutionCondition, SemanticValueStoreError> {
-    decode_part(values, term, inputs, &mut HashMap::new())
+    decode_part(values, term, Inputs { current: inputs, entry: None }, &mut HashMap::new())
+}
+
+/// Restores the condition of a completed call. What it says about the start of the call speaks of `entry`.
+pub(crate) fn decode_completion(
+    values: &SemanticValueStore,
+    term: ConstantTermId,
+    inputs: &[ExecutionCondition],
+    entry: &[ExecutionCondition],
+) -> Result<ExecutionCondition, SemanticValueStoreError> {
+    decode_part(
+        values,
+        term,
+        Inputs { current: inputs, entry: Some(entry) },
+        &mut HashMap::new(),
+    )
+}
+
+/// What the inputs of a condition stand for.
+#[derive(Clone, Copy)]
+struct Inputs<'a> {
+    current: &'a [ExecutionCondition],
+    /// What they held when the call started, when that is known apart.
+    entry: Option<&'a [ExecutionCondition]>,
 }
 
 /// Decodes each part once, even when the term uses it many times.
 fn decode_part(
     values: &SemanticValueStore,
     term: ConstantTermId,
-    inputs: &[ExecutionCondition],
+    inputs: Inputs<'_>,
     parts: &mut HashMap<ConstantTermId, ExecutionCondition>,
 ) -> Result<ExecutionCondition, SemanticValueStoreError> {
     if let Some(condition) = parts.get(&term) {
@@ -332,7 +355,7 @@ fn decode_part(
 fn decode_term(
     values: &SemanticValueStore,
     term: ConstantTermId,
-    inputs: &[ExecutionCondition],
+    inputs: Inputs<'_>,
     parts: &mut HashMap<ConstantTermId, ExecutionCondition>,
 ) -> Result<ExecutionCondition, SemanticValueStoreError> {
     Ok(match values.constant_term_data(term) {
@@ -378,8 +401,8 @@ fn decode_term(
             let index = usize::try_from(ordinal.raw()).ok();
 
             match index {
-                Some(index) if index == inputs.len() => ExecutionCondition::result(),
-                Some(index) => inputs.get(index).cloned().unwrap_or_else(ExecutionCondition::unknown),
+                Some(index) if index == inputs.current.len() => ExecutionCondition::result(),
+                Some(index) => inputs.current.get(index).cloned().unwrap_or_else(ExecutionCondition::unknown),
                 None => ExecutionCondition::unknown(),
             }
         }
@@ -402,6 +425,15 @@ fn decode_term(
             operation: bray_symbols::ConstantUnaryOperation::ValueDescriptorObservation,
             operand,
         } => decode_part(values, *operand, inputs, parts)?.descriptor(super::ExecutionDescriptorKind::Value),
+        ConstantTermData::Unary {
+            operation: bray_symbols::ConstantUnaryOperation::EntryCondition,
+            operand,
+        } if let Some(entry) = inputs.entry => decode_part(
+            values,
+            *operand,
+            Inputs { current: entry, entry: Some(entry) },
+            &mut HashMap::new(),
+        )?,
         ConstantTermData::Unary {
             operation: bray_symbols::ConstantUnaryOperation::EntryCondition,
             operand,

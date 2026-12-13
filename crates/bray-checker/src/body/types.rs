@@ -1,71 +1,110 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_ir::{MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
-use bray_symbols::{AvailableCompilerKnownSymbols, SemanticValueStore, TypeId};
+use bray_symbols::{CallableInstanceData, ConstantTermId, TypeId};
 
+use super::known::ContractCall;
 use super::parts::component;
-use crate::execution_guarantees::{ScalarType, ValueTypes, any_element};
+use super::terms::PredicateCondition;
+use crate::execution_guarantees::{ExecutionCallResult, ValueTypes, sequence_length};
+use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
-/// Returns what the types of a body's values say about them.
-pub(super) fn value_types(
-    unit: &MirUnit,
-    constants: &SemanticValueStore,
-    symbols: &AvailableCompilerKnownSymbols,
-) -> ValueTypes {
-    let mut types = unit
-        .storages()
-        .iter()
-        .map(|storage| storage.ty())
-        .chain(unit.values().iter().map(|value| value.ty()))
-        .collect::<BTreeSet<_>>();
+/// What the types of a body's values say about the values. By default, nothing.
+#[derive(Clone, Debug, Default)]
+pub struct BodyTypes {
+    pub(super) values: ValueTypes,
+    /// The function that gives the length of a slice, and the type of its result.
+    pub(super) length: Option<(CallableInstanceData, ExecutionCallResult)>,
+}
 
-    let mut parts = Vec::new();
+impl BodyTypes {
+    /// Returns the types of the values in a body and in the conditions that its proofs read: `own` over this many inputs
+    /// of the body's declaration, those of its calls and those of the predicates that it evaluates.
+    pub fn new<'a, C: CheckerRequestContext + ?Sized>(
+        request: CheckerUnitView<'_, C>,
+        unit: &MirUnit,
+        own: (impl IntoIterator<Item = ConstantTermId>, usize),
+        predicates: impl IntoIterator<Item = &'a PredicateCondition>,
+    ) -> CheckerQueryResult<Self, C::UpstreamError> {
+        let values = request.semantic_values();
+        let length = sequence_length(request);
 
-    let mut visit = |_: MirStorageId, projections: &[MirProjection], _: MirPlaceEffect| {
-        for projection in projections {
-            types.extend([projection.source_type(), projection.result_type()]);
+        let mut types = unit
+            .storages()
+            .iter()
+            .map(|storage| storage.ty())
+            .chain(unit.values().iter().map(|value| value.ty()))
+            .chain(length.map(|(_, returned)| returned.ty))
+            .collect::<BTreeSet<_>>();
 
-            if let Some(part) = component(projection.kind()) {
-                parts.push((projection.source_type(), part, projection.result_type()));
+        let mut parts = BTreeSet::new();
+
+        let mut visit = |_: MirStorageId, projections: &[MirProjection], _: MirPlaceEffect| {
+            for projection in projections {
+                types.extend([projection.source_type(), projection.result_type()]);
+                parts.extend(component(projection.kind()));
             }
+        };
+
+        for operation in unit.operations() {
+            operation.kind().for_each_place_effect(&mut visit);
         }
-    };
 
-    for operation in unit.operations() {
-        operation.kind().for_each_place_effect(&mut visit);
+        for block in unit.blocks() {
+            block.terminator().kind().for_each_place_effect(&mut visit);
+        }
+
+        let (own, inputs) = own;
+
+        let mut conditions = own.into_iter().map(|condition| (condition, inputs)).collect::<BTreeSet<_>>();
+
+        conditions.extend(
+            predicates
+                .into_iter()
+                .map(|predicate| (predicate.condition, predicate.inputs.len())),
+        );
+
+        for call in unit.operations().iter().filter_map(ContractCall::of) {
+            conditions.extend(
+                call.behaviors
+                    .invocation()
+                    .predicate_requirements()
+                    .iter()
+                    .chain(call.behaviors.body().predicate_guarantees())
+                    .filter_map(|predicate| Some((predicate.condition()?, call.inputs()))),
+            );
+        }
+
+        for (condition, inputs) in conditions {
+            crate::execution_condition_from_type_term(values, condition, inputs)
+                .expect("checked conditions belong to this semantic store")
+                .collect_types(&mut parts, &mut types);
+        }
+
+        // The term of a reference stands for what it reaches, so it has the parts and the values of that type.
+        let mut names = BTreeMap::<TypeId, Vec<TypeId>>::new();
+
+        for ty in types {
+            names.entry(values.unborrowed_type(ty)).or_default().push(ty);
+        }
+
+        let mut result = ValueTypes::default();
+        let known = result.add_parts(request, names.keys().copied().collect(), parts)?;
+
+        result.add_sizes(request, &known, length.map(|(length, _)| length))?;
+
+        for ((owner, part), ty) in result.parts.clone() {
+            let names = names.get(&owner).into_iter().flatten();
+
+            result.parts.extend(names.map(|name| ((*name, part), ty)));
+        }
+
+        for (ty, scalar) in result.scalars.clone() {
+            let names = names.get(&ty).into_iter().flatten();
+
+            result.scalars.extend(names.map(|name| (*name, scalar.clone())));
+        }
+
+        Ok(Self { values: result, length })
     }
-
-    for block in unit.blocks() {
-        block.terminator().kind().for_each_place_effect(&mut visit);
-    }
-
-    // The term of a reference stands for what it reaches, so it has the parts and the values of that type.
-    let mut names = BTreeMap::<TypeId, Vec<TypeId>>::new();
-
-    for ty in types {
-        names.entry(constants.unborrowed_type(ty)).or_default().push(ty);
-    }
-
-    let pointer_bits = unit.target().machine().pointer_width_bits().get();
-
-    let scalars = names
-        .iter()
-        .filter_map(|(ty, names)| {
-            let scalar = ScalarType::of(symbols.type_representation(constants, *ty)?, pointer_bits)?;
-
-            Some(names.iter().map(move |name| (*name, scalar.clone())))
-        })
-        .flatten()
-        .collect();
-
-    let parts = parts
-        .iter()
-        .flat_map(|(owner, part, ty)| {
-            names[&constants.unborrowed_type(*owner)]
-                .iter()
-                .map(|name| ((*name, any_element(*part)), *ty))
-        })
-        .collect();
-
-    ValueTypes { scalars, parts, ..ValueTypes::default() }
 }

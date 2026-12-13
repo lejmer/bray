@@ -1,10 +1,14 @@
 //! The terms that the proof rules know the values of a body by.
 
 mod analysis;
+mod names;
 mod reach;
 mod renaming;
 mod solved;
+mod solving;
 
-pub use analysis::{BodyValueName, PredicateCondition, TermAnalysis, TermState};
-pub(super) use analysis::{constant_term, value_id};
+pub use analysis::{PredicateCondition, TermAnalysis, TermState};
+pub use names::BodyValueName;
+pub(super) use names::{constant_term, value_id};
 pub use solved::BodyTerms;
+pub(super) use solved::{ArgumentTerm, TermsAt};

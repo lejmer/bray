@@ -166,6 +166,46 @@ pub(crate) fn selected_call_condition(
     ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression))
 }
 
+/// Returns the function that gives the length of a slice, and the type of its result.
+pub(crate) fn sequence_length<C: crate::CheckerRequestContext + ?Sized>(
+    request: crate::CheckerUnitView<'_, C>,
+) -> Option<(
+    bray_symbols::CallableInstanceData,
+    crate::execution_guarantees::ExecutionCallResult,
+)> {
+    let key = bray_compiler_known::CompilerKnownDeclarationKey::try_new("SequenceLength")
+        .expect("closed sequence length key must be valid");
+
+    let symbol = *request
+        .context()
+        .available_compiler_known_symbols()
+        .provider()
+        .declaration_symbols()
+        .get(&key)?;
+
+    let definition =
+        bray_symbols::CallableDefinitionId::try_new(symbol).expect("the sequence length declaration is callable");
+
+    let owner = bray_symbols::GenericOwnerId::try_new(symbol)
+        .expect("the sequence length declaration owns an empty substitution");
+
+    let substitution = bray_symbols::GenericSubstitutionData::try_new(owner, [], [])
+        .expect("sequence length has no generic parameters");
+
+    let substitution = request
+        .semantic_values()
+        .intern_generic_substitution(substitution)
+        .expect("the sequence length substitution belongs to this semantic store");
+
+    let length =
+        crate::representation::representation_type(request, bray_compiler_known::RepresentationRole::ScalarUsize);
+
+    Some((
+        bray_symbols::CallableInstanceData::new(definition, substitution),
+        crate::execution_guarantees::ExecutionCallResult::new(request.semantic_values(), length),
+    ))
+}
+
 /// The length of a fixed-size array or a borrow of one, which is its extent `N`.
 pub(crate) fn array_length(
     values: &SemanticValueStore,

@@ -58,7 +58,6 @@ pub(in crate::analysis) struct TrustedChecks {
     pub(in crate::analysis) block: Option<AnalysisBlockId>,
     failed: Failures<bray_bound_tree::BoundExecutionSite, crate::UnprovenExecutionCondition>,
     failed_execution: Failures<bray_bound_tree::BoundExecutionSite, crate::UnprovenExecutionCondition>,
-    failed_value: Failures<bray_bound_tree::BoundExecutionSite, crate::UnprovenExecutionCondition>,
     transfers: Failures<BoundExpressionId, super::transfers::WitnessTransferFailure>,
     transferred: BTreeSet<BoundExpressionId>,
     pending_transfers: Vec<(
@@ -79,7 +78,6 @@ impl TrustedChecks {
     pub(in crate::analysis) fn merge_block_failures(&mut self, incoming: Self) {
         merge_failures(&mut self.failed, incoming.failed);
         merge_failures(&mut self.failed_execution, incoming.failed_execution);
-        merge_failures(&mut self.failed_value, incoming.failed_value);
         merge_failures(&mut self.transfers, incoming.transfers);
         merge_failures(&mut self.cleanup_failures, incoming.cleanup_failures);
     }
@@ -248,10 +246,6 @@ impl TrustedChecks {
             record_failure(&mut self.failed_execution, self.block, invocation, || failure.clone());
         }
 
-        if let Some(Err(failure)) = admission.map(|admission| &admission.value_requirements) {
-            record_failure(&mut self.failed_value, self.block, invocation, || failure.clone());
-        }
-
         if let Some(Err(failure)) = admission.map(|admission| &admission.requirements) {
             // Acknowledgement is local to execution. Certification still checks
             // that the enclosing callable establishes or exposes the obligation.
@@ -367,17 +361,6 @@ impl TrustedChecks {
                 invocation.node(),
                 DiagnosticKind::CheckingExecutionRequirementNotProven,
                 bray_diagnostics::DiagnosticContractObligationKind::ExecutionRequirement,
-                &failure,
-                domain.semantics.selections().invoked_callable(invocation),
-            )?);
-        }
-
-        for (invocation, (_, failure)) in self.failed_value {
-            diagnostics.add(super::diagnostic::failed_obligation(
-                domain,
-                invocation.node(),
-                DiagnosticKind::CheckingRequirementNotProven,
-                requirement_obligation(invocation),
                 &failure,
                 domain.semantics.selections().invoked_callable(invocation),
             )?);

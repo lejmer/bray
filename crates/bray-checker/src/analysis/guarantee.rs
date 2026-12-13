@@ -1,5 +1,6 @@
 mod deferred;
 mod diagnostic;
+pub(crate) use diagnostic::condition_over;
 pub use diagnostic::portable_condition;
 mod unwind;
 pub use unwind::{UnwindCall, UnwindCandidate, check_unwind_candidate};

@@ -1,0 +1,276 @@
+use bray_ir::{MirBlock, MirBlockId, MirCallReportEdge, MirOperationId, MirTerminatorKind, MirUnit};
+use bray_symbols::{CallableInstanceData, SemanticValueStore, SemanticValueStoreError};
+
+use super::merges::KeptFacts;
+use super::operations::BlockPass;
+use crate::ExecutionCondition;
+use crate::body::dataflow::BodyLocation;
+use crate::body::facts::{BodyFacts, block_index};
+use crate::body::obligations::{BodyClauses, UnprovenRequirement};
+use crate::body::terms::BodyTerms;
+use crate::execution_guarantees::{ExecutionCallResult, FactGroups, Facts};
+
+/// A condition and whether it holds or fails.
+pub(in crate::body) type Fact = (ExecutionCondition, bool);
+
+/// What holds at the points of a body, found in one pass over it.
+///
+/// Terms name values by definitions that dominate their uses, so what holds at a point still holds at every point that
+/// it dominates. Each block therefore keeps only what it adds, and the facts of a point are those of the blocks that
+/// lead to it in the dominator tree.
+pub(in crate::body) struct KnownFacts {
+    pub(super) blocks: Box<[BlockFacts]>,
+    /// The requirements of the body's calls that the facts don't prove.
+    pub(in crate::body) unproven: Vec<UnprovenRequirement>,
+    /// The conditions that the body asked about and that the facts don't prove.
+    failed: Vec<ExecutionCondition>,
+}
+
+/// What one block adds to what holds at the end of its immediate dominator.
+#[derive(Default)]
+pub(super) struct BlockFacts {
+    pub(super) start: Vec<Fact>,
+    /// In the order of the block. Operations that say nothing are left out.
+    pub(super) operations: Vec<OperationFacts>,
+}
+
+pub(super) struct OperationFacts {
+    pub(super) operation: MirOperationId,
+    /// What holds from the start of the operation on.
+    pub(super) started: Vec<Fact>,
+    /// What holds once the operation has completed.
+    pub(super) completed: Vec<Fact>,
+}
+
+impl OperationFacts {
+    /// Returns what an operation says after it has started, and completed if `completes`.
+    pub(super) fn holding(&self, completes: bool) -> impl Iterator<Item = &Fact> {
+        let completed = if completes {
+            &*self.completed
+        } else {
+            &[]
+        };
+
+        self.started.iter().chain(completed)
+    }
+}
+
+/// What the facts of a body follow from.
+pub(in crate::body) struct BodyPremises<'body> {
+    pub(in crate::body) unit: &'body MirUnit,
+    pub(in crate::body) facts: &'body BodyFacts,
+    pub(in crate::body) terms: &'body BodyTerms<'body>,
+    pub(in crate::body) constants: &'body SemanticValueStore,
+    pub(in crate::body) clauses: BodyClauses<'body>,
+    pub(in crate::body) groups: FactGroups,
+    /// The function that gives the length of a slice, and the type of its result.
+    pub(in crate::body) length: Option<(CallableInstanceData, ExecutionCallResult)>,
+}
+
+impl BodyPremises<'_> {
+    /// Finds the facts of the whole body, and decides what its calls require.
+    pub(in crate::body) fn find(&self) -> Result<KnownFacts, SemanticValueStoreError> {
+        let mut known = self.find_keeping(&KeptFacts::new())?;
+
+        // Most bodies prove everything without what their merges keep.
+        if known.unproven.is_empty() {
+            return Ok(known);
+        }
+
+        let goals = std::mem::take(&mut known.failed);
+
+        self.find_with_merges(known, goals)
+    }
+
+    /// Finds the facts of the whole body in one pass, given what its merges keep.
+    pub(super) fn find_keeping(&self, kept: &KeptFacts) -> Result<KnownFacts, SemanticValueStoreError> {
+        let mut known = KnownFacts {
+            blocks: self.unit.blocks().iter().map(|_| BlockFacts::default()).collect(),
+            unproven: Vec::new(),
+            failed: Vec::new(),
+        };
+
+        let mut paths = 0;
+
+        // The dominator of a block and the blocks that lead to it, other than through a loop, come before it.
+        for block in self.facts.order() {
+            let mut start = if *block == self.unit.entry() {
+                self.entry_facts()?
+            } else if self.facts.entry_count(*block) == 1 {
+                self.edge_facts(self.dominator(*block), *block)
+            } else if self.starts_loop(*block) {
+                Vec::new()
+            } else {
+                self.met_facts(&known, *block, &mut paths)
+            };
+
+            start.extend(kept.get(&block_index(*block)).into_iter().flatten().cloned());
+
+            known.blocks[block_index(*block)].start = start;
+
+            let found = BlockPass::new(self, &known, *block).run()?;
+
+            known.blocks[block_index(*block)].operations = found.operations;
+            known.unproven.extend(found.unproven);
+            known.failed.extend(found.failed);
+        }
+
+        Ok(known)
+    }
+
+    /// Returns what holds before a location.
+    pub(in crate::body) fn at(&self, known: &KnownFacts, location: BodyLocation) -> Facts {
+        let block = self.facts.block(location);
+        let mut facts = self.at_start(known, block);
+
+        let passed = self
+            .block(block)
+            .operations()
+            .iter()
+            .take_while(|operation| BodyLocation::Operation(**operation) != location)
+            .count();
+
+        let passed = &self.block(block).operations()[..passed];
+
+        for operation in &known.blocks[block_index(block)].operations {
+            if passed.contains(&operation.operation) {
+                let completes = self.completes(block, operation.operation, None);
+
+                operation.holding(completes).for_each(|fact| facts.add(fact));
+            }
+        }
+
+        facts
+    }
+
+    /// Returns what holds when a block starts.
+    pub(super) fn at_start(&self, known: &KnownFacts, block: MirBlockId) -> Facts {
+        let mut facts = Facts::new([]);
+
+        self.visit_start_facts(known, block, &mut |fact| facts.add(fact));
+
+        facts
+    }
+
+    /// Returns what holds once an edge from `from` to `to` is taken.
+    pub(super) fn after_edge(&self, known: &KnownFacts, from: MirBlockId, to: MirBlockId) -> Facts {
+        let mut facts = self.at_start(known, from);
+
+        for operation in &known.blocks[block_index(from)].operations {
+            let completes = self
+                .checked_outcome(from, operation.operation)
+                .is_none_or(|checked| checked.completes_into(to));
+
+            operation.holding(completes).for_each(|fact| facts.add(fact));
+        }
+
+        self.edge_facts(from, to).iter().for_each(|fact| facts.add(fact));
+
+        facts
+    }
+
+    /// Returns what ordinary proofs learn from a condition that holds. They don't use its trusted parts, but a count that
+    /// trusted evidence speaks of is within the size limit.
+    pub(super) fn held(&self, condition: &ExecutionCondition) -> impl Iterator<Item = Fact> {
+        std::iter::once(condition.ordinary_part(true))
+            .chain(self.groups.types().size_bounds(condition))
+            .map(|condition| (condition, true))
+    }
+
+    /// Visits what holds when a block starts, from the first fact that the body establishes on.
+    pub(super) fn visit_start_facts(&self, known: &KnownFacts, block: MirBlockId, visit: &mut impl FnMut(&Fact)) {
+        let mut path = vec![block];
+
+        while let Some(dominator) = self.facts.immediate_dominator(path[path.len() - 1]) {
+            path.push(dominator);
+        }
+
+        for (position, block) in path.iter().enumerate().rev() {
+            let added = &known.blocks[block_index(*block)];
+
+            added.start.iter().for_each(&mut *visit);
+
+            let Some(next) = position.checked_sub(1).map(|next| path[next]) else {
+                break;
+            };
+
+            for operation in &added.operations {
+                let completes = self.completes(*block, operation.operation, Some(next));
+
+                operation.holding(completes).for_each(&mut *visit);
+            }
+        }
+    }
+
+    pub(in crate::body) fn block(&self, block: MirBlockId) -> &MirBlock {
+        self.unit
+            .block(block)
+            .unwrap_or_else(|| panic!("{block:?} belongs to its body"))
+    }
+
+    pub(super) fn dominator(&self, block: MirBlockId) -> MirBlockId {
+        self.facts
+            .immediate_dominator(block)
+            .unwrap_or_else(|| panic!("{block:?} is reachable and not the entry"))
+    }
+
+    /// Whether an operation of a block completes on every path that leaves the block for `next`, the next block that all
+    /// those paths share. `None` asks about the end of the block itself. Only the last operation can be a call whose
+    /// failure the terminator still has to check.
+    pub(super) fn completes(&self, block: MirBlockId, operation: MirOperationId, next: Option<MirBlockId>) -> bool {
+        let Some(checked) = self.checked_outcome(block, operation) else {
+            return true;
+        };
+
+        let Some(next) = next else {
+            return false;
+        };
+
+        let completes = |predecessor: &MirBlockId| {
+            if *predecessor == block {
+                return checked.completes_into(next);
+            }
+
+            checked.completions().any(|target| {
+                (target == next || self.facts.predecessors(target) == [block])
+                    && self.facts.dominates(target, *predecessor)
+            })
+        };
+
+        self.facts.predecessors(next).iter().all(completes)
+    }
+
+    /// Returns the check of an operation's outcome, when the terminator of its block makes one.
+    pub(super) fn checked_outcome(&self, block: MirBlockId, operation: MirOperationId) -> Option<CheckedOutcome<'_>> {
+        let data = self.block(block);
+
+        (data.operations().last() == Some(&operation))
+            .then(|| data.terminator().kind())
+            .filter(|terminator| matches!(terminator, MirTerminatorKind::CheckCallOutcome { .. }))
+            .map(CheckedOutcome)
+    }
+}
+
+/// A terminator that checks how a call ended.
+pub(super) struct CheckedOutcome<'body>(&'body MirTerminatorKind);
+
+impl CheckedOutcome<'_> {
+    /// Returns the targets of a completed call. A call that leaves a report has completed too, and its path joins the
+    /// plain completion later.
+    fn completions(&self) -> impl Iterator<Item = MirBlockId> {
+        let MirTerminatorKind::CheckCallOutcome { completed, reported, .. } = self.0 else {
+            unreachable!("only a check of a call's outcome is wrapped");
+        };
+
+        std::iter::once(completed.target()).chain(reported.as_deref().map(MirCallReportEdge::target))
+    }
+
+    /// Whether only a completed call leads straight to a block.
+    pub(super) fn completes_into(&self, next: MirBlockId) -> bool {
+        let MirTerminatorKind::CheckCallOutcome { panicked, cancelled, .. } = self.0 else {
+            unreachable!("only a check of a call's outcome is wrapped");
+        };
+
+        self.completions().any(|target| target == next) && ![panicked.target(), cancelled.target()].contains(&next)
+    }
+}

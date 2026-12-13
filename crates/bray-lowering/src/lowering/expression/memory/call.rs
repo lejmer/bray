@@ -3,6 +3,7 @@ use bray_ir::{MirBlockId, MirMemoryOperation, MirOperand, MirOperationKind, MirS
 use bray_symbols::TypeData;
 
 use super::assembly::lower_inline_assembly_contract;
+use crate::lowering::expression::core::operation_contract;
 use crate::lowering::{LoweringError, block::LoweredExpression, lowerer::Lowerer};
 
 impl Lowerer<'_> {
@@ -170,6 +171,11 @@ impl Lowerer<'_> {
 
         let memory = MirMemoryOperation::new(kind, operands, operand_types, result)
             .with_inline_assembly_symbols(inline_assembly_symbols);
+
+        let memory = match operation_contract(selection) {
+            Some(contract) => memory.with_contract(contract),
+            None => memory,
+        };
 
         if let Some(owner) = admitted_owner {
             current = self.admit_outgoing_owner(current, &source, owner)?;

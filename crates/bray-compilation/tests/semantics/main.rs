@@ -19,6 +19,7 @@ mod associated_constants;
 mod asynchronous;
 mod atomic_operations;
 mod box_storage;
+mod call_requirements;
 mod call_result_lowering;
 mod callbacks;
 mod cleanup;

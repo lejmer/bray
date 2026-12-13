@@ -15,8 +15,27 @@ pub(super) fn overlay(term: &ExecutionCondition) -> (&ExecutionCondition, &[(Sto
     }
 }
 
+/// How a slice's term names its elements: by another slice that holds them. What a slice is, such as its length, stays
+/// the same when its elements change.
+const ELEMENTS: StorageProjection = StorageProjection::AnyElement;
+
+/// Returns the term of a slice once its elements are those of another slice.
+pub(super) fn with_elements(slice: &ExecutionCondition, elements: ExecutionCondition) -> ExecutionCondition {
+    ExecutionCondition::constructed(overlay(slice).0.clone(), Arc::new([(ELEMENTS, elements)]))
+}
+
 /// Returns what a part of a term's value is.
 pub(super) fn part_of(term: &ExecutionCondition, part: StorageProjection) -> ExecutionCondition {
+    if part == ELEMENTS {
+        let (_, parts) = overlay(term);
+
+        return parts
+            .iter()
+            .find(|(written, _)| *written == part)
+            .map_or(term, |(_, elements)| elements)
+            .clone();
+    }
+
     // A contract can't name the target of an owned indirection, so only the terms of a body do.
     if part != StorageProjection::OwnedTarget {
         return term.clone().project(part);

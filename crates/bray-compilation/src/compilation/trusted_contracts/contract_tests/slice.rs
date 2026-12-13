@@ -164,9 +164,7 @@ fn slice_contents_calls_are_not_reused_after_element_mutation() {
         let application = compilation(&source);
         let key = crate::test_support::source_function_body_key(&application, "caller");
 
-        let checked = application
-            .execution_properties(key)
-            .expect("fixture callable must resolve its execution properties");
+        let checked = application.lowered_unit(key).expect("fixture callable must lower");
 
         assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:?}");
 
@@ -286,9 +284,7 @@ fn array_and_slice_projection_lengths_discharge_extent_requirements() {
         let application = compilation(&source);
         let key = crate::test_support::source_function_body_key(&application, "caller");
 
-        let checked = application
-            .execution_properties(key)
-            .expect("fixture callable must resolve its execution properties");
+        let checked = application.lowered_unit(key).expect("fixture callable must lower");
 
         assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:?}");
 

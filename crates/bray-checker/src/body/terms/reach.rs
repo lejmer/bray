@@ -1,23 +1,25 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
-    MirCallTarget, MirCleanupPhase, MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirStorageKind,
-    MirTerminatorKind, MirUnit,
+    MirCallTarget, MirCleanupPhase, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect,
+    MirProjection, MirProjectionKind, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit,
 };
+use bray_symbols::{CallablePhaseBehaviors, ExecutionProperty};
 
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::facts::BodyFacts;
-use crate::body::loans::{BodyLoans, LoanAnalysis, LoanId, LoanState, is_behind_reference};
+use crate::body::loans::{BodyLoans, LoanAnalysis, LoanId, LoanState, Loans, is_behind_reference};
 
 /// What the locations of a body can change besides the places that they name.
 ///
 /// Code can write to storage of the body only through a mutable borrow that it gets, through a raw pointer, or because
 /// the storage is static. What a shared borrow reaches stays as it is while the borrow is in use.
 pub(super) struct Reach {
-    /// The storages that any other code may change, because they are static or the body makes a raw pointer to them.
-    pub(super) exposed: Box<[MirStorageId]>,
+    /// The places that any other code may change, because they are static or the body makes a raw pointer into them. Each
+    /// is a storage, or everything that a reference in one reaches.
+    pub(super) exposed: Box<[MirPlace]>,
     /// The loans that each location may write through.
     written: HashMap<BodyLocation, Box<[LoanId]>>,
 }
@@ -32,8 +34,8 @@ impl Reach {
             .filter(|(_, storage)| {
                 matches!(storage.kind(), MirStorageKind::Static(_) | MirStorageKind::NativeStatic(_))
             })
-            .map(|(storage, _)| storage)
-            .collect::<BTreeSet<_>>();
+            .map(|(id, storage)| MirPlace::new(id, [], storage.ty()))
+            .collect::<Vec<_>>();
 
         let mut written = HashMap::new();
 
@@ -46,18 +48,21 @@ impl Reach {
                         let operation = unit.operation(id).expect("a block lists operations of its body").kind();
                         let others = runs_other_code(operation);
 
-                        if others || matches!(operation, MirOperationKind::Memory(_)) {
+                        let points = hands_out_pointer(unit, loans, id);
+
+                        if others || points {
                             analysis.add_operation_loans(state, operation, &mut reached);
                         }
 
-                        if matches!(operation, MirOperationKind::Memory(_)) {
-                            exposed.extend(
-                                reached
-                                    .iter()
-                                    .map(|loan| loans.loan(loan))
-                                    .filter(|loan| loan.is_made_by_body())
-                                    .map(|loan| loan.place().storage()),
-                            );
+                        if points {
+                            // Nothing may write through a pointer that comes from a shared borrow.
+                            for loan in state.writable(loans, &reached) {
+                                let place = pointed_into(unit, loans.loan(loan).place());
+
+                                if !exposed.contains(&place) {
+                                    exposed.push(place);
+                                }
+                            }
                         }
 
                         if !others {
@@ -107,6 +112,28 @@ impl Reach {
     }
 }
 
+/// Returns everything that a raw pointer into a place may reach: the storage, or what the first reference on the way to
+/// the place reaches.
+fn pointed_into(unit: &MirUnit, place: &MirPlace) -> MirPlace {
+    let reference = place
+        .projections()
+        .iter()
+        .position(|projection| *projection.kind() == MirProjectionKind::Dereference);
+
+    match reference {
+        Some(reference) => MirPlace::new(
+            place.storage(),
+            place.projections()[..=reference].iter().cloned(),
+            place.projections()[reference].result_type(),
+        ),
+        None => {
+            let storage = unit.storage(place.storage()).expect("a loan's storage belongs to its body");
+
+            MirPlace::new(place.storage(), [], storage.ty())
+        }
+    }
+}
+
 /// Adds the loans through which a change of a place writes: those of the reference on the way to it, and when other
 /// code makes the change, those of the changed value too.
 fn add_written(
@@ -133,10 +160,16 @@ pub(super) const fn changes(effect: MirPlaceEffect) -> bool {
 pub(super) fn runs_other_code(operation: &MirOperationKind) -> bool {
     match operation {
         // A predicate only observes.
-        MirOperationKind::Call(call) => !matches!(call.target(), MirCallTarget::Predicate(_)),
+        MirOperationKind::Call(call) => {
+            !matches!(call.target(), MirCallTarget::Predicate(_)) && !call.phase_behaviors().is_some_and(is_pure)
+        }
         // A request to cancel doesn't wait for the task, so the task still holds what it borrows.
         MirOperationKind::Cleanup { phase, .. } => *phase == MirCleanupPhase::LifecycleResolution,
-        MirOperationKind::Memory(memory) => !matches!(memory.kind(), CheckedMemoryOperationKind::Address { .. }),
+        MirOperationKind::Memory(memory) => {
+            !only_observes(memory.kind())
+                && !matches!(memory.kind(), CheckedMemoryOperationKind::Address { .. })
+                && !memory.contract().is_some_and(|contract| is_pure(contract.behaviors()))
+        }
         MirOperationKind::Async(_)
         | MirOperationKind::Host(_)
         | MirOperationKind::Quiesce { .. }
@@ -145,6 +178,32 @@ pub(super) fn runs_other_code(operation: &MirOperationKind) -> bool {
         | MirOperationKind::Destroy { .. } => true,
         _ => false,
     }
+}
+
+/// Whether a callee promises to change nothing that its caller can reach.
+fn is_pure(behaviors: &CallablePhaseBehaviors) -> bool {
+    behaviors.body().execution_properties().contains(&ExecutionProperty::Pure)
+}
+
+/// Whether the result of an operation is a raw pointer, which may reach what the operation got.
+fn hands_out_pointer(unit: &MirUnit, loans: &Loans<'_>, operation: MirOperationId) -> bool {
+    unit.operation(operation)
+        .and_then(MirOperation::result)
+        .and_then(|result| unit.value(result))
+        .is_some_and(|result| loans.is_raw_pointer(result.ty()))
+}
+
+/// Whether a memory operation changes nothing.
+const fn only_observes(operation: &CheckedMemoryOperationKind) -> bool {
+    matches!(
+        operation,
+        CheckedMemoryOperationKind::SequenceLength
+            | CheckedMemoryOperationKind::LayoutQuery { .. }
+            | CheckedMemoryOperationKind::IsNull { .. }
+            | CheckedMemoryOperationKind::RawBufferCapacity
+            | CheckedMemoryOperationKind::RawBufferInitializedCount
+            | CheckedMemoryOperationKind::ByteBufferRead
+    )
 }
 
 /// Whether other code may run between a terminator and its successors.

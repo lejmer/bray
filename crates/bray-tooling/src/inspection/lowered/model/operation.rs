@@ -261,7 +261,7 @@ fn operation_parts(
 
             "convert"
         }
-        MirOperationKind::NumericConversion { kind, operand } => {
+        MirOperationKind::NumericConversion { kind, operand, .. } => {
             parts.attribute(
                 "policy",
                 match kind {

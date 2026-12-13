@@ -2260,7 +2260,6 @@ fn imported_union_variant_contracts_preserve_checked_tags() {
         r#"
         module api;
         func create() -> Result<u32, u32> ensures(result matches Ok(_)) executes(total) { return Ok(7); }
-        func inferred() -> Result<u32, u32> executes(total) { return Ok(7); }
         const func observe(pos value: &Result<u32, u32>) -> u32
             requires(value matches Ok(_)) executes(pure, total)
         {
@@ -2285,26 +2284,13 @@ fn imported_union_variant_contracts_preserve_checked_tags() {
     ] {
         let source = format!(
             "module app; using example.package.api;
-             func relay() -> Result<u32, u32> executes(total) {{ return example.package.api.inferred(); }}
+             func relay() -> Result<u32, u32> ensures(result matches Ok(_)) executes(total) {{ return example.package.api.create(); }}
              func root() executes(total) {{ {body} }}"
         );
 
         let consumer = execution_consumer(&provider, &source);
 
         bray_testing::assert_error_free(consumer.check_diagnostics(), valid, body);
-
-        if valid {
-            let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "relay");
-
-            assert!(
-                summary
-                    .captured_values()
-                    .iter()
-                    .flat_map(|row| row.bindings.iter())
-                    .any(|(_, value)| value.variants().next().is_some()),
-                "{summary:#?}"
-            );
-        }
     }
 }
 
@@ -3584,72 +3570,4 @@ fn imported_mutated_address_sources_preserve_their_entry_bounds() {
             }
         }
     }
-}
-
-#[test]
-fn callers_keep_the_facts_of_a_joined_result_that_a_wrapper_returns() {
-    let api = r#"
-        module api;
-
-        struct Raw { capacity: usize; initialized: usize; }
-        struct Holder { storage: Raw; }
-
-        func make_raw(capacity: usize) -> Raw
-            ensures(result.capacity == capacity, result.initialized == 0)
-        {
-            let made: Raw = { capacity = capacity, initialized = 0 };
-
-            return made;
-        }
-
-        func raw(capacity: usize, fail: bool) -> Result<Raw, u32>
-        {
-            if capacity == 0
-            {
-                return Ok(make_raw(capacity = 0));
-            }
-            if fail
-            {
-                return Error(1);
-            }
-            let made: Raw = make_raw(capacity = capacity);
-            return Ok(made);
-        }
-
-        func holder(capacity: usize, fail: bool) -> Result<Holder, u32>
-        {
-            let storage: Raw = try raw(capacity = capacity, fail = fail);
-            let made: Holder = { storage = storage };
-            return Ok(made);
-        }
-
-        func need(pos raw: &Raw, count: usize) requires(raw.initialized <= raw.capacity, count <= raw.capacity - raw.initialized) {}
-    "#;
-
-    // The wrapper joins the callee's rows. Its own `Ok` row keeps the capacity of each joined path.
-    let user = |path: &str| {
-        format!(
-            r#"
-            func user(count: usize, fail: bool) -> Result<u32, u32>
-            {{
-                if count == 0
-                {{
-                    return Ok(0);
-                }}
-                let made: {path}Holder = try {path}holder(capacity = count, fail = fail);
-                {path}need(&made.storage, count = count);
-                return Ok(1);
-            }}
-        "#
-        )
-    };
-
-    let source = compilation(&format!("{api}{}", user("")));
-
-    assert!(!source.check_diagnostics().has_errors(), "{:?}", source.check_diagnostics());
-
-    assert_execution_consumer_checks(
-        api,
-        &format!("module app;\nusing example.package.api;\n{}", user("example.package.api.")),
-    );
 }

@@ -85,9 +85,9 @@ impl BodyFacts {
         &self.predecessors[block_index(block)]
     }
 
-    /// Returns whether paths that enter a block can only do so in one place.
-    pub(super) fn has_one_entry(&self, block: MirBlockId) -> bool {
-        self.entries[block_index(block)] == 1
+    /// Returns how many ways there are into a block, with each edge and suspension counted on its own.
+    pub(super) fn entry_count(&self, block: MirBlockId) -> usize {
+        self.entries[block_index(block)]
     }
 
     /// Returns the block a location lies in.

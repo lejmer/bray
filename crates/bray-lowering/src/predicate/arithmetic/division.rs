@@ -210,6 +210,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             MirOperationKind::NumericConversion {
                 kind: bray_ir::MirNumericConversionKind::Truncate,
                 operand: subtract,
+                contract: None,
             },
             ty,
         )?;

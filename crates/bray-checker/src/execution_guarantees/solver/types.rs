@@ -4,8 +4,8 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundExpressionId, BoundOperator, CheckedExpressionTypes, StorageProjection};
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
 use bray_symbols::{
-    CallableInstanceData, ConstantValueData, ConstantValueKind, GenericArgument, PredicateDefinitionSymbolId, TypeData,
-    TypeId,
+    CallableInstanceData, ConstantValueData, ConstantValueKind, GenericArgument, NamedTypeSymbolId,
+    PredicateDefinitionSymbolId, TypeData, TypeId, UnionSymbolId, UnionVariantSymbolId,
 };
 use num_bigint::BigInt;
 
@@ -64,6 +64,8 @@ pub(crate) struct ValueTypes {
     /// The types of components by the type that has them.
     pub(crate) parts: BTreeMap<(TypeId, StorageProjection), TypeId>,
     pub(crate) scalars: BTreeMap<TypeId, ScalarType>,
+    /// All variants of a union, by each of them.
+    pub(crate) variants: BTreeMap<UnionVariantSymbolId, Arc<[UnionVariantSymbolId]>>,
     /// Present when the size limit can say something about the values of this body.
     pub(crate) sizes: Option<Sizes>,
 }
@@ -79,6 +81,7 @@ impl Ord for ValueTypes {
                 types.result,
                 &types.parts,
                 &types.scalars,
+                &types.variants,
                 &types.sizes,
             )
         }
@@ -149,7 +152,13 @@ impl ValueTypes {
                 .semantic_values()
                 .type_data(request.semantic_values().unborrowed_type(ty))
             {
-                TypeData::Named { definition, .. } => Some(Some(definition.into_any())),
+                TypeData::Named { definition, .. } => {
+                    if let NamedTypeSymbolId::Union(union) = definition {
+                        self.add_variants(request, *union)?;
+                    }
+
+                    Some(Some(definition.into_any()))
+                }
                 _ => None,
             };
 
@@ -164,6 +173,20 @@ impl ValueTypes {
         }
 
         Ok(known)
+    }
+
+    fn add_variants<C: CheckerRequestContext + ?Sized>(
+        &mut self,
+        request: CheckerUnitView<'_, C>,
+        union: UnionSymbolId,
+    ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
+        let union = request.union(union)?.expect("a checked union type retains its declaration");
+        let variants = Arc::<[_]>::from(union.variants());
+
+        self.variants
+            .extend(variants.iter().map(|variant| (*variant, Arc::clone(&variants))));
+
+        Ok(())
     }
 
     /// Lets the size limit apply to the values of a body that has slices or data pointers of these types.
@@ -423,7 +446,7 @@ pub(super) fn literal_integer(value: &ConstantValueData) -> Option<BigInt> {
 }
 
 /// All elements of a sequence have the same type.
-pub(crate) const fn any_element(part: StorageProjection) -> StorageProjection {
+const fn any_element(part: StorageProjection) -> StorageProjection {
     match part {
         StorageProjection::Element(_)
         | StorageProjection::ElementFromInput(_)
@@ -433,7 +456,7 @@ pub(crate) const fn any_element(part: StorageProjection) -> StorageProjection {
     }
 }
 
-pub(super) const fn is_arithmetic(operator: BoundOperator) -> bool {
+pub(crate) const fn is_arithmetic(operator: BoundOperator) -> bool {
     !matches!(
         operator,
         BoundOperator::LogicalNot

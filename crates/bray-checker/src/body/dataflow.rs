@@ -78,6 +78,11 @@ pub struct ForwardResults<S> {
 }
 
 impl<S: Clone> ForwardResults<S> {
+    /// Keeps the state at every block's entry, in the order of the blocks.
+    pub(super) const fn new(entries: Box<[S]>) -> Self {
+        Self { entries }
+    }
+
     /// Returns the state at a block's entry.
     pub fn entry(&self, block: MirBlockId) -> &S {
         &self.entries[block_index(block)]
@@ -147,63 +152,74 @@ pub fn solve_forward<A: ForwardAnalysis>(unit: &MirUnit, facts: &BodyFacts, anal
 
     while let Some(position) = pending.pop_first() {
         let block = facts.order()[position];
-        let block_data = body_block(unit, block);
-        let mut state = entries[block_index(block)].clone();
+        let state = entries[block_index(block)].clone();
 
-        let mut enter = |target, incoming: &A::State| {
+        leave_block(unit, facts, analysis, block, state, |target, incoming| {
             let first = !std::mem::replace(&mut reached[block_index(target)], true);
 
             if analysis.join(&mut entries[block_index(target)], target, incoming) || first {
                 pending.insert(reachable_position(facts, target));
             }
-        };
-
-        for run in block_data
-            .operations()
-            .chunk_by(|left, right| share_broadcast(facts, *left, *right))
-        {
-            let broadcast = facts.broadcast(BodyLocation::Operation(run[0]));
-
-            if let (Some(broadcast), [_, _, ..]) = (broadcast, run) {
-                // Elaboration still decides the order of these ends, so each may run while the others have or haven't.
-                for operation in run {
-                    let mut suspended = state.clone();
-
-                    analysis.apply_operation(&mut suspended, *operation, body_operation(unit, *operation));
-                    enter(broadcast, &suspended);
-                }
-            }
-
-            for operation in run {
-                analysis.apply_operation(&mut state, *operation, body_operation(unit, *operation));
-            }
-
-            if let Some(broadcast) = broadcast {
-                enter(broadcast, &state);
-            }
-        }
-
-        let terminator = block_data.terminator().kind();
-
-        analysis.apply_terminator(&mut state, block, terminator);
-
-        if let Some(broadcast) = facts.broadcast(BodyLocation::Terminator(block)) {
-            enter(broadcast, &state);
-        }
-
-        terminator.for_each_successor_edge(|successor| {
-            let mut incoming = state.clone();
-
-            analysis.apply_edge(&mut incoming, block, &successor);
-            enter(successor.target(), &incoming);
         });
-
-        if let Some(tail) = facts.receiver_tail(block) {
-            enter(tail, &state);
-        }
     }
 
     ForwardResults { entries }
+}
+
+/// Applies a block to the state at its entry and visits the state on every way out of it, with the block it leads to.
+pub(super) fn leave_block<A: ForwardAnalysis>(
+    unit: &MirUnit,
+    facts: &BodyFacts,
+    analysis: &A,
+    block: MirBlockId,
+    mut state: A::State,
+    mut enter: impl FnMut(MirBlockId, &A::State),
+) {
+    let block_data = body_block(unit, block);
+
+    for run in block_data
+        .operations()
+        .chunk_by(|left, right| share_broadcast(facts, *left, *right))
+    {
+        let broadcast = facts.broadcast(BodyLocation::Operation(run[0]));
+
+        if let (Some(broadcast), [_, _, ..]) = (broadcast, run) {
+            // Elaboration still decides the order of these ends, so each may run while the others have or haven't.
+            for operation in run {
+                let mut suspended = state.clone();
+
+                analysis.apply_operation(&mut suspended, *operation, body_operation(unit, *operation));
+                enter(broadcast, &suspended);
+            }
+        }
+
+        for operation in run {
+            analysis.apply_operation(&mut state, *operation, body_operation(unit, *operation));
+        }
+
+        if let Some(broadcast) = broadcast {
+            enter(broadcast, &state);
+        }
+    }
+
+    let terminator = block_data.terminator().kind();
+
+    analysis.apply_terminator(&mut state, block, terminator);
+
+    if let Some(broadcast) = facts.broadcast(BodyLocation::Terminator(block)) {
+        enter(broadcast, &state);
+    }
+
+    terminator.for_each_successor_edge(|successor| {
+        let mut incoming = state.clone();
+
+        analysis.apply_edge(&mut incoming, block, &successor);
+        enter(successor.target(), &incoming);
+    });
+
+    if let Some(tail) = facts.receiver_tail(block) {
+        enter(tail, &state);
+    }
 }
 
 /// Whether two consecutive operations can suspend the frame with the same broadcast, as the ends of one exit do.
