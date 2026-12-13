@@ -188,7 +188,6 @@ where
                     explicit == length
                 })
             }
-            TypeData::Slice(_) => Ok(true),
             _ => Ok(false),
         }
     }

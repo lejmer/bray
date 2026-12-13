@@ -445,7 +445,6 @@ where
         self.record_entry_bindings(pattern, operation, &children.entries);
 
         let shape_is_total = self.pattern_shape_is_total(
-            pattern,
             kind,
             type_data,
             compatible,
