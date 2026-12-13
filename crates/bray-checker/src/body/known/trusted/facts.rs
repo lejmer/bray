@@ -119,25 +119,13 @@ impl TrustedConditions<'_, '_> {
         };
 
         let dominator = self.premises.dominator(block);
-        let has_owners = self.evidence.iter().any(|evidence| evidence.condition.names_owner());
         let mut positions = HashMap::<TrustedFact, usize>::new();
         let mut held = Vec::<(TrustedFact, Vec<u32>)>::new();
 
-        for (path, (from, values)) in (0..).zip(edges) {
+        for (path, (from, _)) in (0..).zip(edges) {
             let mut facts = Vec::new();
 
             self.premises.add_facts_since(blocks, dominator, *from, block, &mut facts);
-
-            // The ordinary facts already say what the values contain.
-            let owners = values
-                .iter()
-                .filter(|(name, value)| has_owners && name.names_owner() && !value.contains_unknown())
-                .map(|(name, value)| TrustedFact {
-                    evidence: None,
-                    condition: ExecutionCondition::value_alias(name.clone(), value.clone()),
-                });
-
-            facts.extend(owners);
 
             for fact in facts {
                 let index = *positions.entry(fact).or_insert_with_key(|fact| {

@@ -893,12 +893,13 @@ mod tests {
                     Unary::DescriptorObservation,
                     Unary::ValueDescriptorObservation,
                     Unary::EntryCondition,
+                    Unary::OwnerObservation,
                 ]
                 .iter()
                 .map(words)
                 .collect()
             ),
-            (1..=9).collect::<Vec<_>>()
+            (1..=10).collect::<Vec<_>>()
         );
 
         assert_eq!(

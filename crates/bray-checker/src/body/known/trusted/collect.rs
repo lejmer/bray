@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -15,18 +16,11 @@ use crate::body::known::find::{BodyPremises, KnownFacts};
 use crate::body::known::inputs::BodyInput;
 use crate::body::known::memory::{MemoryChange, MemoryChangeKind, MemoryOrigins, Origin, Origins};
 use crate::body::known::operations::{ContractCall, StartedCall};
+use crate::body::known::owners::CallInputs;
 use crate::body::obligations::UnprovenRequirement;
 use crate::body::terms::{BodyTerms, TermsAt};
-use crate::execution_guarantees::{Dependence, OwnerInputs, decode_trusted, only_type_argument};
+use crate::execution_guarantees::{Dependence, OwnerInputs, TrustedArguments, decode_trusted, only_type_argument};
 use crate::{ExecutionCondition, ExecutionConditionKind};
-
-/// What the inputs of a contract hold, or whose values they are, at one call.
-#[derive(Default)]
-struct CallInputs {
-    before: Vec<ExecutionCondition>,
-    /// The inputs and then the result, once the call has completed.
-    after: Vec<ExecutionCondition>,
-}
 
 /// A part of a condition, and whose values its trusted predicates speak of besides those that it names itself.
 type ConditionPart = (ExecutionCondition, Vec<ExecutionCondition>);
@@ -40,7 +34,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         let mut conditions = Self {
             premises,
-            known,
+            known: Cow::Borrowed(known),
             origins: MemoryOrigins::find(premises),
             evidence: Vec::new(),
             entry: Vec::new(),
@@ -57,7 +51,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         conditions.add_entry(&owners)?;
         conditions.add_edges(&owners);
 
-        let owned = conditions.owners_of_calls(&owners);
+        let owned = premises.owners_of_calls(&owners, is_trusted_call);
 
         for block in premises.facts.order() {
             let mut started = None;
@@ -83,6 +77,10 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         conditions.add_scope_ends(&addressed);
         conditions.find_held(&owners);
+
+        if conditions.evidence.iter().any(|evidence| evidence.condition.names_owner()) {
+            conditions.known = Cow::Owned(premises.with_owners(known, &owned, &conditions.edges)?);
+        }
 
         Ok(conditions)
     }
@@ -146,45 +144,18 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
                 continue;
             };
 
-            let owned = owners.met_values(*block);
+            let owned = self
+                .premises
+                .owner_edges(owners, *block)
+                .expect("every edge into the block comes with what the names stand for");
 
-            let edges = contents.iter().zip(owned).map(|((from, contents), (_, owned))| {
-                let owned = owned.iter().map(|(name, value)| (name.as_owner(), value.as_owner()));
-
-                (*from, contents.iter().cloned().chain(owned).collect())
-            });
+            let edges = contents
+                .iter()
+                .zip(owned)
+                .map(|((from, contents), (_, owned))| (*from, contents.iter().cloned().chain(owned).collect()));
 
             self.edges.insert(*block, edges.collect());
         }
-    }
-
-    /// Finds whose values the inputs of each call with a trusted contract are.
-    fn owners_of_calls(&self, owners: &BodyTerms<'_>) -> HashMap<MirOperationId, CallInputs> {
-        let mut found = HashMap::new();
-
-        for block in self.premises.facts.order() {
-            let mut started = None::<StartedCall>;
-
-            owners.visit_block(*block, |location, terms| {
-                if let Some(call) = started.take() {
-                    let inputs = CallInputs {
-                        before: call.before(),
-                        after: call.after(self.premises, terms),
-                    };
-
-                    found.insert(call.operation, inputs);
-                }
-
-                if let BodyLocation::Operation(id) = location
-                    && let Some(call) = ContractCall::of(self.premises.operation(id))
-                    && is_trusted_call(&call)
-                {
-                    started = Some(StartedCall::new(id, &call, terms));
-                }
-            });
-        }
-
-        found
     }
 
     fn visit(
@@ -217,7 +188,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         if let Some(call) = ContractCall::of(operation)
             && is_trusted_call(&call)
         {
-            let call_started = StartedCall::new(id, &call, terms);
+            let call_started = StartedCall::new(id, operation, terms);
 
             self.start_call(id, &call, &call_started, &owned[&id])?;
 
@@ -342,8 +313,10 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
                 let owners = OwnerInputs {
                     current: owner,
                     entry: owner_entry,
-                    owned_arguments: &self.premises.trusted.owned_arguments,
-                    others: &others,
+                    trusted: Some(TrustedArguments {
+                        owned_arguments: &self.premises.trusted.owned_arguments,
+                        others: &others,
+                    }),
                 };
 
                 let condition = decode_trusted(constants, part, current, entry, owners)?;

@@ -445,9 +445,15 @@ pub(super) fn declared_callee(call: &MirCall) -> Option<CallableSymbolId> {
     }
 }
 
-/// Returns the types of the parts that a body reaches inside its storage.
+/// Returns the types of the parts that a body reaches inside its storage, and of the constants in its operations.
 fn accessed_types(mir: &MirUnit) -> BTreeSet<TypeId> {
     let mut types = BTreeSet::new();
+
+    for operation in mir.operations() {
+        operation
+            .kind()
+            .for_each_operand(|operand| types.extend(operand.explicit_type()));
+    }
 
     let mut visit = |_, projections: &[MirProjection], _| {
         types.extend(projections.last().map(MirProjection::result_type));

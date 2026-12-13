@@ -126,7 +126,8 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             | ConstantUnaryOperation::BorrowObservation
             | ConstantUnaryOperation::DescriptorObservation
             | ConstantUnaryOperation::ValueDescriptorObservation
-            | ConstantUnaryOperation::EntryCondition => return Ok(operand),
+            | ConstantUnaryOperation::EntryCondition
+            | ConstantUnaryOperation::OwnerObservation => return Ok(operand),
             ConstantUnaryOperation::LogicalNot => MirUnaryOperator::Not,
             ConstantUnaryOperation::Negate => MirUnaryOperator::Negate,
             ConstantUnaryOperation::BitwiseNot => MirUnaryOperator::BitwiseNot,
@@ -168,7 +169,8 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             | ConstantUnaryOperation::BorrowObservation
             | ConstantUnaryOperation::DescriptorObservation
             | ConstantUnaryOperation::ValueDescriptorObservation
-            | ConstantUnaryOperation::EntryCondition => return self.convert(block, operand, ty),
+            | ConstantUnaryOperation::EntryCondition
+            | ConstantUnaryOperation::OwnerObservation => return self.convert(block, operand, ty),
             ConstantUnaryOperation::LogicalNot => MirUnaryOperator::Not,
             ConstantUnaryOperation::Negate => MirUnaryOperator::Negate,
             ConstantUnaryOperation::BitwiseNot => MirUnaryOperator::BitwiseNot,

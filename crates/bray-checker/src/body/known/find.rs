@@ -23,6 +23,7 @@ pub(in crate::body) type Fact = (ExecutionCondition, bool);
 /// Terms name values by definitions that dominate their uses, so what holds at a point still holds at every point that
 /// it dominates. Each block therefore keeps only what it adds, and the facts of a point are those of the blocks that
 /// lead to it in the dominator tree.
+#[derive(Clone)]
 pub(in crate::body) struct KnownFacts {
     pub(super) blocks: Box<[BlockFacts]>,
     /// The requirements of the body's calls that the facts don't prove.
@@ -38,6 +39,7 @@ pub(in crate::body) struct KnownFacts {
 }
 
 /// What one block adds to what holds at the end of its immediate dominator.
+#[derive(Clone)]
 pub(super) struct BlockFacts<F = Fact> {
     pub(super) start: Vec<F>,
     /// In the order of the block. Operations that say nothing are left out.
@@ -50,6 +52,7 @@ impl<F> Default for BlockFacts<F> {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct OperationFacts<F = Fact> {
     pub(super) operation: MirOperationId,
     /// What holds from the start of the operation on.

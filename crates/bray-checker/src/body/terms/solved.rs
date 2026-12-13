@@ -135,7 +135,8 @@ impl<'body> BodyTerms<'body> {
     }
 
     /// Returns what each name that paths meet with at a block stands for on each edge into the block, as pairs of the
-    /// name and the term on that edge. The edges come with the block that they leave.
+    /// name and the term on that edge. A borrow stands for what the borrowed place holds there. The edges come with the
+    /// block that they leave.
     pub(in crate::body) fn met_values(
         &self,
         block: MirBlockId,
@@ -174,24 +175,29 @@ impl<'body> BodyTerms<'body> {
                     return;
                 }
 
-                let mut incoming = leaving.clone();
+                let mut entering = leaving.clone();
 
-                analysis.apply_edge(&mut incoming, *from, &successor);
+                analysis.apply_edge(&mut entering, *from, &successor);
 
                 let mut met = storages
                     .iter()
-                    .map(|(path, name)| (name.clone(), analysis.read(&incoming, *path)))
+                    .map(|(path, name)| (name, analysis.read(&entering, *path)))
                     .collect::<Vec<_>>();
 
-                for (index, (term, incoming)) in state.values.iter().zip(&incoming.values).enumerate() {
-                    let (Some(term), Some(incoming)) = (term, incoming) else {
+                for (index, (name, held)) in state.values.iter().zip(&entering.values).enumerate() {
+                    let (Some(name), Some(held)) = (name, held) else {
                         continue;
                     };
 
-                    if term != incoming && *term == analysis.opaque_value(value_id(block.unit(), index)) {
-                        met.push((term.clone(), incoming.clone()));
+                    if name != held && *name == analysis.opaque_value(value_id(block.unit(), index)) {
+                        met.push((name, held.clone()));
                     }
                 }
+
+                let met = met
+                    .into_iter()
+                    .map(|(name, held)| (name.clone(), analysis.observed(&entering, held)))
+                    .collect();
 
                 edges.push((*from, met));
             });

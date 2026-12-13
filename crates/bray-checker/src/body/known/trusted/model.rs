@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
@@ -70,7 +71,8 @@ pub(super) struct Goal {
 /// What the body says about its trusted conditions, whatever its proofs assume.
 pub(super) struct TrustedConditions<'find, 'body> {
     pub(super) premises: &'find BodyPremises<'body>,
-    pub(super) known: &'find KnownFacts,
+    /// With what it says about owners, when the evidence speaks of them.
+    pub(super) known: Cow<'find, KnownFacts>,
     pub(super) origins: MemoryOrigins<'find, 'body>,
     pub(super) evidence: Vec<Evidence>,
     pub(super) entry: Vec<EvidenceId>,

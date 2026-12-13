@@ -133,6 +133,32 @@ fn a_joined_value_keeps_what_holds_on_every_path() {
 }
 
 #[test]
+fn a_joined_borrow_keeps_what_holds_behind_it_on_every_path() {
+    assert_unproven(
+        r#"
+            func high_behind(pos value: &u32) requires(value > 5) {}
+
+            func both(pos flag: bool, pos left: u32, pos right: &u32)
+                requires(left > 5, right > 5)
+            {
+                let chosen = if flag { yield &left; } else { yield right; };
+
+                high_behind(chosen);
+            }
+
+            func one(pos flag: bool, pos left: u32, pos right: &u32)
+                requires(left > 5)
+            {
+                let joined = if flag { yield &left; } else { yield right; };
+
+                high_behind(joined);
+            }
+        "#,
+        &["high_behind(joined)"],
+    );
+}
+
+#[test]
 fn a_loop_keeps_what_holds_at_its_start_and_after_every_round() {
     assert_unproven(
         r#"

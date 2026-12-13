@@ -2,12 +2,13 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use bray_ir::MirOperationId;
+use bray_ir::{MirOperation, MirOperationId};
 use bray_symbols::{CallFacts, SemanticValueStore, SemanticValueStoreError};
 
 use super::find::Fact;
+use super::operations::ContractCall;
 use crate::body::callees::{ConstantCallee, KnownCallees, visit_calls};
-use crate::execution_guarantees::decode_body_facts;
+use crate::execution_guarantees::{OwnerInputs, decode_body_facts};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What the bodies of `const` functions and the values of constants say about the conditions that name them.
@@ -101,17 +102,50 @@ impl<'body> CalleeBodies<'body> {
         };
 
         // A condition can't name what the arguments lead to after a call that changes it.
-        let mut after = if facts.changes_inputs() {
-            vec![ExecutionCondition::unknown(); arguments.len()]
-        } else {
-            arguments.to_vec()
+        let completed = |arguments: &[ExecutionCondition], call: ExecutionCondition| {
+            let mut after = if facts.changes_inputs() {
+                vec![ExecutionCondition::unknown(); arguments.len()]
+            } else {
+                arguments.to_vec()
+            };
+
+            after.push(call);
+
+            after
         };
 
-        after.push(call.clone());
+        // Trusted conditions name calls whose arguments say whose values they are.
+        let found = if call.names_owner() {
+            let contents = arguments.iter().map(ExecutionCondition::without_owners).collect::<Vec<_>>();
 
-        let found = self
-            .facts(facts, arguments, &after, self.number())
-            .expect("checked conditions belong to this semantic store");
+            // Of any other argument, the condition says only what it contains.
+            let before = arguments
+                .iter()
+                .map(|argument| {
+                    if argument.names_owner() {
+                        argument.clone()
+                    } else {
+                        ExecutionCondition::unknown()
+                    }
+                })
+                .collect::<Vec<_>>();
+
+            let owners = completed(&before, call.clone());
+
+            let owners = OwnerInputs {
+                current: &owners,
+                entry: Some(&before),
+                trusted: None,
+            };
+
+            let after = completed(&contents, call.without_owners());
+
+            self.facts(facts, &contents, &after, Some(owners), self.number())
+        } else {
+            self.facts(facts, arguments, &completed(arguments, call.clone()), None, self.number())
+        };
+
+        let found = found.expect("checked conditions belong to this semantic store");
 
         let found = Rc::<[Fact]>::from(found);
 
@@ -120,50 +154,34 @@ impl<'body> CalleeBodies<'body> {
         found
     }
 
-    /// Returns what the callee says about a completed call beyond what a condition gets by naming it. `before` has what
-    /// its arguments held when it started, and `after` what they hold now, with the result at the end.
+    /// Returns what the body behind a completed operation says about it. `before` has what its arguments held when it
+    /// started, and `after` what they hold now, with the result at the end. With `owners`, the facts also say which of
+    /// those values have one owner.
     pub(super) fn of_operation(
-        &self,
-        operation: MirOperationId,
-        callee: &ConstantCallee,
-        named: bool,
-        before: &[ExecutionCondition],
-        after: &[ExecutionCondition],
-    ) -> Result<Vec<Fact>, SemanticValueStoreError> {
-        let facts = self.callees.facts(callee).filter(|facts| !named || facts.changes_inputs());
-
-        facts.map_or(Ok(Vec::new()), |facts| self.of_evaluation(operation, facts, before, after))
-    }
-
-    /// Whether the value is known that an operation evaluates for an omitted argument.
-    pub(super) fn knows_default(&self, operation: MirOperationId) -> bool {
-        self.callees.default_value(operation).is_some()
-    }
-
-    /// Returns what is known about the value that an operation evaluates for an omitted argument, from the arguments
-    /// before it and the value itself at the end.
-    pub(super) fn of_default(
-        &self,
-        operation: MirOperationId,
-        before: &[ExecutionCondition],
-        after: &[ExecutionCondition],
-    ) -> Result<Vec<Fact>, SemanticValueStoreError> {
-        let facts = self.callees.default_value(operation);
-
-        facts.map_or(Ok(Vec::new()), |facts| self.of_evaluation(operation, facts, before, after))
-    }
-
-    fn of_evaluation(
         &self,
         operation: MirOperationId,
         facts: &CallFacts,
         before: &[ExecutionCondition],
         after: &[ExecutionCondition],
+        owners: Option<OwnerInputs<'_>>,
     ) -> Result<Vec<Fact>, SemanticValueStoreError> {
         // Each pass over the body gives the values inside the call the same names.
         let number = *self.operations.borrow_mut().entry(operation).or_insert_with(|| self.number());
 
-        self.facts(facts, before, after, number)
+        self.facts(facts, before, after, owners, number)
+    }
+
+    /// Returns what is known about the body of a `const` function that an operation calls, or about the value that it
+    /// evaluates for an omitted argument, from the arguments before that one.
+    pub(super) fn body_of(&self, id: MirOperationId, operation: &MirOperation) -> Option<&'body CallFacts> {
+        let Some(call) = ContractCall::of(operation) else {
+            return self.callees.default_value(id);
+        };
+
+        let constant = call.constant()?;
+
+        self.callees
+            .facts(&ConstantCallee::Function(constant.callable(), constant.implementation()))
     }
 
     fn facts(
@@ -171,9 +189,10 @@ impl<'body> CalleeBodies<'body> {
         facts: &CallFacts,
         before: &[ExecutionCondition],
         after: &[ExecutionCondition],
+        owners: Option<OwnerInputs<'_>>,
         call: u32,
     ) -> Result<Vec<Fact>, SemanticValueStoreError> {
-        decode_body_facts(self.constants, facts.conditions(), after, before, call)
+        decode_body_facts(self.constants, facts.conditions(), after, before, owners, call)
             .map(|condition| Ok((condition?.ordinary_part(true), true)))
             .filter(|fact| {
                 fact.as_ref().map_or(true, |(condition, _)| {

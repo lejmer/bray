@@ -243,7 +243,7 @@ impl TrustedConditions<'_, '_> {
             let condition = brought_by(&kept.condition, values);
 
             conditions.contains(&condition) || {
-                let mut facts = self.premises.after_edge(self.known, *from, block);
+                let mut facts = self.premises.after_edge(&self.known, *from, block);
 
                 self.add_to(&mut facts, &conditions);
 

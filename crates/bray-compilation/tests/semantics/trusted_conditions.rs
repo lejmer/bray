@@ -749,3 +749,170 @@ func longer(pos pointer: DataPointer<u8>, extent: usize, count: usize)
         &[("fill(pointer, count = count + 0)", &[])],
     );
 }
+
+/// A value with two parts of one type, and `const` functions that return borrows.
+const ACCESSORS: &str = r#"
+struct Owner { mark: Marker; other: Marker; mut first: bool; }
+struct View { mark: &Marker; count: u32; }
+union Choice { First(pos value: Marker); Second(pos value: Marker); }
+
+trusted func fresh() -> Owner
+    ensures(trusted live(owner = &result.mark))
+{
+    return { mark = Marker {}, other = Marker {}, first = true };
+}
+
+trusted func seal() -> Marker ensures(trusted live(owner = &result)) { return Marker {}; }
+
+func inspect(pos marker: &Marker) requires(trusted live(owner = marker)) {}
+
+const func same(pos owner: &Owner) -> &Owner executes(pure, total) { return owner; }
+const func marker(pos owner: &Owner) -> &Marker executes(pure, total) { return &owner.mark; }
+const func other(pos owner: &Owner) -> &Marker executes(pure, total) { return &owner.other; }
+const func later(pos left: &Owner, pos right: &Owner) -> &Owner executes(pure, total) { return right; }
+const func nested(pos owner: &Owner) -> &Marker executes(pure, total) { return marker(same(owner)); }
+
+const func chosen(pos owner: &Owner) -> &Marker executes(pure, total)
+{
+    let found = if owner.first { yield marker(owner); } else { yield &owner.other; };
+
+    return found;
+}
+
+const func present(pos owner: &Owner, pos has: bool) -> (&Marker)? executes(pure, total)
+{
+    if has { return &owner.mark; }
+
+    return none;
+}
+
+const func either(pos owner: &Owner, pos last: bool) -> &Marker executes(pure, total)
+{
+    let found = if last { yield &owner.other; } else { yield &owner.mark; };
+
+    return found;
+}
+
+const func viewed(pos owner: &Owner) -> View executes(pure, total) { return { mark = &owner.mark, count = 1 }; }
+
+const func inside(pos choice: &Choice) -> &Marker executes(pure, total)
+{
+    match choice { case .First(value) { return &value; } case .Second(value) { return &value; } }
+}
+"#;
+
+#[test]
+fn evidence_reaches_through_a_borrow_that_a_const_function_returns() {
+    assert_unproven(
+        &format!(
+            r#"{ACCESSORS}
+func direct() {{ let owner = fresh(); inspect(marker(&owner)); inspect(nested(&owner)); }}
+func stored() {{ let owner = fresh(); let found = marker(&owner); inspect(found); }}
+func right_input() {{ let first = fresh(); let second = fresh(); inspect(marker(later(&first, &second))); }}
+func under_a_condition() {{ let owner = fresh(); if owner.first {{ inspect(chosen(&owner)); }} }}
+func in_a_view() {{ let owner = fresh(); let seen = viewed(&owner); inspect(seen.mark); }}
+func in_a_union() {{ let choice = Choice.First(seal()); inspect(inside(&choice)); }}
+
+func when_present(pos has: bool)
+{{
+    let owner = fresh();
+
+    match present(&owner, has) {{ case ?found {{ inspect(found); }} case none {{}} }}
+}}
+
+func required(pos owner: &Owner)
+    requires(trusted live(owner = marker(owner)))
+{{
+    inspect(marker(owner));
+    inspect(nested(owner));
+    inspect(&owner.mark);
+}}
+
+func required_choice(pos choice: &Choice)
+    requires(trusted live(owner = inside(choice)))
+{{
+    match choice {{ case .First(value) {{ inspect(&value); }} case .Second(value) {{ inspect(&value); }} }}
+}}
+
+func required_with_a_flag(pos owner: &Owner, pos last: bool)
+    requires(trusted live(owner = either(owner, last)))
+{{
+    inspect(either(owner, last));
+}}
+
+func omitted(pos owner: &Owner, pos found: &Marker = marker(owner)) requires(trusted live(owner = found)) {{}}
+func default_value() {{ let owner = fresh(); omitted(&owner); }}
+"#
+        ),
+        &[],
+    );
+}
+
+#[test]
+fn a_const_function_gives_no_evidence_about_another_value() {
+    assert_unproven(
+        &format!(
+            r#"{ACCESSORS}
+func another_part() {{ let owner = fresh(); inspect(other(&owner)); }}
+
+func another_input()
+{{
+    let first = fresh();
+    let second = Owner {{ mark = Marker {{}}, other = Marker {{}}, first = true }};
+
+    inspect(marker(later(&first, &second)));
+}}
+
+func another_flag(pos owner: &Owner, pos last: bool, pos unrelated: bool)
+    requires(trusted live(owner = either(owner, last)))
+{{
+    inspect(either(owner, unrelated));
+}}
+
+func unknown_condition() {{ let owner = fresh(); inspect(chosen(&owner)); }}
+
+func changed()
+{{
+    let mut owner = fresh();
+
+    owner.first = true;
+    inspect(chosen(&owner));
+    owner.first = false;
+    inspect(chosen(&(owner)));
+}}
+
+func replaced()
+{{
+    let mut owner = fresh();
+    owner = {{ mark = Marker {{}}, other = Marker {{}}, first = true }};
+
+    inspect(nested(&owner));
+}}
+
+trusted predicate counted(count: &u32);
+trusted func count(pos seen: &View) ensures(trusted counted(count = &seen.count)) {{}}
+func use_count(pos count: &u32) requires(trusted counted(count)) {{}}
+
+func built_twice()
+{{
+    let owner = fresh();
+    let one = viewed(&owner);
+    let two = viewed(&owner);
+
+    count(&one);
+    use_count(&one.count);
+    use_count(&two.count);
+}}
+"#
+        ),
+        &[
+            ("inspect(other(&owner))", &[]),
+            ("inspect(marker(later(&first, &second)))", &[]),
+            ("inspect(either(owner, unrelated))", &[]),
+            ("inspect(chosen(&owner))", &[]),
+            ("inspect(chosen(&(owner)))", &[]),
+            ("inspect(nested(&owner))", &[]),
+            ("use_count(&two.count)", &[]),
+        ],
+    );
+}
