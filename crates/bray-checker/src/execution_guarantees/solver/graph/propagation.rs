@@ -325,18 +325,23 @@ impl Graph {
 
         let rewritten = self.rewritten(condition);
 
-        // Calls with equal arguments have equal results.
-        let calls = condition
-            .observations()
-            .filter(|call| is_same_call(call, call))
-            .filter_map(|call| {
-                let rewritten = call.map_children(|argument| argument.with_equalities(&self.replacements));
+        // Calls with equal arguments have equal results. Equal values have equal parts, which matters for a part that has a
+        // simpler value already, because only that one replaces it.
+        let is_known_part = |value: &ExecutionCondition| {
+            matches!(value.kind(), K::Projection(..) | K::Descriptor(..)) && self.replacements.contains_key(value)
+        };
 
-                (rewritten != *call).then(|| ExecutionCondition::value_alias(call.clone(), rewritten))
+        let same = condition
+            .observations()
+            .filter(|value| is_same_call(value, value) || is_known_part(value))
+            .filter_map(|value| {
+                let rewritten = value.map_children(|part| part.with_equalities(&self.replacements));
+
+                (rewritten != *value).then(|| ExecutionCondition::value_alias(value.clone(), rewritten))
             })
             .collect::<Vec<_>>();
 
-        for same in calls {
+        for same in same {
             let same = self.literal(&same);
 
             self.establish(same);
