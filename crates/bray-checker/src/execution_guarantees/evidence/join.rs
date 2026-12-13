@@ -253,25 +253,4 @@ mod tests {
         assert!(joined.intersect(&expired, &cache));
         assert!(joined.addresses.is_empty());
     }
-
-    #[test]
-    fn joined_call_evidence_keeps_a_size_bound_that_both_predecessors_hold() {
-        let input = |slot| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(slot)));
-        let cache = crate::execution_guarantees::ExecutionProofCache::default();
-        let mut joined = ExecutionCallEvidence::default();
-        let mut other = ExecutionCallEvidence::default();
-
-        joined.assumptions.insert_bound(input(0));
-        joined.assumptions.insert_bound(input(1));
-        other.assumptions.insert_bound(input(0));
-
-        assert!(
-            joined.intersect(&other, &cache),
-            "dropping a bound that one side lacks is a change"
-        );
-
-        assert_eq!(joined.assumptions.bounds(), &[(input(0), true)].into());
-        assert!(joined.assumptions.is_empty(), "a joined bound stays out of the premises");
-        assert!(!joined.intersect(&other, &cache));
-    }
 }

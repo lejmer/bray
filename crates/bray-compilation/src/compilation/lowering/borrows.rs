@@ -38,6 +38,8 @@ enum Content {
     MutableBorrow,
     /// Code from elsewhere that may make a value of a type that the body doesn't know, in the value or behind it.
     OutsideCode,
+    /// A raw pointer, in the value or behind it. Other code can do anything with the memory that it leads to.
+    RawPointer,
 }
 
 /// Which types can contain something. A type whose structure isn't known here, such as a trait view or an opaque
@@ -64,6 +66,11 @@ impl TypeContents {
     /// Answers whether a value leads to code that may know what a type parameter stands for.
     pub(super) fn outside_code() -> Self {
         Self::of(Content::OutsideCode)
+    }
+
+    /// Answers whether a value leads to raw memory.
+    pub(super) fn raw_pointers() -> Self {
+        Self::of(Content::RawPointer)
     }
 
     /// Answers whether code that gets a value can change what the value leads to.
@@ -279,7 +286,7 @@ impl Compilation {
                 Content::MutableBorrow => *kind == BorrowKind::Mutable,
                 // What lies behind a borrow is no part of the value.
                 Content::Completion => false,
-                Content::OutsideCode => self.may_contain_within(*target, visiting, known)?,
+                Content::OutsideCode | Content::RawPointer => self.may_contain_within(*target, visiting, known)?,
                 Content::StoredBorrow => {
                     let targets = known
                         .targets
@@ -293,14 +300,16 @@ impl Compilation {
             TypeData::Callable(callable) => {
                 let makes_unknown = |ty: TypeId| !values.type_is_concrete(ty);
 
-                matches!(known.content, Content::OutsideCode)
-                    && (makes_unknown(callable.result())
-                        || callable.parameters().iter().any(|parameter| {
-                            matches!(
-                                values.type_data(parameter.ty()),
-                                TypeData::Borrow { kind: BorrowKind::Mutable, target } if makes_unknown(*target)
-                            )
-                        }))
+                // What a callable captured isn't part of its type.
+                matches!(known.content, Content::RawPointer)
+                    || matches!(known.content, Content::OutsideCode)
+                        && (makes_unknown(callable.result())
+                            || callable.parameters().iter().any(|parameter| {
+                                matches!(
+                                    values.type_data(parameter.ty()),
+                                    TypeData::Borrow { kind: BorrowKind::Mutable, target } if makes_unknown(*target)
+                                )
+                            }))
             }
             TypeData::Tuple(elements) => {
                 let mut contains = false;
@@ -317,6 +326,11 @@ impl Compilation {
             | TypeData::Nullable(element) => self.may_contain_within(*element, visiting, known)?,
             TypeData::OwnedIndirection { target, .. } => self.may_contain_within(*target, visiting, known)?,
             TypeData::Named { definition, substitution } => match available.type_representation(values, ty) {
+                Some(
+                    RepresentationRole::RawPointer
+                    | RepresentationRole::FunctionPointer
+                    | RepresentationRole::DevicePointer,
+                ) => matches!(known.content, Content::RawPointer),
                 Some(role) if is_plain(role) => false,
                 Some(role @ (RepresentationRole::Atomic | RepresentationRole::Uninit)) => {
                     let element = available
@@ -346,7 +360,10 @@ impl Compilation {
             TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
             | TypeData::TypeValuedMemberProjection { .. } => {
-                matches!(known.content, Content::Borrow | Content::MutableBorrow | Content::StoredBorrow)
+                matches!(
+                    known.content,
+                    Content::Borrow | Content::MutableBorrow | Content::StoredBorrow | Content::RawPointer
+                )
             }
             TypeData::Error
             | TypeData::ContextualSelf(SelfTypeContext::Implementation(_))

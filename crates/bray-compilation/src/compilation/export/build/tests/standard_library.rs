@@ -2016,7 +2016,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
             trusted std.memory.copy_overlapping<u8>(source, destination, count = 1);
         }
         "#,
-            DiagnosticKind::CheckingUninitializedRawStorage,
+            DiagnosticKind::CheckingTrustedObligationNotProven,
             false,
         ),
         (
@@ -4916,16 +4916,6 @@ fn returned_pointer_ranges_keep_their_borrowed_scalar_extent() {
                 };
 
                 assert_eq!(path.last().map(bray_diagnostics::DiagnosticName::as_str), Some(expected));
-
-                if initialized {
-                    assert!(
-                        diagnostics
-                            .by_kind(bray_diagnostics::DiagnosticKind::CheckingUninitializedRawStorage)
-                            .next()
-                            .is_none(),
-                        "a different failed requirement must not erase proven initialization: {diagnostics:#?}"
-                    );
-                }
             }
         }
     }

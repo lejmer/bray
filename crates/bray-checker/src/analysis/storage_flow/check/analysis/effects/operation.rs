@@ -127,10 +127,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         {
             let occurrence = kind.occurrence();
 
-            if let Some(effects) = call_effects {
-                self.check_raw_retirements(state, occurrence, effects);
-            }
-
             if let Some(invalidation) = invalidation {
                 state.memory.apply_effects(call_effects, invalidation, occurrence);
             }

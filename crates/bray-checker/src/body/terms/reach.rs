@@ -29,7 +29,7 @@ pub(super) struct Reach {
 
 /// What the other code that an operation runs may write to.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum OtherCode {
+pub(in crate::body) enum OtherCode {
     /// It runs no other code, or code that writes to no place of the body.
     None,
     /// What the mutable borrows in its operands reach.

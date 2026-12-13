@@ -62,7 +62,9 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
             )
         });
 
-        let note = if compile_time {
+        let note = if requirement.trusted {
+            DiagnosticNoteKind::TrustedObligationEvidenceRequired
+        } else if compile_time {
             DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
         } else {
             DiagnosticNoteKind::RequirementEvidenceRequired
@@ -70,7 +72,11 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
 
         let mut diagnostic = Diagnostic::new(
             DiagnosticId::from_index(diagnostics.len()),
-            DiagnosticKind::CheckingRequirementNotProven,
+            if requirement.trusted {
+                DiagnosticKind::CheckingTrustedObligationNotProven
+            } else {
+                DiagnosticKind::CheckingRequirementNotProven
+            },
             SeverityKind::Error,
         )
         .with_primary_span(span)
@@ -85,9 +91,15 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
         if let Some(callable) = requirement.callable {
             let callable = callable.definition().symbol();
 
+            let callable_label = if requirement.trusted {
+                DiagnosticLabelKind::TrustedCallable
+            } else {
+                DiagnosticLabelKind::RequiringCallable
+            };
+
             if let Some(name) = request.member_name(callable)? {
                 diagnostic = diagnostic.with_label(
-                    DiagnosticLabel::secondary(DiagnosticLabelKind::RequiringCallable, span)
+                    DiagnosticLabel::secondary(callable_label, span)
                         .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&name))),
                 );
             }
@@ -98,6 +110,13 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
                     request.source_syntax(anchor).span(),
                 ));
             }
+        }
+
+        for end in &requirement.evidence_ends {
+            diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
+                DiagnosticRelatedLocationKind::TrustedEvidenceEnd,
+                request.source(*end).span(),
+            ));
         }
 
         diagnostics.add(diagnostic);

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{BoundDependencyRequirementKind, BoundDependencySubject, BoundExecutionSite, BoundExpressionId};
-use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind};
+use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId};
 use bray_symbols::TypeId;
 
 use crate::analysis::id::AnalysisBlockId;
@@ -11,7 +11,6 @@ use super::core::StorageFlowCollector;
 
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) enum DiagnosticSubject {
-    Memory(DiagnosticKind, BoundExecutionSite),
     Terminal(BoundExecutionSite),
 }
 
@@ -48,10 +47,6 @@ impl<Upstream> BlockChecks<Upstream> {
         for (block, checks) in incoming.entries {
             self.entries.entry(block).or_default().extend(checks);
         }
-    }
-
-    pub(super) fn record(&mut self, subject: DiagnosticSubject, diagnostic: Diagnostic) {
-        self.record_with_argument(subject, diagnostic, None);
     }
 
     pub(super) fn record_with_argument(

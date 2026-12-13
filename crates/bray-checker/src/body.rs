@@ -51,7 +51,7 @@ pub use loans::{
 };
 pub use obligations::{
     BodyClauses, CompletionClauses, FinalizerPromise, Obligations, UnprovenPostcondition, UnprovenRequirement,
-    calls_with_requirements,
+    calls_with_requirements, calls_with_trusted_requirements,
 };
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use raw::{has_raw_accesses, raw_accesses};

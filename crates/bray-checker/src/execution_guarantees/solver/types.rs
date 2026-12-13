@@ -4,8 +4,9 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundExpressionId, BoundOperator, CheckedExpressionTypes, StorageProjection};
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
 use bray_symbols::{
-    CallableInstanceData, ConstantValueData, ConstantValueKind, GenericArgument, NamedTypeSymbolId,
-    PredicateDefinitionSymbolId, TypeData, TypeId, UnionSymbolId, UnionVariantSymbolId,
+    CallableInstanceData, ConstantValueData, ConstantValueKind, GenericArgument, GenericSubstitutionId,
+    NamedTypeSymbolId, PredicateDefinitionSymbolId, SemanticValueStore, TypeData, TypeId, UnionSymbolId,
+    UnionVariantSymbolId,
 };
 use num_bigint::BigInt;
 
@@ -50,12 +51,39 @@ pub(crate) struct Sizes {
     pub(crate) limit: ExecutionCondition,
     /// The function that returns the length of a slice.
     pub(crate) length: Option<CallableInstanceData>,
-    /// Predicates whose second operand counts values of the type that their first operand points to.
+    /// Predicates about a type whose second operand counts values of that type from a pointer on.
     pub(crate) counts: BTreeSet<PredicateDefinitionSymbolId>,
     /// The predicate whose second operand is the size of an allocation in bytes.
     pub(crate) allocation: Option<PredicateDefinitionSymbolId>,
-    /// `stride_of<T>()` by the type of a pointer to `T`.
+    /// `stride_of<T>()` by `T`.
     pub(crate) strides: BTreeMap<TypeId, ExecutionCondition>,
+}
+
+/// What can make a trusted predicate about raw memory false.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum Dependence {
+    /// Nothing, because it speaks of the pointers alone.
+    Nothing,
+    /// The end of the memory.
+    Memory,
+    /// The end of the memory, and a change of which values the memory holds.
+    Contents,
+}
+
+fn declaration_key(name: &str) -> bray_compiler_known::CompilerKnownDeclarationKey {
+    bray_compiler_known::CompilerKnownDeclarationKey::try_new(name)
+        .expect("the key of a declaration of the language is valid")
+}
+
+/// One of the language's own predicates about raw memory.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) struct MemoryPredicate {
+    pub(crate) dependence: Dependence,
+    /// Whether the predicate speaks of as many values from a pointer on as its second argument says. Evidence about
+    /// them is evidence about fewer of them too.
+    pub(crate) has_count: bool,
+    /// Whether the predicate says who owns the memory. Only its owner can end it.
+    pub(crate) is_ownership: bool,
 }
 
 /// The types of the values that conditions in one body can mention.
@@ -71,6 +99,8 @@ pub(crate) struct ValueTypes {
     pub(crate) scalars: BTreeMap<TypeId, ScalarType>,
     /// All variants of a union, by each of them.
     pub(crate) variants: BTreeMap<UnionVariantSymbolId, Arc<[UnionVariantSymbolId]>>,
+    /// The language's own predicates about raw memory.
+    pub(crate) memory: BTreeMap<PredicateDefinitionSymbolId, MemoryPredicate>,
     /// Present when the size limit can say something about the values of this body.
     pub(crate) sizes: Option<Sizes>,
 }
@@ -87,6 +117,7 @@ impl Ord for ValueTypes {
                 &types.parts,
                 &types.scalars,
                 &types.variants,
+                &types.memory,
                 &types.sizes,
             )
         }
@@ -194,6 +225,54 @@ impl ValueTypes {
         Ok(())
     }
 
+    /// Adds the language's own predicates about raw memory.
+    pub(crate) fn add_memory_predicates<C: CheckerRequestContext + ?Sized>(&mut self, request: CheckerUnitView<'_, C>) {
+        use Dependence::{Contents, Memory, Nothing};
+
+        let known = request.context().available_compiler_known_symbols();
+
+        let predicates = [
+            ("AlignedFor", Nothing),
+            ("NonOverlapping", Nothing),
+            // A changed storage is another value.
+            ("UninitInitialized", Nothing),
+            ("CallableAddressValid", Memory),
+            ("ValidRead", Memory),
+            ("ValidWrite", Memory),
+            ("OwnedAllocation", Memory),
+            ("SameAllocation", Memory),
+            ("SharedAliasValid", Memory),
+            ("ExclusiveAliasValid", Memory),
+            ("EpochCurrent", Memory),
+            ("SynchronizedAccess", Memory),
+            ("MovementStable", Memory),
+            ("FinalizationPending", Memory),
+            ("InitializedAs", Contents),
+            ("InitializedRangeAs", Contents),
+            ("NulTerminatedRead", Contents),
+            ("WideNulTerminatedRead", Contents),
+        ];
+
+        self.memory.extend(predicates.into_iter().filter_map(|(name, dependence)| {
+            let predicate = known.declaration_symbol::<bray_symbols::PredicateSymbolId>(&declaration_key(name))?;
+            let has_count = matches!(name, "ValidRead" | "ValidWrite" | "InitializedRangeAs");
+
+            Some((
+                predicate.into(),
+                MemoryPredicate {
+                    dependence,
+                    has_count,
+                    is_ownership: name == "OwnedAllocation",
+                },
+            ))
+        }));
+    }
+
+    /// Returns a predicate about raw memory, when it is one of the language's own.
+    pub(crate) fn memory_predicate(&self, predicate: PredicateDefinitionSymbolId) -> Option<MemoryPredicate> {
+        self.memory.get(&predicate).copied()
+    }
+
     /// Lets the size limit apply to the values of a body that has slices or data pointers of these types.
     pub(crate) fn add_sizes<C: CheckerRequestContext + ?Sized>(
         &mut self,
@@ -204,14 +283,9 @@ impl ValueTypes {
         let values = request.semantic_values();
         let known = request.context().available_compiler_known_symbols();
 
-        let key = |name| {
-            bray_compiler_known::CompilerKnownDeclarationKey::try_new(name)
-                .expect("closed size limit declaration key must be valid")
-        };
-
         let predicate = |name| {
             known
-                .declaration_symbol::<bray_symbols::PredicateSymbolId>(&key(name))
+                .declaration_symbol::<bray_symbols::PredicateSymbolId>(&declaration_key(name))
                 .map(Into::into)
         };
 
@@ -226,15 +300,9 @@ impl ValueTypes {
                     return None;
                 };
 
-                match values.generic_substitution_data(*substitution).bindings() {
-                    [binding] => match binding.argument() {
-                        GenericArgument::Type(pointee) => Some((*ty, pointee)),
-                        GenericArgument::Constant(_) => None,
-                    },
-                    _ => None,
-                }
+                only_type_argument(values, *substitution)
             })
-            .collect::<Vec<_>>();
+            .collect::<BTreeSet<_>>();
 
         let has_slices = types
             .iter()
@@ -252,7 +320,7 @@ impl ValueTypes {
 
         let strides = pointees
             .into_iter()
-            .filter_map(|(pointer, pointee)| {
+            .filter_map(|pointee| {
                 let (callable, parameters) = stride.clone()?;
 
                 let substitution = bray_symbols::GenericSubstitutionData::try_new(
@@ -276,7 +344,7 @@ impl ValueTypes {
                 let returned = super::super::ExecutionCallResult::new(values, usize);
 
                 Some((
-                    pointer,
+                    pointee,
                     ExecutionCondition::call(callable, None, [], Vec::new(), Some(returned)),
                 ))
             })
@@ -306,22 +374,26 @@ impl ValueTypes {
 
     /// What the size limit adds to trusted evidence: its count, the bytes of the counted values and the size of an
     /// allocation are within the size limit.
-    pub(crate) fn size_bounds(&self, trusted: &ExecutionCondition) -> Vec<ExecutionCondition> {
+    pub(crate) fn size_bounds(
+        &self,
+        values: &SemanticValueStore,
+        trusted: &ExecutionCondition,
+    ) -> Vec<ExecutionCondition> {
         let (Some(sizes), K::Trusted(condition)) = (&self.sizes, trusted.kind()) else {
             return Vec::new();
         };
 
-        let K::Predicate(predicate, _, operands) = condition.kind() else {
+        let K::Predicate(predicate, substitution, operands) = condition.kind() else {
             return Vec::new();
         };
 
-        let [pointer, count, ..] = &operands[..] else {
+        let [_, count, ..] = &operands[..] else {
             return Vec::new();
         };
 
         let bytes = if sizes.counts.contains(predicate) {
-            self.type_of(pointer)
-                .and_then(|pointer| sizes.strides.get(&pointer))
+            only_type_argument(values, *substitution)
+                .and_then(|counted| sizes.strides.get(&counted))
                 .map(|stride| {
                     ExecutionCondition::operation(BoundOperator::Multiply, vec![count.clone(), stride.clone()])
                 })
@@ -485,4 +557,15 @@ pub(crate) const fn is_arithmetic(operator: BoundOperator) -> bool {
             | BoundOperator::Greater
             | BoundOperator::GreaterEqual
     )
+}
+
+/// Returns the type argument of a declaration whose only parameter is a type.
+pub(crate) fn only_type_argument(values: &SemanticValueStore, substitution: GenericSubstitutionId) -> Option<TypeId> {
+    match values.generic_substitution_data(substitution).bindings() {
+        [binding] => match binding.argument() {
+            GenericArgument::Type(ty) => Some(ty),
+            GenericArgument::Constant(_) => None,
+        },
+        _ => None,
+    }
 }

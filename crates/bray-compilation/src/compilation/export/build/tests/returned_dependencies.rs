@@ -359,7 +359,7 @@ fn retiring_a_saved_pointer_preserves_the_replacement_in_source_and_imported_cal
             let diagnostics = lowered.diagnostics();
 
             if repeat {
-                let kind = bray_diagnostics::DiagnosticKind::CheckingMemoryOperationAfterDeallocation;
+                let kind = bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven;
 
                 bray_testing::assert_goal_state_diagnostic_kind(diagnostics, kind);
 

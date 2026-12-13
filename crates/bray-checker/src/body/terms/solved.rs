@@ -2,12 +2,14 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperation, MirPlace, MirPredicateReference, MirUnit, MirValueId, MirValueOrigin,
+    MirBlockId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPredicateReference, MirUnit,
+    MirValueId, MirValueOrigin,
 };
 use bray_symbols::{SemanticValueStore, TypeId};
 
 use super::analysis::{PredicateCondition, TermAnalysis, TermState};
 use super::names::{BodyValueName, body_value, borrow_name, value_id};
+use super::reach::OtherCode;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults};
 use crate::body::facts::BodyFacts;
 use crate::body::loans::BodyLoans;
@@ -41,6 +43,16 @@ impl<'body> BodyTerms<'body> {
     /// Returns the term of a value that the body can't compute from other values, such as the result of a call.
     pub fn value(&self, value: MirValueId) -> ExecutionCondition {
         self.analysis.opaque_value(value)
+    }
+
+    /// Returns what the other code that an operation runs may write to.
+    pub(in crate::body) fn other_code(&self, id: MirOperationId, operation: &MirOperationKind) -> OtherCode {
+        self.analysis.reach().other_code(id, operation)
+    }
+
+    /// Returns the place that an operation of the body borrows.
+    pub(in crate::body) fn borrowed_place(&self, operation: MirOperationId) -> &'body MirPlace {
+        self.analysis.borrowed_place(operation)
     }
 
     /// Returns the block that defines a name, or `None` when the name exists from the start of the body on.
@@ -94,8 +106,8 @@ impl<'body> BodyTerms<'body> {
 
     /// Returns the move path that a raw pointer addresses before the effects of a location, when the body knows it.
     pub(in crate::body) fn addressed_at(&self, location: BodyLocation, pointer: &MirOperand) -> Option<MovePathId> {
-        match self.operand_at(location, pointer).kind() {
-            ExecutionConditionKind::BodyValue(BodyValueName::Address(path), _) => Some(*path),
+        match self.state_at(location, |state| self.analysis.address_name(state, pointer))? {
+            BodyValueName::Address(path) => Some(path),
             _ => None,
         }
     }

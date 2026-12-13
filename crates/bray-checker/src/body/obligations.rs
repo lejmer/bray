@@ -78,6 +78,17 @@ pub fn calls_with_requirements(unit: &MirUnit, compile_time: bool) -> bool {
     })
 }
 
+/// Whether a body needs trusted evidence before one of its calls.
+pub fn calls_with_trusted_requirements(unit: &MirUnit) -> bool {
+    unit.operations().iter().filter_map(ContractCall::of).any(|call| {
+        call.behaviors
+            .invocation()
+            .predicate_requirements()
+            .iter()
+            .any(|requirement| requirement.domain() == PredicateDomain::Trusted)
+    })
+}
+
 /// Whether the body of a caller must prove what a callee requires.
 pub(super) fn needs_proof(requirement: &PredicateSemanticSummary, compile_time: bool) -> bool {
     requirement.domain() == PredicateDomain::Value && (compile_time || requirement.assertion().is_none())
@@ -94,9 +105,13 @@ pub struct UnprovenRequirement {
     pub callable: Option<CallableInstanceData>,
     /// Whether the call cleans up, so no expression makes it.
     pub cleanup: bool,
+    /// Whether only trusted evidence can establish the requirement.
+    pub trusted: bool,
     /// The condition of the callee's clause, over the callee's inputs. `None` when it has no form that another body can
     /// read, so nothing proves it.
     pub condition: Option<ConstantTermId>,
+    /// The source of the operations that ended trusted evidence for the requirement before the call.
+    pub evidence_ends: Vec<BoundSourceAnchor>,
 }
 
 /// A promise of a body's own declaration that nothing known where the body completes proves.
@@ -147,6 +162,7 @@ impl<'body> Obligations<'body> {
                 inputs,
                 groups: FactGroups::new(Arc::new(types.values)),
                 length: types.length,
+                pointer_free: types.pointer_free,
                 callees: CalleeBodies::new(constants, callees),
             },
             known: OnceCell::new(),
@@ -170,12 +186,18 @@ impl<'body> Obligations<'body> {
 
     /// Returns the requirements of the body's calls that nothing proves. Those that the callee asserts are checked at run
     /// time and need no proof.
-    pub fn unproven_requirements(&self) -> Result<&[UnprovenRequirement], SemanticValueStoreError> {
-        if !calls_with_requirements(self.premises.unit, self.premises.clauses.compile_time) {
-            return Ok(&[]);
+    pub fn unproven_requirements(&self) -> Result<Vec<UnprovenRequirement>, SemanticValueStoreError> {
+        let mut unproven = Vec::new();
+
+        if calls_with_requirements(self.premises.unit, self.premises.clauses.compile_time) {
+            unproven.extend_from_slice(&self.known()?.unproven);
         }
 
-        Ok(&self.known()?.unproven)
+        if calls_with_trusted_requirements(self.premises.unit) {
+            unproven.extend(self.premises.unproven_trusted_requirements(self.known()?)?);
+        }
+
+        Ok(unproven)
     }
 
     /// Returns what the body's own declaration promises and nothing proves, once for each completion that lacks it.
@@ -377,7 +399,7 @@ mod tests {
                 scalars: [(ty, ScalarType::Integer(Range::new(BigInt::ZERO, BigInt::from(1023))))].into(),
                 ..ValueTypes::default()
             },
-            length: None,
+            ..BodyTypes::default()
         };
 
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, types, &NO_CALLEES);

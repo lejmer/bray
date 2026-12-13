@@ -4,7 +4,7 @@ use super::super::flow::ExecutionFlowDomain;
 use super::super::state::ExecutionState;
 use crate::analysis::id::AnalysisBlockId;
 use crate::{CheckerRequestContext, CheckerUnitView, ExecutionCondition};
-use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId, CheckedExpressionSemantics, MemoryOperationStatus};
+use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId, CheckedExpressionSemantics};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticExpressionCategory, DiagnosticKind, DiagnosticLabel,
     DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
@@ -12,7 +12,6 @@ use bray_diagnostics::{
 
 /// Requirements checked on reached operands before the invocation changes storage.
 pub(in crate::analysis) struct CallAdmissionChecks {
-    pub(in crate::analysis) requirements: Result<(), crate::UnprovenExecutionCondition>,
     execution_requirements: Result<(), crate::UnprovenExecutionCondition>,
     value_requirements: Result<(), crate::UnprovenExecutionCondition>,
     checks_assertions: bool,
@@ -56,7 +55,6 @@ fn merge_failures<Key: Ord, Cause>(failures: &mut Failures<Key, Cause>, incoming
 #[derive(Default)]
 pub(in crate::analysis) struct TrustedChecks {
     pub(in crate::analysis) block: Option<AnalysisBlockId>,
-    failed: Failures<bray_bound_tree::BoundExecutionSite, crate::UnprovenExecutionCondition>,
     failed_execution: Failures<bray_bound_tree::BoundExecutionSite, crate::UnprovenExecutionCondition>,
     transfers: Failures<BoundExpressionId, super::transfers::WitnessTransferFailure>,
     transferred: BTreeSet<BoundExpressionId>,
@@ -76,7 +74,6 @@ pub(in crate::analysis) struct TrustedChecks {
 
 impl TrustedChecks {
     pub(in crate::analysis) fn merge_block_failures(&mut self, incoming: Self) {
-        merge_failures(&mut self.failed, incoming.failed);
         merge_failures(&mut self.failed_execution, incoming.failed_execution);
         merge_failures(&mut self.transfers, incoming.transfers);
         merge_failures(&mut self.cleanup_failures, incoming.cleanup_failures);
@@ -245,13 +242,6 @@ impl TrustedChecks {
         if let Some(Err(failure)) = admission.map(|admission| &admission.execution_requirements) {
             record_failure(&mut self.failed_execution, self.block, invocation, || failure.clone());
         }
-
-        if let Some(Err(failure)) = admission.map(|admission| &admission.requirements) {
-            // Acknowledgement is local to execution. Certification still checks
-            // that the enclosing callable establishes or exposes the obligation.
-
-            record_failure(&mut self.failed, self.block, invocation, || failure.clone());
-        }
     }
 
     pub(in crate::analysis) fn exit<C: CheckerRequestContext + ?Sized>(
@@ -301,7 +291,6 @@ impl TrustedChecks {
     pub(in crate::analysis) fn finish<C: CheckerRequestContext + ?Sized>(
         self,
         domain: &ExecutionFlowDomain<'_, '_, C>,
-        memory_decisions: &BTreeMap<BoundExpressionId, MemoryOperationStatus>,
     ) -> crate::CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
         let mut diagnostics = DiagnosticBag::new();
 
@@ -361,25 +350,6 @@ impl TrustedChecks {
                 invocation.node(),
                 DiagnosticKind::CheckingExecutionRequirementNotProven,
                 bray_diagnostics::DiagnosticContractObligationKind::ExecutionRequirement,
-                &failure,
-                domain.semantics.selections().invoked_callable(invocation),
-            )?);
-        }
-
-        for (invocation, (_, failure)) in self.failed {
-            if let bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(expression)) = invocation
-                && memory_decisions.get(&expression) == Some(&MemoryOperationStatus::UninitializedRawStorage)
-                && domain.initialization_requirement(["InitializedAs", "InitializedRangeAs"])(failure.actual())
-            {
-                // The physical initialization diagnostic carries this failure and its origin.
-                continue;
-            }
-
-            diagnostics.add(super::diagnostic::failed_obligation(
-                domain,
-                invocation.node(),
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-                requirement_obligation(invocation),
                 &failure,
                 domain.semantics.selections().invoked_callable(invocation),
             )?);
@@ -530,13 +500,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let value_requirements = evidence.prove_requirements_with_cache(&self.proofs, &contract.value_requirements);
 
-        let requirements = self.prove_trusted_requirements(evidence, &contract.requirements);
-
         if !matches!(invocation, bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(expression))
             if self.memory.operation(expression).is_some())
         {
             return Some(CallAdmissionChecks {
-                requirements,
                 execution_requirements,
                 value_requirements,
                 checks_assertions: contract.checks_preconditions(),
@@ -548,21 +515,22 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let protected =
             evidence.memory_access == Some(crate::execution_guarantees::MemoryAccessProof::ProtectedCellInitialized);
 
-        let initialized = requirements.is_ok() || empty_copy || protected || {
-            // Failure of another requirement must not erase established initialization.
-            // Resolve these identities only on the failing path.
-            let is_initialization = self.initialization_requirement(["InitializedAs", "InitializedRangeAs"]);
+        let initialized =
+            self.prove_trusted_requirements(evidence, &contract.requirements).is_ok() || empty_copy || protected || {
+                // Failure of another requirement must not erase established initialization.
+                // Resolve these identities only on the failing path.
+                let is_initialization = self.initialization_requirement(["InitializedAs", "InitializedRangeAs"]);
 
-            // Conditions share their immutable operand trees with the call contract.
-            let initialization = contract
-                .requirements
-                .iter()
-                .filter(|condition| is_initialization(condition))
-                .cloned()
-                .collect::<Vec<_>>();
+                // Conditions share their immutable operand trees with the call contract.
+                let initialization = contract
+                    .requirements
+                    .iter()
+                    .filter(|condition| is_initialization(condition))
+                    .cloned()
+                    .collect::<Vec<_>>();
 
-            !initialization.is_empty() && self.prove_trusted_requirements(evidence, &initialization).is_ok()
-        };
+                !initialization.is_empty() && self.prove_trusted_requirements(evidence, &initialization).is_ok()
+            };
 
         let memory_access = initialized.then_some(if empty_copy {
             crate::execution_guarantees::MemoryAccessProof::EmptyCopy
@@ -580,7 +548,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         Some(CallAdmissionChecks {
-            requirements,
             execution_requirements,
             value_requirements,
             checks_assertions: contract.checks_preconditions(),
@@ -616,16 +583,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 }
 
 /// The boundary that owns a requirement of the invocation at `site`.
-fn requirement_obligation(
-    site: bray_bound_tree::BoundExecutionSite,
-) -> bray_diagnostics::DiagnosticContractObligationKind {
-    if matches!(site, bray_bound_tree::BoundExecutionSite::ScopedExit(_)) {
-        bray_diagnostics::DiagnosticContractObligationKind::CleanupRequirement
-    } else {
-        bray_diagnostics::DiagnosticContractObligationKind::CallRequirement
-    }
-}
-
 pub(super) fn contract_diagnostic<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     expressions: &CheckedExpressionSemantics,

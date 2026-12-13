@@ -4,8 +4,9 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundUnitKey, LifecycleCallable, StoragePlan};
 use bray_checker::body::{
     BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes, FinalizerPromise,
-    Obligations, PredicateCondition, accesses_union_payload, calls_with_requirements, changed_inputs, cleanup_plan,
-    escaping_borrows, has_raw_accesses, raw_accesses, rejected_accesses, unproven_requirement_diagnostics,
+    Obligations, PredicateCondition, accesses_union_payload, calls_with_requirements, calls_with_trusted_requirements,
+    changed_inputs, cleanup_plan, escaping_borrows, has_raw_accesses, raw_accesses, rejected_accesses,
+    unproven_requirement_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, rejected_access_diagnostics,
@@ -27,7 +28,7 @@ use bray_symbols::{
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
-use super::borrows::declared_callee;
+use super::borrows::{TypeContents, declared_callee};
 use super::clauses::OwnClauses;
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -230,7 +231,8 @@ impl Compilation {
             || !finalizers.is_empty()
             || !mir.asserted_checks().is_empty()
             || accesses_union_payload(mir)
-            || calls_with_requirements(mir, compile_time);
+            || calls_with_requirements(mir, compile_time)
+            || calls_with_trusted_requirements(mir);
 
         let own_clauses = if needs_proofs {
             let mut own_clauses = self.with_input_types(own_clauses, key, cancellation)?;
@@ -250,6 +252,15 @@ impl Compilation {
             let types = self.check_unit(key, cancellation, |request| {
                 BodyTypes::new(request, mir, &clauses, predicates.values(), &callees)
             })?;
+
+            // Only trusted evidence speaks of raw memory.
+            let types = if calls_with_trusted_requirements(mir) {
+                let pointer_free = self.pointer_free_types(types.described())?;
+
+                types.with_pointer_free(pointer_free)
+            } else {
+                types
+            };
 
             (types, callees)
         } else {
@@ -371,7 +382,7 @@ impl Compilation {
                 unproven_requirement_diagnostics(
                     request,
                     expressions.result().value().selections(),
-                    unproven,
+                    &unproven,
                     compile_time,
                 )
             })?;
@@ -397,6 +408,20 @@ impl Compilation {
         }
 
         Ok(errors)
+    }
+
+    /// Returns those of some types whose values lead to no raw memory.
+    fn pointer_free_types(&self, types: &BTreeSet<TypeId>) -> Result<BTreeSet<TypeId>, FactQueryError> {
+        let mut pointers = TypeContents::raw_pointers();
+        let mut free = BTreeSet::new();
+
+        for ty in types {
+            if !self.may_contain(*ty, &mut pointers)? {
+                free.insert(*ty);
+            }
+        }
+
+        Ok(free)
     }
 
     /// Asks a question about the source of a body.

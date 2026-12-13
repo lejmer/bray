@@ -314,7 +314,7 @@ fn predicate_condition(
         .and_then(|predicates| predicates.get(&predicate))
         .and_then(|predicate| predicate.condition())
     {
-        return crate::execution_guarantees::portable::decode(values, term, &arguments)
+        return crate::execution_guarantees::portable::decode_references(values, term, &arguments)
             .expect("checked predicate terms belong to this semantic value store");
     }
 

@@ -14,7 +14,7 @@ pub(super) fn audit_rejections(root: &Path, target: NativeTarget, standard_libra
         target,
         None,
         INVALID_MEMORY_FIXTURE,
-        DiagnosticKind::CheckingUninitializedRawStorage,
+        DiagnosticKind::CheckingTrustedObligationNotProven,
         "_ = trusted core.memory.read<Token>(pointer)",
         "invalid memory obligations",
     )?;

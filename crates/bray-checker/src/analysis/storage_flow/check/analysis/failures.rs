@@ -496,7 +496,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         effects: &crate::analysis::storage_flow::memory::CapturedEffects,
     ) -> (EffectPrefix, Vec<(Target, bray_bound_tree::StorageValueRetirement)>) {
         // The addresses belong to the admitted transition.
-        self.check_raw_retirements(state, mutation.occurrence(), &effects.mutations);
 
         state
             .memory
