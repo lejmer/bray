@@ -147,8 +147,6 @@ pub(crate) enum ProductDataKind {
     GenericSubstitution,
     /// The generic owner of a declaration.
     GenericOwner,
-    /// An implementation witness.
-    ImplementationWitness,
     /// A callable fulfillment supplied by an implementation.
     CallableFulfillment,
     /// A built-in intrinsic selected for a call.

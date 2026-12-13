@@ -108,8 +108,6 @@ define_executable_template_fields! {
     PredicateConditionTypeCount => "predicate_condition_type_count";
     DefaultValueOwner => "default_value_owner";
     OutgoingOwner => "outgoing_owner";
-    TraitDispatch => "trait_dispatch";
-    TraitConstraintOrdinal => "trait_constraint_ordinal";
     WitnessCount => "witness_count";
     RuntimeRole => "runtime_role";
     FrameDescriptor => "frame_descriptor";

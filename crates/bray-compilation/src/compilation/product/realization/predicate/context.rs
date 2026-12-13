@@ -183,13 +183,8 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             inputs,
         )?;
 
-        let dispatch = dispatch
-            .map(|dispatch| dispatch.trait_dispatch(self.values))
-            .transpose()?
-            .flatten();
-
-        if let Some(dispatch) = dispatch {
-            call = call.with_trait_dispatch(dispatch);
+        if let Some(requirement) = dispatch.and_then(bray_bound_tree::CheckedTemplateDispatch::requirement) {
+            call = call.with_trait_dispatch(requirement);
         }
 
         Ok((call, parameters))

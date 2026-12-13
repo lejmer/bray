@@ -51,11 +51,11 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
 
     pub(in crate::compilation) fn with_type_constraints(
         mut self,
-        constraints: &[(GenericOwnerId, bray_symbols::CheckedConstraint)],
+        constraints: &[bray_symbols::CheckedConstraint],
     ) -> Self {
         let equalities = constraints
             .iter()
-            .filter_map(|(_, constraint)| constraint.type_equality_requirement())
+            .filter_map(|constraint| constraint.type_equality_requirement())
             .collect();
 
         self.type_equalities = DiagnosticResult::new(equalities, DiagnosticBag::new());

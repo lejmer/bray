@@ -453,11 +453,10 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.implementation_requirement(*requirement)?;
                 self.implementation(*witness)?;
             }
-            ConversionTarget::TraitConstraint { member, requirement, dispatch } => {
+            ConversionTarget::TraitConstraint { member, requirement } => {
                 self.wire.write_u32(4);
                 self.callable_instance(*member)?;
                 self.implementation_requirement(*requirement)?;
-                self.trait_dispatch(*dispatch)?;
             }
         }
 

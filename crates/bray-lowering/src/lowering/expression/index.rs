@@ -42,10 +42,10 @@ impl Lowerer<'_> {
 
         let result = match target {
             IndexTarget::Custom { borrow_kind, fulfillment, requirement, witness, .. } => {
-                self.lower_custom_index(id, current, borrow_kind, fulfillment, requirement, None, Some(witness))
+                self.lower_custom_index(id, current, borrow_kind, fulfillment, requirement, Some(witness))
             }
-            IndexTarget::TraitConstraint { borrow_kind, member, requirement, dispatch } => {
-                self.lower_custom_index(id, current, borrow_kind, member, requirement, Some(dispatch), None)
+            IndexTarget::TraitConstraint { borrow_kind, member, requirement } => {
+                self.lower_custom_index(id, current, borrow_kind, member, requirement, None)
             }
             IndexTarget::ArrayElement | IndexTarget::SliceElement | IndexTarget::ArraySlice | IndexTarget::Slice => {
                 panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id)
@@ -57,10 +57,6 @@ impl Lowerer<'_> {
         result
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "custom indexing retains its selected callable, dispatch, witness, and access capability"
-    )]
     fn lower_custom_index(
         &mut self,
         id: BoundExpressionId,
@@ -68,7 +64,6 @@ impl Lowerer<'_> {
         borrow_kind: bray_symbols::BorrowKind,
         callable: bray_symbols::CallableInstanceData,
         requirement: ImplementationRequirementKey,
-        dispatch: Option<bray_symbols::TraitConstraintDispatch>,
         witness: Option<bray_symbols::ImplementationInstanceId>,
     ) -> Result<LoweredExpression, LoweringError> {
         let expression = self
@@ -210,8 +205,8 @@ impl Lowerer<'_> {
             witnesses,
         );
 
-        if let Some(dispatch) = dispatch {
-            call = call.with_trait_dispatch(dispatch);
+        if witness.is_none() {
+            call = call.with_trait_dispatch(requirement);
         }
 
         let (block, value) = self.push_checked_call(id, block, Self::retained_source(&source), call, result_type)?;

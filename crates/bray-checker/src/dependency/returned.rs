@@ -63,11 +63,7 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
 ) -> Result<DependencyContractTemplateData, CheckerQueryError<C::UpstreamError>> {
     let store = request.semantic_values();
 
-    let requirement = call
-        .resolution()
-        .trait_dispatch()
-        .map(|dispatch| request.context().dispatch_requirement(dispatch))
-        .transpose()?;
+    let requirement = call.resolution().trait_dispatch();
 
     let relation = call
         .implementation_hook()

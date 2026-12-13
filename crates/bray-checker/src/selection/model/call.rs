@@ -247,7 +247,7 @@ impl CallableCandidate {
     }
 
     /// Preserves abstract member dispatch after generic arguments are inferred.
-    pub(crate) fn with_trait_dispatch(mut self, dispatch: bray_symbols::TraitConstraintDispatch) -> Self {
+    pub(crate) fn with_trait_dispatch(mut self, dispatch: bray_symbols::ImplementationRequirementKey) -> Self {
         self.resolution = self.resolution.with_trait_dispatch(dispatch);
 
         self

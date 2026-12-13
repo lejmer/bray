@@ -41,11 +41,7 @@ pub(super) fn with_references<C: CheckerRequestContext + ?Sized>(
                     .receiver()
                     .map(|receiver| bray_bound_tree::SelectedInput::Receiver(receiver).ty(values));
 
-                let requirement = call
-                    .resolution()
-                    .trait_dispatch()
-                    .map(|dispatch| request.context().dispatch_requirement(dispatch))
-                    .transpose()?;
+                let requirement = call.resolution().trait_dispatch();
 
                 Ok::<_, CheckerQueryError<C::UpstreamError>>(bray_symbols::CapturedCallable {
                     instance: values

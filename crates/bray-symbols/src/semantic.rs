@@ -83,8 +83,7 @@ pub use module::{ModuleReExport, ModuleSurface, ModuleUsing};
 pub use predicate::{
     CallableContractClause, CallableContractClauseKind, CallableContractClauseValue, CallableContractSet,
     CheckedConstraint, CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintSet,
-    PredicateDefinitionState, PredicateDomain, PredicateSemanticSummary, ProofOutcome, TraitConstraintDispatch,
-    TrustedCapabilityRequirement,
+    PredicateDefinitionState, PredicateDomain, PredicateSemanticSummary, ProofOutcome, TrustedCapabilityRequirement,
 };
 pub use representation::{
     DeclaredCopyContract, DeclaredLayoutMode, DeclaredStorageShape, DeclaredStructStorageMember,

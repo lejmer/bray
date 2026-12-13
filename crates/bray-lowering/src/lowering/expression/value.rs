@@ -217,9 +217,7 @@ impl Lowerer<'_> {
                                                     callable.definition().symbol(),
                                                     bray_symbols::AnySymbolId::TraitCallableMember(_)
                                                 )
-                                                .then(|| {
-                                                    bray_symbols::TraitConstraintDispatch::trait_default(requirement)
-                                                }),
+                                                .then(|| requirement),
                                                 None,
                                                 [witness],
                                             ))

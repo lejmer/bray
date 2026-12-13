@@ -189,7 +189,7 @@ pub struct BoundResolvedCall {
     target: BoundCallableTarget,
     value_source: Option<CallableValueSource>,
     implementation_witnesses: Arc<[ImplementationInstanceId]>,
-    trait_dispatch: Option<bray_symbols::TraitConstraintDispatch>,
+    trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
     result: BoundCallResult,
 }
 
@@ -265,7 +265,7 @@ impl BoundResolvedCall {
     }
 
     /// Returns this call with dispatch supplied by one surrounding generic constraint.
-    pub const fn with_trait_dispatch(mut self, dispatch: bray_symbols::TraitConstraintDispatch) -> Self {
+    pub const fn with_trait_dispatch(mut self, dispatch: bray_symbols::ImplementationRequirementKey) -> Self {
         self.trait_dispatch = Some(dispatch);
 
         self
@@ -292,7 +292,7 @@ impl BoundResolvedCall {
     }
 
     /// Returns the generic constraint supplying member dispatch.
-    pub const fn trait_dispatch(&self) -> Option<bray_symbols::TraitConstraintDispatch> {
+    pub const fn trait_dispatch(&self) -> Option<bray_symbols::ImplementationRequirementKey> {
         self.trait_dispatch
     }
 

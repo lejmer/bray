@@ -4,9 +4,9 @@ use bray_ir::{MirBlockId, MirRuntimeReference, MirStorageId, MirValueId};
 use bray_runtime_interface::{ProtectedAsyncFrameId, RuntimeAbiRole, RuntimeAbiVersion};
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableInstanceId, ConstantTermId,
-    DependencyContractTemplateId, ExactSymbolId, GenericOwnerId, GenericSubstitutionId, ImplementationInstanceId,
-    ImplementationRequirementKey, SemanticDecoder, SemanticSymbol, StaticReferenceId, SymbolIds, SymbolOrdinal,
-    TraitApplicationId, TraitConstraintDispatch, TypeId,
+    DependencyContractTemplateId, ExactSymbolId, GenericSubstitutionId, ImplementationInstanceId,
+    ImplementationRequirementKey, SemanticDecoder, SemanticSymbol, StaticReferenceId, SymbolIds, TraitApplicationId,
+    TypeId,
 };
 
 use crate::semantic::read_symbol_reference;
@@ -249,23 +249,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         &mut self,
     ) -> Result<ImplementationRequirementKey, ExecutableTemplateDecodeError> {
         Ok(ImplementationRequirementKey::new(self.ty()?, self.trait_application()?))
-    }
-
-    pub(super) fn trait_dispatch(&mut self) -> Result<TraitConstraintDispatch, ExecutableTemplateDecodeError> {
-        let field = ExecutableTemplateField::TraitDispatch;
-
-        match read_u32(&mut self.reader, field)? {
-            0 => {
-                let owner = self.symbol_as(GenericOwnerId::try_new)?;
-
-                let ordinal =
-                    SymbolOrdinal::new(read_u32(&mut self.reader, ExecutableTemplateField::TraitConstraintOrdinal)?);
-
-                Ok(TraitConstraintDispatch::new(owner, ordinal))
-            }
-            1 => Ok(TraitConstraintDispatch::trait_default(self.implementation_requirement()?)),
-            other => Err(unknown_tag(field, other)),
-        }
     }
 
     pub(super) fn frame_id(&mut self) -> Result<ProtectedAsyncFrameId, ExecutableTemplateDecodeError> {

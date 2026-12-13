@@ -307,17 +307,9 @@ pub(super) fn conversion_parts(
 
             parts.semantic_value(format!("{role}_witness"), "implementation_instance", witness.slot(), None);
         }
-        ConversionTarget::TraitConstraint { member, requirement, dispatch } => {
-            let (owner, ordinal) = dispatch.constraint().unwrap_or_else(|| {
-                panic!("selected trait-constraint conversion requires constraint dispatch: {dispatch:?}")
-            });
-
+        ConversionTarget::TraitConstraint { member, requirement } => {
             callable_instance(&format!("{role}_member"), *member, parts, context.symbols);
             implementation_requirement(role, *requirement, parts, context)?;
-
-            parts.attribute(format!("{role}_constraint_owner"), owner.symbol().kind().as_str());
-
-            parts.attribute(format!("{role}_constraint_ordinal"), ordinal.raw().to_string());
         }
     }
 

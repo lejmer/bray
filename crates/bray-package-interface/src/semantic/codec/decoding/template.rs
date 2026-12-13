@@ -162,14 +162,7 @@ mod tests {
                 symbol_reference(&surface, SymbolKind::InherentImplementation),
                 crate::InterfaceGenericSubstitutionId::new(0),
             ),
-            CheckedTemplateDispatch::Constraint {
-                owner: owner.clone(),
-                ordinal: SymbolOrdinal::new(7),
-            },
-            CheckedTemplateDispatch::TraitDefault {
-                subject: InterfaceTypeId::new(2),
-                substitution: crate::InterfaceGenericSubstitutionId::new(3),
-            },
+            CheckedTemplateDispatch::Requirement((InterfaceTypeId::new(2), crate::InterfaceTraitApplicationId::new(3))),
         ] {
             for (lower, upper) in [
                 (None, None),
@@ -864,55 +857,32 @@ mod tests {
             );
         }
 
-        let module = symbol_reference(&surface, SymbolKind::Module);
         let function = symbol_reference(&surface, SymbolKind::Function);
-        let substitution_owner = semantics.substitutions[0].owner();
 
-        for (dispatch, expected) in [
-            (
-                CheckedTemplateDispatch::Constraint {
-                    owner: module.clone(),
-                    ordinal: SymbolOrdinal::new(0),
+        let invalid = invalid_semantics(
+            15,
+            InterfaceCheckedTemplateNode::new(
+                InterfaceCheckedTemplateOperation::Index {
+                    subject: CheckedTemplateNodeId::new(6),
+                    index: CheckedTemplateNodeId::new(1),
+                    call: Some(std::sync::Arc::new(CheckedTemplateIndexCall {
+                        callable: function.clone(),
+                        substitution: crate::InterfaceGenericSubstitutionId::new(0),
+                        borrow_kind: bray_symbols::BorrowKind::Shared,
+                        dispatch: CheckedTemplateDispatch::Implementation(
+                            function.clone(),
+                            crate::InterfaceGenericSubstitutionId::new(0),
+                        ),
+                    })),
                 },
-                template_rule(Rule::ConstraintDispatchOwner, declaration(&module)),
+                InterfaceTypeId::new(0),
             ),
-            (
-                CheckedTemplateDispatch::TraitDefault {
-                    subject: InterfaceTypeId::new(0),
-                    substitution: crate::InterfaceGenericSubstitutionId::new(0),
-                },
-                template_rule(Rule::TraitDispatchNotTrait, declaration(&substitution_owner)),
-            ),
-            (
-                CheckedTemplateDispatch::Implementation(
-                    function.clone(),
-                    crate::InterfaceGenericSubstitutionId::new(0),
-                ),
-                template_rule(Rule::ImplementationReferenceKind, declaration(&function)),
-            ),
-        ] {
-            let invalid = invalid_semantics(
-                15,
-                InterfaceCheckedTemplateNode::new(
-                    InterfaceCheckedTemplateOperation::Index {
-                        subject: CheckedTemplateNodeId::new(6),
-                        index: CheckedTemplateNodeId::new(1),
-                        call: Some(std::sync::Arc::new(CheckedTemplateIndexCall {
-                            callable: symbol_reference(&surface, SymbolKind::Function),
-                            substitution: crate::InterfaceGenericSubstitutionId::new(0),
-                            borrow_kind: bray_symbols::BorrowKind::Shared,
-                            dispatch,
-                        })),
-                    },
-                    InterfaceTypeId::new(0),
-                ),
-            );
+        );
 
-            assert_eq!(
-                encode_semantics(&invalid, &surface, InterfaceValidationLimits::default()),
-                Err(expected)
-            );
-        }
+        assert_eq!(
+            encode_semantics(&invalid, &surface, InterfaceValidationLimits::default()),
+            Err(template_rule(Rule::ImplementationReferenceKind, declaration(&function)))
+        );
     }
 
     #[test]

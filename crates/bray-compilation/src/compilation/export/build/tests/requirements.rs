@@ -1125,7 +1125,7 @@ fn operator_templates_preserve_selected_and_constrained_dispatch() {
     assert!(
         dispatches
             .iter()
-            .any(|dispatch| matches!(dispatch, bray_bound_tree::CheckedTemplateDispatch::Constraint { .. }))
+            .any(|dispatch| matches!(dispatch, bray_bound_tree::CheckedTemplateDispatch::Requirement(_)))
     );
 
     let consumer = crate::test_support::compilation_with_dependencies(

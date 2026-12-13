@@ -5,7 +5,7 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableInstanceData, CallableSignature, CallableSignatureQuery, GenericArgument,
     GenericParameterSymbolId, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
-    SymbolQueryRequest, TraitCallableMemberSymbolId, TraitConstraintDispatch, TypeId,
+    SymbolQueryRequest, TraitCallableMemberSymbolId, TypeId,
 };
 
 use super::super::Compilation;
@@ -147,7 +147,7 @@ pub(in crate::compilation) fn constrained_storage_callable(
     storage: TypeId,
     target: TypeId,
     member_key: &CompilerKnownDeclarationKey,
-) -> Result<Option<(CallableInstanceData, CallableSignature, TraitConstraintDispatch)>, FactQueryError> {
+) -> Result<Option<(CallableInstanceData, CallableSignature, ImplementationRequirementKey)>, FactQueryError> {
     let contract = compilation
         .available_compiler_known_symbols()
         .operation_contract(CompilerKnownOperationRole::BoxConstruction)
@@ -181,12 +181,9 @@ pub(in crate::compilation) fn constrained_storage_callable(
     let mut diagnostics = DiagnosticBag::new();
     let constraints = super::constraint::enclosing_generic_constraints(binding_context, owner, &mut diagnostics)?;
 
-    let Some(dispatch) = Compilation::trait_constraint_requirements(&constraints, storage)
-        .get(&requirement.trait_application())
-        .copied()
-    else {
+    if !super::access::is_constrained(&constraints, requirement) {
         return Ok(None);
-    };
+    }
 
     let member = compilation
         .available_compiler_known_symbols()
@@ -214,7 +211,7 @@ pub(in crate::compilation) fn constrained_storage_callable(
         storage,
     )?;
 
-    Ok(Some((callable.instance, signature, dispatch)))
+    Ok(Some((callable.instance, signature, requirement)))
 }
 
 fn compiler_known_operation_unavailable(

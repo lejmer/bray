@@ -491,10 +491,6 @@ define_interface_rules! {
         VariantReferenceKind => "variant_reference_kind";
         /// A variant reference names a variant that the named type it applies to does not own.
         VariantOwner => "variant_owner";
-        /// A constraint dispatch names an owner that cannot take generic arguments.
-        ConstraintDispatchOwner => "constraint_dispatch_owner";
-        /// A trait default dispatch uses a substitution whose owner is not a trait.
-        TraitDispatchNotTrait => "trait_dispatch_not_trait";
         /// A call names a symbol that a template cannot call.
         CallTargetKind => "call_target_kind";
         /// An implementation reference names a symbol that is not an implementation.

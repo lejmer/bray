@@ -67,8 +67,6 @@ pub(super) const fn format_english_interface_template_rule(rule: Rule) -> &'stat
         Rule::ConstructFieldDuplicate => "names the same constructed field twice",
         Rule::VariantReferenceKind => "names a variant through a symbol that is not a union variant",
         Rule::VariantOwner => "names a variant that the named type it applies to does not own",
-        Rule::ConstraintDispatchOwner => "dispatches through a constraint whose owner cannot take generic arguments",
-        Rule::TraitDispatchNotTrait => "dispatches through a substitution whose owner is not a trait",
         Rule::CallTargetKind => "calls a symbol that a template cannot call",
         Rule::ImplementationReferenceKind => "names an implementation through a symbol that is not an implementation",
         Rule::PassedValueType => "gives a node a type other than the value it passes on",

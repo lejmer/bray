@@ -219,12 +219,6 @@ pub trait CheckerRequestContext: Sync {
         declaration: bray_symbols::StaticSymbolId,
     ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError>;
 
-    /// Returns the exact trait requirement represented by an abstract dispatch route.
-    fn dispatch_requirement(
-        &self,
-        dispatch: bray_symbols::TraitConstraintDispatch,
-    ) -> CheckerQueryResult<ImplementationRequirementKey, Self::UpstreamError>;
-
     /// Resolves an abstract method using captured witnesses before the active context.
     fn witness_callable(
         &self,
@@ -487,7 +481,7 @@ pub trait CheckerRequestContext: Sync {
         Option<(
             bray_symbols::CallableInstanceData,
             bray_symbols::CallableSignature,
-            bray_symbols::TraitConstraintDispatch,
+            bray_symbols::ImplementationRequirementKey,
         )>,
         Self::UpstreamError,
     > {

@@ -78,8 +78,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             std::collections::BTreeMap::new()
         };
 
-        let dispatch = if let Some(dispatch) = call.resolution().trait_dispatch() {
-            Some(self.constraint_dispatch(dispatch)?)
+        let dispatch = if let Some(requirement) = call.resolution().trait_dispatch() {
+            Some(bray_bound_tree::CheckedTemplateDispatch::Requirement(requirement))
         } else if let Some(witness) = call.dispatch_implementation() {
             let (key, substitution) = self.implementation_reference(witness);
 
@@ -543,22 +543,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 }
 
 impl SourceTemplateBuilder<'_, '_, '_> {
-    pub(super) fn constraint_dispatch(
-        &self,
-        dispatch: bray_symbols::TraitConstraintDispatch,
-    ) -> Result<bray_bound_tree::CheckedTemplateDispatch, FactQueryError> {
-        Ok(match dispatch {
-            bray_symbols::TraitConstraintDispatch::Constraint { owner, ordinal } => {
-                bray_bound_tree::CheckedTemplateDispatch::Constraint { owner: owner.symbol(), ordinal }
-            }
-            bray_symbols::TraitConstraintDispatch::TraitDefault(requirement) => {
-                let (subject, substitution) = self.trait_default_requirement(requirement)?;
-
-                bray_bound_tree::CheckedTemplateDispatch::TraitDefault { subject, substitution }
-            }
-        })
-    }
-
     pub(super) fn operator(
         &mut self,
         id: BoundExpressionId,
@@ -592,7 +576,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     bray_bound_tree::CheckedTemplateDispatch::Implementation(implementation, substitution),
                 )
             }
-            OperatorTarget::TraitConstraint { member, dispatch, .. } => (member, self.constraint_dispatch(dispatch)?),
+            OperatorTarget::TraitConstraint { member, requirement, .. } => {
+                (member, bray_bound_tree::CheckedTemplateDispatch::Requirement(requirement))
+            }
         };
 
         let (callable, substitution) = (callable.definition().symbol(), callable.substitution());

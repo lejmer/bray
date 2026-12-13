@@ -7,7 +7,7 @@ use bray_checker::{ImplementationSelectionEvidence, OperationCandidate, Operatio
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_symbols::{
     AnySymbolId, ExactSymbolId, ImplementationSelection, MemberLookupResult, NamedTypeSymbolId, SelfTypeContext,
-    TraitApplicationId, TraitCallableMemberSymbolId, TraitConstraintDispatch, TypeData, TypeId,
+    TraitApplicationId, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 use bray_syntax::GenericArgumentListSyntax;
 
@@ -315,7 +315,7 @@ impl Compilation {
         }
 
         if uses_trait_default {
-            target = target.with_trait_dispatch(TraitConstraintDispatch::trait_default(requirement));
+            target = target.with_trait_dispatch(requirement);
         }
 
         Ok(Some(SemanticResolution::new(
@@ -565,21 +565,18 @@ impl Compilation {
             .enumerate()
             .filter_map(|(index, ty)| (index == 0 || ty != receiver_type).then_some(ty))
         {
-            let requirements = Self::trait_constraint_requirements(&constraints, subject_type);
+            let requirement = bray_symbols::ImplementationRequirementKey::new(subject_type, application);
 
-            if let Some(dispatch) = requirements.get(&application).copied() {
+            if super::constrained::is_constrained(&constraints, requirement) {
                 return self.resolve_constrained_trait_member_operation(
                     site,
                     subject_type,
                     application,
-                    dispatch,
                     trait_member,
                     &constraints,
                     diagnostics,
                 );
             }
-
-            let requirement = bray_symbols::ImplementationRequirementKey::new(subject_type, application);
 
             let selected =
                 self.implementation_selection_result_with_cancellation(requirement, binding_context.cancellation())?;

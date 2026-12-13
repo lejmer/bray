@@ -3,10 +3,7 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 use bray_symbols_derive::SemanticValue;
 
-use crate::{
-    GenericOwnerId, GenericSubstitutionId, ImplementationRequirementKey, SemanticIds, SymbolIds, SymbolOrdinal,
-    TrustedCapabilitySymbolId,
-};
+use crate::{GenericOwnerId, GenericSubstitutionId, SemanticIds, SymbolIds, SymbolOrdinal, TrustedCapabilitySymbolId};
 
 /// The result of attempting to prove one semantic predicate.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -268,48 +265,6 @@ impl<I: SemanticIds> CheckedConstraint<I> {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct GenericConstraintSet {
     constraints: Arc<[CheckedConstraint]>,
-}
-
-/// One static trait dispatch route that supplies a concrete implementation during specialization.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum TraitConstraintDispatch {
-    /// Dispatch through one generic declaration constraint.
-    Constraint {
-        /// The generic declaration owning the constraint.
-        owner: GenericOwnerId,
-        /// The constraint's declaration-order position.
-        ordinal: SymbolOrdinal,
-    },
-    /// Dispatch through the implementation witness realizing a trait default body.
-    TraitDefault(ImplementationRequirementKey),
-}
-
-impl TraitConstraintDispatch {
-    /// Creates a dispatch reference to one declaration constraint.
-    pub const fn new(owner: GenericOwnerId, ordinal: SymbolOrdinal) -> Self {
-        Self::Constraint { owner, ordinal }
-    }
-
-    /// Creates a dispatch reference to the implementation realizing one trait default body.
-    pub const fn trait_default(requirement: ImplementationRequirementKey) -> Self {
-        Self::TraitDefault(requirement)
-    }
-
-    /// Returns the declaration constraint route, when dispatch comes from a generic constraint.
-    pub const fn constraint(self) -> Option<(GenericOwnerId, SymbolOrdinal)> {
-        match self {
-            Self::Constraint { owner, ordinal } => Some((owner, ordinal)),
-            Self::TraitDefault(_) => None,
-        }
-    }
-
-    /// Returns the implementation requirement whose witness realizes a default body.
-    pub const fn trait_default_requirement(self) -> Option<ImplementationRequirementKey> {
-        match self {
-            Self::Constraint { .. } => None,
-            Self::TraitDefault(requirement) => Some(requirement),
-        }
-    }
 }
 
 impl GenericConstraintSet {

@@ -146,20 +146,14 @@ impl Compilation {
                                 CallableExecutionTarget::Indirect(*ty),
                                 PortableObligation::Property(ExecutionProperty::Pure, None),
                             )),
-                        bray_checker::ExecutionDependencyTarget::Requirement { callable, dispatch } => {
-                            let binding = self.binding_context(cancellation)?;
-
-                            let requirement =
-                                crate::compilation::implementation::dispatch_requirement(&binding, *dispatch)
-                                    .map_err(FactQueryError::from)?;
-
+                        bray_checker::ExecutionDependencyTarget::Requirement { callable, requirement } => {
                             let required = super::imported::portable_imported_obligation(*required)
                                 .expect("selected implementation premise retains an internal proof role");
 
                             targets.push((
                                 CallableExecutionTarget::Requirement {
                                     callable: values.intern_callable_instance(*callable)?,
-                                    requirement,
+                                    requirement: *requirement,
                                 },
                                 required,
                             ));

@@ -7,8 +7,8 @@ use bray_checker::{CompilerKnownOperationEvidence, ImplementationSelectionEviden
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableParameterSignature, CallableSignature, CallableSignatureQuery, CheckedConstraint,
-    CheckedConstraintKind, GenericArgument, GenericParameterSymbolId, ImplementationSelection, NamedTypeSymbolId,
-    ReceiverMode, ReceiverParameterSignature, SymbolQueryRequest, TraitConstraintDispatch, TypeData, TypeId,
+    GenericArgument, GenericParameterSymbolId, ImplementationSelection, NamedTypeSymbolId, ReceiverMode,
+    ReceiverParameterSignature, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -233,16 +233,7 @@ impl Compilation {
 
         let constraints = super::constraint::enclosing_generic_constraints(binding_context, owner, diagnostics)?;
 
-        if let Some((generic_owner, constraint)) = constraints.iter().find(|(_, constraint)| {
-            matches!(
-                constraint.kind(),
-                CheckedConstraintKind::TraitSatisfaction {
-                    subject: constrained_subject,
-                    application,
-                } if constrained_subject == subject
-                    && application == requirement.trait_application()
-            )
-        }) {
+        if super::access::is_constrained(&constraints, requirement) {
             return self.constrained_trait_operation_candidate(
                 binding_context,
                 role,
@@ -254,7 +245,6 @@ impl Compilation {
                 member,
                 requirement,
                 &constraints,
-                TraitConstraintDispatch::new(*generic_owner, constraint.ordinal()),
                 diagnostics,
             );
         }
@@ -401,8 +391,7 @@ impl Compilation {
         contract: bray_symbols::CompilerKnownOperationContract,
         member: bray_symbols::TraitCallableMemberSymbolId,
         requirement: bray_symbols::ImplementationRequirementKey,
-        constraints: &[(bray_symbols::GenericOwnerId, CheckedConstraint)],
-        dispatch: TraitConstraintDispatch,
+        constraints: &[CheckedConstraint],
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<TraitOperationCandidate>, FactQueryError> {
         let application = binding_context
@@ -436,27 +425,17 @@ impl Compilation {
 
         let selected_operation = match operation {
             TraitOperation::Operator(operator) => SelectedOperation::Operator {
-                target: OperatorTarget::TraitConstraint {
-                    operator,
-                    member: member_instance,
-                    requirement,
-                    dispatch,
-                },
+                target: OperatorTarget::TraitConstraint { operator, member: member_instance, requirement },
                 result_type,
             },
             TraitOperation::Index(borrow_kind) => SelectedOperation::Index {
-                target: IndexTarget::TraitConstraint {
-                    borrow_kind,
-                    member: member_instance,
-                    requirement,
-                    dispatch,
-                },
+                target: IndexTarget::TraitConstraint { borrow_kind, member: member_instance, requirement },
                 result_type,
             },
             TraitOperation::Conversion(target) => SelectedOperation::Conversion(SelectedConversion::new(
                 subject,
                 target,
-                ConversionTarget::TraitConstraint { member: member_instance, requirement, dispatch },
+                ConversionTarget::TraitConstraint { member: member_instance, requirement },
             )),
         };
 
@@ -500,7 +479,7 @@ impl Compilation {
         contract: bray_symbols::CompilerKnownOperationContract,
         subject: TypeId,
         application: bray_symbols::TraitApplicationId,
-        constraints: &[(bray_symbols::GenericOwnerId, CheckedConstraint)],
+        constraints: &[CheckedConstraint],
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<TypeId>, FactQueryError> {
         if let Some(member) = contract.result_type_member() {

@@ -601,21 +601,14 @@ fn validate_template_dispatch(
 
             validate_index(Field::Substitution, substitution.raw(), context.semantics.substitutions.len())?;
         }
-        bray_bound_tree::CheckedTemplateDispatch::Constraint { owner, .. } => {
-            if !validate_reference(context, owner)?.supports_generic_substitutions() {
-                return Err(broken(Rule::ConstraintDispatchOwner, declaration_subject(owner)));
-            }
-        }
-        bray_bound_tree::CheckedTemplateDispatch::TraitDefault { subject, substitution } => {
+        bray_bound_tree::CheckedTemplateDispatch::Requirement((subject, application)) => {
             validate_index(Field::Type, subject.raw(), context.semantics.types.len())?;
 
-            let index = checked_index(Field::Substitution, substitution.raw(), context.semantics.substitutions.len())?;
-
-            let owner = context.semantics.substitutions[index].owner();
-
-            if validate_symbol_kind(&owner, context.surface)? != SymbolKind::Trait {
-                return Err(broken(Rule::TraitDispatchNotTrait, declaration_subject(&owner)));
-            }
+            validate_index(
+                Field::TraitApplication,
+                application.raw(),
+                context.semantics.trait_applications.len(),
+            )?;
         }
     }
 

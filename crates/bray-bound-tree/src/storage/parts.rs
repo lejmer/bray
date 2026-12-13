@@ -12,7 +12,7 @@ pub struct StorageProtocolCall {
     callable_type: TypeId,
     parameter: TypeId,
     result: TypeId,
-    dispatch: Option<bray_symbols::TraitConstraintDispatch>,
+    dispatch: Option<bray_symbols::ImplementationRequirementKey>,
 }
 
 impl StorageProtocolCall {
@@ -28,7 +28,7 @@ impl StorageProtocolCall {
     }
 
     /// Dispatches the trait member through the generic constraint that supplies the storage policy.
-    pub const fn with_dispatch(mut self, dispatch: bray_symbols::TraitConstraintDispatch) -> Self {
+    pub const fn with_dispatch(mut self, dispatch: bray_symbols::ImplementationRequirementKey) -> Self {
         self.dispatch = Some(dispatch);
 
         self
@@ -40,7 +40,7 @@ impl StorageProtocolCall {
     }
 
     /// Returns the generic constraint that realizes a trait member call during specialization.
-    pub const fn dispatch(self) -> Option<bray_symbols::TraitConstraintDispatch> {
+    pub const fn dispatch(self) -> Option<bray_symbols::ImplementationRequirementKey> {
         self.dispatch
     }
 

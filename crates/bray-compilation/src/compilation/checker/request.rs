@@ -82,13 +82,6 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         Ok(DiagnosticResult::new(ty, diagnostics))
     }
 
-    fn dispatch_requirement(
-        &self,
-        dispatch: bray_symbols::TraitConstraintDispatch,
-    ) -> CheckerQueryResult<ImplementationRequirementKey> {
-        crate::compilation::implementation::dispatch_requirement(&self.binding_context, dispatch)
-    }
-
     fn witness_callable(
         &self,
         callable: bray_symbols::CallableInstanceId,
@@ -685,7 +678,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         Option<(
             bray_symbols::CallableInstanceData,
             bray_symbols::CallableSignature,
-            bray_symbols::TraitConstraintDispatch,
+            bray_symbols::ImplementationRequirementKey,
         )>,
     > {
         crate::compilation::operation::constrained_storage_callable(

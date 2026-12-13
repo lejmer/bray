@@ -61,7 +61,7 @@ impl Lowerer<'_> {
                 ),
                 conversion.target_type(),
             ),
-            ConversionTarget::TraitConstraint { member, dispatch, .. } => self.push_checked_call(
+            ConversionTarget::TraitConstraint { member, requirement } => self.push_checked_call(
                 expression,
                 current,
                 source,
@@ -71,7 +71,7 @@ impl Lowerer<'_> {
                     [operand],
                     [],
                 )
-                .with_trait_dispatch(*dispatch)
+                .with_trait_dispatch(*requirement)
                 .with_intrinsic(MirCallIntrinsic::Conversion(conversion.target_type())),
                 conversion.target_type(),
             ),

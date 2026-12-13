@@ -24,8 +24,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     CheckedTemplateDispatch::Implementation(implementation, substitution),
                 )
             }
-            ConversionTarget::TraitConstraint { member, dispatch, .. } => {
-                (*member, self.constraint_dispatch(*dispatch)?)
+            ConversionTarget::TraitConstraint { member, requirement } => {
+                (*member, CheckedTemplateDispatch::Requirement(*requirement))
             }
             ConversionTarget::Identity
             | ConversionTarget::CallableContract

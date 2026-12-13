@@ -124,7 +124,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         match call.trait_dispatch() {
             Some(dispatch) => {
                 self.wire.write_u32(1);
-                self.trait_dispatch(dispatch)?;
+                self.implementation_requirement(dispatch)?;
             }
             None => self.wire.write_u32(0),
         }
@@ -180,7 +180,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         match selection.trait_dispatch() {
             Some(dispatch) => {
                 self.wire.write_u32(1);
-                self.trait_dispatch(dispatch)?;
+                self.implementation_requirement(dispatch)?;
             }
             None => self.wire.write_u32(0),
         }

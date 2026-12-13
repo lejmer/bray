@@ -109,7 +109,7 @@ pub(super) fn member_callable_signature(signature: CallableSignature, receiver_t
 pub(super) fn normalize_callable_type_equalities(
     binding_context: &CompilationBindingContext<'_>,
     signature: CallableSignature,
-    constraints: &[(bray_symbols::GenericOwnerId, bray_symbols::CheckedConstraint)],
+    constraints: &[bray_symbols::CheckedConstraint],
     diagnostics: &mut DiagnosticBag,
 ) -> Result<CallableSignature, FactQueryError> {
     let checker = CompilationCheckerContext::new(*binding_context).with_type_constraints(constraints);

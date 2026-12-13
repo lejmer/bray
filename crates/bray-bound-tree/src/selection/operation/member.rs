@@ -19,7 +19,7 @@ pub struct MemberTarget {
     callable_signature: Option<CallableSignature>,
     callable_template: Option<CallableDeclarationTemplate>,
     callable_defaults: Arc<[(CallableParameterSymbolId, CallableParameterDefaultProviderSymbolId)]>,
-    trait_dispatch: Option<bray_symbols::TraitConstraintDispatch>,
+    trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
     trait_view_dispatch: Option<(bray_symbols::SymbolOrdinal, bray_symbols::SymbolOrdinal)>,
     witnesses: Arc<[SelectedImplementationWitness]>,
 }
@@ -107,7 +107,7 @@ impl MemberTarget {
     }
 
     /// Returns a member target dispatched through one surrounding generic constraint.
-    pub const fn with_trait_dispatch(mut self, dispatch: bray_symbols::TraitConstraintDispatch) -> Self {
+    pub const fn with_trait_dispatch(mut self, dispatch: bray_symbols::ImplementationRequirementKey) -> Self {
         self.trait_dispatch = Some(dispatch);
 
         self
@@ -174,7 +174,7 @@ impl MemberTarget {
     }
 
     /// Returns the surrounding generic constraint that supplies dispatch.
-    pub const fn trait_dispatch(&self) -> Option<bray_symbols::TraitConstraintDispatch> {
+    pub const fn trait_dispatch(&self) -> Option<bray_symbols::ImplementationRequirementKey> {
         self.trait_dispatch
     }
 

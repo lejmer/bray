@@ -220,8 +220,6 @@ const fn format_english_executable_template_field(field: DiagnosticExecutableTem
         Field::PredicateConditionTypeCount => "predicate condition type count",
         Field::DefaultValueOwner => "default value owner",
         Field::OutgoingOwner => "outgoing owner",
-        Field::TraitDispatch => "trait dispatch",
-        Field::TraitConstraintOrdinal => "trait constraint ordinal",
         Field::WitnessCount => "selected implementation count",
         Field::RuntimeRole => "runtime ABI role",
         Field::FrameDescriptor => "protected frame layout",

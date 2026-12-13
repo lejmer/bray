@@ -85,8 +85,8 @@ pub enum ExecutionDependencyTarget {
     Requirement {
         /// Abstract declaration and its checked generic application.
         callable: bray_symbols::CallableInstanceData,
-        /// Existing constraint or trait-default witness route.
-        dispatch: bray_symbols::TraitConstraintDispatch,
+        /// The type and the trait whose implementation supplies the method.
+        requirement: bray_symbols::ImplementationRequirementKey,
     },
     /// An omitted argument or construction field's provider.
     Default(bray_symbols::DefaultValueProvider),
@@ -100,12 +100,12 @@ impl ExecutionDependencyTarget {
             .map(BoundCallableTarget::Declaration)
             .unwrap_or(call.target());
 
-        if let Some(dispatch) = call.resolution().trait_dispatch() {
+        if let Some(requirement) = call.resolution().trait_dispatch() {
             let BoundCallableTarget::Declaration(callable) = target else {
                 panic!("selected abstract invocation retains its declaration");
             };
 
-            Self::Requirement { callable, dispatch }
+            Self::Requirement { callable, requirement }
         } else {
             Self::Callable(target)
         }

@@ -30,14 +30,14 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     },
                 }))
             }
-            bray_bound_tree::IndexTarget::TraitConstraint { borrow_kind, member, dispatch, .. } => {
+            bray_bound_tree::IndexTarget::TraitConstraint { borrow_kind, member, requirement } => {
                 let (callable, substitution) = (member.definition().symbol(), member.substitution());
 
                 Some(std::sync::Arc::new(bray_bound_tree::CheckedTemplateIndexCall {
                     callable,
                     substitution,
                     borrow_kind: *borrow_kind,
-                    dispatch: self.constraint_dispatch(*dispatch)?,
+                    dispatch: bray_bound_tree::CheckedTemplateDispatch::Requirement(*requirement),
                 }))
             }
             _ => None,

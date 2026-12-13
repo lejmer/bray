@@ -10,7 +10,7 @@ pub(super) fn enclosing_generic_constraints(
     binding_context: &CompilationBindingContext<'_>,
     mut owner: AnySymbolId,
     diagnostics: &mut DiagnosticBag,
-) -> Result<Vec<(GenericOwnerId, CheckedConstraint)>, FactQueryError> {
+) -> Result<Vec<CheckedConstraint>, FactQueryError> {
     let mut result = Vec::new();
 
     loop {
@@ -21,14 +21,7 @@ pub(super) fn enclosing_generic_constraints(
 
             *diagnostics = diagnostics.merged(constraints.diagnostics());
 
-            result.extend(
-                constraints
-                    .value()
-                    .constraints()
-                    .iter()
-                    .copied()
-                    .map(|constraint| (generic_owner, constraint)),
-            );
+            result.extend(constraints.value().constraints());
         }
 
         let Some(container) = binding_context.symbols().containing_symbol(owner) else {
@@ -43,7 +36,7 @@ pub(super) fn enclosing_generic_constraints(
 
     let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None);
 
-    for (_, constraint) in &mut result {
+    for constraint in &mut result {
         *constraint = normalizer.normalize_constraint(*constraint)?;
     }
 

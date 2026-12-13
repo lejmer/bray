@@ -8,7 +8,7 @@ mod participation;
 mod query;
 mod selection;
 
-pub(in crate::compilation) use dispatch::{dispatch_requirement, witness_callable};
+pub(in crate::compilation) use dispatch::witness_callable;
 pub(super) use fulfillment::{
     TypeValuedMemberResolution, callable_instance, fulfilled_callable, implementation_callable_instance,
     implementation_constant_instance, implementation_fulfillments, implementation_instance_requirement,

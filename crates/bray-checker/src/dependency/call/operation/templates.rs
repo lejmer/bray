@@ -36,11 +36,11 @@ pub(crate) fn operation_result_dependencies<C: CheckerRequestContext + ?Sized>(
         return Ok(Some(direct_dependencies(template)));
     }
 
-    let (instance, dispatch) = if let Some(target) = operation.operator_target() {
+    let (instance, requirement) = if let Some(target) = operation.operator_target() {
         match target {
             OperatorTarget::BuiltIn(_) => return Ok(None),
             OperatorTarget::Trait { fulfillment, .. } => (fulfillment, None),
-            OperatorTarget::TraitConstraint { member, dispatch, .. } => (member, Some(dispatch)),
+            OperatorTarget::TraitConstraint { member, requirement, .. } => (member, Some(requirement)),
         }
     } else {
         match operation {
@@ -48,9 +48,9 @@ pub(crate) fn operation_result_dependencies<C: CheckerRequestContext + ?Sized>(
                 target: IndexTarget::Custom { fulfillment, .. }, ..
             } => (*fulfillment, None),
             SelectedOperation::Index {
-                target: IndexTarget::TraitConstraint { member, dispatch, .. },
+                target: IndexTarget::TraitConstraint { member, requirement, .. },
                 ..
-            } => (*member, Some(*dispatch)),
+            } => (*member, Some(*requirement)),
             SelectedOperation::Member(_)
             | SelectedOperation::Index { .. }
             | SelectedOperation::Implementation(_)
@@ -64,7 +64,7 @@ pub(crate) fn operation_result_dependencies<C: CheckerRequestContext + ?Sized>(
 
     let inputs = operation_inputs(request.view(), expression, operation);
 
-    let template = invocation_dependencies(request, instance, dispatch, inputs.iter().map(|(root, _)| *root))?;
+    let template = invocation_dependencies(request, instance, requirement, inputs.iter().map(|(root, _)| *root))?;
 
     let mut escaping = std::collections::BTreeSet::new();
 
@@ -98,13 +98,9 @@ pub(crate) fn operation_result_dependencies<C: CheckerRequestContext + ?Sized>(
 pub(super) fn invocation_dependencies<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     instance: bray_symbols::CallableInstanceData,
-    dispatch: Option<bray_symbols::TraitConstraintDispatch>,
+    requirement: Option<bray_symbols::ImplementationRequirementKey>,
     roots: impl IntoIterator<Item = DependencySubjectRoot>,
 ) -> Result<DependencyContractTemplateData, CheckerQueryError<C::UpstreamError>> {
-    let requirement = dispatch
-        .map(|dispatch| request.context().dispatch_requirement(dispatch))
-        .transpose()?;
-
     let symbol = instance.definition().callable_symbol();
 
     if requirement.is_none() && !request.is_recursive_result(symbol) {
