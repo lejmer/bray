@@ -338,6 +338,8 @@ fn reuse_mapped_cells(
 
     reuse!(memory_operations, |key| { CompilationFactKey::MemoryOperations(key.clone()) });
 
+    reuse!(visible_bodies, |key| CompilationFactKey::VisibleBody(key.clone()));
+
     reuse!(unwind_candidates, |key| CompilationFactKey::UnwindCandidate(key.clone()));
 
     reuse!(unwind_behavior, |key| CompilationFactKey::UnwindBehavior(key.clone()));

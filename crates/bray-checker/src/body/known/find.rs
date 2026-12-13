@@ -1,6 +1,7 @@
 use bray_ir::{MirBlock, MirBlockId, MirCallReportEdge, MirOperationId, MirTerminatorKind, MirUnit};
 use bray_symbols::{CallableInstanceData, SemanticValueStore, SemanticValueStoreError};
 
+use super::calls::CalleeBodies;
 use super::inputs::BodyInput;
 use super::merges::KeptFacts;
 use super::operations::BlockPass;
@@ -27,6 +28,8 @@ pub(in crate::body) struct KnownFacts {
     pub(in crate::body) postconditions: Vec<UnprovenPostcondition>,
     /// The conditions that the body asked about and that the facts don't prove.
     failed: Vec<ExecutionCondition>,
+    /// How many alternatives of the body's merges have a path condition.
+    pub(super) paths: u32,
 }
 
 /// What one block adds to what holds at the end of its immediate dominator.
@@ -70,6 +73,8 @@ pub(in crate::body) struct BodyPremises<'body> {
     pub(in crate::body) groups: FactGroups,
     /// The function that gives the length of a slice, and the type of its result.
     pub(in crate::body) length: Option<(CallableInstanceData, ExecutionCallResult)>,
+    /// What the conditions in the body's proofs say by naming calls to `const` functions.
+    pub(in crate::body) callees: CalleeBodies<'body>,
 }
 
 impl BodyPremises<'_> {
@@ -94,9 +99,8 @@ impl BodyPremises<'_> {
             unproven: Vec::new(),
             postconditions: Vec::new(),
             failed: Vec::new(),
+            paths: 0,
         };
-
-        let mut paths = 0;
 
         // The dominator of a block and the blocks that lead to it, other than through a loop, come before it.
         for block in self.facts.order() {
@@ -107,7 +111,12 @@ impl BodyPremises<'_> {
             } else if self.starts_loop(*block) {
                 Vec::new()
             } else {
-                self.met_facts(&known, *block, &mut paths)
+                let mut paths = known.paths;
+                let met = self.met_facts(&known, *block, &mut paths);
+
+                known.paths = paths;
+
+                met
             };
 
             start.extend(kept.get(&block_index(*block)).into_iter().flatten().cloned());
@@ -143,18 +152,46 @@ impl BodyPremises<'_> {
             if passed.contains(&operation.operation) {
                 let completes = self.completes(block, operation.operation, None);
 
-                operation.holding(completes).for_each(|fact| facts.add(fact));
+                operation.holding(completes).for_each(|fact| self.add(&mut facts, fact));
             }
         }
 
         facts
     }
 
+    /// Adds a fact with what holds because it names calls to `const` functions.
+    pub(in crate::body) fn add(&self, facts: &mut Facts, fact: &Fact) {
+        if facts.add(fact) {
+            self.add_calls(facts, &fact.0);
+        }
+    }
+
+    /// Adds what holds because a condition names calls to `const` functions.
+    fn add_calls(&self, facts: &mut Facts, condition: &ExecutionCondition) {
+        for fact in &*self.callees.named_by(condition) {
+            facts.add(fact);
+        }
+    }
+
+    /// Decides a condition from facts. `None` means that they neither prove nor refute it.
+    pub(in crate::body) fn decide(&self, facts: &mut Facts, goal: &ExecutionCondition) -> Option<bool> {
+        self.add_calls(facts, goal);
+
+        facts.decide(goal, &self.groups)
+    }
+
+    /// Whether facts prove a condition.
+    pub(in crate::body) fn prove(&self, facts: &mut Facts, goal: &ExecutionCondition) -> bool {
+        self.add_calls(facts, goal);
+
+        facts.prove(goal, &self.groups)
+    }
+
     /// Returns what holds when a block starts.
     pub(super) fn at_start(&self, known: &KnownFacts, block: MirBlockId) -> Facts {
         let mut facts = Facts::new([]);
 
-        self.visit_start_facts(known, block, &mut |fact| facts.add(fact));
+        self.visit_start_facts(known, block, &mut |fact| self.add(&mut facts, fact));
 
         facts
     }
@@ -168,10 +205,10 @@ impl BodyPremises<'_> {
                 .checked_outcome(from, operation.operation)
                 .is_none_or(|checked| checked.completes_into(to));
 
-            operation.holding(completes).for_each(|fact| facts.add(fact));
+            operation.holding(completes).for_each(|fact| self.add(&mut facts, fact));
         }
 
-        self.edge_facts(from, to).iter().for_each(|fact| facts.add(fact));
+        self.edge_facts(from, to).iter().for_each(|fact| self.add(&mut facts, fact));
 
         facts
     }

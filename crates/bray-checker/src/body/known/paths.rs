@@ -124,75 +124,20 @@ impl BodyPremises<'_> {
         };
 
         let dominator = self.dominator(block);
-        let mut positions = HashMap::<Fact, usize>::new();
-        let mut held = Vec::<(Fact, Vec<usize>)>::new();
 
-        for (edge, (from, values)) in edges.iter().enumerate() {
+        let held = edges.iter().map(|(from, values)| {
             let values = values
                 .iter()
                 .map(|(name, value)| (ExecutionCondition::value_alias(name.clone(), value.clone()), true));
 
-            for fact in self.facts_since(known, dominator, *from, block).into_iter().chain(values) {
-                if fact.0.contains_unknown() {
-                    continue;
-                }
+            let mut facts = self.facts_since(known, dominator, *from, block);
 
-                let index = *positions.entry(fact).or_insert_with_key(|fact| {
-                    held.push((fact.clone(), Vec::new()));
+            facts.extend(values);
 
-                    held.len() - 1
-                });
+            facts
+        });
 
-                let holding = &mut held[index].1;
-
-                if holding.last() != Some(&edge) {
-                    holding.push(edge);
-                }
-            }
-        }
-
-        let first = *paths;
-
-        let taken = |edge: usize| {
-            let edge = u32::try_from(edge).expect("the edges of a body fit in u32");
-
-            ExecutionCondition::new(ExecutionConditionKind::JoinPath(first + edge))
-        };
-
-        let mut facts = Vec::with_capacity(held.len() + 1);
-        let mut guarded = false;
-
-        for ((condition, holds), holding) in held {
-            if holding.len() == edges.len() {
-                facts.push((condition, holds));
-
-                continue;
-            }
-
-            let mut parts = vec![not(ExecutionCondition::operation(
-                BoundOperator::LogicalOr,
-                holding.into_iter().map(taken).collect(),
-            ))];
-
-            parts.push(if holds {
-                condition
-            } else {
-                not(condition)
-            });
-
-            facts.push((ExecutionCondition::operation(BoundOperator::LogicalOr, parts), true));
-
-            guarded = true;
-        }
-
-        if guarded {
-            facts.push((
-                ExecutionCondition::operation(BoundOperator::LogicalOr, (0..edges.len()).map(taken).collect()),
-                true,
-            ));
-
-            *paths += u32::try_from(edges.len()).expect("the edges of a body fit in u32");
-        }
+        let mut facts = join(held, paths);
 
         // Names that stand for the same value on every path are equal, whichever path was taken.
         facts.extend(equal_names(edges.iter().map(|(_, values)| &**values)));
@@ -284,6 +229,77 @@ impl BodyPremises<'_> {
 
         Some(ExecutionCondition::operation(operator, vec![term, expected]))
     }
+}
+
+/// Returns what holds after one of several alternatives, from what holds on each of them. A condition that holds on only
+/// some of them holds under the path conditions of those. `paths` counts the path conditions.
+pub(super) fn join(alternatives: impl IntoIterator<Item = Vec<Fact>>, paths: &mut u32) -> Vec<Fact> {
+    let mut positions = HashMap::<Fact, usize>::new();
+    let mut held = Vec::<(Fact, Vec<u32>)>::new();
+    let mut count = 0;
+
+    for facts in alternatives {
+        for fact in facts {
+            if fact.0.contains_unknown() {
+                continue;
+            }
+
+            let index = *positions.entry(fact).or_insert_with_key(|fact| {
+                held.push((fact.clone(), Vec::new()));
+
+                held.len() - 1
+            });
+
+            let holding = &mut held[index].1;
+
+            if holding.last() != Some(&count) {
+                holding.push(count);
+            }
+        }
+
+        count += 1;
+    }
+
+    let first = *paths;
+    let taken = |alternative| ExecutionCondition::new(ExecutionConditionKind::JoinPath(first + alternative));
+
+    let all = usize::try_from(count).expect("the alternatives of a body fit in usize");
+    let mut facts = Vec::with_capacity(held.len() + 1);
+    let mut guarded = false;
+
+    for ((condition, holds), holding) in held {
+        if holding.len() == all {
+            facts.push((condition, holds));
+
+            continue;
+        }
+
+        let mut parts = vec![not(ExecutionCondition::operation(
+            BoundOperator::LogicalOr,
+            holding.into_iter().map(taken).collect(),
+        ))];
+
+        parts.push(if holds {
+            condition
+        } else {
+            not(condition)
+        });
+
+        facts.push((ExecutionCondition::operation(BoundOperator::LogicalOr, parts), true));
+
+        guarded = true;
+    }
+
+    if guarded {
+        facts.push((
+            ExecutionCondition::operation(BoundOperator::LogicalOr, (0..count).map(taken).collect()),
+            true,
+        ));
+
+        *paths += count;
+    }
+
+    facts
 }
 
 /// Returns which of the names that paths meet with at a block stand for equal values on each of these edges.

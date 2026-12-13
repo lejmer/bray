@@ -185,7 +185,8 @@ impl ExecutionCondition {
         true
     }
 
-    /// Adds the components that the condition selects from its values, and the types of its calls.
+    /// Adds the components that the condition selects from its values, and the types of its calls and of the values
+    /// inside them.
     pub(crate) fn collect_types(
         &self,
         components: &mut std::collections::BTreeSet<bray_bound_tree::StorageProjection>,
@@ -197,6 +198,9 @@ impl ExecutionCondition {
                 components.insert(*component);
             }
             K::Call(_, _, _, _, returned) => types.extend(returned.map(|returned| returned.ty)),
+            K::BodyValue(_, ty) => {
+                types.insert(*ty);
+            }
             _ => {}
         }
 

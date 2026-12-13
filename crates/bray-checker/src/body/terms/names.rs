@@ -29,6 +29,12 @@ pub enum BodyValueName {
     Address(MovePathId),
     /// A raw pointer to a place behind a reference. It names the place that an operation borrows, and not its contents.
     ReborrowAddress(MirOperationId),
+    /// A value inside the body of a `const` function that the numbered call runs. Only what that body establishes
+    /// speaks of it.
+    Inside {
+        call: u32,
+        value: u32,
+    },
 }
 
 /// Returns a constant as the solver reads it: a boolean as a truth value, anything else as a literal.

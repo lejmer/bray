@@ -101,13 +101,13 @@ impl Facts {
         result
     }
 
-    /// Adds a fact, which joins the groups that it shares values with.
-    pub(crate) fn add(&mut self, fact: &Fact) {
+    /// Adds a fact, which joins the groups that it shares values with. Returns whether it is new.
+    pub(crate) fn add(&mut self, fact: &Fact) -> bool {
         let (condition, holds) = fact;
 
         // The groups keep the conditions, so no other condition gets their addresses.
         if !self.seen.insert((condition.address(), *holds)) {
-            return;
+            return false;
         }
 
         let mut group = self.groups.len();
@@ -141,6 +141,8 @@ impl Facts {
         self.groups[group].solved = OnceLock::new();
 
         self.combined.get_mut().expect(POISONED).clear();
+
+        true
     }
 
     fn group(&self, index: usize, cache: &FactGroups) -> &SharedGroup {

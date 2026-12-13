@@ -11,6 +11,7 @@ use bray_ir::{
 use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion};
 use bray_symbols::{BorrowKind, ConstantTermData, SymbolOrdinal, TypeId};
 
+use super::callees::KnownCallees;
 use super::dataflow::{BodyLocation, solve_forward};
 use super::facts::BodyFacts;
 use super::initialization::{InitializationAnalysis, InitializationState};
@@ -28,6 +29,9 @@ pub(super) const NO_CLAUSES: BodyClauses<'static> = BodyClauses {
     completion: None,
     compile_time: false,
 };
+
+/// No `const` function is called.
+pub(super) static NO_CALLEES: KnownCallees = KnownCallees::of_defaults(std::collections::BTreeMap::new());
 
 /// A body whose predicate calls say nothing to a proof.
 pub(super) const NO_CONDITIONS: &dyn Fn(&MirPredicateReference) -> Option<PredicateCondition> = &|_| None;

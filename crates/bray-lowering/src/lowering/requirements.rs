@@ -612,6 +612,10 @@ impl Lowerer<'_> {
 
     /// Returns the check of each runtime requirement of `callable`.
     fn declaration_requirement_checks(&self, callable: MirCallableReference) -> Vec<EntryCheck> {
+        if self.input.proves_requirements() {
+            return Vec::new();
+        }
+
         self.input
             .invoked_declaration(callable.instance())
             .unwrap_or_else(|| panic!("lowering knows the declaration of every invoked callable: {callable:?}"))
@@ -629,6 +633,10 @@ impl Lowerer<'_> {
     fn requirement_checks(&self, selection: &SelectedCall, arguments: &[MirCallArgument]) -> Vec<EntryCheck> {
         if let BoundCallableTarget::Declaration(instance) = selection.target() {
             return self.declaration_requirement_checks(MirCallableReference::new(instance, selection.abi()));
+        }
+
+        if self.input.proves_requirements() {
+            return Vec::new();
         }
 
         let mut inputs = arguments

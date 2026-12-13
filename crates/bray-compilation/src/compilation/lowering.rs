@@ -6,6 +6,9 @@ mod elaboration;
 mod query;
 mod reports;
 mod requirements;
+mod visible;
+
+pub(in crate::compilation) use visible::VisibleBody;
 
 #[cfg(test)]
 mod tests;

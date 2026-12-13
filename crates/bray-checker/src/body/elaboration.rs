@@ -550,7 +550,7 @@ mod tests {
     use crate::body::loans::BodyLoans;
     use crate::body::obligations::{FinalizerPromise, Obligations};
     use crate::body::terms::BodyTerms;
-    use crate::body::test_support::{Body, NO_CLAUSES, NO_CONDITIONS, RETURN, branch, goto, rules};
+    use crate::body::test_support::{Body, NO_CALLEES, NO_CLAUSES, NO_CONDITIONS, RETURN, branch, goto, rules};
     use crate::body::types::BodyTypes;
 
     fn plan(body: Body, entry: bray_ir::MirBlockId, types: &CleanupTypes<'_>) -> (MirUnit, MirCleanupPlan) {
@@ -560,7 +560,8 @@ mod tests {
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default());
+        let obligations =
+            Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default(), &NO_CALLEES);
 
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| true));
         let ownership = BodyOwnership::new(&unit, &facts, &loans);

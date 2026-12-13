@@ -26,6 +26,7 @@ mod cleanup;
 mod cleanup_shapes;
 mod complex_literals;
 mod condition_refinements;
+mod const_bodies;
 mod constant_patterns;
 mod construction;
 mod contract_conditions;

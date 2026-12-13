@@ -15,18 +15,23 @@ const DECLARATIONS: &str = r#"
 
 /// Checks a body and compares the calls whose requirements it doesn't establish, in source order.
 fn assert_unproven(body: &str, expected: &[&str]) {
-    let source = format!("{DECLARATIONS}{body}");
-    let application = compilation(&source);
+    assert_eq!(unproven_calls(&format!("{DECLARATIONS}{body}"), &[]), expected, "{body}");
+}
+
+/// Returns the calls in a source whose requirements it doesn't establish, in source order. It has no errors besides them
+/// and the ones that `others` lists.
+pub(crate) fn unproven_calls(source: &str, others: &[DiagnosticKind]) -> Vec<String> {
+    let application = compilation(source);
     let diagnostics = application.check_diagnostics();
 
     let mut unproven = diagnostics
         .iter()
-        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error && !others.contains(&diagnostic.kind()))
         .map(|diagnostic| {
             assert_eq!(
                 diagnostic.kind(),
                 DiagnosticKind::CheckingRequirementNotProven,
-                "{body}: {diagnostics:#?}"
+                "{source}: {diagnostics:#?}"
             );
 
             let range = diagnostic.primary_span().expect("the error names a call").range();
@@ -37,12 +42,10 @@ fn assert_unproven(body: &str, expected: &[&str]) {
 
     unproven.sort_unstable();
 
-    let unproven = unproven
+    unproven
         .into_iter()
-        .map(|(start, end)| &source[start as usize..end as usize])
-        .collect::<Vec<_>>();
-
-    assert_eq!(unproven, expected, "{body}");
+        .map(|(start, end)| source[start as usize..end as usize].to_owned())
+        .collect()
 }
 
 #[test]

@@ -425,6 +425,9 @@ pub enum ConstantBinaryOperation {
     /// Greater-than-or-equal comparison.
     #[semantic(tag = 19)]
     GreaterOrEqual,
+    /// Whether two values are the same, also for types without a built-in equality. Only proofs use it.
+    #[semantic(tag = 20)]
+    Same,
 }
 
 /// The exact projection applied to an open constant subject.
@@ -653,6 +656,15 @@ pub enum ConstantTermData<I: SemanticIds = SymbolIds> {
     /// A checked projection from another term.
     #[semantic(tag = 21)]
     Projection(ConstantProjection<I>),
+    /// A value inside the body of a `const` function that no expression names, such as what a variable holds after a
+    /// loop. Only what the body establishes speaks of it.
+    #[semantic(tag = 22)]
+    Unnamed {
+        /// Tells the values of one body apart.
+        ordinal: SymbolOrdinal,
+        /// The type of the value.
+        ty: I::Ty,
+    },
 }
 
 impl From<crate::ConstantInstanceKey> for ConstantTermData {

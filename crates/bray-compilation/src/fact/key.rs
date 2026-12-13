@@ -505,6 +505,8 @@ pub(crate) enum CompilationFactKey {
     StoragePlan(BoundUnitKey),
     /// Checked compiler-provided memory operations for one bound unit.
     MemoryOperations(BoundUnitKey),
+    /// The lowered body of a `const` function or a default value, and what its callers know about it.
+    VisibleBody(BoundUnitKey),
     /// Selected calls and local effects before correlated body flow.
     SelectedBodyBehavior(BoundUnitKey),
     /// Immutable selected graph and cleanup shapes before contextual analysis.
@@ -678,6 +680,7 @@ impl CompilationFactKey {
             | Self::CheckedPatterns(key)
             | Self::StoragePlan(key)
             | Self::MemoryOperations(key)
+            | Self::VisibleBody(key)
             | Self::UnwindCandidate(key)
             | Self::UnwindBehavior(key)
             | Self::ExecutionCandidates(key)

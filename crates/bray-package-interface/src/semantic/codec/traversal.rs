@@ -851,9 +851,10 @@ mod tests {
                 arguments: [term].into(),
             },
             Term::Projection(ConstantProjection::new(term, crate::InterfaceConstantProjection::NullableValue)),
+            Term::Unnamed { ordinal: SymbolOrdinal::new(21), ty },
         ];
 
-        assert_eq!(tags(terms.iter().map(words).collect()), (1..=21).collect::<Vec<_>>());
+        assert_eq!(tags(terms.iter().map(words).collect()), (1..=22).collect::<Vec<_>>());
 
         for term in terms {
             assert_eq!(decode_words(&words(&term)), Ok(term));
@@ -911,12 +912,13 @@ mod tests {
                     Binary::LessOrEqual,
                     Binary::Greater,
                     Binary::GreaterOrEqual,
+                    Binary::Same,
                 ]
                 .iter()
                 .map(words)
                 .collect()
             ),
-            (1..=19).collect::<Vec<_>>()
+            (1..=20).collect::<Vec<_>>()
         );
     }
 

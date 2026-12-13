@@ -4,8 +4,8 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundUnitKey, LifecycleCallable, StoragePlan};
 use bray_checker::body::{
     BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes, FinalizerPromise,
-    Obligations, accesses_union_payload, calls_with_requirements, changed_inputs, cleanup_plan, escaping_borrows,
-    has_raw_accesses, raw_accesses, rejected_accesses, unproven_requirement_diagnostics,
+    Obligations, PredicateCondition, accesses_union_payload, calls_with_requirements, changed_inputs, cleanup_plan,
+    escaping_borrows, has_raw_accesses, raw_accesses, rejected_accesses, unproven_requirement_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, rejected_access_diagnostics,
@@ -14,8 +14,8 @@ use bray_checker::{
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticOwnedInputChange};
 use bray_ir::{
-    MirCleanupScalars, MirFieldReference, MirOperand, MirOperationKind, MirPredicateReference, MirProjection,
-    MirProjectionKind, MirUnit,
+    MirBlockId, MirCleanupPlan, MirCleanupScalars, MirFieldReference, MirOperand, MirOperationKind,
+    MirPredicateReference, MirProjection, MirProjectionKind, MirUnit,
 };
 use bray_lowering::CompileTimeUnit;
 use bray_source::{SourceSpan, TextRange};
@@ -32,6 +32,26 @@ use super::clauses::OwnClauses;
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::fact::{CancellationToken, FactQueryError};
 
+/// What the body check derives from a body before it decides anything.
+pub(super) struct BodyAnalysis<'a> {
+    pub(super) mir: &'a MirUnit,
+    /// The declaration that the body belongs to, when it is the body of a declared callable.
+    pub(super) own: Option<CallableSymbolId>,
+    pub(super) facts: &'a BodyFacts,
+    pub(super) loans: &'a BodyLoans<'a>,
+    pub(super) terms: &'a BodyTerms<'a>,
+    /// What each predicate that the body evaluates says to a proof.
+    pub(super) predicates: &'a HashMap<MirPredicateReference, PredicateCondition>,
+}
+
+/// What the body check decides about a body without errors.
+#[derive(Default)]
+struct Elaboration {
+    /// The asserted checks that the body proves or refutes.
+    checks: BTreeMap<MirBlockId, bool>,
+    cleanup: Option<(MirCleanupPlan, MirCleanupScalars)>,
+}
+
 impl Compilation {
     /// Runs the body check on a lowered body and returns the errors that it finds. Without errors, the asserted checks
     /// that it proves go, and the cleanup that it decides replaces the cleanup candidates.
@@ -42,6 +62,34 @@ impl Compilation {
         storage: &StoragePlan,
         cancellation: &CancellationToken,
     ) -> Result<Result<MirUnit, DiagnosticBag>, FactQueryError> {
+        let (mir, checked) = self.analyze_body(mir, key, cancellation, |analysis| {
+            self.check_body(analysis, key, storage, cancellation)
+        })?;
+
+        let Elaboration { checks, cleanup } = match checked {
+            Ok(elaboration) => elaboration,
+            Err(errors) => return Ok(Err(errors)),
+        };
+
+        let mir = bray_lowering::record_decided_checks(mir, &checks);
+
+        let Some((plan, scalars)) = cleanup else {
+            return Ok(Ok(mir));
+        };
+
+        bray_lowering::elaborate_cleanup(&mir, &plan, &scalars, self.semantic_value_store()?, storage)
+            .map(Ok)
+            .map_err(FactQueryError::MirCapacity)
+    }
+
+    /// Derives what the body check needs from a lowered body, and returns the body with its raw accesses recorded.
+    pub(super) fn analyze_body<T>(
+        &self,
+        mir: MirUnit,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+        check: impl FnOnce(&BodyAnalysis<'_>) -> Result<T, FactQueryError>,
+    ) -> Result<(MirUnit, T), FactQueryError> {
         let constants = self.semantic_value_store()?;
         let types = self.body_borrow_types(&mir, key, cancellation)?;
         let symbols = self.available_compiler_known_symbols();
@@ -74,6 +122,28 @@ impl Compilation {
         let facts = BodyFacts::new(&mir);
         let loans = BodyLoans::new(&mir, &facts, constants, rules);
         let terms = BodyTerms::new(&mir, &facts, constants, &loans, &conditions);
+
+        let checked = check(&BodyAnalysis {
+            mir: &mir,
+            own,
+            facts: &facts,
+            loans: &loans,
+            terms: &terms,
+            predicates: &predicates,
+        })?;
+
+        Ok((mir, checked))
+    }
+
+    fn check_body(
+        &self,
+        analysis: &BodyAnalysis<'_>,
+        key: &BoundUnitKey,
+        storage: &StoragePlan,
+        cancellation: &CancellationToken,
+    ) -> Result<Result<Elaboration, DiagnosticBag>, FactQueryError> {
+        let BodyAnalysis { mir, own, facts, loans, terms, predicates } = *analysis;
+        let constants = self.semantic_value_store()?;
 
         // A value that ends by its parts is a destructor's receiver or one the body moves parts out of, so only those
         // types need their parts.
@@ -110,7 +180,7 @@ impl Compilation {
 
         let needs_cleanup = |ty: TypeId| may_need_cleanup(constants, self.available_compiler_known_symbols(), ty);
 
-        self.assert_single_owners(&mir, key, cancellation)?;
+        self.assert_single_owners(mir, key, cancellation)?;
 
         let mut owners = parts_of
             .values()
@@ -149,8 +219,7 @@ impl Compilation {
             finalizers.get(&ty).cloned()
         };
 
-        // A static initializer still checks what a callee asserts, while the initializer of each instance runs.
-        let compile_time = !key.is_static_initializer() && self.unit_requires_constant_evaluation(key, cancellation)?;
+        let compile_time = self.proves_requirements(key, cancellation)?;
 
         let own_clauses = self.own_clauses(key, cancellation)?;
         let has_postconditions = own_clauses.has_postconditions;
@@ -160,8 +229,8 @@ impl Compilation {
         let needs_proofs = own_clauses.needs_proofs()
             || !finalizers.is_empty()
             || !mir.asserted_checks().is_empty()
-            || accesses_union_payload(&mir)
-            || calls_with_requirements(&mir, compile_time);
+            || accesses_union_payload(mir)
+            || calls_with_requirements(mir, compile_time);
 
         let own_clauses = if needs_proofs {
             let mut own_clauses = self.with_input_types(own_clauses, key, cancellation)?;
@@ -175,17 +244,21 @@ impl Compilation {
 
         let clauses = own_clauses.as_body_clauses(compile_time);
 
-        let types = if needs_proofs {
-            self.check_unit(key, cancellation, |request| {
-                BodyTypes::new(request, &mir, &clauses, predicates.values())
-            })?
+        let (types, callees) = if needs_proofs {
+            let callees = self.known_callees(analysis, &clauses, cancellation)?;
+
+            let types = self.check_unit(key, cancellation, |request| {
+                BodyTypes::new(request, mir, &clauses, predicates.values(), &callees)
+            })?;
+
+            (types, callees)
         } else {
-            BodyTypes::default()
+            Default::default()
         };
 
-        let obligations = Obligations::new(&mir, &facts, &terms, constants, clauses, types);
+        let obligations = Obligations::new(mir, facts, terms, constants, clauses, types, &callees);
 
-        let ownership = BodyOwnership::new(&mir, &facts, &loans);
+        let ownership = BodyOwnership::new(mir, facts, loans);
         let rejected = rejected_accesses(&ownership, &obligations).map_err(FactQueryError::SemanticValueStore)?;
 
         if !rejected.is_empty() {
@@ -213,7 +286,7 @@ impl Compilation {
         let errors = self.contract_errors(
             key,
             &own_clauses,
-            has_postconditions.then(|| changed_inputs(&mir, &facts, constants)),
+            has_postconditions.then(|| changed_inputs(mir, facts, constants)),
             &obligations,
             compile_time,
             cancellation,
@@ -225,13 +298,13 @@ impl Compilation {
 
         // A condition that exists only at compile time has nothing to elaborate.
         if CompileTimeUnit::try_new(key.clone()).is_some() {
-            return Ok(Ok(mir));
+            return Ok(Ok(Elaboration::default()));
         }
 
         let checks = obligations.decided_checks().map_err(FactQueryError::SemanticValueStore)?;
 
         if mir.cleanup_candidates().is_empty() {
-            return Ok(Ok(bray_lowering::record_decided_checks(mir, &checks)));
+            return Ok(Ok(Elaboration { checks, cleanup: None }));
         }
 
         let flag = self.scalar_type(RepresentationRole::ScalarBool)?;
@@ -271,11 +344,7 @@ impl Compilation {
 
         let scalars = MirCleanupScalars { flag, zero: integer(0)?, one: integer(1)? };
 
-        let mir = bray_lowering::record_decided_checks(mir, &checks);
-
-        bray_lowering::elaborate_cleanup(&mir, &plan, &scalars, constants, storage)
-            .map(Ok)
-            .map_err(FactQueryError::MirCapacity)
+        Ok(Ok(Elaboration { checks, cleanup: Some((plan, scalars)) }))
     }
 
     /// Returns the errors for what the calls of a body require and its own declaration promises, when the body doesn't

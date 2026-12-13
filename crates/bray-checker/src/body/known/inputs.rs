@@ -7,7 +7,7 @@ use crate::body::terms::{BodyTerms, TermsAt};
 /// An input of a body, as the clauses of its declaration speak of it.
 pub(in crate::body) struct BodyInput {
     /// What it held when the declaration started.
-    pub(super) entry: ExecutionCondition,
+    pub(in crate::body) entry: ExecutionCondition,
     /// What it holds when the body starts. Only where the body is a postcondition can the declaration have changed it.
     pub(super) start: ExecutionCondition,
     /// Where the body keeps it, when a reference in it leads to something that can change until the body completes.
@@ -16,13 +16,8 @@ pub(in crate::body) struct BodyInput {
 }
 
 impl BodyInput {
-    /// Returns the inputs of a body, from a receiver on, when its declaration has clauses. A postcondition also gets the
-    /// result, which comes last.
+    /// Returns the inputs of a body, from a receiver on. A postcondition also gets the result, which comes last.
     pub(in crate::body) fn of(unit: &MirUnit, terms: &BodyTerms<'_>, clauses: &BodyClauses<'_>) -> Vec<Self> {
-        if !clauses.say_something() {
-            return Vec::new();
-        }
-
         let result = clauses.completion.map(|completion| completion.result);
 
         // A body has no storage for a parameter that it never uses.

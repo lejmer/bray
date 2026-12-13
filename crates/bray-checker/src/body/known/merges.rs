@@ -86,7 +86,7 @@ impl BodyPremises<'_> {
                     continue;
                 };
 
-                let edges = merge
+                let mut edges = merge
                     .edges
                     .iter()
                     .map(|(from, values)| (self.after_edge(&known, *from, merge.block), values))
@@ -94,7 +94,9 @@ impl BodyPremises<'_> {
 
                 let failing = candidates
                     .extract_if(.., |candidate| {
-                        !edges.iter().all(|(facts, values)| self.holds_on_edge(facts, values, candidate))
+                        !edges
+                            .iter_mut()
+                            .all(|(facts, values)| self.holds_on_edge(facts, values, candidate))
                     })
                     .collect::<Vec<_>>();
 
@@ -118,13 +120,13 @@ impl BodyPremises<'_> {
     }
 
     /// Whether an edge into a merge establishes a condition over the names that paths meet with there.
-    fn holds_on_edge(&self, facts: &Facts, values: &MetValues, (condition, holds): &Fact) -> bool {
+    fn holds_on_edge(&self, facts: &mut Facts, values: &MetValues, (condition, holds): &Fact) -> bool {
         let condition = replace(condition, &|term| {
             values.iter().find(|(name, _)| name == term).map(|(_, value)| value.clone())
         });
 
         !condition.contains_unknown()
-            && (facts.decide(&condition, &self.groups) == Some(*holds) || facts.contradict(&self.groups))
+            && (self.decide(facts, &condition) == Some(*holds) || facts.contradict(&self.groups))
     }
 
     /// Adds what the body has to prove, as it is and for the values that changed variables have at a merge.
@@ -197,9 +199,13 @@ impl BodyPremises<'_> {
                 unreachable!("only the names of a body's values are visited");
             };
 
-            self.terms
-                .definition(*name)
-                .is_none_or(|block| block != merge.block && self.facts.dominates(block, merge.block))
+            match *name {
+                BodyValueName::Inside { .. } => false,
+                name => self
+                    .terms
+                    .definition(name)
+                    .is_none_or(|block| block != merge.block && self.facts.dominates(block, merge.block)),
+            }
         });
 
         exists && met
