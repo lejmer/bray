@@ -1201,7 +1201,7 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
 }
 
 #[test]
-fn imported_static_publication_only_exposes_the_selected_static() {
+fn imported_static_publication_keeps_what_is_known_about_statics() {
     for directive in ["", "@thread_local"] {
         for address in ["&TOKEN<N>", "&owner.marker"] {
             let provider = compilation(&format!(
@@ -1271,12 +1271,11 @@ fn imported_static_publication_only_exposes_the_selected_static() {
                 );
 
                 let diagnostics = consumer.check_diagnostics();
-                let valid = address != "&TOKEN<N>" || observed != "TOKEN<1>";
 
-                bray_testing::assert_goal_state_diagnostic_outcome(
-                    diagnostics,
-                    (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-                    format_args!("{directive}, {address}, {observed}"),
+                // Nothing may write through an address that comes from a shared borrow.
+                assert!(
+                    !diagnostics.has_errors(),
+                    "{directive}, {address}, {observed}: {diagnostics:#?}"
                 );
             }
         }

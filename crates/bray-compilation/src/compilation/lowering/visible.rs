@@ -1,4 +1,4 @@
-//! What the body check knows about the bodies of `const` functions and about default values.
+//! What the body check knows about the bodies of `const` functions, about default values and about statics.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -6,11 +6,13 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
     BodyClauses, BodyTypes, CalledBody, ConstantCallee, KnownCallees, Obligations, called_constants, declared_facts,
-    selection_facts,
+    gets_trusted_evidence, selection_facts,
 };
 use bray_checker::{CheckerRequestContext, ConstantCallTarget, TypeNormalizer};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_ir::{MirCallTarget, MirDefaultOwner, MirOperationId, MirOperationKind, MirUnit};
+use bray_ir::{
+    MirCallTarget, MirDefaultOwner, MirOperationId, MirOperationKind, MirStorageId, MirStorageKind, MirUnit,
+};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallImplementation, CallableContractClauseKind, CallableDefinitionId, CallableInstanceData,
     CallableSymbolId, ConstantTermId, ImplementationRequirementKey, SelfTypeContext, SymbolKind, TargetDependency,
@@ -27,7 +29,8 @@ use crate::compilation::binder::{
 };
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
 
-/// The lowered body of a `const` function or of a default value, with what its callers know about it.
+/// The lowered body of a `const` function, of a default value or of a static's initializer, with what those who get its
+/// result know about it.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(in crate::compilation) struct VisibleBody {
     /// The body before the body check.
@@ -74,7 +77,8 @@ impl Compilation {
         )
     }
 
-    /// Whether the callers of a unit know its body: it is a declared `const` function or a default value.
+    /// Whether those who get the result of a unit know its body: it is a declared `const` function, a default value or the
+    /// initializer of a static.
     pub(super) fn is_visible_body(
         &self,
         key: &BoundUnitKey,
@@ -82,7 +86,7 @@ impl Compilation {
     ) -> Result<bool, FactQueryError> {
         match self.body_callable(key)? {
             Some(callable) => self.declares_constant_callable(definition(callable), cancellation),
-            None => Ok(key.kind() == BoundUnitKind::RuntimeDefault),
+            None => Ok(key.kind() == BoundUnitKind::RuntimeDefault || key.is_static_initializer()),
         }
     }
 
@@ -92,9 +96,12 @@ impl Compilation {
         symbol: AnySymbolId,
         cancellation: &CancellationToken,
     ) -> Result<Option<Arc<PublishedUnitResult<Option<VisibleBody>>>>, FactQueryError> {
-        let key = match CallableDefinitionId::try_new(symbol) {
-            Some(callable) => self.callable_body_key(callable)?,
-            None => self.declared_unit_key(symbol, BoundUnitKind::RuntimeDefault)?,
+        let key = match symbol {
+            AnySymbolId::Static(declaration) => self.static_initializer_key(declaration)?,
+            _ => match CallableDefinitionId::try_new(symbol) {
+                Some(callable) => self.callable_body_key(callable)?,
+                None => self.declared_unit_key(symbol, BoundUnitKind::RuntimeDefault)?,
+            },
         };
 
         match key {
@@ -105,7 +112,7 @@ impl Compilation {
         }
     }
 
-    /// Returns what callers know about the body of a declaration in this package or in another one.
+    /// Returns what is known about the body of a declaration in this package or in another one.
     fn known_call_facts(
         &self,
         symbol: AnySymbolId,
@@ -159,10 +166,13 @@ impl Compilation {
             let named = called_constants(constants, mir, &clauses, predicates.values())
                 .map_err(FactQueryError::SemanticValueStore)?;
 
-            let callees = KnownCallees::collect(constants, named, defaults.clone(), None, |callee| match callee {
-                ConstantCallee::Function(..) => Ok(None),
-                ConstantCallee::Constant(constant) => self.declared_constant(*constant, cancellation).map(Some),
-            })?;
+            let statics = BTreeMap::new();
+
+            let callees =
+                KnownCallees::collect(constants, named, defaults.clone(), statics, None, |callee| match callee {
+                    ConstantCallee::Function(..) => Ok(None),
+                    ConstantCallee::Constant(constant) => self.declared_constant(*constant, cancellation).map(Some),
+                })?;
 
             let types = self.check_unit(key, cancellation, |request| {
                 BodyTypes::new(request, mir, &clauses, predicates.values(), &callees)
@@ -177,8 +187,25 @@ impl Compilation {
                 targets = targets.union(&TargetInputs::new(width.map(TargetInput::Property)));
             }
 
-            Obligations::new(mir, facts, terms, constants, clauses, types, &callees)
-                .call_facts(boolean)
+            // Only a function can state what trusted evidence its result carries.
+            let has_evidence = key.kind() != BoundUnitKind::CallableBody && gets_trusted_evidence(mir, &callees);
+
+            let types = if has_evidence {
+                self.with_trusted_types(types, mir, &clauses, &callees, key, cancellation)?
+            } else {
+                types
+            };
+
+            let obligations = Obligations::new(mir, facts, terms, constants, clauses, types, &callees);
+            let facts = obligations.call_facts(boolean).map_err(FactQueryError::SemanticValueStore)?;
+
+            if !has_evidence {
+                return Ok(facts);
+            }
+
+            obligations
+                .result_evidence(boolean)
+                .map(|evidence| facts.with_evidence(evidence))
                 .map_err(FactQueryError::SemanticValueStore)
         })?;
 
@@ -316,7 +343,38 @@ impl Compilation {
         Ok(defaults)
     }
 
-    /// Returns what is known about the `const` functions and the default values that the proofs of a body speak of.
+    /// Returns what the initializers of a body's statics say about them.
+    fn static_values(
+        &self,
+        mir: &MirUnit,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeMap<MirStorageId, CallFacts>, FactQueryError> {
+        let constants = self.semantic_value_store()?;
+        let mut statics = BTreeMap::new();
+
+        for (id, storage) in mir.storages_with_ids() {
+            let MirStorageKind::Static(selection) = storage.kind() else {
+                continue;
+            };
+
+            let declaration = selection.template().declaration();
+
+            let Some(facts) = self.known_call_facts(declaration.into(), cancellation)? else {
+                continue;
+            };
+
+            let facts = facts
+                .map_conditions(|condition| constants.substitute_constant_term(condition, selection.substitution()))
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            statics.insert(id, facts);
+        }
+
+        Ok(statics)
+    }
+
+    /// Returns what is known about the `const` functions, the default values and the statics that the proofs of a body
+    /// speak of.
     pub(super) fn known_callees(
         &self,
         analysis: &BodyAnalysis<'_>,
@@ -331,7 +389,9 @@ impl Compilation {
 
         let own = analysis.own.map(CallableSymbolId::into_any);
 
-        let constraints = if called.is_empty() && analysis.defaults.is_empty() {
+        let statics = self.static_values(analysis.mir, cancellation)?;
+
+        let constraints = if called.is_empty() && analysis.defaults.is_empty() && statics.is_empty() {
             Vec::new()
         } else {
             self.check_unit(key, cancellation, |request| {
@@ -339,7 +399,9 @@ impl Compilation {
             })?
         };
 
-        KnownCallees::collect(constants, called, analysis.defaults.clone(), own, |callee| match callee {
+        let defaults = analysis.defaults.clone();
+
+        KnownCallees::collect(constants, called, defaults, statics, own, |callee| match callee {
             ConstantCallee::Function(callable, implementation) => {
                 self.called_constant(*callable, *implementation, &constraints, cancellation)
             }

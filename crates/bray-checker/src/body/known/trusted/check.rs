@@ -24,15 +24,9 @@ impl BodyPremises<'_> {
         &self,
         known: &KnownFacts,
     ) -> Result<Vec<UnprovenRequirement>, SemanticValueStoreError> {
-        let mut conditions = TrustedConditions::find(self, known)?;
-        let mut assumptions = Assumptions::default();
-        let mut found = conditions.find_evidence(&assumptions);
-        let mut unproven = conditions.unproven(&found, &assumptions, 0..conditions.goals.len());
+        let mut conditions = TrustedConditions::find(self, known, &self.terms.of_owners())?;
 
-        if !unproven.is_empty() {
-            (found, assumptions) = conditions.find_with_merges(found, &unproven);
-            unproven = conditions.unproven(&found, &assumptions, unproven);
-        }
+        let (found, assumptions, unproven) = conditions.prove_goals();
 
         let mut reported = unproven.clone();
 
@@ -52,13 +46,9 @@ impl BodyPremises<'_> {
 
         Ok(reported
             .into_iter()
-            .map(|goal| {
-                let goal = &conditions.goals[goal];
-
-                UnprovenRequirement {
-                    evidence_ends: flow.evidence_ends(&found, goal),
-                    ..goal.requirement.clone()
-                }
+            .map(|goal| UnprovenRequirement {
+                evidence_ends: flow.evidence_ends(&found, &conditions.goals[goal]),
+                ..conditions.requirements[goal].clone()
             })
             .collect())
     }
@@ -98,7 +88,7 @@ impl EvidenceFlow<'_, '_> {
             return Vec::new();
         }
 
-        let call = BodyLocation::Operation(goal.requirement.operation);
+        let call = goal.location;
         let block = premises.facts.block(call);
         let mut ends = BTreeSet::new();
 

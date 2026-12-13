@@ -5,7 +5,7 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind, LifecycleCallable, StoragePlan};
 use bray_checker::body::{
     BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes,
-    FinalizerPromise, Obligations, PredicateCondition, accesses_union_payload, calls_with_requirements,
+    FinalizerPromise, KnownCallees, Obligations, PredicateCondition, accesses_union_payload, calls_with_requirements,
     calls_with_trusted_requirements, changed_inputs, cleanup_plan, escaping_borrows, has_raw_accesses, raw_accesses,
     rejected_accesses, trusted_predicates, unproven_requirement_diagnostics,
 };
@@ -272,12 +272,7 @@ impl Compilation {
 
             // Only trusted evidence speaks of raw memory.
             let types = if calls_with_trusted_requirements(mir) {
-                let pointer_free = self.pointer_free_types(types.described())?;
-                let parameters = self.trusted_predicate_parameters(mir, &clauses, cancellation)?;
-
-                self.check_unit(key, cancellation, |request| {
-                    types.with_trusted(request, pointer_free, parameters)
-                })?
+                self.with_trusted_types(types, mir, &clauses, &callees, key, cancellation)?
             } else {
                 types
             };
@@ -435,12 +430,13 @@ impl Compilation {
         &self,
         mir: &MirUnit,
         clauses: &BodyClauses<'_>,
+        callees: &KnownCallees,
         cancellation: &CancellationToken,
     ) -> Result<BTreeMap<PredicateInstanceData, Vec<TypeId>>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let context = self.binding_context(cancellation)?;
 
-        trusted_predicates(values, mir, clauses)
+        trusted_predicates(values, mir, clauses, callees)
             .map_err(FactQueryError::SemanticValueStore)?
             .into_iter()
             .map(|predicate| {
@@ -458,6 +454,24 @@ impl Compilation {
                 Ok((predicate, parameters))
             })
             .collect()
+    }
+
+    /// Adds what the proofs of trusted conditions need to know about the types of a body.
+    pub(super) fn with_trusted_types(
+        &self,
+        types: BodyTypes,
+        mir: &MirUnit,
+        clauses: &BodyClauses<'_>,
+        callees: &KnownCallees,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<BodyTypes, FactQueryError> {
+        let pointer_free = self.pointer_free_types(types.described())?;
+        let parameters = self.trusted_predicate_parameters(mir, clauses, callees, cancellation)?;
+
+        self.check_unit(key, cancellation, |request| {
+            types.with_trusted(request, pointer_free, parameters)
+        })
     }
 
     /// Returns those of some types whose values lead to no raw memory.

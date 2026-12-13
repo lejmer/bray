@@ -89,6 +89,20 @@ pub fn calls_with_trusted_requirements(unit: &MirUnit) -> bool {
     })
 }
 
+/// Whether a body gets values that trusted evidence can stand for: from calls that promise it, or from default values.
+pub fn gets_trusted_evidence(unit: &MirUnit, callees: &KnownCallees) -> bool {
+    let is_promised = |call: ContractCall<'_>| {
+        let guarantees = call.behaviors.body().predicate_guarantees();
+
+        guarantees
+            .iter()
+            .any(|guarantee| guarantee.domain() == PredicateDomain::Trusted)
+    };
+
+    unit.operations().iter().filter_map(ContractCall::of).any(is_promised)
+        || callees.all_facts().any(|facts| !facts.evidence().is_empty())
+}
+
 /// Whether the body of a caller must prove what a callee requires.
 pub(super) fn needs_proof(requirement: &PredicateSemanticSummary, compile_time: bool) -> bool {
     requirement.domain() == PredicateDomain::Value && (compile_time || requirement.assertion().is_none())
@@ -218,6 +232,12 @@ impl<'body> Obligations<'body> {
         let established = self.premises.established(self.known()?, &inputs, &mut encoder)?;
 
         promised_facts(constants, &mut encoder, clauses, established)
+    }
+
+    /// Returns the trusted conditions about the result that the body establishes wherever it completes normally. They
+    /// hold for whoever gets the result.
+    pub fn result_evidence(&self, boolean_type: TypeId) -> Result<Vec<ConstantTermId>, SemanticValueStoreError> {
+        self.premises.result_evidence(self.known()?, boolean_type)
     }
 
     /// Decides a goal where it must hold. `None` means the facts neither prove nor refute it.

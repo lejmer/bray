@@ -44,7 +44,7 @@ impl Carrier {
 }
 
 /// Returns the part of a value that another value is, whatever else has changed in either of them.
-fn part_within(holder: &ExecutionCondition, value: &ExecutionCondition) -> Option<Vec<StorageProjection>> {
+pub(super) fn part_within(holder: &ExecutionCondition, value: &ExecutionCondition) -> Option<Vec<StorageProjection>> {
     let (base, parts) = overlay(holder);
 
     if base == overlay(value).0 {

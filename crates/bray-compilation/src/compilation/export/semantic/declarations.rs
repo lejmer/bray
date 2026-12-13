@@ -326,7 +326,7 @@ pub(super) fn export_default_semantics(
     Ok(())
 }
 
-/// Exports what callers know about the body of a `const` function or a default value.
+/// Exports what is known about the body of a `const` function, a default value or a static.
 pub(super) fn export_call_facts(
     compilation: &Compilation,
     symbol: AnySymbolId,

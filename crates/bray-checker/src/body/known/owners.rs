@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use bray_ir::{MirBlockId, MirOperationId, MirValueId};
+use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirValueId};
 use bray_symbols::{SemanticValueStoreError, TypeData};
 
 use super::find::{BlockFacts, BodyPremises, Fact, KnownFacts, OperationFacts};
@@ -21,12 +21,11 @@ pub(super) struct CallInputs {
 
 impl BodyPremises<'_> {
     /// Finds whose values the inputs are of each call of a `const` function that can return a borrow, and of each other
-    /// call
-    /// that `is_relevant` accepts.
+    /// operation that `is_relevant` accepts.
     pub(super) fn owners_of_calls(
         &self,
         owners: &BodyTerms<'_>,
-        is_relevant: impl Fn(&ContractCall<'_>) -> bool,
+        is_relevant: impl Fn(MirOperationId, &MirOperation) -> bool,
     ) -> HashMap<MirOperationId, CallInputs> {
         let mut found = HashMap::new();
 
@@ -45,8 +44,7 @@ impl BodyPremises<'_> {
 
                 if let BodyLocation::Operation(id) = location
                     && let operation = self.operation(id)
-                    && (ContractCall::of(operation).is_some_and(|call| is_relevant(&call))
-                        || self.can_return_borrow(id))
+                    && (is_relevant(id, operation) || self.can_return_borrow(id))
                 {
                     started = Some(StartedCall::new(id, operation, terms));
                 }

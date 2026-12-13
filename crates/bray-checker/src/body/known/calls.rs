@@ -1,8 +1,8 @@
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
-use bray_ir::{MirOperation, MirOperationId};
+use bray_ir::{MirOperation, MirOperationId, MirStorageId};
 use bray_symbols::{CallFacts, SemanticValueStore, SemanticValueStoreError};
 
 use super::find::Fact;
@@ -36,7 +36,9 @@ impl<'body> CalleeBodies<'body> {
             calls: RefCell::default(),
             conditions: RefCell::default(),
             operations: RefCell::default(),
-            numbered: Cell::new(0),
+            numbered: Cell::new(
+                u32::try_from(callees.statics().len()).expect("a body uses fewer than u32::MAX statics"),
+            ),
         }
     }
 
@@ -171,11 +173,36 @@ impl<'body> CalleeBodies<'body> {
         self.facts(facts, before, after, owners, number)
     }
 
+    /// Returns what is known about the value that an operation evaluates for an omitted argument or field.
+    pub(super) fn default_value(&self, id: MirOperationId) -> Option<&'body CallFacts> {
+        self.callees.default_value(id)
+    }
+
+    /// Returns what is known about the statics that the body uses.
+    pub(super) const fn statics(&self) -> &'body BTreeMap<MirStorageId, CallFacts> {
+        self.callees.statics()
+    }
+
+    /// Returns what the initializers say about the statics, given what each one holds when the body starts.
+    pub(super) fn of_statics(
+        &self,
+        held: impl Fn(MirStorageId) -> ExecutionCondition,
+    ) -> Result<Vec<Fact>, SemanticValueStoreError> {
+        let mut found = Vec::new();
+
+        // The first numbers belong to the statics.
+        for (number, (storage, facts)) in (0..).zip(self.callees.statics()) {
+            found.extend(self.facts(facts, &[], &[held(*storage)], None, number)?);
+        }
+
+        Ok(found)
+    }
+
     /// Returns what is known about the body of a `const` function that an operation calls, or about the value that it
     /// evaluates for an omitted argument, from the arguments before that one.
     pub(super) fn body_of(&self, id: MirOperationId, operation: &MirOperation) -> Option<&'body CallFacts> {
         let Some(call) = ContractCall::of(operation) else {
-            return self.callees.default_value(id);
+            return self.default_value(id);
         };
 
         let constant = call.constant()?;

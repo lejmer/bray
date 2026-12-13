@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use bray_ir::MirOperationId;
+use bray_ir::{MirOperation, MirOperationId};
 use bray_symbols::{
     ConstantBinaryOperation, ConstantTermData, ConstantTermId, PredicateDomain, PredicateSemanticSummary,
     SemanticValueStore, SemanticValueStoreError,
@@ -29,9 +29,8 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
     pub(super) fn find(
         premises: &'find BodyPremises<'body>,
         known: &'find KnownFacts,
+        owners: &BodyTerms<'_>,
     ) -> Result<Self, SemanticValueStoreError> {
-        let owners = premises.terms.of_owners();
-
         let mut conditions = Self {
             premises,
             known: Cow::Borrowed(known),
@@ -44,14 +43,16 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             ended_at_end: HashMap::new(),
             required: HashMap::new(),
             goals: Vec::new(),
+            requirements: Vec::new(),
             edges: HashMap::new(),
             held: HeldValues::default(),
         };
 
-        conditions.add_entry(&owners)?;
-        conditions.add_edges(&owners);
+        conditions.add_entry(owners)?;
+        conditions.add_statics(owners)?;
+        conditions.add_edges(owners);
 
-        let owned = premises.owners_of_calls(&owners, is_trusted_call);
+        let owned = premises.owners_of_calls(owners, |id, operation| premises.has_trusted_part(id, operation));
 
         for block in premises.facts.order() {
             let mut started = None;
@@ -76,7 +77,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         }
 
         conditions.add_scope_ends(&addressed);
-        conditions.find_held(&owners);
+        conditions.find_held(owners);
 
         if conditions.evidence.iter().any(|evidence| evidence.condition.names_owner()) {
             conditions.known = Cow::Owned(premises.with_owners(known, &owned, &conditions.edges)?);
@@ -137,6 +138,32 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         Ok(())
     }
 
+    /// Adds what the initializers of the body's statics establish about them.
+    fn add_statics(&mut self, owners: &BodyTerms<'_>) -> Result<(), SemanticValueStoreError> {
+        let premises = self.premises;
+
+        for (storage, facts) in premises.callees.statics() {
+            if facts.evidence().is_empty() {
+                continue;
+            }
+
+            let read = premises.static_operand(*storage);
+            let held = [premises.terms.operand_at_entry(&read)];
+            let owner = [owners.operand_at_entry(&read)];
+
+            for condition in facts.evidence() {
+                for part in self.parts_of(*condition, (&held, None), (&owner, None))? {
+                    // Other code has run since and may have changed the memory that a static leads to.
+                    let found = self.add_evidence(part).filter(|id| self.evidence[id.index()].claims.is_empty());
+
+                    self.entry.extend(found);
+                }
+            }
+        }
+
+        Ok(())
+    }
+
     /// Adds what the names that paths meet with stand for, both by what the values contain and by their owner.
     fn add_edges(&mut self, owners: &BodyTerms<'_>) {
         for block in self.premises.facts.order() {
@@ -185,12 +212,12 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         let operation = self.premises.operation(id);
 
-        if let Some(call) = ContractCall::of(operation)
-            && is_trusted_call(&call)
-        {
+        if self.premises.has_trusted_part(id, operation) {
             let call_started = StartedCall::new(id, operation, terms);
 
-            self.start_call(id, &call, &call_started, &owned[&id])?;
+            if let Some(call) = ContractCall::of(operation) {
+                self.start_call(id, &call, &call_started, &owned[&id])?;
+            }
 
             *started = Some(call_started);
         }
@@ -241,46 +268,54 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             self.steps.entry(BodyLocation::Operation(id)).or_default().changes.extend(ends);
             self.required.entry(id).or_default().push(self.goals.len());
 
-            self.goals.push(Goal {
-                required,
-                evidence,
-                requirement: UnprovenRequirement {
-                    operation: id,
-                    source: source(self.premises.unit, BodyLocation::Operation(id)),
-                    callable: call.callable(),
-                    cleanup: call.is_cleanup(),
-                    trusted: true,
-                    condition: predicate.condition(),
-                    evidence_ends: Vec::new(),
-                },
+            let location = BodyLocation::Operation(id);
+
+            self.goals.push(Goal { location, required, evidence });
+
+            self.requirements.push(UnprovenRequirement {
+                operation: id,
+                source: source(self.premises.unit, location),
+                callable: call.callable(),
+                cleanup: call.is_cleanup(),
+                trusted: true,
+                condition: predicate.condition(),
+                evidence_ends: Vec::new(),
             });
         }
 
         Ok(())
     }
 
-    /// Adds what a call promises once it has completed.
+    /// Adds what a call promises once it has completed, or what an omitted argument or field gets with its default.
     fn complete_call(
         &mut self,
         call: &StartedCall,
         terms: &TermsAt<'_>,
         owned: &CallInputs,
     ) -> Result<(), SemanticValueStoreError> {
-        let contract =
-            ContractCall::of(self.premises.operation(call.operation)).expect("a started call has a contract");
+        let premises = self.premises;
 
-        if !contract.completes {
-            return Ok(());
-        }
+        let promised = match ContractCall::of(premises.operation(call.operation)) {
+            Some(contract) if !contract.completes => return Ok(()),
+            Some(contract) => {
+                let guarantees = contract.behaviors.body().predicate_guarantees().iter();
+
+                guarantees
+                    .filter(|predicate| is_trusted(predicate))
+                    .filter_map(|predicate| predicate.condition())
+                    .collect()
+            }
+            None => {
+                let default = premises.callees.default_value(call.operation);
+
+                default.map_or_else(Vec::new, |facts| facts.evidence().to_vec())
+            }
+        };
 
         let before = call.before();
-        let after = call.after(self.premises, terms);
+        let after = call.after(premises, terms);
 
-        for predicate in contract.behaviors.body().predicate_guarantees() {
-            let (true, Some(condition)) = (is_trusted(predicate), predicate.condition()) else {
-                continue;
-            };
-
+        for condition in promised {
             let parts = self.parts_of(condition, (&after, Some(&before)), (&owned.after, Some(&owned.before)))?;
 
             let found = parts.into_iter().filter_map(|part| self.add_evidence(part)).collect::<Vec<_>>();
@@ -297,7 +332,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
     /// Returns the conditions that a condition of a contract is made of. The inputs come with what they were when the
     /// call started, when that is known apart.
-    fn parts_of(
+    pub(super) fn parts_of(
         &self,
         condition: ConstantTermId,
         (current, entry): (&[ExecutionCondition], Option<&[ExecutionCondition]>),
@@ -399,15 +434,22 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
     }
 }
 
-fn is_trusted(predicate: &PredicateSemanticSummary) -> bool {
-    predicate.domain() == PredicateDomain::Trusted
+impl BodyPremises<'_> {
+    /// Whether an operation is a call that requires or promises a trusted condition, or gives a default value that one
+    /// holds for.
+    fn has_trusted_part(&self, id: MirOperationId, operation: &MirOperation) -> bool {
+        let Some(call) = ContractCall::of(operation) else {
+            return self.callees.default_value(id).is_some_and(|facts| !facts.evidence().is_empty());
+        };
+
+        let requires = call.behaviors.invocation().predicate_requirements().iter().any(is_trusted);
+
+        requires || call.completes && call.behaviors.body().predicate_guarantees().iter().any(is_trusted)
+    }
 }
 
-/// Whether a call requires or promises a trusted condition.
-fn is_trusted_call(call: &ContractCall<'_>) -> bool {
-    let requires = call.behaviors.invocation().predicate_requirements().iter().any(is_trusted);
-
-    requires || call.completes && call.behaviors.body().predicate_guarantees().iter().any(is_trusted)
+fn is_trusted(predicate: &PredicateSemanticSummary) -> bool {
+    predicate.domain() == PredicateDomain::Trusted
 }
 
 /// Returns the conditions that all have to hold for a condition to hold.

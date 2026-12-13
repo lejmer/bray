@@ -262,7 +262,7 @@ impl<I: SemanticIds> CallableContractRecord<I> {
     }
 }
 
-/// What callers know about the body of one `const` function or default value.
+/// What is known about the body of one `const` function, default value or static.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct CallFactsRecord<I: SemanticIds = SymbolIds> {
     pub(crate) owner: I::Symbol<AnySymbolId>,
@@ -281,7 +281,7 @@ impl<I: SemanticIds> CallFactsRecord<I> {
         Self { owner, facts }
     }
 
-    /// Returns the function or the provider of the default value.
+    /// Returns the function, the provider of the default value or the static.
     pub const fn owner(&self) -> &I::Symbol<AnySymbolId> {
         &self.owner
     }

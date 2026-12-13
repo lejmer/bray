@@ -1,4 +1,5 @@
-//! An importing package reads `const` bodies and default values like the package that declares them.
+//! An importing package reads `const` bodies, default values and the initializers of statics like the package that
+//! declares them.
 
 use bray_diagnostics::DiagnosticKind;
 
@@ -120,6 +121,130 @@ const OWNER_CONSUMER: &str = r#"
     func second() { let owner = {api}seal(); {api}inspect({api}chosen(&owner, first = false)); }
 "#;
 
+const STATICS: &str = r#"
+    module api;
+
+    struct Limits { low: u32; high: u32; size: u32 = 4; }
+
+    const CAP: u32 = 10;
+
+    const func up_to(pos high: u32) -> Limits { return { low = CAP, high = high }; }
+
+    static LIMITS: Limits = { low = 3, high = 90 };
+    static CALLED: Limits = up_to(7);
+    static SIZED<const N: u32>: Limits = up_to(N);
+    static COUNT: u32 = CAP + 80;
+
+    func small(pos value: u32) requires(value <= 10) {}
+    func at_most<const N: u32>(pos value: u32) requires(value <= N) {}
+"#;
+
+const STATICS_CONSUMER: &str = r#"
+    extern func change();
+
+    func read()
+    {
+        let limits = &{api}LIMITS;
+        change();
+        {api}small(limits.low);
+        {api}small({api}LIMITS.size);
+        {api}small({api}CALLED.low);
+        {api}small({api}CALLED.high);
+        {api}at_most<90>({api}COUNT);
+    }
+
+    func sized()
+    {
+        {api}small({api}SIZED<8>.high);
+        {api}small({api}SIZED<80>.high);
+    }
+
+    func generic<const N: u32>() { {api}at_most<N>({api}SIZED<N>.high); }
+    func high() { {api}small({api}LIMITS.high); }
+    func count() { {api}small({api}COUNT); }
+"#;
+
+const STATIC_OWNERS: &str = r#"
+    trusted module api;
+
+    struct Marker {}
+    struct Owner { mark: Marker; other: Marker; id: u32; }
+    struct Holder { owner: Owner; count: u32; }
+    struct Kit { owner: Owner = seal(5); }
+    struct Region { start: DataPointer<u8>?; }
+
+    trusted predicate sealed(marker: &Marker, id: u32);
+    trusted predicate filled(region: &Region);
+
+    trusted const func seal(pos id: u32) -> Owner
+        ensures(trusted sealed(marker = &result.mark, id = id), result.id == id)
+        executes(pure, total)
+    {
+        return { mark = Marker {}, other = Marker {}, id = id };
+    }
+
+    const func plain(pos id: u32) -> Owner { return { mark = Marker {}, other = Marker {}, id = id }; }
+
+    trusted const func region() -> Region
+        ensures(trusted filled(region = &result))
+        executes(pure, total)
+    {
+        return { start = none };
+    }
+
+    static DIRECT: Owner = seal(5);
+    static BLOCK: Owner = { let owner = seal(5); yield owner; };
+    static CHOSEN<const N: u32>: Owner = if N > 5 { yield seal(5); } else { yield seal(5); };
+    static PARTIAL<const N: u32>: Owner = if N > 5 { yield seal(5); } else { yield plain(5); };
+    static HELD: Holder = { owner = seal(5), count = 2 };
+    static SIZED<const N: u32>: Owner = seal(N);
+    static PLAIN: Owner = plain(5);
+    static REGION: Region = region();
+
+    func inspect(pos marker: &Marker, pos id: u32 = 5) requires(trusted sealed(marker = marker, id = id)) {}
+    func inspect_all(pos owner: &Owner) requires(trusted sealed(marker = &owner.mark, id = owner.id)) {}
+    func read(pos region: &Region) requires(trusted filled(region = region)) {}
+
+    func sealed_default(owner: Owner = seal(5)) requires(trusted sealed(marker = &owner.mark, id = 5)) {}
+    func earlier_default(id: u32, owner: Owner = seal(id)) requires(trusted sealed(marker = &owner.mark, id = id)) {}
+    func plain_default(owner: Owner = plain(5)) requires(trusted sealed(marker = &owner.mark, id = 5)) {}
+"#;
+
+const STATIC_OWNERS_CONSUMER: &str = r#"
+    extern func change();
+
+    func statics()
+    {
+        {api}inspect(&{api}DIRECT.mark);
+        change();
+        {api}inspect(&{api}DIRECT.mark);
+        {api}inspect_all(&{api}DIRECT);
+        {api}inspect(&{api}BLOCK.mark);
+        {api}inspect(&{api}CHOSEN<8>.mark);
+        {api}inspect(&{api}HELD.owner.mark);
+        {api}inspect(&{api}SIZED<7>.mark, 7);
+        {api}inspect(&{api}SIZED<5>.mark);
+    }
+
+    func generic<const N: u32>() { {api}inspect(&{api}SIZED<N>.mark, N); }
+    func part() { {api}inspect(&{api}DIRECT.other); }
+    func partial() { {api}inspect(&{api}PARTIAL<8>.mark); }
+    func instance() { {api}inspect(&{api}SIZED<7>.mark, 8); }
+    func plain_value() { {api}inspect(&{api}PLAIN.mark); }
+    func memory() { {api}read(&{api}REGION); }
+
+    func defaults()
+    {
+        {api}sealed_default();
+        {api}earlier_default(id = 9);
+
+        let kit = {api}Kit {};
+        {api}inspect(&kit.owner.mark);
+    }
+
+    func plain_argument() { {api}plain_default(); }
+"#;
+
 /// Checks which calls of a consumer have an unproven requirement, in the package of its provider and in another one.
 fn assert_unproven(provider: &str, consumer: &str, usings: &str, kind: DiagnosticKind, calls: &[&str]) {
     let compiled = compilation(provider);
@@ -190,5 +315,38 @@ fn an_importing_package_knows_which_value_a_const_function_returns_a_borrow_of()
         "",
         DiagnosticKind::CheckingTrustedObligationNotProven,
         &["{api}inspect({api}chosen(&owner, first = false))"],
+    );
+}
+
+#[test]
+fn an_importing_package_knows_the_values_of_statics() {
+    assert_unproven(
+        STATICS,
+        STATICS_CONSUMER,
+        "",
+        DiagnosticKind::CheckingRequirementNotProven,
+        &[
+            "{api}small({api}SIZED<80>.high)",
+            "{api}small({api}LIMITS.high)",
+            "{api}small({api}COUNT)",
+        ],
+    );
+}
+
+#[test]
+fn an_importing_package_knows_the_trusted_evidence_in_statics_and_default_values() {
+    assert_unproven(
+        STATIC_OWNERS,
+        STATIC_OWNERS_CONSUMER,
+        "",
+        DiagnosticKind::CheckingTrustedObligationNotProven,
+        &[
+            "{api}inspect(&{api}DIRECT.other)",
+            "{api}inspect(&{api}PARTIAL<8>.mark)",
+            "{api}inspect(&{api}SIZED<7>.mark, 8)",
+            "{api}inspect(&{api}PLAIN.mark)",
+            "{api}read(&{api}REGION)",
+            "{api}plain_default()",
+        ],
     );
 }

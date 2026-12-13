@@ -88,7 +88,7 @@ impl TrustedConditions<'_, '_> {
 
         for goal in goals {
             let goal = &self.goals[*goal];
-            let block = self.premises.facts.block(BodyLocation::Operation(goal.requirement.operation));
+            let block = self.premises.facts.block(goal.location);
 
             for condition in &goal.required {
                 self.add_merge_conditions(condition, block, &mut seen, &mut Vec::new(), &mut wanted);

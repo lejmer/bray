@@ -107,7 +107,7 @@ fn static_initializers_preserve_only_established_owner_authority() {
         (
             "create()",
             "let address = core.memory.address_of<Owner>(&OWNER); publish(address); change();",
-            false,
+            true,
         ),
     ] {
         let source = format!(

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator;
-use bray_ir::{MirBlockId, MirOperand, MirPatternPredicate, MirSwitchCase, MirTerminatorKind};
+use bray_ir::{MirBlockId, MirOperand, MirPatternPredicate, MirPlace, MirStorageId, MirSwitchCase, MirTerminatorKind};
 use bray_symbols::{ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueKind, SemanticValueStoreError};
 
 use hashbrown::HashMap;
@@ -39,11 +39,25 @@ enum Moment {
 
 impl BodyPremises<'_> {
     /// Returns what held when the body started: its own `requires`, whether the caller proved them or they were
-    /// asserted.
+    /// asserted, and what the initializers of its statics establish.
     pub(super) fn entry_facts(&self) -> Result<Vec<Fact>, SemanticValueStoreError> {
         let conditions = self.entry_conditions()?;
 
-        Ok(conditions.iter().flat_map(|condition| self.held(condition)).collect())
+        let mut facts = conditions.iter().flat_map(|condition| self.held(condition)).collect::<Vec<_>>();
+
+        facts.extend(
+            self.callees
+                .of_statics(|storage| self.terms.operand_at_entry(&self.static_operand(storage)))?,
+        );
+
+        Ok(facts)
+    }
+
+    /// Returns the operand that reads a static whole.
+    pub(super) fn static_operand(&self, storage: MirStorageId) -> MirOperand {
+        let ty = self.unit.storage(storage).expect("a static of the body has storage").ty();
+
+        MirOperand::Move(MirPlace::new(storage, [], ty))
     }
 
     /// Returns the conditions that held when the body started, with their trusted parts.

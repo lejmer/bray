@@ -11,7 +11,25 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 pub(super) type CountedClaim = (PredicateDefinitionSymbolId, GenericSubstitutionId);
 
 impl TrustedConditions<'_, '_> {
-    /// Returns those of some goals that no evidence establishes where their call starts.
+    /// Finds the evidence of the body, with what its merges have to keep for the goals, and the goals that it doesn't
+    /// establish.
+    pub(super) fn prove_goals(&mut self) -> (FoundEvidence, Assumptions, Vec<usize>) {
+        let assumptions = Assumptions::default();
+        let found = self.find_evidence(&assumptions);
+        let unproven = self.unproven(&found, &assumptions, 0..self.goals.len());
+
+        if unproven.is_empty() {
+            return (found, assumptions, unproven);
+        }
+
+        let (found, assumptions) = self.find_with_merges(found, &unproven);
+
+        let unproven = self.unproven(&found, &assumptions, unproven);
+
+        (found, assumptions, unproven)
+    }
+
+    /// Returns those of some goals that no evidence establishes where they have to hold.
     pub(super) fn unproven(
         &self,
         found: &FoundEvidence,
@@ -23,12 +41,11 @@ impl TrustedConditions<'_, '_> {
         let mut goals = goals.into_iter().peekable();
 
         while let Some(first) = goals.next() {
-            let operation = self.goals[first].requirement.operation;
-            let location = BodyLocation::Operation(operation);
-            let mut at_call = vec![first];
+            let location = self.goals[first].location;
+            let mut together = vec![first];
 
-            while let Some(goal) = goals.next_if(|goal| self.goals[*goal].requirement.operation == operation) {
-                at_call.push(goal);
+            while let Some(goal) = goals.next_if(|goal| self.goals[*goal].location == location) {
+                together.push(goal);
             }
 
             let standing = found.standing_at(&flow, location);
@@ -43,7 +60,7 @@ impl TrustedConditions<'_, '_> {
 
             let mut facts = None;
 
-            unproven.extend(at_call.into_iter().filter(|goal| {
+            unproven.extend(together.into_iter().filter(|goal| {
                 let required = &self.goals[*goal].required;
 
                 // A requirement is often evidence word for word, and then needs no proof.

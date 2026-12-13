@@ -284,7 +284,7 @@ impl InterfaceSemantics {
 
         let inputs = usize::try_from(facts.inputs()).expect("the number of inputs fits the address space");
 
-        for condition in facts.conditions() {
+        for condition in facts.conditions().iter().chain(facts.evidence()) {
             self.validate_execution_term(*condition, inputs, true, surface)?;
         }
 
