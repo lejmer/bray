@@ -257,7 +257,7 @@ impl BodyPremises<'_> {
     }
 
     /// Returns the condition a pattern test of `subject` checks. Shape tests say nothing a proof reads.
-    fn pattern_test(
+    pub(super) fn pattern_test(
         &self,
         at: BodyLocation,
         subject: &MirOperand,
@@ -421,6 +421,6 @@ pub(super) fn equal_names<'a>(edges: impl IntoIterator<Item = &'a MetValues>) ->
     equal
 }
 
-fn not(condition: ExecutionCondition) -> ExecutionCondition {
+pub(super) fn not(condition: ExecutionCondition) -> ExecutionCondition {
     ExecutionCondition::operation(BoundOperator::LogicalNot, vec![condition])
 }

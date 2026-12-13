@@ -67,8 +67,8 @@ pub use unit::{
     MirGeneratedLifecycleRole, MirImportedExecutableKey, MirInlineParameters, MirMatchedEnds,
     MirReconstructionMappings, MirReverseLoop, MirScopeEnd, MirUnit, MirUnitBuilder, MirUnitKey, MirUnitKind,
     MirValidationError, MirValidationSite, MirValidationSubject, MirValueEnd, ReachOwnedTarget,
-    append_cleanup_continuation, elaborate_cleanup, inline_call, predicate_borrows, prune_cleanup, reachable_blocks,
-    reconstruct_reachable, reconstruct_with_edits, unobservable_shields,
+    append_cleanup_continuation, elaborate_cleanup, inline_call, possible_routes, predicate_borrows, prune_cleanup,
+    reachable_blocks, reconstruct_reachable, reconstruct_with_edits, unobservable_shields,
 };
 pub use value::{MirImmediateValue, MirOperand, MirValue, MirValueOrigin};
 pub use walk::{MirVisitControl, MirVisitor, for_each_operation_storage, for_each_terminator_storage, walk_mir_unit};

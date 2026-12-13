@@ -242,7 +242,7 @@ impl Compilation {
         let own_clauses = self.own_clauses(key, cancellation)?;
         let has_postconditions = own_clauses.has_postconditions;
 
-        // Only postconditions, the requirements of calls, the completion of finalizers, asserted checks and union payloads
+        // Only postconditions, execution promises, the requirements of calls, the completion of finalizers, asserted checks and union payloads
         // need proofs, so other bodies skip their clauses.
         let needs_proofs = own_clauses.needs_proofs()
             || !finalizers.is_empty()
@@ -330,7 +330,13 @@ impl Compilation {
         let checks = obligations.decided_checks().map_err(FactQueryError::SemanticValueStore)?;
 
         if mir.cleanup_candidates().is_empty() {
-            return Ok(Ok(Elaboration { checks, cleanup: None }));
+            let errors = self.promise_errors(analysis, key, &own_clauses.promises, &obligations, None, cancellation)?;
+
+            return Ok(if errors.is_empty() {
+                Ok(Elaboration { checks, cleanup: None })
+            } else {
+                Err(errors)
+            });
         }
 
         let flag = self.scalar_type(RepresentationRole::ScalarBool)?;
@@ -355,6 +361,13 @@ impl Compilation {
         };
 
         let plan = cleanup_plan(&ownership, &obligations, &types).map_err(FactQueryError::SemanticValueStore)?;
+
+        let errors =
+            self.promise_errors(analysis, key, &own_clauses.promises, &obligations, Some(&plan), cancellation)?;
+
+        if !errors.is_empty() {
+            return Ok(Err(errors));
+        }
 
         let length = self.scalar_type(RepresentationRole::ScalarUsize)?;
 

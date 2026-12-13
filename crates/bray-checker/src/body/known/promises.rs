@@ -1,0 +1,432 @@
+use bray_bound_tree::BoundOperator;
+use bray_ir::{
+    MirBinaryOperator, MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
+    MirStorageId,
+};
+use bray_symbols::{ConstantTermId, ConstantValueData, ConstantValueKind, SemanticValueStoreError, TypeId};
+use num_bigint::BigInt;
+
+use super::find::{BodyPremises, Fact, KnownFacts};
+use super::operations::StartedCall;
+use super::paths::not;
+use crate::body::accesses::source;
+use crate::body::dataflow::BodyLocation;
+use crate::body::promises::{Breach, BrokenPromise, EndingGuard, Excuse, PromisedEntries, selects_element};
+use crate::body::terms::TermsAt;
+use crate::execution_guarantees::{ExecutionDescriptorKind, array_length, decode_condition};
+use crate::{ExecutionCondition, ExecutionConditionKind};
+
+/// Conditions that show a promise together. Each group is enough on its own.
+type Alternatives = Vec<Vec<ExecutionCondition>>;
+
+/// A breach that still needs a proof, for one of the promises it breaks.
+struct Open<'breach> {
+    promise: usize,
+    breach: &'breach Breach,
+    entry: Vec<ExecutionCondition>,
+    alternatives: Alternatives,
+}
+
+impl BodyPremises<'_> {
+    /// Returns the promises that nothing known about the body keeps, with what breaks them.
+    pub(in crate::body) fn broken_promises(
+        &self,
+        known: &KnownFacts,
+        breaches: &[Breach],
+    ) -> Result<Vec<BrokenPromise>, SemanticValueStoreError> {
+        let inputs = self.inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
+        let mut open = Vec::new();
+
+        for breach in breaches {
+            let alternatives = self.alternatives(breach)?;
+
+            for (position, promise) in self.clauses.promises.iter().enumerate() {
+                if promise.property != breach.property {
+                    continue;
+                }
+
+                let entry = self.decoded(&promise.entry, &inputs)?;
+
+                let unproven = Open {
+                    promise: position,
+                    breach,
+                    entry,
+                    alternatives: alternatives.clone(),
+                };
+
+                if !self.keeps(known, &unproven) {
+                    open.push(unproven);
+                }
+            }
+        }
+
+        if !open.is_empty() {
+            let goals = open.iter().flat_map(|open| self.goals(open)).collect::<Vec<_>>();
+
+            // A merge on the way may keep what the promises need.
+            if !goals.is_empty() {
+                let known = self.find_with_merges(known.clone(), goals)?;
+
+                open.retain(|open| !self.keeps(&known, open));
+            }
+        }
+
+        Ok(open
+            .into_iter()
+            .map(|open| BrokenPromise {
+                promise: open.promise,
+                source: source(self.unit, open.breach.location),
+                cause: open.breach.cause,
+            })
+            .collect())
+    }
+
+    /// Whether the facts show that a breach doesn't happen while its promise holds.
+    fn keeps(&self, known: &KnownFacts, open: &Open<'_>) -> bool {
+        let mut facts = self.at(known, open.breach.location);
+
+        for condition in &open.entry {
+            self.held(condition).for_each(|fact| self.add(&mut facts, &fact));
+        }
+
+        facts.contradict(&self.groups)
+            || open
+                .alternatives
+                .iter()
+                .any(|conditions| conditions.iter().all(|condition| self.prove(&mut facts, condition)))
+    }
+
+    /// Returns the conditions whose proof at a merge would help to keep a promise.
+    fn goals(&self, open: &Open<'_>) -> Vec<ExecutionCondition> {
+        let mut goals = open.alternatives.iter().flatten().cloned().collect::<Vec<_>>();
+
+        // A place that control doesn't reach has no condition of its own. It isn't reached when the branch that leads to
+        // it isn't taken.
+        if open.breach.excuse == Excuse::Unreached {
+            goals.extend(self.nearest_branch(self.facts.block(open.breach.location)).into_iter().map(
+                |(condition, holds)| {
+                    if holds {
+                        not(condition)
+                    } else {
+                        condition
+                    }
+                },
+            ));
+        }
+
+        let guarded = |goal: ExecutionCondition| {
+            if open.entry.is_empty() {
+                return goal;
+            }
+
+            let mut cases = open.entry.iter().cloned().map(not).collect::<Vec<_>>();
+
+            cases.push(goal);
+
+            ExecutionCondition::operation(BoundOperator::LogicalOr, cases)
+        };
+
+        goals.into_iter().map(guarded).filter(|goal| !goal.contains_unknown()).collect()
+    }
+
+    /// Returns what the last branch on every path to a block says.
+    fn nearest_branch(&self, mut block: MirBlockId) -> Vec<Fact> {
+        while let Some(dominator) = self.facts.immediate_dominator(block) {
+            if self.facts.predecessors(block) == [dominator] {
+                let facts = self.edge_facts(dominator, block);
+
+                if !facts.is_empty() {
+                    return facts;
+                }
+            }
+
+            block = dominator;
+        }
+
+        Vec::new()
+    }
+
+    /// Returns what would show that the location of a breach keeps the property, other than that control never gets there.
+    fn alternatives(&self, breach: &Breach) -> Result<Alternatives, SemanticValueStoreError> {
+        match &breach.excuse {
+            Excuse::Unreached => Ok(Vec::new()),
+            Excuse::Promised(entries) => self
+                .terms
+                .at(breach.location, |terms| self.promised(breach.location, entries, terms)),
+            Excuse::Ended(values) => {
+                let mut conditions = Vec::new();
+
+                for (place, guard) in values {
+                    self.add_guard(breach.location, place, guard, &mut conditions)?;
+                }
+
+                Ok(vec![conditions])
+            }
+            Excuse::InRange => Ok(vec![
+                self.terms.at(breach.location, |terms| self.in_range(breach.location, terms)),
+            ]),
+        }
+    }
+
+    /// Adds the conditions under which the end of a value keeps the property.
+    fn add_guard(
+        &self,
+        location: BodyLocation,
+        place: &MirPlace,
+        guard: &EndingGuard,
+        conditions: &mut Vec<ExecutionCondition>,
+    ) -> Result<(), SemanticValueStoreError> {
+        match guard {
+            EndingGuard::Promised(entries) => {
+                let value = self.terms.at(location, |terms| terms.place(place));
+
+                let domains = entries
+                    .iter()
+                    .map(|entry| Ok(all_of(self.decoded(entry, std::slice::from_ref(&value))?)))
+                    .collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
+
+                conditions.push(ExecutionCondition::operation(BoundOperator::LogicalOr, domains));
+            }
+            EndingGuard::Unmatched(patterns) => {
+                let subject = MirOperand::Copy(place.clone());
+
+                conditions.extend(patterns.iter().map(|pattern| {
+                    self.pattern_test(location, &subject, *pattern)
+                        .map_or_else(ExecutionCondition::unknown, not)
+                }));
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Returns the entry conditions of the domains in which the callee of a call promises the property.
+    fn promised(
+        &self,
+        location: BodyLocation,
+        entries: &PromisedEntries,
+        terms: &TermsAt<'_>,
+    ) -> Result<Alternatives, SemanticValueStoreError> {
+        let BodyLocation::Operation(id) = location else {
+            panic!("only an operation calls something with a contract");
+        };
+
+        let arguments = StartedCall::new(id, self.operation(id), terms).before();
+
+        entries.iter().map(|entry| self.decoded(entry, &arguments)).collect()
+    }
+
+    /// Returns the conditions that some terms state about the given inputs.
+    fn decoded(
+        &self,
+        terms: &[ConstantTermId],
+        inputs: &[ExecutionCondition],
+    ) -> Result<Vec<ExecutionCondition>, SemanticValueStoreError> {
+        terms
+            .iter()
+            .map(|term| decode_condition(self.constants, *term, inputs))
+            .collect()
+    }
+
+    /// Returns the conditions under which the operands of a location are in the range it is defined for.
+    fn in_range(&self, location: BodyLocation, terms: &TermsAt<'_>) -> Vec<ExecutionCondition> {
+        let mut conditions = Vec::new();
+
+        let mut selected = |storage, projections: &[MirProjection], effect| {
+            if selects_element(projections, effect) {
+                self.add_selected_range(storage, projections, terms, &mut conditions);
+            }
+        };
+
+        match location {
+            BodyLocation::Operation(id) => {
+                let kind = self.operation(id).kind();
+
+                kind.for_each_place_effect(&mut selected);
+
+                if let MirOperationKind::Binary { operator, left, right } = kind {
+                    self.add_defined_operands(*operator, left, right, terms, &mut conditions);
+                }
+            }
+            BodyLocation::Terminator(block) => {
+                self.block(block).terminator().kind().for_each_place_effect(&mut selected);
+            }
+        }
+
+        conditions
+    }
+
+    /// Adds the conditions under which the elements and ranges that a place selects exist.
+    fn add_selected_range(
+        &self,
+        storage: MirStorageId,
+        projections: &[MirProjection],
+        terms: &TermsAt<'_>,
+        conditions: &mut Vec<ExecutionCondition>,
+    ) {
+        for (position, projection) in projections.iter().enumerate() {
+            let length = || {
+                let whole = MirPlace::new(storage, projections[..position].iter().cloned(), projection.source_type());
+
+                self.slice_extent(&whole, terms)
+                    .or_else(|| self.length(&terms.place(&whole), projection.source_type()))
+                    .unwrap_or_else(ExecutionCondition::unknown)
+            };
+
+            let at_most = |operator, value: &MirOperand, limit| compare(operator, terms.operand(value), limit);
+
+            match projection.kind() {
+                MirProjectionKind::Index(index) => {
+                    self.add_not_negative(index, terms, conditions);
+                    conditions.push(at_most(BoundOperator::Less, index, length()));
+                }
+                MirProjectionKind::ElementFromStart(index) | MirProjectionKind::ElementFromEnd(index) => {
+                    conditions.push(self.length.map_or_else(ExecutionCondition::unknown, |(_, returned)| {
+                        compare(BoundOperator::Less, integer(returned.ty, BigInt::from(*index)), length())
+                    }));
+                }
+                MirProjectionKind::Slice { start, end } => {
+                    if let Some(start) = start.as_ref().or(end.as_ref()) {
+                        self.add_not_negative(start, terms, conditions);
+                    }
+
+                    if let Some(start) = start {
+                        let end = end.as_ref().map_or_else(length, |end| terms.operand(end));
+
+                        conditions.push(at_most(BoundOperator::LessEqual, start, end));
+                    }
+
+                    if let Some(end) = end {
+                        conditions.push(at_most(BoundOperator::LessEqual, end, length()));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Adds the conditions under which an operator on integers is defined. Other numbers have no such conditions.
+    fn add_defined_operands(
+        &self,
+        operator: MirBinaryOperator,
+        left: &MirOperand,
+        right: &MirOperand,
+        terms: &TermsAt<'_>,
+        conditions: &mut Vec<ExecutionCondition>,
+    ) {
+        let Some(range) = self.groups.types().range(&terms.operand(left)).cloned() else {
+            return;
+        };
+
+        let is_not = |operand: &MirOperand, value| {
+            compare(
+                BoundOperator::NotEqual,
+                terms.operand(operand),
+                integer(self.operand_type(operand), value),
+            )
+        };
+
+        let (Some(minimum), Some(maximum)) = (range.minimum, range.maximum) else {
+            return;
+        };
+
+        match operator {
+            MirBinaryOperator::Divide | MirBinaryOperator::Remainder => {
+                conditions.push(is_not(right, BigInt::ZERO));
+
+                // The quotient of the lowest signed integer and -1 doesn't fit.
+                if minimum < BigInt::ZERO {
+                    conditions.push(ExecutionCondition::operation(
+                        BoundOperator::LogicalOr,
+                        vec![is_not(left, minimum), is_not(right, BigInt::from(-1))],
+                    ));
+                }
+            }
+            MirBinaryOperator::ShiftLeft | MirBinaryOperator::ShiftRight => {
+                let width = integer(self.operand_type(right), BigInt::from((maximum - minimum).bits()));
+
+                self.add_not_negative(right, terms, conditions);
+                conditions.push(compare(BoundOperator::Less, terms.operand(right), width));
+            }
+            MirBinaryOperator::Exponentiate => self.add_not_negative(right, terms, conditions),
+            _ => {}
+        }
+    }
+
+    /// Adds that an operand isn't negative, unless its type already says so.
+    fn add_not_negative(&self, operand: &MirOperand, terms: &TermsAt<'_>, conditions: &mut Vec<ExecutionCondition>) {
+        let value = terms.operand(operand);
+        let types = self.groups.types();
+        let minimum = types.range(&value).and_then(|range| range.minimum.as_ref());
+
+        if minimum.is_none_or(|minimum| *minimum < BigInt::ZERO) {
+            conditions.push(compare(
+                BoundOperator::GreaterEqual,
+                value,
+                integer(self.operand_type(operand), BigInt::ZERO),
+            ));
+        }
+    }
+
+    fn operand_type(&self, operand: &MirOperand) -> TypeId {
+        self.unit
+            .operand_type(operand)
+            .expect("an operand of a checked body has a type")
+    }
+
+    /// Returns the length of a place that is a range of a slice or an array, from the bounds of the range.
+    pub(super) fn slice_extent(&self, place: &MirPlace, terms: &TermsAt<'_>) -> Option<ExecutionCondition> {
+        let (range, whole) = place.projections().split_last()?;
+
+        let MirProjectionKind::Slice { start, end } = range.kind() else {
+            return None;
+        };
+
+        let end = match end {
+            Some(end) => terms.operand(end),
+            None => {
+                let whole = MirPlace::new(place.storage(), whole.iter().cloned(), range.source_type());
+
+                self.length(&terms.place(&whole), range.source_type())?
+            }
+        };
+
+        let length = match start {
+            Some(start) => ExecutionCondition::operation(BoundOperator::Subtract, vec![end, terms.operand(start)]),
+            None => end,
+        };
+
+        (!length.contains_unknown()).then_some(length)
+    }
+
+    /// Returns how a condition names the length of a slice or an array that holds a value.
+    pub(super) fn length(&self, value: &ExecutionCondition, ty: TypeId) -> Option<ExecutionCondition> {
+        let (length, returned) = self.length?;
+
+        array_length(self.constants, ty, returned.ty).or_else(|| {
+            let sequence = value.descriptor(ExecutionDescriptorKind::Reference);
+
+            Some(ExecutionCondition::call(length, None, [], vec![sequence], Some(returned)))
+                .filter(|length| !length.is_unknown())
+        })
+    }
+}
+
+/// Returns the condition that all of some conditions hold.
+fn all_of(mut conditions: Vec<ExecutionCondition>) -> ExecutionCondition {
+    match conditions.len() {
+        1 => conditions.remove(0),
+        _ => ExecutionCondition::operation(BoundOperator::LogicalAnd, conditions),
+    }
+}
+
+fn compare(operator: BoundOperator, left: ExecutionCondition, right: ExecutionCondition) -> ExecutionCondition {
+    ExecutionCondition::operation(operator, vec![left, right])
+}
+
+/// Returns an integer as a condition names it.
+pub(super) fn integer(ty: TypeId, value: BigInt) -> ExecutionCondition {
+    let value = ConstantValueKind::Integer(crate::constant::from_big_integer(value));
+
+    ExecutionCondition::new(ExecutionConditionKind::Literal(ConstantValueData::new(ty, value).into()))
+}

@@ -125,6 +125,13 @@ impl<'body> BodyTerms<'body> {
         }
     }
 
+    /// Reads the terms before the effects of a location.
+    pub(in crate::body) fn at<T>(&self, location: BodyLocation, read: impl FnOnce(&TermsAt<'_>) -> T) -> T {
+        let analysis = &self.analysis;
+
+        self.state_at(location, |state| read(&TermsAt { analysis, state }))
+    }
+
     /// Visits the terms before the effects of each operation of a block and of its terminator.
     pub(in crate::body) fn visit_block(&self, block: MirBlockId, mut visit: impl FnMut(BodyLocation, &TermsAt<'_>)) {
         let analysis = &self.analysis;

@@ -447,6 +447,7 @@ pub(super) fn conditions_read<'a>(
         .iter()
         .chain(own.ensures.iter().flatten())
         .chain(own.constraints)
+        .chain(own.promises.iter().flat_map(|promise| &promise.entry))
         .chain(own.completion.iter().flat_map(|completion| completion.established))
         .map(|condition| (*condition, own.inputs.len()))
         .collect::<BTreeSet<_>>();

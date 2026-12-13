@@ -91,8 +91,7 @@ where
                     children.is_recovered |= subject.is_recovered;
                 }
             }
-            (BoundPatternKind::Array, TypeData::Array { element, .. })
-            | (BoundPatternKind::Array, TypeData::Slice(element)) => {
+            (BoundPatternKind::Array, TypeData::Array { element, .. }) => {
                 let remaining = pattern.entries().iter().position(BoundPatternEntry::is_remaining);
 
                 let mut prefix_position = 0_usize;

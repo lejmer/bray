@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
+use bray_base::sorted_unique_shared_slice;
 use bray_symbols_derive::SemanticValue;
 
-use crate::{SemanticIds, SymbolIds};
+use crate::{ExecutionProperty, SemanticIds, SymbolIds};
 
 /// What holds after every call to a `const` function, because its body or its declaration says so. A default value is a
 /// call whose inputs are the arguments before it, and a static holds the result of a call without inputs.
@@ -12,6 +13,8 @@ pub struct CallFacts<I: SemanticIds = SymbolIds> {
     evidence: Arc<[I::ConstantTerm]>,
     inputs: u32,
     changes_inputs: bool,
+    #[semantic(set)]
+    properties: Arc<[ExecutionProperty]>,
 }
 
 impl<I: SemanticIds> CallFacts<I> {
@@ -23,6 +26,15 @@ impl<I: SemanticIds> CallFacts<I> {
             evidence: Arc::default(),
             inputs: u32::try_from(inputs).expect("the inputs of a callable fit in u32"),
             changes_inputs,
+            properties: Arc::default(),
+        }
+    }
+
+    /// Adds the execution properties that the body keeps.
+    pub fn with_properties(self, properties: impl IntoIterator<Item = ExecutionProperty>) -> Self {
+        Self {
+            properties: sorted_unique_shared_slice(properties),
+            ..self
         }
     }
 
@@ -50,6 +62,12 @@ impl<I: SemanticIds> CallFacts<I> {
     /// Whether a call can change what its arguments lead to, so the conditions also speak of the inputs after it.
     pub const fn changes_inputs(&self) -> bool {
         self.changes_inputs
+    }
+
+    /// Whether the body keeps an execution property. A function declares what it promises, so only a default value keeps
+    /// any here.
+    pub fn keeps(&self, property: ExecutionProperty) -> bool {
+        self.properties.contains(&property)
     }
 
     /// Returns the facts with other conditions, such as those for the arguments of generic parameters.

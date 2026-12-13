@@ -17,9 +17,9 @@ use crate::compilation::{
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// The conditions of one entry domain as constant terms over the callable's inputs.
-pub(super) struct DomainConditions {
+pub(in crate::compilation) struct DomainConditions {
     /// What must hold when the callable starts.
-    pub(super) entry: Vec<ConstantTermId>,
+    pub(in crate::compilation) entry: Vec<ConstantTermId>,
     /// What holds when it completes, by the clause that states it.
     pub(super) postconditions: BTreeMap<SourceSpan, ConstantTermId>,
 }
@@ -91,7 +91,7 @@ impl Compilation {
 
     /// Returns the conditions of one entry domain. `retained` selects the postconditions to keep by their source: a
     /// clause's own, or that of one of its asserted entries.
-    pub(super) fn domain_conditions(
+    pub(in crate::compilation) fn domain_conditions(
         &self,
         owner: &BoundUnitKey,
         inputs: &[BoundReferenceTarget],

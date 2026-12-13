@@ -1,4 +1,4 @@
-use bray_bound_tree::BoundUnitKey;
+use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::{ExecutionCertification, ExecutionObligation, ExecutionVerificationFailure};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
@@ -68,7 +68,11 @@ impl Compilation {
                     self.certify_execution_obligation(root, obligation, &mut diagnostics, false, cancellation)?;
 
                 if let Some(failure) = failure {
-                    diagnostics.add(guarantee_diagnostic(obligation, source, failure));
+                    // The body check reports the execution promises of a body.
+                    if matches!(obligation, ExecutionObligation::Postcondition(_)) {
+                        diagnostics.add(guarantee_diagnostic(obligation, source, failure));
+                    }
+
                     continue;
                 }
 
@@ -126,7 +130,10 @@ impl Compilation {
                     self.certify_execution_obligation(root, obligation, &mut diagnostics, true, cancellation)?;
 
                 if let Some(failure) = failure {
-                    diagnostics.add(guarantee_diagnostic(obligation, source, failure));
+                    // The body check reports the execution promises of a callable's body.
+                    if !matches!(root.kind(), BoundUnitKind::CallableBody | BoundUnitKind::AnonymousCallable) {
+                        diagnostics.add(guarantee_diagnostic(obligation, source, failure));
+                    }
                 } else {
                     certified.properties.insert(property);
                     certified.foreign_assertions.extend(assertions);

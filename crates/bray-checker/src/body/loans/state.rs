@@ -255,7 +255,7 @@ impl LoanState {
     /// Returns the mutable loans that code reaches when it gets what holds the loans in `held`.
     ///
     /// Nothing changes behind a shared borrow, so a mutable borrow that only a shared one leads to doesn't count.
-    fn mutable(&self, loans: &Loans<'_>, held: &DenseSet<LoanId>) -> DenseSet<LoanId> {
+    pub(in crate::body) fn mutable(&self, loans: &Loans<'_>, held: &DenseSet<LoanId>) -> DenseSet<LoanId> {
         let is_mutable = |loan: &LoanId| loans.loan(*loan).kind() == BorrowKind::Mutable;
 
         let mut mutable = DenseSet::empty(loans.len());

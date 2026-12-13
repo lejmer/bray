@@ -1,10 +1,12 @@
 //! What the end of a value may report, taken from declarations alone.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 use bray_bound_tree::{AsyncStorageCleanupRequirement, CheckedAsync};
+use bray_checker::body::{EndingGuard, EndingPromise, ValueEnding};
 use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
-use bray_ir::{MirCleanupReport, MirOperationKind, MirOutgoingOwner, MirUnit};
+use bray_ir::{MirCleanupReport, MirOperationId, MirOperationKind, MirOutgoingOwner, MirUnit};
 use bray_symbols::{
     CallableExecution, CallableInstanceData, CallableSignature, ExecutionProperty, TypeAssociatedLifecycleSlot,
     TypeData, TypeId,
@@ -12,6 +14,35 @@ use bray_symbols::{
 
 use super::super::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
+
+/// What ending a value may do.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct EndEffects {
+    pub(super) report: MirCleanupReport,
+    /// Whether everything that the end runs is `pure`.
+    pub(super) is_pure: bool,
+}
+
+impl EndEffects {
+    const NOTHING: Self = Self { report: MirCleanupReport::Nothing, is_pure: true };
+    const UNKNOWN: Self = Self { report: MirCleanupReport::Failure, is_pure: false };
+
+    /// Returns the effects of two steps together.
+    fn and(self, other: Self) -> Self {
+        Self {
+            report: self.report.max(other.report),
+            is_pure: self.is_pure && other.is_pure,
+        }
+    }
+
+    fn keeps(self, property: ExecutionProperty) -> bool {
+        match property {
+            ExecutionProperty::Pure => self.is_pure,
+            // An unhandled result of a finalizer leaves a report, which isn't a normal end.
+            ExecutionProperty::Total => self.report == MirCleanupReport::Nothing,
+        }
+    }
+}
 
 impl Compilation {
     /// Removes the routes of a body's cleanup that no end in it can take.
@@ -21,12 +52,12 @@ impl Compilation {
         checked: &CheckedAsync,
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, FactQueryError> {
-        let mir = self.remove_empty_admissions(mir, checked, cancellation)?;
+        let mir = self.remove_empty_admissions(mir, cancellation)?;
         let mut reports = HashMap::new();
 
         for ty in mir.operations().iter().filter_map(|operation| operation.kind().ended_type()) {
             if let std::collections::hash_map::Entry::Vacant(entry) = reports.entry(ty) {
-                entry.insert(self.cleanup_report(ty, checked, cancellation)?);
+                entry.insert(self.end_effects(ty, ValueEnding::Whole, checked, cancellation)?.report);
             }
         }
 
@@ -41,9 +72,21 @@ impl Compilation {
     fn remove_empty_admissions(
         &self,
         mir: MirUnit,
-        checked: &CheckedAsync,
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, FactQueryError> {
+        let empty = self.empty_admissions(&mir, cancellation)?;
+        let resolved = bray_lowering::resolve_empty_admissions(&mir, &empty).map_err(FactQueryError::MirCapacity)?;
+
+        Ok(resolved.unwrap_or(mir))
+    }
+
+    /// Returns the admissions of capacity for ends that report nothing, and their discharges. What a value contains keeps
+    /// the capacity that it got when it was made.
+    pub(super) fn empty_admissions(
+        &self,
+        mir: &MirUnit,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeSet<MirOperationId>, FactQueryError> {
         let mut empty = BTreeSet::new();
 
         for (id, operation) in mir.operations_with_ids() {
@@ -54,9 +97,12 @@ impl Compilation {
             };
 
             let report = match owner {
-                MirOutgoingOwner::Value(ty) => self.cleanup_report(*ty, checked, cancellation)?,
+                MirOutgoingOwner::Value(ty) => {
+                    self.own_end_effects(*ty, ValueEnding::Whole, &mut Vec::new(), cancellation)?
+                        .report
+                }
                 MirOutgoingOwner::Invocation { selection, .. } => {
-                    self.invocation_report(selection.reference().instance(), cancellation)?
+                    self.invocation_effects(selection.reference().instance(), cancellation)?.report
                 }
                 // The evaluated callable selects the frame that needs the capacity.
                 MirOutgoingOwner::FrameFactory(_) => continue,
@@ -67,39 +113,128 @@ impl Compilation {
             }
         }
 
-        let resolved = bray_lowering::resolve_empty_admissions(&mir, &empty).map_err(FactQueryError::MirCapacity)?;
-
-        Ok(resolved.unwrap_or(mir))
+        Ok(empty)
     }
 
-    fn invocation_report(
+    fn invocation_effects(
         &self,
         callable: CallableInstanceData,
         cancellation: &CancellationToken,
-    ) -> Result<MirCleanupReport, FactQueryError> {
+    ) -> Result<EndEffects, FactQueryError> {
         let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
         let context = self.binding_context(cancellation)?;
 
         // The selection of the call reported its diagnostics.
         match self.resolve_callable_instance_signature(&context, callable, &mut diagnostics)? {
-            Some(signature) => self.declared_report(&signature),
-            None => Ok(MirCleanupReport::Failure),
+            Some(signature) => self.declared_effects(&signature),
+            None => Ok(EndEffects::UNKNOWN),
         }
     }
 
-    /// Returns the most that ending a value of `ty` may report: the most that any type whose values end with it does on
-    /// its own.
-    fn cleanup_report(
+    /// Returns whether ending a value of `ty` keeps a property.
+    pub(super) fn ending_promise(
         &self,
         ty: TypeId,
+        ending: ValueEnding,
+        property: ExecutionProperty,
         checked: &CheckedAsync,
         cancellation: &CancellationToken,
-    ) -> Result<MirCleanupReport, FactQueryError> {
-        let mut report = MirCleanupReport::Nothing;
-        let mut reached = HashSet::from([ty]);
-        let mut pending = vec![ty];
+    ) -> Result<EndingPromise, FactQueryError> {
+        if self.end_effects(ty, ending, checked, cancellation)?.keeps(property) {
+            return Ok(EndingPromise::Kept);
+        }
 
-        while let Some(ty) = pending.pop() {
+        // Nothing is known about a value whose contents have ended already.
+        if ending == ValueEnding::Storage {
+            return Ok(EndingPromise::Missing);
+        }
+
+        let mut contents = Vec::new();
+
+        if ending == ValueEnding::Whole {
+            let finalizer = TypeAssociatedLifecycleSlot::Finalizer;
+
+            if !self
+                .lifecycle_effects(ty, finalizer, &mut contents, cancellation)?
+                .keeps(property)
+            {
+                return Ok(EndingPromise::Missing);
+            }
+        }
+
+        let keeps = |ty| {
+            self.end_effects(ty, ValueEnding::Whole, checked, cancellation)
+                .map(|effects| effects.keeps(property))
+        };
+
+        for content in contents.drain(..) {
+            if !keeps(content)? {
+                return Ok(EndingPromise::Missing);
+            }
+        }
+
+        let mut breaking = Vec::new();
+
+        for part in self.cleanup_parts(ty)? {
+            if !keeps(part.result_type())? {
+                let Some(pattern) = part.kind().required_pattern() else {
+                    return Ok(EndingPromise::Missing);
+                };
+
+                if !breaking.contains(&pattern) {
+                    breaking.push(pattern);
+                }
+            }
+        }
+
+        let destructor = TypeAssociatedLifecycleSlot::Destructor;
+
+        let always = self
+            .lifecycle_effects(ty, destructor, &mut contents, cancellation)?
+            .keeps(property);
+
+        match (always, breaking.is_empty()) {
+            (true, false) => return Ok(EndingPromise::Guarded(EndingGuard::Unmatched(breaking))),
+            (false, true) => {}
+            // Either something other than a destructor or a part breaks the property, or both of them do.
+            _ => return Ok(EndingPromise::Missing),
+        }
+
+        let selected = self.selected_lifecycle_signature(ty, destructor, cancellation)?;
+
+        let Some((destructor, _)) = selected.value() else {
+            return Ok(EndingPromise::Missing);
+        };
+
+        let contract = self.declared_execution_contract(*destructor, cancellation)?;
+
+        let entries = contract
+            .domains
+            .iter()
+            .filter(|domain| domain.properties.contains(&property))
+            .map(|domain| Arc::clone(&domain.entry))
+            .collect::<Vec<_>>();
+
+        Ok(if entries.is_empty() {
+            EndingPromise::Missing
+        } else {
+            EndingPromise::Guarded(EndingGuard::Promised(entries))
+        })
+    }
+
+    /// Returns the most that ending a value of `ty` may do: what any type whose values end with it does on its own.
+    pub(super) fn end_effects(
+        &self,
+        ty: TypeId,
+        ending: ValueEnding,
+        checked: &CheckedAsync,
+        cancellation: &CancellationToken,
+    ) -> Result<EndEffects, FactQueryError> {
+        let mut effects = EndEffects::NOTHING;
+        let mut reached = HashSet::from([ty]);
+        let mut pending = vec![(ty, ending)];
+
+        while let Some((ty, ending)) = pending.pop() {
             cancellation.check()?;
 
             // The body's own constraints can show that a generic value needs no cleanup.
@@ -115,64 +250,66 @@ impl Compilation {
 
             let mut contents = Vec::new();
 
-            report = report.max(self.own_cleanup_report(ty, &mut contents, cancellation)?);
+            effects = effects.and(self.own_end_effects(ty, ending, &mut contents, cancellation)?);
 
-            if report == MirCleanupReport::Failure {
+            if effects == EndEffects::UNKNOWN {
                 break;
             }
 
-            pending.extend(contents.into_iter().filter(|content| reached.insert(*content)));
+            if ending != ValueEnding::Storage {
+                let reached = contents.into_iter().filter(|content| reached.insert(*content));
+
+                pending.extend(reached.map(|content| (content, ValueEnding::Whole)));
+            }
         }
 
-        Ok(report)
+        Ok(effects)
     }
 
-    /// Returns what ending a value of `ty` may report apart from the ends of its contents, whose types it adds to
-    /// `contents`.
-    fn own_cleanup_report(
+    /// Returns what ending a value of `ty` may do apart from the ends of its contents, whose types it adds to `contents`.
+    fn own_end_effects(
         &self,
         ty: TypeId,
+        ending: ValueEnding,
         contents: &mut Vec<TypeId>,
         cancellation: &CancellationToken,
-    ) -> Result<MirCleanupReport, FactQueryError> {
+    ) -> Result<EndEffects, FactQueryError> {
         let values = self.semantic_value_store()?;
 
         match values.type_data(ty) {
-            TypeData::ExactInteger { .. } | TypeData::Borrow { .. } | TypeData::Callable(_) => {
-                Ok(MirCleanupReport::Nothing)
-            }
+            TypeData::ExactInteger { .. } | TypeData::Borrow { .. } | TypeData::Callable(_) => Ok(EndEffects::NOTHING),
             TypeData::Array { element, .. } => {
                 contents.push(*element);
 
-                Ok(MirCleanupReport::Nothing)
+                Ok(EndEffects::NOTHING)
             }
             TypeData::Tuple(_) | TypeData::Nullable(_) => {
                 contents.extend(self.cleanup_parts(ty)?.iter().map(bray_ir::MirProjection::result_type));
 
-                Ok(MirCleanupReport::Nothing)
+                Ok(EndEffects::NOTHING)
             }
             TypeData::Generator(element) => {
                 contents.push(*element);
 
-                self.deallocation_report(cancellation)
+                self.deallocation_effects(cancellation)
             }
             TypeData::OwnedIndirection { storage, target } => {
                 contents.push(*target);
 
-                let mut report = MirCleanupReport::Nothing;
+                let mut effects = EndEffects::NOTHING;
 
                 for member in ["StorageBorrowMut", "StorageRelease"] {
-                    report = report.max(self.storage_protocol_report(*storage, *target, member, cancellation)?);
+                    effects = effects.and(self.storage_protocol_effects(*storage, *target, member, cancellation)?);
                 }
 
-                Ok(report)
+                Ok(effects)
             }
             TypeData::Named { definition, substitution } => {
                 match self.available_compiler_known_symbols().type_representation(values, ty) {
                     Some(RepresentationRole::Future | RepresentationRole::Task) => {
-                        return Ok(MirCleanupReport::Failure);
+                        return Ok(EndEffects::UNKNOWN);
                     }
-                    Some(RepresentationRole::String) => return self.deallocation_report(cancellation),
+                    Some(RepresentationRole::String) => return self.deallocation_effects(cancellation),
                     // Their variants own what their type arguments own.
                     Some(
                         RepresentationRole::Result
@@ -181,18 +318,27 @@ impl Compilation {
                     )
                     | None => {}
                     // Ending an uninitialized slot leaves its contents alone, and other known types own nothing.
-                    Some(_) => return Ok(MirCleanupReport::Nothing),
+                    Some(_) => return Ok(EndEffects::NOTHING),
                 }
 
                 if let Some(element) = self.raw_buffer_element(*definition, *substitution, cancellation)? {
                     contents.push(element);
 
-                    return self.deallocation_report(cancellation);
+                    return self.deallocation_effects(cancellation);
                 }
 
                 contents.extend(self.cleanup_parts(ty)?.iter().map(bray_ir::MirProjection::result_type));
 
-                self.lifecycle_report(ty, contents, cancellation)
+                let mut effects =
+                    self.lifecycle_effects(ty, TypeAssociatedLifecycleSlot::Destructor, contents, cancellation)?;
+
+                if ending != ValueEnding::Destruction {
+                    let finalizer = TypeAssociatedLifecycleSlot::Finalizer;
+
+                    effects = effects.and(self.lifecycle_effects(ty, finalizer, contents, cancellation)?);
+                }
+
+                Ok(effects)
             }
             TypeData::Error
             | TypeData::TypeParameter(_)
@@ -200,63 +346,58 @@ impl Compilation {
             | TypeData::TypeValuedMemberProjection { .. }
             | TypeData::FlexibleArray(_)
             | TypeData::Slice(_)
-            | TypeData::TraitView(_) => Ok(MirCleanupReport::Failure),
+            | TypeData::TraitView(_) => Ok(EndEffects::UNKNOWN),
         }
     }
 
-    /// Returns what the finalizer and the destructor of a declared type may report. The result of a finalizer ends with
-    /// the value.
-    fn lifecycle_report(
+    /// Returns what the finalizer or the destructor of a declared type may do. The result of a finalizer ends with the
+    /// value.
+    fn lifecycle_effects(
         &self,
         ty: TypeId,
+        slot: TypeAssociatedLifecycleSlot,
         contents: &mut Vec<TypeId>,
         cancellation: &CancellationToken,
-    ) -> Result<MirCleanupReport, FactQueryError> {
-        let mut report = MirCleanupReport::Nothing;
+    ) -> Result<EndEffects, FactQueryError> {
+        let selected = self.selected_lifecycle_signature(ty, slot, cancellation)?;
 
-        for slot in [
-            TypeAssociatedLifecycleSlot::Finalizer,
-            TypeAssociatedLifecycleSlot::Destructor,
-        ] {
-            let selected = self.selected_lifecycle_signature(ty, slot, cancellation)?;
+        let Some((_, signature)) = selected.value() else {
+            return Ok(if selected.diagnostics().has_errors() {
+                EndEffects::UNKNOWN
+            } else {
+                EndEffects::NOTHING
+            });
+        };
 
-            let Some((_, signature)) = selected.value() else {
-                if selected.diagnostics().has_errors() {
-                    return Ok(MirCleanupReport::Failure);
-                }
-
-                continue;
-            };
-
-            report = report.max(self.declared_report(signature)?);
-
-            if slot == TypeAssociatedLifecycleSlot::Finalizer {
-                contents.push(signature.result());
-            }
+        if slot == TypeAssociatedLifecycleSlot::Finalizer {
+            contents.push(signature.result());
         }
 
-        Ok(report)
+        self.declared_effects(signature)
     }
 
-    /// Returns what releasing memory with the standard library may report.
-    fn deallocation_report(&self, cancellation: &CancellationToken) -> Result<MirCleanupReport, FactQueryError> {
+    /// Returns what releasing memory with the standard library may do.
+    fn deallocation_effects(&self, cancellation: &CancellationToken) -> Result<EndEffects, FactQueryError> {
         let total = self.standard_deallocation_is_total(&self.binding_context(cancellation)?)?;
 
-        Ok(if total {
-            MirCleanupReport::Nothing
-        } else {
-            MirCleanupReport::Failure
+        Ok(EndEffects {
+            report: if total {
+                MirCleanupReport::Nothing
+            } else {
+                MirCleanupReport::Failure
+            },
+            is_pure: false,
         })
     }
 
-    /// Returns what a storage policy's operation on owned storage may report.
-    fn storage_protocol_report(
+    /// Returns what a storage policy's operation on owned storage may do.
+    fn storage_protocol_effects(
         &self,
         storage: TypeId,
         target: TypeId,
         member: &str,
         cancellation: &CancellationToken,
-    ) -> Result<MirCleanupReport, FactQueryError> {
+    ) -> Result<EndEffects, FactQueryError> {
         let member = CompilerKnownDeclarationKey::try_new(member).expect("storage protocol members have valid keys");
         let context = self.binding_context(cancellation)?;
 
@@ -270,40 +411,42 @@ impl Compilation {
         )?;
 
         match selected.value() {
-            Some((_, _, _, signature)) => self.declared_report(signature),
-            None => Ok(MirCleanupReport::Failure),
+            Some((_, _, _, signature)) => self.declared_effects(signature),
+            None => Ok(EndEffects::UNKNOWN),
         }
     }
 
-    /// Returns what a lifecycle call may report, from its declaration. A call that declares `total` can't panic or be
+    /// Returns what a lifecycle call may do, from its declaration. A call that declares `total` can't panic or be
     /// cancelled, but it may still return an error.
-    fn declared_report(&self, signature: &CallableSignature) -> Result<MirCleanupReport, FactQueryError> {
+    fn declared_effects(&self, signature: &CallableSignature) -> Result<EndEffects, FactQueryError> {
         let TypeData::Callable(callable) = self.semantic_value_store()?.type_data(signature.callable_type()) else {
             panic!("a selected lifecycle call has a callable type");
         };
 
-        let total = callable.execution() == CallableExecution::Synchronous
-            && callable
-                .phase_behaviors()
-                .invocation()
-                .execution_properties()
-                .contains(&ExecutionProperty::Total);
+        let phases = callable.phase_behaviors();
+        let properties = phases.invocation().execution_properties();
+
+        let promises =
+            |property| callable.execution() == CallableExecution::Synchronous && properties.contains(&property);
 
         let unit = self
             .available_compiler_known_symbols()
             .type_representation(self.semantic_value_store()?, callable.result())
             == Some(RepresentationRole::Unit);
 
-        Ok(match (total, unit) {
+        let report = match (promises(ExecutionProperty::Total), unit) {
             (true, true) => MirCleanupReport::Nothing,
             (true, false) => MirCleanupReport::Incidents,
             (false, _) => MirCleanupReport::Failure,
-        })
+        };
+
+        Ok(EndEffects { report, is_pure: promises(ExecutionProperty::Pure) })
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use bray_checker::body::ValueEnding;
     use bray_ir::MirCleanupReport;
 
     use crate::CancellationToken;
@@ -340,8 +483,9 @@ mod tests {
 
             assert_eq!(
                 compilation
-                    .cleanup_report(ty, checked.value(), &CancellationToken::new())
-                    .expect("the declarations resolve"),
+                    .end_effects(ty, ValueEnding::Whole, checked.value(), &CancellationToken::new())
+                    .expect("the declarations resolve")
+                    .report,
                 report,
                 "{source}"
             );

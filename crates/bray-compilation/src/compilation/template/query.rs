@@ -164,6 +164,7 @@ impl Compilation {
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
 
         diagnostics.add_range(storage.result().diagnostics().clone());
+        self.add_constant_lambda_errors(bound.result().value(), &mut diagnostics, cancellation)?;
 
         if diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(None, diagnostics));
@@ -242,5 +243,29 @@ impl Compilation {
         )?;
 
         Ok(DiagnosticResult::new(Some(template), diagnostics))
+    }
+
+    /// Adds the errors of the `const` lambdas in a unit, whose templates become parts of the template of the unit.
+    fn add_constant_lambda_errors(
+        &self,
+        unit: &bray_bound_tree::BoundUnit,
+        diagnostics: &mut DiagnosticBag,
+        cancellation: &crate::fact::CancellationToken,
+    ) -> Result<(), FactQueryError> {
+        let mut pending = unit.nested_units().to_vec();
+
+        while let Some(key) = pending.pop() {
+            if self.unit_requires_constant_evaluation(&key, cancellation)? {
+                let body = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
+
+                diagnostics.add_range(body.result().diagnostics().clone());
+            }
+
+            let nested = self.bound_unit_with_cancellation(key, cancellation)?;
+
+            pending.extend(nested.result().value().nested_units().iter().cloned());
+        }
+
+        Ok(())
     }
 }

@@ -74,6 +74,27 @@ fn patterns_check_fixed_array_shape_before_proving_irrefutability() {
 }
 
 #[test]
+fn array_patterns_do_not_match_slices() {
+    for pattern in ["[first, ..]", "[.., first]", "[..]"] {
+        let source = format!(
+            "module app; func select(pos values: &[u8]) {{ match values {{ case {pattern} {{}} case _ {{}} }} }}"
+        );
+
+        let compilation = compilation(&source);
+
+        let patterns = compilation
+            .patterns(source_callable_body_key(&compilation))
+            .unwrap_or_else(|error| panic!("the pattern analysis must be available: {error:?}"));
+
+        assert_eq!(
+            crate::test_support::diagnostic_kinds(patterns.diagnostics()),
+            [DiagnosticKind::CheckingIncompatiblePattern],
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn patterns_check_product_field_coverage() {
     let valid = compilation(concat!(
         "module app;\n",

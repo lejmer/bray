@@ -29,7 +29,6 @@ where
 {
     pub(super) fn pattern_shape_is_total(
         &self,
-        pattern: &BoundPattern,
         kind: BoundPatternKind,
         subject: &TypeData,
         compatible: bool,
@@ -43,9 +42,6 @@ where
         let is_total = match (kind, subject) {
             (BoundPatternKind::Product | BoundPatternKind::Tuple, _) => true,
             (BoundPatternKind::Array, TypeData::Array { .. }) => true,
-            (BoundPatternKind::Array, TypeData::Slice(_)) => {
-                pattern.entries().len() == 1 && pattern.entries()[0].is_remaining()
-            }
             (BoundPatternKind::Variant, TypeData::Named { definition: NamedTypeSymbolId::Union(_), .. }) => {
                 trusted_variant && self.tagless_union(subject)? || only_union_variant
             }

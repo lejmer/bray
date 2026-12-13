@@ -55,63 +55,19 @@ impl Lowerer<'_> {
         let operand = lowered.value.expect("range next retains its staged receiver");
         let cursor = self.staged_receiver_target(&operand, receiver.target_type());
 
-        self.lower_range_next_from_cursor(id, current, cursor, receiver.target_type(), self.expression_type(id))
-    }
-
-    pub(super) fn lower_range_next_from_cursor(
-        &mut self,
-        id: BoundExpressionId,
-        current: MirBlockId,
-        cursor: MirPlace,
-        cursor_type: bray_symbols::TypeId,
-        result_type: bray_symbols::TypeId,
-    ) -> Result<LoweredExpression, LoweringError> {
-        let element_type = self
-            .input
-            .available_compiler_known_symbols()
-            .unary_representation_argument(self.input.semantic_values(), RepresentationRole::Range, cursor_type)
-            .unwrap_or_else(|| panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id));
-
-        let source = self.expression_source(id);
-
-        let item = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
-
-        let exhausted = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let result_type = self.expression_type(id);
 
         let join = self
             .builder
             .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let item_value = self
-            .builder
-            .push_block_parameter(item, Self::retained_source(&source), element_type)?;
-
         let result = self
             .builder
             .push_block_parameter(join, Self::retained_source(&source), result_type)?;
 
-        self.builder.set_terminator(
-            current,
-            Self::retained_source(&source),
-            MirTerminatorKind::RangeIterate {
-                cursor,
-                element_type,
-                item,
-                exhausted: MirEdge::new(exhausted, []),
-            },
-        );
+        let RangeStep { item, value, exhausted } = self.push_range_step(id, current, cursor, receiver.target_type())?;
 
-        let present = self.push_nullable_present(
-            id,
-            item,
-            Self::retained_source(&source),
-            MirOperand::Value(item_value),
-            result_type,
-        )?;
+        let present = self.push_nullable_present(id, item, Self::retained_source(&source), value, result_type)?;
 
         self.builder.set_terminator(
             item,
@@ -128,6 +84,52 @@ impl Lowerer<'_> {
         );
 
         Ok(LoweredExpression::continuing(join, Some(MirOperand::Value(result)), source))
+    }
+
+    /// Ends a block by taking the next item of a range. The item goes to one block and the end of the range to another.
+    pub(super) fn push_range_step(
+        &mut self,
+        id: BoundExpressionId,
+        current: MirBlockId,
+        cursor: MirPlace,
+        cursor_type: bray_symbols::TypeId,
+    ) -> Result<RangeStep, LoweringError> {
+        let element_type = self
+            .input
+            .available_compiler_known_symbols()
+            .unary_representation_argument(self.input.semantic_values(), RepresentationRole::Range, cursor_type)
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id));
+
+        let source = self.expression_source(id);
+
+        let item = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+
+        let exhausted = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+
+        let item_value = self
+            .builder
+            .push_block_parameter(item, Self::retained_source(&source), element_type)?;
+
+        self.builder.set_terminator(
+            current,
+            source,
+            MirTerminatorKind::RangeIterate {
+                cursor,
+                element_type,
+                item,
+                exhausted: MirEdge::new(exhausted, []),
+            },
+        );
+
+        Ok(RangeStep {
+            item,
+            value: MirOperand::Value(item_value),
+            exhausted,
+        })
     }
 
     pub(super) fn is_range_type(&self, ty: bray_symbols::TypeId) -> bool {
@@ -155,4 +157,14 @@ pub(super) const fn is_range_iterate_hook(hook: Option<ImplementationHook>) -> b
         hook,
         Some(ImplementationHook::RangeSharedIterate | ImplementationHook::RangeMoveIterate)
     )
+}
+
+/// Where control goes after a step through a range.
+pub(super) struct RangeStep {
+    /// Reached with the next item.
+    pub(super) item: MirBlockId,
+    /// The item, which only its own block gets.
+    pub(super) value: MirOperand,
+    /// Reached when the range has no items left.
+    pub(super) exhausted: MirBlockId,
 }

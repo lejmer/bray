@@ -12,6 +12,9 @@ pub enum ExecutionProperty {
 }
 
 impl ExecutionProperty {
+    /// Every execution property.
+    pub const ALL: [Self; 2] = [Self::Pure, Self::Total];
+
     /// Resolves a language execution property name.
     pub fn from_name(name: &str) -> Option<Self> {
         match name {

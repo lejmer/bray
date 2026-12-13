@@ -21,6 +21,7 @@ use bray_symbols::{
 
 use super::super::Compilation;
 use super::conditions::CompletionPremises;
+use super::promises::OwnPromises;
 use crate::compilation::binder::{
     binding_query_error, callable_clause_conditions, callable_postcondition_sources, visible_generic_parameters,
 };
@@ -41,12 +42,13 @@ pub(super) struct OwnClauses {
     pub(super) completion: Option<CompletionPremises>,
     /// Whether there is any postcondition, also one that isn't for the body to prove.
     pub(super) has_postconditions: bool,
+    pub(super) promises: OwnPromises,
 }
 
 impl OwnClauses {
-    /// Whether the body has to prove something about the points where it completes.
+    /// Whether the body has to prove something about the points where it completes, or about how it runs.
     pub(super) fn needs_proofs(&self) -> bool {
-        !self.ensures.is_empty()
+        !(self.ensures.is_empty() && self.promises.promises.is_empty())
     }
 
     pub(super) fn as_body_clauses(&self, compile_time: bool) -> BodyClauses<'_> {
@@ -56,6 +58,7 @@ impl OwnClauses {
             requires: &self.requires,
             ensures: &self.ensures,
             completion: self.completion.as_ref().map(CompletionPremises::as_clauses),
+            promises: &self.promises.promises,
             compile_time,
         }
     }
@@ -68,7 +71,10 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<OwnClauses, FactQueryError> {
-        let mut own = OwnClauses::default();
+        let mut own = OwnClauses {
+            promises: self.own_promises(key, cancellation)?,
+            ..OwnClauses::default()
+        };
 
         if key.kind() == BoundUnitKind::AnonymousCallable {
             let phases = self.lambda_type(key, cancellation)?.phase_behaviors();
@@ -109,7 +115,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<OwnClauses, FactQueryError> {
         // A clause already has the inputs of its declaration.
-        if key.kind() == BoundUnitKind::ContractClause || (own.requires.is_empty() && own.ensures.is_empty()) {
+        if key.kind() == BoundUnitKind::ContractClause || !own.as_body_clauses(false).say_something() {
             return Ok(own);
         }
 
@@ -474,7 +480,7 @@ impl Compilation {
     }
 }
 
-fn source_span(anchor: SyntaxAnchor) -> SourceSpan {
+pub(super) fn source_span(anchor: SyntaxAnchor) -> SourceSpan {
     SourceSpan::new(anchor.source_id(), anchor.range())
 }
 
