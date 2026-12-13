@@ -104,6 +104,12 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
 
         if let Some(call) = ContractCall::of(operation) {
             self.start_call(id, &call, terms)?;
+        } else if let MirOperationKind::Call(call) = operation.kind()
+            && self.premises.callees.knows_default(id)
+        {
+            let arguments = operands(call).into_iter().map(|argument| terms.argument(argument));
+
+            self.started = Some(StartedCall { operation: id, arguments: arguments.collect() });
         }
 
         if let Some(definition) = self.definition(operation, terms) {
@@ -123,7 +129,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         }
 
         if let Some(facts) = &mut self.facts {
-            added.holding(true).for_each(|fact| facts.add(fact));
+            added.holding(true).for_each(|fact| self.premises.add(facts, fact));
         }
 
         self.operations.push(added);
@@ -131,19 +137,17 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
 
     /// Whether what holds so far proves a condition.
     fn proves(&mut self, goal: &ExecutionCondition) -> bool {
-        let groups = &self.premises.groups;
-
         let facts = self.facts.get_or_insert_with(|| {
             let mut facts = self.premises.at_start(self.known, self.block);
 
             for operation in &self.operations {
-                operation.holding(true).for_each(|fact| facts.add(fact));
+                operation.holding(true).for_each(|fact| self.premises.add(&mut facts, fact));
             }
 
             facts
         });
 
-        let proven = facts.prove(goal, groups);
+        let proven = self.premises.prove(facts, goal);
 
         if !proven {
             self.failed.push(goal.clone());
@@ -251,7 +255,6 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
     /// Returns what a call promises once it has completed.
     fn completed_call(&self, started: &StartedCall, terms: &TermsAt<'_>) -> Result<Vec<Fact>, SemanticValueStoreError> {
         let operation = operation(self.premises, started.operation);
-        let call = ContractCall::of(operation).expect("a started call has a contract");
         let before = before(&started.arguments);
 
         let mut after = started
@@ -265,6 +268,10 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             None => ExecutionCondition::unknown(),
         });
 
+        let Some(call) = ContractCall::of(operation) else {
+            return self.premises.callees.of_default(started.operation, &before, &after);
+        };
+
         let mut completed = Vec::new();
 
         for (_, condition) in conditions(call.behaviors.body().predicate_guarantees()) {
@@ -273,34 +280,35 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             completed.extend(self.premises.held(&promised));
         }
 
-        completed.extend(self.constant_result(&call, operation, before));
+        if let (Some(constant), Some(result)) = (call.constant(), operation.result()) {
+            let constants = self.premises.constants;
+            let implementation = |id| *constants.implementation_instance_data(id);
+            let callee = (constant.callable(), constant.implementation().map(implementation));
+            let ty = self.premises.unit.value(result).expect("a result belongs to its body").ty();
+
+            // The call that a condition means when it names the same function and the same arguments.
+            let named = ExecutionCondition::call(
+                callee.0,
+                callee.1,
+                constant.witnesses().iter().copied().map(implementation),
+                before.clone(),
+                Some(ExecutionCallResult::new(constants, ty)),
+            );
+
+            let is_named = !named.contains_unknown();
+
+            if is_named {
+                let result = self.premises.terms.value(result);
+
+                completed.push((ExecutionCondition::value_alias(result, named), true));
+            }
+
+            let callees = &self.premises.callees;
+
+            completed.extend(callees.of_operation(started.operation, &callee, is_named, &before, &after)?);
+        }
 
         Ok(completed)
-    }
-
-    /// Returns that the result of a `const` function is what a condition means by the same call.
-    fn constant_result(
-        &self,
-        call: &ContractCall<'_>,
-        operation: &MirOperation,
-        arguments: Vec<ExecutionCondition>,
-    ) -> Option<Fact> {
-        let constants = self.premises.constants;
-        let implementation = |id| *constants.implementation_instance_data(id);
-        let constant = call.constant()?;
-        let result = operation.result()?;
-        let ty = self.premises.unit.value(result).expect("a result belongs to its body").ty();
-
-        let same = ExecutionCondition::call(
-            constant.callable(),
-            constant.implementation().map(implementation),
-            constant.witnesses().iter().copied().map(implementation),
-            arguments,
-            Some(ExecutionCallResult::new(constants, ty)),
-        );
-
-        (!same.contains_unknown())
-            .then(|| (ExecutionCondition::value_alias(self.premises.terms.value(result), same), true))
     }
 
     /// Returns that an operation's result is what it calculates, if that fits the type of the result.
@@ -448,6 +456,18 @@ fn before(arguments: &[ArgumentTerm]) -> Vec<ExecutionCondition> {
     arguments.iter().map(|argument| argument.before.clone()).collect()
 }
 
+/// Returns the arguments of a call from the receiver on and then in declaration order.
+fn operands(call: &MirCall) -> Vec<&MirOperand> {
+    let mut arguments = call.arguments().iter().collect::<Vec<_>>();
+
+    arguments.sort_by_key(|argument| match argument {
+        MirCallArgument::Receiver { .. } => None,
+        MirCallArgument::Explicit { ordinal, .. } => Some(*ordinal),
+    });
+
+    arguments.into_iter().map(MirCallArgument::value).collect()
+}
+
 /// A call of an operation to something with a contract.
 pub(in crate::body) struct ContractCall<'body> {
     callee: Callee<'body>,
@@ -502,16 +522,7 @@ impl<'body> ContractCall<'body> {
     /// argument that exists at compile time only.
     fn arguments(&self) -> Vec<Option<&'body MirOperand>> {
         match self.callee {
-            Callee::Callable(call) => {
-                let mut arguments = call.arguments().iter().collect::<Vec<_>>();
-
-                arguments.sort_by_key(|argument| match argument {
-                    MirCallArgument::Receiver { .. } => None,
-                    MirCallArgument::Explicit { ordinal, .. } => Some(*ordinal),
-                });
-
-                arguments.into_iter().map(|argument| Some(argument.value())).collect()
-            }
+            Callee::Callable(call) => operands(call).into_iter().map(Some).collect(),
             Callee::Memory(memory, contract) => (0..contract.inputs())
                 .map(|ordinal| memory.operands().get(memory.kind().runtime_argument_index(ordinal)?))
                 .collect(),
@@ -538,7 +549,8 @@ impl<'body> ContractCall<'body> {
         }
     }
 
-    fn constant(&self) -> Option<&'body MirConstantCall> {
+    /// Returns the `const` function that the call selects.
+    pub(in crate::body) fn constant(&self) -> Option<&'body MirConstantCall> {
         match self.callee {
             Callee::Callable(call) => call.constant(),
             Callee::Memory(_, contract) | Callee::Conversion(_, contract) => contract.constant(),

@@ -387,5 +387,6 @@ fn machine_operator(operation: ConstantBinaryOperation) -> MirBinaryOperator {
         Operation::Exponentiate => {
             unreachable!("exact exponentiation lowers to bounded integer operations")
         }
+        Operation::Same => unreachable!("no expression states that two values are the same"),
     }
 }

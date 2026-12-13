@@ -113,7 +113,20 @@ impl Compilation {
             ));
         }
 
-        let (mir, diagnostics) = match self.unchecked_mir(key, cancellation)? {
+        let lowered = if self.is_visible_body(key, cancellation)? {
+            let body = self.visible_body_with_cancellation(key, cancellation)?;
+            let diagnostics = body.result().diagnostics().clone();
+
+            match body.result().value() {
+                // Callers of the function keep reading its body, so the body check gets one of its own.
+                Some(body) => Ok((body.mir.clone(), diagnostics)),
+                None => Err(diagnostics),
+            }
+        } else {
+            self.unchecked_mir(key, cancellation)?
+        };
+
+        let (mir, diagnostics) = match lowered {
             Ok(lowered) => lowered,
             Err(diagnostics) => return Ok((DiagnosticResult::new(None, diagnostics), Box::new([]))),
         };
@@ -274,7 +287,8 @@ impl Compilation {
             .with_native_static_templates(&native_static_templates)
             .with_runtime_calls(&runtime_calls)
             .with_asserted_postconditions(asserted_postconditions.value().as_ref())
-            .with_erased_requirement_reports(&erased_requirement_reports);
+            .with_erased_requirement_reports(&erased_requirement_reports)
+            .with_proven_requirements(self.proves_requirements(key, cancellation)?);
 
         let span = self
             .state
@@ -291,6 +305,16 @@ impl Compilation {
         let mir = result.map_err(lowering_error)?;
 
         Ok(Ok((mir, diagnostics)))
+    }
+
+    /// Whether a body has to prove even the asserted requirements of its calls, because it runs at compile time. A static
+    /// initializer still checks them, while the initializer of each instance runs.
+    pub(super) fn proves_requirements(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        Ok(!key.is_static_initializer() && self.unit_requires_constant_evaluation(key, cancellation)?)
     }
 
     fn runtime_lowering_calls(

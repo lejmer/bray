@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_ir::{MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
 use bray_symbols::{CallableInstanceData, TypeId};
 
-use super::known::ContractCall;
+use super::callees::{KnownCallees, conditions_read};
 use super::obligations::BodyClauses;
 use super::parts::{component, pattern_component};
 use super::terms::PredicateCondition;
@@ -19,13 +19,14 @@ pub struct BodyTypes {
 }
 
 impl BodyTypes {
-    /// Returns the types of the values in a body and in the conditions that its proofs read: those of the body's own
-    /// clauses, those of its calls and those of the predicates that it evaluates.
+    /// Returns the types of the values in a body and in the conditions that its proofs read, also in what `callees` says
+    /// about the `const` functions that those call.
     pub fn new<'a, C: CheckerRequestContext + ?Sized>(
         request: CheckerUnitView<'_, C>,
         unit: &MirUnit,
         own: &BodyClauses<'_>,
         predicates: impl IntoIterator<Item = &'a PredicateCondition>,
+        callees: &KnownCallees,
     ) -> CheckerQueryResult<Self, C::UpstreamError> {
         let values = request.semantic_values();
         let length = sequence_length(request);
@@ -62,34 +63,14 @@ impl BodyTypes {
             block.terminator().kind().for_each_place_effect(&mut visit);
         }
 
-        let mut conditions = own
-            .requires
-            .iter()
-            .chain(own.ensures.iter().flatten())
-            .chain(own.constraints)
-            .chain(own.completion.iter().flat_map(|completion| completion.established))
-            .map(|condition| (*condition, own.inputs.len()))
-            .collect::<BTreeSet<_>>();
-
-        conditions.extend(
-            predicates
-                .into_iter()
-                .map(|predicate| (predicate.condition, predicate.inputs.len())),
-        );
-
-        for call in unit.operations().iter().filter_map(ContractCall::of) {
-            conditions.extend(
-                call.behaviors
-                    .invocation()
-                    .predicate_requirements()
-                    .iter()
-                    .chain(call.behaviors.body().predicate_guarantees())
-                    .filter_map(|predicate| Some((predicate.condition()?, call.inputs()))),
-            );
+        for (condition, inputs) in conditions_read(unit, own, predicates) {
+            crate::execution_condition_from_type_term(values, condition, inputs)
+                .expect("checked conditions belong to this semantic store")
+                .collect_types(&mut parts, &mut types);
         }
 
-        for (condition, inputs) in conditions {
-            crate::execution_condition_from_type_term(values, condition, inputs)
+        for condition in callees.all_facts().flat_map(|facts| facts.over_inputs(values)) {
+            condition
                 .expect("checked conditions belong to this semantic store")
                 .collect_types(&mut parts, &mut types);
         }

@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use bray_bound_tree::BoundReferenceTarget;
 use bray_symbols::{
-    ConstantProjection, ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueKind, SemanticValueStore,
-    SemanticValueStoreError, SymbolOrdinal, TypeId,
+    ConstantBinaryOperation, ConstantProjection, ConstantTermData, ConstantTermId, ConstantValueData,
+    ConstantValueKind, SemanticValueStore, SemanticValueStoreError, SymbolOrdinal, TypeId,
 };
 
 use super::{ExecutionCondition, ExecutionConditionKind as K};
@@ -18,222 +18,398 @@ pub fn execution_condition_term(
     inputs: &[BoundReferenceTarget],
     boolean_type: TypeId,
 ) -> Result<Option<ConstantTermId>, SemanticValueStoreError> {
-    encode(values, condition, inputs, boolean_type, &mut HashMap::new())
+    ConditionEncoder {
+        values,
+        inputs,
+        boolean_type,
+        names: None,
+        terms: HashMap::new(),
+    }
+    .encode(condition)
 }
 
-/// Encodes each part once, even when the condition uses it many times.
-fn encode(
-    values: &SemanticValueStore,
-    condition: &ExecutionCondition,
-    inputs: &[BoundReferenceTarget],
+/// Encodes conditions that share parts.
+pub(crate) struct ConditionEncoder<'a> {
+    values: &'a SemanticValueStore,
+    inputs: &'a [BoundReferenceTarget],
     boolean_type: TypeId,
-    terms: &mut HashMap<ExecutionCondition, Option<ConstantTermId>>,
-) -> Result<Option<ConstantTermId>, SemanticValueStoreError> {
-    if let Some(term) = terms.get(condition) {
-        return Ok(*term);
+    /// Only conditions that a MIR body establishes speak of its values.
+    names: Option<BodyNames>,
+    terms: HashMap<ExecutionCondition, Option<ConstantTermId>>,
+}
+
+/// The terms of the values and the path conditions of a MIR body.
+#[derive(Default)]
+struct BodyNames {
+    /// What each input held when the body started.
+    inputs: HashMap<ExecutionCondition, SymbolOrdinal>,
+    unnamed: u32,
+    /// The values that the body builds from parts. What their parts hold still has to be said.
+    built: Vec<(ConstantTermId, ExecutionCondition)>,
+}
+
+impl<'a> ConditionEncoder<'a> {
+    /// Encodes conditions that a MIR body establishes. `inputs` has what its inputs held when it started.
+    pub(crate) fn for_body(
+        values: &'a SemanticValueStore,
+        boolean_type: TypeId,
+        inputs: impl IntoIterator<Item = ExecutionCondition>,
+    ) -> Self {
+        let inputs = inputs
+            .into_iter()
+            .zip(0..)
+            .map(|(input, ordinal)| (input, SymbolOrdinal::new(ordinal)))
+            .collect();
+
+        Self {
+            values,
+            inputs: &[],
+            boolean_type,
+            names: Some(BodyNames { inputs, ..BodyNames::default() }),
+            terms: HashMap::new(),
+        }
     }
 
-    let term = encode_part(values, condition, inputs, boolean_type, terms)?;
+    pub(crate) const fn boolean_type(&self) -> TypeId {
+        self.boolean_type
+    }
 
-    terms.insert(condition.clone(), term);
+    /// Returns a term for a value of the body that no other term names.
+    pub(crate) fn unnamed(&mut self, ty: TypeId) -> Result<ConstantTermId, SemanticValueStoreError> {
+        let names = self.names.as_mut().expect("only conditions of a body speak of its values");
+        let ordinal = SymbolOrdinal::new(names.unnamed);
 
-    Ok(term)
-}
+        names.unnamed += 1;
 
-fn encode_part(
-    values: &SemanticValueStore,
-    condition: &ExecutionCondition,
-    inputs: &[BoundReferenceTarget],
-    boolean_type: TypeId,
-    parts: &mut HashMap<ExecutionCondition, Option<ConstantTermId>>,
-) -> Result<Option<ConstantTermId>, SemanticValueStoreError> {
-    let data = match condition.kind() {
-        K::CapturedValue { value, .. } | K::DeferredValue { value, .. } => {
-            return encode(values, value, inputs, boolean_type, parts);
-        }
-        K::Boolean(value) => ConstantTermData::Value(
-            values.intern_constant_value(ConstantValueData::new(boolean_type, ConstantValueKind::Boolean(*value)))?,
-        ),
-        K::Literal(value) => {
-            // The semantic store owns the immutable literal independently of this condition.
-            ConstantTermData::Value(values.intern_constant_value(value.as_ref().clone())?)
-        }
-        K::Input(name) => return encode_input(values, name, inputs),
-        K::BodyValue(name, _) => panic!("body value {name:?} left the body that names it"),
-        K::Result => {
-            let Ok(ordinal) = u32::try_from(inputs.len()) else {
-                return Ok(None);
-            };
+        self.values.intern_constant_term(ConstantTermData::Unnamed { ordinal, ty })
+    }
 
-            ConstantTermData::CallableArgument(SymbolOrdinal::new(ordinal))
-        }
-        K::VariantTest(variant, subject) => {
-            let Some(subject) = encode(values, subject, inputs, boolean_type, parts)? else {
-                return Ok(None);
-            };
+    /// Returns what the parts of the values hold that the body builds and that the encoded conditions speak of.
+    pub(crate) fn built(&mut self) -> Result<Vec<ConstantTermId>, SemanticValueStoreError> {
+        let mut found = Vec::new();
 
-            ConstantTermData::VariantTest { subject, variant: *variant }
-        }
-        K::Present(value) => {
-            let Some(value) = encode(values, value, inputs, boolean_type, parts)? else {
-                return Ok(None);
-            };
+        // A part can be such a value again.
+        while let Some((subject, built)) = self.names.as_mut().and_then(|names| names.built.pop()) {
+            let mut value = &built;
 
-            ConstantTermData::NullablePresent(value)
-        }
-        K::Descriptor(kind, value) => {
-            let Some(operand) = encode(values, value, inputs, boolean_type, parts)? else {
-                return Ok(None);
-            };
+            loop {
+                value = match value.kind() {
+                    K::Constructed(base, parts) => {
+                        for (part, held) in parts.iter() {
+                            let Some(part) = crate::storage::constant_projection(*part) else {
+                                continue;
+                            };
 
-            ConstantTermData::Unary {
-                operation: match kind {
-                    super::ExecutionDescriptorKind::Reference => {
-                        bray_symbols::ConstantUnaryOperation::DescriptorObservation
+                            let Some(right) = self.encode(held)? else {
+                                continue;
+                            };
+
+                            let part = ConstantTermData::Projection(ConstantProjection::new(subject, part));
+                            let left = self.values.intern_constant_term(part)?;
+
+                            found.push(self.same(left, right)?);
+                        }
+
+                        base
                     }
-                    super::ExecutionDescriptorKind::Value => {
-                        bray_symbols::ConstantUnaryOperation::ValueDescriptorObservation
+                    K::Tagged(variant, value) => {
+                        let test = ConstantTermData::VariantTest { subject, variant: *variant };
+
+                        found.push(self.values.intern_constant_term(test)?);
+
+                        value
                     }
-                },
-                operand,
+                    _ => break,
+                };
             }
         }
-        K::Borrowed(value) => {
-            let Some(operand) = encode(values, value, inputs, boolean_type, parts)? else {
-                return Ok(None);
-            };
 
-            ConstantTermData::Unary {
-                operation: bray_symbols::ConstantUnaryOperation::BorrowObservation,
-                operand,
-            }
+        Ok(found)
+    }
+
+    fn same(&self, left: ConstantTermId, right: ConstantTermId) -> Result<ConstantTermId, SemanticValueStoreError> {
+        self.values.intern_constant_term(ConstantTermData::Binary {
+            operation: ConstantBinaryOperation::Same,
+            left,
+            right,
+        })
+    }
+
+    /// Returns the term of a value or a path condition of the body.
+    fn encode_name(
+        &mut self,
+        condition: &ExecutionCondition,
+    ) -> Result<Option<ConstantTermId>, SemanticValueStoreError> {
+        let names = self.names.as_ref().expect("only conditions of a body speak of its values");
+
+        if let Some(input) = names.inputs.get(condition) {
+            let operand = self.values.intern_constant_term(ConstantTermData::CallableArgument(*input))?;
+
+            return before_call(self.values, operand).map(Some);
         }
-        K::Entry { condition, captured: false } => {
-            let Some(operand) = encode(values, condition, inputs, boolean_type, parts)? else {
-                return Ok(None);
-            };
 
-            ConstantTermData::Unary {
-                operation: bray_symbols::ConstantUnaryOperation::EntryCondition,
-                operand,
-            }
-        }
-        K::Entry { captured: true, .. } => return Ok(None),
-        K::Trusted(value) => {
-            let Some(operand) = encode(values, value, inputs, boolean_type, parts)? else {
-                return Ok(None);
-            };
+        let mut value = condition;
 
-            ConstantTermData::Unary {
-                operation: bray_symbols::ConstantUnaryOperation::PredicateTrust,
-                operand,
-            }
-        }
-        K::Operation(operator, operands) => {
-            let terms = operands
-                .iter()
-                .map(|operand| encode(values, operand, inputs, boolean_type, parts))
-                .collect::<Result<Option<Vec<_>>, _>>()?;
-
-            let Some(terms) = terms else {
-                return Ok(None);
-            };
-
-            match terms.as_slice() {
-                [operand] => {
-                    let Some(operation) = unary_term_operation(*operator) else {
-                        return Ok(None);
-                    };
-
-                    ConstantTermData::Unary { operation, operand: *operand }
-                }
-                [left, right] => {
-                    let Some(operation) = binary_term_operation(*operator) else {
-                        return Ok(None);
-                    };
-
-                    ConstantTermData::Binary { operation, left: *left, right: *right }
-                }
+        let ty = loop {
+            match value.kind() {
+                K::JoinPath(_) => break self.boolean_type,
+                K::BodyValue(_, ty) => break *ty,
+                K::Constructed(base, _) | K::Tagged(_, base) => value = base,
                 _ => return Ok(None),
             }
+        };
+
+        let term = self.unnamed(ty)?;
+
+        if matches!(condition.kind(), K::Constructed(..) | K::Tagged(..)) {
+            self.names
+                .as_mut()
+                .expect("the body has names")
+                .built
+                .push((term, condition.clone()));
         }
-        K::Call(callable, implementation, witnesses, arguments, returned) => {
-            let Some(arguments) = arguments
-                .iter()
-                .map(|argument| encode(values, argument, inputs, boolean_type, parts))
-                .collect::<Result<Option<Vec<_>>, _>>()?
-            else {
-                return Ok(None);
-            };
 
-            let call = ConstantTermData::call(
-                values.intern_callable_instance(*callable)?,
-                implementation
-                    .map(|witness| values.intern_implementation_instance(witness))
-                    .transpose()?,
-                witnesses
+        Ok(Some(term))
+    }
+
+    /// Encodes each part once, even when the conditions use it many times.
+    pub(crate) fn encode(
+        &mut self,
+        condition: &ExecutionCondition,
+    ) -> Result<Option<ConstantTermId>, SemanticValueStoreError> {
+        if let Some(term) = self.terms.get(condition) {
+            return Ok(*term);
+        }
+
+        let term = self.encode_part(condition)?;
+
+        self.terms.insert(condition.clone(), term);
+
+        Ok(term)
+    }
+
+    fn encode_part(
+        &mut self,
+        condition: &ExecutionCondition,
+    ) -> Result<Option<ConstantTermId>, SemanticValueStoreError> {
+        let values = self.values;
+
+        let data = match condition.kind() {
+            K::CapturedValue { value, .. } | K::DeferredValue { value, .. } => {
+                return self.encode(value);
+            }
+            K::Boolean(value) => ConstantTermData::Value(values.intern_constant_value(ConstantValueData::new(
+                self.boolean_type,
+                ConstantValueKind::Boolean(*value),
+            ))?),
+            K::Literal(value) => {
+                // The semantic store owns the immutable literal independently of this condition.
+                ConstantTermData::Value(values.intern_constant_value(value.as_ref().clone())?)
+            }
+            K::Input(name) => {
+                let super::ValueOrigin::Argument(ordinal) = name.root else {
+                    return encode_input(values, name, self.inputs);
+                };
+
+                ConstantTermData::CallableArgument(ordinal)
+            }
+            K::BodyValue(..) | K::JoinPath(_) | K::Constructed(..) | K::Tagged(..) if self.names.is_some() => {
+                return self.encode_name(condition);
+            }
+            K::BodyValue(..) => panic!("{condition:?} left the body that names it"),
+            K::ValueAlias(left, right) if self.names.is_some() => {
+                let (Some(left), Some(right)) = (self.encode(left)?, self.encode(right)?) else {
+                    return Ok(None);
+                };
+
+                return self.same(left, right).map(Some);
+            }
+            K::Result => {
+                let Ok(ordinal) = u32::try_from(self.inputs.len()) else {
+                    return Ok(None);
+                };
+
+                ConstantTermData::CallableArgument(SymbolOrdinal::new(ordinal))
+            }
+            K::VariantTest(variant, subject) => {
+                let Some(subject) = self.encode(subject)? else {
+                    return Ok(None);
+                };
+
+                ConstantTermData::VariantTest { subject, variant: *variant }
+            }
+            K::Present(value) => {
+                let Some(value) = self.encode(value)? else {
+                    return Ok(None);
+                };
+
+                ConstantTermData::NullablePresent(value)
+            }
+            K::Descriptor(kind, value) => {
+                let Some(operand) = self.encode(value)? else {
+                    return Ok(None);
+                };
+
+                ConstantTermData::Unary {
+                    operation: match kind {
+                        super::ExecutionDescriptorKind::Reference => {
+                            bray_symbols::ConstantUnaryOperation::DescriptorObservation
+                        }
+                        super::ExecutionDescriptorKind::Value => {
+                            bray_symbols::ConstantUnaryOperation::ValueDescriptorObservation
+                        }
+                    },
+                    operand,
+                }
+            }
+            K::Borrowed(value) => {
+                let Some(operand) = self.encode(value)? else {
+                    return Ok(None);
+                };
+
+                ConstantTermData::Unary {
+                    operation: bray_symbols::ConstantUnaryOperation::BorrowObservation,
+                    operand,
+                }
+            }
+            K::Entry { condition, captured: false } => {
+                let Some(operand) = self.encode(condition)? else {
+                    return Ok(None);
+                };
+
+                ConstantTermData::Unary {
+                    operation: bray_symbols::ConstantUnaryOperation::EntryCondition,
+                    operand,
+                }
+            }
+            K::Entry { captured: true, .. } => return Ok(None),
+            K::Trusted(value) => {
+                let Some(operand) = self.encode(value)? else {
+                    return Ok(None);
+                };
+
+                ConstantTermData::Unary {
+                    operation: bray_symbols::ConstantUnaryOperation::PredicateTrust,
+                    operand,
+                }
+            }
+            K::Operation(operator, operands) => {
+                let terms = operands
                     .iter()
-                    .map(|witness| values.intern_implementation_instance(*witness))
-                    .collect::<Result<Vec<_>, _>>()?,
-                arguments,
-            );
+                    .map(|operand| self.encode(operand))
+                    .collect::<Result<Option<Vec<_>>, _>>()?;
 
-            if let Some(returned) = returned {
-                let term = values.intern_constant_term(call)?;
+                let Some(terms) = terms else {
+                    return Ok(None);
+                };
+
+                match terms.as_slice() {
+                    [operand] => {
+                        let Some(operation) = unary_term_operation(*operator) else {
+                            return Ok(None);
+                        };
+
+                        ConstantTermData::Unary { operation, operand: *operand }
+                    }
+                    [left, right] => {
+                        let Some(operation) = binary_term_operation(*operator) else {
+                            return Ok(None);
+                        };
+
+                        ConstantTermData::Binary { operation, left: *left, right: *right }
+                    }
+                    _ => return Ok(None),
+                }
+            }
+            K::Call(callable, implementation, witnesses, arguments, returned) => {
+                let Some(arguments) = arguments
+                    .iter()
+                    .map(|argument| self.encode(argument))
+                    .collect::<Result<Option<Vec<_>>, _>>()?
+                else {
+                    return Ok(None);
+                };
+
+                let call = ConstantTermData::call(
+                    values.intern_callable_instance(*callable)?,
+                    implementation
+                        .map(|witness| values.intern_implementation_instance(witness))
+                        .transpose()?,
+                    witnesses
+                        .iter()
+                        .map(|witness| values.intern_implementation_instance(*witness))
+                        .collect::<Result<Vec<_>, _>>()?,
+                    arguments,
+                );
+
+                if let Some(returned) = returned {
+                    let term = values.intern_constant_term(call)?;
+
+                    return values
+                        .intern_constant_term(ConstantTermData::typed(term, returned.ty))
+                        .map(Some);
+                }
+
+                call
+            }
+            K::Predicate(predicate, substitution, arguments) => {
+                let terms = arguments
+                    .iter()
+                    .map(|argument| self.encode(argument))
+                    .collect::<Result<Option<Vec<_>>, _>>()?;
+
+                let Some(arguments) = terms else {
+                    return Ok(None);
+                };
+
+                ConstantTermData::PredicateCall {
+                    predicate: bray_symbols::PredicateInstanceData::new(*predicate, *substitution),
+                    arguments: arguments.into(),
+                }
+            }
+            K::Projection(field, value) => {
+                let Some(value) = self.encode(value)? else {
+                    return Ok(None);
+                };
+
+                let Some(field) = crate::storage::constant_projection(*field) else {
+                    return Ok(None);
+                };
 
                 return values
-                    .intern_constant_term(ConstantTermData::typed(term, returned.ty))
+                    .intern_constant_term(ConstantTermData::Projection(ConstantProjection::new(value, field)))
                     .map(Some);
             }
+            K::Unknown
+            | K::ValueAlias(_, _)
+            | K::JoinPath(_)
+            | K::StorageValue(_, _)
+            | K::Tagged(_, _)
+            | K::Variant(_)
+            | K::Constructed(_, _)
+            | K::Observation { .. }
+            | K::Expression(_)
+            | K::ScopedCapability(_)
+            | K::PostState(_, _)
+            | K::InitializedSnapshot(_, _, _)
+            | K::Joined(..)
+            | K::Discriminant(_)
+            | K::ScalarValue(_) => return Ok(None),
+        };
 
-            call
-        }
-        K::Predicate(predicate, substitution, arguments) => {
-            let terms = arguments
-                .iter()
-                .map(|argument| encode(values, argument, inputs, boolean_type, parts))
-                .collect::<Result<Option<Vec<_>>, _>>()?;
+        values.intern_constant_term(data).map(Some)
+    }
+}
 
-            let Some(arguments) = terms else {
-                return Ok(None);
-            };
-
-            ConstantTermData::PredicateCall {
-                predicate: bray_symbols::PredicateInstanceData::new(*predicate, *substitution),
-                arguments: arguments.into(),
-            }
-        }
-        K::Projection(field, value) => {
-            let Some(value) = encode(values, value, inputs, boolean_type, parts)? else {
-                return Ok(None);
-            };
-
-            let Some(field) = crate::storage::constant_projection(*field) else {
-                return Ok(None);
-            };
-
-            return values
-                .intern_constant_term(ConstantTermData::Projection(ConstantProjection::new(value, field)))
-                .map(Some);
-        }
-        K::Unknown
-        | K::StorageValue(_, _)
-        | K::ValueAlias(_, _)
-        | K::Tagged(_, _)
-        | K::Variant(_)
-        | K::Constructed(_, _)
-        | K::Observation { .. }
-        | K::Expression(_)
-        | K::ScopedCapability(_)
-        | K::PostState(_, _)
-        | K::InitializedSnapshot(_, _, _)
-        | K::Joined(..)
-        | K::JoinPath(_)
-        | K::Discriminant(_)
-        | K::ScalarValue(_) => return Ok(None),
-    };
-
-    values.intern_constant_term(data).map(Some)
+/// Returns a term that speaks of the inputs as the call found them.
+pub(crate) fn before_call(
+    values: &SemanticValueStore,
+    operand: ConstantTermId,
+) -> Result<ConstantTermId, SemanticValueStoreError> {
+    values.intern_constant_term(ConstantTermData::Unary {
+        operation: bray_symbols::ConstantUnaryOperation::EntryCondition,
+        operand,
+    })
 }
 
 fn encode_input(
@@ -308,7 +484,12 @@ pub(crate) fn decode(
     term: ConstantTermId,
     inputs: &[ExecutionCondition],
 ) -> Result<ExecutionCondition, SemanticValueStoreError> {
-    decode_part(values, term, Inputs { current: inputs, entry: None }, &mut HashMap::new())
+    decode_part(
+        values,
+        term,
+        Inputs { current: inputs, entry: None, call: None },
+        &mut HashMap::new(),
+    )
 }
 
 /// Restores the condition of a completed call. What it says about the start of the call speaks of `entry`.
@@ -321,9 +502,28 @@ pub(crate) fn decode_completion(
     decode_part(
         values,
         term,
-        Inputs { current: inputs, entry: Some(entry) },
+        Inputs { current: inputs, entry: Some(entry), call: None },
         &mut HashMap::new(),
     )
+}
+
+/// Restores what the body of a `const` function establishes for the numbered call to it. `inputs` ends with the result.
+pub(crate) fn decode_body_facts<'a>(
+    values: &'a SemanticValueStore,
+    terms: &'a [ConstantTermId],
+    inputs: &'a [ExecutionCondition],
+    entry: &'a [ExecutionCondition],
+    call: u32,
+) -> impl Iterator<Item = Result<ExecutionCondition, SemanticValueStoreError>> {
+    let inputs = Inputs {
+        current: inputs,
+        entry: Some(entry),
+        call: Some(call),
+    };
+
+    let mut parts = HashMap::new();
+
+    terms.iter().map(move |term| decode_part(values, *term, inputs, &mut parts))
 }
 
 /// What the inputs of a condition stand for.
@@ -332,6 +532,8 @@ struct Inputs<'a> {
     current: &'a [ExecutionCondition],
     /// What they held when the call started, when that is known apart.
     entry: Option<&'a [ExecutionCondition]>,
+    /// The call that the condition comes from, when the body of its callee establishes the condition.
+    call: Option<u32>,
 }
 
 /// Decodes each part once, even when the term uses it many times.
@@ -428,12 +630,9 @@ fn decode_term(
         ConstantTermData::Unary {
             operation: bray_symbols::ConstantUnaryOperation::EntryCondition,
             operand,
-        } if let Some(entry) = inputs.entry => decode_part(
-            values,
-            *operand,
-            Inputs { current: entry, entry: Some(entry) },
-            &mut HashMap::new(),
-        )?,
+        } if let Some(entry) = inputs.entry => {
+            decode_part(values, *operand, Inputs { current: entry, ..inputs }, &mut HashMap::new())?
+        }
         ConstantTermData::Unary {
             operation: bray_symbols::ConstantUnaryOperation::EntryCondition,
             operand,
@@ -445,6 +644,20 @@ fn decode_term(
             unary_operator(*operation),
             vec![decode_part(values, *operand, inputs, parts)?],
         ),
+        ConstantTermData::Binary {
+            operation: ConstantBinaryOperation::Same,
+            left,
+            right,
+        } => ExecutionCondition::value_alias(
+            decode_part(values, *left, inputs, parts)?,
+            decode_part(values, *right, inputs, parts)?,
+        ),
+        ConstantTermData::Unnamed { ordinal, ty } => inputs.call.map_or_else(ExecutionCondition::unknown, |call| {
+            ExecutionCondition::new(K::BodyValue(
+                crate::body::BodyValueName::Inside { call, value: ordinal.raw() },
+                *ty,
+            ))
+        }),
         ConstantTermData::Binary { operation, left, right } => ExecutionCondition::operation(
             binary_operator(*operation),
             vec![

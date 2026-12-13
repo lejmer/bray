@@ -459,7 +459,7 @@ impl Compilation {
         Ok(Some(PredicateCondition { condition, inputs: inputs.into() }))
     }
 
-    fn predicate_clauses(
+    pub(super) fn predicate_clauses(
         &self,
         callable: CallableSymbolId,
         cancellation: &CancellationToken,
@@ -479,7 +479,7 @@ fn source_span(anchor: SyntaxAnchor) -> SourceSpan {
 }
 
 /// Returns the predicates of one kind among the clauses of a declaration.
-fn predicates(
+pub(super) fn predicates(
     clauses: &[CallableContractClause],
     kind: CallableContractClauseKind,
 ) -> impl Iterator<Item = (&CallableContractClause, PredicateSemanticSummary)> + Clone {
@@ -502,7 +502,7 @@ fn is_own_promise(promise: &PredicateSemanticSummary) -> bool {
 }
 
 /// Returns the condition of a predicate over values.
-fn observed_condition(predicate: &PredicateSemanticSummary) -> Option<ConstantTermId> {
+pub(super) fn observed_condition(predicate: &PredicateSemanticSummary) -> Option<ConstantTermId> {
     (predicate.domain() != PredicateDomain::Execution)
         .then(|| predicate.condition())
         .flatten()

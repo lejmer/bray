@@ -27,6 +27,17 @@ pub(super) struct Reach {
     idle: HashSet<MirOperationId>,
 }
 
+/// What the other code that an operation runs may write to.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum OtherCode {
+    /// It runs no other code, or code that writes to no place of the body.
+    None,
+    /// What the mutable borrows in its operands reach.
+    WritesArguments,
+    /// That, and every exposed place.
+    WritesAnything,
+}
+
 impl Reach {
     pub(super) fn new(unit: &MirUnit, facts: &BodyFacts, body: &BodyLoans<'_>) -> Self {
         let BodyLoans { loans, held, .. } = body;
@@ -50,7 +61,7 @@ impl Reach {
                 match location {
                     BodyLocation::Operation(id) => {
                         let operation = unit.operation(id).expect("a block lists operations of its body").kind();
-                        let others = runs_other_code(operation) && !idle.contains(&id);
+                        let others = other_code(operation) != OtherCode::None && !idle.contains(&id);
 
                         let points = hands_out_pointer(unit, loans, id);
 
@@ -114,9 +125,13 @@ impl Reach {
         }
     }
 
-    /// Whether an operation runs code that may write to places of the body, or writes through a raw pointer itself.
-    pub(super) fn runs_other_code(&self, id: MirOperationId, operation: &MirOperationKind) -> bool {
-        runs_other_code(operation) && !self.idle.contains(&id)
+    /// Returns what the other code that an operation runs may write to.
+    pub(super) fn other_code(&self, id: MirOperationId, operation: &MirOperationKind) -> OtherCode {
+        if self.idle.contains(&id) {
+            OtherCode::None
+        } else {
+            other_code(operation)
+        }
     }
 
     /// Returns the loans that a location may write through.
@@ -203,15 +218,24 @@ pub(super) const fn changes(effect: MirPlaceEffect) -> bool {
     !matches!(effect, MirPlaceEffect::Read | MirPlaceEffect::Borrow(_))
 }
 
-/// Whether an operation runs code that may write to places of the body, or writes through a raw pointer itself.
-fn runs_other_code(operation: &MirOperationKind) -> bool {
-    match operation {
+/// Returns what the other code that an operation runs may write to. A write through a raw pointer counts as other code.
+fn other_code(operation: &MirOperationKind) -> OtherCode {
+    let writes_anything = match operation {
         MirOperationKind::Call(call) => match call.target() {
             // A predicate only observes.
             MirCallTarget::Predicate(_) => false,
             // A cleanup shield only delays when the current run learns that it was cancelled.
             MirCallTarget::Runtime(runtime) if runtime.is_cleanup_shield() => false,
-            _ => !call.phase_behaviors().is_some_and(is_pure),
+            // A `const` function counts as `pure`, but it may change what its parameters and its receiver reach. A
+            // callable value doesn't say which of the two it promises.
+            target if call.phase_behaviors().is_some_and(is_pure) => {
+                return if call.constant().is_some() || matches!(target, MirCallTarget::Indirect { .. }) {
+                    OtherCode::WritesArguments
+                } else {
+                    OtherCode::None
+                };
+            }
+            _ => true,
         },
         // A request to cancel doesn't wait for the task, so the task still holds what it borrows.
         MirOperationKind::Cleanup { phase, .. } => *phase == MirCleanupPhase::LifecycleResolution,
@@ -227,6 +251,12 @@ fn runs_other_code(operation: &MirOperationKind) -> bool {
         | MirOperationKind::ReleaseOwnedStorage { .. }
         | MirOperationKind::Destroy { .. } => true,
         _ => false,
+    };
+
+    if writes_anything {
+        OtherCode::WritesAnything
+    } else {
+        OtherCode::None
     }
 }
 

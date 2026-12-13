@@ -3,6 +3,7 @@
 //! Each body computes its shared facts once, and its flow-sensitive analyses run on one dataflow framework.
 
 mod accesses;
+mod callees;
 mod cleanup;
 mod completion;
 mod conflicts;
@@ -30,6 +31,7 @@ mod types;
 pub use accesses::{
     AccessRejection, BodyOwnership, RejectedAccess, RejectionOrigin, accesses_union_payload, rejected_accesses,
 };
+pub use callees::{CallFacts, CalledBody, ConstantCallee, KnownCallees, called_constants};
 pub use cleanup::{PathCleanup, ValueEnd, cleanup_order};
 pub use completion::changed_inputs;
 pub use dataflow::{

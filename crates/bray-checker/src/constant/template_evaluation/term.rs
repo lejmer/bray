@@ -396,6 +396,7 @@ where
             evaluator.evaluate_invocation(crate::ConstantCallTarget::Predicate(*predicate), None, &[], arguments, ty)
         }
         ConstantTermData::Projection(projection) => evaluate_projection(evaluator, projection, ty),
+        ConstantTermData::Unnamed { .. } => panic!("no expression names {term:?}, which only a proof reads"),
         ConstantTermData::IntegerLiteral { ty: integer_type, value } => {
             let representation = match integer_type {
                 TargetSizedIntegerType::Isize => IntegerRepresentation::TargetSigned,

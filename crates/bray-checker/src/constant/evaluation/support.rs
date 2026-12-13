@@ -155,7 +155,8 @@ where
             | ConstantTermData::TraitConstant { .. }
             | ConstantTermData::Call { .. }
             | ConstantTermData::PredicateCall { .. }
-            | ConstantTermData::Projection(_) => None,
+            | ConstantTermData::Projection(_)
+            | ConstantTermData::Unnamed { .. } => None,
         }
     }
 

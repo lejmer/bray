@@ -248,6 +248,7 @@ impl Compilation {
                 checked_patterns: UnitQueryCache::new(),
                 storage_plans: UnitQueryCache::new(),
                 memory_operations: UnitQueryCache::new(),
+                visible_bodies: UnitQueryCache::new(),
                 unwind_candidates: UnitQueryCache::new(),
                 unwind_behavior: UnitQueryCache::new(),
                 execution_candidates: UnitQueryCache::new(),

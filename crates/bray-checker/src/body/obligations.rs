@@ -9,12 +9,13 @@ use bray_symbols::{
     PredicateSemanticSummary, SemanticValueStore, SemanticValueStoreError, TypeId, UnionVariantSymbolId,
 };
 
+use super::callees::{CallFacts, KnownCallees};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
-use super::known::{BodyInput, BodyPremises, ContractCall, KnownFacts};
+use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, KnownFacts};
 use super::terms::BodyTerms;
 use super::types::BodyTypes;
-use crate::execution_guarantees::{FactGroups, Facts, decode_condition};
+use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts, decode_condition};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What the declaration or the lambda of a body states about it.
@@ -119,7 +120,8 @@ pub struct Obligations<'body> {
 }
 
 impl<'body> Obligations<'body> {
-    /// Prepares the obligations of one body. `types` says what the types of its values say about them.
+    /// Prepares the obligations of one body. `types` says what the types of its values say about them, and `callees` what
+    /// the `const` functions do that its proofs speak of.
     pub fn new(
         unit: &'body MirUnit,
         facts: &'body BodyFacts,
@@ -127,8 +129,13 @@ impl<'body> Obligations<'body> {
         constants: &'body SemanticValueStore,
         clauses: BodyClauses<'body>,
         types: BodyTypes,
+        callees: &'body KnownCallees,
     ) -> Self {
-        let inputs = BodyInput::of(unit, terms, &clauses);
+        let inputs = if clauses.say_something() {
+            BodyInput::of(unit, terms, &clauses)
+        } else {
+            Vec::new()
+        };
 
         Self {
             premises: BodyPremises {
@@ -140,6 +147,7 @@ impl<'body> Obligations<'body> {
                 inputs,
                 groups: FactGroups::new(Arc::new(types.values)),
                 length: types.length,
+                callees: CalleeBodies::new(constants, callees),
             },
             known: OnceCell::new(),
         }
@@ -179,13 +187,24 @@ impl<'body> Obligations<'body> {
         Ok(&self.known()?.postconditions)
     }
 
+    /// Returns what a caller knows about the body of a `const` function once a call to it completes.
+    pub fn call_facts(&self, boolean_type: TypeId) -> Result<CallFacts, SemanticValueStoreError> {
+        let BodyPremises { unit, terms, constants, clauses, .. } = &self.premises;
+        let inputs = BodyInput::of(unit, terms, clauses);
+        let before = inputs.iter().map(|input| input.entry.clone());
+        let mut encoder = ConditionEncoder::for_body(constants, boolean_type, before);
+        let established = self.premises.established(self.known()?, &inputs, &mut encoder)?;
+
+        CallFacts::promised(constants, &mut encoder, clauses, established)
+    }
+
     /// Decides a goal where it must hold. `None` means the facts neither prove nor refute it.
     pub fn decide(
         &self,
         location: BodyLocation,
         goal: &ExecutionCondition,
     ) -> Result<Option<bool>, SemanticValueStoreError> {
-        Ok(self.facts_at(location)?.decide(goal, &self.premises.groups))
+        Ok(self.premises.decide(&mut self.facts_at(location)?, goal))
     }
 
     /// Returns whether a union is known to hold a variant where a location reaches into its payload.
@@ -198,14 +217,14 @@ impl<'body> Obligations<'body> {
         let held = self.premises.terms.operand_at(location, &MirOperand::Copy(union.clone()));
         let goal = held.matches_variant(variant);
 
-        if self.facts_at(location)?.prove(&goal, &self.premises.groups) {
+        if self.premises.prove(&mut self.facts_at(location)?, &goal) {
             return Ok(true);
         }
 
         // A merge on the way may keep the variant.
         let known = self.premises.find_with_merges(self.premises.find()?, vec![goal.clone()])?;
 
-        Ok(self.premises.at(&known, location).prove(&goal, &self.premises.groups))
+        Ok(self.premises.prove(&mut self.premises.at(&known, location), &goal))
     }
 
     /// Decides the asserted checks of the body. A check without a result here stays for run time.
@@ -250,7 +269,7 @@ impl<'body> Obligations<'body> {
             ))
         });
 
-        let facts = self.facts_at(location)?;
+        let mut facts = self.facts_at(location)?;
 
         for domain in promise.contract.domains.iter() {
             if ![ExecutionProperty::Pure, ExecutionProperty::Total]
@@ -267,7 +286,11 @@ impl<'body> Obligations<'body> {
                     .map(|(_, term)| Ok((decode_condition(self.premises.constants, *term, &receiver)?, true)))
                     .collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
 
-                if Facts::new(postconditions.iter()).decide(succeeded, &self.premises.groups) != Some(true) {
+                let mut facts = Facts::new([]);
+
+                postconditions.iter().for_each(|fact| self.premises.add(&mut facts, fact));
+
+                if self.premises.decide(&mut facts, succeeded) != Some(true) {
                     continue;
                 }
             }
@@ -278,9 +301,7 @@ impl<'body> Obligations<'body> {
                 .map(|term| decode_condition(self.premises.constants, *term, &receiver));
 
             if entry.try_fold(true, |holds, condition| {
-                Ok::<_, SemanticValueStoreError>(
-                    holds && facts.decide(&condition?, &self.premises.groups) == Some(true),
-                )
+                Ok::<_, SemanticValueStoreError>(holds && self.premises.decide(&mut facts, &condition?) == Some(true))
             })? {
                 return Ok(true);
             }
@@ -315,7 +336,7 @@ mod tests {
     use crate::body::facts::BodyFacts;
     use crate::body::loans::BodyLoans;
     use crate::body::terms::{BodyTerms, PredicateCondition};
-    use crate::body::test_support::{Body, NO_CLAUSES, NO_CONDITIONS, RETURN, goto, rules};
+    use crate::body::test_support::{Body, NO_CALLEES, NO_CLAUSES, NO_CONDITIONS, RETURN, goto, rules};
     use crate::body::types::BodyTypes;
     use crate::execution_guarantees::{Range, ScalarType, ValueTypes};
 
@@ -359,7 +380,7 @@ mod tests {
             length: None,
         };
 
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, types);
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, types, &NO_CALLEES);
 
         let value = terms.operand_at(BodyLocation::Terminator(entry), &read);
         let zero = terms.operand_at(BodyLocation::Terminator(entry), &zero);
@@ -414,7 +435,8 @@ mod tests {
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default());
+        let obligations =
+            Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default(), &NO_CALLEES);
 
         let is_three = ExecutionCondition::operation(
             BoundOperator::Equal,
@@ -467,7 +489,8 @@ mod tests {
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default());
+        let obligations =
+            Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default(), &NO_CALLEES);
 
         let ty = constants.unborrowed_type(unit.operand_type(&read).expect("a parameter has a type"));
         let none = ConstantValueData::new(ty, ConstantValueKind::NullableAbsent);
@@ -562,7 +585,7 @@ mod tests {
             ..NO_CLAUSES
         };
 
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, own, BodyTypes::default());
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, own, BodyTypes::default(), &NO_CALLEES);
 
         let first = unit.block(entry).expect("the entry block exists").operations()[0];
 
@@ -632,7 +655,7 @@ mod tests {
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, &conditions);
         let own = BodyClauses { requires: &requires, inputs: &[ty], ..NO_CLAUSES };
 
-        let decided = Obligations::new(&unit, &facts, &terms, &constants, own, BodyTypes::default())
+        let decided = Obligations::new(&unit, &facts, &terms, &constants, own, BodyTypes::default(), &NO_CALLEES)
             .decided_checks()
             .expect("test conditions decode");
 
@@ -679,7 +702,8 @@ mod tests {
             let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
             let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
-            let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default());
+            let obligations =
+                Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default(), &NO_CALLEES);
 
             let call = unit
                 .block(calling)
@@ -764,7 +788,9 @@ mod tests {
         let facts = BodyFacts::new(&unit);
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default());
+
+        let obligations =
+            Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default(), &NO_CALLEES);
 
         let holds = |block, operator, left, right: &MirOperand| {
             let at = BodyLocation::Terminator(block);
@@ -811,7 +837,10 @@ mod tests {
         let facts = BodyFacts::new(&unit);
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| true));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default());
+
+        let obligations =
+            Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default(), &NO_CALLEES);
+
         let at = BodyLocation::Terminator(entry);
 
         let returned = |place| {
@@ -851,7 +880,8 @@ mod tests {
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
-        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default());
+        let obligations =
+            Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default(), &NO_CALLEES);
 
         let MirOperand::Constant { value: zero, .. } = zero else {
             unreachable!("a test constant is a constant operand");

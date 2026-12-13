@@ -41,6 +41,7 @@ pub struct LoweringInput<'unit> {
     native_static_templates: &'unit [bray_symbols::StaticInstanceTemplateId],
     asserted_postconditions: Option<&'unit super::requirements::AssertedPostconditions>,
     erased_requirement_reports: &'unit super::requirements::ErasedRequirementReports,
+    proves_requirements: bool,
     unit_kind: MirUnitKind,
     target: MirTargetContract,
 }
@@ -153,6 +154,7 @@ impl<'unit> LoweringInput<'unit> {
             runtime_calls: &[],
             asserted_postconditions: None,
             erased_requirement_reports: &super::requirements::NO_ERASED_REQUIREMENT_REPORTS,
+            proves_requirements: false,
             native_static_templates: &[],
             unit_kind,
             target,
@@ -295,6 +297,18 @@ impl<'unit> LoweringInput<'unit> {
         self.asserted_postconditions = postconditions;
 
         self
+    }
+
+    /// Says whether the body check proves even the asserted requirements of calls, because nothing can check them when the
+    /// body runs at compile time.
+    pub const fn with_proven_requirements(mut self, proves_requirements: bool) -> Self {
+        self.proves_requirements = proves_requirements;
+
+        self
+    }
+
+    pub(crate) const fn proves_requirements(&self) -> bool {
+        self.proves_requirements
     }
 
     pub(crate) fn asserted_postconditions(&self) -> Option<&'unit super::requirements::AssertedPostconditions> {

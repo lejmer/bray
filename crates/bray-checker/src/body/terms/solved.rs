@@ -61,6 +61,7 @@ impl<'body> BodyTerms<'body> {
             | BodyValueName::Unused(_)
             | BodyValueName::Borrow(_)
             | BodyValueName::Address(_) => return None,
+            BodyValueName::Inside { .. } => panic!("{name:?} belongs to another body"),
         })
     }
 

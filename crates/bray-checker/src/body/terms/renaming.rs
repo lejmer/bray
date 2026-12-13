@@ -59,7 +59,7 @@ impl TermAnalysis<'_> {
     }
 
     /// Renames each place that the loans written through at a location borrow.
-    fn rename_borrowed(&self, state: &mut TermState, location: BodyLocation) {
+    pub(super) fn rename_borrowed(&self, state: &mut TermState, location: BodyLocation) {
         for loan in self.reach().written(location) {
             let place = self.body.loans.loan(*loan).place();
 

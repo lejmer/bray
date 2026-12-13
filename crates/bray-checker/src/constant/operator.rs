@@ -90,5 +90,6 @@ pub(crate) fn binary_operator(operation: ConstantBinaryOperation) -> bray_bound_
         ConstantBinaryOperation::LessOrEqual => bray_bound_tree::BoundOperator::LessEqual,
         ConstantBinaryOperation::Greater => bray_bound_tree::BoundOperator::Greater,
         ConstantBinaryOperation::GreaterOrEqual => bray_bound_tree::BoundOperator::GreaterEqual,
+        ConstantBinaryOperation::Same => panic!("no expression states that two values are the same"),
     }
 }

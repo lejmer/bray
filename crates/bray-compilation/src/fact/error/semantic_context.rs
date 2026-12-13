@@ -205,6 +205,11 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "memory_operations"
         }
+        Fact::VisibleBody(unit) => {
+            push_bound_unit_key(fields, unit);
+
+            "visible_body"
+        }
         Fact::UnwindCandidate(unit) => {
             push_bound_unit_key(fields, unit);
 

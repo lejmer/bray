@@ -616,6 +616,7 @@ const fn query_phrase(query: ProfileQueryKind) -> &'static str {
         ProfileQueryKind::CheckedPatterns => "checked patterns",
         ProfileQueryKind::StoragePlan => "storage plan",
         ProfileQueryKind::MemoryOperations => "memory operations",
+        ProfileQueryKind::VisibleBody => "visible body",
         ProfileQueryKind::CheckedBodyBehavior => "checked body behavior",
         ProfileQueryKind::LoweredUnit => "lowered unit",
         ProfileQueryKind::CodegenArtifact => "code generation artifact",

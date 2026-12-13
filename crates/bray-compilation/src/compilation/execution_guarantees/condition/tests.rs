@@ -1205,7 +1205,7 @@ fn proofs_can_follow_any_number_of_operations() {
 
 #[test]
 fn requirements_use_the_types_of_values_that_only_contracts_mention() {
-    for (length, (ty, valid)) in ["span.length", "minimum()"]
+    for (length, (ty, valid)) in ["span.length", "minimum(span)"]
         .into_iter()
         .flat_map(|length| [("u32", true), ("i32", false)].map(|case| (length, case)))
     {
@@ -1218,9 +1218,9 @@ fn requirements_use_the_types_of_values_that_only_contracts_mention() {
                     length: {ty};
                 }}
 
-                const func minimum() -> {ty}
+                const func minimum(pos span: &Span) -> {ty}
                 {{
-                    return 1;
+                    return span.length;
                 }}
 
                 func required(pos span: &Span)
