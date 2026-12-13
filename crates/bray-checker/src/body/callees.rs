@@ -3,9 +3,9 @@ use std::rc::Rc;
 
 use bray_ir::{MirOperationId, MirUnit};
 use bray_symbols::{
-    CallFacts, CallImplementation, CallableDefinitionId, CallableInstanceData, ConstantBinaryOperation,
-    ConstantTermData, ConstantTermId, ConstantUnaryOperation, ImplementationInstanceId, SemanticValueStore,
-    SemanticValueStoreError, SymbolOrdinal, TypeId,
+    AnySymbolId, CallFacts, CallImplementation, CallableInstanceData, ConstantBinaryOperation, ConstantTermData,
+    ConstantTermId, ConstantUnaryOperation, ImplementationInstanceId, SemanticValueStore, SemanticValueStoreError,
+    SymbolOrdinal, TypeId,
 };
 
 use super::known::{ContractCall, Established};
@@ -14,14 +14,22 @@ use super::terms::PredicateCondition;
 use crate::execution_guarantees::{ConditionEncoder, ValueName, before_call, decode_body_facts};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
-/// The `const` function that a call selects, with what says which implementation supplies its body.
-pub type ConstantCallee = (CallableInstanceData, Option<CallImplementation>);
+/// What a condition can name although only a declaration says what it means.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum ConstantCallee {
+    /// The `const` function that a call selects, with what says which implementation supplies its body.
+    Function(CallableInstanceData, Option<CallImplementation>),
+    /// A constant that depends on generic parameters, which counts as a call without arguments.
+    Constant(ConstantTermId),
+}
 
-/// What is known about the `const` functions that a body's proofs speak of, and about the default values of the arguments
-/// that its calls omit.
+/// What is known about the `const` functions and the constants that a body's proofs speak of, and about the default
+/// values of the arguments that its calls omit.
 #[derive(Debug, Default)]
 pub struct KnownCallees {
     callees: BTreeMap<ConstantCallee, KnownCallee>,
+    /// The types of the constants.
+    constants: BTreeMap<ValueName, TypeId>,
     /// What the default says that each of these operations evaluates.
     defaults: BTreeMap<MirOperationId, CallFacts>,
 }
@@ -29,16 +37,18 @@ pub struct KnownCallees {
 #[derive(Debug)]
 struct KnownCallee {
     /// The declaration that has the body.
-    body: CallableDefinitionId,
+    body: AnySymbolId,
     facts: CallFacts,
     /// The functions that it calls and that call it again. Nothing about their bodies is available in this one.
     recursive: BTreeSet<ConstantCallee>,
 }
 
-/// A `const` function that a proof speaks of.
+/// A `const` function or a constant that a proof speaks of.
 pub struct CalledBody {
-    /// The declaration that has the body.
-    pub body: CallableDefinitionId,
+    /// The declaration that has the body or the value.
+    pub body: AnySymbolId,
+    /// The type of a constant. The type of a call is part of the condition that names it.
+    pub constant_type: Option<TypeId>,
     /// What holds after a call, for the arguments of the function's generic parameters.
     pub facts: CallFacts,
     /// Whether the facts only say that the call is one to the function of an implementation, which has the body.
@@ -47,7 +57,7 @@ pub struct CalledBody {
 
 /// The bodies from a proof to a call that it reads. Each one calls the next.
 struct Chain {
-    body: CallableDefinitionId,
+    body: AnySymbolId,
     from: Option<Rc<Chain>>,
 }
 
@@ -106,6 +116,20 @@ pub fn selection_facts(
     ))
 }
 
+/// Returns that a constant is a value.
+pub fn constant_facts(
+    values: &SemanticValueStore,
+    value: ConstantTermId,
+) -> Result<CallFacts, SemanticValueStoreError> {
+    let is_same = values.intern_constant_term(ConstantTermData::Binary {
+        operation: ConstantBinaryOperation::Same,
+        left: values.intern_constant_term(ConstantTermData::CallableArgument(SymbolOrdinal::new(0)))?,
+        right: value,
+    })?;
+
+    Ok(CallFacts::new([is_same], 0, false))
+}
+
 /// Returns what the body and the declaration of a function say where its `requires` hold. A condition can name a call
 /// that never runs, so it doesn't show that they do.
 pub(super) fn promised_facts(
@@ -154,7 +178,7 @@ pub(super) fn promised_facts(
     Ok(CallFacts::new(conditions, clauses.inputs.len(), established.changes_inputs))
 }
 
-/// Returns the `const` functions that the conditions call.
+/// Returns the `const` functions and the constants that the conditions name.
 fn called_by(
     facts: &CallFacts,
     values: &SemanticValueStore,
@@ -162,7 +186,7 @@ fn called_by(
     let mut callees = BTreeSet::new();
 
     for condition in over_inputs(facts, values) {
-        visit_calls(&condition?, &mut |_, callee| {
+        visit_calls(values, &condition?, &mut |_, callee| {
             callees.insert(callee);
         });
     }
@@ -187,18 +211,14 @@ pub(super) fn over_inputs<'a>(
 }
 
 impl KnownCallees {
-    /// Returns that nothing is known but default values. Calls that their facts name say nothing more.
-    pub const fn of_defaults(defaults: BTreeMap<MirOperationId, CallFacts>) -> Self {
-        Self { callees: BTreeMap::new(), defaults }
-    }
-
-    /// Finds what is known about the `const` functions that a proof calls, and about those that their facts call. `own` is
-    /// the declaration that the proof is about. A function that calls it again says nothing about its body there.
+    /// Finds what is known about the `const` functions and the constants that a proof names, and about those that their
+    /// facts name. `own` is the declaration that the proof is about. A function that calls it again says nothing about
+    /// its body there.
     pub fn collect<E: From<SemanticValueStoreError>>(
         values: &SemanticValueStore,
         mut called: BTreeSet<ConstantCallee>,
         defaults: BTreeMap<MirOperationId, CallFacts>,
-        own: Option<CallableDefinitionId>,
+        own: Option<AnySymbolId>,
         mut find: impl FnMut(&ConstantCallee) -> Result<Option<CalledBody>, E>,
     ) -> Result<Self, E> {
         for facts in defaults.values() {
@@ -207,6 +227,7 @@ impl KnownCallees {
 
         let start = own.map(|body| Rc::new(Chain { body, from: None }));
         let mut found = BTreeMap::<ConstantCallee, Option<KnownCallee>>::new();
+        let mut constants = BTreeMap::new();
         let mut calls = BTreeMap::<_, BTreeSet<_>>::new();
 
         let mut pending = called
@@ -217,7 +238,11 @@ impl KnownCallees {
         while let Some((callee, chain)) = pending.pop_front() {
             let body = if let Some(known) = found.get(&callee) {
                 known.as_ref().map(|known| known.body)
-            } else if let Some(CalledBody { body, facts, is_selection }) = find(&callee)? {
+            } else if let Some(CalledBody { body, constant_type, facts, is_selection }) = find(&callee)? {
+                if let (ConstantCallee::Constant(constant), Some(ty)) = (callee, constant_type) {
+                    constants.insert(ValueName::constant(values, constant), ty);
+                }
+
                 // Types can grow with each call back, so a body that is being read isn't read for other types.
                 if !chain.as_deref().is_some_and(|chain| chain.contains(body)) {
                     let callees = called_by(&facts, values)?;
@@ -271,7 +296,7 @@ impl KnownCallees {
                 .retain(|callee| bodies.get(callee).is_some_and(|callee| reaches(&calls, *callee, body)));
         }
 
-        Ok(Self { callees, defaults })
+        Ok(Self { callees, constants, defaults })
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -293,23 +318,24 @@ impl KnownCallees {
         self.defaults.get(&operation)
     }
 
+    /// Returns the types of the constants that the proofs speak of.
+    pub(super) const fn constant_types(&self) -> &BTreeMap<ValueName, TypeId> {
+        &self.constants
+    }
+
     pub(super) fn all_facts(&self) -> impl Iterator<Item = &CallFacts> {
         self.callees.values().map(|known| &known.facts).chain(self.defaults.values())
     }
 }
 
 impl Chain {
-    fn contains(&self, body: CallableDefinitionId) -> bool {
+    fn contains(&self, body: AnySymbolId) -> bool {
         std::iter::successors(Some(self), |chain| chain.from.as_deref()).any(|chain| chain.body == body)
     }
 }
 
 /// Whether calls lead from one body to another, or back to itself.
-fn reaches(
-    calls: &BTreeMap<CallableDefinitionId, BTreeSet<CallableDefinitionId>>,
-    from: CallableDefinitionId,
-    to: CallableDefinitionId,
-) -> bool {
+fn reaches(calls: &BTreeMap<AnySymbolId, BTreeSet<AnySymbolId>>, from: AnySymbolId, to: AnySymbolId) -> bool {
     let mut seen = BTreeSet::new();
     let mut pending = vec![from];
 
@@ -326,7 +352,7 @@ fn reaches(
     false
 }
 
-/// Returns the `const` functions that a body calls and that the conditions in its proofs call.
+/// Returns the `const` functions and the constants that a body and the conditions in its proofs name.
 pub fn called_constants<'a>(
     values: &SemanticValueStore,
     unit: &MirUnit,
@@ -337,12 +363,15 @@ pub fn called_constants<'a>(
 
     for call in unit.operations().iter().filter_map(ContractCall::of) {
         if let Some(constant) = call.constant() {
-            callees.insert((constant.callable(), constant.implementation()));
+            callees.insert(ConstantCallee::Function(constant.callable(), constant.implementation()));
         }
     }
 
-    for (condition, inputs) in conditions_read(unit, own, predicates) {
+    let used = unit.referenced_constant_terms().into_iter().map(|term| (term, 0));
+
+    for (condition, inputs) in used.chain(conditions_read(unit, own, predicates)) {
         visit_calls(
+            values,
             &crate::execution_condition_from_type_term(values, condition, inputs)?,
             &mut |_, callee| {
                 callees.insert(callee);
@@ -389,12 +418,26 @@ pub(super) fn conditions_read<'a>(
     conditions
 }
 
-/// Visits each call to a `const` function in a condition once.
-pub(super) fn visit_calls(condition: &ExecutionCondition, visit: &mut impl FnMut(&ExecutionCondition, ConstantCallee)) {
-    visit_parts(condition, &mut |part| {
-        if let ExecutionConditionKind::Call(callable, implementation, ..) = part.kind() {
-            visit(part, (*callable, *implementation));
+/// Visits each call to a `const` function and each constant in a condition.
+pub(super) fn visit_calls(
+    values: &SemanticValueStore,
+    condition: &ExecutionCondition,
+    visit: &mut impl FnMut(&ExecutionCondition, ConstantCallee),
+) {
+    visit_parts(condition, &mut |part| match part.kind() {
+        ExecutionConditionKind::Call(callable, implementation, ..) => {
+            visit(part, ConstantCallee::Function(*callable, *implementation));
         }
+        ExecutionConditionKind::Input(name) => {
+            if let Some(constant) = name.named_constant(values) {
+                // The name can be one of a part of the constant.
+                let whole =
+                    ExecutionCondition::new(ExecutionConditionKind::Input(ValueName::constant(values, constant)));
+
+                visit(&whole, ConstantCallee::Constant(constant));
+            }
+        }
+        _ => {}
     });
 }
 

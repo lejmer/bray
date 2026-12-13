@@ -27,6 +27,7 @@ use super::implementation::{
 };
 
 use super::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
+use crate::compilation::generic_constraint::ConstraintEvidence;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, IterationSourceQueryKey};
 
 #[derive(Clone, Copy)]
@@ -212,7 +213,7 @@ impl Compilation {
         for iterable in iterable_candidates.value().candidates() {
             match self.implementation_candidate_constraint_outcome_with_evidence(
                 iterable,
-                evidence,
+                ConstraintEvidence::new(evidence),
                 cancellation,
                 diagnostics,
             )? {
@@ -277,7 +278,7 @@ impl Compilation {
             for iterator in iterator_candidates.value().candidates() {
                 match self.implementation_candidate_constraint_outcome_with_evidence(
                     iterator,
-                    evidence,
+                    ConstraintEvidence::new(evidence),
                     cancellation,
                     diagnostics,
                 )? {

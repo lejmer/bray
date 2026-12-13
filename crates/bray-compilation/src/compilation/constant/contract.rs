@@ -254,14 +254,24 @@ impl Compilation {
                 .expect("anonymous invocation retains its lexical owner"),
         };
 
-        let Some(self_context) = bray_checker::CheckerRequestContext::enclosing_self_type_context(&context, symbol)?
-        else {
+        self.implementation_self_context(symbol, witness, cancellation)
+    }
+
+    /// Returns the `Self` around a declaration with the type that an implementation is for.
+    pub(in crate::compilation) fn implementation_self_context(
+        &self,
+        symbol: bray_symbols::AnySymbolId,
+        implementation: bray_symbols::ImplementationInstanceId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<(bray_symbols::SelfTypeContext, bray_symbols::TypeId)>, FactQueryError> {
+        let binding = self.binding_context(cancellation)?;
+
+        let Some(self_context) = binding.symbols().enclosing_self_type_context(symbol) else {
             return Ok(None);
         };
 
-        let binding = self.binding_context(cancellation)?;
-
-        let requirement = crate::compilation::implementation::implementation_instance_requirement(&binding, witness)?;
+        let requirement =
+            crate::compilation::implementation::implementation_instance_requirement(&binding, implementation)?;
 
         Ok(Some((self_context, requirement.subject())))
     }

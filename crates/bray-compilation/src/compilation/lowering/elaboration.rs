@@ -245,7 +245,7 @@ impl Compilation {
         let clauses = own_clauses.as_body_clauses(compile_time);
 
         let (types, callees) = if needs_proofs {
-            let callees = self.known_callees(analysis, &clauses, cancellation)?;
+            let callees = self.known_callees(analysis, &clauses, key, cancellation)?;
 
             let types = self.check_unit(key, cancellation, |request| {
                 BodyTypes::new(request, mir, &clauses, predicates.values(), &callees)

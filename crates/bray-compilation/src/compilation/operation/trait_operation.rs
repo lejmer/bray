@@ -249,7 +249,9 @@ impl Compilation {
             );
         }
 
-        let selected = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
+        let evidence = super::constraint::constraint_evidence(&constraints);
+
+        let selected = self.implementation_selection_with_constraint_evidence(requirement, &evidence, cancellation)?;
 
         *diagnostics = diagnostics.merged(selected.diagnostics());
 

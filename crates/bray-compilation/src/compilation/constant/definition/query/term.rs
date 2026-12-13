@@ -9,10 +9,11 @@ use bray_checker::{
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnyConstantDefinitionId, CallableDefinitionId, ConstantDefinition, ConstantDefinitionQuery,
-    ConstantDefinitionState, ConstantTermData, ConstantTermId, ErrorConstantDefinition, SymbolQueryRequest,
-    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantFulfillmentDefinitionQuery,
-    TraitConstantMemberDeclaredTypeQuery, TraitConstantMemberDefinitionQuery,
+    AnyConstantDefinitionId, AnySymbolId, CallableDefinitionId, ConstantDeclaredTypeQuery, ConstantDefinition,
+    ConstantDefinitionQuery, ConstantDefinitionState, ConstantTermData, ConstantTermId, ErrorConstantDefinition,
+    GenericConstParameterDeclaredTypeQuery, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
+    TraitConstantFulfillmentDefinitionQuery, TraitConstantMemberDeclaredTypeQuery, TraitConstantMemberDefinitionQuery,
+    TypeId,
 };
 
 use super::super::support::{expression_root, imported_constant_definition};
@@ -103,12 +104,20 @@ impl Compilation {
                 let mut diagnostics = result.diagnostics().clone();
 
                 if result.value().is_none() && diagnostics.has_errors() {
-                    let declared = self.constant_error_definition_type(&binding_context, definition, cancellation)?;
+                    let declared =
+                        self.declared_constant_type(&binding_context, definition.into_any(), cancellation)?;
 
                     diagnostics = diagnostics.merged(declared.diagnostics());
 
+                    let ty = declared.value().ok_or_else(|| {
+                        SemanticQueryFailure::contract(
+                            SemanticQueryContext::Symbol(definition.into_any()),
+                            SemanticQueryViolation::Missing(SemanticDataKind::Type),
+                        )
+                    })?;
+
                     return Ok(DiagnosticResult::new(
-                        ConstantDefinitionState::Error(ErrorConstantDefinition::new(*declared.value())),
+                        ConstantDefinitionState::Error(ErrorConstantDefinition::new(ty)),
                         diagnostics,
                     ));
                 }
@@ -159,34 +168,33 @@ impl Compilation {
         Ok(DiagnosticResult::new(state, diagnostics))
     }
 
-    fn constant_error_definition_type(
+    /// Returns the type that a constant or a generic constant parameter declares, or `None` when it has errors.
+    pub(in crate::compilation) fn declared_constant_type(
         &self,
         binding_context: &crate::compilation::binder::CompilationBindingContext<'_>,
-        definition: AnyConstantDefinitionId,
+        constant: AnySymbolId,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<bray_symbols::TypeId>, FactQueryError> {
-        let template = match definition {
-            AnyConstantDefinitionId::Constant(owner) => binding_context
-                .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::ConstantDeclaredTypeQuery>::new(owner))
-                .map_err(binding_query_error)?,
-            AnyConstantDefinitionId::TraitMember(owner) => binding_context
-                .resolve_symbol_query(SymbolQueryRequest::<TraitConstantMemberDeclaredTypeQuery>::new(owner))
-                .map_err(binding_query_error)?,
-            AnyConstantDefinitionId::TraitFulfillment(owner) => binding_context
-                .resolve_symbol_query(SymbolQueryRequest::<TraitConstantFulfillmentDeclaredTypeQuery>::new(owner))
-                .map_err(binding_query_error)?,
-        };
+    ) -> Result<DiagnosticResult<Option<TypeId>>, FactQueryError> {
+        let template = match constant {
+            AnySymbolId::Constant(owner) => {
+                binding_context.resolve_symbol_query(SymbolQueryRequest::<ConstantDeclaredTypeQuery>::new(owner))
+            }
+            AnySymbolId::TraitConstantMember(owner) => binding_context
+                .resolve_symbol_query(SymbolQueryRequest::<TraitConstantMemberDeclaredTypeQuery>::new(owner)),
+            AnySymbolId::TraitConstantFulfillment(owner) => {
+                binding_context
+                    .resolve_symbol_query(SymbolQueryRequest::<TraitConstantFulfillmentDeclaredTypeQuery>::new(owner))
+            }
+            AnySymbolId::GenericConstParameter(owner) => binding_context
+                .resolve_symbol_query(SymbolQueryRequest::<GenericConstParameterDeclaredTypeQuery>::new(owner)),
+            other => panic!("{other:?} declares no constant"),
+        }
+        .map_err(binding_query_error)?;
 
         let constants =
             self.checked_constant_terms_for_templates_with_cancellation([template.value()], cancellation)?;
 
-        let ty = resolve_type_expression_template(self.semantic_value_store()?, template.value(), constants.value())
-            .ok_or_else(|| {
-                SemanticQueryFailure::contract(
-                    SemanticQueryContext::Symbol(definition.into_any()),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Type),
-                )
-            })?;
+        let ty = resolve_type_expression_template(self.semantic_value_store()?, template.value(), constants.value());
 
         Ok(DiagnosticResult::new(
             ty,

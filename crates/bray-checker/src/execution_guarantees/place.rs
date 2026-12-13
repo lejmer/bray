@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundReferenceTarget, StorageProjection};
-use bray_symbols::AnySymbolId;
+use bray_symbols::{AnySymbolId, ConstantTermData, ConstantTermId, SemanticValueStore};
 
 /// Value observations used by construction and read-only normalization.
 pub(crate) trait ExecutionValues<Root = PlaceRoot> {
@@ -161,7 +161,27 @@ impl ValueName {
         }
     }
 
-    pub(crate) fn constant_term(&self) -> Option<bray_symbols::ConstantTermId> {
+    /// Names a constant whose value depends on generic parameters, or such a parameter itself.
+    pub(crate) fn constant(values: &SemanticValueStore, term: ConstantTermId) -> Self {
+        match values.constant_term_data(term) {
+            ConstantTermData::Parameter(parameter) => BoundReferenceTarget::Surface((*parameter).into()).into(),
+            _ => Self::initial(&ExecutionPlace::constant_reference(term)),
+        }
+    }
+
+    /// Returns the constant that this name starts from.
+    pub(crate) fn named_constant(&self, values: &SemanticValueStore) -> Option<ConstantTermId> {
+        match self.reference() {
+            Some(BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(parameter))) => Some(
+                values
+                    .intern_constant_term(ConstantTermData::Parameter(parameter))
+                    .expect("a parameter in a condition belongs to this semantic store"),
+            ),
+            _ => self.constant_term(),
+        }
+    }
+
+    pub(crate) fn constant_term(&self) -> Option<ConstantTermId> {
         self.initial_root().and_then(PlaceRoot::constant_term)
     }
 

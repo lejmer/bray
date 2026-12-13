@@ -3,7 +3,7 @@ use std::sync::Arc;
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::BoundSourceAnchor;
 use bray_checker::{CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, ImplementationHookResolution};
-use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     AnySymbolId, AvailableCompilerKnownSymbols, DeclaredTypeRepresentation, GenericOwnerId, ImplementationInstanceId,
     ImplementationRequirementKey, ImplementationSelection, MemberLookupResult, NamedTypeSymbolId, SemanticValueStore,
@@ -411,30 +411,18 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             return Ok(DiagnosticResult::without_diagnostics(term));
         }
 
-        let template = self
-            .binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::GenericConstParameterDeclaredTypeQuery>::new(
-                parameter,
-            ))
-            .map_err(checker_binder_error)?;
-
         let compilation = self.binding_context.compilation();
 
-        let constants = compilation
-            .checked_constant_terms_for_templates_with_cancellation(
-                [template.value()],
-                self.binding_context.cancellation(),
-            )
-            .map_err(checker_query_error)?;
-
-        let mut diagnostics = DiagnosticBag::merged_all([template.diagnostics(), constants.diagnostics()]);
+        let (declared, mut diagnostics) = compilation
+            .declared_constant_type(&self.binding_context, parameter.into(), self.binding_context.cancellation())
+            .map_err(checker_query_error)?
+            .into_parts();
 
         if diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(term, diagnostics));
         }
 
-        let ty = bray_checker::resolve_type_expression_template(values, template.value(), constants.value())
-            .expect("checked constant parameter retains its declared type");
+        let ty = declared.expect("checked constant parameter retains its declared type");
 
         let ty = values
             .substitute_type(ty, substitution)
@@ -528,6 +516,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
                 evidence,
                 self.binding_context.cancellation(),
             )
+            .map(|result| (*result).clone())
             .map_err(checker_query_error)
     }
 

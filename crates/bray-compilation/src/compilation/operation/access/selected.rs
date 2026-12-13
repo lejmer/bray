@@ -22,6 +22,7 @@ use crate::compilation::operation::OperationSubject;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::FactQueryError;
 
+use super::super::constraint::{constraint_evidence, enclosing_generic_constraints};
 use super::super::model::SemanticResolution;
 use super::super::query::{expression_contract_failure, symbol_contract_failure, unit_contract_failure};
 use super::super::signature::{
@@ -53,6 +54,14 @@ impl Compilation {
         let index = self.implementation_header_index(binding_context.cancellation())?;
 
         *diagnostics = diagnostics.merged(index.diagnostics());
+
+        let owner = binding_context
+            .symbols()
+            .symbol_for_key(unit.key().declared_owner())
+            .expect("trait member unit retains its declaration owner");
+
+        let constraints = enclosing_generic_constraints(binding_context, owner, diagnostics)?;
+        let evidence = constraint_evidence(&constraints);
 
         let values = binding_context.semantic_values();
         let mut candidates = Vec::new();
@@ -98,8 +107,11 @@ impl Compilation {
 
                 let requirement = bray_symbols::ImplementationRequirementKey::new(subject_type, application);
 
-                let selected = self
-                    .implementation_selection_result_with_cancellation(requirement, binding_context.cancellation())?;
+                let selected = self.implementation_selection_with_constraint_evidence(
+                    requirement,
+                    &evidence,
+                    binding_context.cancellation(),
+                )?;
 
                 *diagnostics = diagnostics.merged(selected.diagnostics());
 
@@ -554,7 +566,8 @@ impl Compilation {
             return Ok(None);
         }
 
-        let constraints = super::super::constraint::enclosing_generic_constraints(binding_context, owner, diagnostics)?;
+        let constraints = enclosing_generic_constraints(binding_context, owner, diagnostics)?;
+        let evidence = constraint_evidence(&constraints);
 
         let dereferenced_type = self.resolve_access_subject_type(binding_context, receiver_type, diagnostics)?;
 
@@ -578,8 +591,11 @@ impl Compilation {
                 );
             }
 
-            let selected =
-                self.implementation_selection_result_with_cancellation(requirement, binding_context.cancellation())?;
+            let selected = self.implementation_selection_with_constraint_evidence(
+                requirement,
+                &evidence,
+                binding_context.cancellation(),
+            )?;
 
             *diagnostics = diagnostics.merged(selected.diagnostics());
 

@@ -1,6 +1,6 @@
 use super::support::selection::selection_rejections;
 use crate::test_support::{
-    compilation, only_call_selection, source_callable_body_key, source_function_body_key,
+    compilation, diagnostic_kinds, only_call_selection, source_callable_body_key, source_function_body_key,
     source_trait_callable_fulfillment_body_key,
 };
 use bray_bound_tree::SemanticSelection;
@@ -363,4 +363,161 @@ fn explicit_generic_self_uses_the_enclosing_named_type() {
     let diagnostics = compilation.check_diagnostics();
 
     assert!(!diagnostics.has_errors(), "{diagnostics:?}");
+}
+
+#[test]
+fn declared_constraints_select_implementations_for_types_built_from_a_parameter() {
+    let source = |constraint: &str| {
+        format!(
+            r#"
+                module app;
+
+                trait Size
+                {{
+                    const SIZE: u32;
+                    static func count() -> u32;
+                    func size() -> u32;
+                }}
+
+                struct Wrapper<T> {{ value: T; }}
+
+                impl Wrapper<T>(Size)
+                    with(T: Size)
+                {{
+                    const SIZE: u32 = 1;
+                    static func count() -> u32 {{ return 2; }}
+                    func size() -> u32 {{ return 3; }}
+                }}
+
+                func need<T>() with(T: Size) {{}}
+
+                func member<T>(value: &Wrapper<T>) -> u32 {constraint} {{ return value.size(); }}
+                func nested<T>(value: &Wrapper<Wrapper<T>>) -> u32 {constraint} {{ return value.size(); }}
+                func function<T>() -> u32 {constraint} {{ return Wrapper<T>(Size).count(); }}
+                func constant<T>() -> u32 {constraint} {{ return Wrapper<T>(Size).SIZE; }}
+                func argument<T>() {constraint} {{ need<Wrapper<Wrapper<T>>>(); }}
+            "#
+        )
+    };
+
+    let constrained = compilation(&source("with(T: Size)"));
+
+    assert!(
+        constrained.check_diagnostics().is_empty(),
+        "{:#?}",
+        constrained.check_diagnostics()
+    );
+
+    let unconstrained = compilation(&source(""));
+
+    for function in ["member", "nested", "function", "constant", "argument"] {
+        let key = source_function_body_key(&unconstrained, function);
+        let checked = unconstrained.semantic_selections(key).expect("a checked body has selections");
+
+        assert!(checked.diagnostics().has_errors(), "{function}");
+    }
+}
+
+#[test]
+fn a_constraint_that_nothing_decides_is_not_satisfied() {
+    const DECLARATIONS: &str = r#"
+        module app;
+
+        trait Size { const SIZE: u32; }
+        struct Low {}
+        struct First<T> { value: T; }
+        struct Second<T> { value: T; }
+
+        impl Low(Size) { const SIZE: u32 = 5; }
+
+        impl First<T>(Size)
+            with(Second<T>: Size)
+        {
+            const SIZE: u32 = 1;
+        }
+
+        impl Second<T>(Size)
+            with(First<T>: Size)
+        {
+            const SIZE: u32 = 1;
+        }
+
+        func need<T>() with(T: Size) {}
+        func above<const N: u32>() with(N > 3) {}
+        func sized<T>() with(T: Size, T.SIZE > 3) {}
+        func both<T, const N: u32>() with(N > 3) {}
+    "#;
+
+    let valid = compilation(&format!(
+        r#"
+            {DECLARATIONS}
+
+            func call<T, const N: u32>()
+                with(T: Size, T.SIZE > 3, N > 3)
+            {{
+                above<N>();
+                sized<T>();
+                sized<Low>();
+                both<T, 4>();
+                both<T, N>();
+            }}
+        "#
+    ));
+
+    assert!(valid.check_diagnostics().is_empty(), "{:#?}", valid.check_diagnostics());
+
+    for call in [
+        "need<First<Low>>()",
+        "need<First<T>>()",
+        "above<N>()",
+        "sized<T>()",
+        "both<T, N>()",
+        "both<T, 2>()",
+    ] {
+        let source = format!("{DECLARATIONS} func call<T, const N: u32>() with(T: Size) {{ {call}; }}");
+        let kinds = diagnostic_kinds(compilation(&source).check_diagnostics());
+
+        assert!(
+            kinds.contains(&DiagnosticKind::CheckingNoApplicableCandidate),
+            "{call}: {kinds:?}"
+        );
+    }
+}
+
+#[test]
+fn a_type_path_calls_the_static_function_of_an_implemented_trait() {
+    let source = |call: &str| {
+        format!(
+            r#"
+                module app;
+
+                trait Size {{ static func count(pos extra: u32) -> u32; }}
+                struct Low {{}}
+                impl Low(Size) {{ static func count(pos extra: u32) -> u32 {{ return extra; }} }}
+
+                func call() -> u32 {{ return {call}; }}
+            "#
+        )
+    };
+
+    let valid = compilation(&source("Low.count(2)"));
+
+    assert!(valid.check_diagnostics().is_empty(), "{:#?}", valid.check_diagnostics());
+
+    let key = source_function_body_key(&valid, "call");
+    let selections = valid.semantic_selections(key).expect("a checked body has selections");
+
+    assert!(matches!(
+        only_call_selection(selections.value()).selection(),
+        SemanticSelection::Call(_)
+    ));
+
+    for (call, expected) in [
+        ("Low.other(2)", DiagnosticKind::BindingUnresolvedName),
+        ("Low.count(true)", DiagnosticKind::CheckingIncompatibleExpressionType),
+    ] {
+        let kinds = diagnostic_kinds(compilation(&source(call)).check_diagnostics());
+
+        assert!(kinds.contains(&expected), "{call}: {kinds:?}");
+    }
 }

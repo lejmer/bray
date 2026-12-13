@@ -3,10 +3,11 @@ use std::sync::Arc;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     ImplementationInstanceData, ImplementationRequirementKey, ImplementationSelection,
-    ImplementationSelectionCandidate, ImplementationSelectionQuery, ProofOutcome,
+    ImplementationSelectionCandidate, ImplementationSelectionQuery, ProofOutcome, TraitApplicationId, TypeId,
 };
 
 use super::super::Compilation;
+use super::super::generic_constraint::ConstraintEvidence;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 impl Compilation {
@@ -43,25 +44,67 @@ impl Compilation {
             &self.state.fact_runtime,
             CompilationFactKey::ImplementationSelection(key),
             cancellation,
-            || self.compute_implementation_selection(key, &[], cancellation).map(Arc::new),
+            || {
+                self.compute_implementation_selection(key, ConstraintEvidence::default(), cancellation)
+                    .map(Arc::new)
+            },
         )?;
 
         Ok(Arc::clone(result))
     }
 
+    /// Returns the implementation that a requirement selects where the `evidence` constraints hold.
     pub(in crate::compilation) fn implementation_selection_with_constraint_evidence(
         &self,
         key: ImplementationRequirementKey,
-        evidence: &[(bray_symbols::TypeId, bray_symbols::TraitApplicationId)],
+        evidence: &[(TypeId, TraitApplicationId)],
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<ImplementationSelection>, FactQueryError> {
-        self.compute_implementation_selection(key, evidence, cancellation)
+    ) -> Result<Arc<DiagnosticResult<ImplementationSelection>>, FactQueryError> {
+        // Nothing declared adds anything to what closed types say themselves.
+        if evidence.is_empty() || self.requirement_is_concrete(key)? {
+            return self.implementation_selection_result_with_cancellation(key, cancellation);
+        }
+
+        self.compute_implementation_selection(key, ConstraintEvidence::new(evidence), cancellation)
+            .map(Arc::new)
     }
 
-    fn compute_implementation_selection(
+    pub(in crate::compilation) fn requirement_is_concrete(
+        &self,
+        requirement: ImplementationRequirementKey,
+    ) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let application = values.trait_application_data(requirement.trait_application());
+
+        Ok(values.type_is_concrete(requirement.subject())
+            && values.substitution_is_concrete(application.substitution()))
+    }
+
+    /// Returns the implementation that a requirement selects where the `declared` constraints hold, or `None` when its
+    /// type doesn't tell yet.
+    pub(in crate::compilation) fn selected_implementation(
+        &self,
+        requirement: ImplementationRequirementKey,
+        declared: &[(TypeId, TraitApplicationId)],
+        cancellation: &CancellationToken,
+    ) -> Result<Option<bray_symbols::ImplementationInstanceId>, FactQueryError> {
+        // The caller chooses the implementation that satisfies a declared constraint.
+        if declared.contains(&(requirement.subject(), requirement.trait_application())) {
+            return Ok(None);
+        }
+
+        let selection = self.implementation_selection_with_constraint_evidence(requirement, declared, cancellation)?;
+
+        Ok(match selection.value() {
+            ImplementationSelection::Selected(implementation) => Some(*implementation),
+            _ => None,
+        })
+    }
+
+    pub(in crate::compilation) fn compute_implementation_selection(
         &self,
         key: ImplementationRequirementKey,
-        evidence: &[(bray_symbols::TypeId, bray_symbols::TraitApplicationId)],
+        evidence: ConstraintEvidence<'_>,
         cancellation: &CancellationToken,
     ) -> Result<
         bray_diagnostics::DiagnosticResult<
