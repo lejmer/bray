@@ -179,26 +179,39 @@ impl Lowerer<'_> {
         current: MirBlockId,
         continuation: impl FnOnce(&mut Self, MirBlockId, MirPlace) -> Result<LoweredExpression, LoweringError>,
     ) -> Result<LoweredExpression, LoweringError> {
-        let temporary = self
-            .input
-            .storage_plan()
+        match self.lower_materialized_access_place(expression, id, current)? {
+            LoweredPlace::Continuing { block, place } => continuation(self, block, place),
+            LoweredPlace::Terminated(completion) => Ok(completion),
+        }
+    }
+
+    /// Lowers the place that an expression reaches. When the place starts at the value of the expression itself, such as
+    /// behind a borrow that a call returns, this evaluates the expression first.
+    pub(in crate::lowering) fn lower_materialized_access_place(
+        &mut self,
+        expression: BoundExpressionId,
+        id: StorageAccessId,
+        current: MirBlockId,
+    ) -> Result<LoweredPlace, LoweringError> {
+        let plan = self.input.storage_plan();
+
+        let starts_at_value = plan
             .root_identity(id)
             .filter(|identity| !self.initialized_temporaries.contains(identity))
-            .and_then(|identity| {
-                self.input.storage_plan().identity(identity).and_then(|model| match model {
-                    StorageIdentity::Temporary(owner) | StorageIdentity::Evaluated(owner) if owner == expression => {
-                        Some(owner)
-                    }
-                    _ => None,
-                })
+            .and_then(|identity| plan.identity(identity))
+            .is_some_and(|model| {
+                matches!(
+                    model,
+                    StorageIdentity::Temporary(owner) | StorageIdentity::Evaluated(owner) if owner == expression
+                )
             });
 
-        let current = if let Some(temporary) = temporary {
-            let lowered = self.lower_expression(temporary, current)?;
-            let lowered = self.materialize_for_later_evaluation(temporary, lowered)?;
+        let current = if starts_at_value {
+            let lowered = self.lower_expression(expression, current)?;
+            let lowered = self.materialize_for_later_evaluation(expression, lowered)?;
 
             let Some(current) = lowered.block else {
-                return Ok(lowered);
+                return Ok(LoweredPlace::Terminated(lowered));
             };
 
             current
@@ -206,7 +219,7 @@ impl Lowerer<'_> {
             current
         };
 
-        self.lower_access_place_with(expression, id, current, continuation)
+        self.lower_access_place(expression, id, current)
     }
 
     fn initialize_access_root(
