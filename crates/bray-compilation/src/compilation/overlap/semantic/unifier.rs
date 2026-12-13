@@ -286,7 +286,11 @@ impl<'values> SemanticUnifier<'values> {
         }
     }
 
-    fn bind_type_parameter(&mut self, parameter: GenericTypeParameterSymbolId, value: TypeId) -> bool {
+    pub(in crate::compilation::overlap) fn bind_type_parameter(
+        &mut self,
+        parameter: GenericTypeParameterSymbolId,
+        value: TypeId,
+    ) -> bool {
         if self.contains_parameter(SemanticReference::Type(value), parameter.into()) {
             return false;
         }

@@ -4,6 +4,7 @@ use bray_symbols::TypeData;
 
 use super::analysis::{TermAnalysis, TermState};
 use super::names::{BodyValueName, borrow_name};
+use super::reach::WrittenLoan;
 use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
@@ -37,7 +38,7 @@ impl TermAnalysis<'_> {
             if place.projections().is_empty() {
                 self.store(state, location, self.facts.move_paths().root(place.storage()), None);
             } else {
-                self.rename_place(state, location, place.storage(), place.projections(), None);
+                self.rename_place(state, location, place.storage(), place.projections(), None, &[]);
             }
         }
     }
@@ -53,22 +54,29 @@ impl TermAnalysis<'_> {
         projections: &[MirProjection],
         stored: Option<&ExecutionCondition>,
     ) {
-        if !self.rename_place(state, location, storage, projections, stored) {
+        if !self.rename_place(state, location, storage, projections, stored, &[]) {
             self.rename_borrowed(state, location);
         }
     }
 
     /// Renames each place that the loans written through at a location borrow.
     pub(super) fn rename_borrowed(&self, state: &mut TermState, location: BodyLocation) {
-        for loan in self.reach().written(location) {
+        for WrittenLoan { loan, kept } in self.reach().written(location) {
             let place = self.body.loans.loan(*loan).place();
 
-            self.rename_place(state, location, place.storage(), place.projections(), None);
+            self.rename_place(
+                state,
+                location,
+                place.storage(),
+                place.projections(),
+                None,
+                kept.as_deref().unwrap_or_default(),
+            );
         }
     }
 
     /// Gives a place what is stored there, or else a new name, and returns whether nothing else names it. Where terms
-    /// can't name the place, the whole storage on the way to it gets the new name.
+    /// can't name the place, the whole storage on the way to it gets the new name. The parts in `kept` stay the same.
     fn rename_place(
         &self,
         state: &mut TermState,
@@ -76,6 +84,7 @@ impl TermAnalysis<'_> {
         storage: MirStorageId,
         projections: &[MirProjection],
         stored: Option<&ExecutionCondition>,
+        kept: &[StorageProjection],
     ) -> bool {
         let Some(referent) = self.referent(state, storage, projections) else {
             let paths = self.facts.move_paths();
@@ -103,6 +112,15 @@ impl TermAnalysis<'_> {
             });
 
         let whole = self.part(state, root, &referent.whole);
+
+        let changed = if referent.exact {
+            let old = referent.parts.iter().fold(whole.clone(), |term, part| part_of(&term, *part));
+
+            kept.iter()
+                .fold(changed, |changed, part| with_part(&changed, &[*part], part_of(&old, *part)))
+        } else {
+            changed
+        };
 
         let changed = if referent.slice {
             with_elements(

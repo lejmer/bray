@@ -99,6 +99,7 @@ impl Compilation {
     ) -> Result<(MirUnit, T), FactQueryError> {
         let constants = self.semantic_value_store()?;
         let types = self.body_borrow_types(&mir, key, cancellation)?;
+        let kept = self.kept_fields(&mir, &types, cancellation)?;
         let symbols = self.available_compiler_known_symbols();
         let own = self.body_callable(key)?;
         let declared = self.declared_borrows(&mir, own, cancellation)?;
@@ -116,6 +117,7 @@ impl Compilation {
             leads_to_borrows: &|ty| types.stored.known(ty),
             is_raw_pointer: &|ty| symbols.type_representation(constants, ty) == Some(RepresentationRole::RawPointer),
             declared: &|call| declared_callee(call).map(|callee| Arc::clone(&declared[&callee])),
+            kept_parts: &|whole, given| kept.kept(whole, given),
             default_changes_inputs: &|id| defaults.get(&id).is_none_or(CallFacts::changes_inputs),
             body: own.map(|own| &*declared[&own]),
         };

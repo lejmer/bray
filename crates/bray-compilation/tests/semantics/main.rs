@@ -34,6 +34,7 @@ mod expression_typing;
 mod generic_cleanup;
 mod generic_recovery;
 mod generic_selection;
+mod immutable_fields;
 mod indexing;
 mod lent_borrows;
 mod memory_operations;

@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use bray_bound_tree::StorageProjection;
 use bray_ir::{MirCall, MirOperationId};
 use bray_symbols::TypeId;
 
@@ -53,6 +54,9 @@ pub struct BorrowRules<'body> {
     /// What the callee of a call declares. Without a known declaration the callee may return and store whatever it
     /// gets.
     pub declared: &'body dyn Fn(&MirCall) -> Option<Arc<DeclaredBorrows>>,
+    /// The parts of a value of the first type that stay as they are when code that gets a value of the second type writes
+    /// to it through a mutable borrow. They are immutable fields that only a write to the whole value changes.
+    pub kept_parts: &'body dyn Fn(TypeId, TypeId) -> Option<Arc<[StorageProjection]>>,
     /// Whether the default value that an operation evaluates can change what its inputs lead to.
     pub default_changes_inputs: &'body dyn Fn(MirOperationId) -> bool,
     /// What the body's own declaration says. Without one, every input counts as owned.
