@@ -7,7 +7,7 @@ use bray_symbols::{
     AnySymbolId, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary, TypeData,
     TypeExpressionTemplate, TypeId,
 };
-use bray_syntax::SyntaxNodeView;
+use bray_syntax::{SyntaxKind, SyntaxNodeView};
 
 use super::clause::{ContractClauseEntries, ContractClauseEntry};
 
@@ -444,4 +444,30 @@ pub(in crate::compilation) fn callable_postcondition_sources(
             guards: guards.iter().map(bray_declarations::SyntaxAnchor::from_node).collect(),
         })
         .collect()
+}
+
+/// Returns the clauses of a contract that apply together with one of them, in source order: those outside the `when`
+/// groups, the groups around the clause, and what is in those groups.
+pub(in crate::compilation) fn clauses_in_force(
+    contract: SyntaxNodeView<'_>,
+    clause: bray_declarations::SyntaxAnchor,
+) -> Vec<bray_declarations::SyntaxAnchor> {
+    let mut clauses = Vec::new();
+
+    bray_syntax::walk_direct_child_nodes(&contract, |child| {
+        let anchor = bray_declarations::SyntaxAnchor::from_node(&child);
+
+        match child.kind() {
+            SyntaxKind::RequiresClause | SyntaxKind::EnsuresClause => clauses.push(anchor),
+            SyntaxKind::WhenClause if anchor.range().contains_range(clause.range()) => {
+                clauses.push(anchor);
+                clauses.extend(clauses_in_force(child, clause));
+            }
+            _ => {}
+        }
+
+        bray_syntax::SyntaxWalkControl::SkipChildren
+    });
+
+    clauses
 }

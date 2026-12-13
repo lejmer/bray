@@ -3,7 +3,7 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundReferenceTarget, BoundUnit, BoundUnitKey, CheckedExpressionTypes};
 use bray_checker::ConstantReferenceResolution;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_ir::{MirOperand, MirTargetContract};
+use bray_ir::{MirOperand, MirTargetContract, MirUnit};
 use bray_lowering::{CompileTimeUnit, LoweredUnit, LoweringError, LoweringInput, executable_unit_kind, lower_unit};
 use bray_symbols::{AnySymbolId, ConstantTermData, StaticInstanceTemplateId};
 
@@ -103,19 +103,66 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<LoweredUnitComputation, FactQueryError> {
-        let unit = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-        let unit_diagnostics = unit.result().diagnostics().clone();
+        // The lowering result owns the same immutable unit identity independently of binding.
+        if let Some(unit) = CompileTimeUnit::try_new(key.clone()) {
+            let diagnostics = self.condition_errors(&unit, cancellation)?;
 
-        if let Some(unit) = CompileTimeUnit::try_new(
-            // The lowering result owns the same immutable unit identity independently of binding.
-            key.clone(),
-        ) {
             return Ok((
-                DiagnosticResult::new(Some(LoweredUnit::CompileTime(unit)), unit_diagnostics),
+                DiagnosticResult::new(Some(LoweredUnit::CompileTime(unit)), diagnostics),
                 Box::new([]),
             ));
         }
 
+        let (mir, diagnostics) = match self.unchecked_mir(key, cancellation)? {
+            Ok(lowered) => lowered,
+            Err(diagnostics) => return Ok((DiagnosticResult::new(None, diagnostics), Box::new([]))),
+        };
+
+        let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
+        let body = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
+
+        let mir = match self.elaborate_lowered_body(mir, key, storage.result().value(), cancellation)? {
+            Ok(mir) => mir,
+            Err(errors) => {
+                return Ok((
+                    DiagnosticResult::new(None, DiagnosticBag::merged_all([&diagnostics, &errors])),
+                    Box::new([]),
+                ));
+            }
+        };
+
+        let mir = self.prune_lowered_cleanup(mir, body.result().value().asynchronous(), cancellation)?;
+        let mir = self.lay_out_receiver_record(mir)?;
+
+        if let Some(profile) = self.state.fact_runtime.profile() {
+            profile.record_metric(bray_profile::ProfileMetricKind::MirUnits, 1);
+
+            profile.record_metric(
+                bray_profile::ProfileMetricKind::MirBlocks,
+                u64::try_from(mir.blocks().len()).unwrap_or(u64::MAX),
+            );
+
+            profile.record_metric(
+                bray_profile::ProfileMetricKind::MirOperations,
+                u64::try_from(mir.operations().len()).unwrap_or(u64::MAX),
+            );
+        }
+
+        cancellation.check()?;
+
+        Ok((
+            DiagnosticResult::new(Some(LoweredUnit::Mir(Box::new(mir))), diagnostics),
+            Box::new([]),
+        ))
+    }
+
+    /// Lowers a unit before the body check, unless it has errors already. Also returns the diagnostics it has so far.
+    pub(super) fn unchecked_mir(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Result<(MirUnit, DiagnosticBag), DiagnosticBag>, FactQueryError> {
+        let unit = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
         let control_flow = self.control_flow_with_cancellation(key.clone(), cancellation)?;
 
         let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
@@ -176,7 +223,7 @@ impl Compilation {
 
         // A body with a syntax error has no errors of its own here, but also no complete tree to lower.
         if diagnostics.has_errors() || behavior.result().value().is_recovered() {
-            return Ok((DiagnosticResult::new(None, diagnostics), Box::new([])));
+            return Ok(Err(diagnostics));
         }
 
         cancellation.check()?;
@@ -243,39 +290,7 @@ impl Compilation {
 
         let mir = result.map_err(lowering_error)?;
 
-        let mir = match self.elaborate_lowered_body(mir, key, storage.result().value(), cancellation)? {
-            Ok(mir) => mir,
-            Err(errors) => {
-                return Ok((
-                    DiagnosticResult::new(None, DiagnosticBag::merged_all([&diagnostics, &errors])),
-                    Box::new([]),
-                ));
-            }
-        };
-
-        let mir = self.prune_lowered_cleanup(mir, body.result().value().asynchronous(), cancellation)?;
-        let mir = self.lay_out_receiver_record(mir)?;
-
-        if let Some(profile) = self.state.fact_runtime.profile() {
-            profile.record_metric(bray_profile::ProfileMetricKind::MirUnits, 1);
-
-            profile.record_metric(
-                bray_profile::ProfileMetricKind::MirBlocks,
-                u64::try_from(mir.blocks().len()).unwrap_or(u64::MAX),
-            );
-
-            profile.record_metric(
-                bray_profile::ProfileMetricKind::MirOperations,
-                u64::try_from(mir.operations().len()).unwrap_or(u64::MAX),
-            );
-        }
-
-        cancellation.check()?;
-
-        Ok((
-            DiagnosticResult::new(Some(LoweredUnit::Mir(Box::new(mir))), diagnostics),
-            Box::new([]),
-        ))
+        Ok(Ok((mir, diagnostics)))
     }
 
     fn runtime_lowering_calls(

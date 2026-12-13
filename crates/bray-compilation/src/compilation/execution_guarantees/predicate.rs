@@ -423,10 +423,20 @@ mod tests {
 
     #[test]
     fn clause_context_preserves_only_unchanged_value_inputs() {
-        for (parameter, argument, body, valid) in [
-            ("value: usize", "value", "", true),
-            ("mut value: usize", "value", "value = 0;", false),
-            ("value: &mut Record", "value.number", "value.number = 0;", false),
+        for (parameter, argument, body, error) in [
+            ("value: usize", "value", "", None),
+            (
+                "mut value: usize",
+                "value",
+                "value = 0;",
+                Some(DiagnosticKind::CheckingPostconditionChangedOwnedInput),
+            ),
+            (
+                "value: &mut Record",
+                "value.number",
+                "value.number = 0;",
+                Some(DiagnosticKind::CheckingRequirementNotProven),
+            ),
         ] {
             let source = format!(
                 r#"
@@ -455,7 +465,7 @@ mod tests {
 
             bray_testing::assert_goal_state_diagnostic_outcome(
                 compilation(&source).check_diagnostics(),
-                (!valid).then_some(DiagnosticKind::CheckingRequirementNotProven),
+                error,
                 &source,
             );
         }

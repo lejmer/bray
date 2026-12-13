@@ -10,7 +10,7 @@ use super::find::{BodyPremises, Fact, KnownFacts};
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::block_index;
 use crate::body::terms::constant_term;
-use crate::execution_guarantees::decode_condition;
+use crate::execution_guarantees::{decode_completion, decode_condition};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What each name that paths meet with at a block stands for on one edge into it.
@@ -23,11 +23,24 @@ impl BodyPremises<'_> {
     /// Returns what held when the body started: its own `requires`, whether the caller proved them or they were
     /// asserted.
     pub(super) fn entry_facts(&self) -> Result<Vec<Fact>, SemanticValueStoreError> {
-        let inputs = self.inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
+        let declared = self.inputs.iter().take(self.clauses.inputs.len());
+        let before = declared.map(|input| input.entry.clone()).collect::<Vec<_>>();
         let mut facts = Vec::new();
 
+        for condition in self.clauses.constraints {
+            facts.extend(self.held(&decode_condition(self.constants, *condition, &[])?));
+        }
+
         for condition in self.clauses.requires {
-            facts.extend(self.held(&decode_condition(self.constants, *condition, &inputs)?));
+            facts.extend(self.held(&decode_condition(self.constants, *condition, &before)?));
+        }
+
+        if let Some(completion) = self.clauses.completion {
+            let after = self.inputs.iter().map(|input| input.start.clone()).collect::<Vec<_>>();
+
+            for condition in completion.established {
+                facts.extend(self.held(&decode_completion(self.constants, *condition, &after, &before)?));
+            }
         }
 
         Ok(facts)

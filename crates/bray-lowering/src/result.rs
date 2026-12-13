@@ -49,9 +49,18 @@ impl CompileTimeUnit {
     pub fn kind(&self) -> BoundUnitKind {
         self.key.kind()
     }
+
+    /// Whether the unit states conditions. They are lowered for the body check only. The other units are evaluated,
+    /// which checks them.
+    pub fn states_conditions(&self) -> bool {
+        matches!(
+            self.kind(),
+            BoundUnitKind::PredicateDefinition | BoundUnitKind::Constraint | BoundUnitKind::ContractClause
+        )
+    }
 }
 
-pub(crate) fn requires_mir(key: &BoundUnitKey) -> bool {
+fn requires_mir(key: &BoundUnitKey) -> bool {
     requires_mir_kind(key.kind(), key.declared_owner().kind())
 }
 

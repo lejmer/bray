@@ -6,26 +6,32 @@ use crate::body::terms::{BodyTerms, TermsAt};
 
 /// An input of a body, as the clauses of its declaration speak of it.
 pub(in crate::body) struct BodyInput {
-    /// What it held when the body started.
+    /// What it held when the declaration started.
     pub(super) entry: ExecutionCondition,
+    /// What it holds when the body starts. Only where the body is a postcondition can the declaration have changed it.
+    pub(super) start: ExecutionCondition,
     /// Where the body keeps it, when a reference in it leads to something that can change until the body completes.
     /// What the body owns itself stays as it was, because a clause can't mention an input that the body changes.
     reference: Option<MirPlace>,
 }
 
 impl BodyInput {
-    /// Returns the inputs of a body, from a receiver on, when its declaration has clauses.
+    /// Returns the inputs of a body, from a receiver on, when its declaration has clauses. A postcondition also gets the
+    /// result, which comes last.
     pub(in crate::body) fn of(unit: &MirUnit, terms: &BodyTerms<'_>, clauses: &BodyClauses<'_>) -> Vec<Self> {
-        if clauses.requires.is_empty() && clauses.ensures.is_empty() {
+        if !clauses.say_something() {
             return Vec::new();
         }
 
+        let result = clauses.completion.map(|completion| completion.result);
+
         // A body has no storage for a parameter that it never uses.
         let mut inputs = (0..)
-            .zip(clauses.inputs)
-            .map(|(position, ty)| Self {
-                entry: BodyTerms::unused_input(position, *ty),
-                reference: None,
+            .zip(clauses.inputs.iter().copied().chain(result))
+            .map(|(position, ty)| {
+                let entry = BodyTerms::unused_input(position, ty);
+
+                Self { start: entry.clone(), entry, reference: None }
             })
             .collect::<Vec<_>>();
 
@@ -42,10 +48,16 @@ impl BodyInput {
 
             let place = MirPlace::new(storage, [], data.ty());
 
-            *input = Self {
-                entry: terms.operand_at_entry(&MirOperand::Copy(place.clone())),
-                reference: terms.carries_borrows(data.ty()).then_some(place),
-            };
+            input.start = terms.operand_at_entry(&MirOperand::Copy(place.clone()));
+            input.reference = terms.carries_borrows(data.ty()).then_some(place);
+
+            let changeable = clauses
+                .completion
+                .is_some_and(|completion| completion.changeable.contains(position));
+
+            if !changeable {
+                input.entry = input.start.clone();
+            }
         }
 
         inputs

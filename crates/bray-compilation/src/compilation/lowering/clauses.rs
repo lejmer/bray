@@ -15,10 +15,12 @@ use bray_source::SourceSpan;
 use bray_symbols::{
     CallableContractClause, CallableContractClauseKind, CallableContractTemplate, CallableContractTemplateQuery,
     CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery, CallableSymbolId, CallableTypeData,
-    ConstantTermId, GenericOwnerId, PredicateDomain, PredicateSemanticSummary, SymbolQueryRequest, TypeData, TypeId,
+    ConstantTermId, GenericOwnerId, PredicateDefinitionState, PredicateDomain, PredicateSemanticSummary,
+    SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
+use super::conditions::CompletionPremises;
 use crate::compilation::binder::{
     binding_query_error, callable_clause_conditions, callable_postcondition_sources, visible_generic_parameters,
 };
@@ -30,9 +32,13 @@ use crate::fact::{CancellationToken, FactQueryError};
 /// What the declaration or the lambda of a body states about it.
 #[derive(Default)]
 pub(super) struct OwnClauses {
-    inputs: Vec<TypeId>,
-    requires: Vec<ConstantTermId>,
-    ensures: Vec<Option<ConstantTermId>>,
+    /// The conditions over constants that the generic declarations around the body require.
+    pub(super) constraints: Vec<ConstantTermId>,
+    pub(super) inputs: Vec<TypeId>,
+    pub(super) requires: Vec<ConstantTermId>,
+    pub(super) ensures: Vec<Option<ConstantTermId>>,
+    /// What the body follows, when it is itself a postcondition.
+    pub(super) completion: Option<CompletionPremises>,
     /// Whether there is any postcondition, also one that isn't for the body to prove.
     pub(super) has_postconditions: bool,
 }
@@ -45,9 +51,11 @@ impl OwnClauses {
 
     pub(super) fn as_body_clauses(&self, compile_time: bool) -> BodyClauses<'_> {
         BodyClauses {
+            constraints: &self.constraints,
             inputs: &self.inputs,
             requires: &self.requires,
             ensures: &self.ensures,
+            completion: self.completion.as_ref().map(CompletionPremises::as_clauses),
             compile_time,
         }
     }
@@ -86,6 +94,8 @@ impl Compilation {
 
             own.ensures = own_promises(promises.clone()).collect();
             own.has_postconditions = promises.count() > 0;
+        } else if key.kind() == BoundUnitKind::ContractClause {
+            return self.clause_premises(key, cancellation);
         }
 
         Ok(own)
@@ -98,7 +108,8 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<OwnClauses, FactQueryError> {
-        if own.requires.is_empty() && own.ensures.is_empty() {
+        // A clause already has the inputs of its declaration.
+        if key.kind() == BoundUnitKind::ContractClause || (own.requires.is_empty() && own.ensures.is_empty()) {
             return Ok(own);
         }
 
@@ -110,8 +121,20 @@ impl Compilation {
             return Ok(own);
         }
 
-        let symbols = self.symbol_graph()?;
         let callable = self.body_callable(key)?.expect("only a lambda or a declaration has clauses");
+
+        own.inputs = self.declared_inputs(callable, cancellation)?.0;
+
+        Ok(own)
+    }
+
+    /// Returns the types of the inputs of a declaration, from a receiver on, and the type of its result.
+    pub(super) fn declared_inputs(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<(Vec<TypeId>, TypeId), FactQueryError> {
+        let symbols = self.symbol_graph()?;
         let owner = callable.into_any();
 
         let substitution = identity_substitution(
@@ -120,7 +143,7 @@ impl Compilation {
             &visible_generic_parameters(symbols, owner),
         )?;
 
-        let definition = CallableDefinitionId::try_new(owner).expect("a body belongs to a callable definition");
+        let definition = CallableDefinitionId::try_new(owner).expect("a contract belongs to a callable definition");
         let context = self.binding_context(cancellation)?;
 
         // The check of the declaration reports what is wrong with its signature.
@@ -131,16 +154,16 @@ impl Compilation {
                 &CompilationCheckerContext::new(context),
                 &mut DiagnosticBag::new(),
             )?
-            .expect("a lowered body has a checked signature");
+            .expect("a lowered unit has a checked signature");
 
         let receiver = signature.receiver().map(|receiver| receiver.ty());
 
-        own.inputs = receiver
+        let inputs = receiver
             .into_iter()
             .chain(signature.parameters().iter().map(|parameter| parameter.ty()))
             .collect();
 
-        Ok(own)
+        Ok((inputs, signature.result()))
     }
 
     fn lambda_type(
@@ -295,14 +318,7 @@ impl Compilation {
         anchor: SyntaxAnchor,
         cancellation: &CancellationToken,
     ) -> Result<Vec<(usize, SourceSpan)>, FactQueryError> {
-        // A lambda binds its clauses over the parameters of its own header.
-        let clause = if owner.kind() == BoundUnitKind::AnonymousCallable {
-            self.callable_clause_key(owner, anchor)?
-        } else {
-            BoundUnitKey::contract_clause(owner.declared_owner().clone(), self.bound_source(anchor)?)
-                .expect("a declared postcondition has a contract clause unit")
-        };
-
+        let clause = self.clause_key(owner, anchor)?;
         let bound = self.bound_unit_with_cancellation(clause.clone(), cancellation)?;
         let inputs = self.execution_unit_inputs(&clause, cancellation)?;
         let syntax = self.syntax_tree();
@@ -369,7 +385,7 @@ impl Compilation {
             if let MirOperationKind::Call(call) = operation.kind()
                 && let MirCallTarget::Predicate(predicate) = call.target()
                 && !conditions.contains_key(predicate)
-                && let Some(condition) = self.predicate_condition(predicate, cancellation)?
+                && let Some(condition) = self.predicate_condition(predicate, call.arguments().len(), cancellation)?
             {
                 conditions.insert(predicate.clone(), condition);
             }
@@ -383,6 +399,7 @@ impl Compilation {
     fn predicate_condition(
         &self,
         predicate: &MirPredicateReference,
+        arguments: usize,
         cancellation: &CancellationToken,
     ) -> Result<Option<PredicateCondition>, FactQueryError> {
         let (callable, ordinal) = match predicate {
@@ -393,7 +410,27 @@ impl Compilation {
                     inputs: (0..input_types.len()).map(Some).collect(),
                 }));
             }
-            MirPredicateReference::Predicate(_) => return Ok(None),
+            MirPredicateReference::Predicate(instance) => {
+                let definition = self.predicate_definition_with_cancellation(instance.definition(), cancellation)?;
+
+                let PredicateDefinitionState::Defined(definition) = definition.value() else {
+                    return Ok(None);
+                };
+
+                let Some(condition) = definition.condition() else {
+                    return Ok(None);
+                };
+
+                let condition = self
+                    .semantic_value_store()?
+                    .substitute_constant_term(condition, instance.substitution())
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                return Ok(Some(PredicateCondition {
+                    condition,
+                    inputs: (0..arguments).map(Some).collect(),
+                }));
+            }
         };
 
         let condition = self

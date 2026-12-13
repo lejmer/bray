@@ -10,6 +10,67 @@ use super::super::super::block::LoweredExpression;
 use super::super::super::lowerer::Lowerer;
 
 impl Lowerer<'_> {
+    /// Lowers one entry of a clause. What comes after it runs only where the entry holds.
+    ///
+    /// The clause of a lambda or a callable type also binds the guards of the `when` groups around it. They hold where
+    /// the callable starts and are units of their own, so the clause doesn't evaluate them.
+    pub(in crate::lowering) fn lower_clause_entry(
+        &mut self,
+        id: BoundExpressionId,
+        current: MirBlockId,
+    ) -> Result<LoweredExpression, LoweringError> {
+        let source = self.expression_source(id);
+
+        let entry = self.input.unit().view().expression(id).expect("a clause has its entries");
+
+        let clause = self.input.unit().key().source().syntax();
+
+        if !clause.range().contains_range(entry.origin().source_anchor().syntax().range()) {
+            return Ok(LoweredExpression::continuing(current, None, source));
+        }
+
+        if let BoundExpression::Structured(entry) = entry {
+            match entry.kind() {
+                BoundStructuredExpressionKind::Assertion => {
+                    return self.lower_clause_entry(entry.operands()[0], current);
+                }
+                // Ordinary proofs don't use what only trust establishes.
+                BoundStructuredExpressionKind::TrustBoundary => return self.lower_expression(id, current),
+                _ => {}
+            }
+        }
+
+        let scope = self.begin_condition_scope(id);
+
+        let [holds, fails] = [
+            self.builder
+                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?,
+            self.builder
+                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?,
+        ];
+
+        let decided = self.lower_condition(id, current, holds, fails)?;
+
+        self.finish_unreachable_blocks(&[fails], &source)?;
+
+        let completed = match scope {
+            Some(scope) if decided => self.finish_scope(scope.into(), holds, &source, id.into())?,
+            _ => holds,
+        };
+
+        if scope.is_some() {
+            self.active_scopes.pop();
+        }
+
+        if !decided {
+            self.finish_unreachable_blocks(&[holds], &source)?;
+
+            return Ok(LoweredExpression::terminated(source));
+        }
+
+        Ok(LoweredExpression::continuing(completed, None, source))
+    }
+
     pub(super) fn lower_condition(
         &mut self,
         id: BoundExpressionId,

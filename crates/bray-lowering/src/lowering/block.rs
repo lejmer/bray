@@ -1,4 +1,6 @@
-use bray_bound_tree::{BoundBlockExpression, BoundBlockId, BoundBlockItem, BoundExpressionId, BoundLocalBinding};
+use bray_bound_tree::{
+    BoundBlockExpression, BoundBlockId, BoundBlockItem, BoundExpressionId, BoundLocalBinding, BoundUnitRoot,
+};
 use bray_ir::{MirBlockId, MirEdge, MirOperand, MirOperationKind, MirSourceAnchor};
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -56,6 +58,7 @@ impl Lowerer<'_> {
         }
 
         let source = self.source(block.origin());
+        let is_clause = self.input.unit().root() == BoundUnitRoot::ExpressionSequence(id);
 
         self.active_scopes.push(id.into());
 
@@ -85,6 +88,9 @@ impl Lowerer<'_> {
                     BoundBlockItem::LocalBinding(binding) => self.lower_local_binding(binding, current)?,
                     BoundBlockItem::LocalConstant(_) => {
                         LoweredExpression::continuing(current, None, Self::retained_source(&source))
+                    }
+                    BoundBlockItem::Expression(expression) if is_clause => {
+                        self.lower_clause_entry(*expression, current)?
                     }
                     BoundBlockItem::Expression(expression) => {
                         let lowered = self.lower_expression(*expression, current)?;

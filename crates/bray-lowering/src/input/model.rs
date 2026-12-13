@@ -10,7 +10,7 @@ use bray_bound_tree::{
 use bray_ir::{MirOperand, MirTargetContract, MirUnitBuilder, MirUnitKind};
 use bray_symbols::{AvailableCompilerKnownSymbols, SemanticValueStore};
 
-use crate::result::requires_mir;
+use crate::result::CompileTimeUnit;
 
 use super::storage::temporary_storage_indices;
 
@@ -115,8 +115,9 @@ impl<'unit> LoweringInput<'unit> {
         assert_input_owner(unit, "body behavior", body_behavior.unit(), body_behavior.kind());
 
         assert!(
-            requires_mir(unit.key()),
-            "lowering input received a compile-time-only unit {:?}",
+            // The unit key is shared, so asking what kind of unit it is copies no more than a reference.
+            CompileTimeUnit::try_new(unit.key().clone()).is_none_or(|unit| unit.states_conditions()),
+            "lowering input received a unit that is only evaluated {:?}",
             unit.key()
         );
 

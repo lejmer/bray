@@ -153,8 +153,8 @@ impl Lowerer<'_> {
                 BoundCallableTarget::TraitView { .. } => {
                     unreachable!("view calls resolve their table entry before ordinary callable lowering")
                 }
-                BoundCallableTarget::Predicate(_) => {
-                    panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
+                BoundCallableTarget::Predicate(instance) => {
+                    MirCallTarget::Predicate(bray_ir::MirPredicateReference::Predicate(instance))
                 }
             })
         };

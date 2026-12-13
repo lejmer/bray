@@ -37,6 +37,7 @@ impl BodyTypes {
             .chain(unit.values().iter().map(|value| value.ty()))
             .chain(length.map(|(_, returned)| returned.ty))
             .chain(own.inputs.iter().copied())
+            .chain(own.completion.map(|completion| completion.result))
             .collect::<BTreeSet<_>>();
 
         let matched = unit.operations().iter().filter_map(|operation| match operation.kind() {
@@ -65,6 +66,8 @@ impl BodyTypes {
             .requires
             .iter()
             .chain(own.ensures.iter().flatten())
+            .chain(own.constraints)
+            .chain(own.completion.iter().flat_map(|completion| completion.established))
             .map(|condition| (*condition, own.inputs.len()))
             .collect::<BTreeSet<_>>();
 

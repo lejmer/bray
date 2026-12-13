@@ -28,6 +28,7 @@ mod complex_literals;
 mod condition_refinements;
 mod constant_patterns;
 mod construction;
+mod contract_conditions;
 mod expression_typing;
 mod generic_cleanup;
 mod generic_recovery;

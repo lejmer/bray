@@ -48,6 +48,9 @@ generation accept only checked MIR.
 Compiler-generated hosts have a separate typed input because they have no source bound unit. Compile-time-only units
 have an explicit classification and do not demand execution analyses.
 
+Predicates, constraints and contract clauses never run, but they can hold calls with requirements. Lowering turns such a
+condition into unchecked MIR so that the body check can verify those calls. That MIR is dropped after the check.
+
 ## Construction and naming
 
 Transformation methods use `lower_*`. Helpers that append decided operations, validate, or inspect inputs use names for
