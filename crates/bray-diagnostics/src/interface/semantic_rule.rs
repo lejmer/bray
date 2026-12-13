@@ -223,6 +223,8 @@ define_interface_rules! {
         ExecutionRequirementKind => "execution_requirement_kind";
         /// A callable signature names a type that is not a callable type.
         SignatureTypeNotCallable => "signature_type_not_callable";
+        /// A callable signature names an input in its borrows clause that it does not have.
+        SignatureBorrowsInput => "signature_borrows_input";
         /// A dependency symbol key names a package other than its dependency.
         DependencyKeyPackageMismatch => "dependency_key_package_mismatch";
         /// A receiver names a symbol that is not a receiver parameter.

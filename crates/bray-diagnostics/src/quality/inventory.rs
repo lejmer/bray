@@ -937,6 +937,22 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::EscapingStorageDependencyResolution
                 ),
             ),
+            Self::CheckingUndeclaredResultBorrow => Self::quality_source(
+                &[],
+                related_note_components!(
+                    &[],
+                    DiagnosticRelatedLocationKind::LentInput,
+                    DiagnosticNoteKind::ResultBorrowRequiresDeclaration
+                ),
+            ),
+            Self::CheckingStoredLentBorrow => Self::quality_source(
+                &[],
+                related_note_components!(
+                    &[],
+                    DiagnosticRelatedLocationKind::LentInput,
+                    DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
+                ),
+            ),
             Self::CheckingUseOfMovedStorage => Self::quality_source(
                 &[StorageAccess],
                 related_components!(&[StorageAccess], DiagnosticRelatedLocationKind::MoveOrigin),

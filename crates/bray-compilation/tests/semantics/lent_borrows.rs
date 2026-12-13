@@ -242,3 +242,290 @@ fn the_completion_of_a_returned_future_keeps_what_the_future_was_lent() {
         );
     }
 }
+
+/// Asserts the only error of a program, and the source of the input that it names.
+fn assert_rejected(source: &str, kind: DiagnosticKind, input: Option<&str>) {
+    let source = format!("{DECLARATIONS}{source}");
+    let application = compilation(&source);
+    let diagnostics = application.check_diagnostics();
+
+    assert_goal_state_diagnostic_kind(diagnostics, kind);
+
+    if let Some(input) = input {
+        let diagnostic = diagnostics.by_kind(kind).next().expect("the error was just found");
+        let range = diagnostic.related_locations()[0].span().range();
+
+        assert_eq!(
+            source.get(range.start().bytes() as usize..range.end().bytes() as usize),
+            Some(input)
+        );
+    }
+}
+
+#[test]
+fn a_result_keeps_only_the_inputs_that_a_clause_names() {
+    for (clause, changed, valid) in [
+        ("", "first", false),
+        ("", "second", false),
+        ("borrows(first)", "first", false),
+        ("borrows(first)", "second", true),
+        ("borrows(first, second) borrows(first)", "second", true),
+    ] {
+        assert_borrows(
+            &format!(
+                r#"
+                func choose(pos first: &Item, pos second: &Item) -> &Item {clause} {{ return first; }}
+                func caller() -> i32
+                {{
+                    let mut first: Item = {{ id = 1 }};
+                    let mut second: Item = {{ id = 2 }};
+                    let chosen = choose(&first, &second);
+
+                    {changed}.id = 3;
+
+                    return chosen.id;
+                }}
+            "#
+            ),
+            valid,
+        );
+    }
+}
+
+#[test]
+fn a_body_returns_only_lent_borrows_that_its_declaration_keeps() {
+    for (declaration, input) in [
+        (
+            "func choose(pos first: &Item, pos second: &Item) -> &Item borrows(first) { return second; }",
+            "pos second: &Item",
+        ),
+        (
+            "async func choose(pos first: &Item, pos second: &Item) -> &Item borrows(first) { return second; }",
+            "pos second: &Item",
+        ),
+        (
+            "func inner(pos slot: &Slot<(&Item)>) -> &(&Item) borrows() { return &slot.item; }",
+            "pos slot: &Slot<(&Item)>",
+        ),
+        (
+            "struct Own { item: Item; func get() -> &Item borrows() { return &self.item; } }",
+            "func get()",
+        ),
+        (
+            r#"
+                struct Own { mut item: Item; }
+                trait Next { type Output; mut func next() -> Output; }
+                impl Own(Next) { type Output = (&Item); mut func next() -> &Item { return &self.item; } }
+            "#,
+            "mut func next()",
+        ),
+    ] {
+        assert_rejected(declaration, DiagnosticKind::CheckingUndeclaredResultBorrow, Some(input));
+    }
+}
+
+#[test]
+fn a_body_returns_what_lies_inside_its_inputs() {
+    for declaration in [
+        "func inner(pos slot: &mut Slot<(&Item)>) -> &Item borrows() { return slot.item; }",
+        "func deeper(pos slot: &Slot<(&Item)>) -> &i32 borrows() { return &slot.item.id; }",
+        "func owned(pos slot: Slot<(&Item)>) -> &Item borrows() { return slot.item; }",
+        r#"
+            struct Own { mut item: (&Item); }
+            trait Next { type Output; mut func next() -> Output; }
+            impl Own(Next) { type Output = (&Item); mut func next() -> &Item { return self.item; } }
+        "#,
+    ] {
+        assert_borrows(declaration, true);
+    }
+}
+
+#[test]
+fn a_lent_borrow_is_not_stored_where_it_outlives_the_call() {
+    for body in [
+        "func store(pos slot: &mut Slot<(&Item)>, pos item: &Item) { slot.item = item; }",
+        "func store(pos slot: &mut Slot<(&Item)>, pos item: &Item) { keep<(&Item)>(slot, item); }",
+        "func store(pos slot: Slot<(&mut Slot<(&Item)>)>, pos item: &Item) { slot.item.item = item; }",
+        "async func store(pos slot: &mut Slot<(&Item)>, pos item: &Item) { slot.item = item; }",
+    ] {
+        assert_rejected(body, DiagnosticKind::CheckingStoredLentBorrow, Some("pos item: &Item"));
+    }
+
+    for body in [
+        "func store(pos slot: &mut Slot<(&Item)>, pos other: Slot<(&Item)>) { slot.item = other.item; }",
+        "func store(mut pos slot: Slot<(&Item)>, pos item: &Item) -> i32 { slot.item = item; return slot.item.id; }",
+        "func store<T>(pos slot: &mut Slot<T>, pos item: T) { slot.item = item; }",
+    ] {
+        assert_borrows(body, true);
+    }
+}
+
+#[test]
+fn a_borrow_of_body_storage_is_not_stored_where_it_outlives_the_body() {
+    assert_rejected(
+        "func store(pos slot: &mut Slot<(&Item)>) { let item: Item = { id = 1 }; slot.item = &item; }",
+        DiagnosticKind::CheckingEscapingStorageDependency,
+        None,
+    );
+}
+
+#[test]
+fn a_borrows_clause_names_whole_inputs() {
+    for (clause, kind) in [
+        ("borrows(missing)", DiagnosticKind::BindingUnresolvedName),
+        ("borrows(self)", DiagnosticKind::BindingUnresolvedName),
+    ] {
+        assert_rejected(
+            &format!("func count(pos item: &Item) -> i32 {clause} {{ return 1; }}"),
+            kind,
+            None,
+        );
+    }
+
+    let source = format!("{DECLARATIONS}func count(pos item: &Item) -> i32 borrows(item.id) {{ return 1; }}");
+
+    assert_goal_state_diagnostic_kind(
+        compilation(&source).check_diagnostics(),
+        DiagnosticKind::CheckingAccessPathClauseUnsupported,
+    );
+}
+
+#[test]
+fn a_value_of_an_unknown_type_takes_in_a_borrow_only_through_a_trait() {
+    const VIEWS: &str = r#"
+        struct View { item: (&Item); }
+
+        trait Sink { mut func put(pos piece: View); }
+        trait Reader { mut func look(pos piece: &View); }
+        trait Make { func make(pos piece: View) -> Self; }
+
+        func fill<T>(pos slot: &mut Slot<T>, pos piece: View) {}
+    "#;
+
+    for (body, kind) in [
+        (
+            r#"
+                func store<T>(pos out: &mut T, pos item: &Item) with(T: Sink)
+                {
+                    let piece: View = { item = item };
+
+                    out.put(piece);
+                }
+            "#,
+            DiagnosticKind::CheckingStoredLentBorrow,
+        ),
+        (
+            r#"
+                func store<T>(pos seed: T, pos item: &Item) -> T with(T: Make)
+                {
+                    let piece: View = { item = item };
+
+                    return seed.make(piece);
+                }
+            "#,
+            DiagnosticKind::CheckingUndeclaredResultBorrow,
+        ),
+    ] {
+        assert_rejected(&format!("{VIEWS}{body}"), kind, Some("pos item: &Item"));
+    }
+
+    for body in [
+        r#"
+            func store<T>(pos out: &mut T, pos item: &Item) with(T: Reader)
+            {
+                let piece: View = { item = item };
+
+                out.look(&piece);
+            }
+        "#,
+        r#"
+            func store<T>(pos slot: &mut Slot<T>, pos item: &Item)
+            {
+                let piece: View = { item = item };
+
+                fill<T>(slot, piece);
+            }
+        "#,
+    ] {
+        assert_borrows(&format!("{VIEWS}{body}"), true);
+    }
+}
+
+#[test]
+fn an_operator_only_borrows_its_operands() {
+    assert_borrows(
+        r#"
+            func larger<Value>(pos left: Value, pos right: Value) -> Value with(Value: Comparable<Value>)
+            {
+                if left >= right { return left; }
+
+                return right;
+            }
+        "#,
+        true,
+    );
+}
+
+#[test]
+fn a_result_keeps_whatever_its_declaration_lets_through() {
+    const PAIR: &str = r#"
+        struct Pair { first: &Item; second: &Item; }
+
+        func first(pos pair: Pair) -> &Item { return pair.first; }
+    "#;
+
+    for body in [
+        // What lies inside an input always follows the result.
+        r#"
+            func caller(pos item: &Item) -> &Item
+            {
+                let local: Item = { id = 1 };
+
+                return first(Pair { first = item, second = &local });
+            }
+        "#,
+        // Without a clause the result can keep both.
+        r#"
+            func wrap(pos kept: &Item, pos other: &Item) -> &Item
+            {
+                return first(Pair { first = kept, second = other });
+            }
+
+            func caller(pos item: &Item) -> &Item
+            {
+                let local: Item = { id = 1 };
+
+                return wrap(item, &local);
+            }
+        "#,
+    ] {
+        assert_rejected(
+            &format!("{PAIR}{body}"),
+            DiagnosticKind::CheckingEscapingStorageDependency,
+            None,
+        );
+    }
+}
+
+#[test]
+fn a_default_hands_on_the_borrows_of_earlier_arguments() {
+    assert_borrows(
+        r#"
+            func choose(pos item: &Item, other: &Item = item) -> &Item { return other; }
+
+            func caller(pos item: &Item) -> &Item { return choose(item); }
+        "#,
+        true,
+    );
+
+    // The argument itself is only there during the call.
+    assert_rejected(
+        r#"
+            func choose(pos item: Item, other: &Item = &item) -> &Item { return other; }
+
+            func caller() -> &Item { return choose({ id = 1 }); }
+        "#,
+        DiagnosticKind::CheckingEscapingStorageDependency,
+        None,
+    );
+}

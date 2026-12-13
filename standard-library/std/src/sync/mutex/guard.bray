@@ -90,6 +90,7 @@ struct MutexGuard<T>
     }
 
     internal trusted func owner() -> &Mutex<T>
+        borrows()
         requires(trusted std.sync.mutex.acquired(&self.acquisition))
         ensures(trusted std.sync.mutex.valid(&result.instance))
         executes(pure, total)

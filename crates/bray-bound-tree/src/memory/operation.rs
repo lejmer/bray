@@ -690,6 +690,36 @@ impl CheckedMemoryOperationKind {
         }
     }
 
+    /// Returns whether the operation takes over the value of the operand at an index. The other operands only say where
+    /// it works.
+    pub const fn takes_value(&self, index: usize) -> bool {
+        match self {
+            Self::UninitFrom { .. } | Self::AtomicInitialize { .. } => index == 0,
+            Self::UninitWrite { .. }
+            | Self::Write { .. }
+            | Self::VolatileWrite { .. }
+            | Self::RawBufferPush { .. }
+            | Self::AtomicStore { .. }
+            | Self::AtomicExchange { .. }
+            | Self::AtomicCompareExchange { .. }
+            | Self::AtomicFetch { .. }
+            | Self::AtomicWait { .. } => index > 0,
+            _ => false,
+        }
+    }
+
+    /// Returns whether the result is a borrow of the storage that an operand borrows.
+    pub const fn returns_borrow(&self) -> bool {
+        matches!(
+            self,
+            Self::UninitWrite { .. }
+                | Self::BorrowFrom { .. }
+                | Self::RawBufferInitializedSlice
+                | Self::RawBufferInitializedSliceMut
+                | Self::CallbackState { .. }
+        )
+    }
+
     /// Returns whether the operation produces a value instead of only changing memory state.
     pub const fn produces_value(&self) -> bool {
         !matches!(

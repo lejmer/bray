@@ -780,7 +780,7 @@ fn scoped_entry_demands_nested_references_not_otherwise_read_by_the_caller() {
         module app;
         struct Resource { value: &bool; }
         impl Resource {
-            enter() -> &bool { return self.value; }
+            enter() -> &bool borrows() { return self.value; }
             exit(pos lease: &bool) {}
         }
         func caller(pos PARAMETER) -> &bool { BODY }

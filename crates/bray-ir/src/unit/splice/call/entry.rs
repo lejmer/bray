@@ -3,8 +3,8 @@ use super::control::{InlineExits, copy_inline_body, copy_operation, store};
 use super::values::InlineValues;
 use crate::unit::local_id_remap::{MirLocalIdMapping, remap_terminator};
 use crate::{
-    MirBlockId, MirBlockKind, MirCall, MirCallArgument, MirCapacityError, MirEdge, MirOperand, MirOperationId,
-    MirOperationKind, MirPlace, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
+    MirBlockId, MirBlockKind, MirCall, MirCapacityError, MirEdge, MirOperand, MirOperationId, MirOperationKind,
+    MirPlace, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::TypeId;
@@ -218,7 +218,7 @@ fn initialize_parameters(
     let mut parameter_arguments = BTreeMap::new();
 
     for argument in call.arguments() {
-        let position = argument_position(call, argument);
+        let position = call.input_position(argument);
         let storage = parameters[&position];
 
         let ty = ids.1.ty(callee.storage(storage).expect("parameter storage").ty());
@@ -306,20 +306,6 @@ fn copy_inline_layout(
     Ok(())
 }
 
-fn argument_position(call: &MirCall, argument: &MirCallArgument) -> u32 {
-    match argument {
-        MirCallArgument::Receiver { .. } => 0,
-        MirCallArgument::Explicit { ordinal, .. } => {
-            ordinal
-                + u32::from(
-                    call.arguments()
-                        .iter()
-                        .any(|argument| matches!(argument, MirCallArgument::Receiver { .. })),
-                )
-        }
-    }
-}
-
 fn matched_arguments(
     caller: &MirUnit,
     callee: &MirUnit,
@@ -340,7 +326,7 @@ fn matched_arguments(
     let mut conversions = 0;
 
     for argument in call.arguments() {
-        let parameter = parameters.get(&argument_position(call, argument))?;
+        let parameter = parameters.get(&call.input_position(argument))?;
         let expected = concrete_type(callee.storage(*parameter)?.ty(), types);
         let actual = caller.operand_type(argument.value())?;
 

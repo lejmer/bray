@@ -4,13 +4,16 @@ use bray_bound_tree::{
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticName, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticStorageAccess,
-    DiagnosticStorageAccessPurpose, DiagnosticStorageProjection, DiagnosticStorageRoot, SeverityKind,
+    DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
+    DiagnosticStorageAccess, DiagnosticStorageAccessPurpose, DiagnosticStorageProjection, DiagnosticStorageRoot,
+    SeverityKind,
 };
 use bray_ir::MirPlaceEffect;
+use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, BorrowKind};
 
-use crate::body::{AccessRejection, RejectedAccess, RejectionOrigin};
+use crate::body::{AccessRejection, BorrowExit, BorrowLimit, EscapingBorrow, RejectedAccess, RejectionOrigin};
+use crate::diagnostic::escaping_storage_dependency_diagnostic;
 use crate::{CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// Creates the error for one access that the program may not make, at the source of that access.
@@ -88,6 +91,52 @@ pub fn rejected_access_diagnostics<C: CheckerRequestContext + ?Sized>(
     }
 
     Ok(diagnostics)
+}
+
+/// Creates the errors for the borrows that a body lets last longer than they may.
+///
+/// `input` returns the source of the input at a position, when the body belongs to a declaration.
+pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    escaping: &[EscapingBorrow],
+    input: impl Fn(u32) -> Option<SourceSpan>,
+) -> DiagnosticBag {
+    let mut diagnostics = DiagnosticBag::new();
+
+    for EscapingBorrow { source, exit, limit, storage, input: position } in escaping {
+        let id = DiagnosticId::from_index(diagnostics.len());
+        let source = request.source(*source).span();
+        let storage = position.and_then(&input).unwrap_or_else(|| request.source(*storage).span());
+
+        let (kind, note) = match (limit, exit) {
+            (BorrowLimit::Storage, _) => {
+                diagnostics.add(escaping_storage_dependency_diagnostic(id, source, storage));
+
+                continue;
+            }
+            (BorrowLimit::Declaration, BorrowExit::Result) => (
+                DiagnosticKind::CheckingUndeclaredResultBorrow,
+                DiagnosticNoteKind::ResultBorrowRequiresDeclaration,
+            ),
+            (BorrowLimit::Declaration, BorrowExit::Storage) => (
+                DiagnosticKind::CheckingStoredLentBorrow,
+                DiagnosticNoteKind::StoredBorrowRequiresOwnedInput,
+            ),
+        };
+
+        diagnostics.add(
+            Diagnostic::new(id, kind, SeverityKind::Error)
+                .with_primary_span(source)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::OutlivingLentBorrow, source))
+                .with_related_location(DiagnosticRelatedLocation::new(
+                    DiagnosticRelatedLocationKind::LentInput,
+                    storage,
+                ))
+                .with_note(DiagnosticNote::new(note)),
+        );
+    }
+
+    diagnostics
 }
 
 /// Returns the purpose that a message gives an access, from what the access does to its place.

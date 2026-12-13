@@ -100,7 +100,7 @@ impl Compilation {
 
         let trait_data = values.trait_application_data(*application);
 
-        let members = view_trait(context, trait_data.definition())?.callable_members();
+        let members = trait_declaration(context, trait_data.definition())?.callable_members();
 
         let site = OperationSite::new(context, unit, key.expression());
         let mut methods = Vec::new();
@@ -256,7 +256,7 @@ impl Compilation {
             let result_type = signature.callable_type();
             let defaults = self.resolve_callable_defaults(context, &signature, diagnostics)?;
 
-            let members = view_trait(context, application.definition())?.callable_members();
+            let members = trait_declaration(context, application.definition())?.callable_members();
 
             let slot = members
                 .iter()
@@ -436,7 +436,8 @@ pub(super) fn unavailable_view_operation(
     .with_arg(DiagnosticArg::selection_kind(kind))
 }
 
-fn view_trait<'a>(
+/// Returns the source or imported declaration of a trait.
+pub(in crate::compilation) fn trait_declaration<'a>(
     context: &'a CompilationBindingContext<'_>,
     definition: bray_symbols::TraitSymbolId,
 ) -> Result<&'a bray_symbols::TraitSymbol, FactQueryError> {
@@ -448,7 +449,7 @@ fn view_trait<'a>(
         .imported_symbols()
         .map_err(binding_query_error)?
         .and_then(|symbols| symbols.trait_symbol(definition))
-        .expect("checked view retains its source or imported trait declaration"))
+        .expect("a resolved trait has a source or imported declaration"))
 }
 
 fn view_member<'a>(

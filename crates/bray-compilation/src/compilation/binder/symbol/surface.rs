@@ -1,9 +1,12 @@
+use std::sync::Arc;
+
 use crate::compilation::binder::BindingQueryResult;
-use bray_binder::{BindingQueryError, CallableTypeQualifiers, bind_callable_abi};
+use bray_binder::{BindingQueryError, CallableTypeQualifiers, bind_borrows_clauses, bind_callable_abi};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    AnySymbolId, CallableAbi, CallableConstness, CallableExecution, CallableTrust, ReceiverMode, SymbolGraph,
+    AnySymbolId, BorrowsEntry, CallableAbi, CallableConstness, CallableExecution, CallableTrust, ReceiverMode,
+    SymbolGraph,
 };
 use bray_syntax::{
     CallableDirectivesSyntax, CallableResultClauseSyntax, FunctionDirectivesSyntax, ParameterListSyntax, SyntaxKind,
@@ -18,6 +21,7 @@ pub(super) struct CallableSurface {
     pub(super) parameters: ParameterListSyntax,
     pub(super) result: Option<TypeExpressionSyntax>,
     pub(super) qualifiers: DiagnosticResult<CallableTypeQualifiers>,
+    pub(super) borrows: DiagnosticResult<Option<Arc<[BorrowsEntry]>>>,
     pub(super) has_body: bool,
 }
 
@@ -71,8 +75,10 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
     // Declaration discovery owns duplicate directive diagnostics. Binding only needs the first
     // ABI directive to choose the recovered callable ABI.
     let abi = bind_callable_abi(abi_directives.into_iter().take(1));
+    let has_receiver = receiver_mode(symbol, modifiers).is_some();
 
     Ok(CallableSurface {
+        borrows: bind_borrows_clauses(root, has_receiver, &parameters),
         parameters,
         result,
         qualifiers: abi.map(|abi| {

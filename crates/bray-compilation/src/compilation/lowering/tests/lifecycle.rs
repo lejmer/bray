@@ -698,7 +698,7 @@ fn scoped_exit_errors_replace_the_body_result() {
             struct Resource {{}}
             impl Resource
             {{
-                async enter() -> {capability} {{ return {lease}; }}
+                async enter() -> {capability} borrows() {{ return {lease}; }}
                 {exit}exit(pos lease: {capability}) -> Result<unit, Failure> {{ {pause} return {outcome}; }}
             }}
             async func caller(pos resource: Resource) -> Result<i32, Failure>
@@ -957,6 +957,11 @@ fn cleanup_materializes_every_verified_lifecycle_storage() {
             );
         }
 
+        func label() -> string
+        {
+            return "borrowed";
+        }
+
         func read(pos text: &string) -> bool
         {
             return true;
@@ -965,7 +970,7 @@ fn cleanup_materializes_every_verified_lifecycle_storage() {
         func main() -> Result<unit, OpenError>
         {
             let resource: Resource = try open();
-            let observed: bool = read(&"borrowed");
+            let observed: bool = read(&label());
 
             return Ok(unit);
         }
@@ -1867,7 +1872,7 @@ fn cancelled_scoped_entry_cleans_the_committed_error_without_running_exit() {
         struct Resource {}
 
         impl Resource {
-            async enter() -> Result<bool, Failure> {
+            async enter() -> Result<bool, Failure> borrows() {
                 return Error(Failure { child = work().start() });
             }
 

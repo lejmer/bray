@@ -11,7 +11,7 @@ use super::conflicts::loan_conflicts;
 use super::dataflow::{BodyLocation, ForwardResults, solve_forward};
 use super::facts::BodyFacts;
 use super::initialization::{InitializationAnalysis, InitializationState};
-use super::loans::BodyLoans;
+use super::loans::{BodyLoans, LoanOrigin};
 use super::moves::missing_values;
 use super::obligations::Obligations;
 
@@ -121,12 +121,19 @@ pub fn rejected_accesses(
             continue;
         }
 
+        let LoanOrigin::Borrow(borrow) = loans.loan(conflict.loan).origin() else {
+            panic!(
+                "an access only conflicts with a borrow of the body, not with {:?}",
+                conflict.loan
+            );
+        };
+
         if let Some(access) = planned_access(unit, conflict.location, conflict.storage, &conflict.projections) {
             borrowed
                 .entry(access)
                 .or_insert_with(|| (conflict.effect, Vec::new()))
                 .1
-                .push(loans.loan(conflict.loan).operation());
+                .push(borrow);
         }
     }
 
@@ -247,7 +254,7 @@ fn active_variant(projection: &MirProjection) -> Option<UnionVariantSymbolId> {
 }
 
 /// Returns the source construct of a location, in a body that has source.
-fn source(unit: &MirUnit, location: BodyLocation) -> Option<BoundSourceAnchor> {
+pub(super) fn source(unit: &MirUnit, location: BodyLocation) -> Option<BoundSourceAnchor> {
     let source = match location {
         BodyLocation::Operation(operation) => unit.operation(operation).expect("a location lies in its body").source(),
         BodyLocation::Terminator(block) => {

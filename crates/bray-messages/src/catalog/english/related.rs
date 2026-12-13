@@ -16,6 +16,7 @@ const BORROW_ORIGIN: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
 const DEPENDENCY_STORAGE_ORIGIN: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "referenced storage borrowed here",
 )];
+const LENT_INPUT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("the borrow is lent here")];
 const MOVE_ORIGIN: &[MessageTemplatePart] = &[MessageTemplatePart::Text("storage moved here")];
 const ALLOCATION_ORIGIN: &[MessageTemplatePart] = &[MessageTemplatePart::Text("allocation created here")];
 const INITIALIZATION_ORIGIN: &[MessageTemplatePart] = &[MessageTemplatePart::Text("raw value initialized here")];
@@ -47,6 +48,7 @@ pub(crate) const fn template(kind: DiagnosticRelatedLocationKind) -> MessageTemp
         DiagnosticRelatedLocationKind::PostconditionOrigin => POSTCONDITION_ORIGIN,
         DiagnosticRelatedLocationKind::BorrowOrigin => BORROW_ORIGIN,
         DiagnosticRelatedLocationKind::DependencyStorageOrigin => DEPENDENCY_STORAGE_ORIGIN,
+        DiagnosticRelatedLocationKind::LentInput => LENT_INPUT,
         DiagnosticRelatedLocationKind::MoveOrigin => MOVE_ORIGIN,
         DiagnosticRelatedLocationKind::AllocationOrigin => ALLOCATION_ORIGIN,
         DiagnosticRelatedLocationKind::InitializationOrigin => INITIALIZATION_ORIGIN,

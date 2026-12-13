@@ -67,6 +67,13 @@ impl<I: DenseIndex> DenseSet<I> {
         union_words(&mut self.words, &other.words)
     }
 
+    /// Removes every member that `other` doesn't contain.
+    pub fn intersect_with(&mut self, other: &Self) {
+        for (word, kept) in self.words.iter_mut().zip(&other.words) {
+            *word &= kept;
+        }
+    }
+
     /// Iterates the members in ascending order.
     pub fn iter(&self) -> impl Iterator<Item = I> + '_ {
         self.words.iter().enumerate().flat_map(|(index, word)| {

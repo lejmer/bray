@@ -60,7 +60,7 @@ fn execution_proof_failures_identify_the_promised_behavior_and_cause() {
         (
             DiagnosticKind::CheckingAccessPathClauseUnsupported,
             Some("writes"),
-            "'writes' clauses are not supported yet",
+            "'writes' is not supported here yet",
         ),
         (
             DiagnosticKind::CheckingExecutionGuaranteeNotProven,

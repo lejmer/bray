@@ -4,7 +4,7 @@ use bray_base::shared_slice;
 
 use crate::{
     CallableConstness, CallableExecution, CallableParameterSymbolId, ReceiverParameterSymbolId, SemanticIds,
-    SemanticValue, SemanticValueStore, SymbolIds, TypeData, TypeExpressionTemplate, TypeId,
+    SemanticValue, SemanticValueStore, SymbolIds, SymbolOrdinal, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 /// The ownership and mutation authority carried by an implicit receiver.
@@ -131,6 +131,17 @@ pub struct CallableSignature {
     result: TypeId,
 }
 
+/// An input of a callable that a `borrows(...)` clause names.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum BorrowsEntry {
+    /// `self`.
+    #[semantic(tag = 1)]
+    Receiver,
+    /// The parameter at this position of the declaration.
+    #[semantic(tag = 2)]
+    Parameter(SymbolOrdinal),
+}
+
 /// The immutable declaration signature template of one callable symbol.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 #[semantic(family = Declaration)]
@@ -140,6 +151,7 @@ pub struct CallableSignatureTemplate<I: SemanticIds = SymbolIds> {
     receiver: Option<ReceiverParameterSignature<I>>,
     parameters: Arc<[I::Symbol<CallableParameterSymbolId>]>,
     result: I::DeclaredType,
+    borrows: Option<Arc<[BorrowsEntry]>>,
     has_body: bool,
 }
 
@@ -180,6 +192,7 @@ impl<I: SemanticIds> CallableSignatureTemplate<I> {
             receiver,
             parameters: shared_slice(parameters),
             result,
+            borrows: None,
             has_body: false,
         }
     }
@@ -189,6 +202,19 @@ impl<I: SemanticIds> CallableSignatureTemplate<I> {
         self.has_body = has_body;
 
         self
+    }
+
+    /// Returns a signature with the inputs that its `borrows(...)` clause names, or none when it has no clause.
+    pub fn with_borrows(mut self, borrows: Option<Arc<[BorrowsEntry]>>) -> Self {
+        self.borrows = borrows;
+
+        self
+    }
+
+    /// Returns the inputs that the `borrows(...)` clause names. Without a clause, the result type decides which borrows
+    /// a result can keep.
+    pub fn borrows(&self) -> Option<&[BorrowsEntry]> {
+        self.borrows.as_deref()
     }
 
     /// Returns the complete callable type template.

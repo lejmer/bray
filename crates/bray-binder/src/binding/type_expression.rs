@@ -1,4 +1,5 @@
 mod abi;
+mod borrows;
 mod callable;
 mod constant;
 mod contract;
@@ -11,6 +12,7 @@ mod lookup;
 mod static_constraint;
 
 pub use abi::bind_callable_abi;
+pub use borrows::bind_borrows_clauses;
 pub use contract::{CallableTypeQualifiers, TypeExpressionScope, TypeParameterBinding};
 pub use core::{TypeExpressionBinder, TypeExpressionImports};
 pub use diagnostic::generic_argument_count_diagnostic;

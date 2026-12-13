@@ -8,6 +8,7 @@ mod conflicts;
 mod dataflow;
 mod dense;
 mod elaboration;
+mod escapes;
 mod facts;
 mod initialization;
 mod liveness;
@@ -32,10 +33,13 @@ pub use dataflow::{
 };
 pub use dense::{DenseIndex, DenseSet};
 pub use elaboration::{CleanupTypes, cleanup_plan};
+pub use escapes::{BorrowExit, BorrowLimit, EscapingBorrow, escaping_borrows};
 pub use facts::BodyFacts;
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 pub use liveness::{LivenessAnalysis, LivenessState};
-pub use loans::{BodyLoans, BorrowRules, DeclaredBorrows, InputBorrows, Loan, LoanAnalysis, LoanId, LoanState, Loans};
+pub use loans::{
+    BodyLoans, BorrowRules, DeclaredBorrows, InputBorrows, Loan, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans,
+};
 pub use obligations::{BodyClauses, FinalizerPromise, Obligations};
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use raw::{has_raw_accesses, raw_accesses};

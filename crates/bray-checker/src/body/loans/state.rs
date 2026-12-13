@@ -43,6 +43,8 @@ impl Held {
 pub struct LoanState {
     pub(super) own: DenseRows<LoanId>,
     pub(super) inside: DenseRows<LoanId>,
+    /// The loans that the body, or a callee for it, may have stored in storage of a caller or of the program.
+    stored_outside: DenseSet<LoanId>,
 }
 
 impl LoanState {
@@ -50,7 +52,49 @@ impl LoanState {
         Self {
             own: DenseRows::empty(loans.holders.len(), loans.len()),
             inside: DenseRows::empty(loans.inside_rows.iter().flatten().count(), loans.len()),
+            stored_outside: DenseSet::empty(loans.len()),
         }
+    }
+
+    /// Returns what the inputs hold when the body starts.
+    pub(super) fn entry(loans: &Loans<'_>) -> Self {
+        let mut state = Self::empty(loans);
+
+        for (storage, own, inside) in &loans.inputs {
+            let mut held = Held::nothing(loans);
+
+            held.own.insert(*own);
+
+            if let Some(inside) = inside {
+                held.inside.insert(*inside);
+            }
+
+            state.set_row(loans, loans.storage_row(*storage), &held);
+        }
+
+        state
+    }
+
+    /// Adds every loan of another state and returns whether this one changed.
+    pub(super) fn union_with(&mut self, other: &Self) -> bool {
+        let own = self.own.union_with(&other.own);
+        let inside = self.inside.union_with(&other.inside);
+
+        self.stored_outside.union_with(&other.stored_outside) || own || inside
+    }
+
+    /// Returns the same state before anything was stored outside.
+    pub(super) fn with_nothing_outside(&self) -> Self {
+        let mut state = self.clone();
+
+        state.stored_outside.clear();
+
+        state
+    }
+
+    /// Returns the loans that the body, or a callee for it, may have stored in storage of a caller or of the program.
+    pub(in crate::body) const fn stored_outside(&self) -> &DenseSet<LoanId> {
+        &self.stored_outside
     }
 
     fn may_hold(&self, loans: &Loans<'_>, row: usize, loan: LoanId) -> bool {
@@ -74,10 +118,12 @@ impl LoanState {
             return;
         };
 
-        self.own.add_to_row(row, &held.own);
+        let (own, inside) = loans.takes_named[row];
+
+        self.own.add_to_row(row, &loans.taken_in(&held.own, own));
 
         if let Some(row) = loans.inside_rows[row] {
-            self.inside.add_to_row(row, &held.inside);
+            self.inside.add_to_row(row, &loans.taken_in(&held.inside, inside));
         }
     }
 
@@ -86,10 +132,12 @@ impl LoanState {
             return;
         };
 
-        self.own.set_row(row, &held.own);
+        let (own, inside) = loans.takes_named[row];
+
+        self.own.set_row(row, &loans.taken_in(&held.own, own));
 
         if let Some(row) = loans.inside_rows[row] {
-            self.inside.set_row(row, &held.inside);
+            self.inside.set_row(row, &loans.taken_in(&held.inside, inside));
         }
     }
 
@@ -163,7 +211,7 @@ impl LoanState {
             let around = self.storage(loans, place.storage());
 
             // Behind a reference lies what the reference leads to, not the reference itself.
-            if !is_behind_reference(place.projections()) {
+            if !loans.loan(loan).is_behind_reference() {
                 reached.union_with(&around.own);
             }
 
@@ -196,19 +244,33 @@ impl LoanState {
         }
     }
 
-    /// Returns the mutable loans that code can write through when it gets what holds the loans in `held`.
-    pub(in crate::body) fn writable(&self, loans: &Loans<'_>, mut held: DenseSet<LoanId>) -> Box<[LoanId]> {
-        held = self.mutable(loans, &held);
-        self.close_over_referents(loans, &mut held);
-
-        self.mutable(loans, &held).iter().collect()
+    /// Returns the mutable loans of the body that code can write through when it gets what holds the loans in `held`.
+    pub(in crate::body) fn writable(&self, loans: &Loans<'_>, held: &DenseSet<LoanId>) -> Box<[LoanId]> {
+        self.mutable(loans, held)
+            .iter()
+            .filter(|loan| loans.loan(*loan).is_made_by_body())
+            .collect()
     }
 
+    /// Returns the mutable loans that code reaches when it gets what holds the loans in `held`.
+    ///
+    /// Nothing changes behind a shared borrow, so a mutable borrow that only a shared one leads to doesn't count.
     fn mutable(&self, loans: &Loans<'_>, held: &DenseSet<LoanId>) -> DenseSet<LoanId> {
-        let mut mutable = DenseSet::empty(loans.len());
+        let is_mutable = |loan: &LoanId| loans.loan(*loan).kind() == BorrowKind::Mutable;
 
-        for loan in held.iter().filter(|loan| loans.loan(*loan).kind() == BorrowKind::Mutable) {
+        let mut mutable = DenseSet::empty(loans.len());
+        let mut pending = held.iter().filter(is_mutable).collect::<Vec<_>>();
+        let mut reached = DenseSet::empty(loans.len());
+
+        while let Some(loan) = pending.pop() {
+            if mutable.contains(loan) {
+                continue;
+            }
+
             mutable.insert(loan);
+            reached.clear();
+            self.add_storage_loans(loans, loans.loan(loan).place().storage(), &mut reached);
+            pending.extend(reached.iter().filter(is_mutable));
         }
 
         mutable
@@ -223,24 +285,26 @@ impl LoanState {
         arguments: &DenseSet<LoanId>,
         storable: &DenseSet<LoanId>,
     ) {
-        let mut reached = arguments.clone();
-
-        self.close_over_referents(loans, &mut reached);
-
-        let targets = reached
+        let written = self
+            .mutable(loans, arguments)
             .iter()
-            .map(|loan| loans.loan(loan))
-            .filter(|loan| loan.kind() == BorrowKind::Mutable && loan.carries_borrows())
-            .map(|loan| {
-                let place = loan.place();
+            .filter(|loan| loans.loan(*loan).carries_borrows())
+            .collect::<Vec<_>>();
 
-                (place.storage(), is_behind_reference(place.projections()))
-            })
-            .collect::<BTreeSet<_>>();
-
-        if targets.is_empty() {
+        if written.is_empty() {
             return;
         }
+
+        for loan in written.iter().filter(|loan| loans.is_outside(**loan)) {
+            self.stored_outside
+                .union_with(&loans.taken_in(storable, loans.loan(*loan).takes_named()));
+        }
+
+        let targets = written
+            .into_iter()
+            .map(|loan| loans.loan(loan))
+            .map(|loan| (loan.place().storage(), loan.is_behind_reference()))
+            .collect::<BTreeSet<_>>();
 
         let mut stored = Vec::new();
 
@@ -271,6 +335,34 @@ impl LoanState {
         }
     }
 
+    /// Records a write of `written` behind a reference in a storage, after that many references.
+    pub(super) fn write_behind(&mut self, loans: &Loans<'_>, storage: MirStorageId, references: usize, written: &Held) {
+        let held = self.storage(loans, storage);
+        let mut reached = held.own;
+
+        if references > 1 {
+            reached.union_with(&held.inside);
+            self.close_over_referents(loans, &mut reached);
+        }
+
+        self.hold_in_place(loans, storage, true, written);
+
+        for loan in reached.iter() {
+            let target = loans.loan(loan);
+
+            if !target.carries_borrows() {
+                continue;
+            }
+
+            if loans.is_outside(loan) {
+                self.stored_outside
+                    .union_with(&loans.taken_in(&written.own, target.takes_named()));
+            }
+
+            self.hold_in_place(loans, target.place().storage(), target.is_behind_reference(), written);
+        }
+    }
+
     /// Adds `held` to what a storage holds, or to what the references in the storage lead to.
     pub(super) fn hold_in_place(&mut self, loans: &Loans<'_>, storage: MirStorageId, is_behind: bool, held: &Held) {
         if is_behind {
@@ -294,7 +386,7 @@ impl LoanState {
         self.set_row(loans, loans.storage_row(storage), value);
 
         for loan in loans.borrowing(storage) {
-            if is_behind_reference(loans.loan(*loan).place().projections()) {
+            if loans.loan(*loan).is_behind_reference() {
                 self.own.remove(*loan);
                 self.inside.remove(*loan);
             }

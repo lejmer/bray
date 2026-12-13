@@ -113,6 +113,7 @@ struct DynamicLibrary
     /// Returns `ForeignErrorKind.InvalidInput` for an invalid name and `ForeignErrorKind.UnavailableSymbol` when the
     /// loader cannot find the name. Returns `ForeignErrorKind.IncompatibleAbi` when the loader returns a null address.
     trusted func symbol<T>(pos name: &[u8]) -> Result<DynamicSymbol<T>, std.ffi.ForeignError>
+        borrows(self)
         requires(blocking_execution())
     {
         return trusted resolve_dynamic_symbol<T>(&self, name);

@@ -188,6 +188,9 @@ const MISSING_STORAGE_OWNERSHIP: &[MessageTemplatePart] = &[MessageTemplatePart:
 const ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this value carries a dependency beyond the referenced storage's scope",
 )];
+const OUTLIVING_LENT_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the borrow outlives the call here",
+)];
 const DEPENDENCY_SELECTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this dependency selected the failing artifact",
 )];
@@ -356,6 +359,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
             "match this variant before using its fields",
         )]),
         DiagnosticLabelKind::EscapingStorageDependency => MessageTemplate::new(ESCAPING_STORAGE_DEPENDENCY),
+        DiagnosticLabelKind::OutlivingLentBorrow => MessageTemplate::new(OUTLIVING_LENT_BORROW),
         DiagnosticLabelKind::DependencySelection => MessageTemplate::new(DEPENDENCY_SELECTION),
         DiagnosticLabelKind::UnavailableAwaitDependency => MessageTemplate::new(UNAVAILABLE_AWAIT_DEPENDENCY),
         DiagnosticLabelKind::UnavailableTaskStartDependency => MessageTemplate::new(UNAVAILABLE_TASK_START_DEPENDENCY),

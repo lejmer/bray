@@ -473,6 +473,10 @@ define_diagnostic_kinds! {
     CheckingInactiveUnionPayload,
     /// A value leaving a scope retains a dependency on storage owned by that scope.
     CheckingEscapingStorageDependency,
+    /// The result holds a borrow that the declaration only borrows for the call.
+    CheckingUndeclaredResultBorrow,
+    /// A borrow that is only lent to a call is stored where it outlives the call.
+    CheckingStoredLentBorrow,
     /// A trait implementation omits a required member fulfillment.
     CheckingMissingTraitFulfillment,
     /// A trait implementation declares a member that does not fulfill its trait.
@@ -979,6 +983,8 @@ impl DiagnosticKind {
             Self::CheckingMissingStorageOwnership => 7039,
             Self::CheckingInactiveUnionPayload => 7141,
             Self::CheckingEscapingStorageDependency => 7113,
+            Self::CheckingUndeclaredResultBorrow => 7151,
+            Self::CheckingStoredLentBorrow => 7152,
             Self::CheckingMissingTraitFulfillment => 7040,
             Self::CheckingExtraTraitFulfillment => 7041,
             Self::CheckingIncompatibleTraitFulfillment => 7042,
@@ -1358,6 +1364,8 @@ impl DiagnosticKind {
             Self::CheckingMissingStorageOwnership => "checking_missing_storage_ownership",
             Self::CheckingInactiveUnionPayload => "checking_inactive_union_payload",
             Self::CheckingEscapingStorageDependency => "checking_escaping_storage_dependency",
+            Self::CheckingUndeclaredResultBorrow => "checking_undeclared_result_borrow",
+            Self::CheckingStoredLentBorrow => "checking_stored_lent_borrow",
             Self::CheckingMissingTraitFulfillment => "checking_missing_trait_fulfillment",
             Self::CheckingExtraTraitFulfillment => "checking_extra_trait_fulfillment",
             Self::CheckingIncompatibleTraitFulfillment => "checking_incompatible_trait_fulfillment",

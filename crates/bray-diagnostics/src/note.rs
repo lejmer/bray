@@ -148,6 +148,10 @@ pub enum DiagnosticNoteKind {
     DeferredDependencyUnavailable,
     /// Recovery guidance for a value whose dependency cannot leave its storage scope.
     EscapingStorageDependencyResolution,
+    /// Which lent borrows a result can keep.
+    ResultBorrowRequiresDeclaration,
+    /// How to let storage keep a borrow after the call.
+    StoredBorrowRequiresOwnedInput,
     /// Recovery guidance for operations that require an asynchronous callable body.
     AsynchronousCallableRequired,
     /// Recovery guidance for executable product entrypoint selection.
@@ -245,6 +249,8 @@ impl DiagnosticNoteKind {
             Self::StandardLibraryDependencyRequired => "standard_library_dependency_required",
             Self::DeferredDependencyUnavailable => "deferred_dependency_unavailable",
             Self::EscapingStorageDependencyResolution => "escaping_storage_dependency_resolution",
+            Self::ResultBorrowRequiresDeclaration => "result_borrow_requires_declaration",
+            Self::StoredBorrowRequiresOwnedInput => "stored_borrow_requires_owned_input",
             Self::AsynchronousCallableRequired => "asynchronous_callable_required",
             Self::ExecutableEntrypointRequired => "executable_entrypoint_required",
             Self::EntrypointDirectiveRequiresExecutableProduct => "entrypoint_directive_requires_executable_product",
