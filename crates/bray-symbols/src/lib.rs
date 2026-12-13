@@ -126,7 +126,7 @@ pub use relationship::RuntimeDefaultPresence;
 pub use runtime_default::DefaultValueProvider;
 pub use semantic::CallableSignatureTemplateError;
 pub use semantic::{
-    BorrowsEntry, CallableCapabilityRequirement, CallableContractClause, CallableContractClauseKind,
+    BorrowsEntry, CallFacts, CallableCapabilityRequirement, CallableContractClause, CallableContractClauseKind,
     CallableContractClauseValue, CallableContractExpressionTemplate, CallableContractSet, CallableContractTemplate,
     CallableContractTemplateQuery, CallableContractTypeQuery, CallableContractsQuery, CallableEffectRequirement,
     CallableExecutionContract, CallableExecutionDomain, CallableExecutionEvidence, CallableExecutionObligation,

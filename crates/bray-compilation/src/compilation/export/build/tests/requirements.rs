@@ -1900,10 +1900,16 @@ fn imported_const_local_updates_preserve_branch_values_and_snapshots() {
             const SECOND: i32 = example.package.api.selected(false, true);
             const LAST: i32 = example.package.api.selected(false, false);
 
+            // The caller doesn't know its inputs, so the requirement is checked when it runs.
+            func check(pos first: bool, pos second: bool)
+            {
+                example.package.api.require_selected(first, second);
+            }
+
             func main()
                 requires(FIRST == 125, SECOND == 133, LAST == 144)
             {
-                example.package.api.require_selected(true, false);
+                check(true, false);
             }
         "#,
         [implementation_dependency(export(&provider))],

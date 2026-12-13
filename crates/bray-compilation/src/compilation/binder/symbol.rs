@@ -28,6 +28,7 @@ pub(in crate::compilation) use binding::binder_error;
 pub(in crate::compilation) use cache::CompilationSymbolSemantics;
 pub(in crate::compilation) use contract::{
     bind_declared_execution_requirements, bind_declared_trusted_capabilities, contract_entry_predicate,
+    contract_target_inputs,
 };
 pub(in crate::compilation) use declaration_body::{
     ContractClauseEntries, bind_callable_clause_unit, callable_clause_conditions, callable_clause_header,
@@ -40,5 +41,6 @@ pub(in crate::compilation) use environment::{
     visible_generic_const_parameters, visible_generic_parameters,
 };
 pub(in crate::compilation) use imported::{
-    imported_declaration_template, imported_declaration_template_at, imported_implementation,
+    imported_call_facts, imported_declaration_template, imported_declaration_template_at, imported_implementation,
+    imported_target_dependencies,
 };

@@ -4,7 +4,7 @@ use bray_diagnostics::{DiagnosticInterfaceDeclarationRule as Rule, DiagnosticInt
 use bray_symbols::{CallableContractClauseKind, CallablePhaseBehaviors, PredicateSemanticSummary, SymbolKind};
 
 use crate::semantic::codec::broken_declaration_rule;
-use crate::semantic::model::InterfaceCallableContract;
+use crate::semantic::model::{InterfaceCallFacts, InterfaceCallableContract};
 use crate::semantic::validation::lookup::declaration_subject;
 use crate::{
     InterfaceIds, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference, InterfaceValidationError,
@@ -26,6 +26,11 @@ impl InterfaceSemantics {
         for (index, contract) in self.callable_contracts.iter().enumerate() {
             self.validate_callable_contract(contract, symbol_count, dependency_count)
                 .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::CallableContracts, index))?;
+        }
+
+        for (index, record) in self.call_facts.iter().enumerate() {
+            self.validate_call_facts(record, surface, symbol_count, dependency_count)
+                .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::CallFacts, index))?;
         }
 
         for (index, signature) in self.callable_signatures.iter().enumerate() {
@@ -264,6 +269,26 @@ impl InterfaceSemantics {
         }
 
         self.validate_phase_behaviors(contract.contract.phase_behaviors())
+    }
+
+    fn validate_call_facts(
+        &self,
+        record: &InterfaceCallFacts,
+        surface: &PackageInterfaceSurface,
+        symbol_count: usize,
+        dependency_count: usize,
+    ) -> Result<(), InterfaceValidationError> {
+        self.validate_references(record, symbol_count, dependency_count)?;
+
+        let facts = record.facts();
+
+        let inputs = usize::try_from(facts.inputs()).expect("the number of inputs fits the address space");
+
+        for condition in facts.conditions() {
+            self.validate_execution_term(*condition, inputs, true, surface)?;
+        }
+
+        Ok(())
     }
 
     pub(super) fn validate_predicate_summary(

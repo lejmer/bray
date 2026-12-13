@@ -3,7 +3,7 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 use bray_bound_tree::{CheckedTemplate, CheckedTemplateKind};
 use bray_symbols::{
-    AnySymbolId, CallableAbi, CallableContractSet, CallableParameterSymbolId, CallableSignatureTemplate,
+    AnySymbolId, CallFacts, CallableAbi, CallableContractSet, CallableParameterSymbolId, CallableSignatureTemplate,
     CallableSymbolId, CheckedConstraint, DeclaredTypeRepresentation, GenericOwnerId, GenericParameterSymbolId,
     ImplementationSymbolId, PredicateDefinitionState, PredicateSignatureTemplate, SemanticIds, SemanticValue,
     SymbolIds, SymbolOrdinal, TargetDependency, UnevaluatedDefaultTemplate,
@@ -259,6 +259,36 @@ impl<I: SemanticIds> CallableContractRecord<I> {
         !execution.domains.is_empty()
             || !execution.evidence.is_empty()
             || self.contract.phase_behaviors().promises_execution()
+    }
+}
+
+/// What callers know about the body of one `const` function or default value.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct CallFactsRecord<I: SemanticIds = SymbolIds> {
+    pub(crate) owner: I::Symbol<AnySymbolId>,
+    pub(crate) facts: CallFacts<I>,
+}
+
+/// A `CallFactsRecord` with artifact-local identities.
+pub type InterfaceCallFacts = CallFactsRecord<InterfaceIds>;
+
+/// A `CallFactsRecord` loaded into a compilation.
+pub type ImportedCallFacts = CallFactsRecord;
+
+impl<I: SemanticIds> CallFactsRecord<I> {
+    /// Creates the record.
+    pub const fn new(owner: I::Symbol<AnySymbolId>, facts: CallFacts<I>) -> Self {
+        Self { owner, facts }
+    }
+
+    /// Returns the function or the provider of the default value.
+    pub const fn owner(&self) -> &I::Symbol<AnySymbolId> {
+        &self.owner
+    }
+
+    /// Returns what holds after a call.
+    pub const fn facts(&self) -> &CallFacts<I> {
+        &self.facts
     }
 }
 

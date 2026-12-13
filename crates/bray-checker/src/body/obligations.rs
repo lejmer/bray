@@ -5,11 +5,11 @@ use std::sync::Arc;
 use bray_bound_tree::BoundSourceAnchor;
 use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirPlace, MirTerminatorKind, MirUnit};
 use bray_symbols::{
-    CallableExecutionContract, CallableInstanceData, ConstantTermId, ExecutionProperty, PredicateDomain,
+    CallFacts, CallableExecutionContract, CallableInstanceData, ConstantTermId, ExecutionProperty, PredicateDomain,
     PredicateSemanticSummary, SemanticValueStore, SemanticValueStoreError, TypeId, UnionVariantSymbolId,
 };
 
-use super::callees::{CallFacts, KnownCallees};
+use super::callees::{KnownCallees, promised_facts};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
 use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, KnownFacts};
@@ -195,7 +195,7 @@ impl<'body> Obligations<'body> {
         let mut encoder = ConditionEncoder::for_body(constants, boolean_type, before);
         let established = self.premises.established(self.known()?, &inputs, &mut encoder)?;
 
-        CallFacts::promised(constants, &mut encoder, clauses, established)
+        promised_facts(constants, &mut encoder, clauses, established)
     }
 
     /// Decides a goal where it must hold. `None` means the facts neither prove nor refute it.

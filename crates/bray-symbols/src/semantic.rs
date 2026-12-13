@@ -57,8 +57,8 @@ pub use directive::{
     DirectiveSurface, DirectiveTemplate,
 };
 pub use execution::{
-    CallableCapabilityRequirement, CallableEffectRequirement, CallableExecutionRequirement, CallablePhaseBehavior,
-    CallablePhaseBehaviors, CurrentRunCancellation,
+    CallFacts, CallableCapabilityRequirement, CallableEffectRequirement, CallableExecutionRequirement,
+    CallablePhaseBehavior, CallablePhaseBehaviors, CurrentRunCancellation,
 };
 
 pub use execution::{

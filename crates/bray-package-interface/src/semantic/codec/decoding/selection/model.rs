@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::semantic::model::{
-    InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableParameterDefault,
+    InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableParameterDefault,
     InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstantTerm, InterfaceConstantValue,
     InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceDependencyContract,
     InterfaceGenericDeclaration, InterfaceGenericSubstitution, InterfaceImplementationInstance,
@@ -44,6 +44,7 @@ pub(super) struct SelectedRecords {
     pub(super) constraints: RecordSet<InterfaceConstraint>,
     pub(super) callable_signatures: RecordSet<InterfaceCallableSignature>,
     pub(super) callable_contracts: RecordSet<InterfaceCallableContract>,
+    pub(super) call_facts: RecordSet<InterfaceCallFacts>,
     pub(super) generic_declarations: RecordSet<InterfaceGenericDeclaration>,
     pub(super) callable_parameter_defaults: RecordSet<InterfaceCallableParameterDefault>,
     pub(super) declared_types: RecordSet<InterfaceDeclaredType>,
@@ -69,6 +70,7 @@ impl SelectedRecords {
             constraints: RecordSet::new(),
             callable_signatures: RecordSet::new(),
             callable_contracts: RecordSet::new(),
+            call_facts: RecordSet::new(),
             generic_declarations: RecordSet::new(),
             callable_parameter_defaults: RecordSet::new(),
             declared_types: RecordSet::new(),

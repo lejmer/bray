@@ -14,9 +14,9 @@ use crate::{InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolRefe
 
 use super::InternState;
 use crate::semantic::model::{
-    ImportedAbiDependency, ImportedCallableContract, ImportedCallableParameterDefault, ImportedCallableSignature,
-    ImportedConstraint, ImportedDeclarationTemplate, ImportedDeclaredType, ImportedPredicateDefinition,
-    ImportedTargetProperty,
+    ImportedAbiDependency, ImportedCallFacts, ImportedCallableContract, ImportedCallableParameterDefault,
+    ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate, ImportedDeclaredType,
+    ImportedPredicateDefinition, ImportedTargetProperty,
 };
 
 /// Resolves artifact-local and dependency symbol references into one compilation snapshot.
@@ -72,6 +72,7 @@ pub struct ImportedSemantics {
     pub(super) declaration_templates: Arc<[ImportedDeclarationTemplate]>,
     pub(super) constraints: Arc<[ImportedConstraint]>,
     pub(super) callable_contracts: Arc<[ImportedCallableContract]>,
+    pub(super) call_facts: Arc<[ImportedCallFacts]>,
     pub(super) implementations: Arc<[ImportedImplementation]>,
     pub(super) coherence: Arc<[ImplementationCoherenceEvidence]>,
     pub(super) target_dependencies: Arc<[ImportedTargetProperty]>,
@@ -99,6 +100,8 @@ pub enum ImportedSemanticRecord {
     GenericConstraint(ImportedConstraint),
     /// One complete callable contract set.
     CallableContracts(ImportedCallableContract),
+    /// What callers know about one visible body.
+    CallFacts(ImportedCallFacts),
     /// One source-independent checked declaration-owned template.
     DeclarationTemplate(ImportedDeclarationTemplate),
     /// One public implementation surface.
@@ -125,6 +128,7 @@ impl ImportedSemanticRecord {
             Self::TypeRepresentation(_) => Kind::TypeRepresentation,
             Self::GenericConstraint(_) => Kind::GenericConstraint,
             Self::CallableContracts(_) => Kind::CallableContracts,
+            Self::CallFacts(_) => Kind::CallFacts,
             Self::DeclarationTemplate(_) => Kind::DeclarationTemplate,
             Self::Implementation(_) => Kind::Implementation,
             Self::TargetProperty(_) => Kind::TargetProperty,
@@ -331,6 +335,13 @@ impl ImportedSemantics {
                 .filter(|record| record.owner().into_any() == owner)
                 .cloned()
                 .map(ImportedSemanticRecord::CallableContracts)
+                .collect(),
+            InterfaceSemanticRecordKind::CallFacts => self
+                .call_facts
+                .iter()
+                .filter(|record| *record.owner() == owner)
+                .cloned()
+                .map(ImportedSemanticRecord::CallFacts)
                 .collect(),
             InterfaceSemanticRecordKind::DeclarationTemplate => self
                 .declaration_templates
@@ -573,6 +584,11 @@ impl ImportedSemantics {
     /// Returns imported callable contracts in interface order.
     pub fn callable_contracts(&self) -> &[ImportedCallableContract] {
         &self.callable_contracts
+    }
+
+    /// Returns what callers know about imported visible bodies, in interface order.
+    pub fn call_facts(&self) -> &[ImportedCallFacts] {
+        &self.call_facts
     }
 
     /// Returns imported implementation surfaces in canonical order.

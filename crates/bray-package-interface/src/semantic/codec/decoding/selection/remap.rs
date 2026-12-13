@@ -30,6 +30,7 @@ pub(super) fn remap_selected_records(records: SelectedRecords) -> Result<Interfa
     let constraints = renumber(records.constraints, &maps)?;
     let callable_signatures = renumber(records.callable_signatures, &maps)?;
     let callable_contracts = renumber(records.callable_contracts, &maps)?;
+    let call_facts = renumber(records.call_facts, &maps)?;
     let generic_declarations = records.generic_declarations.into_values();
     let callable_parameter_defaults = records.callable_parameter_defaults.into_values();
     let declared_types = renumber(records.declared_types, &maps)?;
@@ -45,6 +46,7 @@ pub(super) fn remap_selected_records(records: SelectedRecords) -> Result<Interfa
         .with_applications(substitutions, trait_applications, callable_instances, implementation_instances)
         .with_values(dependency_contracts, types, constant_values, constant_terms)
         .with_contracts(constraints, callable_contracts)
+        .with_call_facts(call_facts)
         .with_declarations(callable_signatures, generic_declarations, callable_parameter_defaults, [])
         .with_declared_types(declared_types)
         .with_type_representations(type_representations)

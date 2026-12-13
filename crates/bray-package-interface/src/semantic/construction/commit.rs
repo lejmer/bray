@@ -28,6 +28,11 @@ pub fn commit_interface_semantic_fragments(
     );
 
     extend_records(
+        &mut base.call_facts,
+        committed.iter().flat_map(|fragment| fragment.call_facts.iter().cloned()),
+    );
+
+    extend_records(
         &mut base.callable_signatures,
         committed
             .iter()
@@ -84,6 +89,13 @@ pub fn commit_interface_semantic_fragments(
     normalize_records(
         &mut base.callable_contracts,
         InterfaceSemanticRecordKind::CallableContracts,
+        |left, right| left.owner == right.owner,
+        |record| record.owner.clone(),
+    )?;
+
+    normalize_records(
+        &mut base.call_facts,
+        InterfaceSemanticRecordKind::CallFacts,
         |left, right| left.owner == right.owner,
         |record| record.owner.clone(),
     )?;

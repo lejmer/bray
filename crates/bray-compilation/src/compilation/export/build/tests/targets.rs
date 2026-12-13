@@ -39,7 +39,7 @@ fn a_target_property_in_a_result_rejects_the_import_on_another_target() {
         r#"
         const NAMED: bool = target.identity.SYSTEM == "{system}";
 
-        func flag() -> bool
+        const func flag() -> bool
         {
             return NAMED;
         }
@@ -57,17 +57,48 @@ fn a_target_property_in_a_result_rejects_the_import_on_another_target() {
 }
 
 #[test]
+fn a_default_value_says_nothing_about_another_target() {
+    let provider = provider(
+        r#"
+        const NAMED: bool = target.identity.SYSTEM == "{system}";
+
+        func take(value: bool = NAMED)
+            requires(value)
+        {
+        }
+        "#,
+    );
+
+    let source = r#"
+        module app;
+
+        using example.package.api;
+
+        func caller() { example.package.api.take(); }
+    "#;
+
+    let same = execution_consumer(&provider, source);
+
+    assert!(same.check_diagnostics().is_empty(), "{:?}", same.check_diagnostics());
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        other_system_consumer(&provider, source).check_diagnostics(),
+        DiagnosticKind::CheckingRequirementNotProven,
+    );
+}
+
+#[test]
 fn a_callee_target_property_reaches_the_caller_record() {
     let provider = provider(
         r#"
         const NAMED: bool = target.identity.SYSTEM == "{system}";
 
-        func inner() -> bool
+        const func inner() -> bool
         {
             return NAMED;
         }
 
-        func flag() -> bool
+        const func flag() -> bool
         {
             return inner();
         }
@@ -141,7 +172,7 @@ fn a_portable_result_loads_on_another_target() {
         r#"
         const FLAG: bool = 3 > 2;
 
-        func flag() -> bool
+        const func flag() -> bool
         {
             return FLAG;
         }
