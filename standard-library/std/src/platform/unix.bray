@@ -340,7 +340,7 @@ trusted internal func fill_working_directory(pos buffer: &std.memory.RawBuffer<u
     )
     uses(raw_memory)
 {
-    let initialized: usize = buffer.initialized;
+    let initialized: usize = std.memory.initialized_count<u8>(buffer);
     let capacity: usize = buffer.capacity - initialized;
 
     if capacity == 0
@@ -373,7 +373,7 @@ trusted internal func read_context_buffer(
     )
     uses(raw_memory)
 {
-    let initialized: usize = buffer.initialized;
+    let initialized: usize = std.memory.initialized_count<u8>(&buffer);
     let available: usize = buffer.capacity - initialized;
 
     let result: isize = trusted std.os.unix.read(
