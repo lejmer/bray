@@ -20,7 +20,8 @@ mod ty;
 mod witness;
 
 pub use application::{
-    CallableDefinitionId, CallableInstanceData, ImplementationInstanceData, PredicateInstanceData, TraitApplicationData,
+    CallImplementation, CallableDefinitionId, CallableInstanceData, ImplementationInstanceData, PredicateInstanceData,
+    TraitApplicationData,
 };
 pub use captured::{
     CapturedCallable, CapturedDeferredInvocation, CapturedFailureOutcome, CapturedReportPayload,

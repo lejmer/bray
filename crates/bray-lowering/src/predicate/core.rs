@@ -44,7 +44,7 @@ pub trait PredicateLoweringContext: SyntheticLoweringContext {
     fn predicate_instance_call(
         &self,
         callable: bray_symbols::CallableInstanceData,
-        implementation: Option<bray_symbols::ImplementationInstanceId>,
+        implementation: Option<bray_symbols::CallImplementation>,
         implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), Self::Error>;

@@ -910,7 +910,7 @@ mod tests {
             let term = store
                 .intern_constant_term(ConstantTermData::Call {
                     callable,
-                    selected_implementation: None,
+                    implementation: None,
                     implementation_witnesses: [].into(),
                     arguments: [].into(),
                 })

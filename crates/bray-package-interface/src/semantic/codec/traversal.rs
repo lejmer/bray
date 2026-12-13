@@ -773,8 +773,8 @@ mod tests {
         use crate::{InterfaceConstantTerm as Term, InterfaceConstantValueKind as Value};
 
         use bray_symbols::{
-            ConstantBinaryOperation as Binary, ConstantProjection, ConstantUnaryOperation as Unary, IntegerConstant,
-            IntegerSign, PredicateInstanceData, RealConstantBits, TargetSizedIntegerType,
+            CallImplementation, ConstantBinaryOperation as Binary, ConstantProjection, ConstantUnaryOperation as Unary,
+            IntegerConstant, IntegerSign, PredicateInstanceData, RealConstantBits, TargetSizedIntegerType,
         };
 
         let ty = InterfaceTypeId::new(1);
@@ -842,7 +842,7 @@ mod tests {
             },
             Term::Call {
                 callable: InterfaceCallableInstanceId::new(18),
-                selected_implementation: Some(InterfaceImplementationInstanceId::new(19)),
+                implementation: Some(CallImplementation::Selected(InterfaceImplementationInstanceId::new(19))),
                 implementation_witnesses: [].into(),
                 arguments: [term].into(),
             },
@@ -855,6 +855,17 @@ mod tests {
         ];
 
         assert_eq!(tags(terms.iter().map(words).collect()), (1..=22).collect::<Vec<_>>());
+
+        let implementations: [CallImplementation<InterfaceIds>; 2] = [
+            CallImplementation::Selected(InterfaceImplementationInstanceId::new(19)),
+            CallImplementation::Required((ty, application)),
+        ];
+
+        assert_eq!(tags(implementations.iter().map(words).collect()), [1, 2]);
+
+        for implementation in implementations {
+            assert_eq!(decode_words(&words(&implementation)), Ok(implementation));
+        }
 
         for term in terms {
             assert_eq!(decode_words(&words(&term)), Ok(term));

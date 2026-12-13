@@ -111,8 +111,8 @@ impl ExecutionCondition {
 
     pub(crate) fn call(
         callable: bray_symbols::CallableInstanceData,
-        implementation: Option<bray_symbols::ImplementationInstanceData>,
-        witnesses: impl IntoIterator<Item = bray_symbols::ImplementationInstanceData>,
+        implementation: Option<bray_symbols::CallImplementation>,
+        witnesses: impl IntoIterator<Item = bray_symbols::ImplementationInstanceId>,
         mut arguments: Vec<Self>,
         returned: Option<super::super::ExecutionCallResult>,
     ) -> Self {

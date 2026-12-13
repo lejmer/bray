@@ -1,6 +1,7 @@
 use bray_symbols::{
-    CallableInstanceId, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId, ConstantValueId,
-    ConstantValueKind, GenericArgument, GenericParameterSymbolId, ImplementationInstanceId, SemanticValueStoreError,
+    CallImplementation, CallableInstanceId, ConstantProjection, ConstantProjectionKind, ConstantTermData,
+    ConstantTermId, ConstantValueId, ConstantValueKind, GenericArgument, GenericParameterSymbolId,
+    ImplementationInstanceId, ImplementationRequirementKey, SemanticValueStoreError,
 };
 
 use super::header::HeaderMatcher;
@@ -139,9 +140,7 @@ impl HeaderMatcher<'_> {
             (
                 ConstantTermData::TraitConstant { requirement: pattern, member: pattern_member },
                 ConstantTermData::TraitConstant { requirement: actual, member: actual_member },
-            ) => Ok(pattern_member == actual_member
-                && self.match_type(pattern.subject(), actual.subject())?
-                && self.match_trait_application(pattern.trait_application(), actual.trait_application())?),
+            ) => Ok(pattern_member == actual_member && self.match_requirement(*pattern, *actual)?),
             (
                 ConstantTermData::DefinitionApplication {
                     definition: pattern_definition,
@@ -167,13 +166,13 @@ impl HeaderMatcher<'_> {
             (
                 ConstantTermData::Call {
                     callable: pattern_callable,
-                    selected_implementation: pattern_implementation,
+                    implementation: pattern_implementation,
                     arguments: pattern_arguments,
                     implementation_witnesses: pattern_witnesses,
                 },
                 ConstantTermData::Call {
                     callable: actual_callable,
-                    selected_implementation: actual_implementation,
+                    implementation: actual_implementation,
                     arguments: actual_arguments,
                     implementation_witnesses: actual_witnesses,
                 },
@@ -182,7 +181,7 @@ impl HeaderMatcher<'_> {
                     return Ok(false);
                 }
 
-                if !self.match_optional_implementation(*pattern_implementation, *actual_implementation)? {
+                if !self.match_call_implementation(*pattern_implementation, *actual_implementation)? {
                     return Ok(false);
                 }
 
@@ -319,6 +318,32 @@ impl HeaderMatcher<'_> {
         }
 
         self.match_substitution(pattern.substitution(), actual.substitution())
+    }
+
+    fn match_call_implementation(
+        &mut self,
+        pattern: Option<CallImplementation>,
+        actual: Option<CallImplementation>,
+    ) -> Result<bool, SemanticValueStoreError> {
+        match (pattern, actual) {
+            (Some(CallImplementation::Required(pattern)), Some(CallImplementation::Required(actual))) => {
+                self.match_requirement(pattern, actual)
+            }
+            (Some(CallImplementation::Selected(pattern)), Some(CallImplementation::Selected(actual))) => {
+                self.match_implementation_instance(pattern, actual)
+            }
+            (None, None) => Ok(true),
+            _ => Ok(false),
+        }
+    }
+
+    fn match_requirement(
+        &mut self,
+        pattern: ImplementationRequirementKey,
+        actual: ImplementationRequirementKey,
+    ) -> Result<bool, SemanticValueStoreError> {
+        Ok(self.match_type(pattern.subject(), actual.subject())?
+            && self.match_trait_application(pattern.trait_application(), actual.trait_application())?)
     }
 
     fn match_optional_implementation(

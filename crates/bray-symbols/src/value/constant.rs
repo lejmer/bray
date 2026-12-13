@@ -638,8 +638,8 @@ pub enum ConstantTermData<I: SemanticIds = SymbolIds> {
     Call {
         /// Exact substituted callable.
         callable: I::CallableInstance,
-        /// Selected implementation whose fulfillment supplies the callable, when applicable.
-        selected_implementation: Option<I::ImplementationInstance>,
+        /// The implementation that supplies the body, when the callable belongs to a trait.
+        implementation: Option<crate::CallImplementation<I>>,
         /// Saved implementation choices in lookup priority order.
         implementation_witnesses: Arc<[I::ImplementationInstance]>,
         /// Ordered argument terms.
@@ -709,13 +709,13 @@ impl ConstantTermData {
     /// Creates a checked constant-call term.
     pub fn call(
         callable: CallableInstanceId,
-        selected_implementation: Option<ImplementationInstanceId>,
+        implementation: Option<crate::CallImplementation>,
         implementation_witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
         arguments: impl IntoIterator<Item = ConstantTermId>,
     ) -> Self {
         Self::Call {
             callable,
-            selected_implementation,
+            implementation,
             implementation_witnesses: shared_slice(implementation_witnesses),
             arguments: shared_slice(arguments),
         }

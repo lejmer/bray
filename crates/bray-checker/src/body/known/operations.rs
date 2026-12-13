@@ -282,15 +282,14 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
 
         if let (Some(constant), Some(result)) = (call.constant(), operation.result()) {
             let constants = self.premises.constants;
-            let implementation = |id| *constants.implementation_instance_data(id);
-            let callee = (constant.callable(), constant.implementation().map(implementation));
+            let callee = (constant.callable(), constant.implementation());
             let ty = self.premises.unit.value(result).expect("a result belongs to its body").ty();
 
             // The call that a condition means when it names the same function and the same arguments.
             let named = ExecutionCondition::call(
                 callee.0,
                 callee.1,
-                constant.witnesses().iter().copied().map(implementation),
+                constant.witnesses().iter().copied(),
                 before.clone(),
                 Some(ExecutionCallResult::new(constants, ty)),
             );

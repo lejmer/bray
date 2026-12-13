@@ -378,15 +378,29 @@ where
         }
         ConstantTermData::Call {
             callable,
-            selected_implementation,
+            implementation,
             arguments,
             implementation_witnesses,
         } => {
-            let callable = *evaluator.context.semantic_values().callable_instance_data(*callable);
+            let mut callable = *evaluator.context.semantic_values().callable_instance_data(*callable);
+            let mut selected = implementation.and_then(bray_symbols::CallImplementation::selected);
+
+            if let Some(requirement) = implementation.and_then(bray_symbols::CallImplementation::required) {
+                let witnesses = implementation_witnesses
+                    .iter()
+                    .chain(evaluator.implementation_witnesses)
+                    .copied()
+                    .collect::<Vec<_>>();
+
+                let (function, witness) = evaluator.select_callable(callable, requirement, &witnesses)?;
+
+                callable = function;
+                selected = Some(witness);
+            }
 
             evaluator.evaluate_invocation(
                 crate::ConstantCallTarget::Declaration(callable),
-                *selected_implementation,
+                selected,
                 implementation_witnesses,
                 arguments,
                 ty,

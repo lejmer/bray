@@ -150,8 +150,8 @@ pub enum ExecutionConditionKind {
     /// A checked deterministic callable application with stable declaration and argument identity.
     Call(
         bray_symbols::CallableInstanceData,
-        Option<bray_symbols::ImplementationInstanceData>,
-        Arc<[bray_symbols::ImplementationInstanceData]>,
+        Option<bray_symbols::CallImplementation>,
+        Arc<[bray_symbols::ImplementationInstanceId]>,
         ExecutionOperands,
         Option<ExecutionCallResult>,
     ),
