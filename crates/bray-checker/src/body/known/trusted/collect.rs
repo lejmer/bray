@@ -1,43 +1,63 @@
-use std::collections::{BTreeSet, HashMap};
+use std::cell::RefCell;
+use std::collections::HashMap;
 
-use bray_bound_tree::BoundOperator;
 use bray_ir::MirOperationId;
-use bray_symbols::{PredicateDomain, SemanticValueStoreError};
+use bray_symbols::{
+    ConstantBinaryOperation, ConstantTermData, ConstantTermId, PredicateDomain, PredicateSemanticSummary,
+    SemanticValueStore, SemanticValueStoreError,
+};
 
-use super::model::{Claim, Definition, Evidence, EvidenceFlow, EvidenceId, Goal};
+use super::model::{Carrier, Claim, Evidence, EvidenceId, Goal, HeldValues, TrustedConditions};
 use crate::body::accesses::source;
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
 use crate::body::known::find::{BodyPremises, KnownFacts};
+use crate::body::known::inputs::BodyInput;
 use crate::body::known::memory::{MemoryChange, MemoryChangeKind, MemoryOrigins, Origin, Origins};
 use crate::body::known::operations::{ContractCall, StartedCall};
 use crate::body::obligations::UnprovenRequirement;
-use crate::body::terms::{BodyValueName, TermsAt};
-use crate::execution_guarantees::{Dependence, decode_completion, decode_condition, only_type_argument};
+use crate::body::terms::{BodyTerms, TermsAt};
+use crate::execution_guarantees::{Dependence, OwnerInputs, decode_trusted, only_type_argument};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
-impl<'find, 'body> EvidenceFlow<'find, 'body> {
+/// What the inputs of a contract hold, or whose values they are, at one call.
+#[derive(Default)]
+struct CallInputs {
+    before: Vec<ExecutionCondition>,
+    /// The inputs and then the result, once the call has completed.
+    after: Vec<ExecutionCondition>,
+}
+
+/// A part of a condition, and whose values its trusted predicates speak of besides those that it names itself.
+type ConditionPart = (ExecutionCondition, Vec<ExecutionCondition>);
+
+impl<'find, 'body> TrustedConditions<'find, 'body> {
     pub(super) fn find(
         premises: &'find BodyPremises<'body>,
         known: &'find KnownFacts,
     ) -> Result<Self, SemanticValueStoreError> {
-        let mut flow = Self {
+        let owners = premises.terms.of_owners();
+
+        let mut conditions = Self {
             premises,
             known,
             origins: MemoryOrigins::find(premises),
             evidence: Vec::new(),
-            ids: HashMap::new(),
             entry: Vec::new(),
             steps: HashMap::new(),
-            goals: HashMap::new(),
-            merged: HashMap::new(),
+            ended_after: HashMap::new(),
+            ended_at_start: HashMap::new(),
+            ended_at_end: HashMap::new(),
+            required: HashMap::new(),
+            goals: Vec::new(),
+            edges: HashMap::new(),
+            held: HeldValues::default(),
         };
 
-        for condition in premises.entry_conditions()? {
-            let found = flow.add_evidence(&condition);
+        conditions.add_entry(&owners)?;
+        conditions.add_edges(&owners);
 
-            flow.entry.extend(found);
-        }
+        let owned = conditions.owners_of_calls(&owners);
 
         for block in premises.facts.order() {
             let mut started = None;
@@ -45,35 +65,137 @@ impl<'find, 'body> EvidenceFlow<'find, 'body> {
 
             premises.terms.visit_block(*block, |location, terms| {
                 if result.is_ok() {
-                    result = flow.visit(location, terms, &mut started);
+                    result = conditions.visit(location, terms, &owned, &mut started);
                 }
             });
 
             result?;
         }
 
-        flow.add_merged();
-
         // Only a pointer to a variable of the body can tell that the variable lost its value.
-        let addressed = flow.origins.addressed();
+        let addressed = conditions.origins.addressed();
 
-        for change in flow.steps.values_mut().flat_map(|step| &mut step.changes) {
+        for change in conditions.steps.values_mut().flat_map(|step| &mut step.changes) {
             change
                 .changed
                 .retain(|origin| !matches!(origin, Origin::Storage(_)) || addressed.contains(origin));
         }
 
-        Ok(flow)
+        conditions.add_scope_ends(&addressed);
+        conditions.find_held(&owners);
+
+        Ok(conditions)
+    }
+
+    /// Adds where variables that some pointer leads to go out of scope.
+    fn add_scope_ends(&mut self, addressed: &Origins) {
+        let premises = self.premises;
+
+        for block in premises.facts.order() {
+            let operations = premises.block(*block).operations();
+
+            for end in premises.unit.scope_ends(*block) {
+                let variables = end
+                    .storages()
+                    .iter()
+                    .map(|storage| Origin::Storage(premises.facts.move_paths().root(*storage)));
+
+                let variables = variables.filter(|variable| addressed.contains(variable));
+
+                let ended = match end.position() {
+                    position if position == operations.len() => self.ended_at_end.entry(*block).or_default(),
+                    0 => self.ended_at_start.entry(*block).or_default(),
+                    position => self.ended_after.entry(operations[position - 1]).or_default(),
+                };
+
+                ended.extend(variables);
+            }
+        }
+    }
+
+    /// Adds what the body's own declaration requires.
+    fn add_entry(&mut self, owners: &BodyTerms<'_>) -> Result<(), SemanticValueStoreError> {
+        let premises = self.premises;
+
+        if !premises.clauses.say_something() {
+            return Ok(());
+        }
+
+        let owners = BodyInput::of(premises.unit, owners, &premises.clauses);
+
+        for clause in premises.entry_clauses() {
+            let (current, entry) = premises.clause_inputs(&clause, &premises.inputs);
+
+            let (owner, owner_entry) = premises.clause_inputs(&clause, &owners);
+
+            let parts =
+                self.parts_of(clause.condition, (&current, entry.as_deref()), (&owner, owner_entry.as_deref()))?;
+
+            let found = parts.into_iter().filter_map(|part| self.add_evidence(part)).collect::<Vec<_>>();
+
+            self.entry.extend(found);
+        }
+
+        Ok(())
+    }
+
+    /// Adds what the names that paths meet with stand for, both by what the values contain and by their owner.
+    fn add_edges(&mut self, owners: &BodyTerms<'_>) {
+        for block in self.premises.facts.order() {
+            let Some(contents) = self.origins.merge(*block) else {
+                continue;
+            };
+
+            let owned = owners.met_values(*block);
+
+            let edges = contents.iter().zip(owned).map(|((from, contents), (_, owned))| {
+                let owned = owned.iter().map(|(name, value)| (name.as_owner(), value.as_owner()));
+
+                (*from, contents.iter().cloned().chain(owned).collect())
+            });
+
+            self.edges.insert(*block, edges.collect());
+        }
+    }
+
+    /// Finds whose values the inputs of each call with a trusted contract are.
+    fn owners_of_calls(&self, owners: &BodyTerms<'_>) -> HashMap<MirOperationId, CallInputs> {
+        let mut found = HashMap::new();
+
+        for block in self.premises.facts.order() {
+            let mut started = None::<StartedCall>;
+
+            owners.visit_block(*block, |location, terms| {
+                if let Some(call) = started.take() {
+                    let inputs = CallInputs {
+                        before: call.before(),
+                        after: call.after(self.premises, terms),
+                    };
+
+                    found.insert(call.operation, inputs);
+                }
+
+                if let BodyLocation::Operation(id) = location
+                    && let Some(call) = ContractCall::of(self.premises.operation(id))
+                    && is_trusted_call(&call)
+                {
+                    started = Some(StartedCall::new(id, &call, terms));
+                }
+            });
+        }
+
+        found
     }
 
     fn visit(
         &mut self,
         location: BodyLocation,
         terms: &TermsAt<'_>,
+        owned: &HashMap<MirOperationId, CallInputs>,
         started: &mut Option<StartedCall>,
     ) -> Result<(), SemanticValueStoreError> {
         if let Some(call) = started.take() {
-            self.complete_call(&call, terms)?;
+            self.complete_call(&call, terms, &owned[&call.operation])?;
         }
 
         let BodyLocation::Operation(id) = location else {
@@ -92,8 +214,14 @@ impl<'find, 'body> EvidenceFlow<'find, 'body> {
 
         let operation = self.premises.operation(id);
 
-        if let Some(call) = ContractCall::of(operation) {
-            *started = self.start_call(id, &call, terms)?;
+        if let Some(call) = ContractCall::of(operation)
+            && is_trusted_call(&call)
+        {
+            let call_started = StartedCall::new(id, &call, terms);
+
+            self.start_call(id, &call, &call_started, &owned[&id])?;
+
+            *started = Some(call_started);
         }
 
         let changes = self.origins.changes(id, operation, terms);
@@ -105,37 +233,31 @@ impl<'find, 'body> EvidenceFlow<'find, 'body> {
         Ok(())
     }
 
-    /// Adds what a call requires. Once it has started, its requirements held, or the check reports them.
+    /// Adds what a call requires.
     fn start_call(
         &mut self,
         id: MirOperationId,
         call: &ContractCall<'_>,
-        terms: &TermsAt<'_>,
-    ) -> Result<Option<StartedCall>, SemanticValueStoreError> {
-        let is_trusted =
-            |predicate: &bray_symbols::PredicateSemanticSummary| predicate.domain() == PredicateDomain::Trusted;
-
-        let requirements = call.behaviors.invocation().predicate_requirements();
-        let promises = call.completes && call.behaviors.body().predicate_guarantees().iter().any(is_trusted);
-
-        if !promises && !requirements.iter().any(is_trusted) {
-            return Ok(None);
-        }
-
-        let started = StartedCall::new(id, call, terms);
+        started: &StartedCall,
+        owned: &CallInputs,
+    ) -> Result<(), SemanticValueStoreError> {
         let before = started.before();
 
-        for predicate in requirements.iter().filter(|predicate| is_trusted(predicate)) {
-            let required = match predicate.condition() {
-                Some(condition) => decode_condition(self.premises.constants, condition, &before)?,
-                None => ExecutionCondition::unknown(),
+        for predicate in call.behaviors.invocation().predicate_requirements() {
+            if !is_trusted(predicate) {
+                continue;
+            }
+
+            let parts = match predicate.condition() {
+                Some(condition) => self.parts_of(condition, (&before, None), (&owned.before, None))?,
+                None => vec![(ExecutionCondition::unknown(), Vec::new())],
             };
 
-            let found = self.add_evidence(&required);
-            let step = self.steps.entry(BodyLocation::Operation(id)).or_default();
+            let required = parts.iter().map(|(condition, _)| condition.clone()).collect();
+            let evidence = parts.into_iter().filter_map(|part| self.add_evidence(part)).collect::<Vec<_>>();
 
             // Code that asks to own memory may end it.
-            let ends = found
+            let ends = evidence
                 .iter()
                 .flat_map(|id| &self.evidence[id.index()].claims)
                 .filter(|claim| claim.is_ownership)
@@ -145,11 +267,12 @@ impl<'find, 'body> EvidenceFlow<'find, 'body> {
                     shared: Origins::new(),
                 });
 
-            step.changes.extend(ends);
-            step.started.extend(found);
+            self.steps.entry(BodyLocation::Operation(id)).or_default().changes.extend(ends);
+            self.required.entry(id).or_default().push(self.goals.len());
 
-            self.goals.entry(id).or_default().push(Goal {
+            self.goals.push(Goal {
                 required,
+                evidence,
                 requirement: UnprovenRequirement {
                     operation: id,
                     source: source(self.premises.unit, BodyLocation::Operation(id)),
@@ -162,23 +285,34 @@ impl<'find, 'body> EvidenceFlow<'find, 'body> {
             });
         }
 
-        Ok(promises.then_some(started))
+        Ok(())
     }
 
     /// Adds what a call promises once it has completed.
-    fn complete_call(&mut self, call: &StartedCall, terms: &TermsAt<'_>) -> Result<(), SemanticValueStoreError> {
-        let operation = self.premises.operation(call.operation);
-        let contract = ContractCall::of(operation).expect("a started call has a contract");
+    fn complete_call(
+        &mut self,
+        call: &StartedCall,
+        terms: &TermsAt<'_>,
+        owned: &CallInputs,
+    ) -> Result<(), SemanticValueStoreError> {
+        let contract =
+            ContractCall::of(self.premises.operation(call.operation)).expect("a started call has a contract");
+
+        if !contract.completes {
+            return Ok(());
+        }
+
         let before = call.before();
         let after = call.after(self.premises, terms);
 
         for predicate in contract.behaviors.body().predicate_guarantees() {
-            let (PredicateDomain::Trusted, Some(condition)) = (predicate.domain(), predicate.condition()) else {
+            let (true, Some(condition)) = (is_trusted(predicate), predicate.condition()) else {
                 continue;
             };
 
-            let promised = decode_completion(self.premises.constants, condition, &after, &before)?;
-            let found = self.add_evidence(&promised);
+            let parts = self.parts_of(condition, (&after, Some(&before)), (&owned.after, Some(&owned.before)))?;
+
+            let found = parts.into_iter().filter_map(|part| self.add_evidence(part)).collect::<Vec<_>>();
 
             self.steps
                 .entry(BodyLocation::Operation(call.operation))
@@ -190,31 +324,63 @@ impl<'find, 'body> EvidenceFlow<'find, 'body> {
         Ok(())
     }
 
-    /// Adds the trusted parts of a condition that holds.
-    pub(super) fn add_evidence(&mut self, condition: &ExecutionCondition) -> Vec<EvidenceId> {
-        if let ExecutionConditionKind::Operation(BoundOperator::LogicalAnd, parts) = condition.kind() {
-            return parts.iter().flat_map(|part| self.add_evidence(part)).collect();
+    /// Returns the conditions that a condition of a contract is made of. The inputs come with what they were when the
+    /// call started, when that is known apart.
+    fn parts_of(
+        &self,
+        condition: ConstantTermId,
+        (current, entry): (&[ExecutionCondition], Option<&[ExecutionCondition]>),
+        (owner, owner_entry): (&[ExecutionCondition], Option<&[ExecutionCondition]>),
+    ) -> Result<Vec<ConditionPart>, SemanticValueStoreError> {
+        let constants = self.premises.constants;
+
+        conjuncts(constants, condition)
+            .into_iter()
+            .map(|part| {
+                let others = RefCell::new(Vec::new());
+
+                let owners = OwnerInputs {
+                    current: owner,
+                    entry: owner_entry,
+                    owned_arguments: &self.premises.trusted.owned_arguments,
+                    others: &others,
+                };
+
+                let condition = decode_trusted(constants, part, current, entry, owners)?;
+
+                Ok((condition, others.into_inner()))
+            })
+            .collect()
+    }
+
+    fn add_evidence(&mut self, (condition, others): ConditionPart) -> Option<EvidenceId> {
+        let mut carriers = Vec::new();
+
+        for argument in others {
+            self.add_carriers(&argument, &mut carriers);
         }
 
+        self.add_evidence_with(condition, carriers)
+    }
+
+    /// Adds a trusted condition that holds while the body has these carriers.
+    pub(super) fn add_evidence_with(
+        &mut self,
+        condition: ExecutionCondition,
+        carriers: Vec<Carrier>,
+    ) -> Option<EvidenceId> {
         if !condition.contains_trusted() || condition.contains_unknown() {
-            return Vec::new();
-        }
-
-        if let Some(id) = self.ids.get(condition) {
-            return vec![*id];
+            return None;
         }
 
         let id = EvidenceId::from_index(self.evidence.len());
         let mut claims = Vec::new();
-        let mut renamed = BTreeSet::new();
 
-        self.add_claims(condition, &mut claims);
-        self.add_definitions(condition, &mut renamed);
+        self.add_claims(&condition, &mut claims);
 
-        self.evidence.push(Evidence { condition: condition.clone(), claims, renamed });
-        self.ids.insert(condition.clone(), id);
+        self.evidence.push(Evidence { condition, claims, carriers });
 
-        vec![id]
+        Some(id)
     }
 
     fn add_claims(&self, condition: &ExecutionCondition, into: &mut Vec<Claim>) {
@@ -258,29 +424,33 @@ impl<'find, 'body> EvidenceFlow<'find, 'body> {
             into.push(claim);
         }
     }
+}
 
-    pub(super) fn add_definitions(&self, condition: &ExecutionCondition, into: &mut BTreeSet<Definition>) {
-        if let ExecutionConditionKind::BodyValue(name, _) = condition.kind() {
-            into.extend(match *name {
-                BodyValueName::Value(value) => self.premises.unit.value(value).map(|value| match value.origin() {
-                    bray_ir::MirValueOrigin::BlockParameter(block) => Definition::StartOf(block),
-                    bray_ir::MirValueOrigin::Operation(id) => Definition::At(BodyLocation::Operation(id)),
-                }),
-                BodyValueName::Written(location, _) => Some(Definition::At(location)),
-                BodyValueName::Reborrow(id) | BodyValueName::ReborrowAddress(id) => {
-                    Some(Definition::At(BodyLocation::Operation(id)))
-                }
-                BodyValueName::Joined(block, _) => Some(Definition::StartOf(block)),
-                BodyValueName::Entry(_)
-                | BodyValueName::Unused(_)
-                | BodyValueName::Borrow(_)
-                | BodyValueName::Address(_)
-                | BodyValueName::Inside { .. } => None,
-            });
-        }
+fn is_trusted(predicate: &PredicateSemanticSummary) -> bool {
+    predicate.domain() == PredicateDomain::Trusted
+}
 
-        for child in condition.children() {
-            self.add_definitions(child, into);
+/// Whether a call requires or promises a trusted condition.
+fn is_trusted_call(call: &ContractCall<'_>) -> bool {
+    let requires = call.behaviors.invocation().predicate_requirements().iter().any(is_trusted);
+
+    requires || call.completes && call.behaviors.body().predicate_guarantees().iter().any(is_trusted)
+}
+
+/// Returns the conditions that all have to hold for a condition to hold.
+fn conjuncts(values: &SemanticValueStore, condition: ConstantTermId) -> Vec<ConstantTermId> {
+    match values.constant_term_data(condition) {
+        ConstantTermData::Binary {
+            operation: ConstantBinaryOperation::LogicalAnd,
+            left,
+            right,
+        } => {
+            let mut parts = conjuncts(values, *left);
+
+            parts.extend(conjuncts(values, *right));
+
+            parts
         }
+        _ => vec![condition],
     }
 }

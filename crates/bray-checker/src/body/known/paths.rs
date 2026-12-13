@@ -2,11 +2,12 @@ use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator;
 use bray_ir::{MirBlockId, MirOperand, MirPatternPredicate, MirSwitchCase, MirTerminatorKind};
-use bray_symbols::{ConstantTermData, ConstantValueData, ConstantValueKind, SemanticValueStoreError};
+use bray_symbols::{ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueKind, SemanticValueStoreError};
 
 use hashbrown::HashMap;
 
-use super::find::{BodyPremises, Fact, KnownFacts};
+use super::find::{BlockFacts, BodyPremises, Fact};
+use super::inputs::BodyInput;
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::block_index;
 use crate::body::terms::constant_term;
@@ -19,6 +20,23 @@ pub(super) type MetValues = [(ExecutionCondition, ExecutionCondition)];
 /// The block that an edge leaves, and what the names at its target stand for on it.
 pub(super) type MetEdge = (MirBlockId, Vec<(ExecutionCondition, ExecutionCondition)>);
 
+/// A condition that held when a body started.
+pub(super) struct EntryClause {
+    pub(super) condition: ConstantTermId,
+    moment: Moment,
+}
+
+/// What a clause speaks of.
+#[derive(Clone, Copy)]
+enum Moment {
+    /// Constants, which are the same everywhere.
+    Always,
+    /// The inputs when the declaration starts.
+    Start,
+    /// The inputs and the result when the declaration completes, and the inputs when it started.
+    Completion,
+}
+
 impl BodyPremises<'_> {
     /// Returns what held when the body started: its own `requires`, whether the caller proved them or they were
     /// asserted.
@@ -29,28 +47,53 @@ impl BodyPremises<'_> {
     }
 
     /// Returns the conditions that held when the body started, with their trusted parts.
-    pub(super) fn entry_conditions(&self) -> Result<Vec<ExecutionCondition>, SemanticValueStoreError> {
-        let declared = self.inputs.iter().take(self.clauses.inputs.len());
-        let before = declared.map(|input| input.entry.clone()).collect::<Vec<_>>();
-        let mut conditions = Vec::new();
+    fn entry_conditions(&self) -> Result<Vec<ExecutionCondition>, SemanticValueStoreError> {
+        self.entry_clauses()
+            .map(|clause| match self.clause_inputs(&clause, &self.inputs) {
+                (current, None) => decode_condition(self.constants, clause.condition, &current),
+                (current, Some(entry)) => decode_completion(self.constants, clause.condition, &current, &entry),
+            })
+            .collect()
+    }
 
-        for condition in self.clauses.constraints {
-            conditions.push(decode_condition(self.constants, *condition, &[])?);
+    /// Returns the clauses of the declaration that held when the body started.
+    pub(super) fn entry_clauses(&self) -> impl Iterator<Item = EntryClause> {
+        let clauses = |conditions: &[ConstantTermId], moment| {
+            conditions
+                .iter()
+                .map(|condition| EntryClause { condition: *condition, moment })
+                .collect::<Vec<_>>()
+        };
+
+        let established = self.clauses.completion.map_or(&[][..], |completion| completion.established);
+
+        [
+            clauses(self.clauses.constraints, Moment::Always),
+            clauses(self.clauses.requires, Moment::Start),
+            clauses(established, Moment::Completion),
+        ]
+        .into_iter()
+        .flatten()
+    }
+
+    /// Returns the inputs that a clause speaks of, and what they were when the declaration started where the clause
+    /// tells that apart.
+    pub(super) fn clause_inputs(
+        &self,
+        clause: &EntryClause,
+        inputs: &[BodyInput],
+    ) -> (Vec<ExecutionCondition>, Option<Vec<ExecutionCondition>>) {
+        let before = || {
+            let declared = inputs.iter().take(self.clauses.inputs.len());
+
+            declared.map(|input| input.entry.clone()).collect()
+        };
+
+        match clause.moment {
+            Moment::Always => (Vec::new(), None),
+            Moment::Start => (before(), None),
+            Moment::Completion => (inputs.iter().map(|input| input.start.clone()).collect(), Some(before())),
         }
-
-        for condition in self.clauses.requires {
-            conditions.push(decode_condition(self.constants, *condition, &before)?);
-        }
-
-        if let Some(completion) = self.clauses.completion {
-            let after = self.inputs.iter().map(|input| input.start.clone()).collect::<Vec<_>>();
-
-            for condition in completion.established {
-                conditions.push(decode_completion(self.constants, *condition, &after, &before)?);
-            }
-        }
-
-        Ok(conditions)
     }
 
     /// Returns what taking the edge from `from` to `to` says. Only an edge to a target no other edge of the terminator
@@ -124,10 +167,11 @@ impl BodyPremises<'_> {
     }
 
     /// Returns what holds where paths meet. A condition that holds on only some of the paths holds under the condition
-    /// that execution took one of those. No expression names that a path was taken. At least one of them was.
-    pub(super) fn met_facts(&self, known: &KnownFacts, block: MirBlockId, paths: &mut u32) -> Vec<Fact> {
+    /// that execution took one of those. No expression names that a path was taken. At least one of them was. Returns how
+    /// many path conditions the facts use too, from `first` on.
+    pub(super) fn met_facts(&self, blocks: &[BlockFacts], block: MirBlockId, first: u32) -> (Vec<Fact>, u32) {
         let Some(edges) = self.met_edges(block) else {
-            return Vec::new();
+            return (Vec::new(), 0);
         };
 
         let dominator = self.dominator(block);
@@ -137,29 +181,37 @@ impl BodyPremises<'_> {
                 .iter()
                 .map(|(name, value)| (ExecutionCondition::value_alias(name.clone(), value.clone()), true));
 
-            let mut facts = self.facts_since(known, dominator, *from, block);
+            let mut facts = self.edge_facts(*from, block);
+
+            self.add_facts_since(blocks, dominator, *from, block, &mut facts);
 
             facts.extend(values);
 
             facts
         });
 
-        let mut facts = join(held, paths);
+        let (mut facts, paths) = join(held, first);
 
         // Names that stand for the same value on every path are equal, whichever path was taken.
         facts.extend(equal_names(edges.iter().map(|(_, values)| &**values)));
 
-        facts
+        (facts, paths)
     }
 
-    /// Returns what the path from the end of `dominator` through the edge from `from` to `join` adds.
-    fn facts_since(&self, known: &KnownFacts, dominator: MirBlockId, from: MirBlockId, join: MirBlockId) -> Vec<Fact> {
-        let mut facts = self.edge_facts(from, join);
+    /// Adds what the blocks on the path from the end of `dominator` through the edge from `from` to `join` say.
+    pub(super) fn add_facts_since<F: Clone>(
+        &self,
+        blocks: &[BlockFacts<F>],
+        dominator: MirBlockId,
+        from: MirBlockId,
+        join: MirBlockId,
+        facts: &mut Vec<F>,
+    ) {
         let mut current = from;
         let mut next = None;
 
         loop {
-            let added = &known.blocks[block_index(current)];
+            let added = &blocks[block_index(current)];
 
             for operation in &added.operations {
                 let completes = match next {
@@ -180,7 +232,7 @@ impl BodyPremises<'_> {
             }
 
             if current == dominator {
-                return facts;
+                return;
             }
 
             facts.extend_from_slice(&added.start);
@@ -239,8 +291,9 @@ impl BodyPremises<'_> {
 }
 
 /// Returns what holds after one of several alternatives, from what holds on each of them. A condition that holds on only
-/// some of them holds under the path conditions of those. `paths` counts the path conditions.
-pub(super) fn join(alternatives: impl IntoIterator<Item = Vec<Fact>>, paths: &mut u32) -> Vec<Fact> {
+/// some of them holds under the path conditions of those. Returns how many path conditions the facts use too, from
+/// `first` on.
+pub(super) fn join(alternatives: impl IntoIterator<Item = Vec<Fact>>, first: u32) -> (Vec<Fact>, u32) {
     let mut positions = HashMap::<Fact, usize>::new();
     let mut held = Vec::<(Fact, Vec<u32>)>::new();
     let mut count = 0;
@@ -267,9 +320,6 @@ pub(super) fn join(alternatives: impl IntoIterator<Item = Vec<Fact>>, paths: &mu
         count += 1;
     }
 
-    let first = *paths;
-    let taken = |alternative| ExecutionCondition::new(ExecutionConditionKind::JoinPath(first + alternative));
-
     let all = usize::try_from(count).expect("the alternatives of a body fit in usize");
     let mut facts = Vec::with_capacity(held.len() + 1);
     let mut guarded = false;
@@ -281,32 +331,40 @@ pub(super) fn join(alternatives: impl IntoIterator<Item = Vec<Fact>>, paths: &mu
             continue;
         }
 
-        let mut parts = vec![not(ExecutionCondition::operation(
-            BoundOperator::LogicalOr,
-            holding.into_iter().map(taken).collect(),
-        ))];
-
-        parts.push(if holds {
+        let condition = if holds {
             condition
         } else {
             not(condition)
-        });
+        };
 
-        facts.push((ExecutionCondition::operation(BoundOperator::LogicalOr, parts), true));
+        facts.push((on_paths(first, holding, condition), true));
 
         guarded = true;
     }
 
-    if guarded {
-        facts.push((
-            ExecutionCondition::operation(BoundOperator::LogicalOr, (0..count).map(taken).collect()),
-            true,
-        ));
-
-        *paths += count;
+    if !guarded {
+        return (facts, 0);
     }
 
-    facts
+    facts.push((took_path(first, 0..count), true));
+
+    (facts, count)
+}
+
+/// Returns that execution took one of these paths into a merge, whose path conditions start at `first`.
+pub(super) fn took_path(first: u32, paths: impl IntoIterator<Item = u32>) -> ExecutionCondition {
+    let taken = |path| ExecutionCondition::new(ExecutionConditionKind::JoinPath(first + path));
+
+    ExecutionCondition::operation(BoundOperator::LogicalOr, paths.into_iter().map(taken).collect())
+}
+
+/// Returns that a condition holds if execution took one of these paths into a merge.
+pub(super) fn on_paths(
+    first: u32,
+    paths: impl IntoIterator<Item = u32>,
+    condition: ExecutionCondition,
+) -> ExecutionCondition {
+    ExecutionCondition::operation(BoundOperator::LogicalOr, vec![not(took_path(first, paths)), condition])
 }
 
 /// Returns which of the names that paths meet with at a block stand for equal values on each of these edges.

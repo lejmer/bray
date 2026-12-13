@@ -106,7 +106,7 @@ pub(in crate::body) enum Holder {
 pub struct Loans<'body> {
     unit: &'body MirUnit,
     pub(super) values: &'body SemanticValueStore,
-    pub(super) rules: BorrowRules<'body>,
+    pub(in crate::body) rules: BorrowRules<'body>,
     pub(super) loans: Box<[Loan]>,
     /// The loans that the body can't name, because they were inside its inputs.
     pub(super) came_in: DenseSet<LoanId>,

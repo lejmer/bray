@@ -14,7 +14,8 @@ pub struct MirScopeEnd {
 }
 
 impl MirScopeEnd {
-    /// Marks the end of a scope in a block, in front of the operation at `position` or else of the terminator.
+    /// Marks the end of a scope in a block, in front of the operation at `position` or else on the way out of the block.
+    /// The terminator can still move a value out of a scope that ends there.
     pub const fn new(block: MirBlockId, position: usize, storages: Arc<[MirStorageId]>) -> Self {
         Self { block, position, storages }
     }

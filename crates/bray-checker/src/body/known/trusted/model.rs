@@ -1,18 +1,21 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 
+use bray_bound_tree::StorageProjection;
 use bray_ir::{MirBlockId, MirOperationId};
 use bray_symbols::TypeId;
 
 use crate::ExecutionCondition;
-use crate::body::dataflow::BodyLocation;
+use crate::body::dataflow::{BodyLocation, ForwardResults};
 use crate::body::dense::{DenseIndex, DenseSet};
-use crate::body::known::find::{BodyPremises, KnownFacts};
+use crate::body::known::find::{BlockFacts, BodyPremises, KnownFacts};
 use crate::body::known::memory::{MemoryChange, MemoryOrigins, Origins};
+use crate::body::known::paths::MetEdge;
 use crate::body::obligations::UnprovenRequirement;
 use crate::execution_guarantees::Dependence;
 
-/// A trusted condition that something in the body establishes.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// A trusted condition that one place in the body establishes.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(super) struct EvidenceId(u32);
 
 impl DenseIndex for EvidenceId {
@@ -28,9 +31,15 @@ impl DenseIndex for EvidenceId {
 pub(super) struct Evidence {
     pub(super) condition: ExecutionCondition,
     pub(super) claims: Vec<Claim>,
-    /// Where the body gives a value in the condition its name. The evidence says nothing about the value that has the
-    /// name when the body gets there again.
-    pub(super) renamed: BTreeSet<Definition>,
+    /// The values whose parts the condition speaks of. It holds only while the body still has each of them whole.
+    pub(super) carriers: Vec<Carrier>,
+}
+
+/// A value with one owner, and the parts of it that a trusted condition speaks of.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(super) struct Carrier {
+    pub(super) value: ExecutionCondition,
+    pub(super) parts: Vec<Vec<StorageProjection>>,
 }
 
 /// What a trusted predicate in evidence says about raw memory.
@@ -42,48 +51,87 @@ pub(super) struct Claim {
     pub(super) is_ownership: bool,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(super) enum Definition {
-    At(BodyLocation),
-    StartOf(MirBlockId),
-}
-
 /// What one location does to the evidence, in this order.
 #[derive(Default)]
 pub(super) struct Step {
-    pub(super) started: Vec<EvidenceId>,
     pub(super) changes: Vec<MemoryChange>,
     pub(super) completed: Vec<EvidenceId>,
 }
 
 /// A trusted condition that a call requires.
 pub(super) struct Goal {
-    pub(super) required: ExecutionCondition,
+    /// The conditions that it is made of.
+    pub(super) required: Vec<ExecutionCondition>,
+    /// What the call says about them as evidence, for the proofs that assume it.
+    pub(super) evidence: Vec<EvidenceId>,
     pub(super) requirement: UnprovenRequirement,
 }
 
-/// Evidence about a merged value, and what has to hold for the value that an edge brings.
-pub(super) type MergedEvidence = (EvidenceId, Vec<ExecutionCondition>);
-
-/// The evidence of a body and what its operations do to it.
-pub(super) struct EvidenceFlow<'find, 'body> {
+/// What the body says about its trusted conditions, whatever its proofs assume.
+pub(super) struct TrustedConditions<'find, 'body> {
     pub(super) premises: &'find BodyPremises<'body>,
     pub(super) known: &'find KnownFacts,
     pub(super) origins: MemoryOrigins<'find, 'body>,
     pub(super) evidence: Vec<Evidence>,
-    pub(super) ids: HashMap<ExecutionCondition, EvidenceId>,
     pub(super) entry: Vec<EvidenceId>,
     pub(super) steps: HashMap<BodyLocation, Step>,
-    pub(super) goals: HashMap<MirOperationId, Vec<Goal>>,
-    /// The conditions about merged values that hold once the edge between two blocks is taken, if the conditions with
-    /// them hold for the values that the edge brings.
-    pub(super) merged: HashMap<(MirBlockId, MirBlockId), Vec<MergedEvidence>>,
+    /// The variables whose scope ends right after an operation.
+    pub(super) ended_after: HashMap<MirOperationId, Origins>,
+    /// The variables whose scope ends when a block starts.
+    pub(super) ended_at_start: HashMap<MirBlockId, Origins>,
+    /// The variables whose scope ends when a block is left.
+    pub(super) ended_at_end: HashMap<MirBlockId, Origins>,
+    /// The goals of each call, by their positions in `goals`.
+    pub(super) required: HashMap<MirOperationId, Vec<usize>>,
+    pub(super) goals: Vec<Goal>,
+    /// What each name that paths meet with stands for on each edge into a block, with the names of owners apart.
+    pub(super) edges: HashMap<MirBlockId, Vec<MetEdge>>,
+    pub(super) held: HeldValues,
 }
 
-/// The evidence at one point of a body.
-#[derive(Clone)]
-pub(super) struct Available {
-    pub(super) evidence: DenseSet<EvidenceId>,
+/// The values with one owner that the body has at each of its points.
+#[derive(Default)]
+pub(super) struct HeldValues {
+    pub(super) at_start: HashMap<MirBlockId, Rc<[ExecutionCondition]>>,
+    pub(super) after: HashMap<MirOperationId, Rc<[ExecutionCondition]>>,
+}
+
+/// What the proofs take for granted besides what the body says.
+#[derive(Default)]
+pub(super) struct Assumptions {
+    /// What holds where paths meet, because every path there establishes it.
+    pub(super) kept: BTreeMap<MirBlockId, Vec<EvidenceId>>,
+    /// The goals that nothing proves, so that another goal that needs the same isn't reported too.
+    pub(super) goals: BTreeSet<usize>,
+}
+
+/// A condition that holds where evidence for it still stands. Without evidence, it holds wherever the body gets to.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(super) struct TrustedFact {
+    pub(super) evidence: Option<EvidenceId>,
+    pub(super) condition: ExecutionCondition,
+}
+
+/// The evidence at the points of a body.
+pub(super) struct FoundEvidence {
+    pub(super) blocks: Box<[BlockFacts<TrustedFact>]>,
+    /// The evidence that the facts at the start of each block speak of.
+    pub(super) mentioned: Box<[DenseSet<EvidenceId>]>,
+    pub(super) standing: ForwardResults<Option<Standing>>,
+}
+
+/// What is left at one point of a body of the evidence that it has established on the way.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Standing {
+    /// What each carrier of the evidence is called now, or `None` where the evidence has ended.
+    pub(super) evidence: BTreeMap<EvidenceId, Option<Rc<[ExecutionCondition]>>>,
     /// The memory that the body has handed to other code or stored in other memory.
     pub(super) shared: Origins,
+}
+
+impl Standing {
+    /// Whether a fact holds here.
+    pub(super) fn supports(&self, fact: &TrustedFact) -> bool {
+        fact.evidence.is_none_or(|id| matches!(self.evidence.get(&id), Some(Some(_))))
+    }
 }

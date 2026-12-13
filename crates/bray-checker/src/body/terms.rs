@@ -11,6 +11,6 @@ mod solving;
 pub use analysis::{PredicateCondition, TermAnalysis, TermState};
 pub use names::BodyValueName;
 pub(super) use names::{constant_term, value_id};
-pub(super) use reach::OtherCode;
+pub(super) use reach::{OtherCode, evaluates_default};
 pub use solved::BodyTerms;
 pub(super) use solved::{ArgumentTerm, TermsAt};

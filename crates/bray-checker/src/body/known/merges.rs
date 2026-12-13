@@ -153,7 +153,7 @@ impl BodyPremises<'_> {
         }
 
         for values in entries {
-            self.visit_start_facts(known, merge.block, &mut |(condition, holds)| {
+            self.visit_start_facts(&known.blocks, merge.block, &mut |(condition, holds)| {
                 self.add_candidate(merge, at_merge(condition, values), *holds, candidates);
 
                 for value in values {

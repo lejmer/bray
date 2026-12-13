@@ -1,13 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_ir::{MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
-use bray_symbols::{CallableInstanceData, TypeId};
+use bray_symbols::{CallableInstanceData, PredicateInstanceData, TypeData, TypeId};
 
 use super::callees::{KnownCallees, conditions_read, over_inputs};
 use super::obligations::BodyClauses;
 use super::parts::{component, pattern_component};
 use super::terms::PredicateCondition;
 use crate::execution_guarantees::{ExecutionCallResult, ValueTypes, sequence_length};
+use crate::storage::copyable_types;
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// What the types of a body's values say about the values. By default, nothing.
@@ -18,8 +19,19 @@ pub struct BodyTypes {
     pub(super) length: Option<(CallableInstanceData, ExecutionCallResult)>,
     /// The types of the values that the body and its conditions speak of.
     pub(super) described: BTreeSet<TypeId>,
+    pub(super) trusted: TrustedTypes,
+}
+
+/// What the proofs of trusted conditions know about types.
+#[derive(Clone, Debug, Default)]
+pub(super) struct TrustedTypes {
     /// The types whose values lead to no raw memory. Any other type may.
     pub(super) pointer_free: BTreeSet<TypeId>,
+    /// The types whose values can be copied. A value of any other type has one owner.
+    pub(super) copyable: BTreeSet<TypeId>,
+    /// Whether each argument of a trusted predicate says whose value it is. An argument that is copied into the
+    /// predicate only says what it contains.
+    pub(super) owned_arguments: BTreeMap<PredicateInstanceData, Box<[bool]>>,
 }
 
 impl BodyTypes {
@@ -118,15 +130,39 @@ impl BodyTypes {
             values: result,
             length,
             described,
-            pointer_free: BTreeSet::new(),
+            trusted: TrustedTypes::default(),
         })
     }
 
-    /// Says which of the types in the body and its conditions lead to no raw memory.
-    pub fn with_pointer_free(mut self, types: BTreeSet<TypeId>) -> Self {
-        self.pointer_free = types;
+    /// Adds what the proofs of trusted conditions know: which types lead to no raw memory, and the types of the
+    /// parameters of each trusted predicate.
+    pub fn with_trusted<C: CheckerRequestContext + ?Sized>(
+        self,
+        request: CheckerUnitView<'_, C>,
+        pointer_free: BTreeSet<TypeId>,
+        parameters: BTreeMap<PredicateInstanceData, Vec<TypeId>>,
+    ) -> CheckerQueryResult<Self, C::UpstreamError> {
+        let values = request.semantic_values();
 
-        self
+        let types = self
+            .described
+            .iter()
+            .map(|ty| values.unborrowed_type(*ty))
+            .chain(parameters.values().flatten().copied());
+
+        let copyable = copyable_types(request, types)?;
+
+        let is_owned = |ty: &TypeId| matches!(values.type_data(*ty), TypeData::Borrow { .. }) || !copyable.contains(ty);
+
+        let owned_arguments = parameters
+            .into_iter()
+            .map(|(predicate, parameters)| (predicate, parameters.iter().map(is_owned).collect()))
+            .collect();
+
+        Ok(Self {
+            trusted: TrustedTypes { pointer_free, copyable, owned_arguments },
+            ..self
+        })
     }
 
     /// Returns the types of the values that the body and its conditions speak of.

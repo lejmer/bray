@@ -30,6 +30,23 @@ where
     Ok(resolver.into_parts())
 }
 
+/// Returns the types among these that have a copy contract in the supplied static context.
+pub(crate) fn copyable_types<C>(
+    request: CheckerUnitView<'_, C>,
+    types: impl IntoIterator<Item = TypeId>,
+) -> CheckerQueryResult<BTreeSet<TypeId>, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let mut resolver = CopyabilityResolver::new(request);
+
+    for ty in types {
+        resolver.resolve(ty)?;
+    }
+
+    Ok(resolver.into_parts().0)
+}
+
 /// Checks whether one semantic type has a copy contract in the supplied static context.
 pub fn type_is_copyable<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> CheckerOutcome<bool, C::UpstreamError>
 where

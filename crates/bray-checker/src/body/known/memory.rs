@@ -14,7 +14,7 @@ use super::paths::MetEdge;
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
 use crate::body::paths::MovePathId;
-use crate::body::terms::{BodyValueName, OtherCode, TermsAt};
+use crate::body::terms::{BodyValueName, OtherCode, TermsAt, evaluates_default};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Where a body got a pointer to raw memory, which says what can reach the memory besides the pointer.
@@ -180,7 +180,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
 
     /// Whether a value of a type may lead to raw memory.
     pub(super) fn leads_to_memory(&self, ty: TypeId) -> bool {
-        !self.premises.pointer_free.contains(&ty)
+        !self.premises.trusted.pointer_free.contains(&ty)
     }
 
     /// Returns the origins of the pointers that a term leads to.
@@ -193,7 +193,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
     }
 
     fn add_term(&self, term: &ExecutionCondition, into: &mut Origins) {
-        if let ExecutionConditionKind::BodyValue(name, ty) = term.kind()
+        if let ExecutionConditionKind::BodyValue(name, ty) | ExecutionConditionKind::BodyOwner(name, ty) = term.kind()
             && (self.leads_to_memory(*ty) || self.borrow_kind(*ty).is_some())
         {
             self.add_name(*name, into);
@@ -434,7 +434,17 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                     if !matches!(memory.kind(), CheckedMemoryOperationKind::InlineAssembly { .. })),
         };
 
-        let changed = self.of_uses(kind, |operand| self.changed_through(operand, terms), terms);
+        let looks_at_inputs = evaluates_default(kind);
+
+        let changed_through = |operand: &MirOperand| {
+            if looks_at_inputs {
+                self.of_term(&terms.observed(operand))
+            } else {
+                self.changed_through(operand, terms)
+            }
+        };
+
+        let changed = self.of_uses(kind, changed_through, terms);
 
         Some(MemoryChange {
             kind: MemoryChangeKind::OtherCode { outside },

@@ -40,7 +40,7 @@ pub struct BodyClauses<'body> {
 
 impl BodyClauses<'_> {
     /// Whether the clauses name any condition, so the inputs matter.
-    pub(super) fn say_something(&self) -> bool {
+    pub(in crate::body) fn say_something(&self) -> bool {
         let established = self.completion.map_or(&[][..], |completion| completion.established);
 
         !(self.requires.is_empty() && self.ensures.is_empty() && established.is_empty())
@@ -162,7 +162,7 @@ impl<'body> Obligations<'body> {
                 inputs,
                 groups: FactGroups::new(Arc::new(types.values)),
                 length: types.length,
-                pointer_free: types.pointer_free,
+                trusted: types.trusted,
                 callees: CalleeBodies::new(constants, callees),
             },
             known: OnceCell::new(),

@@ -154,7 +154,21 @@ impl Compilation {
                         && transfer.operand() == Some(expression)
             )
         }) {
-            return Ok(types.callable_result_type());
+            let names_type = matches!(
+                unit.view().expression(expression),
+                Some(BoundExpression::StructConstruction(construction)) if construction.head().is_some()
+            );
+
+            // A nullable result takes the value that a construction with a named type makes.
+            let result =
+                types
+                    .callable_result_type()
+                    .map(|result| match binding_context.semantic_values().type_data(result) {
+                        bray_symbols::TypeData::Nullable(present) if names_type => *present,
+                        _ => result,
+                    });
+
+            return Ok(result);
         }
 
         let Some(BoundExpression::StructConstruction(construction)) = unit.view().expression(expression) else {

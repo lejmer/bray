@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{PatternProjection, StorageProjection};
-use bray_ir::{MirFieldReference, MirProjection, MirProjectionKind};
+use bray_ir::{MirFieldReference, MirProjectionKind};
 use bray_symbols::SymbolOrdinal;
 
 use super::paths::PathStep;
@@ -71,11 +71,6 @@ pub(super) fn step_component(step: &PathStep) -> Option<StorageProjection> {
         PathStep::Part(projection) => component(projection),
         PathStep::Elements => None,
     }
-}
-
-/// Returns how a term names the part that projections lead to, or `None` when terms can't name it.
-pub(super) fn components(projections: &[MirProjection]) -> Option<Vec<StorageProjection>> {
-    projections.iter().map(|projection| component(projection.kind())).collect()
 }
 
 /// Returns how a term names the part that a step of a pattern selects, or `None` when terms can't name it.

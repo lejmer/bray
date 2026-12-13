@@ -1,7 +1,7 @@
-use std::collections::BTreeSet;
+use std::collections::HashMap;
 
 use bray_ir::{MirBlock, MirBlockId, MirCallReportEdge, MirOperation, MirOperationId, MirTerminatorKind, MirUnit};
-use bray_symbols::{CallableInstanceData, SemanticValueStore, SemanticValueStoreError, TypeId};
+use bray_symbols::{CallableInstanceData, SemanticValueStore, SemanticValueStoreError};
 
 use super::calls::CalleeBodies;
 use super::inputs::BodyInput;
@@ -12,6 +12,7 @@ use crate::body::dataflow::BodyLocation;
 use crate::body::facts::{BodyFacts, block_index};
 use crate::body::obligations::{BodyClauses, UnprovenPostcondition, UnprovenRequirement};
 use crate::body::terms::BodyTerms;
+use crate::body::types::TrustedTypes;
 use crate::execution_guarantees::{ExecutionCallResult, FactGroups, Facts};
 
 /// A condition and whether it holds or fails.
@@ -32,27 +33,34 @@ pub(in crate::body) struct KnownFacts {
     failed: Vec<ExecutionCondition>,
     /// How many alternatives of the body's merges have a path condition.
     pub(super) paths: u32,
+    /// The first path condition of each block where paths meet, when it has some. They are in the order of its edges.
+    pub(super) first_paths: HashMap<MirBlockId, u32>,
 }
 
 /// What one block adds to what holds at the end of its immediate dominator.
-#[derive(Default)]
-pub(super) struct BlockFacts {
-    pub(super) start: Vec<Fact>,
+pub(super) struct BlockFacts<F = Fact> {
+    pub(super) start: Vec<F>,
     /// In the order of the block. Operations that say nothing are left out.
-    pub(super) operations: Vec<OperationFacts>,
+    pub(super) operations: Vec<OperationFacts<F>>,
 }
 
-pub(super) struct OperationFacts {
+impl<F> Default for BlockFacts<F> {
+    fn default() -> Self {
+        Self { start: Vec::new(), operations: Vec::new() }
+    }
+}
+
+pub(super) struct OperationFacts<F = Fact> {
     pub(super) operation: MirOperationId,
     /// What holds from the start of the operation on.
-    pub(super) started: Vec<Fact>,
+    pub(super) started: Vec<F>,
     /// What holds once the operation has completed.
-    pub(super) completed: Vec<Fact>,
+    pub(super) completed: Vec<F>,
 }
 
-impl OperationFacts {
+impl<F> OperationFacts<F> {
     /// Returns what an operation says after it has started, and completed if `completes`.
-    pub(super) fn holding(&self, completes: bool) -> impl Iterator<Item = &Fact> {
+    pub(super) fn holding(&self, completes: bool) -> impl Iterator<Item = &F> {
         let completed = if completes {
             &*self.completed
         } else {
@@ -75,8 +83,7 @@ pub(in crate::body) struct BodyPremises<'body> {
     pub(in crate::body) groups: FactGroups,
     /// The function that gives the length of a slice, and the type of its result.
     pub(in crate::body) length: Option<(CallableInstanceData, ExecutionCallResult)>,
-    /// The types of the body whose values lead to no raw memory.
-    pub(in crate::body) pointer_free: BTreeSet<TypeId>,
+    pub(in crate::body) trusted: TrustedTypes,
     /// What the conditions in the body's proofs say by naming calls to `const` functions.
     pub(in crate::body) callees: CalleeBodies<'body>,
 }
@@ -104,6 +111,7 @@ impl BodyPremises<'_> {
             postconditions: Vec::new(),
             failed: Vec::new(),
             paths: 0,
+            first_paths: HashMap::new(),
         };
 
         // The dominator of a block and the blocks that lead to it, other than through a loop, come before it.
@@ -115,10 +123,14 @@ impl BodyPremises<'_> {
             } else if self.starts_loop(*block) {
                 Vec::new()
             } else {
-                let mut paths = known.paths;
-                let met = self.met_facts(&known, *block, &mut paths);
+                let first = known.paths;
 
-                known.paths = paths;
+                let (met, paths) = self.met_facts(&known.blocks, *block, first);
+
+                if paths > 0 {
+                    known.first_paths.insert(*block, first);
+                    known.paths += paths;
+                }
 
                 met
             };
@@ -140,8 +152,23 @@ impl BodyPremises<'_> {
 
     /// Returns what holds before a location.
     pub(in crate::body) fn at(&self, known: &KnownFacts, location: BodyLocation) -> Facts {
+        let mut facts = Facts::new([]);
+
+        self.visit_facts_at(&known.blocks, location, &mut |fact| self.add(&mut facts, fact));
+
+        facts
+    }
+
+    /// Visits what holds before a location, from the first fact that the body establishes on.
+    pub(super) fn visit_facts_at<F>(
+        &self,
+        blocks: &[BlockFacts<F>],
+        location: BodyLocation,
+        visit: &mut impl FnMut(&F),
+    ) {
         let block = self.facts.block(location);
-        let mut facts = self.at_start(known, block);
+
+        self.visit_start_facts(blocks, block, visit);
 
         let passed = self
             .block(block)
@@ -152,15 +179,13 @@ impl BodyPremises<'_> {
 
         let passed = &self.block(block).operations()[..passed];
 
-        for operation in &known.blocks[block_index(block)].operations {
+        for operation in &blocks[block_index(block)].operations {
             if passed.contains(&operation.operation) {
                 let completes = self.completes(block, operation.operation, None);
 
-                operation.holding(completes).for_each(|fact| self.add(&mut facts, fact));
+                operation.holding(completes).for_each(&mut *visit);
             }
         }
-
-        facts
     }
 
     /// Adds a fact with what holds because it names calls to `const` functions.
@@ -195,26 +220,38 @@ impl BodyPremises<'_> {
     pub(super) fn at_start(&self, known: &KnownFacts, block: MirBlockId) -> Facts {
         let mut facts = Facts::new([]);
 
-        self.visit_start_facts(known, block, &mut |fact| self.add(&mut facts, fact));
+        self.visit_start_facts(&known.blocks, block, &mut |fact| self.add(&mut facts, fact));
 
         facts
     }
 
     /// Returns what holds once an edge from `from` to `to` is taken.
     pub(super) fn after_edge(&self, known: &KnownFacts, from: MirBlockId, to: MirBlockId) -> Facts {
-        let mut facts = self.at_start(known, from);
+        let mut facts = Facts::new([]);
 
-        for operation in &known.blocks[block_index(from)].operations {
+        self.visit_edge_facts(&known.blocks, from, to, &mut |fact| self.add(&mut facts, fact));
+        self.edge_facts(from, to).iter().for_each(|fact| self.add(&mut facts, fact));
+
+        facts
+    }
+
+    /// Visits what holds at the end of `from` on the way to `to`, from the first fact that the body establishes on.
+    pub(super) fn visit_edge_facts<F>(
+        &self,
+        blocks: &[BlockFacts<F>],
+        from: MirBlockId,
+        to: MirBlockId,
+        visit: &mut impl FnMut(&F),
+    ) {
+        self.visit_start_facts(blocks, from, visit);
+
+        for operation in &blocks[block_index(from)].operations {
             let completes = self
                 .checked_outcome(from, operation.operation)
                 .is_none_or(|checked| checked.completes_into(to));
 
-            operation.holding(completes).for_each(|fact| self.add(&mut facts, fact));
+            operation.holding(completes).for_each(&mut *visit);
         }
-
-        self.edge_facts(from, to).iter().for_each(|fact| self.add(&mut facts, fact));
-
-        facts
     }
 
     /// Returns what ordinary proofs learn from a condition that holds. They don't use its trusted parts, but a count that
@@ -226,7 +263,7 @@ impl BodyPremises<'_> {
     }
 
     /// Visits what holds when a block starts, from the first fact that the body establishes on.
-    pub(super) fn visit_start_facts(&self, known: &KnownFacts, block: MirBlockId, visit: &mut impl FnMut(&Fact)) {
+    pub(super) fn visit_start_facts<F>(&self, blocks: &[BlockFacts<F>], block: MirBlockId, visit: &mut impl FnMut(&F)) {
         let mut path = vec![block];
 
         while let Some(dominator) = self.facts.immediate_dominator(path[path.len() - 1]) {
@@ -234,7 +271,7 @@ impl BodyPremises<'_> {
         }
 
         for (position, block) in path.iter().enumerate().rev() {
-            let added = &known.blocks[block_index(*block)];
+            let added = &blocks[block_index(*block)];
 
             added.start.iter().for_each(&mut *visit);
 

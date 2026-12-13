@@ -142,13 +142,6 @@ impl Compilation {
             None => (DeclaredContract::default(), self.default_inputs(key, cancellation)?),
         };
 
-        // A default can depend on itself through the arguments that its calls omit, so it doesn't look into them.
-        let defaults = if key.kind() == BoundUnitKind::RuntimeDefault {
-            BTreeMap::new()
-        } else {
-            self.default_values(&mir, cancellation)?
-        };
-
         let clauses = BodyClauses {
             constraints: &constraints,
             inputs: &inputs,
@@ -161,12 +154,12 @@ impl Compilation {
         let mut targets = self.assumed_targets(&mir, key, cancellation)?;
 
         let (mir, facts) = self.analyze_body(mir, key, cancellation, |analysis| {
-            let BodyAnalysis { mir, facts, terms, predicates, .. } = *analysis;
+            let BodyAnalysis { mir, facts, terms, predicates, defaults, .. } = *analysis;
 
             let named = called_constants(constants, mir, &clauses, predicates.values())
                 .map_err(FactQueryError::SemanticValueStore)?;
 
-            let callees = KnownCallees::collect(constants, named, defaults, None, |callee| match callee {
+            let callees = KnownCallees::collect(constants, named, defaults.clone(), None, |callee| match callee {
                 ConstantCallee::Function(..) => Ok(None),
                 ConstantCallee::Constant(constant) => self.declared_constant(*constant, cancellation).map(Some),
             })?;
@@ -284,7 +277,7 @@ impl Compilation {
     }
 
     /// Returns what is known about the value of each argument and field that a body leaves to a default.
-    fn default_values(
+    pub(super) fn default_values(
         &self,
         mir: &MirUnit,
         cancellation: &CancellationToken,
@@ -336,11 +329,9 @@ impl Compilation {
         let called = called_constants(constants, analysis.mir, clauses, analysis.predicates.values())
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        let defaults = self.default_values(analysis.mir, cancellation)?;
-
         let own = analysis.own.map(CallableSymbolId::into_any);
 
-        let constraints = if called.is_empty() && defaults.is_empty() {
+        let constraints = if called.is_empty() && analysis.defaults.is_empty() {
             Vec::new()
         } else {
             self.check_unit(key, cancellation, |request| {
@@ -348,7 +339,7 @@ impl Compilation {
             })?
         };
 
-        KnownCallees::collect(constants, called, defaults, own, |callee| match callee {
+        KnownCallees::collect(constants, called, analysis.defaults.clone(), own, |callee| match callee {
             ConstantCallee::Function(callable, implementation) => {
                 self.called_constant(*callable, *implementation, &constraints, cancellation)
             }

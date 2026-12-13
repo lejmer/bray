@@ -12,7 +12,7 @@ use super::names::{BodyValueName, body_value, borrow_name, value_id};
 use super::reach::OtherCode;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults};
 use crate::body::facts::BodyFacts;
-use crate::body::loans::BodyLoans;
+use crate::body::loans::{BodyLoans, Loans};
 use crate::body::paths::MovePathId;
 use crate::execution_guarantees::is_arithmetic;
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -38,6 +38,19 @@ impl<'body> BodyTerms<'body> {
             analysis: TermAnalysis::new(unit, facts, constants, loans, conditions),
             results: OnceCell::new(),
         }
+    }
+
+    /// Returns the terms that tell the values of the body apart by their owner, and not by what they contain.
+    pub(in crate::body) fn of_owners(&self) -> Self {
+        Self {
+            analysis: self.analysis.of_owners(),
+            results: OnceCell::new(),
+        }
+    }
+
+    /// Returns the loans that the terms follow.
+    pub(in crate::body) const fn loans(&self) -> &'body Loans<'body> {
+        &self.analysis.body.loans
     }
 
     /// Returns the term of a value that the body can't compute from other values, such as the result of a call.
@@ -238,6 +251,23 @@ impl ArgumentTerm {
 }
 
 impl TermsAt<'_> {
+    /// Visits what each storage and each value of the body holds, with its type. Only a value comes with its name.
+    pub(in crate::body) fn visit_held(&self, mut visit: impl FnMut(Option<MirValueId>, TypeId, &ExecutionCondition)) {
+        let unit = self.analysis.unit;
+
+        for ((_, storage), term) in unit.storages_with_ids().zip(&self.state.storages) {
+            if let Some(term) = term {
+                visit(None, storage.ty(), term);
+            }
+        }
+
+        for (index, (value, term)) in unit.values().iter().zip(&self.state.values).enumerate() {
+            if let Some(term) = term {
+                visit(Some(value_id(unit.unit(), index)), value.ty(), term);
+            }
+        }
+    }
+
     /// Returns the term of an operand.
     pub(in crate::body) fn operand(&self, operand: &MirOperand) -> ExecutionCondition {
         self.analysis.operand(self.state, operand)

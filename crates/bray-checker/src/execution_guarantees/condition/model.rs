@@ -168,6 +168,9 @@ pub enum ExecutionConditionKind {
     },
     /// An opaque value of the MIR body being checked, with its type.
     BodyValue(crate::body::BodyValueName, bray_symbols::TypeId),
+    /// The same value, where a trusted condition speaks of its owner. Another value that contains the same is not equal
+    /// to it.
+    BodyOwner(crate::body::BodyValueName, bray_symbols::TypeId),
     /// Meaning that cannot currently be established.
     Unknown,
 }
@@ -559,6 +562,7 @@ impl ExecutionCondition {
             | ExecutionConditionKind::ScalarValue(_)
             | ExecutionConditionKind::InitializedSnapshot(_, _, _)
             | ExecutionConditionKind::BodyValue(..)
+            | ExecutionConditionKind::BodyOwner(..)
             | ExecutionConditionKind::Unknown => false,
         }
     }

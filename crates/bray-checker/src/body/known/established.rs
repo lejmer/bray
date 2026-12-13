@@ -40,7 +40,7 @@ impl BodyPremises<'_> {
 
                 let mut facts = Vec::new();
 
-                self.visit_start_facts(known, *block, &mut |fact| facts.push(fact.clone()));
+                self.visit_start_facts(&known.blocks, *block, &mut |fact: &Fact| facts.push(fact.clone()));
 
                 for operation in &known.blocks[block_index(*block)].operations {
                     facts.extend(operation.holding(true).cloned());
@@ -69,9 +69,8 @@ impl BodyPremises<'_> {
             });
         }
 
-        let mut paths = known.paths;
         let before = inputs.iter().map(|input| &input.entry).collect::<HashSet<_>>();
-        let facts = informative(join(completions, &mut paths), &before);
+        let facts = informative(join(completions, known.paths).0, &before);
         let mut conditions = Vec::with_capacity(facts.len());
 
         for (condition, holds) in facts {

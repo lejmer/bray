@@ -233,3 +233,82 @@ fn only_what_a_declaration_says_is_known_after_a_call() {
         &["high(silent())"],
     );
 }
+
+#[test]
+fn a_default_value_can_change_what_an_earlier_argument_reaches() {
+    assert_unproven(
+        r#"
+            func replace(pos pair: &mut Pair) -> u32 { pair.first = 1; return 0; }
+            func changing(pos pair: &mut Pair, old: u32 = replace(pair)) requires(pair.first > 5) {}
+            func reading(pos pair: &mut Pair, old: u32 = pair.first) requires(pair.first > 5) {}
+
+            func caller(pos pair: &mut Pair) requires(pair.first > 5)
+            {
+                reading(pair, old = 1);
+                changing(pair);
+            }
+
+            func explicit(pos pair: &mut Pair) requires(pair.first > 5) { changing(pair, old = 1); }
+            func unchanged(pos pair: &mut Pair) requires(pair.first > 5) { reading(pair); }
+        "#,
+        &["changing(pair)"],
+    );
+}
+
+#[test]
+fn a_condition_holds_behind_every_reference_on_the_way() {
+    assert_unproven(
+        r#"
+            struct Viewer { mut pair: &Pair; mut count: u32; }
+            struct Editor { pair: &mut Pair; count: u32; }
+
+            func change(pos pair: &mut Pair) {}
+
+            func reads(pos outer: &Viewer) requires(outer.pair.first > 5) { high(outer.pair.first); }
+
+            func writes_beside(pos outer: &mut Viewer) requires(outer.pair.first > 5)
+            {
+                outer.count = 1;
+                high(outer.pair.first);
+            }
+
+            func changes(pos outer: &mut Editor) requires(outer.pair.first > 5)
+            {
+                high(outer.pair.first);
+                outer.pair.first = 1;
+                high((outer.pair.first));
+            }
+
+            func changes_beside(pos outer: &mut Editor) requires(outer.pair.first > 5)
+            {
+                outer.pair.second = 1;
+                high(outer.pair.first);
+            }
+
+            func changes_a_local()
+            {
+                let mut pair: Pair = { first = 9, second = 9 };
+
+                {
+                    let mut editor: Editor = { pair = &mut pair, count = 9 };
+                    let outer = &mut editor;
+
+                    outer.pair.first = 1;
+                }
+
+                high(pair.first);
+            }
+
+            func passes_on(pos outer: &mut Editor) requires(outer.pair.second > 5)
+            {
+                change(outer.pair);
+                high(outer.pair.second);
+            }
+        "#,
+        &[
+            "high((outer.pair.first))",
+            "high(pair.first)",
+            "high(outer.pair.second)",
+        ],
+    );
+}

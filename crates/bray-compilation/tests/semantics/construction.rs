@@ -328,3 +328,25 @@ fn construction_inputs_reject_typed_arrays_and_mismatched_array_literals() {
         );
     }
 }
+
+#[test]
+fn a_nullable_result_takes_the_value_of_a_construction() {
+    let compilation = compilation(
+        r#"
+module app;
+
+struct Token { id: u8; }
+struct Box<T> { value: T; }
+
+func token() -> Token? { return Token { id = 1 }; }
+func boxed() -> Box<u8>? { return Box { value = 1 }; }
+func plain() -> Box<u8> { return Box { value = 1 }; }
+"#,
+    );
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+}
