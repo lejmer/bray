@@ -401,8 +401,6 @@ define_diagnostic_kinds! {
     CheckingExecutionRequirementNotProven,
     /// Constant arguments do not establish a selected callable requirement.
     CheckingConstantCallRequirementNotProven,
-    /// A constant call completes with a result that falsifies an asserted postcondition.
-    CheckingConstantCallPostconditionFailed,
     /// A copy or partial move lacks a contract preserving live trusted guarantees.
     CheckingTrustedWitnessTransferNotProven,
     /// Callback state reconstruction is outside its matching trusted foreign entry.
@@ -531,6 +529,8 @@ define_diagnostic_kinds! {
     CheckingContractAssertionMessageNotLiteral,
     /// A contract assertion asserts a condition that a runtime check can't establish.
     CheckingContractAssertionNotCheckable,
+    /// A declaration asserts a postcondition where it promises to always complete normally.
+    CheckingContractAssertionUnderTotal,
     /// Normal ownership end retains a possibly fallible finalization obligation.
     CheckingUnresolvedFinalization,
     /// Remaining implicit finalization requires asynchronous execution.
@@ -1004,7 +1004,7 @@ impl DiagnosticKind {
             Self::CheckingPostconditionChangedOwnedInput => 7144,
             Self::CheckingContractAssertionMessageNotLiteral => 7145,
             Self::CheckingContractAssertionNotCheckable => 7146,
-            Self::CheckingConstantCallPostconditionFailed => 7147,
+            Self::CheckingContractAssertionUnderTotal => 7147,
             Self::CheckingUnresolvedFinalization => 7125,
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => 7126,
             Self::CheckingCircularExecutionGuarantee => 7120,
@@ -1379,7 +1379,7 @@ impl DiagnosticKind {
             Self::CheckingPostconditionChangedOwnedInput => "checking_postcondition_changed_owned_input",
             Self::CheckingContractAssertionMessageNotLiteral => "checking_contract_assertion_message_not_literal",
             Self::CheckingContractAssertionNotCheckable => "checking_contract_assertion_not_checkable",
-            Self::CheckingConstantCallPostconditionFailed => "checking_constant_call_postcondition_failed",
+            Self::CheckingContractAssertionUnderTotal => "checking_contract_assertion_under_total",
             Self::CheckingUnresolvedFinalization => "checking_unresolved_finalization",
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => "checking_async_finalization_outside_async_callable",
             Self::CheckingCircularExecutionGuarantee => "checking_circular_execution_guarantee",

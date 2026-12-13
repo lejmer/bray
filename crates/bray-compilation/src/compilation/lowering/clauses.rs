@@ -215,7 +215,7 @@ impl Compilation {
         let mut diagnostics = DiagnosticBag::new();
 
         for clause in callable_postcondition_sources(self.execution_declaration_node(key.source().syntax())?) {
-            for (input, mention) in self.postcondition_mentions(key, clause.clause, cancellation)? {
+            for (input, mention) in self.postcondition_mentions(key, clause, cancellation)? {
                 if let Some(change) = u32::try_from(input).ok().and_then(|input| changes.get(&input)) {
                     let name = names[input].clone().expect("an input that a clause mentions has a name");
                     let id = DiagnosticId::from_index(diagnostics.len());
@@ -286,8 +286,8 @@ impl Compilation {
         let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
         let mut stated = Vec::new();
 
-        for source in callable_postcondition_sources(self.execution_declaration_node(key.source().syntax())?) {
-            let clause_key = self.callable_clause_key(key, source.clause)?;
+        for clause in callable_postcondition_sources(self.execution_declaration_node(key.source().syntax())?) {
+            let clause_key = self.callable_clause_key(key, clause)?;
             let bound = self.bound_unit_with_cancellation(clause_key.clone(), cancellation)?;
             let clause = self.contract_clause_entries(clause_key, cancellation)?;
 
@@ -453,7 +453,7 @@ impl Compilation {
             return Ok(None);
         };
 
-        let (mut inputs, result) = crate::compilation::template::clause_helper_positions(&template.template);
+        let (mut inputs, result) = crate::compilation::template::clause_helper_positions(template);
 
         inputs.push(result);
 

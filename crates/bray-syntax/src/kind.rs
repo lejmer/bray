@@ -781,6 +781,21 @@ impl SyntaxKind {
         )
     }
 
+    /// Returns whether this kind represents the modifiers of a callable declaration, lambda or callable type.
+    pub const fn is_callable_modifiers(self) -> bool {
+        matches!(
+            self,
+            Self::CallableModifiers
+                | Self::FunctionModifiers
+                | Self::TypeCallableMemberModifiers
+                | Self::TraitCallableMemberModifiers
+                | Self::ConstructorMemberModifiers
+                | Self::AsyncCapableLifecycleMemberModifiers
+                | Self::ScopeEnterMemberModifiers
+                | Self::SyncLifecycleMemberModifiers
+        )
+    }
+
     /// Returns whether this kind represents a visibility modifier token.
     pub const fn is_visibility_modifier(self) -> bool {
         matches!(self, Self::PublicKeyword | Self::InternalKeyword)

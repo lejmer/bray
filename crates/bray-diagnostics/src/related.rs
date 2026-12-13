@@ -52,8 +52,6 @@ pub enum DiagnosticRelatedLocationKind {
     ConflictingDeclaration,
     /// The source that introduced a dependency or requirement.
     RequirementOrigin,
-    /// The postcondition entry that a completed call falsified.
-    PostconditionOrigin,
     /// The expression that established a still-live conflicting borrow.
     BorrowOrigin,
     /// The expression that established storage retained by a dependent value.
@@ -87,7 +85,6 @@ impl DiagnosticRelatedLocationKind {
             Self::FirstDirective => "first_directive",
             Self::ConflictingDeclaration => "conflicting_declaration",
             Self::RequirementOrigin => "requirement_origin",
-            Self::PostconditionOrigin => "postcondition_origin",
             Self::BorrowOrigin => "borrow_origin",
             Self::DependencyStorageOrigin => "dependency_storage_origin",
             Self::LentInput => "lent_input",

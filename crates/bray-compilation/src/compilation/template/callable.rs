@@ -14,7 +14,7 @@ impl Compilation {
         &self,
         predicate: bray_symbols::PredicateDefinitionSymbolId,
         cancellation: &CancellationToken,
-    ) -> Result<bray_diagnostics::DiagnosticResult<Option<super::LocatedTemplate>>, FactQueryError> {
+    ) -> Result<bray_diagnostics::DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>, FactQueryError> {
         let definition = self.predicate_definition_with_cancellation(predicate, cancellation)?;
 
         if !matches!(definition.value(), bray_symbols::PredicateDefinitionState::Defined(_)) {
@@ -41,15 +41,14 @@ impl Compilation {
         )
         .map_err(binding_query_error)?;
 
-        Ok(template
-            .map(|template| template.map(|template| super::LocatedTemplate::imported(template.template().clone()))))
+        Ok(template.map(|template| template.map(|template| template.template().clone())))
     }
 
     pub(in crate::compilation) fn constant_body_template(
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<Option<super::LocatedTemplate>>>, FactQueryError> {
+    ) -> Result<Arc<PublishedUnitResult<Option<bray_bound_tree::CheckedTemplate>>>, FactQueryError> {
         self.unit_query(
             &self.state.constant_body_templates,
             CompilationFactKey::ConstantBodyTemplate(key.clone()),

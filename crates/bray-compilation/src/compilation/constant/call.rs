@@ -286,7 +286,6 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
         self.calls
             .compilation
             .constant_requirement_template(target, index, self.calls.cancellation)
-            .map(|template| template.map(|template| template.map(|template| template.template)))
             .map_err(checker_call_query_error)
     }
 
@@ -428,30 +427,6 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
             .constant_requirement_entry(target, index, self.calls.cancellation)
             .map_err(checker_call_query_error)
     }
-
-    fn postcondition_entry(
-        &self,
-        target: &bray_checker::ConstantCallTarget,
-        requirement: Option<usize>,
-        entry: u32,
-    ) -> CheckerQueryResult<bray_checker::ConstantContractEntry> {
-        let compilation = self.calls.compilation;
-        let cancellation = self.calls.cancellation;
-
-        let template = match requirement {
-            Some(index) => compilation.constant_requirement_template(target, index, cancellation),
-            None => compilation
-                .constant_invocation_template(target, cancellation)
-                .map(|(template, _)| template),
-        }
-        .map_err(checker_call_query_error)?;
-
-        Ok(template
-            .value()
-            .as_ref()
-            .expect("failed postcondition check retains its checked template")
-            .contract_entry(entry))
-    }
 }
 
 fn checker_call_query_error(error: FactQueryError) -> CheckerQueryError {
@@ -541,7 +516,7 @@ impl Compilation {
 
         let (template, span) = self.constant_invocation_template(target, cancellation)?;
 
-        let body = template.value().as_ref().map(|body| &body.template);
+        let body = template.value().as_ref();
 
         if matches!(target, bray_checker::ConstantCallTarget::Default(_, _))
             && body.is_some_and(|body| !body.behavior().execution().constant_eligible())
@@ -612,7 +587,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<
         (
-            DiagnosticResult<Option<crate::compilation::template::LocatedTemplate>>,
+            DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>,
             Option<bray_source::SourceSpan>,
         ),
         FactQueryError,
@@ -661,9 +636,7 @@ impl Compilation {
                     .dependency_interface_input(address.interface())
                     .and_then(crate::request::DependencyInterfaceInput::dependency_span);
 
-                let body = body.as_ref().clone().map(|body| {
-                    body.map(|body| crate::compilation::template::LocatedTemplate::imported(body.as_ref().clone()))
-                });
+                let body = body.as_ref().clone().map(|body| body.map(|body| body.as_ref().clone()));
 
                 return Ok((body, span));
             }

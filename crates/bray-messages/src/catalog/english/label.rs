@@ -323,6 +323,12 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
             MessageTemplatePart::Text("this is "),
             MessageTemplatePart::Arg(DiagnosticArgName::UncheckableCondition),
         ]),
+        DiagnosticLabelKind::NeedlessContractAssertion => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "state the condition without assert, because the body has to establish it",
+        )]),
+        DiagnosticLabelKind::TotalPromise => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this promises that the declaration never panics",
+        )]),
         DiagnosticLabelKind::ForbiddenPredicateBlock => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this expression introduces a block in a predicate context",
         )]),

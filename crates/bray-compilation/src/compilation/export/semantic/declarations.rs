@@ -416,7 +416,7 @@ fn export_runtime_default(
             .expect("missing checked source default retains its diagnostics")
     })?;
 
-    let checked = export.value(&template.template)?;
+    let checked = export.value(template)?;
 
     push_declaration_template(export, provider, bray_symbols::SymbolOrdinal::new(0), checked, semantics)
 }

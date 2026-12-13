@@ -180,6 +180,10 @@ pub enum DiagnosticLabelKind {
     ContractAssertionMessage,
     /// A contract assertion whose condition a runtime check can't establish.
     UncheckableContractAssertion,
+    /// A contract assertion where the body has to establish the condition anyway.
+    NeedlessContractAssertion,
+    /// Where a declaration promises to always complete normally.
+    TotalPromise,
     /// A postcondition mention of an owned input that the body changes or moves.
     ChangedOwnedInput,
     /// A compound execution-context requirement lacks caller evidence.
@@ -305,6 +309,8 @@ impl DiagnosticLabelKind {
             Self::ForbiddenPredicateBlock => "forbidden_predicate_block",
             Self::ContractAssertionMessage => "contract_assertion_message",
             Self::UncheckableContractAssertion => "uncheckable_contract_assertion",
+            Self::NeedlessContractAssertion => "needless_contract_assertion",
+            Self::TotalPromise => "total_promise",
             Self::ChangedOwnedInput => "changed_owned_input",
             Self::ExecutionRequirementFailure => "execution_requirement_failure",
             Self::CallableResultRequired => "callable_result_required",

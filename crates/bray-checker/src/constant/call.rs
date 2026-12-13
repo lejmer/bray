@@ -284,16 +284,6 @@ pub trait ConstantTemplateResolver: ConstantCallResolver {
         target: &ConstantCallTarget,
         index: usize,
     ) -> CheckerQueryResult<ConstantContractEntry, Self::UpstreamError>;
-
-    /// Retrieves an asserted postcondition that a template of `target` checks, only after the
-    /// check has failed. `entry` is the position that the check names in the template of the
-    /// requirement at position `requirement`, or in the template of `target` itself without one.
-    fn postcondition_entry(
-        &self,
-        target: &ConstantCallTarget,
-        requirement: Option<usize>,
-        entry: u32,
-    ) -> CheckerQueryResult<ConstantContractEntry, Self::UpstreamError>;
 }
 
 /// What a diagnostic shows about a contract entry whose check failed in a constant call.
@@ -305,35 +295,6 @@ pub struct ConstantContractEntry {
     pub condition: Option<bray_symbols::ConstantTermId>,
     /// Names the callable inputs that `condition` reads, receiver first.
     pub arguments: Arc<[Option<bray_diagnostics::DiagnosticName>]>,
-}
-
-impl ConstantContractEntry {
-    /// Describes the postcondition at position `entry` of `template` after its check failed.
-    /// `origins` has the source of each postcondition of the template, if it has any here.
-    pub fn postcondition(
-        template: &bray_bound_tree::CheckedTemplate,
-        origins: &[Option<bray_source::SourceSpan>],
-        entry: u32,
-    ) -> Self {
-        assert_eq!(
-            origins.len(),
-            template.postconditions().len(),
-            "template postconditions retain one origin each"
-        );
-
-        let entry = usize::try_from(entry).expect("postcondition position fits host");
-
-        let postcondition = template
-            .postconditions()
-            .get(entry)
-            .expect("failed postcondition check names a postcondition of its template");
-
-        Self {
-            origin: origins[entry],
-            condition: postcondition.condition(),
-            arguments: contract_argument_names(postcondition.receiver(), postcondition.parameters()),
-        }
-    }
 }
 
 /// Names the inputs that a contract condition of a callable reads: its `receiver` if it has one

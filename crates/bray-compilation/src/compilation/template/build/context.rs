@@ -40,15 +40,13 @@ pub(in crate::compilation) struct SourceTemplateRequest<'a> {
     pub(in crate::compilation) inputs: Vec<SourceTemplateInput>,
     pub(in crate::compilation) execution: Option<&'a bray_checker::ExecutionCandidate>,
     pub(in crate::compilation) behavior: CheckedTemplateBehavior,
-    /// The asserted postconditions of a constant callable body.
-    pub(in crate::compilation) postconditions: super::super::contract::ConstantPostconditions,
 }
 
 /// Builds the template that `request` describes.
 pub(in crate::compilation) fn build_source_template(
     context: &CompilationBindingContext<'_>,
-    mut request: SourceTemplateRequest,
-) -> Result<super::super::LocatedTemplate, FactQueryError> {
+    request: SourceTemplateRequest,
+) -> Result<CheckedTemplate, FactQueryError> {
     let checker_context = context
         .compilation()
         .checker_context_for(request.unit.key(), context.cancellation())?;
@@ -58,11 +56,6 @@ pub(in crate::compilation) fn build_source_template(
     let checker = bray_checker::CheckerUnitView::new(request.unit, &semantic_context, &checker_context);
 
     let mut builder = SourceTemplateBuilder::new(context, &request, checker)?;
-
-    (builder.postconditions, builder.origins) = std::mem::take(&mut request.postconditions.entries)
-        .into_iter()
-        .map(|(postcondition, origin)| (postcondition, Some(origin)))
-        .unzip();
 
     let result = if let bray_bound_tree::BoundUnitRoot::CallableBody { body, .. }
     | bray_bound_tree::BoundUnitRoot::AnonymousCallable { body, .. } = request.unit.root()
@@ -82,7 +75,7 @@ pub(in crate::compilation) fn build_source_template(
             .callable_result_type()
             .expect("checked callable retains its result type");
 
-        builder.checked_callable_body(block, result, &request.postconditions.checks)?
+        builder.callable_body(block, result)?
     } else {
         let root = request.unit.declaration_expression(request.expression).unwrap_or_else(|| {
             panic!(
@@ -140,17 +133,14 @@ pub(in crate::compilation) fn build_source_template(
         }
     }
 
-    let template = CheckedTemplate::from_checked_parts(
+    Ok(CheckedTemplate::from_checked_parts(
         request.kind,
         builder.inputs,
         builder.nodes,
         builder.temporaries,
         result,
         request.behavior,
-    )
-    .with_postconditions(builder.postconditions);
-
-    Ok(super::super::LocatedTemplate { template, origins: builder.origins.into() })
+    ))
 }
 
 pub(in crate::compilation) struct SourceTemplateBuilder<'context, 'compilation, 'unit> {
@@ -187,10 +177,6 @@ pub(in crate::compilation) struct SourceTemplateBuilder<'context, 'compilation, 
     pub(in crate::compilation::template) generator_targets: BTreeMap<SyntaxAnchor, bray_bound_tree::StorageIdentityId>,
     pub(in crate::compilation::template) pattern_values:
         BTreeMap<bray_bound_tree::BoundPatternId, CheckedTemplateNodeId>,
-    /// The postconditions that the checks of the template name by position.
-    pub(in crate::compilation::template) postconditions: Vec<bray_bound_tree::CheckedTemplatePostcondition>,
-    /// Where the source states each of `postconditions`, if it has source here.
-    pub(in crate::compilation::template) origins: Vec<Option<bray_source::SourceSpan>>,
 }
 
 impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation, 'unit> {
@@ -289,8 +275,6 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             .into(),
             return_type: None,
             pattern_values: BTreeMap::new(),
-            postconditions: Vec::new(),
-            origins: Vec::new(),
         })
     }
 }

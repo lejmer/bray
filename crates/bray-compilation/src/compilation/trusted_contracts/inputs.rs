@@ -297,17 +297,7 @@ impl Compilation {
         let mut trusted = false;
 
         bray_syntax::walk_direct_child_nodes(&syntax, |node| {
-            if matches!(
-                node.kind(),
-                bray_syntax::SyntaxKind::CallableModifiers
-                    | bray_syntax::SyntaxKind::FunctionModifiers
-                    | bray_syntax::SyntaxKind::TypeCallableMemberModifiers
-                    | bray_syntax::SyntaxKind::TraitCallableMemberModifiers
-                    | bray_syntax::SyntaxKind::ConstructorMemberModifiers
-                    | bray_syntax::SyntaxKind::AsyncCapableLifecycleMemberModifiers
-                    | bray_syntax::SyntaxKind::SyncLifecycleMemberModifiers
-                    | bray_syntax::SyntaxKind::ScopeEnterMemberModifiers
-            ) {
+            if node.kind().is_callable_modifiers() {
                 trusted |= node
                     .tokens()
                     .any(|token| token.kind() == bray_syntax::SyntaxKind::TrustedKeyword);

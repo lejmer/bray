@@ -2676,11 +2676,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Arg(DiagnosticArgName::ExpressionCategory),
             MessageTemplatePart::Text(" has constant arguments that do not establish its requires clauses"),
         ]),
-        DiagnosticKind::CheckingConstantCallPostconditionFailed => MessageTemplate::new(&[
-            MessageTemplatePart::Text("this "),
-            MessageTemplatePart::Arg(DiagnosticArgName::ExpressionCategory),
-            MessageTemplatePart::Text(" completes with a result that falsifies an asserted ensures clause"),
-        ]),
         DiagnosticKind::CheckingExecutionRequirementNotProven => MessageTemplate::new(&[
             MessageTemplatePart::Text("cannot establish "),
             MessageTemplatePart::Arg(DiagnosticArgName::ContractObligation),
@@ -2706,6 +2701,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Arg(DiagnosticArgName::UncheckableCondition),
             MessageTemplatePart::Text(", so it cannot be asserted"),
         ]),
+        DiagnosticKind::CheckingContractAssertionUnderTotal => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a declaration that always completes normally cannot assert a postcondition",
+        )]),
         DiagnosticKind::CheckingContractConditionNotPortable => MessageTemplate::new(&[MessageTemplatePart::Text(
             "cannot represent this contract condition in a package interface",
         )]),

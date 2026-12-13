@@ -251,39 +251,40 @@ fn constant_call_requirements_identify_the_call_and_required_correction() {
 }
 
 #[test]
-fn constant_call_postconditions_identify_the_call_and_the_entry() {
-    let call = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
-    let entry = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::new(4)));
+fn an_asserted_postcondition_under_total_names_both_places() {
+    let assertion = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::new(4)));
+    let promise = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     let diagnostic = Diagnostic::new(
         DiagnosticId::new(0),
-        DiagnosticKind::CheckingConstantCallPostconditionFailed,
+        DiagnosticKind::CheckingContractAssertionUnderTotal,
         SeverityKind::Error,
     )
-    .with_primary_span(call)
-    .with_arg(DiagnosticArg::expression_category(
-        bray_diagnostics::DiagnosticExpressionCategory::Call,
+    .with_primary_span(assertion)
+    .with_label(bray_diagnostics::DiagnosticLabel::primary(
+        bray_diagnostics::DiagnosticLabelKind::NeedlessContractAssertion,
+        assertion,
     ))
-    .with_related_location(bray_diagnostics::DiagnosticRelatedLocation::new(
-        bray_diagnostics::DiagnosticRelatedLocationKind::PostconditionOrigin,
-        entry,
+    .with_label(bray_diagnostics::DiagnosticLabel::secondary(
+        bray_diagnostics::DiagnosticLabelKind::TotalPromise,
+        promise,
     ));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
-
-    assert_eq!(rendered.primary_span(), Some(call));
+    let labels = rendered.labels().iter().map(|label| label.message()).collect::<Vec<_>>();
 
     assert_eq!(
         rendered.message(),
-        "this call completes with a result that falsifies an asserted ensures clause"
+        "a declaration that always completes normally cannot assert a postcondition"
     );
 
-    let [origin] = rendered.related_locations() else {
-        panic!("the failure points at the asserted entry");
-    };
-
-    assert_eq!(origin.span(), entry);
-    assert_eq!(origin.message(), "postcondition declared here");
+    assert_eq!(
+        labels,
+        [
+            "state the condition without assert, because the body has to establish it",
+            "this promises that the declaration never panics",
+        ]
+    );
 }
 
 #[test]

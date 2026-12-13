@@ -148,8 +148,7 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) unwind_candidates: UnitQueryCache<bray_checker::UnwindCandidate>,
     pub(in crate::compilation) unwind_behavior: UnitQueryCache<bray_bound_tree::UnwindBehavior>,
     pub(in crate::compilation) execution_candidates: UnitQueryCache<bray_checker::ExecutionCandidates>,
-    pub(in crate::compilation) constant_body_templates:
-        UnitQueryCache<Option<crate::compilation::template::LocatedTemplate>>,
+    pub(in crate::compilation) constant_body_templates: UnitQueryCache<Option<bray_bound_tree::CheckedTemplate>>,
     pub(in crate::compilation) contract_clause_entries:
         UnitQueryCache<crate::compilation::binder::ContractClauseEntries>,
     pub(in crate::compilation) cleanup_completion:

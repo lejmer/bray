@@ -122,11 +122,10 @@ impl Compilation {
                 if diagnostics.has_errors() {
                     None
                 } else {
-                    let template = &checked
+                    let template = checked
                         .value()
                         .as_ref()
-                        .expect("checked default retains its expression template")
-                        .template;
+                        .expect("checked default retains its expression template");
 
                     let result = values.substitute_type(
                         template.nodes()

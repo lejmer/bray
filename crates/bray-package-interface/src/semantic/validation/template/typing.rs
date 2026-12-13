@@ -181,11 +181,6 @@ pub(super) fn validate_operation_type(
                 Rule::ConditionalStateOutputType,
             )
         }
-        InterfaceCheckedTemplateOperation::PostconditionCheck { value, condition, .. } => {
-            ensure(boolean(node_type(template, *condition)), Rule::ConditionNotBoolean)?;
-
-            passes_on(*value)
-        }
         InterfaceCheckedTemplateOperation::ShortCircuit { left, right, .. } => {
             ensure(boolean(Some(ty)), Rule::ShortCircuitNotBoolean)?;
             passes_on(*left)?;

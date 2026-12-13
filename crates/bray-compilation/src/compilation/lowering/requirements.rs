@@ -145,7 +145,7 @@ impl Compilation {
         diagnostics.add_range(errors);
 
         Ok(template.map(|template| {
-            let (inputs, result) = crate::compilation::template::clause_helper_positions(&template.template);
+            let (inputs, result) = crate::compilation::template::clause_helper_positions(&template);
 
             EntryCheck {
                 predicate: MirPredicateReference::Clause {
