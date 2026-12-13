@@ -211,16 +211,12 @@ impl Compilation {
                     dependency_diagnostics = dependency_diagnostics.merged(normalized.diagnostics());
 
                     let term = *normalized.value();
-                    let data = values.constant_term_data(term);
 
-                    match data {
-                        ConstantTermData::Value(value) => Ok(ConstantReferenceResolution::Value(*value)),
-                        _ => Err(SemanticQueryFailure::contract(
-                            SemanticQueryContext::Expression { unit: unit.clone(), expression },
-                            SemanticQueryViolation::Unsupported(SemanticDataKind::ConstantTerm),
-                        )
-                        .into()),
-                    }
+                    Ok(match values.constant_term_data(term) {
+                        ConstantTermData::Value(value) => ConstantReferenceResolution::Value(*value),
+                        // The argument depends on a generic parameter around the call.
+                        _ => ConstantReferenceResolution::Term(term),
+                    })
                 }
                 BoundReferenceTarget::Surface(symbol) => {
                     let Some(definition) = AnyConstantDefinitionId::try_from_any(symbol) else {

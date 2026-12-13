@@ -284,8 +284,8 @@ where
 
             Ok(false)
         }
-        ProofOutcome::Disproven | ProofOutcome::Recovered => Ok(false),
-        ProofOutcome::Unknown => Ok(true),
+        // A constraint that nothing decides is not satisfied.
+        ProofOutcome::Disproven | ProofOutcome::Recovered | ProofOutcome::Unknown => Ok(false),
     }
 }
 
