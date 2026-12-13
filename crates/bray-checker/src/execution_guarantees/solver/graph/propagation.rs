@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use bray_bound_tree::BoundOperator;
+use bray_bound_tree::{BoundOperator, StorageProjection};
 
 use super::super::super::{ExecutionCondition, ExecutionConditionKind as K};
 use super::super::order::{Comparison, Limits};
@@ -32,8 +32,11 @@ impl Graph {
                     }
                 }
 
+                self.exclude_other_presence(id, &values);
+
                 if self.truth[id] == Some(true) {
                     self.replace(&values);
+                    self.establish_parts(&values);
                 }
             }
             Node::Comparison(_) => self.compared = false,
@@ -150,6 +153,52 @@ impl Graph {
         }
     }
 
+    /// A nullable value that equals a present one isn't absent, and the other way around.
+    fn exclude_other_presence(&mut self, id: usize, values: &[ExecutionCondition; 2]) {
+        let Some((value, present)) = equal_presence(values) else {
+            return;
+        };
+
+        let others = self
+            .nodes
+            .keys()
+            .iter()
+            .enumerate()
+            .filter(
+                |(_, node)| matches!(node, Node::Equal(others, _) if equal_presence(others) == Some((value, !present))),
+            )
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>();
+
+        if others.iter().any(|other| self.truth[*other] == Some(true)) {
+            self.establish(Literal { node: id, holds: false });
+        }
+
+        if self.truth[id] == Some(true) {
+            for other in others {
+                self.establish(Literal { node: other, holds: false });
+            }
+        }
+    }
+
+    /// Equal values have equal parts.
+    fn establish_parts(&mut self, [left, right]: &[ExecutionCondition; 2]) {
+        for (value, other) in [(left, right), (right, left)] {
+            let parts = match other.computed_value().kind() {
+                K::Constructed(_, parts) => Arc::clone(parts),
+                K::Present(payload) => Arc::new([(StorageProjection::NullableValue, payload.as_ref().clone())]),
+                _ => continue,
+            };
+
+            for (part, contents) in parts.iter() {
+                let same = ExecutionCondition::value_alias(value.clone().project(*part), contents.clone());
+                let same = self.literal(&same);
+
+                self.establish(same);
+            }
+        }
+    }
+
     /// Adds everything that follows, until nothing new follows.
     pub(super) fn conclude(&mut self) {
         loop {
@@ -245,7 +294,10 @@ impl Graph {
             value.clone()
         });
 
-        let (simpler, value) = match left.depth().cmp(&right.depth()).then_with(|| left.cmp(&right)) {
+        // A literal says more than a name does.
+        let complexity = |value: &ExecutionCondition| (value.depth(), !matches!(value.kind(), K::Literal(_)));
+
+        let (simpler, value) = match complexity(&left).cmp(&complexity(&right)).then_with(|| left.cmp(&right)) {
             std::cmp::Ordering::Less => (left, right),
             std::cmp::Ordering::Greater => (right, left),
             std::cmp::Ordering::Equal => return,
@@ -322,5 +374,14 @@ pub(super) fn is_same_call(left: &ExecutionCondition, right: &ExecutionCondition
                 && !matches!(left, BoundOperator::Add | BoundOperator::Subtract)
         }
         _ => false,
+    }
+}
+
+/// Returns a value that equals another one, and whether that other one is present.
+fn equal_presence([left, right]: &[ExecutionCondition; 2]) -> Option<(&ExecutionCondition, bool)> {
+    match (left.known_presence(), right.known_presence()) {
+        (None, Some(present)) => Some((left, present)),
+        (Some(present), None) => Some((right, present)),
+        _ => None,
     }
 }

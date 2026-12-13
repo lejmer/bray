@@ -138,8 +138,8 @@ impl Graph {
             }
             _ if condition.contains_unknown() => UNKNOWN,
             K::ValueAlias(left, right) => self.equal(left, right),
-            K::Operation(BoundOperator::Equal, operands) => self.equal(&operands[0], &operands[1]),
-            K::Operation(BoundOperator::NotEqual, operands) => !self.equal(&operands[0], &operands[1]),
+            K::Operation(BoundOperator::Equal, operands) => self.compare_equal(&operands[0], &operands[1]),
+            K::Operation(BoundOperator::NotEqual, operands) => !self.compare_equal(&operands[0], &operands[1]),
             K::Operation(BoundOperator::Less, operands) => self.compare(&operands[0], &operands[1], true),
             K::Operation(BoundOperator::LessEqual, operands) => self.compare(&operands[0], &operands[1], false),
             K::Operation(BoundOperator::Greater, operands) => self.compare(&operands[1], &operands[0], true),
@@ -199,18 +199,38 @@ impl Graph {
         }
     }
 
+    /// What `left == right` states. Only a copy of a real or complex number is sure to be the same value.
+    fn compare_equal(&mut self, left: &ExecutionCondition, right: &ExecutionCondition) -> Literal {
+        if self.types.is_floating(left) || self.types.is_floating(right) {
+            self.in_both_orders(left, right)
+        } else {
+            self.equal(left, right)
+        }
+    }
+
+    fn in_both_orders(&mut self, left: &ExecutionCondition, right: &ExecutionCondition) -> Literal {
+        let parts = vec![
+            self.compare(left, right, false),
+            self.compare(right, left, false),
+        ];
+
+        self.all(parts)
+    }
+
+    /// Returns the condition that two values are the same.
     fn equal(&mut self, left: &ExecutionCondition, right: &ExecutionCondition) -> Literal {
         if left.computed_value() == right.computed_value() {
             return TRUE;
         }
 
-        let part = if self.types.is_integer(left) || self.types.is_integer(right) {
-            let parts = vec![
-                self.compare(left, right, false),
-                self.compare(right, left, false),
-            ];
+        if let (Some(left), Some(right)) = (left.known_presence(), right.known_presence())
+            && left != right
+        {
+            return !TRUE;
+        }
 
-            Some(self.all(parts))
+        let part = if self.types.is_integer(left) || self.types.is_integer(right) {
+            Some(self.in_both_orders(left, right))
         } else if self.types.is_boolean(left) || self.types.is_boolean(right) {
             let (left, right) = (self.literal(left), self.literal(right));
 
@@ -225,7 +245,19 @@ impl Graph {
             (right, left)
         };
 
-        self.add(Node::Equal([first.clone(), second.clone()], part))
+        let equal = self.add(Node::Equal([first.clone(), second.clone()], part));
+
+        // Equal values have the same variant.
+        for (value, other) in [(left, right), (right, left)] {
+            if let Some(variant) = other.known_variant() {
+                let same = self.literal(&value.clone().matches_variant(variant));
+                let implied = self.any([!equal, same]);
+
+                self.establish(implied);
+            }
+        }
+
+        equal
     }
 
     fn compare(&mut self, left: &ExecutionCondition, right: &ExecutionCondition, strict: bool) -> Literal {

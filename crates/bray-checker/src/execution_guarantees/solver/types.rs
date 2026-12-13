@@ -20,17 +20,22 @@ pub(crate) enum ScalarType {
     Boolean,
     /// A `char` counts as the integer of its code point.
     Integer(Range),
+    /// A real or a complex number.
+    Floating,
 }
 
 impl ScalarType {
     /// Returns what the proof rules know about the values of a representation on a target with pointers of
     /// `pointer_bits`.
     pub(crate) fn of(representation: RepresentationRole, pointer_bits: u16) -> Option<Self> {
+        use bray_compiler_known::NumericRepresentationKind::{Complex, Real};
+
         match representation {
             RepresentationRole::ScalarBool => Some(Self::Boolean),
             RepresentationRole::ScalarChar => {
                 Some(Self::Integer(Range::new(BigInt::ZERO, u32::from(char::MAX).into())))
             }
+            _ if matches!(representation.numeric_kind(), Some(Real | Complex)) => Some(Self::Floating),
             _ => crate::representation::representation_range(representation, pointer_bits).map(Self::Integer),
         }
     }
@@ -418,8 +423,19 @@ impl ValueTypes {
             K::Operation(_, operands) => operands.iter().rev().find_map(|operand| self.operation_range(operand)),
             _ => match self.scalar(value)? {
                 ScalarType::Integer(range) => Some(range),
-                ScalarType::Boolean => None,
+                ScalarType::Boolean | ScalarType::Floating => None,
             },
+        }
+    }
+
+    /// Whether a value is a real or a complex number. Equal ones can still differ, because `0.0 == -0.0`.
+    pub(super) fn is_floating(&self, value: &ExecutionCondition) -> bool {
+        match value.computed_value().kind() {
+            K::Literal(value) => matches!(value.kind(), ConstantValueKind::Real(_) | ConstantValueKind::Complex { .. }),
+            K::Operation(operator, operands) => {
+                is_arithmetic(*operator) && operands.iter().rev().any(|operand| self.is_floating(operand))
+            }
+            _ => matches!(self.scalar(value), Some(ScalarType::Floating)),
         }
     }
 
