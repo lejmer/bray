@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundPattern, BoundUnitKind, BoundUnitRoot, StorageAccessId, StorageAccessPlan,
-    StorageAccessPurpose, StorageAccessRoot, StorageBinding, StorageBindingTarget, StorageIdentity, StorageIdentityId,
-    StoragePlan, StorageProjection,
+    AnyBoundNodeId, BoundPattern, BoundUnitKind, BoundUnitRoot, CheckedSemanticSelections, SelectedOperation,
+    SemanticSelection, StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageAccessRoot, StorageBinding,
+    StorageBindingTarget, StorageIdentity, StorageIdentityId, StoragePlan, StorageProjection,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticId, DiagnosticKind};
 use bray_symbols::{
@@ -19,6 +19,7 @@ use crate::{CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvi
 /// access path, and from the borrows that the path crosses.
 pub(super) fn check_access_authority<C>(
     request: CheckerUnitView<'_, C>,
+    selections: &CheckedSemanticSelections,
     storage: &StoragePlan,
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError>
 where
@@ -26,6 +27,7 @@ where
 {
     let mut authority = AccessAuthority {
         request,
+        selections,
         storage,
         mutable_inputs: None,
         mutable_fields: BTreeMap::new(),
@@ -69,6 +71,7 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     request: CheckerUnitView<'view, C>,
+    selections: &'view CheckedSemanticSelections,
     storage: &'view StoragePlan,
     /// The inputs that the callable declares as mutable, read from its signature when an access first needs them.
     mutable_inputs: Option<BTreeSet<StorageIdentityId>>,
@@ -102,7 +105,20 @@ where
                 return Ok((!allowed).then_some(DiagnosticKind::CheckingMissingStorageOwnership));
             }
             StorageAccessPurpose::Write | StorageAccessPurpose::Assignment => Some(plan.access()),
-            StorageAccessPurpose::Borrow(BorrowKind::Mutable) => borrowed_access(self.storage, plan),
+            StorageAccessPurpose::Borrow(BorrowKind::Mutable) => {
+                let operand = borrowed_access(self.storage, plan);
+
+                if let Some(operand) = operand
+                    && let Some(reborrowed) = self.reborrowed(plan, operand)
+                {
+                    let allowed =
+                        reborrowed == BorrowKind::Mutable && self.path_borrow(operand) != Some(BorrowKind::Shared);
+
+                    return Ok((!allowed).then_some(DiagnosticKind::CheckingMissingMutationAuthority));
+                }
+
+                operand
+            }
             StorageAccessPurpose::Read
             | StorageAccessPurpose::Initialize
             | StorageAccessPurpose::Copy
@@ -121,6 +137,31 @@ where
         let allowed = self.root_allows_mutation(changed)? && self.fields_allow_mutation(changed)?;
 
         Ok((!allowed).then_some(DiagnosticKind::CheckingMissingMutationAuthority))
+    }
+
+    /// Returns the kind of the borrow that `operand` stores when the planned borrow reaches through it, or `None` when
+    /// the plan borrows the operand itself.
+    fn reborrowed(&self, plan: StorageAccessPlan, operand: StorageAccessId) -> Option<BorrowKind> {
+        let values = self.request.semantic_values();
+        let expression = plan.occurrence().expression();
+
+        let reached = if let Some(SemanticSelection::Operation(SelectedOperation::TraitView { requirement, .. })) =
+            expression.and_then(|expression| self.selections.expression(expression))
+        {
+            requirement.subject()
+        } else {
+            let TypeData::Borrow { target, .. } = values.type_data(self.storage.access(plan.access())?.reached_type())
+            else {
+                return None;
+            };
+
+            *target
+        };
+
+        match values.type_data(self.storage.access(operand)?.reached_type()) {
+            TypeData::Borrow { kind, target } if *target == reached => Some(*kind),
+            _ => None,
+        }
     }
 
     /// Returns the access that the borrows on a path give, or `None` when the path crosses no borrow. One shared
