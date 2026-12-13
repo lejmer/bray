@@ -125,7 +125,11 @@ impl<'body> TermAnalysis<'body> {
             MirOperand::Immediate { value: MirImmediateValue::NullableAbsent, ty } => ExecutionCondition::new(
                 ExecutionConditionKind::Literal(ConstantValueData::new(*ty, ConstantValueKind::NullableAbsent).into()),
             ),
-            MirOperand::ConstantTerm { .. } | MirOperand::Immediate { .. } => ExecutionCondition::unknown(),
+            // A condition names a constant that depends on generic parameters in the same way.
+            MirOperand::ConstantTerm { term, .. } => {
+                decode_condition(self.constants, *term, &[]).expect("a checked constant belongs to this semantic store")
+            }
+            MirOperand::Immediate { .. } => ExecutionCondition::unknown(),
         }
     }
 
@@ -327,16 +331,23 @@ impl<'body> TermAnalysis<'body> {
 
         let predicate = (self.conditions)(reference)?;
 
-        let arguments = call
+        let mut arguments = call
             .arguments()
             .iter()
-            .map(|argument| self.observed(state, self.operand(state, argument.value())))
+            .map(|argument| {
+                (
+                    call.input_position(argument),
+                    self.observed(state, self.operand(state, argument.value())),
+                )
+            })
             .collect::<Vec<_>>();
+
+        arguments.sort_by_key(|(position, _)| *position);
 
         let inputs = predicate
             .inputs
             .iter()
-            .map(|position| position.map_or_else(ExecutionCondition::unknown, |position| arguments[position].clone()))
+            .map(|position| position.map_or_else(ExecutionCondition::unknown, |position| arguments[position].1.clone()))
             .collect::<Vec<_>>();
 
         let condition = decode_condition(self.constants, predicate.condition, &inputs)

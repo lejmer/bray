@@ -21,9 +21,11 @@ use super::terms::PredicateCondition;
 
 /// A body whose declaration states no contract.
 pub(super) const NO_CLAUSES: BodyClauses<'static> = BodyClauses {
+    constraints: &[],
     inputs: &[],
     requires: &[],
     ensures: &[],
+    completion: None,
     compile_time: false,
 };
 

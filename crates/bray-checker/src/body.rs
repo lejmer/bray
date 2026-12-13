@@ -46,7 +46,8 @@ pub use loans::{
     BodyLoans, BorrowRules, DeclaredBorrows, InputBorrows, Loan, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans,
 };
 pub use obligations::{
-    BodyClauses, FinalizerPromise, Obligations, UnprovenPostcondition, UnprovenRequirement, calls_with_requirements,
+    BodyClauses, CompletionClauses, FinalizerPromise, Obligations, UnprovenPostcondition, UnprovenRequirement,
+    calls_with_requirements,
 };
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use raw::{has_raw_accesses, raw_accesses};

@@ -17,6 +17,7 @@ use bray_ir::{
     MirCleanupScalars, MirFieldReference, MirOperand, MirOperationKind, MirPredicateReference, MirProjection,
     MirProjectionKind, MirUnit,
 };
+use bray_lowering::CompileTimeUnit;
 use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
     BorrowKind, CallableSymbolId, ConstantValueData, ConstantValueKind, DeclaredCopyContract, DeclaredStorageShape,
@@ -163,7 +164,11 @@ impl Compilation {
             || calls_with_requirements(&mir, compile_time);
 
         let own_clauses = if needs_proofs {
-            self.with_input_types(own_clauses, key, cancellation)?
+            let mut own_clauses = self.with_input_types(own_clauses, key, cancellation)?;
+
+            own_clauses.constraints = self.constraint_conditions(key, cancellation)?;
+
+            own_clauses
         } else {
             OwnClauses::default()
         };
@@ -216,6 +221,11 @@ impl Compilation {
 
         if !errors.is_empty() {
             return Ok(Err(errors));
+        }
+
+        // A condition that exists only at compile time has nothing to elaborate.
+        if CompileTimeUnit::try_new(key.clone()).is_some() {
+            return Ok(Ok(mir));
         }
 
         let checks = obligations.decided_checks().map_err(FactQueryError::SemanticValueStore)?;

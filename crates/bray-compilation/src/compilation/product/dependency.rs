@@ -31,7 +31,10 @@ pub(super) fn validate_public_expression_dependencies(
     for key in compilation.declared_unit_keys()? {
         cancellation.check()?;
 
-        if !matches!(key.kind(), BoundUnitKind::Constraint | BoundUnitKind::ContractClause) {
+        // A lambda in a body has clauses too, and those aren't public.
+        if !matches!(key.kind(), BoundUnitKind::Constraint | BoundUnitKind::ContractClause)
+            || key.callable_type_header().is_some()
+        {
             continue;
         }
 

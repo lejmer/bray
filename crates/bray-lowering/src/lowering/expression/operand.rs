@@ -1,10 +1,10 @@
-use bray_bound_tree::{BoundExpressionId, SelectedOperation, StorageAccessPurpose, StorageIdentity};
+use bray_bound_tree::{BoundExpressionId, SelectedOperation, StorageAccessPurpose};
 use bray_ir::{MirBlockId, MirOperand, MirPlace, MirProjection, MirProjectionKind};
 use bray_symbols::{AnySymbolId, BorrowKind, TypeData};
 
 use super::super::LoweringError;
 use super::super::block::LoweredExpression;
-use super::super::lowerer::Lowerer;
+use super::super::lowerer::{Lowerer, is_parameter_identity};
 
 impl Lowerer<'_> {
     pub(super) fn lower_member_access(
@@ -81,15 +81,7 @@ impl Lowerer<'_> {
                 .storage_plan()
                 .root_identity(plan.access())
                 .and_then(|identity| lowerer.input.storage_plan().identity(identity))
-                .is_some_and(|identity| {
-                    matches!(
-                        identity,
-                        StorageIdentity::Parameter(_)
-                            | StorageIdentity::Receiver(_)
-                            | StorageIdentity::AnonymousParameter(_)
-                            | StorageIdentity::PredicateParameter(_)
-                    )
-                });
+                .is_some_and(|identity| is_parameter_identity(&identity));
 
             if entry_borrow && place.projections().is_empty() {
                 let expression_type = lowerer.expression_type(expression);

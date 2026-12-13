@@ -67,18 +67,23 @@ impl Lowerer<'_> {
             panic!("explicit input lowering retains its selected source and conversion");
         };
 
-        let ordinal = self
+        let selection = self
             .input
             .semantic_selections()
             .expression(call)
-            .expect("selected call input retains its checked selection")
+            .expect("selected call input retains its checked selection");
+
+        // A predicate only observes its arguments, so it takes a borrow as it is.
+        let reborrow = reborrow.filter(|_| selection.stages_inputs());
+
+        let ordinal = selection
             .input_ordinal(bray_symbols::DependencySubjectRoot::Parameter(
                 bray_symbols::SymbolOrdinal::new(*ordinal),
             ))
             .expect("selected argument retains its receiver-first input ordinal");
 
         let input = bray_bound_tree::BoundExecutionSite::CallInput { expression: call, ordinal };
-        let lowered = self.lower_call_argument(*expression, *reborrow, current)?;
+        let lowered = self.lower_call_argument(*expression, reborrow, current)?;
 
         let Some(current) = lowered.block else {
             return Ok(lowered);

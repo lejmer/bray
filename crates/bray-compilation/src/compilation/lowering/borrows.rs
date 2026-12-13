@@ -34,6 +34,8 @@ enum Content {
     Completion,
     /// A mutable borrow of something that can contain a borrow, so code can store one there.
     StoredBorrow,
+    /// A mutable borrow, so code that gets the value can change what the value leads to.
+    MutableBorrow,
     /// Code from elsewhere that may make a value of a type that the body doesn't know, in the value or behind it.
     OutsideCode,
 }
@@ -62,6 +64,11 @@ impl TypeContents {
     /// Answers whether a value leads to code that may know what a type parameter stands for.
     pub(super) fn outside_code() -> Self {
         Self::of(Content::OutsideCode)
+    }
+
+    /// Answers whether code that gets a value can change what the value leads to.
+    pub(super) fn mutable_borrows() -> Self {
+        Self::of(Content::MutableBorrow)
     }
 
     /// Answers whether code that gets a value can store a borrow in what the value leads to.
@@ -269,6 +276,7 @@ impl Compilation {
         let contains = match values.type_data(ty) {
             TypeData::Borrow { kind, target } => match known.content {
                 Content::Borrow | Content::LentBorrow => true,
+                Content::MutableBorrow => *kind == BorrowKind::Mutable,
                 // What lies behind a borrow is no part of the value.
                 Content::Completion => false,
                 Content::OutsideCode => self.may_contain_within(*target, visiting, known)?,
@@ -338,7 +346,7 @@ impl Compilation {
             TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
             | TypeData::TypeValuedMemberProjection { .. } => {
-                matches!(known.content, Content::Borrow | Content::StoredBorrow)
+                matches!(known.content, Content::Borrow | Content::MutableBorrow | Content::StoredBorrow)
             }
             TypeData::Error
             | TypeData::ContextualSelf(SelfTypeContext::Implementation(_))

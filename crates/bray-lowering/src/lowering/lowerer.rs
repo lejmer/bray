@@ -329,13 +329,16 @@ fn parameter_positions(plan: &bray_bound_tree::StoragePlan) -> BTreeMap<StorageI
         .collect()
 }
 
-const fn is_parameter_identity(identity: &StorageIdentity) -> bool {
+/// Whether a storage holds something that the unit gets from outside.
+pub(super) const fn is_parameter_identity(identity: &StorageIdentity) -> bool {
     matches!(
         identity,
         StorageIdentity::Parameter(_)
             | StorageIdentity::Receiver(_)
             | StorageIdentity::AnonymousParameter(_)
             | StorageIdentity::PredicateParameter(_)
+            | StorageIdentity::ContractParameter(_)
+            | StorageIdentity::PostconditionResult(_)
     )
 }
 

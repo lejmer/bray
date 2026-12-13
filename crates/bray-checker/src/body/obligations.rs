@@ -20,6 +20,8 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 /// What the declaration or the lambda of a body states about it.
 #[derive(Clone, Copy)]
 pub struct BodyClauses<'body> {
+    /// The conditions over constants that the generic declarations around the body require. They mention no input.
+    pub constraints: &'body [ConstantTermId],
     /// The types of the inputs that the conditions speak of, from a receiver on.
     pub inputs: &'body [TypeId],
     /// The conditions that hold when the body starts.
@@ -27,9 +29,32 @@ pub struct BodyClauses<'body> {
     /// The conditions that the body has to establish wherever it completes normally. One that no portable condition
     /// expresses can't be proven.
     pub ensures: &'body [Option<ConstantTermId>],
+    /// What the body follows, when it is itself a postcondition. It speaks of the inputs where the declaration
+    /// completes, while `requires` speaks of them where the declaration starts.
+    pub completion: Option<CompletionClauses<'body>>,
     /// Whether the body is evaluated at compile time. It can't check a requirement, so it must establish even those
     /// that a callee asserts.
     pub compile_time: bool,
+}
+
+impl BodyClauses<'_> {
+    /// Whether the clauses name any condition, so the inputs matter.
+    pub(super) fn say_something(&self) -> bool {
+        let established = self.completion.map_or(&[][..], |completion| completion.established);
+
+        !(self.requires.is_empty() && self.ensures.is_empty() && established.is_empty())
+    }
+}
+
+/// What is known where a declaration completes and one of its postconditions is read.
+#[derive(Clone, Copy)]
+pub struct CompletionClauses<'body> {
+    /// The type of the result, which comes after the inputs.
+    pub result: TypeId,
+    /// The postconditions before this one.
+    pub established: &'body [ConstantTermId],
+    /// The positions of the inputs that lead to something the declaration can change.
+    pub changeable: &'body [u32],
 }
 
 /// What a finalizer's declaration promises about its result.

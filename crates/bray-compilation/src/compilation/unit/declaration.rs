@@ -194,18 +194,7 @@ impl Compilation {
             }
         }
 
-        for anchor in declaration.surface().contract_clauses() {
-            // Static predicates already have their individual constraint units above.
-            if anchor.syntax_kind() != SyntaxKind::WithClause && syntax.surface_expression(*anchor).is_some() {
-                let context = SemanticQueryContext::SymbolKey(owner.clone());
-
-                push_key(
-                    keys,
-                    BoundUnitKey::contract_clause(owner.clone(), self.bound_source(*anchor)?),
-                    context,
-                )?;
-            }
-        }
+        self.push_clause_keys(keys, &owner, syntax.clauses(declaration.syntax_anchor()), syntax)?;
 
         let Some(default) = declaration.surface().runtime_default() else {
             return Ok(());
@@ -230,6 +219,10 @@ impl Compilation {
             ))
         })?;
 
+        if default != declaration.syntax_anchor() {
+            self.push_clause_keys(keys, &provider, syntax.clauses(default), syntax)?;
+        }
+
         let context = SemanticQueryContext::SymbolKey(provider.clone());
 
         push_key(
@@ -238,10 +231,48 @@ impl Compilation {
             context,
         )
     }
+
+    fn push_clause_keys(
+        &self,
+        keys: &mut Vec<BoundUnitKey>,
+        owner: &SymbolKey,
+        clauses: &[ClauseSource],
+        syntax: &SemanticSyntaxIndex,
+    ) -> Result<(), FactQueryError> {
+        for clause in clauses {
+            if syntax.surface_expression(clause.anchor).is_none() {
+                continue;
+            }
+
+            let source = self.bound_source(clause.anchor)?;
+
+            let key = match clause.callable {
+                Some(callable) => Some(BoundUnitKey::callable_type_clause(
+                    owner.clone(),
+                    self.bound_source(callable)?,
+                    source,
+                )),
+                None => BoundUnitKey::contract_clause(owner.clone(), source),
+            };
+
+            push_key(keys, key, SemanticQueryContext::SymbolKey(owner.clone()))?;
+        }
+
+        Ok(())
+    }
 }
 
 struct SemanticSyntaxIndex {
     entries: HashMap<SyntaxAnchor, SemanticSyntaxEntry>,
+    /// The clauses with conditions inside each declaration and each default value, in source order.
+    clauses: HashMap<SyntaxAnchor, Vec<ClauseSource>>,
+}
+
+/// A `requires(...)` or `ensures(...)` clause, or a `when(...)` group for its guard.
+struct ClauseSource {
+    anchor: SyntaxAnchor,
+    /// The lambda or the callable type that the clause belongs to, unless it belongs to the declaration itself.
+    callable: Option<SyntaxAnchor>,
 }
 
 impl SemanticSyntaxIndex {
@@ -251,15 +282,30 @@ impl SemanticSyntaxIndex {
     ) -> Self {
         let mut entries: HashMap<SyntaxAnchor, SemanticSyntaxEntry> = HashMap::new();
 
+        let mut clauses = HashMap::<SyntaxAnchor, Vec<ClauseSource>>::new();
+
         for declaration in declarations {
             entries.entry(declaration.syntax_anchor()).or_default();
+
+            // The type of a parameter belongs to the callable around it.
+            if !matches!(
+                declaration.kind(),
+                DeclarationKind::CallableParameter | DeclarationKind::PredicateParameter
+            ) {
+                clauses.entry(declaration.syntax_anchor()).or_default();
+            }
+
+            if let Some(default) = declaration.surface().runtime_default()
+                && default != declaration.syntax_anchor()
+            {
+                clauses.entry(default).or_default();
+            }
 
             for anchor in declaration
                 .surface()
                 .directives()
                 .iter()
                 .chain(declaration.surface().constraints())
-                .chain(declaration.surface().contract_clauses())
                 .copied()
                 .chain(declaration.surface().runtime_default())
             {
@@ -268,6 +314,7 @@ impl SemanticSyntaxIndex {
         }
 
         let mut active = Vec::new();
+        let mut parents = Vec::<SyntaxAnchor>::new();
         let mut depth = 0_usize;
 
         walk_syntax_tree(syntax, |event| {
@@ -285,6 +332,7 @@ impl SemanticSyntaxIndex {
                     }
 
                     depth -= 1;
+                    parents.pop();
 
                     return SyntaxWalkControl::Continue;
                 }
@@ -293,15 +341,41 @@ impl SemanticSyntaxIndex {
 
             let anchor = SyntaxAnchor::from_node(&node);
 
-            if entries.contains_key(&anchor) {
-                active.push((anchor, depth));
+            if matches!(
+                node.kind(),
+                SyntaxKind::RequiresClause | SyntaxKind::EnsuresClause | SyntaxKind::WhenClause
+            ) {
+                // A clause stands directly below what it belongs to, or in the groups there.
+                let owner = parents
+                    .iter()
+                    .rfind(|parent| parent.syntax_kind() != SyntaxKind::WhenClause)
+                    .copied();
+
+                let declaration = parents.iter().rfind(|parent| clauses.contains_key(parent)).copied();
+
+                if let Some(declaration) = declaration {
+                    clauses
+                        .get_mut(&declaration)
+                        .expect("the declaration has an entry")
+                        .push(ClauseSource {
+                            anchor,
+                            callable: owner.filter(|owner| *owner != declaration),
+                        });
+
+                    entries.entry(anchor).or_default();
+                }
             }
 
             if node.kind() == SyntaxKind::CallableBodyBlockExpression
-                && let Some((active_anchor, _)) = active.last()
-                && let Some(entry) = entries.get_mut(active_anchor)
+                && let Some(entry) = parents.last().and_then(|parent| entries.get_mut(parent))
             {
                 entry.has_callable_body = true;
+            }
+
+            parents.push(anchor);
+
+            if entries.contains_key(&anchor) {
+                active.push((anchor, depth));
             }
 
             if let Some((active_anchor, active_depth)) = active.last()
@@ -320,7 +394,11 @@ impl SemanticSyntaxIndex {
             SyntaxWalkControl::Continue
         });
 
-        Self { entries }
+        Self { entries, clauses }
+    }
+
+    fn clauses(&self, declaration: SyntaxAnchor) -> &[ClauseSource] {
+        self.clauses.get(&declaration).map_or(&[], Vec::as_slice)
     }
 
     fn has_callable_body(&self, anchor: SyntaxAnchor) -> bool {

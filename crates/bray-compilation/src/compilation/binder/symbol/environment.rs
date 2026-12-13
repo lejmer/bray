@@ -62,7 +62,8 @@ fn type_parameter_bindings(
     Ok(bindings)
 }
 
-fn symbol_ancestry(symbols: &SymbolGraph, symbol: AnySymbolId) -> Vec<AnySymbolId> {
+/// Returns a symbol and the symbols around it, from the inside out.
+pub(in crate::compilation) fn symbol_ancestry(symbols: &SymbolGraph, symbol: AnySymbolId) -> Vec<AnySymbolId> {
     let mut ancestry = Vec::new();
     let mut current = Some(symbol);
 
