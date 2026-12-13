@@ -14,10 +14,10 @@ pub(in crate::dependency::call) fn conversion_dependencies<C: CheckerRequestCont
         ConversionTarget::Trait { fulfillment, .. } => {
             super::templates::invocation_dependencies(request, *fulfillment, None, [DependencySubjectRoot::Receiver])
         }
-        ConversionTarget::TraitConstraint { member, dispatch, .. } => super::templates::invocation_dependencies(
+        ConversionTarget::TraitConstraint { member, requirement } => super::templates::invocation_dependencies(
             request,
             *member,
-            Some(*dispatch),
+            Some(*requirement),
             [DependencySubjectRoot::Receiver],
         ),
         ConversionTarget::Composite(children) => composite_conversion_dependencies(request, conversion, children),

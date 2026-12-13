@@ -69,7 +69,7 @@ impl MirCallableReference {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct MirCallableSelection {
     reference: MirCallableReference,
-    trait_dispatch: Option<bray_symbols::TraitConstraintDispatch>,
+    trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
     intrinsic: Option<MirCallIntrinsic>,
     witnesses: Arc<[ImplementationInstanceId]>,
 }
@@ -78,7 +78,7 @@ impl MirCallableSelection {
     /// Retains every selected dispatch input in deterministic witness order.
     pub fn new(
         reference: MirCallableReference,
-        trait_dispatch: Option<bray_symbols::TraitConstraintDispatch>,
+        trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
         intrinsic: Option<MirCallIntrinsic>,
         witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
     ) -> Self {
@@ -96,7 +96,7 @@ impl MirCallableSelection {
     }
 
     /// Returns the checked generic dispatch relationship.
-    pub const fn trait_dispatch(&self) -> Option<bray_symbols::TraitConstraintDispatch> {
+    pub const fn trait_dispatch(&self) -> Option<bray_symbols::ImplementationRequirementKey> {
         self.trait_dispatch
     }
 
@@ -282,7 +282,7 @@ pub struct MirCall {
     contract: Option<Arc<CallableContractTemplate>>,
     constant: Option<Arc<MirConstantCall>>,
     dispatch_witnesses: Arc<[ImplementationInstanceId]>,
-    trait_dispatch: Option<bray_symbols::TraitConstraintDispatch>,
+    trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
     intrinsic: Option<MirCallIntrinsic>,
     witnesses: Arc<[SelectedImplementationWitness]>,
 }
@@ -490,7 +490,7 @@ impl MirCall {
         arguments: impl IntoIterator<Item = MirCallArgument>,
         phase_behaviors: Option<CallablePhaseBehaviors>,
         dispatch_witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
-        trait_dispatch: Option<bray_symbols::TraitConstraintDispatch>,
+        trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
         intrinsic: Option<MirCallIntrinsic>,
         witnesses: impl IntoIterator<Item = SelectedImplementationWitness>,
     ) -> Self {
@@ -553,7 +553,7 @@ impl MirCall {
     }
 
     /// Returns a protocol call dispatched through one surrounding generic constraint.
-    pub const fn with_trait_dispatch(mut self, dispatch: bray_symbols::TraitConstraintDispatch) -> Self {
+    pub const fn with_trait_dispatch(mut self, dispatch: bray_symbols::ImplementationRequirementKey) -> Self {
         self.trait_dispatch = Some(dispatch);
 
         self
@@ -578,7 +578,7 @@ impl MirCall {
         phase_behaviors: CallablePhaseBehaviors,
         contract: Option<CallableContractTemplate>,
         dispatch_witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
-        trait_dispatch: Option<bray_symbols::TraitConstraintDispatch>,
+        trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
         witnesses: impl IntoIterator<Item = SelectedImplementationWitness>,
     ) -> Self {
         Self {
@@ -645,7 +645,7 @@ impl MirCall {
     }
 
     /// Returns the generic constraint supplying callable dispatch.
-    pub const fn trait_dispatch(&self) -> Option<bray_symbols::TraitConstraintDispatch> {
+    pub const fn trait_dispatch(&self) -> Option<bray_symbols::ImplementationRequirementKey> {
         self.trait_dispatch
     }
 

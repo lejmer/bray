@@ -101,7 +101,7 @@ impl Lowerer<'_> {
                 ),
                 self.expression_type(id),
             )?,
-            OperatorTarget::TraitConstraint { member, dispatch, .. } => {
+            OperatorTarget::TraitConstraint { member, requirement, .. } => {
                 let intrinsic = unary_operator(operator).map(MirCallIntrinsic::Unary).unwrap_or_else(|| {
                     panic!("lowering contract violation: operator {operator:?} is invalid for {id:?}")
                 });
@@ -116,7 +116,7 @@ impl Lowerer<'_> {
                         [operand],
                         [],
                     )
-                    .with_trait_dispatch(dispatch)
+                    .with_trait_dispatch(requirement)
                     .with_intrinsic(intrinsic),
                     self.expression_type(id),
                 )?
@@ -328,7 +328,7 @@ impl Lowerer<'_> {
 
                 self.lower_trait_binary_result(id, operator, current, source, value)
             }
-            OperatorTarget::TraitConstraint { member, dispatch, .. } => {
+            OperatorTarget::TraitConstraint { member, requirement, .. } => {
                 let intrinsic_operator = match operator {
                     BoundOperator::NotEqual => BoundOperator::Equal,
                     _ => operator,
@@ -350,7 +350,7 @@ impl Lowerer<'_> {
                         [left, right],
                         [],
                     )
-                    .with_trait_dispatch(dispatch)
+                    .with_trait_dispatch(requirement)
                     .with_intrinsic(intrinsic),
                     result_type,
                 )?;

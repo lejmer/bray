@@ -139,25 +139,6 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    pub(super) fn trait_dispatch(
-        &mut self,
-        dispatch: bray_symbols::TraitConstraintDispatch,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
-        match dispatch {
-            bray_symbols::TraitConstraintDispatch::Constraint { owner, ordinal } => {
-                self.wire.write_u32(0);
-                self.symbol(owner.symbol())?;
-                self.wire.write_u32(ordinal.raw());
-            }
-            bray_symbols::TraitConstraintDispatch::TraitDefault(requirement) => {
-                self.wire.write_u32(1);
-                self.implementation_requirement(requirement)?;
-            }
-        }
-
-        Ok(())
-    }
-
     pub(super) fn implementation(
         &mut self,
         id: ImplementationInstanceId,

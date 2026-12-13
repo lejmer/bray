@@ -72,8 +72,7 @@ enum InspectionSelectionTarget {
     TraitConstraintOperator {
         operator: &'static str,
         member: InspectionSymbolIdentity,
-        constraint_owner: InspectionSymbolIdentity,
-        constraint_ordinal: u32,
+        requirement: Box<InspectionRequirement>,
     },
     BuiltInIndex {
         operation: &'static str,
@@ -87,8 +86,7 @@ enum InspectionSelectionTarget {
     TraitConstraintIndex {
         capability: &'static str,
         member: InspectionSymbolIdentity,
-        constraint_owner: InspectionSymbolIdentity,
-        constraint_ordinal: u32,
+        requirement: Box<InspectionRequirement>,
     },
     Construction {
         callable: InspectionSymbolIdentity,
@@ -168,9 +166,15 @@ impl InspectionSelectionTarget {
 }
 
 #[derive(Serialize)]
-struct InspectionImplementationEvidence {
+struct InspectionRequirement {
     subject: InspectionType,
     required_trait: InspectionSymbolIdentity,
+}
+
+#[derive(Serialize)]
+struct InspectionImplementationEvidence {
+    #[serde(flatten)]
+    requirement: InspectionRequirement,
     implementation: InspectionSymbolIdentity,
 }
 
@@ -178,8 +182,8 @@ impl InspectionImplementationEvidence {
     fn text(&self) -> String {
         format!(
             "{} for {} via {}",
-            self.required_trait.display_name(),
-            self.subject.text(),
+            self.requirement.required_trait.display_name(),
+            self.requirement.subject.text(),
             self.implementation.display_name()
         )
     }
@@ -239,8 +243,7 @@ enum InspectionConversionRule {
     },
     TraitConstraint {
         member: InspectionSymbolIdentity,
-        constraint_owner: InspectionSymbolIdentity,
-        constraint_ordinal: u32,
+        requirement: Box<InspectionRequirement>,
     },
 }
 
@@ -462,16 +465,11 @@ fn operator_target(
             fulfillment: callable_identity(symbols, fulfillment),
             evidence: Box::new(implementation_evidence(requirement, witness, symbols, semantic_values)?),
         }),
-        OperatorTarget::TraitConstraint { operator, member, dispatch, .. } => {
-            let (owner, ordinal) = dispatch.constraint().unwrap_or_else(|| {
-                panic!("selected trait-constraint operation requires constraint dispatch: {dispatch:?}")
-            });
-
+        OperatorTarget::TraitConstraint { operator, member, requirement } => {
             Ok(InspectionSelectionTarget::TraitConstraintOperator {
                 operator: operator.as_str(),
                 member: callable_identity(symbols, member),
-                constraint_owner: InspectionSymbolIdentity::from_symbol(symbols, owner.symbol()),
-                constraint_ordinal: ordinal.raw(),
+                requirement: Box::new(inspection_requirement(requirement, symbols, semantic_values)?),
             })
         }
     }
@@ -501,16 +499,11 @@ fn index_target(
                 evidence: Box::new(implementation_evidence(requirement, witness, symbols, semantic_values)?),
             });
         }
-        IndexTarget::TraitConstraint { borrow_kind, member, dispatch, .. } => {
-            let (owner, ordinal) = dispatch.constraint().unwrap_or_else(|| {
-                panic!("selected trait-constraint operation requires constraint dispatch: {dispatch:?}")
-            });
-
+        IndexTarget::TraitConstraint { borrow_kind, member, requirement } => {
             return Ok(InspectionSelectionTarget::TraitConstraintIndex {
                 capability: borrow_kind.as_str(),
                 member: callable_identity(symbols, member),
-                constraint_owner: InspectionSymbolIdentity::from_symbol(symbols, owner.symbol()),
-                constraint_ordinal: ordinal.raw(),
+                requirement: Box::new(inspection_requirement(requirement, symbols, semantic_values)?),
             });
         }
     };
@@ -540,17 +533,10 @@ fn inspection_conversion(
             fulfillment: callable_identity(symbols, *fulfillment),
             evidence: Box::new(implementation_evidence(*requirement, *witness, symbols, semantic_values)?),
         },
-        ConversionTarget::TraitConstraint { member, dispatch, .. } => {
-            let (owner, ordinal) = dispatch.constraint().unwrap_or_else(|| {
-                panic!("selected trait-constraint operation requires constraint dispatch: {dispatch:?}")
-            });
-
-            InspectionConversionRule::TraitConstraint {
-                member: callable_identity(symbols, *member),
-                constraint_owner: InspectionSymbolIdentity::from_symbol(symbols, owner.symbol()),
-                constraint_ordinal: ordinal.raw(),
-            }
-        }
+        ConversionTarget::TraitConstraint { member, requirement } => InspectionConversionRule::TraitConstraint {
+            member: callable_identity(symbols, *member),
+            requirement: Box::new(inspection_requirement(*requirement, symbols, semantic_values)?),
+        },
     };
 
     Ok(InspectionConversion {
@@ -613,14 +599,24 @@ fn implementation_evidence(
     symbols: &SymbolGraph,
     semantic_values: &SemanticValueStore,
 ) -> Result<InspectionImplementationEvidence, TypeInspectionError> {
-    let trait_application = semantic_values.trait_application_data(requirement.trait_application());
-
     let implementation = semantic_values.implementation_instance_data(witness);
 
     Ok(InspectionImplementationEvidence {
-        subject: InspectionType::from_type(semantic_values, symbols, requirement.subject())?,
-        required_trait: InspectionSymbolIdentity::from_symbol(symbols, trait_application.definition().into()),
+        requirement: inspection_requirement(requirement, symbols, semantic_values)?,
         implementation: InspectionSymbolIdentity::from_symbol(symbols, implementation.definition().into_any()),
+    })
+}
+
+fn inspection_requirement(
+    requirement: ImplementationRequirementKey,
+    symbols: &SymbolGraph,
+    semantic_values: &SemanticValueStore,
+) -> Result<InspectionRequirement, TypeInspectionError> {
+    let application = semantic_values.trait_application_data(requirement.trait_application());
+
+    Ok(InspectionRequirement {
+        subject: InspectionType::from_type(semantic_values, symbols, requirement.subject())?,
+        required_trait: InspectionSymbolIdentity::from_symbol(symbols, application.definition().into()),
     })
 }
 

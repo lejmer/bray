@@ -108,10 +108,7 @@ where
             Some(bray_bound_tree::CheckedTemplateDispatch::Implementation(declaration, substitution)) => {
                 Some((*declaration, *substitution))
             }
-            Some(
-                bray_bound_tree::CheckedTemplateDispatch::Constraint { .. }
-                | bray_bound_tree::CheckedTemplateDispatch::TraitDefault { .. },
-            ) => None,
+            Some(bray_bound_tree::CheckedTemplateDispatch::Requirement(_)) => None,
         };
 
         let implementation = implementation
@@ -229,20 +226,9 @@ where
         &mut self,
         dispatch: Option<&bray_bound_tree::CheckedTemplateDispatch>,
     ) -> Result<Option<bray_symbols::ImplementationRequirementKey>, TemplateEvaluationFailure> {
-        let route = dispatch
-            .map(|dispatch| dispatch.trait_dispatch(self.context.semantic_values()))
-            .transpose()
-            .expect("checked dispatch retains valid semantic values")
-            .flatten();
-
-        let Some(route) = route else {
+        let Some(requirement) = dispatch.and_then(bray_bound_tree::CheckedTemplateDispatch::requirement) else {
             return Ok(None);
         };
-
-        let requirement = self
-            .context
-            .dispatch_requirement(route)
-            .map_err(|error| self.record_query_failure(error))?;
 
         let subject = self.instantiate_type(requirement.subject())?;
         let values = self.context.semantic_values();

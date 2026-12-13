@@ -243,7 +243,7 @@ fn default_contextual_self<C: CheckerRequestContext + ?Sized>(
 
     let subject = match selection {
         SemanticSelection::Call(call) => match (call.resolution().trait_dispatch(), call.receiver()) {
-            (Some(dispatch), _) => request.context().dispatch_requirement(dispatch)?.subject(),
+            (Some(requirement), _) => requirement.subject(),
             (None, Some(receiver)) => values.unborrowed_type(receiver.target_type()),
             (None, None) => {
                 let subject = match context {

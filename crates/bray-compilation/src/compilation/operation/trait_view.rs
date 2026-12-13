@@ -82,11 +82,7 @@ impl Compilation {
 
         let constraints = enclosing_generic_constraints(context, owner, diagnostics)?;
 
-        let dispatch = Self::trait_constraint_requirements(&constraints, subject)
-            .get(application)
-            .copied();
-
-        let constrained = dispatch.is_some();
+        let constrained = super::access::is_constrained(&constraints, requirement);
 
         if !matches!(selected.value(), ImplementationSelection::Selected(_)) && !constrained {
             diagnostics.add(unavailable_view_operation(
@@ -132,7 +128,6 @@ impl Compilation {
                     &site,
                     subject,
                     *application,
-                    dispatch.expect("view formation retains its generic proof"),
                     member,
                     &constraints,
                     diagnostics,
@@ -167,9 +162,7 @@ impl Compilation {
             let default_owner =
                 MemberTarget::new(member.into(), signature.callable_type(), method.witnesses().iter().copied())
                     .with_callable(instance, signature, [])
-                    .with_trait_dispatch(
-                        dispatch.unwrap_or_else(|| bray_symbols::TraitConstraintDispatch::trait_default(requirement)),
-                    );
+                    .with_trait_dispatch(requirement);
 
             let declaration = view_member(context, member)?;
 

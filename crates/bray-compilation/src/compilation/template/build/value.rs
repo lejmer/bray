@@ -309,18 +309,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         (data.definition().into_any(), data.substitution())
     }
 
-    pub(in crate::compilation::template) fn trait_default_requirement(
-        &self,
-        requirement: bray_symbols::ImplementationRequirementKey,
-    ) -> Result<(TypeId, GenericSubstitutionId), FactQueryError> {
-        let application = self
-            .context
-            .semantic_values()
-            .trait_application_data(requirement.trait_application());
-
-        Ok((requirement.subject(), application.substitution()))
-    }
-
     pub(super) fn constant_value_term(&self, value: ConstantValueId) -> Result<ConstantTermId, FactQueryError> {
         self.context
             .semantic_values()

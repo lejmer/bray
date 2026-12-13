@@ -140,15 +140,6 @@ impl CheckerRequestContext for TestCheckerContext {
         )
     }
 
-    fn dispatch_requirement(
-        &self,
-        _dispatch: bray_symbols::TraitConstraintDispatch,
-    ) -> crate::CheckerQueryResult<bray_symbols::ImplementationRequirementKey, Self::UpstreamError> {
-        panic!(
-            "Semantic-selection inputs do not describe the requested bound unit or operation category. in dispatch_requirement"
-        )
-    }
-
     fn witness_callable(
         &self,
         _callable: bray_symbols::CallableInstanceId,

@@ -112,7 +112,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
         let trait_dispatch = match read_u32(&mut self.reader, field)? {
             0 => None,
-            1 => Some(self.trait_dispatch()?),
+            1 => Some(self.implementation_requirement()?),
             other => return Err(unknown_tag(field, other)),
         };
 
@@ -166,7 +166,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
         let dispatch = match read_u32(&mut self.reader, field)? {
             0 => None,
-            1 => Some(self.trait_dispatch()?),
+            1 => Some(self.implementation_requirement()?),
             other => return Err(unknown_tag(field, other)),
         };
 

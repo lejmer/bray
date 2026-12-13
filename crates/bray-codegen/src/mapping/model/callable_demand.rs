@@ -31,7 +31,7 @@ impl DemandedCallableInstance {
     }
 
     /// Returns the generic constraint supplying callable dispatch.
-    pub const fn trait_dispatch(&self) -> Option<bray_symbols::TraitConstraintDispatch> {
+    pub const fn trait_dispatch(&self) -> Option<bray_symbols::ImplementationRequirementKey> {
         self.selection.trait_dispatch()
     }
 

@@ -274,7 +274,7 @@ impl Compilation {
         target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenCallee, CodegenPreparationError> {
-        let dispatch = demand
+        let requirement = demand
             .trait_dispatch()
             .expect("generic callable demand retains checked dispatch");
 
@@ -283,9 +283,6 @@ impl Compilation {
         let values = self.semantic_value_store()?;
         let binding_context = self.binding_context(cancellation)?;
         let contextual_self = codegen_instance_contextual_self(&binding_context, owner)?;
-
-        let requirement = crate::compilation::implementation::dispatch_requirement(&binding_context, dispatch)
-            .map_err(crate::compilation::product::realization::codegen_checker_error)?;
 
         let subject = requirement.subject();
         let application = requirement.trait_application();
@@ -317,14 +314,6 @@ impl Compilation {
         )?;
 
         let Some(witness) = witness else {
-            if dispatch.trait_default_requirement().is_some() {
-                return Err(ProductQueryFailure::missing(
-                    ProductQueryContext::ImplementationRequirement(requirement),
-                    ProductDataKind::ImplementationWitness,
-                )
-                .into());
-            }
-
             let intrinsic = demand.intrinsic().ok_or_else(|| {
                 ProductQueryFailure::missing(ProductQueryContext::CallSite(demand.site()), ProductDataKind::Intrinsic)
             })?;

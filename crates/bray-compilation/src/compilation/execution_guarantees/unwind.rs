@@ -189,12 +189,8 @@ impl Compilation {
     ) -> Result<UnwindBehavior, FactQueryError> {
         let target = match target {
             bray_checker::ExecutionDependencyTarget::Callable(target) => target,
-            bray_checker::ExecutionDependencyTarget::Requirement { callable, dispatch } => {
+            bray_checker::ExecutionDependencyTarget::Requirement { callable, requirement } => {
                 let binding = self.binding_context(cancellation)?;
-
-                let requirement = crate::compilation::implementation::dispatch_requirement(&binding, dispatch)
-                    .map_err(FactQueryError::from)?;
-
                 let callable = self.semantic_value_store()?.intern_callable_instance(callable)?;
 
                 let context = crate::compilation::checker::CompilationCheckerContext::new(binding);

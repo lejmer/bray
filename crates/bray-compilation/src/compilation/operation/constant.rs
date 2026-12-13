@@ -58,9 +58,7 @@ impl Compilation {
 
         let constraints = super::constraint::enclosing_generic_constraints(context, owner, diagnostics)?;
 
-        let requirements = Self::trait_constraint_requirements(&constraints, subject);
-
-        if let Some(dispatch) = requirements.get(&application) {
+        if super::access::is_constrained(&constraints, requirement) {
             let Some(target) =
                 self.resolve_constant_member(context, member.into(), application_data.substitution(), diagnostics)?
             else {
@@ -81,7 +79,7 @@ impl Compilation {
 
             let target = MemberTarget::new(member.into(), ty, [])
                 .with_constant_reference(term)
-                .with_trait_dispatch(*dispatch);
+                .with_trait_dispatch(requirement);
 
             return Ok(Some(SemanticResolution::new(
                 expression,

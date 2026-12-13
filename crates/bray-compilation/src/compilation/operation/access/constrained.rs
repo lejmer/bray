@@ -1,9 +1,9 @@
 use bray_binder::BindingQueryContext;
 use bray_symbols::{
-    AnySymbolId, CheckedConstraintKind, ExactSymbolId, GenericOwnerId, MemberLookupResult, SelfTypeContext,
-    TraitApplicationId, TraitCallableMemberSymbolId, TraitConstraintDispatch, TypeId,
+    AnySymbolId, CheckedConstraintKind, ExactSymbolId, GenericOwnerId, ImplementationRequirementKey,
+    MemberLookupResult, SelfTypeContext, TraitApplicationId, TraitCallableMemberSymbolId, TypeId,
 };
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use bray_bound_tree::{BoundExpression, BoundExpressionId, MemberTarget, SelectedOperation};
 use bray_diagnostics::DiagnosticBag;
@@ -111,18 +111,7 @@ impl Compilation {
             return Ok(None);
         };
 
-        self.resolve_constrained_trait_member_operation(
-            site,
-            receiver_type,
-            application,
-            TraitConstraintDispatch::trait_default(bray_symbols::ImplementationRequirementKey::new(
-                receiver_type,
-                application,
-            )),
-            member,
-            &[],
-            diagnostics,
-        )
+        self.resolve_constrained_trait_member_operation(site, receiver_type, application, member, &[], diagnostics)
     }
 
     pub(super) fn resolve_constrained_member_operation(
@@ -147,7 +136,15 @@ impl Compilation {
 
         let constraints = super::super::constraint::enclosing_generic_constraints(binding_context, owner, diagnostics)?;
 
-        let requirements = Self::trait_constraint_requirements(&constraints, receiver_type);
+        let requirements = constraints
+            .iter()
+            .filter_map(|constraint| match constraint.kind() {
+                CheckedConstraintKind::TraitSatisfaction { subject, application } if subject == receiver_type => {
+                    Some(application)
+                }
+                _ => None,
+            })
+            .collect::<BTreeSet<_>>();
 
         // A constant belongs to the type, so a value can't select it.
         let selects_constants = unit.view().is_compile_time_qualifier(receiver, Some(semantics.selections()));
@@ -155,7 +152,7 @@ impl Compilation {
         let mut matches = Vec::new();
         let mut inaccessible = DiagnosticBag::new();
 
-        for (application, dispatch) in requirements {
+        for application in requirements {
             let application_data = binding_context.semantic_values().trait_application_data(application);
 
             let MemberLookupResult::Found(member) = binding_context
@@ -184,14 +181,14 @@ impl Compilation {
                 continue;
             }
 
-            matches.push((dispatch, application, member));
+            matches.push((application, member));
         }
 
         if matches.is_empty() {
             *diagnostics = diagnostics.merged(&inaccessible);
         }
 
-        let [(dispatch, application, member)] = matches.as_slice() else {
+        let [(application, member)] = matches.as_slice() else {
             return Ok(None);
         };
 
@@ -213,30 +210,25 @@ impl Compilation {
             site,
             receiver_type,
             *application,
-            *dispatch,
             member,
             &constraints,
             diagnostics,
         )
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the operation subject, trait application, dispatch, and member are distinct semantic inputs"
-    )]
     pub(in crate::compilation::operation) fn resolve_constrained_trait_member_operation(
         &self,
         site: &OperationSite<'_, '_>,
         subject_type: TypeId,
         application: TraitApplicationId,
-        dispatch: TraitConstraintDispatch,
         member: TraitCallableMemberSymbolId,
-        constraints: &[(GenericOwnerId, bray_symbols::CheckedConstraint)],
+        constraints: &[bray_symbols::CheckedConstraint],
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
         let binding_context = site.binding_context;
         let expression = site.expression;
 
+        let requirement = ImplementationRequirementKey::new(subject_type, application);
         let application = binding_context.semantic_values().trait_application_data(application);
 
         let callable =
@@ -262,7 +254,7 @@ impl Compilation {
 
         let mut target = MemberTarget::new(member.into(), result_type, [])
             .with_callable(callable.instance, signature, defaults)
-            .with_trait_dispatch(dispatch);
+            .with_trait_dispatch(requirement);
 
         if let Some(template) = callable.template {
             target = target.with_callable_template(template);
@@ -275,25 +267,18 @@ impl Compilation {
             Some(SelectedOperation::Member(target)),
         )))
     }
+}
 
-    pub(in crate::compilation::operation) fn trait_constraint_requirements(
-        constraints: &[(GenericOwnerId, bray_symbols::CheckedConstraint)],
-        receiver_type: TypeId,
-    ) -> BTreeMap<TraitApplicationId, TraitConstraintDispatch> {
-        let mut requirements = BTreeMap::new();
-
-        for (generic_owner, constraint) in constraints {
-            let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
-                continue;
-            };
-
-            if subject == receiver_type {
-                requirements
-                    .entry(application)
-                    .or_insert_with(|| TraitConstraintDispatch::new(*generic_owner, constraint.ordinal()));
-            }
-        }
-
-        requirements
-    }
+/// Whether a constraint states a requirement, so the generic arguments select its implementation.
+pub(in crate::compilation::operation) fn is_constrained(
+    constraints: &[bray_symbols::CheckedConstraint],
+    requirement: ImplementationRequirementKey,
+) -> bool {
+    constraints.iter().any(|constraint| {
+        matches!(
+            constraint.kind(),
+            CheckedConstraintKind::TraitSatisfaction { subject, application }
+                if ImplementationRequirementKey::new(subject, application) == requirement
+        )
+    })
 }

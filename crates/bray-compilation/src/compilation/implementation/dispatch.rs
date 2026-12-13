@@ -1,41 +1,13 @@
-use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+use bray_binder::BindingQueryContext;
 
-use bray_symbols::{ExactSymbolId, ImplementationRequirementKey, SymbolQueryRequest};
+use bray_symbols::{ExactSymbolId, ImplementationRequirementKey};
 
 use super::fulfillment::{implementation_callable_instance, implementation_fulfillments};
 use crate::compilation::binder::CompilationBindingContext;
-use crate::compilation::checker::{checker_binder_error, checker_query_error};
+use crate::compilation::checker::checker_query_error;
 use crate::fact::FactQueryError;
 
 type CheckerQueryResult<T> = bray_checker::CheckerQueryResult<T, FactQueryError>;
-
-pub(in crate::compilation) fn dispatch_requirement(
-    binding_context: &CompilationBindingContext<'_>,
-    dispatch: bray_symbols::TraitConstraintDispatch,
-) -> CheckerQueryResult<ImplementationRequirementKey> {
-    match dispatch {
-        bray_symbols::TraitConstraintDispatch::TraitDefault(requirement) => Ok(requirement),
-        bray_symbols::TraitConstraintDispatch::Constraint { owner, ordinal } => {
-            let constraints = binding_context
-                .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::GenericConstraintsQuery>::new(owner))
-                .map_err(checker_binder_error)?;
-
-            Ok(constraints
-                .value()
-                .constraints()
-                .iter()
-                .find_map(|constraint| match constraint.kind() {
-                    bray_symbols::CheckedConstraintKind::TraitSatisfaction { subject, application }
-                        if constraint.ordinal() == ordinal =>
-                    {
-                        Some(ImplementationRequirementKey::new(subject, application))
-                    }
-                    _ => None,
-                })
-                .unwrap_or_else(|| panic!("dispatch_requirement must satisfy its checked construction contract")))
-        }
-    }
-}
 
 pub(in crate::compilation) fn witness_callable(
     binding_context: &CompilationBindingContext<'_>,

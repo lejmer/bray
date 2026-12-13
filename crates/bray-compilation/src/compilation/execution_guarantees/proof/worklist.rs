@@ -401,11 +401,7 @@ impl Compilation {
                 }
 
                 let target = self
-                    .execution_dependency_target(
-                        original,
-                        instance.map(|instance| instance.substitution()),
-                        cancellation,
-                    )?
+                    .execution_dependency_target(original, instance.map(|instance| instance.substitution()))?
                     .expect("checked named or opaque dependency normalizes to its semantic target");
 
                 if let Some((target, selected, body)) = self.selected_execution_target(

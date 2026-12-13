@@ -106,8 +106,6 @@ define_executable_template_fields! {
     PredicateConditionTypeCount => "Number of predicate condition types.";
     DefaultValueOwner => "Default-value owner category.";
     OutgoingOwner => "Outgoing owner category.";
-    TraitDispatch => "Trait constraint dispatch category.";
-    TraitConstraintOrdinal => "Ordinal of a trait constraint.";
     WitnessCount => "Number of implementation witnesses.";
     RuntimeRole => "Runtime ABI role.";
     FrameDescriptor => "Frame descriptor presence.";

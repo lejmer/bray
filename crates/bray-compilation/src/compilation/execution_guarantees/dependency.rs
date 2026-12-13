@@ -11,7 +11,7 @@ use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{CallableExecutionTarget, CallableInstanceId, GenericSubstitutionId, ImplementationRequirementKey};
 
 use super::imported::{ExecutionProofGraph, ExecutionProofOwner};
-use crate::compilation::{Compilation, implementation};
+use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// A new invocation must establish entry conditions. A checked proof edge has already done so.
@@ -25,7 +25,6 @@ impl Compilation {
         &self,
         target: ExecutionDependencyTarget,
         substitution: Option<GenericSubstitutionId>,
-        cancellation: &CancellationToken,
     ) -> Result<Option<CallableExecutionTarget>, FactQueryError> {
         let values = self.semantic_value_store()?;
 
@@ -50,12 +49,7 @@ impl Compilation {
                     .transpose()?
                     .unwrap_or(ty),
             )),
-            ExecutionDependencyTarget::Requirement { callable, dispatch } => {
-                let binding = self.binding_context(cancellation)?;
-
-                let requirement =
-                    implementation::dispatch_requirement(&binding, dispatch).map_err(FactQueryError::from)?;
-
+            ExecutionDependencyTarget::Requirement { callable, requirement } => {
                 let requirement = if let Some(parent) = substitution {
                     ImplementationRequirementKey::new(
                         values.substitute_type(requirement.subject(), parent)?,

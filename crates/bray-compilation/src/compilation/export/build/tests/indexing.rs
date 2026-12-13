@@ -227,7 +227,7 @@ fn constrained_index_defaults_preserve_abstract_dispatch() {
             .flat_map(|template| template.nodes())
             .any(|node| matches!(node.operation(),
                 InterfaceCheckedTemplateOperation::Index { call: Some(call), .. }
-                    if matches!(call.dispatch, bray_bound_tree::CheckedTemplateDispatch::Constraint { .. })
+                    if matches!(call.dispatch, bray_bound_tree::CheckedTemplateDispatch::Requirement(_))
             ))
     );
 

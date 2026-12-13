@@ -28,8 +28,6 @@ pub enum OperatorTarget {
         member: CallableInstanceData,
         /// The exact trait requirement supplied by the constraint.
         requirement: ImplementationRequirementKey,
-        /// The surrounding generic constraint that supplies dispatch.
-        dispatch: bray_symbols::TraitConstraintDispatch,
     },
 }
 
@@ -74,8 +72,6 @@ pub enum IndexTarget {
         member: CallableInstanceData,
         /// The exact trait requirement supplied by the constraint.
         requirement: ImplementationRequirementKey,
-        /// The surrounding generic constraint that supplies dispatch.
-        dispatch: bray_symbols::TraitConstraintDispatch,
     },
 }
 

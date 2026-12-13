@@ -188,7 +188,9 @@ pub(super) fn check_storage_accesses<C: CheckerRequestContext + ?Sized>(
             };
 
             let target = match call.dispatch() {
-                Some(dispatch) => crate::ExecutionDependencyTarget::Requirement { callable: call.callable(), dispatch },
+                Some(requirement) => {
+                    crate::ExecutionDependencyTarget::Requirement { callable: call.callable(), requirement }
+                }
                 None => bray_bound_tree::BoundCallableTarget::Declaration(call.callable()).into(),
             };
 
@@ -304,16 +306,18 @@ pub(super) fn invocation_dependency(
                 .invoked_callable(invocation)
                 .expect("invocation dependency retains its selected callable");
 
-            let dispatch = match selection {
+            let requirement = match selection {
                 Some(SemanticSelection::Operation(operation)) => match operation.operator_target() {
-                    Some(OperatorTarget::TraitConstraint { dispatch, .. }) => Some(dispatch),
+                    Some(OperatorTarget::TraitConstraint { requirement, .. }) => Some(requirement),
                     _ => match operation {
                         SelectedOperation::Index {
-                            target: bray_bound_tree::IndexTarget::TraitConstraint { dispatch, .. },
+                            target: bray_bound_tree::IndexTarget::TraitConstraint { requirement, .. },
                             ..
-                        } => Some(*dispatch),
+                        } => Some(*requirement),
                         SelectedOperation::Conversion(conversion) => match conversion.target() {
-                            bray_bound_tree::ConversionTarget::TraitConstraint { dispatch, .. } => Some(*dispatch),
+                            bray_bound_tree::ConversionTarget::TraitConstraint { requirement, .. } => {
+                                Some(*requirement)
+                            }
                             _ => None,
                         },
                         _ => None,
@@ -322,8 +326,8 @@ pub(super) fn invocation_dependency(
                 _ => None,
             };
 
-            match dispatch {
-                Some(dispatch) => crate::ExecutionDependencyTarget::Requirement { callable, dispatch },
+            match requirement {
+                Some(requirement) => crate::ExecutionDependencyTarget::Requirement { callable, requirement },
                 None => bray_bound_tree::BoundCallableTarget::Declaration(callable).into(),
             }
         }

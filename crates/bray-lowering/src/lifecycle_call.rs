@@ -12,7 +12,7 @@ use bray_symbols::{BorrowKind, TypeId};
 )]
 pub(crate) fn lower_lifecycle_call(
     callable: MirCallableReference,
-    dispatch: Option<bray_symbols::TraitConstraintDispatch>,
+    dispatch: Option<bray_symbols::ImplementationRequirementKey>,
     receiver_type: TypeId,
     place: MirPlace,
     borrow: Option<BorrowKind>,

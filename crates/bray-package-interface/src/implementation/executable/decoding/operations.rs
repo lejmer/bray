@@ -356,7 +356,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             4 => ConversionTarget::TraitConstraint {
                 member: self.callable_instance()?,
                 requirement: self.implementation_requirement()?,
-                dispatch: self.trait_dispatch()?,
             },
             5 => ConversionTarget::CVariadicPromotion,
             6 => ConversionTarget::NullablePresent,
