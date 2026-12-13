@@ -15,7 +15,7 @@ use bray_symbols::{
 
 use super::super::Compilation;
 use super::super::binder::{CompilationBindingContext, binding_query_error};
-use super::constraint::enclosing_generic_constraints;
+use super::constraint::{constraint_evidence, enclosing_generic_constraints};
 use super::model::OperationSite;
 use super::model::{OperationSubject, SemanticResolution};
 use super::signature::{member_callable_signature, substitute_callable_self};
@@ -67,14 +67,6 @@ impl Compilation {
         let subject = values.unborrowed_type(subject);
         let requirement = ImplementationRequirementKey::new(subject, *application);
 
-        let selected = self.implementation_selection_result_with_cancellation(requirement, context.cancellation())?;
-
-        diagnostics.add_range(selected.diagnostics().clone());
-
-        if selected.diagnostics().has_errors() {
-            return Ok(None);
-        }
-
         let owner = context
             .symbols()
             .symbol_for_key(unit.key().declared_owner())
@@ -83,6 +75,18 @@ impl Compilation {
         let constraints = enclosing_generic_constraints(context, owner, diagnostics)?;
 
         let constrained = super::access::is_constrained(&constraints, requirement);
+
+        let selected = self.implementation_selection_with_constraint_evidence(
+            requirement,
+            &constraint_evidence(&constraints),
+            context.cancellation(),
+        )?;
+
+        diagnostics.add_range(selected.diagnostics().clone());
+
+        if selected.diagnostics().has_errors() {
+            return Ok(None);
+        }
 
         if !matches!(selected.value(), ImplementationSelection::Selected(_)) && !constrained {
             diagnostics.add(unavailable_view_operation(

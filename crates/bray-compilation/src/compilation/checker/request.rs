@@ -343,6 +343,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .compilation()
             .embedded_constant_term_with_cancellation(occurrence, self.binding_context.cancellation())
             .map(|result| (*result).clone())
+            .map(|result| (*result).clone())
             .map_err(checker_query_error)
     }
 

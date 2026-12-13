@@ -89,7 +89,11 @@ impl Compilation {
             )));
         }
 
-        let Some(instance) = self.selected_trait_constant_instance(context, requirement, member, None, diagnostics)?
+        let evidence = super::constraint::constraint_evidence(&constraints);
+        let selected = self.selected_implementation(requirement, &evidence, context.cancellation())?;
+
+        let Some(instance) =
+            self.selected_trait_constant_instance(context, requirement, member, selected, diagnostics)?
         else {
             if !diagnostics.has_errors() {
                 diagnostics.add(super::query::member_selection_diagnostic(

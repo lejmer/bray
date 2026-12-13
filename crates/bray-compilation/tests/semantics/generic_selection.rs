@@ -364,3 +364,56 @@ fn explicit_generic_self_uses_the_enclosing_named_type() {
 
     assert!(!diagnostics.has_errors(), "{diagnostics:?}");
 }
+
+#[test]
+fn declared_constraints_select_implementations_for_types_built_from_a_parameter() {
+    let source = |constraint: &str| {
+        format!(
+            r#"
+                module app;
+
+                trait Size
+                {{
+                    const SIZE: u32;
+                    static func count() -> u32;
+                    func size() -> u32;
+                }}
+
+                struct Wrapper<T> {{ value: T; }}
+
+                impl Wrapper<T>(Size)
+                    with(T: Size)
+                {{
+                    const SIZE: u32 = 1;
+                    static func count() -> u32 {{ return 2; }}
+                    func size() -> u32 {{ return 3; }}
+                }}
+
+                func need<T>() with(T: Size) {{}}
+
+                func member<T>(value: &Wrapper<T>) -> u32 {constraint} {{ return value.size(); }}
+                func nested<T>(value: &Wrapper<Wrapper<T>>) -> u32 {constraint} {{ return value.size(); }}
+                func function<T>() -> u32 {constraint} {{ return Wrapper<T>(Size).count(); }}
+                func constant<T>() -> u32 {constraint} {{ return Wrapper<T>(Size).SIZE; }}
+                func argument<T>() {constraint} {{ need<Wrapper<Wrapper<T>>>(); }}
+            "#
+        )
+    };
+
+    let constrained = compilation(&source("with(T: Size)"));
+
+    assert!(
+        constrained.check_diagnostics().is_empty(),
+        "{:#?}",
+        constrained.check_diagnostics()
+    );
+
+    let unconstrained = compilation(&source(""));
+
+    for function in ["member", "nested", "function", "constant", "argument"] {
+        let key = source_function_body_key(&unconstrained, function);
+        let checked = unconstrained.semantic_selections(key).expect("a checked body has selections");
+
+        assert!(checked.diagnostics().has_errors(), "{function}");
+    }
+}
