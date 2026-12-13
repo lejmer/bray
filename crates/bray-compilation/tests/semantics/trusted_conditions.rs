@@ -421,3 +421,331 @@ trusted func release_twice<T>(pos pointer: DataPointer<T>)
         &[("release<T>(pointer, bytes = 64)", &["release<T>(pointer, 64)"])],
     );
 }
+
+/// A value that carries evidence, and code that asks for the evidence of one value.
+const CARRIERS: &str = r#"
+struct Permit { id: u8; seal: Marker; }
+
+trusted predicate good(id: u8);
+
+trusted func seal() -> Marker ensures(trusted live(owner = &result)) { return Marker {}; }
+trusted func permission() -> Permit ensures(trusted good(id = result.id)) { return { id = 1, seal = Marker {} }; }
+trusted func approve(pos id: u8) ensures(trusted good(id)) {}
+
+func inspect(pos marker: &Marker) requires(trusted live(owner = marker)) {}
+func use_id(pos id: u8) requires(trusted good(id)) {}
+func discard(pos permit: Permit) {}
+"#;
+
+#[test]
+fn evidence_about_a_value_moves_with_it() {
+    assert_unproven(
+        &format!(
+            r#"{CARRIERS}
+struct Holder {{ marker: Marker; count: u32; }}
+union Choice {{ Value(pos value: Marker); Empty; }}
+
+func variables() {{ let marker = seal(); let moved = marker; inspect(&moved); }}
+func parameters(pos marker: Marker) requires(trusted live(owner = &marker)) {{ let moved = marker; inspect(&moved); }}
+func tuples() {{ let pair = (1, seal()); inspect(&pair.1); let moved = pair.1; inspect(&moved); }}
+
+func fields()
+{{
+    let holder: Holder = {{ marker = seal(), count = 1 }};
+
+    inspect(&holder.marker);
+
+    let moved = holder.marker;
+
+    inspect(&moved);
+}}
+
+func yielded() {{ let moved = {{ let marker = seal(); inspect(&marker); yield marker; }}; inspect(&moved); }}
+
+func caught()
+{{
+    let sealed = catch {{ yield seal(); }};
+
+    match consume sealed {{ case Ok(marker) {{ inspect(&marker); }} case Error(_) {{}} }}
+}}
+
+func elements() {{ let [left, right] = [seal(), seal()]; inspect(&left); inspect(&right); }}
+
+func variants()
+{{
+    let choice: Choice = .Value(seal());
+
+    match consume choice {{ case .Value(marker) {{ inspect(&marker); }} case .Empty {{}} }}
+}}
+
+func replaced() {{ let mut marker = seal(); marker = Marker {{}}; inspect(&marker); }}
+"#
+        ),
+        &[("inspect(&marker)", &[])],
+    );
+}
+
+#[test]
+fn equal_contents_are_not_the_same_owner() {
+    assert_unproven(
+        &format!(
+            r#"{CARRIERS}
+func markers() {{ let sealed = seal(); let other = Marker {{}}; inspect(&other); inspect(&sealed); }}
+
+trusted predicate ready(value: &u8);
+func wait(pos value: &u8) requires(trusted ready(value)) {{}}
+
+func scalars(pos first: u8, pos second: u8)
+    requires(first == second, trusted ready(&first))
+{{
+    wait(&second);
+    wait(&first);
+}}
+"#
+        ),
+        &[("inspect(&other)", &[]), ("wait(&second)", &[])],
+    );
+}
+
+#[test]
+fn a_copied_part_has_its_evidence_while_its_owner_is_whole() {
+    assert_unproven(
+        &format!(
+            r#"{CARRIERS}
+func kept() {{ let permit = permission(); let id = permit.id; use_id(id); discard(permit); }}
+
+func moved()
+{{
+    let permit = permission();
+    let id = permit.id;
+    let second = permit;
+
+    use_id(id);
+    use_id(second.id);
+}}
+
+func discarded()
+{{
+    let permit = permission();
+    let id = permit.id;
+
+    discard(permit);
+    use_id(id);
+}}
+
+func out_of_scope() {{ let late = {{ let permit = permission(); yield permit.id; }}; use_id(late); }}
+
+func replaced()
+{{
+    let mut permit = permission();
+
+    permit = {{ id = 1, seal = Marker {{}} }};
+    use_id(permit.id);
+}}
+
+func without_owner() {{ let id: u8 = 1; approve(id); use_id(id); use_id(1); }}
+"#
+        ),
+        &[
+            ("use_id(id)", &["discard(permit)"]),
+            ("use_id(late)", &[]),
+            ("use_id(permit.id)", &[]),
+        ],
+    );
+}
+
+#[test]
+fn evidence_from_one_path_holds_where_execution_took_that_path() {
+    assert_unproven(
+        &format!(
+            r#"{CARRIERS}
+func every_path(pos condition: bool)
+{{
+    let marker = if condition {{ yield seal(); }} else {{ yield seal(); }};
+
+    inspect(&marker);
+}}
+
+func chosen(pos condition: bool)
+{{
+    let left = seal();
+    let right = seal();
+    let marker = if condition {{ yield left; }} else {{ yield right; }};
+
+    inspect(&marker);
+}}
+
+func exchanged(pos condition: bool)
+{{
+    let mut permit = permission();
+    let other = permission();
+
+    if condition {{ permit = other; }}
+
+    use_id(permit.id);
+}}
+
+func present(pos condition: bool)
+{{
+    let marker: Marker? = if condition {{ yield seal(); }} else {{ yield none; }};
+
+    unrelated();
+
+    match consume marker {{ case ?sealed {{ inspect(&sealed); }} case none {{}} }}
+}}
+
+func later(pos condition: bool)
+{{
+    let marker = if condition {{ yield seal(); }} else {{ yield Marker {{}}; }};
+
+    if condition {{ inspect(&marker); }} else {{ inspect((&marker)); }}
+}}
+"#
+        ),
+        &[("inspect((&marker))", &[])],
+    );
+}
+
+#[test]
+fn a_loop_keeps_evidence_that_every_round_establishes() {
+    assert_unproven(
+        &format!(
+            r#"{CARRIERS}
+func renewed(pos count: usize)
+{{
+    let mut marker = seal();
+    let mut index: usize = 0;
+
+    while index < count {{ inspect(&marker); marker = seal(); index += 1; }}
+
+    inspect(&marker);
+}}
+
+func untouched(pos count: usize)
+{{
+    let marker = seal();
+    let mut index: usize = 0;
+
+    while index < count {{ inspect(&marker); index += 1; }}
+
+    let moved = marker;
+
+    inspect(&moved);
+}}
+
+func lost(pos count: usize)
+{{
+    let mut last = seal();
+    let mut index: usize = 0;
+
+    while index < count {{ inspect(&last); last = Marker {{}}; index += 1; }}
+}}
+"#
+        ),
+        &[("inspect(&last)", &[])],
+    );
+}
+
+#[test]
+fn a_missing_condition_is_reported_where_the_body_first_needs_it() {
+    assert_unproven(
+        &format!(
+            r#"{CARRIERS}
+func twice() {{ let marker = Marker {{}}; inspect(&marker); inspect((&marker)); }}
+
+func on_one_path(pos condition: bool)
+{{
+    let other = Marker {{}};
+
+    if condition {{ inspect(&other); }}
+
+    inspect((&other));
+}}
+"#
+        ),
+        &[
+            ("inspect(&marker)", &[]),
+            ("inspect(&other)", &[]),
+            ("inspect((&other))", &[]),
+        ],
+    );
+}
+
+#[test]
+fn a_pointer_to_a_variable_is_of_no_use_after_its_scope() {
+    assert_unproven(
+        r#"
+trusted func caller() -> u8 uses(raw_memory, unchecked_init)
+{
+    let mut pointer = core.memory.null<u8>();
+
+    {
+        let mut value: u8 = 1;
+
+        pointer = core.memory.address_of_mut<u8>(&mut value);
+        trusted core.memory.write<u8>(pointer, 2);
+    };
+
+    return trusted core.memory.read<u8>(pointer);
+}
+"#,
+        &[("core.memory.read<u8>(pointer)", &[])],
+    );
+}
+
+#[test]
+fn evidence_reaches_through_stored_references() {
+    assert_unproven(
+        &format!(
+            r#"{CARRIERS}
+struct View {{ mut marker: &Marker; mut count: u32; }}
+
+func passed(pos viewer: &View) requires(trusted live(owner = viewer.marker)) {{ inspect(viewer.marker); }}
+
+func written(pos viewer: &mut View) requires(trusted live(owner = viewer.marker))
+{{
+    viewer.count = 1;
+    inspect(viewer.marker);
+}}
+
+func copied(pos viewer: &mut View) requires(trusted live(owner = viewer.marker))
+{{
+    let marker = viewer.marker;
+
+    inspect(marker);
+}}
+
+func other(pos first: &View, pos second: &View) requires(trusted live(owner = first.marker))
+{{
+    inspect(second.marker);
+}}
+"#
+        ),
+        &[("inspect(second.marker)", &[])],
+    );
+}
+
+#[test]
+fn evidence_about_a_range_covers_a_shorter_one_in_an_alternative() {
+    assert_unproven(
+        r#"
+trusted func fill(pos pointer: DataPointer<u8>, count: usize)
+    requires(count == 0 || trusted core.memory.valid_write<u8>(pointer = pointer, count = count))
+{
+}
+
+func shorter(pos pointer: DataPointer<u8>, extent: usize, count: usize)
+    requires(count <= extent, trusted core.memory.valid_write<u8>(pointer = pointer, count = extent))
+{
+    fill(pointer, count = count);
+}
+
+func longer(pos pointer: DataPointer<u8>, extent: usize, count: usize)
+    requires(count >= extent, trusted core.memory.valid_write<u8>(pointer = pointer, count = extent))
+{
+    fill(pointer, count = count + 0);
+}
+"#,
+        &[("fill(pointer, count = count + 0)", &[])],
+    );
+}

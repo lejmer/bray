@@ -78,7 +78,8 @@ impl TermAnalysis<'_> {
         stored: Option<&ExecutionCondition>,
     ) -> bool {
         let Some(referent) = self.referent(state, storage, projections) else {
-            let root = self.facts.move_paths().root(storage);
+            let paths = self.facts.move_paths();
+            let root = paths.root(paths.named(storage, projections).0);
 
             // The borrow of a known place keeps its name, because that says nothing about what the place holds.
             if borrow_name(&self.read(state, root)).is_none() {
@@ -133,10 +134,7 @@ impl TermAnalysis<'_> {
 
         let (storage, projections) = paths.named(storage, projections);
 
-        let Some(reference) = projections
-            .iter()
-            .position(|projection| *projection.kind() == MirProjectionKind::Dereference)
-        else {
+        let Some(reference) = projections.iter().position(is_dereference) else {
             let (path, tracked) = paths.leading_to(storage, &projections);
 
             let (root, named, parts) = self.parts(path);
@@ -156,9 +154,11 @@ impl TermAnalysis<'_> {
 
         let path = paths.exact(storage, before)?;
 
-        if !matches!(self.constants.type_data(paths.ty(path)), TypeData::Borrow { .. })
-            || is_behind_reference(&behind[1..])
-        {
+        // A raw pointer says nothing about what it addresses.
+        if behind.iter().any(|projection| {
+            is_dereference(projection)
+                && !matches!(self.constants.type_data(projection.source_type()), TypeData::Borrow { .. })
+        }) {
             return None;
         }
 
@@ -177,14 +177,18 @@ impl TermAnalysis<'_> {
 
         let (root, named, whole) = self.parts(reached);
 
-        let parts = behind[1..]
+        // The term of a reference stands for what it reaches, so the parts behind another reference follow on.
+        let reachable = behind
             .iter()
-            .map_while(|projection| component(projection.kind()))
+            .take_while(|projection| is_dereference(projection) || component(projection.kind()).is_some())
             .collect::<Vec<_>>();
 
-        let slice = matches!(self.constants.type_data(behind[parts.len()].result_type()), TypeData::Slice(_));
+        let parts = reachable.iter().filter_map(|projection| component(projection.kind())).collect();
+        let last = reachable.last().expect("the part behind a reference starts with the reference");
 
-        let exact = !slice && parts.len() == behind[1..].len();
+        let slice = matches!(self.constants.type_data(last.result_type()), TypeData::Slice(_));
+
+        let exact = !slice && reachable.len() == behind.len();
 
         (named == reached).then_some(Referent {
             root,
@@ -192,8 +196,12 @@ impl TermAnalysis<'_> {
             parts,
             direct: false,
             slice,
-            followed: borrowed.is_some(),
+            followed: borrowed.is_some() && !is_behind_reference(&behind[1..]),
             exact,
         })
     }
+}
+
+fn is_dereference(projection: &MirProjection) -> bool {
+    *projection.kind() == MirProjectionKind::Dereference
 }

@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use bray_bound_tree::{BoundUnitKey, LifecycleCallable, StoragePlan};
+use bray_binder::SymbolQueryProvider;
+use bray_bound_tree::{BoundUnitKey, BoundUnitKind, LifecycleCallable, StoragePlan};
 use bray_checker::body::{
-    BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes, FinalizerPromise,
-    Obligations, PredicateCondition, accesses_union_payload, calls_with_requirements, calls_with_trusted_requirements,
-    changed_inputs, cleanup_plan, escaping_borrows, has_raw_accesses, raw_accesses, rejected_accesses,
-    unproven_requirement_diagnostics,
+    BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes,
+    FinalizerPromise, Obligations, PredicateCondition, accesses_union_payload, calls_with_requirements,
+    calls_with_trusted_requirements, changed_inputs, cleanup_plan, escaping_borrows, has_raw_accesses, raw_accesses,
+    rejected_accesses, trusted_predicates, unproven_requirement_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, rejected_access_diagnostics,
@@ -15,22 +16,25 @@ use bray_checker::{
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticOwnedInputChange};
 use bray_ir::{
-    MirBlockId, MirCleanupPlan, MirCleanupScalars, MirFieldReference, MirOperand, MirOperationKind,
+    MirBlockId, MirCleanupPlan, MirCleanupScalars, MirFieldReference, MirOperand, MirOperationId, MirOperationKind,
     MirPredicateReference, MirProjection, MirProjectionKind, MirUnit,
 };
 use bray_lowering::CompileTimeUnit;
 use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
-    BorrowKind, CallableSymbolId, ConstantValueData, ConstantValueKind, DeclaredCopyContract, DeclaredStorageShape,
-    ExecutionProperty, IntegerConstant, NamedTypeSymbolId, SemanticValueStore, SemanticValueStoreError, StructSymbolId,
-    SymbolGraph, SymbolOrdinal, TypeAssociatedLifecycleSlot, TypeData, TypeId,
+    BorrowKind, CallFacts, CallableSymbolId, ConstantValueData, ConstantValueKind, DeclaredCopyContract,
+    DeclaredStorageShape, ExecutionProperty, IntegerConstant, NamedTypeSymbolId, PredicateInstanceData,
+    PredicateSignatureTemplateQuery, SemanticValueStore, SemanticValueStoreError, StructSymbolId, SymbolGraph,
+    SymbolOrdinal, SymbolQueryRequest, TypeAssociatedLifecycleSlot, TypeData, TypeId,
 };
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
 use super::borrows::{TypeContents, declared_callee};
 use super::clauses::OwnClauses;
+use crate::compilation::binder::binding_query_error;
 use crate::compilation::checker::CompilationCheckerContext;
+use crate::compilation::template::predicate_template_inputs;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// What the body check derives from a body before it decides anything.
@@ -43,6 +47,8 @@ pub(super) struct BodyAnalysis<'a> {
     pub(super) terms: &'a BodyTerms<'a>,
     /// What each predicate that the body evaluates says to a proof.
     pub(super) predicates: &'a HashMap<MirPredicateReference, PredicateCondition>,
+    /// What is known about the value of each argument and field that the body leaves to a default.
+    pub(super) defaults: &'a BTreeMap<MirOperationId, CallFacts>,
 }
 
 /// What the body check decides about a body without errors.
@@ -97,12 +103,20 @@ impl Compilation {
         let own = self.body_callable(key)?;
         let declared = self.declared_borrows(&mir, own, cancellation)?;
 
+        // A default can depend on itself through the arguments that its calls omit, so it doesn't look into them.
+        let defaults = if key.kind() == BoundUnitKind::RuntimeDefault {
+            BTreeMap::new()
+        } else {
+            self.default_values(&mir, cancellation)?
+        };
+
         let rules = BorrowRules {
             carries_borrows: &|ty| types.any.known(ty),
             names_borrows: &|ty| types.named.known(ty),
             leads_to_borrows: &|ty| types.stored.known(ty),
             is_raw_pointer: &|ty| symbols.type_representation(constants, ty) == Some(RepresentationRole::RawPointer),
             declared: &|call| declared_callee(call).map(|callee| Arc::clone(&declared[&callee])),
+            default_changes_inputs: &|id| defaults.get(&id).is_none_or(CallFacts::changes_inputs),
             body: own.map(|own| &*declared[&own]),
         };
 
@@ -131,6 +145,7 @@ impl Compilation {
             loans: &loans,
             terms: &terms,
             predicates: &predicates,
+            defaults: &defaults,
         })?;
 
         Ok((mir, checked))
@@ -143,7 +158,7 @@ impl Compilation {
         storage: &StoragePlan,
         cancellation: &CancellationToken,
     ) -> Result<Result<Elaboration, DiagnosticBag>, FactQueryError> {
-        let BodyAnalysis { mir, own, facts, loans, terms, predicates } = *analysis;
+        let BodyAnalysis { mir, own, facts, loans, terms, predicates, .. } = *analysis;
         let constants = self.semantic_value_store()?;
 
         // A value that ends by its parts is a destructor's receiver or one the body moves parts out of, so only those
@@ -256,8 +271,11 @@ impl Compilation {
             // Only trusted evidence speaks of raw memory.
             let types = if calls_with_trusted_requirements(mir) {
                 let pointer_free = self.pointer_free_types(types.described())?;
+                let parameters = self.trusted_predicate_parameters(mir, &clauses, cancellation)?;
 
-                types.with_pointer_free(pointer_free)
+                self.check_unit(key, cancellation, |request| {
+                    types.with_trusted(request, pointer_free, parameters)
+                })?
             } else {
                 types
             };
@@ -408,6 +426,36 @@ impl Compilation {
         }
 
         Ok(errors)
+    }
+
+    /// Returns the types of the parameters of each trusted predicate that a body and its calls speak of.
+    fn trusted_predicate_parameters(
+        &self,
+        mir: &MirUnit,
+        clauses: &BodyClauses<'_>,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeMap<PredicateInstanceData, Vec<TypeId>>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let context = self.binding_context(cancellation)?;
+
+        trusted_predicates(values, mir, clauses)
+            .map_err(FactQueryError::SemanticValueStore)?
+            .into_iter()
+            .map(|predicate| {
+                let signature = context
+                    .resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(
+                        predicate.definition(),
+                    ))
+                    .map_err(binding_query_error)?;
+
+                let parameters = predicate_template_inputs(self, signature.value(), Vec::new())?
+                    .into_iter()
+                    .map(|input| Ok(values.substitute_type(input.ty, predicate.substitution())?))
+                    .collect::<Result<_, FactQueryError>>()?;
+
+                Ok((predicate, parameters))
+            })
+            .collect()
     }
 
     /// Returns those of some types whose values lead to no raw memory.

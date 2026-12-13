@@ -33,6 +33,7 @@ pub use accesses::{
 };
 pub use callees::{
     CalledBody, ConstantCallee, KnownCallees, called_constants, constant_facts, declared_facts, selection_facts,
+    trusted_predicates,
 };
 pub use cleanup::{PathCleanup, ValueEnd, cleanup_order};
 pub use completion::changed_inputs;

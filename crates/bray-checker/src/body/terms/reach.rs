@@ -18,8 +18,7 @@ use crate::body::loans::{BodyLoans, LoanAnalysis, LoanId, LoanState, Loans, is_b
 /// Code can write to storage of the body only through a mutable borrow that it gets, through a raw pointer, or because
 /// the storage is static. What a shared borrow reaches stays as it is while the borrow is in use.
 pub(super) struct Reach {
-    /// The places that any other code may change, because they are static or the body makes a raw pointer into them. Each
-    /// is a storage, or everything that a reference in one reaches.
+    /// The places that any other code may change, because they are static or the body makes a raw pointer to them.
     pub(super) exposed: Box<[MirPlace]>,
     /// The loans that each location may write through.
     written: HashMap<BodyLocation, Box<[LoanId]>>,
@@ -67,6 +66,12 @@ impl Reach {
 
                         if others || points {
                             analysis.add_operation_loans(state, operation, &mut reached);
+                        }
+
+                        if evaluates_default(operation) && (loans.rules.default_changes_inputs)(id) {
+                            for loan in reached.iter().collect::<Vec<_>>() {
+                                state.add_storage_loans(loans, loans.loan(loan).place().storage(), &mut reached);
+                            }
                         }
 
                         if points {
@@ -174,26 +179,38 @@ fn idle_cleanups(unit: &MirUnit, facts: &BodyFacts, body: &BodyLoans<'_>) -> Has
     idle
 }
 
-/// Returns everything that a raw pointer into a place may reach: the storage, or what the first reference on the way to
-/// the place reaches.
+/// Returns everything that a raw pointer to a place may reach: the place itself, or the whole sequence when it is an
+/// element, because an offset leads from one element to another.
 fn pointed_into(unit: &MirUnit, place: &MirPlace) -> MirPlace {
-    let reference = place
-        .projections()
-        .iter()
-        .position(|projection| *projection.kind() == MirProjectionKind::Dereference);
+    let is_element = |projection: &MirProjection| {
+        matches!(
+            projection.kind(),
+            MirProjectionKind::ElementFromStart(_)
+                | MirProjectionKind::ElementFromEnd(_)
+                | MirProjectionKind::Index(_)
+                | MirProjectionKind::Slice { .. }
+        )
+    };
 
-    match reference {
-        Some(reference) => MirPlace::new(
-            place.storage(),
-            place.projections()[..=reference].iter().cloned(),
-            place.projections()[reference].result_type(),
-        ),
-        None => {
-            let storage = unit.storage(place.storage()).expect("a loan's storage belongs to its body");
+    let projections = place.projections();
 
-            MirPlace::new(place.storage(), [], storage.ty())
-        }
-    }
+    let Some(element) = projections.iter().position(is_element) else {
+        return place.clone();
+    };
+
+    let before = &projections[..element];
+
+    let storage = || {
+        unit.storage(place.storage())
+            .expect("a loan's storage belongs to its body")
+            .ty()
+    };
+
+    MirPlace::new(
+        place.storage(),
+        before.iter().cloned(),
+        before.last().map_or_else(storage, MirProjection::result_type),
+    )
 }
 
 /// Adds the loans through which a change of a place writes: those of the reference on the way to it, and when other
@@ -258,6 +275,12 @@ fn other_code(operation: &MirOperationKind) -> OtherCode {
     } else {
         OtherCode::None
     }
+}
+
+/// Whether an operation evaluates a default value. It borrows the inputs before it to look at them, but the default can
+/// write through a mutable reference in one, as if it held the input itself.
+pub(in crate::body) fn evaluates_default(operation: &MirOperationKind) -> bool {
+    matches!(operation, MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::DefaultValue { .. }))
 }
 
 /// Whether a callee promises to change nothing that its caller can reach.

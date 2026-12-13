@@ -234,7 +234,9 @@ fn condition<C: CheckerRequestContext + ?Sized>(
                 (*variant).into(),
             )?),
         },
-        crate::ExecutionConditionKind::BodyValue(..) | crate::ExecutionConditionKind::Unknown => Condition::Unknown,
+        crate::ExecutionConditionKind::BodyValue(..)
+        | crate::ExecutionConditionKind::BodyOwner(..)
+        | crate::ExecutionConditionKind::Unknown => Condition::Unknown,
         crate::ExecutionConditionKind::Discriminant(value) | crate::ExecutionConditionKind::Descriptor(_, value) => {
             condition(scope, value, budget)?
         }

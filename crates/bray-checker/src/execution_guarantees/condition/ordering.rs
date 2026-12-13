@@ -52,7 +52,9 @@ impl ConditionNode {
             (C::Input(a), C::Input(b)) => a.cmp(b),
             (C::Expression(a), C::Expression(b)) | (C::ScopedCapability(a), C::ScopedCapability(b)) => a.cmp(b),
             (C::Result, C::Result) | (C::Unknown, C::Unknown) => Ordering::Equal,
-            (C::BodyValue(a, a_type), C::BodyValue(b, b_type)) => a.cmp(b).then_with(|| a_type.cmp(b_type)),
+            (C::BodyValue(a, a_type), C::BodyValue(b, b_type)) | (C::BodyOwner(a, a_type), C::BodyOwner(b, b_type)) => {
+                a.cmp(b).then_with(|| a_type.cmp(b_type))
+            }
             (C::Tagged(tag, a), C::Tagged(other_tag, b)) | (C::VariantTest(tag, a), C::VariantTest(other_tag, b)) => {
                 tag.cmp(other_tag).then_with(|| child(a, b))
             }
@@ -145,6 +147,7 @@ impl ConditionNode {
                 | C::ScopedCapability(_)
                 | C::Result
                 | C::BodyValue(..)
+                | C::BodyOwner(..)
                 | C::Unknown
                 | C::Tagged(..)
                 | C::VariantTest(..)

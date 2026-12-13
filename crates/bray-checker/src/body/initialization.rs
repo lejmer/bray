@@ -217,7 +217,7 @@ impl ForwardAnalysis for InitializationAnalysis<'_> {
 }
 
 /// Storage the caller, the runtime or the program provides holds a value when the body starts.
-const fn starts_initialized(kind: &MirStorageKind) -> bool {
+pub(super) const fn starts_initialized(kind: &MirStorageKind) -> bool {
     match kind {
         MirStorageKind::Parameter(_)
         | MirStorageKind::BorrowedParameter(_)

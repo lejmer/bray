@@ -1,5 +1,6 @@
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use bray_bound_tree::{
@@ -19,9 +20,10 @@ use super::reach::{OtherCode, Reach, changes, stops_the_body};
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
 use crate::body::facts::BodyFacts;
-use crate::body::loans::{BodyLoans, is_behind_reference};
+use crate::body::initialization::starts_initialized;
+use crate::body::loans::{BodyLoans, is_behind_reference, reference_depth};
 use crate::body::operators::{binary_operator, unary_operator};
-use crate::body::parts::{components, overlay, part_of, pattern_component, step_component, with_elements, with_part};
+use crate::body::parts::{component, overlay, part_of, pattern_component, step_component, with_elements, with_part};
 use crate::body::paths::{MovePathId, PathReach};
 use crate::execution_guarantees::{decode_condition, is_arithmetic};
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -53,22 +55,34 @@ impl TermState {
     }
 }
 
+/// What equal terms say about two values.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Reading {
+    /// The values contain the same.
+    Contents,
+    /// They are one value with one owner. A copy is another value, and so is a constant each time the body uses it. A
+    /// place that holds no value has the unknown term.
+    Owners,
+}
+
 /// Finds the term of each storage read and value, so facts about one read apply to every read of the same value.
 ///
 /// A storage keeps the term of what was last stored in it, and a write to one part replaces only that part of the term.
 /// A write the check doesn't follow gives the part a new opaque name, and so does a point where paths that hold
 /// different terms meet. The term of a value that holds a reference stands for what the reference reaches too. Other
 /// code and writes behind references change only what the loans that they get can reach.
+#[derive(Clone)]
 pub struct TermAnalysis<'body> {
+    reading: Reading,
     pub(super) unit: &'body MirUnit,
     pub(super) facts: &'body BodyFacts,
     pub(super) constants: &'body SemanticValueStore,
     conditions: &'body dyn Fn(&MirPredicateReference) -> Option<PredicateCondition>,
     pub(super) body: &'body BodyLoans<'body>,
     /// The storages that hold a reference through which the body borrows a place again.
-    reborrowed: HashSet<MovePathId>,
+    reborrowed: Rc<HashSet<MovePathId>>,
     /// Found when the solver first needs it, because most bodies need no terms.
-    reach: OnceCell<Reach>,
+    reach: Rc<OnceCell<Reach>>,
 }
 
 impl<'body> TermAnalysis<'body> {
@@ -95,14 +109,20 @@ impl<'body> TermAnalysis<'body> {
             .collect();
 
         Self {
+            reading: Reading::Contents,
             unit,
             facts,
             constants,
             conditions,
             body,
-            reborrowed,
-            reach: OnceCell::new(),
+            reborrowed: Rc::new(reborrowed),
+            reach: Rc::default(),
         }
+    }
+
+    /// Returns the analysis of the same body whose terms tell owners apart.
+    pub(super) fn of_owners(&self) -> Self {
+        Self { reading: Reading::Owners, ..self.clone() }
     }
 
     pub(super) fn reach(&self) -> &Reach {
@@ -115,10 +135,12 @@ impl<'body> TermAnalysis<'body> {
             MirOperand::Value(value) => state.values[slot(value.slot())]
                 .clone()
                 .unwrap_or_else(|| self.opaque_value(*value)),
+            MirOperand::Copy(place) => self
+                .place(state, place)
+                .map_or_else(ExecutionCondition::unknown, |term| self.copied(term, place.ty())),
+            MirOperand::Move(place) => self.place(state, place).unwrap_or_else(ExecutionCondition::unknown),
+            _ if self.reading == Reading::Owners => ExecutionCondition::unknown(),
             MirOperand::Constant { value, .. } => constant_term(self.constants, *value),
-            MirOperand::Copy(place) | MirOperand::Move(place) => {
-                self.place(state, place).unwrap_or_else(ExecutionCondition::unknown)
-            }
             MirOperand::Immediate { value: MirImmediateValue::Boolean(value), .. } => {
                 ExecutionCondition::boolean(*value)
             }
@@ -133,6 +155,24 @@ impl<'body> TermAnalysis<'body> {
         }
     }
 
+    /// Returns the term of a copy of a value. The copy of a reference or of a pointer to a place of the body still leads
+    /// to the same place.
+    fn copied(&self, term: ExecutionCondition, ty: TypeId) -> ExecutionCondition {
+        let leads_to_place = || {
+            matches!(self.constants.type_data(ty), TypeData::Borrow { .. })
+                || matches!(
+                    term.kind(),
+                    ExecutionConditionKind::BodyValue(BodyValueName::Address(_) | BodyValueName::ReborrowAddress(_), _)
+                )
+        };
+
+        if self.reading == Reading::Contents || leads_to_place() {
+            term
+        } else {
+            ExecutionCondition::unknown()
+        }
+    }
+
     /// Returns what a place holds, when terms can name it. The term of a reference stands for what it reaches. The body
     /// need not name the place itself, as when a part of a value ends with the rest of it.
     pub(super) fn place(&self, state: &TermState, place: &MirPlace) -> Option<ExecutionCondition> {
@@ -140,31 +180,17 @@ impl<'body> TermAnalysis<'body> {
 
         let (storage, projections) = paths.named(place.storage(), place.projections());
 
-        let reference = projections
+        projections
             .iter()
-            .position(|projection| *projection.kind() == MirProjectionKind::Dereference)
-            .unwrap_or(projections.len());
+            .try_fold(self.part(state, paths.root(storage), &[]), |held, projection| {
+                if *projection.kind() != MirProjectionKind::Dereference {
+                    return Some(part_of(&held, component(projection.kind())?));
+                }
 
-        let (inside, behind) = projections.split_at(reference);
-
-        let held = self.part(state, paths.root(storage), &components(inside)?);
-
-        let Some((dereference, behind)) = behind.split_first() else {
-            return Some(held);
-        };
-
-        // A raw pointer says nothing about what it addresses.
-        if !matches!(self.constants.type_data(dereference.source_type()), TypeData::Borrow { .. }) {
-            return None;
-        }
-
-        let behind = components(behind)?;
-
-        Some(
-            behind
-                .iter()
-                .fold(self.observed(state, held), |term, part| part_of(&term, *part)),
-        )
+                // A raw pointer says nothing about what it addresses.
+                matches!(self.constants.type_data(projection.source_type()), TypeData::Borrow { .. })
+                    .then(|| self.observed(state, held))
+            })
     }
 
     pub(super) fn opaque_value(&self, value: MirValueId) -> ExecutionCondition {
@@ -191,10 +217,11 @@ impl<'body> TermAnalysis<'body> {
     ) -> ExecutionCondition {
         let term = match operation.kind() {
             // A number that a body calculates may not fit its type, so it has a name of its own.
-            MirOperationKind::Binary { .. } | MirOperationKind::Unary { .. } => self
-                .applied(state, operation)
-                .filter(|(operator, _)| !is_arithmetic(*operator))
-                .map(|(_, term)| term),
+            MirOperationKind::Binary { .. } | MirOperationKind::Unary { .. } if self.reading == Reading::Contents => {
+                self.applied(state, operation)
+                    .filter(|(operator, _)| !is_arithmetic(*operator))
+                    .map(|(_, term)| term)
+            }
             MirOperationKind::Convert { operand, conversion } => match conversion.target() {
                 ConversionTarget::Identity | ConversionTarget::CallableContract => Some(self.operand(state, operand)),
                 ConversionTarget::NullablePresent => Some(self.present(state, operand, result)),
@@ -206,12 +233,15 @@ impl<'body> TermAnalysis<'body> {
             MirOperationKind::PatternProjection {
                 subject,
                 projection,
-                operation: PatternOperation::Observe | PatternOperation::Consume | PatternOperation::Copy,
-            } if !self.is_borrow(subject) => {
-                pattern_component(*projection).map(|part| part_of(&self.operand(state, subject), part))
-            }
+                operation: operation @ (PatternOperation::Observe | PatternOperation::Consume | PatternOperation::Copy),
+            } if !self.is_borrow(subject) => pattern_component(*projection)
+                .map(|part| part_of(&self.operand(state, subject), part))
+                .map(|term| match operation {
+                    PatternOperation::Copy => self.copied(term, self.value_type(result)),
+                    _ => term,
+                }),
             MirOperationKind::Memory(memory) => self.address(state, memory, result),
-            MirOperationKind::Call(call) => self.predicate(state, call),
+            MirOperationKind::Call(call) if self.reading == Reading::Contents => self.predicate(state, call),
             _ => None,
         };
 
@@ -256,13 +286,22 @@ impl<'body> TermAnalysis<'body> {
             return None;
         }
 
-        match self.facts.move_paths().exact(place.storage(), place.projections()) {
-            Some(path) => Some(body_value(BodyValueName::Borrow(path), ty)),
-            None => self
-                .place(state, place)
-                .filter(|held| !held.is_unknown())
-                .map(|_| body_value(BodyValueName::Reborrow(operation), ty)),
+        let paths = self.facts.move_paths();
+
+        if let Some(path) = paths.exact(place.storage(), place.projections()) {
+            return Some(body_value(BodyValueName::Borrow(path), ty));
         }
+
+        let (_, projections) = paths.named(place.storage(), place.projections());
+
+        let held = self.place(state, place).filter(|held| !held.is_unknown())?;
+
+        // A name for the place would change its meaning with each reference on the way to it.
+        Some(if reference_depth(&projections) > 1 {
+            held
+        } else {
+            body_value(BodyValueName::Reborrow(operation), ty)
+        })
     }
 
     /// Returns the place that an operation of the body borrows.
@@ -487,6 +526,43 @@ impl<'body> TermAnalysis<'body> {
         self.replace(state, root, &parts, term);
     }
 
+    /// Leaves no value in a place, as far as the terms tell that from a value with a new name.
+    fn empty(&self, state: &mut TermState, path: MovePathId) {
+        let (root, named, parts) = self.parts(path);
+
+        if self.reading == Reading::Owners && named == path {
+            self.replace(state, root, &parts, ExecutionCondition::unknown());
+        }
+    }
+
+    /// Leaves no value in the storages whose scope ends in a block at a position that `is_at` accepts, given the position
+    /// and the number of operations in the block. A scope that ends after the last one ends on the way out, because the
+    /// terminator can still move a value out of it.
+    fn end_scopes(&self, state: &mut TermState, block: MirBlockId, is_at: impl Fn(usize, &[MirOperationId]) -> bool) {
+        let ends = self.unit.scope_ends(block);
+
+        if self.reading == Reading::Contents || ends.is_empty() {
+            return;
+        }
+
+        let operations = self
+            .unit
+            .block(block)
+            .expect("a scope ends in a block of its body")
+            .operations();
+
+        for storage in ends
+            .iter()
+            .filter(|end| is_at(end.position(), operations))
+            .flat_map(|end| end.storages())
+        {
+            let root = self.facts.move_paths().root(*storage);
+
+            self.settle(state, root);
+            self.empty(state, root);
+        }
+    }
+
     /// Returns the storage around a path, the innermost path around it that terms can name, which is the path itself
     /// when they can name it, and the parts that lead from the storage to that path.
     pub(super) fn parts(&self, path: MovePathId) -> (MovePathId, MovePathId, Vec<StorageProjection>) {
@@ -524,6 +600,11 @@ impl<'body> TermAnalysis<'body> {
         current: &ExecutionCondition,
         incoming: &ExecutionCondition,
     ) -> ExecutionCondition {
+        // Where one path leaves no value in the place, it holds none for sure.
+        if self.reading == Reading::Owners && (current.is_unknown() || incoming.is_unknown()) {
+            return ExecutionCondition::unknown();
+        }
+
         let paths = self.facts.move_paths();
         let joined = self.path_value(BodyValueName::Joined(block, path), path);
 
@@ -627,15 +708,14 @@ impl<'body> TermAnalysis<'body> {
 
         visit(&mut |storage, projections, effect| {
             if changes(effect) {
-                let replaces = matches!(effect, MirPlaceEffect::Initialize | MirPlaceEffect::Assign);
-
-                writes.push((storage, projections.to_vec(), replaces));
+                writes.push((storage, projections.to_vec(), effect));
             }
         });
 
         let paths = self.facts.move_paths();
 
-        for (storage, projections, replaces) in writes {
+        for (storage, projections, effect) in writes {
+            let replaces = matches!(effect, MirPlaceEffect::Initialize | MirPlaceEffect::Assign);
             let mut reached = Vec::new();
 
             // A write that may reach a path, such as another element of the same array, leaves it a value the body
@@ -650,6 +730,10 @@ impl<'body> TermAnalysis<'body> {
             // nothing to say about any element.
             if let Some((path, _)) = reached.iter().find(|(_, reach)| *reach == PathReach::Exactly) {
                 self.store(state, location, *path, stored.filter(|_| replaces));
+
+                if matches!(effect, MirPlaceEffect::Move | MirPlaceEffect::End) {
+                    self.empty(state, *path);
+                }
 
                 continue;
             }
@@ -674,10 +758,15 @@ impl ForwardAnalysis for TermAnalysis<'_> {
     fn entry(&self) -> Self::State {
         let mut state = self.unreached();
 
-        for (storage, _) in self.unit.storages_with_ids() {
+        for (storage, data) in self.unit.storages_with_ids() {
             let path = self.facts.move_paths().root(storage);
 
-            state.storages[path.index()] = Some(self.path_value(BodyValueName::Entry(path), path));
+            state.storages[path.index()] =
+                Some(if self.reading == Reading::Contents || starts_initialized(data.kind()) {
+                    self.path_value(BodyValueName::Entry(path), path)
+                } else {
+                    ExecutionCondition::unknown()
+                });
         }
 
         state
@@ -711,6 +800,10 @@ impl ForwardAnalysis for TermAnalysis<'_> {
         if let (Some(value), Some(term)) = (operation.result(), result) {
             state.values[slot(value.slot())] = Some(term);
         }
+
+        self.end_scopes(state, self.facts.block(location), |position, operations| {
+            position < operations.len() && position > 0 && operations[position - 1] == id
+        });
     }
 
     fn apply_terminator(&self, state: &mut Self::State, block: MirBlockId, terminator: &MirTerminatorKind) {
@@ -734,6 +827,8 @@ impl ForwardAnalysis for TermAnalysis<'_> {
             successor.for_each_place_effect(visit);
         });
 
+        self.end_scopes(state, block, |position, operations| position == operations.len());
+
         let target = self
             .unit
             .block(successor.target())
@@ -742,6 +837,10 @@ impl ForwardAnalysis for TermAnalysis<'_> {
         for (parameter, term) in target.parameters().iter().zip(arguments) {
             state.values[slot(parameter.slot())] = Some(term);
         }
+
+        self.end_scopes(state, successor.target(), |position, operations| {
+            position == 0 && !operations.is_empty()
+        });
     }
 
     fn join(&self, state: &mut Self::State, block: MirBlockId, incoming: &Self::State) -> bool {

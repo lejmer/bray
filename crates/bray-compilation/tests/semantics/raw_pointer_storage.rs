@@ -1,3 +1,4 @@
+use crate::call_requirements::unproven_calls;
 use crate::test_support::source_function_body_key;
 use bray_compilation::{Compilation, CompilationRequest};
 use bray_diagnostics::DiagnosticKind;
@@ -335,5 +336,56 @@ fn terminal_destructor_checks_unnamed_retained_dependency() {
     bray_testing::assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
         DiagnosticKind::CheckingUnprovedDestructorEffects,
+    );
+}
+
+#[test]
+fn a_raw_pointer_to_a_field_reaches_nothing_around_it() {
+    let source = r#"
+trusted module app;
+
+using core.memory;
+
+struct Pair { mut first: u32; mut second: u32; }
+
+func high(pos value: u32) requires(value > 5) {}
+func other_code() {}
+
+trusted func local() uses(raw_memory, unchecked_init)
+{
+    let mut pair: Pair = { first = 6, second = 6 };
+    let pointer = core.memory.address_of_mut<u32>(&mut pair.first);
+
+    trusted core.memory.write<u32>(pointer, 1);
+    other_code();
+    high(pair.second);
+    high(pair.first);
+}
+
+trusted func borrowed(pos input: &mut Pair) requires(input.first > 5, input.second > 5)
+    uses(raw_memory, unchecked_init)
+{
+    let pointer = core.memory.address_of_mut<u32>(&mut input.first);
+
+    trusted core.memory.write<u32>(pointer, 1);
+    other_code();
+    high(input.second);
+    high(input.first);
+}
+
+trusted func element() uses(raw_memory, unchecked_init)
+{
+    let mut values: [u32; 2] = [6, 6];
+    let pointer = core.memory.address_of_mut<u32>(&mut values[0]);
+
+    trusted core.memory.write<u32>(pointer, 1);
+    other_code();
+    high(values[1]);
+}
+"#;
+
+    assert_eq!(
+        unproven_calls(source, &[]),
+        ["high(pair.first)", "high(input.first)", "high(values[1])"]
     );
 }

@@ -1,26 +1,97 @@
 use bray_bound_tree::BoundOperator;
 use bray_symbols::{GenericSubstitutionId, PredicateDefinitionSymbolId};
 
-use super::model::{Available, EvidenceFlow};
-use crate::body::dense::DenseIndex;
+use super::flow::EvidenceFlow;
+use super::model::{Assumptions, FoundEvidence, Standing, TrustedConditions, TrustedFact};
+use crate::body::dataflow::BodyLocation;
 use crate::execution_guarantees::Facts;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What a condition says about a number of values from a pointer on.
 pub(super) type CountedClaim = (PredicateDefinitionSymbolId, GenericSubstitutionId);
 
-impl EvidenceFlow<'_, '_> {
-    pub(super) fn is_available(&self, condition: &ExecutionCondition, available: &Available) -> bool {
-        self.ids.get(condition).is_some_and(|id| available.evidence.contains(*id))
-    }
+impl TrustedConditions<'_, '_> {
+    /// Returns those of some goals that no evidence establishes where their call starts.
+    pub(super) fn unproven(
+        &self,
+        found: &FoundEvidence,
+        assumptions: &Assumptions,
+        goals: impl IntoIterator<Item = usize>,
+    ) -> Vec<usize> {
+        let flow = found.flow(self, assumptions);
+        let mut unproven = Vec::new();
+        let mut goals = goals.into_iter().peekable();
 
-    /// Whether evidence proves a trusted condition, together with what else holds.
-    pub(super) fn proves(&self, facts: &mut Facts, available: &Available, condition: &ExecutionCondition) -> bool {
-        if let ExecutionConditionKind::Operation(BoundOperator::LogicalAnd, parts) = condition.kind() {
-            return parts.iter().all(|part| self.proves(facts, available, part));
+        while let Some(first) = goals.next() {
+            let operation = self.goals[first].requirement.operation;
+            let location = BodyLocation::Operation(operation);
+            let mut at_call = vec![first];
+
+            while let Some(goal) = goals.next_if(|goal| self.goals[*goal].requirement.operation == operation) {
+                at_call.push(goal);
+            }
+
+            let standing = found.standing_at(&flow, location);
+            let mut conditions = Vec::new();
+
+            self.premises
+                .visit_facts_at(&found.blocks, location, &mut |fact: &TrustedFact| {
+                    if standing.supports(fact) {
+                        conditions.push(fact.condition.clone());
+                    }
+                });
+
+            let mut facts = None;
+
+            unproven.extend(at_call.into_iter().filter(|goal| {
+                let required = &self.goals[*goal].required;
+
+                // A requirement is often evidence word for word, and then needs no proof.
+                !required.iter().all(|part| conditions.contains(part)) && {
+                    let facts = facts.get_or_insert_with(|| {
+                        let mut facts = self.premises.at(self.known, location);
+
+                        self.add_to(&mut facts, &conditions);
+
+                        facts
+                    });
+
+                    !required.iter().all(|part| self.proves(facts, &conditions, part))
+                }
+            }));
         }
 
-        self.premises.decide(facts, condition) == Some(true) || self.covers(facts, available, condition)
+        unproven
+    }
+
+    /// Adds what the evidence says to the facts of a proof.
+    pub(super) fn add_to(&self, facts: &mut Facts, evidence: &[ExecutionCondition]) {
+        for condition in evidence {
+            self.premises.add(facts, &(condition.clone(), true));
+        }
+    }
+
+    /// Whether evidence proves a trusted condition, together with what else holds. `facts` already has the evidence.
+    pub(super) fn proves(
+        &self,
+        facts: &mut Facts,
+        evidence: &[ExecutionCondition],
+        condition: &ExecutionCondition,
+    ) -> bool {
+        if condition.contains_unknown() {
+            return false;
+        }
+
+        if let ExecutionConditionKind::Operation(BoundOperator::LogicalAnd, parts) = condition.kind() {
+            return parts.iter().all(|part| self.proves(facts, evidence, part));
+        }
+
+        if self.premises.decide(facts, condition) == Some(true) || self.covers(facts, evidence, condition) {
+            return true;
+        }
+
+        matches!(condition.kind(), ExecutionConditionKind::Operation(BoundOperator::LogicalOr, parts)
+            if parts.iter().any(|part| self.proves(facts, evidence, part)))
     }
 
     /// Splits a condition about a number of values from a pointer on into what it says of them, and the pointer and the
@@ -46,23 +117,16 @@ impl EvidenceFlow<'_, '_> {
             .map(|arguments| ((*predicate, *substitution), arguments))
     }
 
-    /// Adds what the evidence says to the facts of a proof.
-    pub(super) fn add_to(&self, facts: &mut Facts, available: &Available) {
-        for id in available.evidence.iter() {
-            self.premises.add(facts, &(self.evidence[id.index()].condition.clone(), true));
-        }
-    }
-
     /// Whether evidence about a number of values shows a condition about as many of them or fewer.
-    fn covers(&self, facts: &mut Facts, available: &Available, condition: &ExecutionCondition) -> bool {
+    fn covers(&self, facts: &mut Facts, evidence: &[ExecutionCondition], condition: &ExecutionCondition) -> bool {
         let Some((claim, [pointer, count])) = self.counted(condition) else {
             return false;
         };
 
         let mut parts = Vec::new();
 
-        for id in available.evidence.iter() {
-            add_trusted_parts(&self.evidence[id.index()].condition, &mut parts);
+        for condition in evidence {
+            add_trusted_parts(condition, &mut parts);
         }
 
         parts.into_iter().any(|part| {
@@ -80,6 +144,36 @@ impl EvidenceFlow<'_, '_> {
                 ))
                 && holds(part.clone())
         })
+    }
+}
+
+impl FoundEvidence {
+    /// Returns the flow that found the evidence under these assumptions.
+    pub(super) fn flow<'find, 'body>(
+        &'find self,
+        conditions: &'find TrustedConditions<'find, 'body>,
+        assumptions: &'find Assumptions,
+    ) -> EvidenceFlow<'find, 'body> {
+        EvidenceFlow {
+            conditions,
+            assumptions,
+            mentioned: &self.mentioned,
+        }
+    }
+
+    /// Returns what stands before a location.
+    pub(super) fn standing_at(&self, flow: &EvidenceFlow<'_, '_>, location: BodyLocation) -> Standing {
+        let premises = flow.conditions.premises;
+        let mut standing = None;
+
+        self.standing
+            .replay(flow, premises.unit, premises.facts.block(location), |at, state| {
+                if at == location {
+                    standing.clone_from(state);
+                }
+            });
+
+        standing.expect("an ordered block is reachable")
     }
 }
 

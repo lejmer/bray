@@ -4,8 +4,8 @@ use std::rc::Rc;
 use bray_ir::{MirOperationId, MirUnit};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallImplementation, CallableInstanceData, ConstantBinaryOperation, ConstantTermData,
-    ConstantTermId, ConstantUnaryOperation, ImplementationInstanceId, SemanticValueStore, SemanticValueStoreError,
-    SymbolOrdinal, TypeId,
+    ConstantTermId, ConstantUnaryOperation, ImplementationInstanceId, PredicateInstanceData, SemanticValueStore,
+    SemanticValueStoreError, SymbolOrdinal, TypeId,
 };
 
 use super::known::{ContractCall, Established};
@@ -380,6 +380,29 @@ pub fn called_constants<'a>(
     }
 
     Ok(callees)
+}
+
+/// Returns the trusted predicates that the body's declaration and its calls speak of.
+pub fn trusted_predicates(
+    values: &SemanticValueStore,
+    unit: &MirUnit,
+    own: &BodyClauses<'_>,
+) -> Result<BTreeSet<PredicateInstanceData>, SemanticValueStoreError> {
+    let mut predicates = BTreeSet::new();
+
+    for (condition, inputs) in conditions_read(unit, own, []) {
+        let condition = crate::execution_condition_from_type_term(values, condition, inputs)?;
+
+        visit_parts(&condition, &mut |part| {
+            if let ExecutionConditionKind::Trusted(claimed) = part.kind()
+                && let ExecutionConditionKind::Predicate(predicate, substitution, _) = claimed.kind()
+            {
+                predicates.insert(PredicateInstanceData::new(*predicate, *substitution));
+            }
+        });
+    }
+
+    Ok(predicates)
 }
 
 /// Returns the conditions that the proofs of a body read, each with how many inputs it speaks of: those of the body's

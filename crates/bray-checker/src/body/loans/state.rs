@@ -400,7 +400,7 @@ pub(in crate::body) fn is_behind_reference(projections: &[MirProjection]) -> boo
 }
 
 /// Returns how many references projections step through.
-pub(super) fn reference_depth(projections: &[MirProjection]) -> usize {
+pub(in crate::body) fn reference_depth(projections: &[MirProjection]) -> usize {
     projections
         .iter()
         .filter(|projection| matches!(projection.kind(), MirProjectionKind::Dereference))

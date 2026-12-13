@@ -126,6 +126,7 @@ impl ExecutionCondition {
             | K::Joined(..)
             | K::JoinPath(_)
             | K::BodyValue(..)
+            | K::BodyOwner(..)
             | K::Unknown => self.clone(),
         }
     }
@@ -198,7 +199,7 @@ impl ExecutionCondition {
                 components.insert(*component);
             }
             K::Call(_, _, _, _, returned) => types.extend(returned.map(|returned| returned.ty)),
-            K::BodyValue(_, ty) => {
+            K::BodyValue(_, ty) | K::BodyOwner(_, ty) => {
                 types.insert(*ty);
             }
             _ => {}
@@ -258,6 +259,7 @@ impl super::ExecutionConditionKind {
             | K::Joined(..)
             | K::JoinPath(_)
             | K::BodyValue(..)
+            | K::BodyOwner(..)
             | K::Unknown => (None, None, &[][..], &[][..]),
         };
 
@@ -287,6 +289,7 @@ impl super::ExecutionConditionKind {
             K::Result => 5_u8.hash(&mut hash),
             K::JoinPath(path) => (6_u8, path).hash(&mut hash),
             K::BodyValue(name, _) => (8_u8, name).hash(&mut hash),
+            K::BodyOwner(name, _) => (9_u8, name).hash(&mut hash),
             _ => return None,
         }
 

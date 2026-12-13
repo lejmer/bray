@@ -22,4 +22,5 @@ pub(crate) use projection::{
 pub(crate) use protocol::{implicit_input_type, selected_storage_protocol_call};
 pub(crate) use scope::{pattern_binding_sources, value_transfer_destinations};
 
+pub(crate) use copyability::copyable_types;
 pub use copyability::{closed_type_is_copyable, type_is_copyable, type_is_copyable_in_context};

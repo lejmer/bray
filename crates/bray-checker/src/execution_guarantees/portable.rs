@@ -1,9 +1,10 @@
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
 
 use bray_bound_tree::BoundReferenceTarget;
 use bray_symbols::{
     ConstantBinaryOperation, ConstantProjection, ConstantTermData, ConstantTermId, ConstantValueData,
-    ConstantValueKind, SemanticValueStore, SemanticValueStoreError, SymbolOrdinal, TypeId,
+    ConstantValueKind, PredicateInstanceData, SemanticValueStore, SemanticValueStoreError, SymbolOrdinal, TypeId,
 };
 
 use super::{ExecutionCondition, ExecutionConditionKind as K};
@@ -216,7 +217,7 @@ impl<'a> ConditionEncoder<'a> {
             K::BodyValue(..) | K::JoinPath(_) | K::Constructed(..) | K::Tagged(..) if self.names.is_some() => {
                 return self.encode_name(condition);
             }
-            K::BodyValue(..) => panic!("{condition:?} left the body that names it"),
+            K::BodyValue(..) | K::BodyOwner(..) => panic!("{condition:?} left the body that names it"),
             K::ValueAlias(left, right) if self.names.is_some() => {
                 let (Some(left), Some(right)) = (self.encode(left)?, self.encode(right)?) else {
                     return Ok(None);
@@ -480,12 +481,7 @@ pub(crate) fn decode_references(
     term: ConstantTermId,
     inputs: &[ExecutionCondition],
 ) -> Result<ExecutionCondition, SemanticValueStoreError> {
-    let inputs = Inputs {
-        current: inputs,
-        entry: None,
-        call: None,
-        has_references: true,
-    };
+    let inputs = Inputs { has_references: true, ..Inputs::new(inputs) };
 
     decode_part(values, term, inputs, &mut HashMap::new())
 }
@@ -507,6 +503,20 @@ pub(crate) fn decode_completion(
     entry: &[ExecutionCondition],
 ) -> Result<ExecutionCondition, SemanticValueStoreError> {
     let inputs = Inputs { entry: Some(entry), ..Inputs::new(inputs) };
+
+    decode_part(values, term, inputs, &mut HashMap::new())
+}
+
+/// Restores a condition for a proof from trusted evidence. Each argument of a trusted predicate that says whose value it
+/// is takes the input from `owners`.
+pub(crate) fn decode_trusted(
+    values: &SemanticValueStore,
+    term: ConstantTermId,
+    inputs: &[ExecutionCondition],
+    entry: Option<&[ExecutionCondition]>,
+    owners: OwnerInputs<'_>,
+) -> Result<ExecutionCondition, SemanticValueStoreError> {
+    let inputs = Inputs { entry, owners: Some(owners), ..Inputs::new(inputs) };
 
     decode_part(values, term, inputs, &mut HashMap::new())
 }
@@ -540,6 +550,85 @@ struct Inputs<'a> {
     call: Option<u32>,
     /// Whether a reference is apart from what it leads to.
     has_references: bool,
+    /// Whose values the inputs are, where trusted conditions say that.
+    owners: Option<OwnerInputs<'a>>,
+}
+
+/// The inputs of a condition as values with one owner, where its trusted predicates speak of owners.
+#[derive(Clone, Copy)]
+pub(crate) struct OwnerInputs<'a> {
+    pub(crate) current: &'a [ExecutionCondition],
+    /// What they were when the call started, when that is known apart.
+    pub(crate) entry: Option<&'a [ExecutionCondition]>,
+    /// Whether each argument of a trusted predicate says whose value it is, and not only what it contains.
+    pub(crate) owned_arguments: &'a BTreeMap<PredicateInstanceData, Box<[bool]>>,
+    /// Gets the owners of each other argument of the trusted predicates.
+    pub(crate) others: &'a RefCell<Vec<ExecutionCondition>>,
+}
+
+impl OwnerInputs<'_> {
+    /// Restores the arguments of a trusted predicate.
+    fn decode_arguments(
+        self,
+        values: &SemanticValueStore,
+        predicate: PredicateInstanceData,
+        arguments: &[ConstantTermId],
+        inputs: Inputs<'_>,
+        parts: &mut HashMap<ConstantTermId, ExecutionCondition>,
+    ) -> Result<Vec<ExecutionCondition>, SemanticValueStoreError> {
+        let owned = self
+            .owned_arguments
+            .get(&predicate)
+            .unwrap_or_else(|| panic!("the proofs of a body know the trusted predicate {predicate:?}"));
+
+        let owners = Inputs {
+            current: self.current,
+            entry: self.entry,
+            owners: None,
+            ..inputs
+        };
+
+        let mut owner_parts = HashMap::new();
+
+        arguments
+            .iter()
+            .zip(owned)
+            .map(|(argument, is_owned)| {
+                let owner = decode_part(values, *argument, owners, &mut owner_parts)?;
+
+                if *is_owned {
+                    return Ok(owner.as_owner());
+                }
+
+                self.others.borrow_mut().push(owner);
+
+                decode_part(values, *argument, inputs, parts)
+            })
+            .collect()
+    }
+}
+
+impl ExecutionCondition {
+    /// Returns the condition with the values of a body as values with an owner.
+    pub(crate) fn as_owner(&self) -> Self {
+        match self.kind() {
+            K::BodyValue(name, ty) => Self::new(K::BodyOwner(*name, *ty)),
+            _ => self.map_children(Self::as_owner),
+        }
+    }
+
+    /// Whether the condition says whose value something is.
+    pub(crate) fn names_owner(&self) -> bool {
+        matches!(self.kind(), K::BodyOwner(..)) || self.children().any(Self::names_owner)
+    }
+
+    /// Returns the condition with the owners in it as plain values of the body.
+    pub(crate) fn without_owners(&self) -> Self {
+        match self.kind() {
+            K::BodyOwner(name, ty) => Self::new(K::BodyValue(*name, *ty)),
+            _ => self.map_children(Self::without_owners),
+        }
+    }
 }
 
 impl<'a> Inputs<'a> {
@@ -549,6 +638,7 @@ impl<'a> Inputs<'a> {
             entry: None,
             call: None,
             has_references: false,
+            owners: None,
         }
     }
 }
@@ -625,6 +715,18 @@ fn decode_term(
         ConstantTermData::Unary {
             operation: bray_symbols::ConstantUnaryOperation::PredicateTrust,
             operand,
+        } if let Some(owners) = inputs.owners
+            && let ConstantTermData::PredicateCall { predicate, arguments } = values.constant_term_data(*operand) =>
+        {
+            let arguments = owners.decode_arguments(values, *predicate, arguments, inputs, parts)?;
+
+            let claimed = ExecutionCondition::predicate(predicate.definition(), predicate.substitution(), arguments);
+
+            ExecutionCondition::new(K::Trusted(std::sync::Arc::new(claimed)))
+        }
+        ConstantTermData::Unary {
+            operation: bray_symbols::ConstantUnaryOperation::PredicateTrust,
+            operand,
         } => ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(decode_part(
             values, *operand, inputs, parts,
         )?))),
@@ -651,7 +753,16 @@ fn decode_term(
             operation: bray_symbols::ConstantUnaryOperation::EntryCondition,
             operand,
         } if let Some(entry) = inputs.entry => {
-            decode_part(values, *operand, Inputs { current: entry, ..inputs }, &mut HashMap::new())?
+            let owners = inputs.owners.map(|owners| OwnerInputs {
+                current: owners
+                    .entry
+                    .expect("the owners of the inputs are known wherever their contents are"),
+                ..owners
+            });
+
+            let inputs = Inputs { current: entry, owners, ..inputs };
+
+            decode_part(values, *operand, inputs, &mut HashMap::new())?
         }
         ConstantTermData::Unary {
             operation: bray_symbols::ConstantUnaryOperation::EntryCondition,

@@ -1,62 +1,145 @@
+use std::collections::btree_map::Entry;
+use std::rc::Rc;
+
 use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirSuccessor, MirTerminatorKind};
 
-use super::model::{Available, Claim, Definition, Evidence, EvidenceFlow};
+use super::model::{Assumptions, Carrier, Claim, EvidenceId, Standing, TrustedConditions};
+use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::{DenseIndex, DenseSet};
+use crate::body::facts::block_index;
 use crate::body::known::find::CheckedOutcome;
 use crate::body::known::memory::{
     MemoryChange, MemoryChangeKind, Origins, is_handed_over, is_known_outside, may_overlap,
 };
 use crate::execution_guarantees::Dependence;
 
+/// Finds which evidence still stands at each point of a body.
+///
+/// Evidence ends where an operation can make false what it says about memory, and where the body no longer has one of
+/// its carriers. A point where paths meet keeps evidence that some paths established, if it hasn't ended on any of them.
+/// The facts there say on which paths it holds.
+pub(super) struct EvidenceFlow<'find, 'body> {
+    pub(super) conditions: &'find TrustedConditions<'find, 'body>,
+    pub(super) assumptions: &'find Assumptions,
+    /// The evidence that the facts at the start of each block speak of.
+    pub(super) mentioned: &'find [DenseSet<EvidenceId>],
+}
+
 impl EvidenceFlow<'_, '_> {
-    /// Ends the evidence about values that get their names at a point of the body.
-    fn rename(&self, available: &mut Available, definition: Definition) {
-        self.retain(available, |evidence, _| !evidence.renamed.contains(&definition));
+    fn establish(&self, standing: &mut Standing, id: EvidenceId) {
+        let carriers = &self.conditions.evidence[id.index()].carriers;
+        let names = carriers.iter().map(|carrier| carrier.value.clone()).collect();
+
+        standing.evidence.insert(id, Some(names));
     }
 
-    fn retain(&self, available: &mut Available, keep: impl Fn(&Evidence, &Origins) -> bool) {
-        let ended = available
-            .evidence
-            .iter()
-            .filter(|id| !keep(&self.evidence[id.index()], &available.shared))
-            .collect::<Vec<_>>();
+    /// Ends the evidence that has a carrier which isn't among the values that the body has.
+    pub(super) fn check_carriers(&self, standing: &mut Standing, held: Option<&Rc<[ExecutionCondition]>>) {
+        for (id, names) in &mut standing.evidence {
+            let carriers = &self.conditions.evidence[id.index()].carriers;
 
-        ended.into_iter().for_each(|id| available.evidence.remove(id));
+            let is_held = |(carrier, name): (&Carrier, &ExecutionCondition)| {
+                held.is_some_and(|held| carrier.named(name).is_held(held))
+            };
+
+            if names.as_ref().is_some_and(|names| !carriers.iter().zip(&**names).all(is_held)) {
+                *names = None;
+            }
+        }
     }
 
-    /// Applies what a location does before its operation completes.
-    pub(super) fn start(&self, available: &mut Available, location: BodyLocation) {
-        let step = self.steps.get(&location);
+    /// Applies what a location does to raw memory.
+    fn change(&self, standing: &mut Standing, location: BodyLocation) {
+        for change in self.conditions.steps.get(&location).iter().flat_map(|step| &step.changes) {
+            let Standing { evidence, shared } = standing;
 
-        for id in step.iter().flat_map(|step| &step.started) {
-            available.evidence.insert(*id);
+            shared.extend(&change.shared);
+
+            for (id, names) in evidence {
+                let claims = &self.conditions.evidence[id.index()].claims;
+
+                if claims.iter().any(|claim| claim.ends_at(change, shared)) {
+                    *names = None;
+                }
+            }
+        }
+    }
+
+    /// Applies what an operation itself does, before a scope ends after it.
+    pub(super) fn run(&self, standing: &mut Standing, id: MirOperationId) {
+        for goal in self.conditions.required.get(&id).into_iter().flatten() {
+            if self.assumptions.goals.contains(goal) {
+                for id in &self.conditions.goals[*goal].evidence {
+                    self.establish(standing, *id);
+                }
+            }
         }
 
-        for change in step.iter().flat_map(|step| &step.changes) {
-            available.shared.extend(&change.shared);
+        self.change(standing, BodyLocation::Operation(id));
 
-            self.retain(available, |evidence, shared| {
-                !evidence.claims.iter().any(|claim| claim.ends_at(change, shared))
+        let block = self.conditions.premises.facts.block(BodyLocation::Operation(id));
+
+        // Only the edges of a checked outcome say whether the call completed.
+        if self.checked_outcome(block).is_none_or(|(last, _)| last != id) {
+            self.complete(standing, id);
+        }
+    }
+
+    /// Ends what is known about the memory of variables that go out of scope.
+    fn end(&self, standing: &mut Standing, variables: &Origins) {
+        for (id, names) in &mut standing.evidence {
+            let claims = &self.conditions.evidence[id.index()].claims;
+
+            if claims.iter().any(|claim| !claim.memory.is_disjoint(variables)) {
+                *names = None;
+            }
+        }
+    }
+
+    fn complete(&self, standing: &mut Standing, operation: MirOperationId) {
+        let step = self.conditions.steps.get(&BodyLocation::Operation(operation));
+
+        for id in step.iter().flat_map(|step| &step.completed) {
+            self.establish(standing, *id);
+        }
+    }
+
+    /// Takes the evidence over an edge between two blocks, with the names that the second block gives its carriers.
+    pub(super) fn cross(&self, standing: &mut Standing, from: MirBlockId, to: MirBlockId) {
+        if let Some((call, outcome)) = self.checked_outcome(from)
+            && outcome.completes_into(to)
+        {
+            self.complete(standing, call);
+        }
+
+        let at_end = self.conditions.ended_at_end.get(&from);
+        let at_start = self.conditions.ended_at_start.get(&to);
+
+        for ended in at_end.into_iter().chain(at_start) {
+            self.end(standing, ended);
+        }
+
+        for (id, names) in &mut standing.evidence {
+            let carriers = &self.conditions.evidence[id.index()].carriers;
+
+            *names = names.as_ref().and_then(|names| {
+                carriers
+                    .iter()
+                    .zip(&**names)
+                    .map(|(carrier, name)| self.conditions.carried_over(&carrier.named(name), from, to))
+                    .collect()
             });
         }
 
-        self.rename(available, Definition::At(location));
-    }
-
-    fn complete(&self, available: &mut Available, operation: MirOperationId) {
-        let step = self.steps.get(&BodyLocation::Operation(operation));
-
-        for id in step.iter().flat_map(|step| &step.completed) {
-            available.evidence.insert(*id);
-        }
+        self.check_carriers(standing, self.conditions.held.at_start.get(&to));
     }
 
     /// Returns the check of how the last operation of a block ended, when its terminator makes one.
     fn checked_outcome(&self, block: MirBlockId) -> Option<(MirOperationId, CheckedOutcome<'_>)> {
-        let last = *self.premises.block(block).operations().last()?;
+        let last = *self.conditions.premises.block(block).operations().last()?;
 
-        Some((last, self.premises.checked_outcome(block, last)?))
+        Some((last, self.conditions.premises.checked_outcome(block, last)?))
     }
 }
 
@@ -82,57 +165,59 @@ impl Claim {
 }
 
 impl ForwardAnalysis for EvidenceFlow<'_, '_> {
-    type State = Option<Available>;
+    type State = Option<Standing>;
 
     fn unreached(&self) -> Self::State {
         None
     }
 
     fn entry(&self) -> Self::State {
-        let mut evidence = DenseSet::empty(self.evidence.len());
+        let mut standing = Standing::default();
 
-        self.entry.iter().for_each(|id| evidence.insert(*id));
+        for id in &self.conditions.entry {
+            self.establish(&mut standing, *id);
+        }
 
-        Some(Available { evidence, shared: Origins::new() })
+        Some(standing)
     }
 
     fn apply_operation(&self, state: &mut Self::State, id: MirOperationId, _: &MirOperation) {
-        let Some(available) = state else {
+        let Some(standing) = state else {
             return;
         };
 
-        self.start(available, BodyLocation::Operation(id));
+        self.run(standing, id);
 
-        let block = self.premises.facts.block(BodyLocation::Operation(id));
-
-        // Only the edges of a checked outcome say whether the call completed.
-        if self.checked_outcome(block).is_none_or(|(last, _)| last != id) {
-            self.complete(available, id);
+        if let Some(ended) = self.conditions.ended_after.get(&id) {
+            self.end(standing, ended);
         }
+
+        self.check_carriers(standing, self.conditions.held.after.get(&id));
     }
 
     fn apply_terminator(&self, state: &mut Self::State, block: MirBlockId, _: &MirTerminatorKind) {
-        if let Some(available) = state {
-            self.start(available, BodyLocation::Terminator(block));
+        if let Some(standing) = state {
+            self.change(standing, BodyLocation::Terminator(block));
         }
     }
 
     fn apply_edge(&self, state: &mut Self::State, block: MirBlockId, successor: &MirSuccessor<'_>) {
-        let Some(available) = state else {
+        let Some(standing) = state else {
             return;
         };
 
-        if let Some((call, outcome)) = self.checked_outcome(block)
-            && outcome.completes_into(successor.target())
-        {
-            self.complete(available, call);
+        let target = successor.target();
+
+        self.cross(standing, block, target);
+
+        // What an earlier round of a loop established says nothing about the values of the next one.
+        let mentioned = &self.mentioned[block_index(target)];
+
+        standing.evidence.retain(|id, _| mentioned.contains(*id));
+
+        for id in self.assumptions.kept.get(&target).into_iter().flatten() {
+            self.establish(standing, *id);
         }
-
-        let merged = self.merged_after(available, block, successor.target());
-
-        self.rename(available, Definition::StartOf(successor.target()));
-
-        merged.into_iter().for_each(|id| available.evidence.insert(id));
     }
 
     fn join(&self, state: &mut Self::State, _: MirBlockId, incoming: &Self::State) -> bool {
@@ -140,17 +225,36 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
             return false;
         };
 
-        let Some(available) = state else {
+        let Some(standing) = state else {
             *state = Some(incoming.clone());
 
             return true;
         };
 
-        let before = (available.evidence.clone(), available.shared.len());
+        let shared = standing.shared.len();
 
-        available.evidence.intersect_with(&incoming.evidence);
-        available.shared.extend(&incoming.shared);
+        standing.shared.extend(&incoming.shared);
 
-        (&before.0, before.1) != (&available.evidence, available.shared.len())
+        let mut changed = standing.shared.len() > shared;
+
+        for (id, incoming) in &incoming.evidence {
+            match standing.evidence.entry(*id) {
+                Entry::Vacant(entry) => {
+                    entry.insert(incoming.clone());
+
+                    changed = true;
+                }
+                Entry::Occupied(mut entry) => {
+                    // A carrier has one name after the paths have met.
+                    if entry.get().is_some() && entry.get() != incoming {
+                        entry.insert(None);
+
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        changed
     }
 }
